@@ -130,7 +130,7 @@ and each prefix is unique.
 | AlSt   | AlertState       | One person's state of an alert: when they saw it, dismissed it, were emailed it.                      |
 | Alert  | Alert            | Something that needs a user's attention, one per cause, open until the cause clears.                  |
 | Anchr  | Anchor           | A balance the institution reported on a date, that the account's balance is checked against.          |
-| Asmpt  | AssumptionSet    | A user's expected returns, volatility and inflation for projections.                                  |
+| Asmpt  | AssumptionSet    | A user's named set of expected returns, volatility and inflation for projections, one their default.  |
 | BdShr  | BudgetShare      | A grant of a budget to a user or a group, at an access class.                                         |
 | BdgAc  | BudgetAccount    | An account a budget covers, and where its money comes from: a card's payer, reserves' source.         |
 | BdgLn  | BudgetLine       | One category's planned amount in a budget, from a month on, monthly or yearly.                        |

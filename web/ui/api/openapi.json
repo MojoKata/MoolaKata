@@ -1594,15 +1594,25 @@
       },
       "AssumptionsRecord": {
         "additionalProperties": false,
-        "description": "A user's own assumptions as a draft saves them (S6.3): every figure, checked together;\nmade when they first change the shipped ones, deleted to go back to them.",
+        "description": "One of a user's assumption sets as a draft saves it (S6.3, S6.3.2): its name, whether it\nis their default, and every figure, checked together.",
         "properties": {
           "figures": {
             "additionalProperties": true,
             "title": "Figures",
             "type": "object"
+          },
+          "isDefault": {
+            "default": false,
+            "title": "Isdefault",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
           }
         },
         "required": [
+          "name",
           "figures"
         ],
         "title": "AssumptionsRecord",
@@ -1649,30 +1659,16 @@
             "title": "Classes",
             "type": "array"
           },
-          "figures": {
-            "additionalProperties": true,
-            "title": "Figures",
-            "type": "object"
-          },
-          "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "version": {
-            "default": 0,
-            "title": "Version",
-            "type": "integer"
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/SetView"
+            },
+            "title": "Sets",
+            "type": "array"
           }
         },
         "required": [
-          "figures",
+          "sets",
           "classes",
           "bitcoinModels"
         ],
@@ -10695,6 +10691,10 @@
             "title": "Rate",
             "type": "number"
           },
+          "setName": {
+            "title": "Setname",
+            "type": "string"
+          },
           "value": {
             "examples": [
               1234.5
@@ -10706,6 +10706,7 @@
         },
         "required": [
           "assetClass",
+          "setName",
           "rate",
           "contributed",
           "value",
@@ -20782,7 +20783,6 @@
               "anchor-imported",
               "answer-unsigned",
               "assumption-invalid",
-              "assumptions-exist",
               "avatar-invalid",
               "bad-credentials",
               "bad-signature",
@@ -20856,6 +20856,7 @@
               "day-invalid",
               "days-invalid",
               "deductible-on-parts",
+              "default-kept",
               "deliverable-invalid",
               "deliverable-missing",
               "dependent-filer",
@@ -21018,6 +21019,7 @@
               "multiplier-invalid",
               "name-invalid",
               "name-missing",
+              "name-required",
               "name-taken",
               "no-address",
               "no-beneficiary",
@@ -21375,7 +21377,6 @@
                   "anchor-imported",
                   "answer-unsigned",
                   "assumption-invalid",
-                  "assumptions-exist",
                   "avatar-invalid",
                   "bad-credentials",
                   "bad-signature",
@@ -21449,6 +21450,7 @@
                   "day-invalid",
                   "days-invalid",
                   "deductible-on-parts",
+                  "default-kept",
                   "deliverable-invalid",
                   "deliverable-missing",
                   "dependent-filer",
@@ -21611,6 +21613,7 @@
                   "multiplier-invalid",
                   "name-invalid",
                   "name-missing",
+                  "name-required",
                   "name-taken",
                   "no-address",
                   "no-beneficiary",
@@ -22115,6 +22118,10 @@
             "title": "Active",
             "type": "boolean"
           },
+          "assumptionSet": {
+            "title": "Assumptionset",
+            "type": "string"
+          },
           "baselineAt": {
             "anyOf": [
               {
@@ -22224,6 +22231,7 @@
           "sharedWith",
           "version",
           "inputs",
+          "assumptionSet",
           "result",
           "tracking",
           "baselineAt"
@@ -25758,6 +25766,48 @@
           "serverName"
         ],
         "title": "SessionInfo",
+        "type": "object"
+      },
+      "SetView": {
+        "additionalProperties": false,
+        "description": "One of a user's assumption sets (S6.3.2): no id for the one they started with, until\ntheir first save makes it.",
+        "properties": {
+          "figures": {
+            "additionalProperties": true,
+            "title": "Figures",
+            "type": "object"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "isDefault": {
+            "title": "Isdefault",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "isDefault",
+          "figures"
+        ],
+        "title": "SetView",
         "type": "object"
       },
       "SettingRecord": {

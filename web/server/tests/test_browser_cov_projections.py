@@ -241,7 +241,7 @@ def test_a_shared_projections_returns_list_the_classes_in_their_stated_order(
     pid = h.extra["retire"]["id"]
     view = h.c.get("/ui/api/assumptions").json()
     figures = {**view["figures"], "inflation": 3.1}
-    mine = made(make(h.c, "Asmpt", figures=figures))
+    mine = made(make(h.c, "Asmpt", name="My assumptions", isDefault=True, figures=figures))
     try:
         page, problems = open_page(browser, h.base + "/ui/")
         r = page.request.post(h.base + "/ui/api/session",

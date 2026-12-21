@@ -4,8 +4,9 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
+from browser import made
 from conftest import make_user, sign_in
-from edits import change, make, new_id, remove, saved, share
+from edits import asked, change, default_set, make, new_id, remove, saved, share
 from sqlalchemy import select
 from test_accounts import add, new_account
 
@@ -259,26 +260,72 @@ def test_tracking_against_the_band_and_the_alert_when_behind(server, jane):
     assert plans[0]["status"] == "behind" and plans[0]["actual"]
 
 
+def _set_op(op: str, **fields) -> dict:
+    return {"op": op, "entity": "Asmpt", "id": new_id("Asmpt"), "fields": fields}
+
+
 def test_assumptions_are_each_users_and_checked(jane):
-    got = jane.get("/ui/api/assumptions").json()
-    # Keeping the shipped figures, none are the user's own: no record, nothing saved yet.
-    assert (got["id"], got["version"]) == (None, 0)
-    figures = got["figures"]
+    got = jane.get("/ui/api/assumptions").json()["sets"]
+    # Keeping the shipped figures, a user has one set, My assumptions, their default, with no
+    # record yet (S6.3.2).
+    assert [(x["name"], x["isDefault"], x["id"]) for x in got] == [("My assumptions", True, None)]
+    figures = got[0]["figures"]
     assert figures["inflation"] == 2.5 and figures["classes"]["usStocks"]["return"] == 7.0
     figures["classes"]["usStocks"]["return"] = 6.0
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
-    assert mine["figures"]["classes"]["usStocks"]["return"] == 6.0
+    assert mine["figures"]["classes"]["usStocks"]["return"] == 6.0 and mine["isDefault"]
     r = change(jane, "Asmpt", mine, figures={**figures, "inflation": 40})
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "figures.inflation"
-    # Deleted, the shipped figures stand again.
-    assert remove(jane, "Asmpt", mine).status_code == 200
-    got = jane.get("/ui/api/assumptions").json()
-    assert (got["id"], got["version"]) == (None, 0)
-    assert got["figures"]["classes"]["usStocks"]["return"] == 7.0
-    # Once deleted, they are not found to change.
-    r = change(jane, "Asmpt", mine, figures=figures)
-    assert r.status_code == 404, r.text
+    # The default is never deleted (S6.3.2.2).
+    r = remove(jane, "Asmpt", mine)
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-kept", r.text
+
+
+def test_a_new_set_made_first_keeps_the_one_started_with_as_the_default(jane):
+    """S6.3.2.1: New Set… before any save makes the one they started with too, as it stands, so
+    a default is kept; a set's name is their own and never blank (S6.3.2.4)."""
+    shipped = default_set(jane)["figures"]
+    careful = {**shipped, "inflation": 3.5}
+    op = _set_op("create", name="Careful", figures=careful)
+    made_ = saved(jane.post("/ui/api/save", json={"ops": [op]}))
+    sets = jane.get("/ui/api/assumptions").json()["sets"]
+    assert [(x["name"], x["isDefault"]) for x in sets] == [("Careful", False),
+                                                          ("My assumptions", True)]  # fmt: skip
+    assert default_set(jane)["figures"] == shipped
+    for name, code in (("Careful", "name-taken"), ("  ", "name-required")):
+        r = jane.post("/ui/api/save", json={"ops": [_set_op("create", name=name, figures=careful)]})
+        assert r.status_code == 422 and r.json()["errors"][0]["code"] == code, r.text
+    r = change(jane, "Asmpt", made_, name="My assumptions")
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "name-taken", r.text
+    # Made the default, the other gives way; the default can't be unmade but by another.
+    now = saved(change(jane, "Asmpt", made_, isDefault=True))
+    assert default_set(jane)["name"] == "Careful" and now["isDefault"]
+    r = change(jane, "Asmpt", now, isDefault=False)
+    assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-kept", r.text
+
+
+def test_a_projection_runs_on_its_set_and_one_deleted_asks_then_follows_the_default(jane):
+    """S6.3.2.3: a projection names a set of its owner's, or follows the default; a set deleted
+    while a projection names it asks first, naming it, and it then follows the default."""
+    shipped = default_set(jane)["figures"]
+    high = saved(jane.post("/ui/api/save", json={"ops": [_set_op(
+        "create", name="High inflation", figures={**shipped, "inflation": 9})]}))  # fmt: skip
+    p = made(make(jane, "Prjct", name="On high", goal="savings",
+                  builtOn={"kind": "typed", "amount": 1000, "allocation": {"bonds": 100}},
+                  inputs={**SAVE, "assumptionSetId": high["id"]}))  # fmt: skip
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert got["assumptionSet"] == "High inflation"
+    assert got["result"]["assumptions"]["inflation"] == 9
+    r = change(jane, "Prjct", got, inputs={**got["inputs"], "assumptionSetId": "Asmpt_nope"})
+    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "inputs.assumptionSetId"
+    r = remove(jane, "Asmpt", high)
+    assert asked(r) == ["set-in-use"]
+    assert "On high uses it: it’ll follow your default, My assumptions." in r.text
+    assert remove(jane, "Asmpt", high, confirm=True).status_code == 200
+    got = jane.get(f"/ui/api/projections/{p['id']}").json()
+    assert "assumptionSetId" not in got["inputs"] and got["assumptionSet"] == "My assumptions"
+    assert got["result"]["assumptions"]["inflation"] == 2.5
 
 
 US = "classes.usStocks"
@@ -312,13 +359,13 @@ def test_each_assumption_is_refused_at_its_field(jane, path, value, words):
     or a figure an asset class has none of, as a projection's overrides refuse one."""
     import copy
 
-    figures = copy.deepcopy(jane.get("/ui/api/assumptions").json()["figures"])
+    figures = copy.deepcopy(default_set(jane)["figures"])
     *group, key = path.split(".")
     at = figures
     for part in group:
         at = at[part]
     at[key] = value
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
@@ -329,14 +376,15 @@ def test_each_assumption_is_refused_at_its_field(jane, path, value, words):
 def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
     """S6.3: a user's own figures are one record: a second is refused, and another user's is
     not found to them."""
-    figures = jane.get("/ui/api/assumptions").json()["figures"]
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    figures = default_set(jane)["figures"]
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
+    # A second by the same name is refused: each name is the user's own (S6.3.2.4).
     again = {**op, "id": new_id("Asmpt")}
     r = jane.post("/ui/api/save", json={"ops": [again]})
-    assert r.status_code == 409, r.text
+    assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "assumptions-exist", "Your assumptions are here: change them.")
+        ("name", "name-taken", "You have a set by that name.")
     ]
     make_user(server, "john")
     r = change(sign_in(server, "john"), "Asmpt", mine, figures=figures)
@@ -348,7 +396,7 @@ def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
     assert r.status_code == 404
     changed = saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 3.5}))
     assert changed["figures"]["inflation"] == 3.5
-    assert jane.get("/ui/api/assumptions").json()["figures"]["inflation"] == 3.5
+    assert default_set(jane)["figures"]["inflation"] == 3.5
 
 
 def test_anothers_assumptions_are_not_found_whatever_the_session_shows(server, jane):
@@ -361,8 +409,8 @@ def test_anothers_assumptions_are_not_found_whatever_the_session_shows(server, j
     from moolakata.store.entities.projections import AssumptionSet
     from moolakata.ui.projections import _assumptions_editable
 
-    figures = jane.get("/ui/api/assumptions").json()["figures"]
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    figures = default_set(jane)["figures"]
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
     me = jane.get("/ui/api/session").json()["user"]["id"]
     john = make_user(server, "john")
@@ -382,11 +430,11 @@ def test_assumptions_refused_are_refused_whole_in_their_first_figures_words():
     """S6.3, R3.7: figures refused are one refusal, every figure at its own field, the whole
     named by its code and the first figure's words."""
     from moolakata.errors import Problem
-    from moolakata.ui.projections import AssumptionsRecord, _assumptions_check
+    from moolakata.ui.projections import _figures_check
 
     figures = {**assumptions.defaults(), "inflation": 21, "bitcoinModel": "moon"}
     with pytest.raises(Problem) as e:
-        _assumptions_check(AssumptionsRecord(figures=figures))
+        _figures_check(figures)
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "assumption-invalid",
@@ -404,8 +452,8 @@ def test_ones_assumptions_made_and_changed_are_logged_as_theirs(server, jane):
 
     from moolakata.store.entities.core import Activity
 
-    figures = jane.get("/ui/api/assumptions").json()["figures"]
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    figures = default_set(jane)["figures"]
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     mine = saved(jane.post("/ui/api/save", json={"ops": [op]}))
     saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 3.5}))
     me = jane.get("/ui/api/session").json()["user"]["id"]
@@ -440,7 +488,8 @@ def test_assumptions_saved_in_part_are_read_as_written_never_filled_in(server, j
     uid = jane.get("/ui/api/session").json()["user"]["id"]
     kept = {"classes": {"bonds": {"return": 4.5}, "gold": {"return": 9}}, "inflation": 3.0}
     with server.db.tx(unscoped="test: assumptions kept in part") as s:
-        s.add(AssumptionSet(id=ids.new_id("Asmpt"), ownerId=uid, figures=json.dumps(kept)))
+        s.add(AssumptionSet(id=ids.new_id("Asmpt"), ownerId=uid, name="Mine", isDefault=True,
+                            figures=json.dumps(kept)))  # fmt: skip
         s.flush()
         assert assumptions.load(s, uid) == kept
 
@@ -462,14 +511,15 @@ def test_assumptions_with_none_saved_are_the_shipped_ones(server, jane):
     uid = jane.get("/ui/api/session").json()["user"]["id"]
     with server.db.read(user=uid) as s:
         assert assumptions.load(s, uid) == assumptions.defaults()
-    got = jane.get("/ui/api/assumptions").json()
+    got = default_set(jane)
     assert (got["figures"], got["id"]) == (assumptions.defaults(), None)
     mine = _my_assumptions(jane, inflation=3.5)
     with server.db.read(user=uid) as s:
         assert assumptions.load(s, uid)["inflation"] == 3.5
-    saved(remove(jane, "Asmpt", mine))
+    # The default stays: it can't be deleted (S6.3.2.2).
+    assert remove(jane, "Asmpt", mine).status_code == 409
     with server.db.read(user=uid) as s:
-        assert assumptions.load(s, uid) == assumptions.defaults()
+        assert assumptions.load(s, uid)["inflation"] == 3.5
 
 
 def _figure_paths(figures: dict) -> list[tuple[str, ...]]:
@@ -502,7 +552,7 @@ def test_a_save_writes_every_class_and_every_figure(server, jane):
             "op": "create",
             "entity": "Asmpt",
             "id": new_id("Asmpt"),
-            "fields": {"figures": figures},
+            "fields": {"name": "My assumptions", "isDefault": True, "figures": figures},
         }
         r = jane.post("/ui/api/save", json={"ops": [op]})
         assert r.status_code == 422, (path, r.text)
@@ -517,9 +567,12 @@ def _my_assumptions(c, **figures) -> dict:
     """The user's own assumptions made: the shipped figures with `figures` laid over them."""
     import copy
 
-    mine = copy.deepcopy(c.get("/ui/api/assumptions").json()["figures"])
+    current = default_set(c)
+    mine = copy.deepcopy(current["figures"])
     mine.update(figures)
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": mine}}
+    if current["id"]:
+        return saved(change(c, "Asmpt", current, figures=mine))
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=mine)
     return saved(c.post("/ui/api/save", json={"ops": [op]}))
 
 
@@ -527,15 +580,15 @@ def test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved(jane):
     """S6.3: returns from −50% to 100%, volatility from 0% to 200% and inflation from 0% to
     20%, each bound itself taken; and every figure saved is the one read back, education
     inflation and the bitcoin model among them."""
-    classes = jane.get("/ui/api/assumptions").json()["figures"]["classes"]
+    classes = default_set(jane)["figures"]["classes"]
     classes["usStocks"] = {"return": -50, "volatility": 0}
     classes["intlStocks"] = {"return": 100, "volatility": 200}
     figures = {"classes": classes, "inflation": 0, "educationInflation": 20,
                "bitcoinModel": "powerLaw"}  # fmt: skip
     _my_assumptions(jane, **figures)
-    assert jane.get("/ui/api/assumptions").json()["figures"] == figures
+    assert default_set(jane)["figures"] == figures
     # The other bound of each inflation, changed in place.
-    mine = jane.get("/ui/api/assumptions").json()
+    mine = default_set(jane)
     got = saved(change(jane, "Asmpt", mine, figures={**figures, "inflation": 20,
                                                       "educationInflation": 0}))  # fmt: skip
     assert (got["figures"]["inflation"], got["figures"]["educationInflation"]) == (20, 0)
@@ -555,12 +608,12 @@ def test_each_assumption_on_its_bounds_is_taken_and_read_back_as_saved(jane):
 )
 def test_assumptions_leaving_out_a_class_are_refused_at_its_figures(jane, leave, fields):
     """S6.3, R3.11: a class left out is never read as the shipped one or as none."""
-    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    figures = default_set(jane)["figures"]
     if leave == "classes":
         del figures["classes"]
     else:
         del figures["classes"][leave]
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
     assert [e["field"] for e in r.json()["errors"]] == [f"figures.{f}" for f in fields]
@@ -569,10 +622,10 @@ def test_assumptions_leaving_out_a_class_are_refused_at_its_figures(jane, leave,
 def test_a_class_that_isnt_figures_leaves_the_rest_checked(jane):
     """S6.3: a class that isn't a group of figures is refused at it, and the classes after it
     are still checked, each refused at its own field."""
-    figures = jane.get("/ui/api/assumptions").json()["figures"]
+    figures = default_set(jane)["figures"]
     figures["classes"]["usStocks"] = 5
     figures["classes"]["bonds"]["return"] = -51
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": figures}}
+    op = _set_op("create", name="My assumptions", isDefault=True, figures=figures)
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["message"]) for e in r.json()["errors"]] == [
@@ -598,10 +651,12 @@ def test_a_viewers_own_assumptions_never_work_out_anothers_projection(server, ja
 
 def test_one_shared_a_projection_sees_it_worked_out_on_its_owners_assumptions(server, jane):
     """S6.1: a viewer sees its results, which are its owner's: worked out on its owner's own
-    assumptions (S6.3), the live ones, not one they gave up, nor the viewer's own."""
-    gone = _my_assumptions(jane, inflation=3.0)
-    assert remove(jane, "Asmpt", gone).status_code == 200
+    assumptions (S6.3), its set's, not one they gave up, nor the viewer's own."""
     _my_assumptions(jane, inflation=4.0)
+    figures = {**default_set(jane)["figures"], "inflation": 3.0}
+    op = _set_op("create", name="Gone", figures=figures)
+    gone = saved(jane.post("/ui/api/save", json={"ops": [op]}))
+    assert remove(jane, "Asmpt", gone).status_code == 200
     p = retirement(jane)
     john = make_user(server, "john")
     assert share(jane, "projection", p["id"], users={john.id: "read"}).status_code == 200
