@@ -16,6 +16,9 @@ from browser import (
     choose,
     every_row,
     expect_choice,
+    grid_cell,
+    grid_named,
+    grid_rows,
     made,
     months_back,
     picked,
@@ -281,9 +284,9 @@ def test_lump_sums_shorten_the_loan_or_recast_it(browser, household, new_loan):
     assert_outcome(page, r)
     card = page.locator(RESULTS)
     assert "Recast" in card.locator(".legend").inner_text()
-    rows = card.locator('table:has(caption:text("Shortening the loan")) tbody tr')
-    shorten = rows.nth(0).locator("td").all_inner_texts()
-    recast = rows.nth(1).locator("td").all_inner_texts()
+    rows = grid_rows(grid_named(card, "Shortening the loan against recasting it"))
+    shorten = [" ".join(t.split()) for t in rows.nth(0).get_by_role("gridcell").all_inner_texts()]
+    recast = [" ".join(t.split()) for t in rows.nth(1).get_by_role("gridcell").all_inner_texts()]
     assert shorten == ["Shorten the loan", money(p["paymentAfter"]), month(p["payoffDate"]),
                        money(p["interestSaved"], False)]  # fmt: skip
     assert recast == ["Recast · $500.00 in fees", money(rc["paymentAfter"]),
@@ -297,8 +300,8 @@ def test_lump_sums_shorten_the_loan_or_recast_it(browser, household, new_loan):
     worked_out(page, problems, lambda: page.fill("#f-recast-fee", ""))
     r = plan(h, a, lumps=lumps[:1], recast=True)
     assert_outcome(page, r)
-    assert rows.nth(1).locator("td").first.inner_text() == "Recast"
-    assert rows.nth(1).locator("td").nth(1).inner_text() == money(r["recast"]["paymentAfter"])
+    assert grid_cell(rows.nth(1), 0).inner_text() == "Recast"
+    assert grid_cell(rows.nth(1), 1).inner_text() == money(r["recast"]["paymentAfter"])
     assert page.locator("#x-lump-date-1").count() == 0
     assert problems == []
     page.close()
@@ -1023,7 +1026,7 @@ def test_a_loans_statement_line_before_the_start_shows_it_will_be_left_out(
         files=[{"name": "mortgage.pdf", "mimeType": "application/pdf", "buffer": pdf}],
     )
     page.click(".dialog footer button.primary")
-    rows = ".dialog table.t tbody tr"
+    rows = f'.dialog [role=grid][aria-label="The statement\'s lines"] {GRID_ROWS}'
     wait(page, f"{rows} .pill.warn", problems)
     pill = page.locator(f"{rows} .pill.warn")
     assert pill.count() == 1 and pill.inner_text() == "Before start"
@@ -1031,7 +1034,7 @@ def test_a_loans_statement_line_before_the_start_shows_it_will_be_left_out(
         "The loan starts Jan 1, 2026: this line is left out and kept with the import until "
         "the start is moved or it is left out."
     )
-    page.locator(rows).first.locator("input[type=checkbox]").click()
+    page.locator(rows).first.locator(".grid-tick").click()
     wait(page, f"{rows} .pill.warn", problems, state="detached")
     assert problems == []
     page.close()

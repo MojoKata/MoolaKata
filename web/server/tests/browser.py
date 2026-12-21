@@ -874,8 +874,20 @@ GRID_ROWS = ".grid-item > .grid-row:not(.loading)"
 
 
 def grid_named(where, label: str):
-    """The grid with this label (a table's caption became its label)."""
-    return where.get_by_role("grid", name=label)
+    """The grid with exactly this label (a table's caption became its label): "Contributions"
+    is never "Contributions by contributor and year"."""
+    return where.get_by_role("grid", name=label, exact=True)
+
+
+def _header_words(grid) -> list[str]:
+    """Each column header's words, without its menu's ⋮; "" for one with none."""
+    heads = grid.get_by_role("columnheader").all_inner_texts()
+    return [" ".join(h.replace("⋮", "").split()) for h in heads]
+
+
+def grid_headers(grid) -> list[str]:
+    """A grid's column headers' words, those with none left out."""
+    return [w for w in _header_words(grid) if w]
 
 
 def grid_rows(where):
@@ -920,3 +932,49 @@ def every_row(page, grid: str) -> list[list[str]]:
     """Each row of the grid, its cells' words, the rows out of view too (a grid draws only
     those in view, S12.20.16)."""
     return page.locator(grid).evaluate(_EVERY_ROW)
+
+
+# Scrolls a flowing grid's scrolling part until a row holding `text` is drawn, then that row
+# into view; the page is left where it is when none is found.
+_SCROLL_TO = """async (grid, text) => {
+  let page = grid.parentElement;
+  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
+  page = page || document.scrollingElement;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const found = () => [...grid.querySelectorAll('.grid-item > .grid-row:not(.loading)')]
+    .find((row) => row.innerText.includes(text));
+  page.scrollTop = 0;
+  await frame();
+  for (let last = -1; !found() && page.scrollTop !== last;) {
+    last = page.scrollTop;
+    page.scrollTop += Math.max(100, page.clientHeight / 2);
+    await frame();
+  }
+  found()?.scrollIntoView({ block: 'center' });
+  await frame();
+}"""
+
+
+def scrolled_to(page, grid: str, text: str):
+    """A flowing grid's row holding `text`, drawn and in view: a grid draws only the rows in
+    view (S12.20.16), so one further down the page isn't there until scrolled to."""
+    page.locator(grid).evaluate(_SCROLL_TO, text)
+    return page.locator(f"{grid} {GRID_ROWS}", has_text=text)
+
+
+def column_of(grid, header: str) -> int:
+    """A column's place among a grid's cells, by its header's words (the tick box's and a
+    tool's columns, which have none, counted); once that header is drawn."""
+    grid.get_by_role("columnheader").filter(has_text=header).first.wait_for()
+    return _header_words(grid).index(header)
+
+
+def changed_cell(grid, row, header: str, text: str) -> None:
+    """A row's cell changed in place (S12.20.13): double-clicked, its field typed into, kept
+    with Enter."""
+    grid_cell(row, column_of(grid, header)).dblclick()
+    # The field the change began in, which has the focus: a row found by its words may no
+    # longer match while they are the field's value.
+    field = grid.locator(":is(input, textarea):focus")
+    field.fill(text)
+    field.press("Enter")

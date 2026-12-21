@@ -9,7 +9,17 @@ import os
 import re
 
 import pytest
-from browser import choices, choose, expect_choice, made, pass_on, signed_in, wait
+from browser import (
+    GRID_ROWS,
+    choices,
+    choose,
+    expect_choice,
+    grid_headers,
+    made,
+    pass_on,
+    signed_in,
+    wait,
+)
 from edits import change, make, remove, saved
 from playwright.sync_api import expect
 
@@ -115,11 +125,14 @@ def _pct(x, scale=100) -> int:
 def _rows(page, n: int, cells: int) -> dict[str, list[str]]:
     """Compare's rows, once all `n` are drawn, each with its `cells` figures: never read while
     the table is still being drawn."""
-    rows = page.locator('.card[data-help="compare"] tbody tr')
+    rows = page.locator(f'.card[data-help="compare"] {GRID_ROWS}')
     expect(rows).to_have_count(n, timeout=30_000)
     for r in rows.all():
-        expect(r.locator("td.num")).to_have_count(cells, timeout=30_000)
-    return {r.locator("a").inner_text(): r.locator("td.num").all_inner_texts() for r in rows.all()}
+        expect(r.get_by_role("gridcell")).to_have_count(1 + cells, timeout=30_000)
+    return {
+        r.locator("a").inner_text(): r.get_by_role("gridcell").all_inner_texts()[1:]
+        for r in rows.all()
+    }
 
 
 def _only(page, h, goal: str, names: set[str]) -> None:
@@ -186,7 +199,8 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
         assert {"Retirement", "Savings target"} <= set(goals.all_inner_texts())
         _only(page, h, "retirement", set(mine))
         wait(page, ".card:has(h3:has-text('Median Paths'))", problems)
-        heads = page.locator('.card[data-help="compare"] thead th').all_inner_texts()
+        expect(page.locator('.card[data-help="compare"] [role=columnheader]').first).to_be_visible()
+        heads = grid_headers(page.locator('.card[data-help="compare"] [role=grid]'))
         assert heads == ["Projection", "Chance the Money Lasts", "Median at Retirement"]
         rows = _rows(page, 3, 2)
         assert set(rows) == set(mine)
@@ -219,7 +233,11 @@ def test_compare_sets_projections_of_one_goal_side_by_side(browser, household):
         # each; narrowed to the two made here.
         page.click('[aria-label="Goal type"] button:has-text("Savings target")')
         _only(page, h, "savings", {"Side by side house", "Side by side car"})
-        wait(page, ".card[data-help='compare'] th:has-text('Monthly Saving')", problems)
+        wait(
+            page,
+            ".card[data-help='compare'] [role=columnheader]:has-text('Monthly Saving')",
+            problems,
+        )
         rows = _rows(page, 2, 3)
         assert set(rows) == {"Side by side house", "Side by side car"}
         a = h.c.get(f"/ui/api/projections/{house['id']}").json()["result"]["answer"]
@@ -255,7 +273,7 @@ def test_compare_shows_an_education_goal_and_a_saving_none_reaches(browser, hous
         wait(page, '[aria-label="Goal type"] button:has-text("Education")', problems)
         page.click('[aria-label="Goal type"] button:has-text("Education")')
         _only(page, h, "education", {"Compare school A", "Compare school B"})
-        wait(page, ".card[data-help='compare'] th:has-text('Funded')", problems)
+        wait(page, ".card[data-help='compare'] [role=columnheader]:has-text('Funded')", problems)
         rows = _rows(page, 2, 3)
         x = h.c.get(f"/ui/api/projections/{a['id']}").json()["result"]["answer"]
         assert rows["Compare school A"][0] == f"{_pct(x['funded'], 1)}%"

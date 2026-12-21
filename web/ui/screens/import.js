@@ -13,10 +13,12 @@ import { cents, date, fromCents, money, symbol } from '../kit/format.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { TransactionDialog } from './transaction-dialog.js';
 import { useDialogGuide } from '../components/help.js';
-import { errAt, Field, FormError, Input, Select, TypedInput } from '../kit/fields.js';
+import { errAt, Field, FormError, Input, Select, Switch, TypedInput } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { StatePill } from '../kit/state.js';
+import { asNumber, ListGrid, useTyped } from '../components/listgrid.js';
+import { isTicked } from '../kit/grid/selection.js';
 
 const LATE = 'The import is taking too long; it carries on, and its result shows later.';
 
@@ -207,13 +209,19 @@ export function ImportDialog({ close, accounts, accountId }) {
                     : 'were'} left out: notes, not rows.</p>
               `
               : null}
-            <div class="table-wrap"><table class="t"><caption class="sr-only">The file's first rows</caption>
-              <thead><tr>${mapping.headers.map((/** @type {string} */ h) =>
-                html`<th>${h}</th>`
-              )}</tr></thead>
-              <tbody>${mapping.sample.slice(0, 5).map((/** @type {string[]} */ r) =>
-                html`<tr>${r.map((c) => html`<td class="small">${c}</td>`)}</tr>`
-              )}</tbody></table></div>
+            <${ListGrid} label="The file's first rows" name="import-sample" height="auto"
+              rows=${mapping.sample.slice(0, 5).map((
+                /** @type {string[]} */ r,
+                /** @type {number} */ i,
+              ) => ({ i, r }))}
+              rowKey=${(/** @type {any} */ x) => String(x.i)}
+              columns=${mapping.headers.map((/** @type {string} */ h, /** @type {number} */ i) => ({
+                // By place: a file's headers may repeat or be blank (S1.3.2).
+                id: `c${i}`,
+                header: h || `Column ${i + 1}`,
+                width: 140,
+                cell: (/** @type {any} */ x) => html`<span class="small">${x.r[i] ?? ''}</span>`,
+              }))} />
             <${FormError} error=${error} shown=${COLUMNS.map(([k]) => 'mapping.' + k).concat([
               'mapping.dateFormat',
             ])} />
@@ -429,36 +437,67 @@ function beforeLoan(review, r) {
 }
 
 /**
- * "Ignore future lines starting with:", beneath the row it asks about.
- * @param {{ r: any, set: (v: any) => void, cols: number }} p
+ * A line left out, asked whether to ignore lines like it from now on (S1.3.3.4): the row's body
+ * on the review's grid, open while the question is.
+ * @param {{ r: any, set: (v: any) => void }} p
  */
-function Asking({ r, set, cols }) {
-  if (r.asking == null || r.include || r.present) return null;
+function Asking({ r, set }) {
   const ok = () => r.asking.trim() && set({ remember: r.asking.trim(), asking: null });
   return html`
-    <tr class="asking">
-      <td colspan=${cols}>
-        <div class="ask-inline" role="group" aria-label="Remember this line">
-          <label for=${'ask-' + r.line}>Ignore future lines starting with:</label>
-          <input class="in" id=${'ask-' + r.line} value=${r.asking} data-help="remember"
-            onInput=${(/** @type {any} */ e) => set({ asking: e.currentTarget.value })}
-            onKeyDown=${(/** @type {KeyboardEvent} */ e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                ok();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                set({ asking: null });
-              }
-            }} />
-          <button type="button" class="btn sm" onClick=${() =>
-            set({ asking: null })}>Cancel</button>
-          <button type="button" class="btn sm primary" onClick=${ok}>OK</button>
-        </div>
-      </td>
-    </tr>
+    <div class="ask-inline" role="group" aria-label="Remember this line">
+      <label for=${'ask-' + r.line}>Ignore future lines starting with:</label>
+      <input class="in" id=${'ask-' + r.line} value=${r.asking} data-help="remember"
+        onInput=${(/** @type {any} */ e) => set({ asking: e.currentTarget.value })}
+        onKeyDown=${(/** @type {KeyboardEvent} */ e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            ok();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            set({ asking: null });
+          }
+        }} />
+      <button type="button" class="btn sm" onClick=${() => set({ asking: null })}>Cancel</button>
+      <button type="button" class="btn sm primary" onClick=${ok}>OK</button>
+    </div>
   `;
+}
+
+/** Whether a line's question is open: left out, and asked. @param {any} r */
+const asking = (r) => r.asking != null && !r.include && !r.present;
+
+/**
+ * A review's lines on the grid (S1.3.3, S12.20): one included is ticked, the grid's own tick
+ * box (S12.18.17), one already in the account never; one left out is dimmed, and asks beneath it
+ * while its question is open. Picks the lines' `include` from the grid's ticks, and their
+ * questions from the rows it opens.
+ * @param {any[]} lines @param {(i: number, v: any) => void} change
+ * @param {(r: any) => boolean} [canTick]
+ */
+function reviewGrid(lines, change, canTick = (r) => !r.present) {
+  const rows = lines.map((r, i) => ({ ...r, line: i }));
+  const keyOf = (/** @type {any} */ r) => String(r.line);
+  return {
+    rows,
+    rowKey: keyOf,
+    canTick,
+    rowClass: (/** @type {any} */ r) => (r.include && !r.notRead ? undefined : 'dim'),
+    selection: { all: false, ids: new Set(rows.filter((r) => r.include).map(keyOf)) },
+    onSelect: (/** @type {import('../kit/grid/selection.js').Selection} */ sel) => {
+      for (const r of rows) {
+        const on = canTick(r) && isTicked(sel, keyOf(r));
+        if (on !== !!r.include && canTick(r)) change(r.line, { include: on, asking: null });
+      }
+    },
+    opened: new Set(rows.filter(asking).map(keyOf)),
+    onOpened: (/** @type {Set<string>} */ o) => {
+      for (const r of rows) if (asking(r) && !o.has(keyOf(r))) change(r.line, { asking: null });
+    },
+    hasBody: asking,
+    body: (/** @type {any} */ r) =>
+      html`<${Asking} r=${r} set=${(/** @type {any} */ v) => change(r.line, v)} />`,
+  };
 }
 
 /**
@@ -487,8 +526,24 @@ function StatementReview({ review, setReview, close, done, part = null }) {
         i === j ? { ...r, ...v } : r
       ),
     });
-  const setRow = (/** @type {number} */ i, /** @type {string} */ k, /** @type {any} */ v) =>
-    change(i, { [k]: v });
+  const typed = useTyped();
+  /**
+   * A line's description or amount, changed in its cell (S12.20.13): what is typed waits there,
+   * Enter or leaving keeps it, Escape drops it.
+   * @param {string} k @param {string} label @param {boolean} [num]
+   */
+  const typedEdit = (k, label, num = false) => ({
+    draw: (/** @type {any} */ r) =>
+      html`
+        <input class=${num ? 'in num' : 'in'} aria-label=${label} data-help=${k}
+          value=${typed.has(`${r.line}:${k}`) ? typed.get(`${r.line}:${k}`) : r[k]}
+          onInput=${(/** @type {any} */ e) => typed.set(`${r.line}:${k}`, e.currentTarget.value)} />
+      `,
+    keep: (/** @type {any} */ r) => {
+      if (typed.has(`${r.line}:${k}`)) change(r.line, { [k]: typed.take(`${r.line}:${k}`) });
+    },
+    drop: (/** @type {any} */ r) => typed.take(`${r.line}:${k}`),
+  });
   const save = async (/** @type {boolean} */ leftOut = false) => {
     setBusy(true);
     setError(null);
@@ -590,52 +645,138 @@ function StatementReview({ review, setReview, close, done, part = null }) {
           ? html`<${Icon} name="check" /> yes`
           : html`<${Amt} v=${fromCents(diff)} /> short`}</div></div>
       </div>
-      <div class="table-wrap mt"><table class="t">
-        <thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead>
-        <tbody>${review.rows.map((/** @type {any} */ r, /** @type {number} */ i) =>
-          html`
-            <tr class=${r.include ? '' : 'dim'}>
-              <td><input type="checkbox" checked=${r.include} disabled=${r.present}
-                aria-label=${'Import ' + r.description} data-help="include" onChange=${() =>
-                  change(i, { include: !r.include, asking: null })} /></td>
-              <td class="dim">${date(r.date)}${beforeLoan(review, r)}</td>
-              <td><input class="in" value=${r
-                .description} aria-label="Description" data-help="description"
-                          onInput=${(/** @type {any} */ e) =>
-                            setRow(i, 'description', e.currentTarget.value)} />${r.confidence < 80
-                            ? html`
-                              <div class="small">
-                                <${StatePill} tone="info"
-                                  why="The reader wasn't sure of its sign: check it.">sign guessed</${StatePill}></div>
-                            `
-                            : null}</td>
-              <td class="num"><input class="in num" value=${r.amount} aria-label="Amount"
-                          data-help="amount" style=${{ maxWidth: '120px' }}
-                          onInput=${(/** @type {any} */ e) =>
-                            setRow(i, 'amount', e.currentTarget.value)} /></td>
-              <td>
-                <${LineState} r=${{ ...r, line: i }} set=${(/** @type {any} */ v) =>
-                  change(i, v)} fresh=${html`<span class="pill info">new</span>`} />
-              </td>
-            </tr>
-            <${Asking} r=${{ ...r, line: i }} cols=${5} set=${(/** @type {any} */ v) =>
-              change(i, v)} />
-          `
-        )}</tbody>
-      </table></div>
+      <div class="mt">
+        <${ListGrid} label="The statement's lines" name="import-lines" readonly=${false}
+          ...${reviewGrid(review.rows, change)} columns=${[
+            {
+              id: 'date',
+              header: 'Date',
+              width: 130,
+              value: (/** @type {any} */ r) => r.date,
+              cell: (/** @type {any} */ r) =>
+                html`<span class="dim">${date(r.date)}</span>${beforeLoan(review, r)}`,
+            },
+            {
+              id: 'description',
+              header: 'Description',
+              grow: true,
+              help: 'description',
+              value: (/** @type {any} */ r) => r.description,
+              filter: { kind: 'text', value: (/** @type {any} */ r) => r.description },
+              cell: (/** @type {any} */ r) =>
+                html`${r.description}${
+                  r.confidence < 80
+                    ? html`
+                      ${' '}<${StatePill} tone="info"
+                        why="The reader wasn't sure of its sign: check it.">sign guessed</${StatePill}>
+                    `
+                    : null
+                }`,
+              edit: typedEdit('description', 'Description'),
+            },
+            {
+              id: 'amount',
+              header: 'Amount',
+              width: 140,
+              num: true,
+              help: 'amount',
+              value: (/** @type {any} */ r) => asNumber(r.amount),
+              cell: (/** @type {any} */ r) => r.amount,
+              edit: typedEdit('amount', 'Amount', true),
+            },
+            {
+              id: 'state',
+              header: 'State',
+              width: 260,
+              cell: (/** @type {any} */ r) =>
+                html`
+                  <${LineState} r=${r} set=${(/** @type {any} */ v) => change(r.line, v)}
+                    fresh=${html`<span class="pill info">new</span>`} />
+                `,
+            },
+          ]} />
+      </div>
       ${diff !== 0n
-        ? html`<label class="list-item" style=${{ cursor: 'pointer' }}><input type="checkbox"
-            id="f-accept-difference" checked=${review.accept}
-            onChange=${() =>
-          setReview({ ...review, accept: !review.accept })} /><span class="grow">Import
-            anyway: the Reconcile tab will show the ${html`<${Amt} v=${
-          fromCents(diff)
-        } />`} it is short</span></label>`
+        ? html`<div class="list-item"><span class="grow">Import anyway: the Reconcile tab will
+            show the ${html`<${Amt} v=${fromCents(diff)} />`} it is short</span><${Switch}
+            on=${review.accept} label="Import anyway" id="accept-difference" onChange=${(
+          /** @type {boolean} */ on,
+        ) => setReview({ ...review, accept: on })} /></div>`
         : null}
       <${FormError} error=${error} shown=${['periodStart', 'periodEnd', 'accountId']} />
     </${Dialog}>
   `;
 }
+
+/**
+ * A brokerage statement's positions against what MoolaKata holds (S1.3.3.8), on the grid
+ * (S12.20): each holding's quantity on the statement and here, its market value, and whether
+ * they match.
+ */
+const POSITION_COLUMNS = [
+  {
+    id: 'holding',
+    header: 'Holding',
+    grow: true,
+    value: (/** @type {any} */ p) => symbol(p.symbol) || p.label,
+    filter: { kind: 'text', value: (/** @type {any} */ p) => symbol(p.symbol) || p.label },
+    cell: (/** @type {any} */ p) =>
+      html`<b>${symbol(p.symbol) || p.label}</b>${
+        p.symbol ? html`${' '}<span class="small dim">${p.label}</span>` : null
+      }`,
+  },
+  {
+    id: 'statement',
+    header: 'Statement',
+    width: 120,
+    num: true,
+    value: (/** @type {any} */ p) => asNumber(p.quantity),
+    cell: (/** @type {any} */ p) => p.quantity ?? '—',
+  },
+  {
+    id: 'held',
+    header: 'MoolaKata',
+    width: 120,
+    num: true,
+    value: (/** @type {any} */ p) => asNumber(p.held),
+    cell: (/** @type {any} */ p) => p.held ?? html`<span class="dim">not held</span>`,
+  },
+  {
+    id: 'value',
+    header: 'Market Value',
+    width: 140,
+    num: true,
+    value: (/** @type {any} */ p) => asNumber(p.marketValue),
+    cell: (/** @type {any} */ p) => (p.marketValue ? html`<${Amt} v=${p.marketValue} />` : '—'),
+  },
+  {
+    id: 'check',
+    header: 'Check',
+    width: 140,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ p) => checkOf(p),
+      choices: () =>
+        ['checked', 'not matched', 'matches', 'short', 'over'].map((v) => ({ value: v, label: v })),
+    },
+    cell: (/** @type {any} */ p) =>
+      p.difference == null
+        ? html`<span class="pill">${checkOf(p)}</span>`
+        : Dec.of(p.difference).isZero()
+        ? html`<span class="pill"><${Icon} name="check" /> matches</span>`
+        : html`<span class="pill warn">${Dec.of(p.difference).abs()} ${checkOf(p)}</span>`,
+  },
+];
+
+/** A position's check against what is held, in words. @param {any} p */
+const checkOf = (p) =>
+  p.difference == null
+    ? (p.instrumentId || p.cash ? 'checked' : 'not matched')
+    : Dec.of(p.difference).isZero()
+    ? 'matches'
+    : Dec.of(p.difference).sign() > 0
+    ? 'short'
+    : 'over';
 
 /**
  * A brokerage or plan statement (S1.3.3.8): its summary, whose ending value becomes a value
@@ -748,55 +889,47 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
       <h4 style=${{ margin: '12px 0 8px' }} data-help="positions">Positions on ${date(
         review.periodEnd,
       )}</h4>
-      <div class="table-wrap"><table class="t">
-        <thead><tr><th>Holding</th><th class="num">Statement</th><th class="num">MoolaKata</th><th
-          class="num">Market Value</th><th></th></tr></thead>
-        <tbody>${review.positions.map((/** @type {any} */ p) =>
-          html`
-            <tr>
-              <td><b>${symbol(p.symbol) || p.label}</b>${p.symbol
-                ? html`<div class="small dim">${p.label}</div>`
-                : null}</td>
-              <td class="num">${p.quantity ?? '—'}</td>
-              <td class="num">${p.held ??
-                html`<span class="dim">not held</span>`}</td>
-              <td class="num">${p.marketValue ? html`<${Amt} v=${p.marketValue} />` : '—'}</td>
-              <td>${p.difference == null
-                ? html`<span class="pill">${
-                  p.instrumentId || p.cash ? 'checked' : 'not matched'
-                }</span>`
-                : Dec.of(p.difference).isZero()
-                ? html`<span class="pill"><${Icon} name="check" /> matches</span>`
-                : html`<span class="pill warn">${Dec.of(p.difference).abs()} ${
-                  Dec.of(p.difference).sign() > 0 ? 'short' : 'over'
-                }</span>`}</td>
-            </tr>${p.hint
-              ? html`
-                <tr>
-                  <td colspan="5" class="small"><${Icon} name="alert" /> ${symbol(p.symbol) ||
-                    p.label}: ${p.hint}.</td>
-                </tr>
-              `
-              : null}
-          `
-        )}</tbody>
-      </table></div>
+      <${ListGrid} label="Positions on the statement" name="import-positions" height="auto"
+        rows=${review.positions} columns=${POSITION_COLUMNS}
+        rowKey=${(/** @type {any} */ p) => p.symbol || p.label} />
+      ${review.positions.filter((/** @type {any} */ p) => p.hint).map((/** @type {any} */ p) =>
+        html`
+          <div class="list-item small"><${Icon} name="alert" /> ${symbol(p.symbol) ||
+            p.label}: ${p.hint}.</div>
+        `
+      )}
       <h4 style=${{ margin: '12px 0 8px' }} data-help="cash-activity">Cash Activity</h4>
-      <div class="table-wrap"><table class="t">
-        <thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th
-          ></th></tr></thead>
-        <tbody>${review.activity.map((/** @type {any} */ r, /** @type {number} */ i) =>
-          html`
-            <tr class=${r.include && !r.notRead ? '' : 'dim'}>
-              <td>${r.notRead ? null : html`
-                <input type="checkbox" checked=${r.include} disabled=${r.present}
-                  aria-label=${'Import ' + r.description} onChange=${() =>
-                    change(i, { include: !r.include, asking: null })} />
-              `}</td>
-              <td class="dim">${date(r.date)}</td>
-              <td>${r.description}</td>
-              <td class="num">${html`<${Amt} v=${r.amount} />`}</td>
-              <td>${r.notRead
+      <${ListGrid} label="Cash activity" name="import-activity"
+        ...${reviewGrid(review.activity, change, (r) => !r.present && !r.notRead)} columns=${[
+          {
+            id: 'date',
+            header: 'Date',
+            width: 130,
+            value: (/** @type {any} */ r) => r.date,
+            cell: (/** @type {any} */ r) => html`<span class="dim">${date(r.date)}</span>`,
+          },
+          {
+            id: 'description',
+            header: 'Description',
+            grow: true,
+            value: (/** @type {any} */ r) => r.description,
+            filter: { kind: 'text', value: (/** @type {any} */ r) => r.description },
+            cell: (/** @type {any} */ r) => r.description,
+          },
+          {
+            id: 'amount',
+            header: 'Amount',
+            width: 140,
+            num: true,
+            value: (/** @type {any} */ r) => asNumber(r.amount),
+            cell: (/** @type {any} */ r) => html`<${Amt} v=${r.amount} />`,
+          },
+          {
+            id: 'state',
+            header: 'State',
+            width: 300,
+            cell: (/** @type {any} */ r) =>
+              r.notRead
                 ? html`<span class="pill warn">not read</span> ${
                   r.kind === 'trade'
                     ? html`<a href="#" onClick=${(/** @type {Event} */ e) => {
@@ -807,15 +940,12 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
                       r.kind.replace('-', ' ')
                     }: enter it by hand</span>`
                 }`
-                : html`<${LineState} r=${{ ...r, line: 'b' + i }} set=${(
-                  /** @type {any} */ v,
-                ) => change(i, v)} fresh=${html`<span class="pill info">${r.kind}</span>`} />`}</td>
-            </tr>
-            <${Asking} r=${{ ...r, line: 'b' + i }} cols=${5} set=${(/** @type {any} */ v) =>
-              change(i, v)} />
-          `
-        )}</tbody>
-      </table></div>
+                : html`
+                  <${LineState} r=${{ ...r, line: 'b' + r.line }} set=${(/** @type {any} */ v) =>
+                    change(r.line, v)} fresh=${html`<span class="pill info">${r.kind}</span>`} />
+                `,
+          },
+        ]} />
       ${offBy.length
         ? html`
           <div class="notice warn mt">

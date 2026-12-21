@@ -6,11 +6,14 @@ two part marked; a reserve held in no account reads *in the budget's accounts*."
 from decimal import Decimal
 
 import pytest
-from browser import Household, choose, months_back, signed_in, wait
+from browser import GRID_ROWS, Household, choose, months_back, signed_in
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
 
-TABLE = ".card table.t"
+TABLE = '[role=grid][aria-label="Budgets compared"]'
+# Each budget's To Budget, beneath the grid.
+TO_BUDGET = '.kv > div:has-text("To Budget")'
 
 
 def dollars(v: Decimal, signed: bool = False) -> str:
@@ -29,7 +32,7 @@ def compared(h: Household) -> dict:
 
 
 def cells(page, row) -> list[str]:
-    return [" ".join(t.split()) for t in row.locator("td").all_inner_texts()]
+    return [" ".join(t.split()) for t in row.get_by_role("gridcell").all_inner_texts()]
 
 
 def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_part(
@@ -43,8 +46,9 @@ def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_p
     )
     choose(page, "#f-compared-with", h.envelope["id"])
     # Settled on the envelope budget's answer: the one first compared may have a To Budget too.
-    wait(page, f"{TABLE} >> text=To Budget", problems)
-    shown = {cells(page, r)[0]: cells(page, r) for r in page.locator(f"{TABLE} tbody tr").all()}
+    expect(page.locator(TO_BUDGET).last).to_contain_text("$")
+    every = page.locator(f"{TABLE} :is({GRID_ROWS}, .grid-foot [role=row])").all()
+    shown = {cells(page, r)[0]: cells(page, r) for r in every}
     # The reserve: its Left is its balance, unsigned, with its pill; the other budget plans
     # nothing there, so the two part.
     repair = rows["Transportation › Car maintenance"]
@@ -79,12 +83,12 @@ def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_p
         dollars(ta[0]), dollars(ta[1]), dollars(ta[2], signed=True),
         dollars(tb[0]), dollars(tb[1]), dollars(tb[2], signed=True),
     ]  # fmt: skip
-    # To Budget: a tracking budget has none; the envelope budget's is shown.
+    # To Budget: a tracking budget has none (its tooltip says why); the envelope budget's is shown.
     assert v["toBudget"] is None and v["otherToBudget"] is not None
-    assert shown["To Budget"] == [
-        "To Budget",
-        "a tracking budget has none",
-        dollars(Decimal(v["otherToBudget"]), signed=True),
+    to_budget = [" ".join(t.split()) for t in page.locator(TO_BUDGET).all_inner_texts()]
+    assert to_budget == [
+        f"{h.budget['name']}: To Budget none",
+        f"{h.envelope['name']}: To Budget {dollars(Decimal(v['otherToBudget']), signed=True)}",
     ]
     tip = page.locator(f"{TABLE} .pill:has-text('differs')").first.get_attribute("data-tip")
     assert tip == "The two budgets part on this line."
@@ -106,14 +110,10 @@ def test_a_line_both_budgets_plan_alike_is_not_marked(browser, household):
         browser, h, f"/ui/budgets/{twin['id']}/compare", f"{TABLE} >> text=Total"
     )
     choose(page, "#f-compared-with", h.budget["id"])
-    page.wait_for_function(
-        "() => [...document.querySelectorAll('.card table.t th')]"
-        ".some((t) => t.textContent.startsWith('Household'))"
-    )
-    page.wait_for_selector(f"{TABLE} >> text=To Budget")
-    texts = " ".join(page.locator(TABLE).inner_text().split())
+    expect(page.locator(f"{TABLE} [role=columnheader]").nth(4)).to_contain_text("Household")
+    texts = " ".join((page.locator(TABLE).inner_text() + page.locator(".kv").inner_text()).split())
     assert "differs" not in texts, texts
-    assert texts.count("a tracking budget has none") == 2
+    assert page.locator('.kv [data-tip="A tracking budget has none"]').count() == 2
     assert problems == []
     page.close()
 

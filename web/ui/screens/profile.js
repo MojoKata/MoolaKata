@@ -26,6 +26,7 @@ import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
 import { startAgain } from '../store/prefs.js';
+import { ListGrid } from '../components/listgrid.js';
 
 /** The user's own assumptions (S6.3), as their form's draft edits them. */
 class AsmRec extends Rec {
@@ -782,27 +783,9 @@ function BitcoinModels({ close }) {
         ? html`
           <p class="small dim" style=${{ marginTop: 0 }}>Today's price: ${fmt(v.price)}</p>
           <${ModelsChart} rows=${v.rows} history=${v.history} names=${MODEL_NAMES} />
-          <div class="table-wrap mt">
-            <table class="t">
-              <thead>
-                <tr>
-                  <th>Model</th>
-                  <th class="num">2030</th>
-                  <th class="num">2035</th>
-                  <th class="num">2045</th>
-                  <th>Source and Record</th>
-                </tr>
-              </thead>
-              <tbody>${v.rows.map((/** @type {any} */ r) =>
-                html`<tr><td>${MODEL_NAMES[r.model]}</td>${
-                  [2030, 2035, 2045].map((y) =>
-                    html`<td class="num">${
-                      r.at[y] == null ? html`<span class="dim">—</span>` : fmt(r.at[y])
-                    }</td>`
-                  )
-                }<td class="small dim">${r.record}</td></tr>`
-              )}</tbody>
-            </table>
+          <div class="mt">
+            <${ListGrid} label="Bitcoin models" name="bitcoin-models" rows=${v.rows}
+              rowKey=${(/** @type {any} */ r) => r.model} columns=${modelColumns(fmt)} />
           </div>
           <p class="small dim">Figures of ${v.figuresYear}</p>
         `
@@ -810,6 +793,36 @@ function BitcoinModels({ close }) {
     </${Dialog}>
   `;
 }
+
+/**
+ * The published bitcoin models (S6.3.1), on the grid (S12.20): each one's price in 2030, 2035 and
+ * 2045, and where it comes from.
+ * @param {(x: any) => string} fmt
+ */
+const modelColumns = (fmt) => [
+  {
+    id: 'model',
+    header: 'Model',
+    width: 200,
+    value: (/** @type {any} */ r) => MODEL_NAMES[r.model],
+    cell: (/** @type {any} */ r) => MODEL_NAMES[r.model],
+  },
+  ...[2030, 2035, 2045].map((y) => ({
+    id: String(y),
+    header: String(y),
+    width: 100,
+    num: true,
+    value: (/** @type {any} */ r) => (r.at[y] == null ? null : num(r.at[y])),
+    cell: (/** @type {any} */ r) =>
+      r.at[y] == null ? html`<span class="dim">—</span>` : fmt(r.at[y]),
+  })),
+  {
+    id: 'record',
+    header: 'Source and Record',
+    grow: true,
+    cell: (/** @type {any} */ r) => html`<span class="small dim">${r.record}</span>`,
+  },
+];
 
 /** The statement lines this person asked to ignore, by institution (S1.3.3.4). */
 function IgnoredLines() {

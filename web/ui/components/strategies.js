@@ -23,6 +23,7 @@ import { confirmAction } from '../kit/confirm.js';
 import { Action } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
+import { ListGrid, useTyped } from './listgrid.js';
 
 /** @param {any} v @param {boolean} cents */
 const money = (v, cents = false) =>
@@ -346,6 +347,7 @@ function AdjustDialog({ close }) {
   const [under, setUnder] = useState('');
   const [rows, setRows] = useState(/** @type {Record<string, any>} */ ({}));
   const [day, setDay] = useState(fmt.today());
+  const typed = useTyped();
   const g = groups?.find((x) => x.underlyingId === under) || groups?.[0];
   const row = (/** @type {any} */ c) =>
     rows[c.instrumentId] || {
@@ -376,6 +378,40 @@ function AdjustDialog({ close }) {
     toast(`${out.contracts} contract${out.contracts === 1 ? '' : 's'} adjusted`);
     close(out);
   });
+  /**
+   * A contract's adjusted figure, changed in its cell (S12.20.13): what is typed waits there,
+   * Enter or leaving keeps it, Escape drops it; a refusal marks its cell.
+   * @param {string} k @param {string} header
+   * @param {{ width: number, num?: boolean, help?: string, placeholder?: string }} o
+   */
+  const adjusted = (k, header, o) => ({
+    id: k,
+    header,
+    width: o.width,
+    num: o.num,
+    help: o.help,
+    cell: (/** @type {any} */ c) => row(c)[k],
+    edit: {
+      draw: (/** @type {any} */ c) =>
+        html`
+          <input class=${o.num ? 'in num' : 'in'} aria-label=${header}
+            placeholder=${o.placeholder} value=${typed.has(`${c.instrumentId}:${k}`)
+              ? typed.get(`${c.instrumentId}:${k}`)
+              : row(c)[k]} onInput=${(/** @type {any} */ e) =>
+              typed.set(`${c.instrumentId}:${k}`, e.currentTarget.value)} />
+        `,
+      keep: (/** @type {any} */ c) => {
+        if (typed.has(`${c.instrumentId}:${k}`)) {
+          set(c.instrumentId, k)(typed.take(`${c.instrumentId}:${k}`));
+        }
+      },
+      drop: (/** @type {any} */ c) => typed.take(`${c.instrumentId}:${k}`),
+      error: (/** @type {any} */ c) => {
+        const e = errAt(save.error, `contracts.${g.contracts.indexOf(c)}.${k}`);
+        return e ? said(e) : null;
+      },
+    },
+  });
   if (!groups) return null;
   return html`
     <${Dialog} title=${g
@@ -405,69 +441,30 @@ function AdjustDialog({ close }) {
               <${TypedInput} kind="date" value=${day} onInput=${setDay} />
               </${Field}>
               </div>
-              <div class="table-wrap">
-                <table class="t">
-                  <thead>
-                    <tr>
-                      <th>Contract</th>
-                      <th
-                        data-help="new-root">New Root</th>
-                      <th class="num">Strike</th>
-                      <th
-                        data-help="deliverable">Deliverable</th>
-                      <th class="num">Cash</th>
-                    </tr>
-                  </thead>
-                  <tbody>${g
-                    .contracts.map((/** @type {any} */ c, /** @type {number} */ i) => {
-                      const r = row(c);
-                      return html`
-                        <tr>
-                          <td><b>${symbol(c.symbol)}</b><div class="small dim">${c.held.join(
-                            '; ',
-                          )}</div></td>
-                          <td><input class="in" style=${{ maxWidth: '90px' }}
-                                        aria-label="New root" value=${r.root} onInput=${(
-                                          /** @type {any} */ e,
-                                        ) =>
-                                          set(c.instrumentId, 'root')(
-                                            e.currentTarget.value,
-                                          )} />${errAt(
-                                            save.error,
-                                            `contracts.${i}.root`,
-                                          )
-                                          ? html`<div class="err">${
-                                            said(errAt(save.error, `contracts.${i}.root`))
-                                          }</div>`
-                                          : null}</td>
-                          <td class="num"><input class="in num" style=${{ maxWidth: '90px' }}
-                                        aria-label="Strike" value=${r.strike} onInput=${(
-                                          /** @type {any} */ e,
-                                        ) =>
-                                          set(c.instrumentId, 'strike')(
-                                            e.currentTarget.value,
-                                          )} /></td>
-                          <td><input class="in"
-                                        style=${{
-                                          maxWidth: '180px',
-                                        }} aria-label="Deliverable" value=${r.deliverable}
-                                        placeholder="ex: 150 XYZ + 20 ABC" onInput=${(
-                                          /** @type {any} */ e,
-                                        ) =>
-                                          set(c.instrumentId, 'deliverable')(
-                                            e.currentTarget.value,
-                                          )} /></td>
-                          <td class="num"
-                          ><input class="in num" style=${{ maxWidth: '90px' }} aria-label="Cash"
-                                        value=${r.cash} onInput=${(/** @type {any} */ e) =>
-                                          set(c.instrumentId, 'cash')(
-                                            e.currentTarget.value,
-                                          )} /></td>
-                        </tr>
-                      `;
-                    })}</tbody>
-                </table>
-              </div>
+              <${ListGrid} label="Contracts adjusted" name="option-adjust" readonly=${false}
+                rows=${g.contracts} rowKey=${(/** @type {any} */ c) => c.instrumentId}
+                columns=${[
+                  {
+                    id: 'contract',
+                    header: 'Contract',
+                    grow: true,
+                    value: (/** @type {any} */ c) => symbol(c.symbol),
+                    cell: (/** @type {any} */ c) =>
+                      html`<b>${symbol(c.symbol)}</b> <span class="small dim">${
+                        c.held.join(
+                          '; ',
+                        )
+                      }</span>`,
+                  },
+                  adjusted('root', 'New Root', { width: 120, help: 'new-root' }),
+                  adjusted('strike', 'Strike', { width: 110, num: true }),
+                  adjusted('deliverable', 'Deliverable', {
+                    width: 200,
+                    help: 'deliverable',
+                    placeholder: 'ex: 150 XYZ + 20 ABC',
+                  }),
+                  adjusted('cash', 'Cash', { width: 110, num: true }),
+                ]} />
               <${FormError} error=${save.error} shown=${['date']} />
       `}
     </${Dialog}>

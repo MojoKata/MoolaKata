@@ -229,11 +229,13 @@ def test_compare_models_shows_a_dash_after_a_targets_year(browser, household):
     page, problems = signed_in(browser, h, "/ui/profile", 'button:has-text("Compare models")')
     page.route("**/ui/api/bitcoin-models", lambda route: route.fulfill(json=body))
     page.click('button:has-text("Compare models")')
-    wait(page, '.dialog tr:has-text("ARK base")', problems)
-    cells = page.locator('.dialog tr:has-text("ARK base") td.num').all_inner_texts()
+    # On the grid: a model's name, its three years, then its source.
+    ark = '.dialog [role=row]:has-text("ARK base")'
+    wait(page, ark, problems)
+    cells = page.locator(f"{ark} [role=gridcell]").all_inner_texts()[1:4]
     assert cells == ["$1.2M", "—", "—"]
-    assert page.locator('.dialog tr:has-text("Power law") td.num').all_inner_texts() == [
-        "$200K", "$400K", "$900K"]  # fmt: skip
+    law = page.locator('.dialog [role=row]:has-text("Power law") [role=gridcell]')
+    assert law.all_inner_texts()[1:4] == ["$200K", "$400K", "$900K"]
     assert problems == []
     page.close()
 

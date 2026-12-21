@@ -36,6 +36,7 @@ import { DraftForm, saveNow, saveOne, useDraft } from '../components/draft-form.
 import { FIELDS } from '../api/fields.js';
 import { Action, StatePill } from '../kit/state.js';
 import { MODEL_NAMES } from './profile.js';
+import { ListGrid } from '../components/listgrid.js';
 
 const GOAL = /** @type {Record<string, [string, string]>} */ ({
   retirement: ['Retirement', 'retire'],
@@ -136,6 +137,43 @@ const COMPARED = /** @type {Record<string, [string, string, string | null]>} */ 
 });
 const COLOURS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7', '--c8'];
 
+/**
+ * Projections compared (S6.6), on the grid (S12.20): each one's name and kind, then its goal's
+ * figures; one with no answer yet says why across them.
+ * @param {[string, string, string | null]} cols
+ */
+const comparedColumns = (cols) => {
+  const figures = cols.filter(Boolean).length;
+  return [
+    {
+      id: 'projection',
+      header: 'Projection',
+      grow: true,
+      value: (/** @type {any} */ x) => x.name,
+      filter: { kind: 'text', value: (/** @type {any} */ x) => x.name },
+      cell: (/** @type {any} */ x) =>
+        html`<a href=${`/ui/projections/${x.id}`}>${x.name}</a>${
+          x.result.answer
+            ? html`${' '}<span class="pill">${x.active ? 'active' : 'scenario'}</span>`
+            : null
+        }`,
+    },
+    ...cols.filter(Boolean).map((header, i) => ({
+      id: `figure-${i}`,
+      header,
+      width: 200,
+      num: true,
+      spanColumns: i === 0 ? (/** @type {any} */ x) => (x.result.answer ? 1 : figures) : undefined,
+      cell: (/** @type {any} */ x) =>
+        x.result.answer
+          ? compared(x.result.answer)[i]
+          : i === 0
+          ? html`<span class="dim">${said(x.headline)}</span>`
+          : '',
+    })),
+  ];
+};
+
 /** Its figures, each amount drawn as one, blurred in privacy mode (S12.3). @param {any} a */
 function compared(a) {
   if (a.kind === 'retirement') {
@@ -207,34 +245,9 @@ function Compare({ rows }) {
         : ready.length < chosen.length
         ? html`<${Loading} lines=${chosen.length} />`
         : html`
-          <div class="table-wrap mt">
-            <table class="t">
-              <caption class="sr-only">Their answers</caption>
-              <thead>
-                <tr><th>Projection</th>${cols.filter(Boolean).map((c) =>
-                  html`<th class="num">${c}</th>`
-                )}</tr>
-              </thead>
-              <tbody>${ready.map((x) => {
-                if (!x.result.answer) {
-                  return html`
-                    <tr>
-                      <td><a href=${`/ui/projections/${x.id}`}>${x.name}</a></td>
-                      <td
-                        colspan=${cols[2] ? 3 : 2} class="dim">${said(x.headline)}</td>
-                    </tr>
-                  `;
-                }
-                const figs = compared(x.result.answer);
-                return html`<tr><td><a href=${`/ui/projections/${x.id}`}>${x.name}</a> <span
-                  class="pill">${x.active ? 'active' : 'scenario'}</span></td>${
-                  figs.slice(
-                    0,
-                    cols[2] ? 3 : 2,
-                  ).map((f) => html`<td class="num">${f}</td>`)
-                }</tr>`;
-              })}</tbody>
-            </table>
+          <div class="mt">
+            <${ListGrid} label="Their answers" name="projections-compared" rows=${ready}
+              rowKey=${(/** @type {any} */ x) => x.id} columns=${comparedColumns(cols)} />
           </div>
         `}
     </div>
@@ -295,14 +308,17 @@ function Detail({ id, reloadList }) {
             reload,
           )}><${Icon} name="share" /> Share</${Action}>
       ${!x.access.mine
-        ? html`<label class="small dim" style=${{
-          display: 'flex',
-          gap: '6px',
-          alignItems: 'center',
-        }}>
-          <input type="checkbox" id="f-show-on-dashboard" checked=${x.shown} onChange=${() =>
-          showOnDashboard(x).then(reload, (e) => toast(e.message))} /> Show on my
-          Dashboard</label>`
+        ? html`
+          <span class="small dim"
+            style=${{
+              display: 'flex',
+              gap: '6px',
+              alignItems: 'center',
+            }}>Show on my Dashboard<${Switch} on=${x.shown} label="Show on my Dashboard"
+                      id="show-on-dashboard" onChange=${() =>
+                        showOnDashboard(x).then(reload, (/** @type {any} */ e) =>
+                          toast(e.message))} /></span>
+        `
         : null}
       ${!x.active
         ? html`

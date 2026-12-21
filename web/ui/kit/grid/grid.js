@@ -147,8 +147,9 @@ function owned(given, set, start) {
  *   layout?: Layout, onLayout?: (l: Layout) => void, name?: string,
  *   start?: { sort?: SortBy[], layout?: Layout },
  *   opened?: Set<string>, onOpened?: (o: Set<string>) => void, body?: (row: R) => any,
+ *   hasBody?: (row: R) => boolean,
  *   selection?: import('./selection.js').Selection,
- *   onSelect?: (s: import('./selection.js').Selection) => void,
+ *   onSelect?: (s: import('./selection.js').Selection) => void, canTick?: (row: R) => boolean,
  *   cells?: any[], onCells?: (c: any[]) => void, onMoveRow?: (from: number, to: number) => void,
  *   top?: R[], foot?: R[] | ((shown: R[]) => R[]), empty?: any, readonly?: boolean,
  *   rowHeight?: number,
@@ -159,6 +160,9 @@ function owned(given, set, start) {
  */
 export function Grid(p) {
   const { columns, rowKey, body } = p;
+  /** Whether a row opens to a body: every row where there is one, or those `hasBody` names. */
+  const opens = (/** @type {R | undefined} */ r) =>
+    !!body && r !== undefined && (p.hasBody?.(r) ?? true);
   const rowHeight = p.rowHeight ?? 44;
   const auto = p.height === 'auto';
   // As tall as its rows and still drawn in view only (S12.20.16.2): the rows scroll with the
@@ -560,14 +564,19 @@ export function Grid(p) {
     }
     setOpened(next);
   };
+  /** A row's key, where its tick box may be ticked: `canTick` says which may (S12.20.10). */
+  const tickable = (/** @type {number} */ i) => {
+    const k = keyOf(i), r = source.row(i);
+    return k !== null && r !== undefined && (p.canTick?.(r) ?? true) ? k : null;
+  };
   const tickRow = (/** @type {number} */ i, /** @type {boolean} */ range) => {
-    const k = keyOf(i);
+    const k = tickable(i);
     if (k === null || !p.onSelect) return;
     const on = !isTicked(selection, k);
     if (range && lastTicked.current >= 0) {
       const ids = [];
       for (let j = Math.min(i, lastTicked.current); j <= Math.max(i, lastTicked.current); j++) {
-        const kj = keyOf(j);
+        const kj = tickable(j);
         if (kj !== null) ids.push(kj);
       }
       p.onSelect(tickMany(selection, ids, on));
@@ -863,6 +872,18 @@ export function Grid(p) {
       go(to);
       return;
     }
+    // A switch in a cell, the one field live at rest (S12.20.13), turns with Space; one the
+    // focus is on turns by its own.
+    if (e.key === ' ' && !head && isData(at.row) && !t.closest('[role=switch]')) {
+      const sw = root.current?.querySelector(
+        `[data-at="${uid}:${at.row}:${at.col}"] [role=switch]`,
+      );
+      if (sw instanceof HTMLElement) {
+        handled();
+        if (!e.repeat) sw.click();
+        return;
+      }
+    }
     if (e.key === ' ' && ticks && (head || isData(at.row))) {
       handled();
       if (head) p.onSelect?.(tickAll(selection, source.count));
@@ -883,7 +904,7 @@ export function Grid(p) {
       handled();
       editFocus.current = true;
       setEditing({ ...at });
-    } else if (e.key === 'Enter' && body && col && col.id === firstData()) {
+    } else if (e.key === 'Enter' && opens(source.row(at.row)) && col && col.id === firstData()) {
       handled();
       toggle(at.row);
     }
@@ -1025,7 +1046,8 @@ export function Grid(p) {
     if (id === TICK) {
       const k = r === undefined ? null : rowKey(r);
       return html`
-        <input type="checkbox" class="grid-tick" tabindex="-1" disabled=${k === null}
+        <input type="checkbox" class="grid-tick" tabindex="-1"
+          disabled=${k === null || (r !== undefined && p.canTick?.(r) === false)}
           aria-label="Select row" checked=${k !== null && isTicked(selection, k)}
           onClick=${(/** @type {MouseEvent} */ e) => {
             e.stopPropagation();
@@ -1308,7 +1330,7 @@ export function Grid(p) {
                     }
                     : undefined}>
                   ${col.id === TICK || col.id === DRAG ? own(col.id, it.index, r) : html`
-                    ${col.id === firstData() && body && r !== undefined
+                    ${col.id === firstData() && opens(r)
                       ? html`
                         <span class="grid-toggle" aria-hidden="true"
                           onMouseDown=${(/** @type {Event} */ e) => e.preventDefault()}
@@ -1355,14 +1377,14 @@ export function Grid(p) {
                   transform: `translateY(${it.start - virtualizer.options.scrollMargin}px)`,
                 }}>
                 <div class=${rowCls} role="row" aria-rowindex=${idx}
-                  aria-expanded=${body && r !== undefined ? String(open) : undefined}>
+                  aria-expanded=${opens(r) ? String(open) : undefined}>
                   ${drawn}
                 </div>
-                ${open && body && r !== undefined
+                ${open && opens(r)
                   ? html`
                     <div class="grid-row grid-body" role="row" aria-rowindex=${idx + 1}>
                       <div class="grid-bodycell" role="gridcell" aria-colspan=${shown.length}
-                        ...${cellProps(it.index, BODY)}>${body(r)}</div>
+                        ...${cellProps(it.index, BODY)}>${body?.(/** @type {R} */ (r))}</div>
                     </div>
                   `
                   : null}

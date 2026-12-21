@@ -6,8 +6,21 @@ import re
 from decimal import Decimal
 
 import pytest
-from browser import Household, choose, made, months_back, signed_in, wait
+from browser import (
+    Household,
+    changed_cell,
+    choose,
+    column_of,
+    grid_cell,
+    grid_named,
+    grid_rows,
+    made,
+    months_back,
+    signed_in,
+    wait,
+)
 from edits import create, make, option_trade, saved
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import idle
 
@@ -709,18 +722,21 @@ def test_an_adjusted_underlying_gives_its_contracts_a_new_root(browser, househol
     wait(page, "#f-adjust-underlying", problems)
     choose(page, "#f-adjust-underlying", label="ZAJ")
     wait(page, '.dialog:has-text("Options on ZAJ after a corporate action")', problems)
-    contract = page.locator(".dialog tbody tr", has_text="ZAJ ")
+    adjust = grid_named(page.locator(".dialog"), "Contracts adjusted")
+    contract = grid_rows(adjust).filter(has_text="ZAJ ")
     assert "Short 1 in Adjusted desk" in contract.inner_text()
-    assert contract.get_by_label("New root").input_value() == "ZAJ1"
-    contract.get_by_label("Deliverable").fill("150 ZAJ + 20 zak")
-    contract.get_by_label("Cash").fill("12.50")
-    contract.get_by_label("Strike").fill("25.00")
-    contract.get_by_label("New root").fill("Z-?")
+    assert grid_cell(contract, column_of(adjust, "New Root")).inner_text() == "ZAJ1"
+    changed_cell(adjust, contract, "Deliverable", "150 ZAJ + 20 zak")
+    changed_cell(adjust, contract, "Cash", "12.50")
+    changed_cell(adjust, contract, "Strike", "25.00")
+    changed_cell(adjust, contract, "New Root", "Z-?")
     page.get_by_role("button", name="Adjust 1 contract").click()
-    wait(page, '.dialog tbody .err:has-text("The new root, such as XYZ1.")', problems)
+    # The refusal marks its cell, its reason the cell's tooltip (S12.20.13).
+    root = grid_cell(contract, column_of(adjust, "New Root"))
+    expect(root).to_have_attribute("data-tip", "The new root, such as XYZ1.")
     assert [p for p in problems if "/options/adjust" not in p] == [] and len(problems) == 1
     problems.clear()
-    contract.get_by_label("New root").fill("ZAJ1")
+    changed_cell(adjust, contract, "New Root", "ZAJ1")
     page.get_by_role("button", name="Adjust 1 contract").click()
     wait(page, ".dialog", problems, state="detached")
     toast(page, "1 contract adjusted", problems)
@@ -745,9 +761,7 @@ def test_a_portfolios_performance_shows_its_returns(browser, household):
     trade(h, acct, f"{months_back(6)}-03", "buy", "ZPF", 10, 100)
     trade(h, acct, f"{months_back(1)}-03", "buy", "ZPF", 5, 120)
     p = made(make(h.c, "Portf", name="Growth", accountIds=[acct], benchmark="60-40"))
-    page, problems = signed_in(
-        browser, h, f"/ui/portfolios/{p['id']}", "text=Time-weighted returns by period"
-    )
+    page, problems = signed_in(browser, h, f"/ui/portfolios/{p['id']}", "text=Returns by Period")
     wait(page, "main svg", problems)
     kpis = page.locator("main .kpi").all_inner_texts()
     assert "1 account" in kpis[0] and "Time-Weighted Return (1Y)" in kpis[1]
@@ -755,9 +769,10 @@ def test_a_portfolios_performance_shows_its_returns(browser, household):
     assert page.locator('main :text("Benchmark: ")').count() >= 1
     page.locator('.chips[aria-label="Range"]').get_by_role("button", name="3M").click()
     wait(page, 'main .kpi:has-text("Time-weighted return (3M)")', problems)
-    rows = page.locator('main table:has(caption:text("Time-weighted")) tbody tr')
-    assert rows.last.inner_text().startswith("Growth")
-    assert rows.count() >= 2
+    # Returns by period on the grid: each account's, the portfolio's own at its foot.
+    returns = grid_named(page, "Time-weighted returns by period")
+    assert grid_rows(returns).count() >= 1
+    assert returns.locator(".grid-foot [role=row]").inner_text().startswith("Growth")
     assert problems == []
     page.close()
 

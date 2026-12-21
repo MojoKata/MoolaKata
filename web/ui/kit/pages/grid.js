@@ -815,7 +815,7 @@ export default function GridPage() {
         ],
       ]}>
       <${Demo} id="held" title="Held whole: open positions" report=${line}
-        note="2,000 positions, Instrument frozen, a total at the foot; tick rows; ▸ or Enter opens a row to its lots, a grid of their own.">
+        note="2,000 positions, Instrument frozen, a total at the foot; tick rows (the second can't be: canTick); ▸ or Enter opens a row to its lots, a grid of their own.">
         <div class="grid-demo">
           <${Grid} label="Open positions" columns=${POSITION_COLUMNS} source=${rows}
             rowKey=${(/** @type {any} */ p) => p.id} sort=${sort} foot=${[TOTAL_ROW]}
@@ -824,7 +824,7 @@ export default function GridPage() {
             selection=${ticked} onSelect=${(/** @type {any} */ s) => {
               setTicked(s);
               setLine(show({ ticked: tickedCount(s, POSITIONS.length) }));
-            }}
+            }} canTick=${(/** @type {any} */ p) => p.id !== POSITIONS[1].id}
             onSort=${(/** @type {any} */ s) => {
               setSort(s);
               setOpened(new Set());

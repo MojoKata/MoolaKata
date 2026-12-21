@@ -43,7 +43,7 @@ import { Icon } from '../kit/icon.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from '../components/help.js';
-import { errAt, Field, FormError, SwitchRow, TypedInput } from '../kit/fields.js';
+import { errAt, Field, FormError, Switch, SwitchRow, TypedInput } from '../kit/fields.js';
 import { ShareDialog } from '../components/share.js';
 import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
 import { ReceiptsList } from '../components/receipts-list.js';
@@ -743,32 +743,10 @@ function TickOff({ close, a }) {
             value=${balance} onInput=${setBalance} required disabled=${!!rec} /></${Field}></div>
         ${rec
           ? html`
-            <div class="table-wrap" style=${{ maxHeight: '320px', overflow: 'auto' }}>
-              <table class="t">
-                <caption class="sr-only">Transactions to tick</caption>
-                <thead>
-                  <tr>
-                    <th>Cleared</th>
-                    <th>Date</th>
-                    <th>Payee</th>
-                    <th class="num">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>${rows.map((/** @type {any} */ t) =>
-                  html`
-                    <tr>
-                      <td><input type="checkbox" checked=${t.cleared}
-                            aria-label=${'Cleared: ' + (t.payee || '')} onChange=${() =>
-                              tick(t)} /></td>
-                      <td class="dim">${date(t.date)}</td>
-                      <td>${t.payee}</td>
-                      <td class="num">
-                        <${Amt} v=${t.amount} signed />
-                      </td>
-                    </tr>
-                  `
-                )}</tbody>
-              </table>
+            <div style=${{ maxHeight: '320px', overflow: 'auto' }}>
+              <${ListGrid} label="Transactions to tick" name="reconcile-ticks" rows=${rows}
+                columns=${tickColumns(tick)} rowKey=${(/** @type {any} */ t) => t.id}
+                sort=${[{ id: 'date', desc: false }]} empty="Nothing left to tick" />
             </div>
             <div class="kv mt">
               <div>
@@ -796,6 +774,51 @@ function TickOff({ close, a }) {
       </${Dialog}>
   `;
 }
+
+/**
+ * The transactions to tick off against a statement, on the grid (S1.11.6, S12.20): Cleared is
+ * the row's switch, saved as it turns (S12.20.13).
+ * @param {(t: any) => void} tick
+ */
+const tickColumns = (tick) => [
+  {
+    id: 'cleared',
+    header: 'Cleared',
+    width: 90,
+    filter: { kind: 'bool', value: (/** @type {any} */ t) => !!t.cleared },
+    value: (/** @type {any} */ t) => (t.cleared ? 1 : 0),
+    cell: (/** @type {any} */ t) =>
+      html`
+        <${Switch} on=${!!t.cleared} label=${'Cleared: ' + (t.payee || '')}
+          id=${'cleared-' + t.id} onChange=${() => tick(t)} />
+      `,
+  },
+  {
+    id: 'date',
+    header: 'Date',
+    width: 120,
+    value: (/** @type {any} */ t) => t.date,
+    filter: { kind: 'date', value: (/** @type {any} */ t) => t.date },
+    cell: (/** @type {any} */ t) => html`<span class="dim">${date(t.date)}</span>`,
+  },
+  {
+    id: 'payee',
+    header: 'Payee',
+    grow: true,
+    value: (/** @type {any} */ t) => t.payee ?? '',
+    filter: { kind: 'text', value: (/** @type {any} */ t) => t.payee ?? '' },
+    cell: (/** @type {any} */ t) => t.payee,
+  },
+  {
+    id: 'amount',
+    header: 'Amount',
+    width: 130,
+    num: true,
+    value: (/** @type {any} */ t) => asNumber(t.amount),
+    filter: { kind: 'amount', value: (/** @type {any} */ t) => asNumber(t.amount) },
+    cell: (/** @type {any} */ t) => html`<${Amt} v=${t.amount} signed />`,
+  },
+];
 
 /** @param {{ a: any, reload: () => void }} p */
 function Sharing({ a, reload }) {

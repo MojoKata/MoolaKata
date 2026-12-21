@@ -20,14 +20,7 @@ import { ShareDialog } from '../components/share.js';
 import { BarChart, FlowChart } from '../charts/chart.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { READ_ONLY, Record, whyNot, whyNotAdd, whyRead } from '../app/draft.js';
-import {
-  DraftDialog,
-  RecField,
-  RowErrors,
-  saveNow,
-  saveOne,
-  useDraft,
-} from '../components/draft-form.js';
+import { DraftDialog, RecField, saveNow, saveOne, useDraft } from '../components/draft-form.js';
 import { FIELDS } from '../api/fields.js';
 import { TransactionDialog } from './transaction-dialog.js';
 import { changes } from '../app/stream.js';
@@ -35,7 +28,14 @@ import { spreadByBalance } from '../app/reserves.js';
 import { Amt, said } from '../kit/amount.js';
 import { CategoriesTab, CategoryField } from '../components/categories.js';
 import { Action, Attention, StatePill } from '../kit/state.js';
-import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
+import {
+  asNumber,
+  choicesOf,
+  ListGrid,
+  useRecEdit,
+  useTyped,
+  wordsOf,
+} from '../components/listgrid.js';
 
 /** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
 const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
@@ -802,18 +802,8 @@ function Compare({ b, budgets, month }) {
     });
   const amt = (/** @type {any} */ v, /** @type {boolean} */ signed = false) =>
     v == null ? '—' : html`<${Amt} v=${String(v)} signed=${signed} />`;
-  const cells = (/** @type {any[]} */ side) =>
-    html`
-      <td class="num">${amt(side[0])}</td>
-      <td class="num">${amt(side[1])}</td>
-      <td class="num">${side[3] ? amt(side[2]) : amt(side[2], true)}</td>
-    `;
   const sum = (/** @type {any[]} */ rows, /** @type {number} */ k, /** @type {number} */ i) =>
     rows.reduce((t, r) => (sides(r)[k][i] == null ? t : t.add(dec(sides(r)[k][i]))), Dec.of(0));
-  const toBudget = (/** @type {any} */ v) =>
-    v == null
-      ? html`<td class="num dim" colspan="3">a tracking budget has none</td>`
-      : html`<td class="num" colspan="3"><b><${Amt} v=${v} signed /></b></td>`;
   return html`
     <div class="toolbar">
       <span class="small dim">${b.name} beside</span>
@@ -831,49 +821,60 @@ function Compare({ b, budgets, month }) {
       ? html`<${Loading} lines=${6} />`
       : html`
         <div class="card" style=${{ padding: '4px 8px' }}>
-          <table class="t">
-            <thead>
-              <tr>
-                <th></th>
-                <th class="num">${b.name}: Available</th>
-                <th class="num">Spent</th>
-                <th class="num">Left</th>
-                <th class="num">${otherName}: Available</th>
-                <th class="num">Spent</th>
-                <th class="num">Left</th>
-              </tr>
-            </thead>
-            <tbody>${v.rows.map((/** @type {any} */ r) =>
-              html`
-                <tr>
-                  <td>${r.label}${r.balance != null || r.otherBalance != null
-                    ? html`${' '}<span class="pill">reserve</span>`
-                    : null}${differs(r)
-                    ? html`
-                      ${' '}<${StatePill} tone="warn"
-                        why="The two budgets part on this line.">differs</${StatePill}>
-                    `
-                    : null}</td>
-                  ${cells(sides(r)[0])}${cells(sides(r)[1])}
-                </tr>
-              `
-            )}
-              <tr class="total">
-                <td><b>Total</b></td>
-                ${[0, 1].map((k) =>
-                  html`
-                    <td class="num"><b>${amt(sum(v.rows, k, 0))}</b></td>
-                    <td class="num"><b>${amt(sum(v.rows, k, 1))}</b></td>
-                    <td class="num"><b>${amt(sum(v.rows, k, 2), true)}</b></td>
-                  `
-                )}
-              </tr>
-              <tr>
-                <td><b>To Budget</b></td>
-                ${toBudget(v.toBudget)}${toBudget(v.otherToBudget)}
-              </tr>
-            </tbody>
-          </table>
+          <${ListGrid} label="Budgets compared" name="budgets-compared" rows=${v.rows}
+            foot=${[{ total: true }]} rowKey=${(/** @type {any} */ r) => r.label}
+            columns=${[
+              {
+                id: 'line',
+                header: 'Line',
+                grow: true,
+                value: (/** @type {any} */ r) => r.label,
+                filter: { kind: 'text', value: (/** @type {any} */ r) => r.label },
+                cell: (/** @type {any} */ r) =>
+                  r.total ? html`<b>Total</b>` : html`${r.label}${
+                    r.balance != null ||
+                      r.otherBalance != null
+                      ? html`${' '}<span class="pill">reserve</span>`
+                      : null
+                  }${
+                    differs(r)
+                      ? html`
+                        ${' '}<${StatePill} tone="warn"
+                          why="The two budgets part on this line.">differs</${StatePill}>
+                      `
+                      : null
+                  }`,
+              },
+              ...[0, 1].flatMap((k) =>
+                [[0, `${k ? otherName : b.name}: Available`], [1, 'Spent'], [2, 'Left']].map((
+                  [i, header],
+                ) => ({
+                  id: `${k}-${i}`,
+                  header,
+                  width: 140,
+                  num: true,
+                  value: (/** @type {any} */ r) => asNumber(sides(r)[k][i]),
+                  cell: (/** @type {any} */ r) =>
+                    r.total
+                      ? html`<b>${amt(sum(v.rows, k, Number(i)), i === 2)}</b>`
+                      : i === 2 && !sides(r)[k][3]
+                      ? amt(sides(r)[k][2], true)
+                      : amt(sides(r)[k][i]),
+                }))
+              ),
+            ]} />
+        </div>
+        <div class="kv mt">
+          ${[[b.name, v.toBudget], [otherName, v.otherToBudget]].map(([name, x]) =>
+            html`
+              <div>
+                <div class="k">${name}: To Budget</div>
+                <div class="v">${x == null
+                  ? html`<span class="dim" data-tip="A tracking budget has none">none</span>`
+                  : html`<${Amt} v=${x} signed />`}</div>
+              </div>
+            `
+          )}
         </div>
       `}
   `;
@@ -1984,6 +1985,13 @@ function EstimateDialog({ close, b, month, months }) {
   const [drop, setDrop] = useState(/** @type {Set<string>} */ (new Set()));
   const [amounts, setAmounts] = useState(/** @type {{ [id: string]: string }} */ ({}));
   const p = usePlanDraft(b, month);
+  const typed = useTyped();
+  // A proposal's line in the plan's draft, once it is applied: its refusal, at Save.
+  const lineOf = (
+    /** @type {any} */ x,
+  ) => /** @type {PlanLine | undefined} */ (p.draft?.records.find((y) =>
+    y.get('categoryId') === x.categoryId && y.state === 'new'
+  ) || p.draft?.records.find((y) => y.get('categoryId') === x.categoryId));
   // The proposals chosen, put into the plan's draft as it saves: an existing line takes the
   // amount and cadence, and keeps the rest of what it has (its target, where it is held).
   const apply = () => {
@@ -2022,51 +2030,85 @@ function EstimateDialog({ close, b, month, months }) {
         : !found.length
         ? html`<${Empty}>Nothing to go by yet</${Empty}>`
         : html`
-          <table class="t plan">
-            <thead>
-              <tr>
-                <th></th>
-                <th>Category</th>
-                <th class="num">Amount</th>
-                <th>Every</th>
-                <th>From</th>
-              </tr>
-            </thead>
-            <tbody>${found.map((x) => {
-              const r = /** @type {PlanLine | undefined} */ (p.draft?.records.find((y) =>
-                y.get('categoryId') === x.categoryId && y.state === 'new'
-              ) || p.draft?.records.find((y) =>
-                y.get('categoryId') === x.categoryId
-              ));
-              return html`
-                <tr>
-                  <td><input type="checkbox" aria-label=${`Keep ${x.label}`} data-help="keep"
-                    checked=${!drop.has(x.categoryId)} onChange=${() => {
-                      const next = new Set(drop);
-                      next.has(x.categoryId) ? next.delete(x.categoryId) : next.add(x.categoryId);
-                      setDrop(next);
-                    }} /></td>
-                  <td>${x.label}</td>
-                  <td class="num">
-                    <${TypedInput} kind="money" value=${amounts[x.categoryId] ??
-                      money(x.amount).slice(1)}
-                      onInput=${(/** @type {string} */ v) =>
-                        setAmounts({ ...amounts, [x.categoryId]: v })}
-                      aria-label=${`${x.label}: amount`} data-help="amount"
-                      bad=${r?.error('amount')} />
-                  </td>
-                  <td>${x.cadence === 'year' ? 'Year' : 'Month'}</td>
-                  <td class="small dim">${said(x.detail)}${x.target
-                    ? html`; a reserve toward ${shownMoney(x.target, { cents: false })}`
-                    : ''}</td>
-                </tr>
-              `;
-            })}</tbody>
-          </table>
+          <${ListGrid} label="Lines from your spending" name="budget-estimate" rows=${found}
+            readonly=${false} rowKey=${(/** @type {any} */ x) => x.categoryId}
+            selection=${{ all: true, ids: drop }}
+            onSelect=${(/** @type {import('../kit/grid/selection.js').Selection} */ s) =>
+              // Kept: every line but those unticked (the header's box ticks them all again).
+              setDrop(
+                s.all
+                  ? new Set(s.ids)
+                  : new Set(found.map((x) => x.categoryId).filter((k) => !s.ids.has(k))),
+              )}
+            columns=${[
+              {
+                id: 'category',
+                header: 'Category',
+                grow: true,
+                value: (/** @type {any} */ x) => x.label,
+                filter: { kind: 'text', value: (/** @type {any} */ x) => x.label },
+                cell: (/** @type {any} */ x) => x.label,
+              },
+              {
+                id: 'amount',
+                header: 'Amount',
+                width: 140,
+                num: true,
+                help: 'amount',
+                value: (/** @type {any} */ x) => asNumber(amounts[x.categoryId] ?? x.amount),
+                cell: (/** @type {any} */ x) =>
+                  amounts[x.categoryId] === undefined
+                    ? html`<${Amt} v=${x.amount} />`
+                    : '$' + amounts[x.categoryId],
+                edit: {
+                  draw: (/** @type {any} */ x) =>
+                    html`
+                      <${TypedInput} kind="money" value=${typed.has(x.categoryId)
+                        ? typed.get(x.categoryId)
+                        : amounts[x.categoryId] ?? money(x.amount).slice(1)}
+                        onInput=${(/** @type {string} */ v) => typed.set(x.categoryId, v)}
+                        aria-label=${`${x.label}: amount`} data-help="amount" />
+                    `,
+                  keep: (/** @type {any} */ x) => {
+                    if (typed.has(x.categoryId)) {
+                      setAmounts({ ...amounts, [x.categoryId]: typed.take(x.categoryId) });
+                    }
+                  },
+                  drop: (/** @type {any} */ x) => typed.take(x.categoryId),
+                  error: (/** @type {any} */ x) => lineOf(x)?.error('amount') ?? null,
+                },
+              },
+              {
+                id: 'every',
+                header: 'Every',
+                width: 90,
+                value: (/** @type {any} */ x) => x.cadence,
+                cell: (/** @type {any} */ x) => wordsOf(EVERY, x.cadence),
+              },
+              {
+                id: 'from',
+                header: 'From',
+                width: 320,
+                cell: (/** @type {any} */ x) =>
+                  html`<span class="small dim">${said(x.detail)}${
+                    x.target
+                      ? html`; a reserve toward ${shownMoney(x.target, { cents: false })}`
+                      : ''
+                  }</span>`,
+              },
+            ]} />
         `}
     </${DraftDialog}>
   `;
 }
+
+/** How often a plan's line comes round (S7.3). */
+const EVERY = /** @type {[string, string][]} */ ([['month', 'Month'], ['year', 'Year']]);
+/** What an envelope's overspending does (S7.13). */
+const OVERSPENT = /** @type {[string, string][]} */ ([
+  ['carry', 'Carried negative'],
+  ['next', "From next month's To Budget"],
+]);
 
 /**
  * The plan from the month shown on: a line per category, monthly or yearly, rolling over or
@@ -2102,7 +2144,7 @@ function PlanDialog({ close, b, month }) {
   const rows = /** @type {PlanLine[]} */ (
     (draft?.records || []).filter((r) => !r.removed && r instanceof PlanLine)
   );
-  const span = 6 + (envelope ? 1 : 0) + (b.reserves ? 2 : 0);
+  const edit = useRecEdit();
   // A line added and left without a category is no line.
   const before = () => {
     for (const r of rows) if (r.state === 'new' && !r.get('categoryId')) draft?.remove(r);
@@ -2111,81 +2153,154 @@ function PlanDialog({ close, b, month }) {
     <${DraftDialog} f=${p.f} title=${`Plan from ${monthLabel(month)}`} wide close=${close}
       before=${before} what="The plan" done="Plan saved"
       note="Earlier months keep the plan they had.">
-      <table class="t plan">
-        <thead>
-          <tr>
-            <th>Category</th>
-            <th class="num">Amount</th>
-            <th>Every</th>
-            <th>Rollover</th>
-            ${envelope ? html`<th>Overspent</th>` : null}
-            ${b.reserves
-              ? html`
-                <th class="num">Target</th>
-                <th>Held In</th>
-              `
-              : null}
-            <th>Projection</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>${rows.map((r) =>
-          html`
-            <tr key=${r.key}>
-              <td>${r.state === 'new'
-                ? html`
-                  <${CategoryField} rec=${r} name="categoryId" bare label="Category"
-                    help="category" id=${'plan-' + r.key}
-                    first=${['', 'Choose a category']} only=${(/** @type {any} */ c) =>
-                      c.kind !== 'transfer' &&
-                      (c.id === r.get('categoryId') || !taken.has(c.id))} />
-                `
-                : p.paths[r.get('categoryId')] || 'A category'}</td>
-              <td class="num">
-                <${RecField} rec=${r} name="amount" bare label="Amount" help="amount" />
-              </td>
-              <td>
+      <${ListGrid} label="The plan's lines" name="budget-plan" rows=${rows} readonly=${false}
+        rowKey=${(/** @type {any} */ r) => r.key} columns=${[
+          {
+            id: 'category',
+            header: 'Category',
+            grow: true,
+            help: 'category',
+            value: (/** @type {any} */ r) => p.paths[r.get('categoryId')] || '',
+            filter: {
+              kind: 'text',
+              value: (/** @type {any} */ r) => p.paths[r.get('categoryId')] || '',
+            },
+            cell: (/** @type {any} */ r) =>
+              r.get('categoryId')
+                ? p.paths[r.get('categoryId')] || 'A category'
+                : html`<span class="dim">Choose a category</span>`,
+            // A new line's category is chosen in its cell; a line kept names its own.
+            edit: edit((/** @type {any} */ r) => r, 'categoryId', (/** @type {any} */ r) =>
+              html`
+                <${CategoryField} rec=${r} name="categoryId" bare label="Category"
+                  help="category" id=${'plan-' + r.key} first=${['', 'Choose a category']}
+                  only=${(/** @type {any} */ c) =>
+                    c.kind !== 'transfer' && (c.id === r.get('categoryId') || !taken.has(c.id))} />
+              `, (/** @type {any} */ r) => r.state === 'new'),
+          },
+          {
+            id: 'amount',
+            header: 'Amount',
+            width: 130,
+            num: true,
+            help: 'amount',
+            value: (/** @type {any} */ r) => asNumber(r.get('amount')),
+            cell: (/** @type {any} */ r) =>
+              r.get('amount') == null ? '' : html`<${Amt} v=${r.get('amount')} />`,
+            edit: edit(
+              (/** @type {any} */ r) => r,
+              'amount',
+              (/** @type {any} */ r) =>
+                html`<${RecField} rec=${r} name="amount" bare label="Amount" help="amount" />`,
+            ),
+          },
+          {
+            id: 'every',
+            header: 'Every',
+            width: 110,
+            help: 'every',
+            value: (/** @type {any} */ r) => r.get('cadence'),
+            cell: (/** @type {any} */ r) => wordsOf(EVERY, r.get('cadence')),
+            edit: edit((/** @type {any} */ r) => r, 'cadence', (/** @type {any} */ r) =>
+              html`
                 <${RecField} rec=${r} name="cadence" bare label="Every" help="every"
-                  options=${[['month', 'Month'], ['year', 'Year']]} />
-              </td>
-              <td>
+                  options=${EVERY} keepsEnter=${true} />
+              `),
+          },
+          {
+            id: 'rollover',
+            header: 'Rollover',
+            width: 100,
+            help: 'rollover',
+            // A yes or no, its switch live in the cell (S12.20.13).
+            cell: (/** @type {any} */ r) =>
+              html`
                 <${RecField} rec=${r} name="rollover" bare label="Rollover" help="rollover"
                   disabled=${r.get('cadence') === 'year'} />
-              </td>
-              ${envelope
-                ? html`
-                  <td>
-                    <${RecField} rec=${r} name="overspend" bare label="Overspent"
-                      help="overspent" options=${[
-                        ['carry', 'Carried negative'],
-                        ['next', "From next month's To Budget"],
-                      ]} />
-                  </td>
-                `
-                : null}
-              ${b.reserves
-                ? html`
-                  <td class="num">
+              `,
+          },
+          ...(envelope
+            ? [{
+              id: 'overspend',
+              header: 'Overspent',
+              width: 200,
+              help: 'overspent',
+              cell: (/** @type {any} */ r) => wordsOf(OVERSPENT, r.get('overspend')),
+              edit: edit((/** @type {any} */ r) => r, 'overspend', (/** @type {any} */ r) =>
+                html`
+                  <${RecField} rec=${r} name="overspend" bare label="Overspent" help="overspent"
+                    options=${OVERSPENT} keepsEnter=${true} />
+                `),
+            }]
+            : []),
+          ...(b.reserves
+            ? [
+              {
+                id: 'target',
+                header: 'Target',
+                width: 120,
+                num: true,
+                help: 'target',
+                value: (/** @type {any} */ r) => asNumber(r.get('target')),
+                cell: (/** @type {any} */ r) =>
+                  r.get('target') == null
+                    ? html`<span class="dim">none</span>`
+                    : html`<${Amt} v=${r.get('target')} />`,
+                edit: edit((/** @type {any} */ r) => r, 'target', (/** @type {any} */ r) =>
+                  html`
                     <${RecField} rec=${r} name="target" bare label="Target" help="target"
-                      placeholder="none" style=${{ width: '90px', textAlign: 'right' }} />
-                  </td>
-                  <td>
+                      placeholder="none" />
+                  `),
+              },
+              {
+                id: 'held-in',
+                header: 'Held In',
+                width: 180,
+                help: 'held-in',
+                cell: (/** @type {any} */ r) => wordsOf(heldOptions, r.get('heldInId')),
+                edit: edit((/** @type {any} */ r) => r, 'heldInId', (/** @type {any} */ r) =>
+                  html`
                     <${RecField} rec=${r} name="heldInId" bare label="Held in" help="held-in"
-                      options=${heldOptions} />
-                  </td>
-                `
-                : null}
-              <td>
+                      options=${heldOptions} keepsEnter=${true} />
+                  `),
+              },
+            ]
+            : []),
+          {
+            id: 'projection',
+            header: 'Projection',
+            width: 180,
+            help: 'projection',
+            cell: (/** @type {any} */ r) => wordsOf(plans, r.get('projectionId')),
+            edit: edit((/** @type {any} */ r) => r, 'projectionId', (/** @type {any} */ r) =>
+              html`
                 <${RecField} rec=${r} name="projectionId" bare label="Projection"
-                  help="projection" options=${plans} />
-              </td>
-              <td><button type="button" class="icon-btn" aria-label="Remove" onClick=${() =>
-                draft?.remove(r)}><${Icon} name="x" /></button></td>
-            </tr>
-            <${RowErrors} rec=${r} span=${span} />
+                  help="projection" options=${plans} keepsEnter=${true} />
+              `),
+          },
+          {
+            id: 'remove',
+            header: '',
+            width: 48,
+            cell: () => '',
+            tools: (/** @type {any} */ r) => [{
+              glyph: 'x',
+              cls: 'row-tool',
+              label: `Remove ${p.paths[r.get('categoryId')] || 'the line'}`,
+              tip: 'Remove',
+              onClick: () => draft?.remove(r),
+            }],
+          },
+        ]} />
+      ${rows.map((r) =>
+        r.error(null)
+          ? html`
+            <div class="err" role="alert">${p.paths[r.get('categoryId')] || 'A new line'}: ${said(
+              r.error(null),
+            )}</div>
           `
-        )}</tbody>
-      </table>
+          : null
+      )}
       <button type="button" class="btn sm mt" onClick=${() => p.add()}>
         <${Icon} name="plus" /> Add a Category</button>
       </${DraftDialog}>

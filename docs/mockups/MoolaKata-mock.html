@@ -1713,7 +1713,16 @@ function payoffTab(a) {
     ${lineChart({ labels, series: [{ name: 'Schedule', color: 'var(--fg-muted)', values: yrs.map((k) => base.bals[k]), width: 1.5 }, { name: 'With your plan', color: 'var(--accent)', values: yrs.map((k) => plan.bals[Math.min(k, plan.bals.length - 1)]) }], h: 240, area: false })}
     <div class="legend mt"><span><i style="background:var(--fg-muted)"></i>Schedule · paid off ${monthLabel(L, base.months - 1)}</span><span><i style="background:var(--accent)"></i>With your plan · ${monthLabel(L, plan.months - 1)}</span></div>
     <div class="kv mt"><div><div class="k">Paid off</div><div class="v">${monthLabel(L, plan.months - 1)}</div></div><div><div class="k">Months saved</div><div class="v">${months}</div></div><div><div class="k">Interest saved</div><div class="v up">${money(saved, { cents: false })}</div></div><div><div class="k">Interest still to pay</div><div class="v">${money(plan.interest, { cents: false })}</div></div></div>
-    ${recast ? `<div class="table-wrap"><table class="t mt"><thead><tr><th>After the ${money(P.lump, { cents: false })} Lump Sum</th><th class="num">Payment</th><th>Paid Off</th><th class="num">Interest Saved</th></tr></thead><tbody><tr><td>Shorten the loan</td><td class="num">${money(base.pmt)}</td><td>${monthLabel(L, plan.months - 1)}</td><td class="num">${money(saved, { cents: false })}</td></tr><tr><td>Recast <span class="small dim">· $250 fee</span></td><td class="num">${money(recast.rows[lumpAt + 1] ? recast.rows[lumpAt + 1].pmt : base.pmt)}</td><td>${monthLabel(L, recast.months - 1)}</td><td class="num">${money(base.interest - recast.interest - 250, { cents: false })}</td></tr></tbody></table></div>` : ''}
+    ${recast ? `<div class="mt">${dgrid({ key: 'payoff-recast', auto: true, rows: [
+      { k: 'shorten', words: 'Shorten the loan', pmt: base.pmt, off: monthLabel(L, plan.months - 1), saved },
+      { k: 'recast', words: 'Recast <span class="small dim">· $250 fee</span>', pmt: recast.rows[lumpAt + 1] ? recast.rows[lumpAt + 1].pmt : base.pmt, off: monthLabel(L, recast.months - 1), saved: base.interest - recast.interest - 250 },
+    ], id: (x) => x.k, name: (x) => x.k, cols: [
+      // Shortening the loan against recasting it (S6.10.3), on the grid (S12.20).
+      { id: 'after', h: `After the ${money(P.lump, { cents: false })} Lump Sum`, grow: true, cell: (x) => x.words },
+      { id: 'pmt', h: 'Payment', num: true, kind: 'amount', v: (x) => x.pmt, cell: (x) => money(x.pmt) },
+      { id: 'off', h: 'Paid Off', v: (x) => x.off, cell: (x) => x.off },
+      { id: 'saved', h: 'Interest Saved', num: true, kind: 'amount', v: (x) => x.saved, cell: (x) => money(x.saved, { cents: false }) },
+    ] })}</div>` : ''}
     <div class="notice mt">${icon('info')}<div>Investing the same money at 6% a year instead would be worth about <b>${money(inv, { cents: false })}</b> by ${monthLabel(L, plan.months - 1)}, against <b>${money(saved, { cents: false })}</b> of interest saved.</div></div></div>
     <div class="grid"><div class="card"><h3>Your Plan</h3>${pfIn('Extra each month', 'extra')}<div class="row">${field('From', inp('', '', 'date'))}${field('Until', inp('', '', 'date'))}</div>
       <div class="row">${pfIn('Extra once a year', 'yearly')}${field('In', sel(['January', 'June', 'December'], 'December'))}</div><div class="row">${pfIn('Lump sum', 'lump')}${field('Lump sum date', inp('2027-01-01', '', 'date'))}</div>
@@ -1747,6 +1756,8 @@ function goalTab() {
     <p class="small dim" data-help="assumptions"><span>Years of school: ${G.years}, from 2036</span> · <span>Cost per year: ${money(+G.cost, { cents: false })} today</span> · <span>Return: 6% a year</span> · <span>Education inflation: ${G.infl}% a year</span></p></div>
     <div class="card"><h3>Assumptions</h3>${field('First year of school', inp('2036'), 'From Lisa’s birth year, 2018.')}${gIn('Years of school', 'years')}${gIn('Cost per year (today’s dollars)', 'cost')}<div class="chips" style="margin:-4px 0 12px">${[['Public in-state', 28000], ['Public out-of-state', 47000], ['Private', 62000]].map(([l, v]) => `<button class="chip ${+G.cost === v ? 'on' : ''}" data-act="goalcost" data-v="${v}">${l}</button>`).join('')}</div>${gIn('Education inflation', 'infl')}${gIn('Monthly contribution', 'monthly')}${field('Saving until', sel(['When school starts', 'At Lisa’s age', 'On a date'], 'When school starts'))}</div></div>`;
 }
+// A 529's contributions, each one (S1.8.2): date, whom from and how related, amount, election.
+const EDU_CONTRIBS = [['2024-01-15', 'Candace Doe', 'grandmother', 90000, true], ['2025-03-01', 'John Doe', 'father', 2500, false], ['2025-06-30', 'Jane Doe', 'owner', 6000, false], ['2026-06-30', 'Jane Doe', 'owner', 6000, false]];
 function contribTab() {
   const rows = [['2026', 'Jane Doe', 'owner', 6000, ''], ['2026', 'Candace Doe', 'grandmother', 0, 'Covered by her 2024 five-year election (year 3 of 5)'], ['2025', 'Jane Doe', 'owner', 6000, ''], ['2025', 'John Doe', 'father', 2500, ''], ['2024', 'Candace Doe', 'grandmother', 90000, 'Five-year election 2024–2028: $18,000 a year against the exclusion']];
   return `<div class="card"><h3>Record a Contribution</h3><div class="row">${field('Contribution date', inp('2026-10-05', '', 'date'))}${field('Contribution amount', inp('', '', 'money'))}${field('Contributor', sel(['You', 'Candace Doe', 'John Doe'], 'You'))}${field('Paid from', sel(['Not recorded here', 'Joint Household', 'Everyday Checking'], 'Joint Household'))}</div>
@@ -1757,6 +1768,13 @@ function contribTab() {
     { id: 'who', h: 'Contributor', kind: 'text', v: (r) => r[1], cell: (r) => `<span style="white-space:nowrap">${r[1]} <span class="small dim">· ${r[2]}</span></span>` },
     { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[3], cell: (r) => (r[3] ? money(r[3], { cents: false }) : '<span class="dim">—</span>') },
     { id: 'excl', h: 'Against the Annual Gift Exclusion', grow: true, cls: 'small', cell: (r) => r[4] || `${money(r[3], { cents: false })} of ${money(19000, { cents: false })} for ${r[0]}` },
+  ] })}</div>
+  <div class="card mt" style="padding:12px"><h3>Contributions</h3>${dgrid({ key: 'edu-contributions', rows: EDU_CONTRIBS, id: (r) => r[0] + r[1], name: (r) => `${r[1]}, ${r[0]}`, sort: ['d', 'asc'], empty: 'No contributions yet', cols: [
+    // Each contribution (S1.8.2): From shows whom it was from; changed in its cell, its picker
+    // drawn there only then (S12.20.13), saved as the cell is kept.
+    { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => r[0] },
+    { id: 'from', h: 'From', grow: true, kind: 'text', v: (r) => r[1], cell: (r) => `<span class="retag">${esc(r[1])} <span class="small dim">· ${esc(r[2])}</span>${r[4] ? ' <span class="pill info">five-year election</span>' : ''}</span>` },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[3], cell: (r) => money(r[3]) },
   ] })}</div>
   <div class="grid g2 mt"><div class="card"><h3>State Tax Deduction</h3><div class="list-item"><span class="grow dim">Utah credit, ${state.year}</span>on up to ${money(2410, { cents: false })}</div></div>
   <div class="card"><h3>Rollover to a Roth IRA</h3><div class="list-item"><span class="grow dim">Possible from</span>2033-05-02 <span class="small dim">· open 15 years</span></div><div class="list-item"><span class="grow dim">Lifetime limit</span>${money(35000, { cents: false })} · used $0</div><div class="list-item"><span class="grow dim">Not eligible</span>contributions of the last 5 years and their earnings</div></div></div>`;
@@ -1890,6 +1908,14 @@ function gridAllCols(g, cols = g.cols) {
   return g.order.filter((id) => by[id]).map((id) => by[id]).sort((a, b) => rank(a) - rank(b));
 }
 const gridTicked = (g, id) => (g.all ? !g.ticks.has(id) : g.ticks.has(id));
+// A review's grid as it starts (S1.3.3): the lines to bring in ticked, a line asking opened.
+function gridSeed(key, ticks, open = []) {
+  const g = gridOf(key);
+  if (g.seeded) return;
+  g.seeded = true;
+  for (const id of ticks) g.ticks.add(id);
+  for (const id of open) g.open.add(id);
+}
 const gridCount = (g) => (g.all ? g.total - g.ticks.size : g.ticks.size);
 const gridCmp = (a, b) => (a == null ? 1 : b == null ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b)));
 // A lot's or a leg's days held, as of the mockup's today.
@@ -1902,7 +1928,9 @@ function gridHead(key, g, c, first) {
   const pin = gridPin(g, c) ? ' pin' : '';
   if (c.fixed) return `<th class="${c.num ? 'num' : ''}${pin}" data-col="${c.id}"><span class="sr-only">${esc(c.label || c.h)}</span></th>`;
   const s = g.sort && g.sort[0] === c.id ? g.sort[1] : null;
-  const w = g.w[c.id] ? ` style="width:${g.w[c.id]}px;min-width:${g.w[c.id]}px"` : '';
+  // A column's width: as the person dragged it, else its own (c.w), else as the table lays it out.
+  const wd = g.w[c.id] || c.w;
+  const w = wd ? ` style="width:${wd}px;min-width:${wd}px"` : '';
   const sorts = c.v ? ` data-act="gsort" data-k="${key}" data-v="${c.id}" aria-sort="${s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : 'none'}"` : '';
   return `<th class="${c.num ? 'num' : ''}${c.grow ? ' grow' : ''}${pin}" data-col="${c.id}" tabindex="${first ? 0 : -1}"${sorts} ${c.hattrs || ''}${w}><div class="dg-hc"><span>${c.h}</span>${gfOf(g, c.id) ? `<span class="dg-funnel" role="img" aria-label="${esc(gfWords(c, gfOf(g, c.id)))}" title="${esc(gfWords(c, gfOf(g, c.id)))}">${icon('filter')}</span>` : ''}${s ? `<span class="dg-sort" aria-hidden="true">${s === 'asc' ? '▲' : '▼'}</span>` : ''}<button type="button" class="dg-menu" data-act="gmenu" data-k="${key}" data-v="${c.id}" tabindex="-1" aria-haspopup="menu" aria-label="${esc(c.label || c.h)} column’s menu" title="${esc(c.label || c.h)} column’s menu">${icon('dots')}</button></div></th>`;
 }
@@ -1916,7 +1944,8 @@ function dgrid(o) {
   const cols = gridCols(g);
   const n = cols.length;
   const inner = !!o.auto;
-  const empty = !inner && state.gridEmpty, failed = !inner && state.gridFailed && !empty;
+  // Empty when the MOCK pill says so, or when the list has no rows at all.
+  const empty = !inner && (state.gridEmpty || !o.rows.length), failed = !inner && state.gridFailed && !empty;
   let rows = empty || (failed && o.loading == null) ? [] : o.rows;
   // The grid's filters in force keep a row only if each holds of it (S12.20.17).
   const filtered = !inner && Object.keys(g.filters || {}).some((id) => gfOf(g, id));
@@ -1941,7 +1970,7 @@ function dgrid(o) {
     const id = String(o.id(r)), body = o.body ? o.body(r) : null, open = body && g.open.has(id), ticked = gridTicked(g, id);
     const name = o.name ? o.name(r) : id;
     const cells = cols.map((c) => {
-      if (c.tick) return `<td class="dg-tickcell${pinCls(c)}" data-col="${c.id}"><input type="checkbox" class="dg-tick" data-act="gtick" data-k="${o.key}" data-v="${esc(id)}" aria-label="Tick ${esc(name)}" ${ticked ? 'checked' : ''}></td>`;
+      if (c.tick) return `<td class="dg-tickcell${pinCls(c)}" data-col="${c.id}"><input type="checkbox" class="dg-tick" data-act="gtick" data-k="${o.key}" data-v="${esc(id)}" aria-label="Tick ${esc(name)}" ${ticked ? 'checked' : ''}${o.canTick && !o.canTick(r) ? ' disabled' : ''}></td>`;
       const v = c.cell(r);
       const cls = `${c.num ? 'num' : ''} ${c.cls || ''}${c.grow ? ' grow' : ''}${pinCls(c)}`.trim();
       const tog = c === lead && o.body ? `<button type="button" class="dg-toggle${body ? '' : ' none'}" ${body ? `data-act="gopen" data-k="${o.key}" data-v="${esc(id)}" aria-expanded="${!!open}" aria-label="${open ? 'Close' : 'Open'} ${esc(name)}" title="${open ? 'Close' : 'Open'} ${esc(name)}"` : 'tabindex="-1" aria-hidden="true"'}>${open ? '▾' : '▸'}</button>` : '';
@@ -2403,9 +2432,11 @@ function portfolioPage(id) {
     <div class="card mt"><h3>Value over Time<span class="spacer"></span>${rangeChips()}</h3>
       ${lineChart({ labels: lab, series: [{ name: name, color: 'var(--accent)', values: rangeSlice(PORT_VALUE) }, { name: 'Benchmark (VT)', color: 'var(--c3)', values: state.noSource ? [] : rangeSlice(BENCH), dash: true, width: 1.5 }, { name: 'Net contributions', color: 'var(--fg-muted)', values: rangeSlice(CONTRIB), width: 1.2 }], h: 280 })}
       <div class="legend mt"><span><i style="background:var(--accent)"></i>${esc(name)}</span><span><i style="background:var(--c3)"></i>Benchmark (VT)</span><span><i style="background:var(--fg-muted)"></i>Net contributions</span><span class="spacer"></span><a data-act="toast" data-v="Table view: every point as a row (for screen readers and copying)">Show as Table</a></div>${state.noSource ? '<div class="empty">No prices for the benchmark yet</div>' : ''}</div>
-    <div class="card mt"><h3>Returns by Period</h3><div class="table-wrap"><table class="t"><thead><tr><th>Account</th><th class="num">1M</th><th class="num">3M</th><th class="num">YTD</th><th class="num">1Y</th><th class="num">3Y (Ann.)</th><th class="num">5Y (Ann.)</th></tr></thead><tbody>
-      ${[['Individual Brokerage', 1.8, 4.2, 15.1, 17.2, 11.4, 12.9], ['Options Account', 'empty', 'empty', 9.8, 11.0, 8.2, null], ['Roth IRA', 1.5, 3.9, 14.0, 15.8, 10.9, 12.2], ['Rollover IRA', 1.1, 3.1, 11.6, 13.0, 9.1, 10.4], ['Cold storage', -3.1, 12.4, 31.2, 58.0, 41.8, 38.0]].map((r) => `<tr><td>${r[0]}</td>${r.slice(1).map((v) => `<td class="num">${v === 'empty' ? '<span class="dim" title="Nothing was invested in this period">—</span>' : v == null ? '<span class="dim">—</span>' : pct(v)}</td>`).join('')}</tr>`).join('')}
-    </tbody></table></div></div>`;
+    <div class="card mt"><h3>Returns by Period</h3>${dgrid({ key: 'portfolio-returns', auto: true, rows: [['Individual Brokerage', 1.8, 4.2, 15.1, 17.2, 11.4, 12.9], ['Options Account', 'empty', 'empty', 9.8, 11.0, 8.2, null], ['Roth IRA', 1.5, 3.9, 14.0, 15.8, 10.9, 12.2], ['Rollover IRA', 1.1, 3.1, 11.6, 13.0, 9.1, 10.4], ['Cold storage', -3.1, 12.4, 31.2, 58.0, 41.8, 38.0]], id: (r) => r[0], name: (r) => r[0], cols: [
+      // Each account's time-weighted returns by period (S5.2.2), on the grid (S12.20).
+      { id: 'acct', h: 'Account', grow: true, w: 180, kind: 'text', v: (r) => r[0], cell: (r) => r[0] },
+      ...['1M', '3M', 'YTD', '1Y', '3Y (Ann.)', '5Y (Ann.)'].map((h, i) => ({ id: `p${i}`, h, num: true, kind: 'number', v: (r) => (typeof r[i + 1] === 'number' ? r[i + 1] : null), cell: (r) => (r[i + 1] === 'empty' ? '<span class="dim" title="Nothing was invested in this period">—</span>' : r[i + 1] == null ? '<span class="dim">—</span>' : pct(r[i + 1])) })),
+    ] })}</div>`;
   else {
     // Its allocation by asset class (S5.2.4), above the holdings.
     const alloc = [
@@ -2637,10 +2668,17 @@ SCREENS.budgets = (param) => {
     const total = (i) => rows.reduce((t, r) => t + (i < 0 ? lefts(r)[-i - 1] : r[i]), 0);
     const leftCell = (r, k) => `<td class="num">${r[5 + k] != null ? money(r[5 + k]) : signed(lefts(r)[k])}</td>`;
     body = `<div class="toolbar"><span class="small dim">The active budget beside</span>${sel([other.name, 'Jane (personal)'], other.name).replace('class="in"', 'class="in" style="max-width:220px" aria-label="Scenario"')}${sel(['October 2026', 'Year to date'], 'October 2026').replace('class="in"', 'class="in" style="max-width:160px" aria-label="Range"')}</div>
-    <div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th></th><th class="num">Household: Available</th><th class="num">Spent</th><th class="num">Left</th><th class="num">${esc(other.name)}: Available</th><th class="num">Spent</th><th class="num">Left</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td>${r[0]}${r[5] != null ? ' <span class="pill">reserve</span>' : ''}${differs(r) ? ` ${statePill('differs', 'The two budgets part on this line.', 'warn')}` : ''}</td><td class="num">${money(r[1])}</td><td class="num">${money(r[2])}</td>${leftCell(r, 0)}<td class="num">${money(r[3])}</td><td class="num">${money(r[4])}</td>${leftCell(r, 1)}</tr>`).join('')}
-      <tr><td><b>Total</b></td><td class="num"><b>${money(total(1))}</b></td><td class="num"><b>${money(total(2))}</b></td><td class="num"><b>${signed(total(-1))}</b></td><td class="num"><b>${money(total(3))}</b></td><td class="num"><b>${money(total(4))}</b></td><td class="num"><b>${signed(total(-2))}</b></td></tr>
-      <tr><td><b>To Budget</b></td><td class="num dim" colspan="3">a tracking budget has none</td><td class="num" colspan="3"><b>${money(412)}</b></td></tr></tbody></table></div>
+    <div class="card" style="padding:4px 8px">${dgrid({ key: 'budgets-compared', rows, id: (r) => r[0], name: (r) => r[0], cols: [
+      // Two budgets side by side (S7.12.3), on the grid (S12.20): each line's Available, Spent
+      // and Left in each, a reserve's Left its balance.
+      { id: 'line', h: 'Line', grow: true, w: 260, kind: 'text', v: (r) => r[0], cell: (r) => `<span style="white-space:nowrap">${r[0]}${r[5] != null ? ' <span class="pill">reserve</span>' : ''}${differs(r) ? ` ${statePill('differs', 'The two budgets part on this line.', 'warn')}` : ''}</span>` },
+      ...[0, 1].flatMap((k) => [
+        { id: `a${k}`, h: `${k ? esc(other.name) : 'Household'}: Available`, num: true, kind: 'amount', v: (r) => r[1 + 2 * k], cell: (r) => money(r[1 + 2 * k]) },
+        { id: `s${k}`, h: 'Spent', num: true, kind: 'amount', v: (r) => r[2 + 2 * k], cell: (r) => money(r[2 + 2 * k]) },
+        { id: `l${k}`, h: 'Left', num: true, kind: 'amount', v: (r) => lefts(r)[k], cell: (r) => leftCell(r, k).replace(/^<td class="num">|<\/td>$/g, '') },
+      ]),
+    ], foot: { label: '<b>Total</b>', cells: { a0: `<b>${money(total(1))}</b>`, s0: `<b>${money(total(2))}</b>`, l0: `<b>${signed(total(-1))}</b>`, a1: `<b>${money(total(3))}</b>`, s1: `<b>${money(total(4))}</b>`, l1: `<b>${signed(total(-2))}</b>` } } })}
+      <div class="kv mt"><div><div class="k">Household: To Budget</div><div class="v"><span class="dim" title="A tracking budget has none">none</span></div></div><div><div class="k">${esc(other.name)}: To Budget</div><div class="v">${money(412)}</div></div></div>
       <p class="small dim">Where they part: the envelope budget assigned ${money(435, { cents: false })} more to Gifts from To Budget, and still has ${money(412, { cents: false })} to hand out.</p></div>`;
   } else if (cur === 'Cash Flow') body = `<div class="card"><h3>September: Where the Money Went</h3>${sankey([{ name: 'Salary', v: 9640, color: 'var(--c2)' }, { name: 'Dividends', v: 520, color: 'var(--c1)' }, { name: 'Interest', v: 180, color: 'var(--c5)' }], [{ name: 'Housing', v: 3410, color: 'var(--c3)' }, { name: 'Food', v: 1180, color: 'var(--c7)' }, { name: 'Transport', v: 420, color: 'var(--c4)' }, { name: 'Health', v: 310, color: 'var(--c6)' }, { name: 'Other spending', v: 1150, color: 'var(--c8)' }, { name: 'Saved & invested', v: 3870, color: 'var(--c2)' }])}</div>`;
   else if (cur === 'Trends') body = `<div class="card"><h3>Spending by Month<span class="spacer"></span>${sel(['All categories', 'Food', 'Housing', 'Transport'], 'All categories').replace('class="in"', 'class="in" style="max-width:180px" aria-label="Category"')}</h3>${bars({ labels: MONTHS.slice(-12).map((m) => m.split(' ')[0]), series: [{ name: 'Planned', color: 'var(--border-strong)', values: Array(12).fill(6500) }, { name: 'Actual', color: 'var(--c1)', values: [6120, 6840, 5980, 7210, 6390, 6020, 6610, 7480, 6230, 5890, 6670, 5187] }] })}</div>`;
@@ -2703,8 +2741,14 @@ function projCompare() {
     let v = 478741;
     return years.map((y, i) => (v = i === 0 ? v : +y <= year ? v * 1.062 + 30000 : Math.max(0, v * 1.062 - Math.max(80000, v * 0.04))));
   };
-  const rows = picked.map((p) => { const [chance, at, need, year] = PROJ_FIGS[p.id]; return `<tr><td><a data-act="openproj" data-v="${p.id}">${esc(p.name)}</a> ${p.active ? projPill(p.status, 'active') : statePill('scenario', 'Not followed: a what-if to compare.')}</td><td class="num">${chance}</td><td class="num">${money(at, { cents: false })} <span class="dim">(${year})</span></td>${cols[2] ? `<td class="num">${need}</td>` : ''}</tr>`; }).join('');
-  return `${head}<div class="card mt" data-help="compare">${pick}<div class="table-wrap mt"><table class="t"><thead><tr><th>Projection</th>${cols.filter(Boolean).map((c) => `<th class="num">${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>
+  // Projections compared (S6.6), on the grid (S12.20): each one's name and kind, then its goal's figures.
+  const compared = dgrid({ key: 'projections-compared', auto: true, rows: picked, id: (p) => p.id, name: (p) => p.name, cols: [
+    { id: 'proj', h: 'Projection', grow: true, w: 220, kind: 'text', v: (p) => p.name, cell: (p) => `<a data-act="openproj" data-v="${p.id}">${esc(p.name)}</a> ${p.active ? projPill(p.status, 'active') : statePill('scenario', 'Not followed: a what-if to compare.')}` },
+    { id: 'f0', h: cols[0], num: true, cell: (p) => PROJ_FIGS[p.id][0] },
+    { id: 'f1', h: cols[1], num: true, cell: (p) => `${money(PROJ_FIGS[p.id][1], { cents: false })} <span class="dim">(${PROJ_FIGS[p.id][3]})</span>` },
+    ...(cols[2] ? [{ id: 'f2', h: cols[2], num: true, cell: (p) => PROJ_FIGS[p.id][2] }] : []),
+  ] });
+  return `${head}<div class="card mt" data-help="compare">${pick}<div class="mt">${compared}</div></div>
     <div class="card mt"><h3>Median Paths</h3>${lineChart({ labels: years, series: picked.map((p, i) => ({ name: p.name, color: colours[i % colours.length], values: path(p), width: 2 })), area: false, h: 280 })}<div class="legend mt">${picked.map((p, i) => `<span><i style="background:${colours[i % colours.length]}"></i>${esc(p.name)}</span>`).join('')}</div></div>`;
 }
 // A retirement's other income (S6.2.1): a row each, its name, whose, from what age, a month,
@@ -2870,9 +2914,13 @@ SCREENS.taxes = (param) => {
     <div class="card"><h3>Rollovers</h3><div class="list-item"><span class="grow">Old employer 401(k) → Rollover IRA<div class="small dim">May 4, 2026</div></span>${money(20000)}</div></div></div>`;
   else if (cur === 'Deductions') body = `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-deductions', cols: DEDUCTION_COLS, rows: DEDUCTIONS, id: (r) => r[0], sort: ['total', 'desc'], empty: 'No transactions in tax-tagged categories' })}</div>
     <div class="card mt"><h3>Dependents’ Ages on Dec 31</h3>${[['Bart Doe', 'son', '14 · under 17', ''], ['Lisa Doe', 'daughter', '8 · under 13 · under 17', '']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<span class="dim"> · ${r[1]}</span></div><span class="small">${r[2]}</span></div>`).join('')}</div>`;
-  else if (cur === 'Giving') body = `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Deductible</th><th class="num">Total</th><th class="num">Gifts</th><th>Acknowledgements</th></tr></thead><tbody>
-    ${[['Cash (card, cheque, transfer)', 5100, 5, statePill('2 missing', 'Gifts of $250 or more need a written acknowledgement.', 'warn')], ['Goods (fair value)', 85, 1, '1 of 1 · under $500, no Form 8283'], ['Appreciated shares (to the DAF)', 7480, 1, '1 of 1 · held over a year: market value'], ['QCDs from an IRA', 0, 0, '<span class="dim">not deducted; excluded from income instead</span>']].map((r) => `<tr><td>${r[0]}</td><td class="num">${money(r[1])}</td><td class="num">${r[2]}</td><td class="small">${r[3]}</td></tr>`).join('')}
-    </tbody></table></div></div><div class="card mt"><h3>Not Deductible</h3><div class="list-item"><span class="grow">Grant from the DAF to Chicago Public Library Foundation</span>${money(1000)}</div><div class="list-item"><span class="grow">GoFundMe · the Nguyens’ fire <span class="small dim">(a gift to people)</span></span>${money(300)}</div></div>`;
+  else if (cur === 'Giving') body = `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-giving', auto: true, rows: [['Cash (card, cheque, transfer)', 5100, 5, statePill('2 missing', 'Gifts of $250 or more need a written acknowledgement.', 'warn')], ['Goods (fair value)', 85, 1, '1 of 1 · under $500, no Form 8283'], ['Appreciated shares (to the DAF)', 7480, 1, '1 of 1 · held over a year: market value'], ['QCDs from an IRA', 0, 0, '<span class="dim">not deducted; excluded from income instead</span>']], id: (r) => r[0], name: (r) => r[0], cols: [
+      // The year's giving by kind (S8.9), on the grid (S12.20).
+      { id: 'kind', h: 'Deductible', grow: true, w: 240, kind: 'text', v: (r) => r[0], cell: (r) => r[0] },
+      { id: 'total', h: 'Total', num: true, kind: 'amount', v: (r) => r[1], cell: (r) => money(r[1]) },
+      { id: 'gifts', h: 'Gifts', num: true, kind: 'number', v: (r) => r[2], cell: (r) => r[2] },
+      { id: 'ack', h: 'Acknowledgements', w: 280, cls: 'small', cell: (r) => r[3] },
+    ] })}</div><div class="card mt"><h3>Not Deductible</h3><div class="list-item"><span class="grow">Grant from the DAF to Chicago Public Library Foundation</span>${money(1000)}</div><div class="list-item"><span class="grow">GoFundMe · the Nguyens’ fire <span class="small dim">(a gift to people)</span></span>${money(300)}</div></div>`;
   else if (cur === 'Education and Gifts') body = `<div class="grid g2"><div class="card"><h3>529 · Lisa’s 529</h3><div class="list-item"><span class="grow dim">Contributions ${state.year}</span>${money(6000, { cents: false })} <span class="small dim">· Jane</span></div><div class="list-item"><span class="grow dim">Distributions (1099-Q)</span><span class="dim">none</span></div><div class="list-item"><span class="grow dim">State deduction (as typed)</span>Utah credit on up to ${money(2410, { cents: false })}</div>
     <h4 style="margin:12px 0 4px">Dependent Students</h4><div class="list-item"><div class="grow">Bart Doe<div class="small dim">529 withdrawals for them: ${money(0)}</div></div>${statePill('1098-T missing', 'Expected for a dependent student and not received yet.', 'warn')}</div></div>
     <div class="card"><h3>Form 709 Check</h3>${[['Lisa Doe', 6000 + 212], ['Bart Doe', 180], ['John Smith', 40]].map((r) => `<div class="list-item"><span class="grow">${r[0]}</span>${money(r[1], { cents: false })} ${icon('check')}</div>`).join('')}<div class="notice ok mt">${icon('check')}<div>No one is over the exclusion. No Form 709 is prompted.</div></div></div></div>`;
@@ -2881,14 +2929,24 @@ SCREENS.taxes = (param) => {
     <div class="notice mt">${icon('home')}<div>12 Maple Ct sold Apr 12, 2026 after 7.3 years (of the five before it, lived in: Jane 3.5 years, John 2.0 years): a gain of ${money(84200)}</div></div></div></div>`;
   else if (cur === 'Documents') body = `<div class="toolbar"><h3 style="margin:0">Received</h3><span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="taxDoc">${icon('plus')} Add Document</button></div><div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-documents', cols: TAX_DOC_COLS, rows: TAX_DOCS, id: (r) => `${r[0]}|${r[1]}`, name: (r) => r[0] })}</div>
     <div class="toolbar mt"><h3 style="margin:0">Filed</h3></div>
-    ${fl.some((f) => f.docs.length) ? `<div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Document</th><th>Filing</th><th>From</th></tr></thead><tbody>${fl.flatMap((f) => f.docs.map((d) => `<tr><td>${icon('clip')} ${d[0]}</td><td class="dim">${f.j} · ${f.form}</td><td class="dim small">${d[1]}</td></tr>`)).join('')}</tbody></table></div></div>` : `<div class="card">${empty('Nothing filed yet')}</div>`}`;
+    <div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-documents-filed', rows: fl.flatMap((f) => f.docs.map((d) => ({ d, f }))), id: (x) => x.d[0] + x.f.form, name: (x) => x.d[0], empty: 'No filed documents yet', cols: [
+      // The documents filed with a return (S8.16.2), on the grid (S12.20).
+      { id: 'doc', h: 'Document', kind: 'text', v: (x) => x.d[0], cell: (x) => esc(x.d[0]) },
+      { id: 'filing', h: 'Filing', kind: 'text', v: (x) => `${x.f.j} · ${x.f.form}`, cell: (x) => `<span class="dim">${x.f.j} · ${x.f.form}</span>` },
+      { id: 'from', h: 'From', grow: true, kind: 'text', v: (x) => x.d[1], cell: (x) => `<span class="dim small">${esc(x.d[1])}</span>` },
+      { id: 'file', h: 'File', cell: (x) => `<span class="small dim">${icon('clip')} ${esc(x.d[0].toLowerCase().replace(/[^a-z0-9]+/g, '-'))}.pdf</span>` },
+    ] })}</div>`;
   else if (cur === 'Issues') body = `<div class="card">${taxBook().id === 'tb25' && !state.waived ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains changed by +$412.50 after the federal return was filed</span><div class="row-more">Options Account, 2 edits · since the 1040-X was filed on Jun 20</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Filings">Add an Amended Return</button><button class="btn sm" data-act="waive">No Amendment Needed</button></div>` : ''}${taxBook().id === 'tb25' ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains differ by −$18.40 from those when the federal return was filed, by no change made here</span><div class="row-more">Coinbase · a rule corrected since, or a backup restored: check the return</div></div></div>` : ''}<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">ETH: 1.2 transferred in without a cost basis</span><div class="row-more">Coinbase · 2024-01-22 · from an outside wallet</div></div><button class="btn sm">Enter Basis…</button></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Fidelity · Individual: the sale of 5 NFLX on Feb 10 has no basis or day bought</span><div class="row-more">sold without a lot to match: enter the shares it sold</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Capital Gains (8949)">Form 8949</button></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Coinbase: 0.4 BTC held on Jan 31, 2025, as a statement reported it: when it was bought, and its basis, aren’t known</span><div class="row-more">a statement’s holdings stood in for its history</div></div><a class="btn sm" style="color:inherit" href="#/account/cb">Holdings</a></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Options Account: AMD 15MAY26 150 P expired on May 15 with no end recorded: expired, assigned or exercised</span><div class="row-more">no gain or loss reaches Form 8949 until its end is recorded</div></div><a class="btn sm" style="color:inherit" href="#/positions">Positions</a></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Possible wash sale: AMD sold at a loss of $1,240.00 on Mar 28 in Options Account, near an option on it bought or written: for the preparer to decide</span><div class="row-more">a short AMD put opened Apr 10</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Capital Gains (8949)">Wash Sales</button></div></div>`;
-  else body = `<div class="card" style="padding:4px 8px"><table class="t"><thead><tr><th>Payer</th><th>Form</th><th class="num">Ordinary Div.</th><th class="num">Qualified Div.</th><th class="num">Cap. Gain Dist.</th><th class="num">Interest</th></tr></thead><tbody>
-    ${[['Fidelity · Individual', '1099-DIV/INT', 980.1, 4120.4, 210.0, 42.1], ['Vanguard · Roth IRA', '— (not taxable)', 0, 0, 0, 0], ['Ally · Savings', '1099-INT', 0, 0, 0, 1311.4], ['Schwab · Options', '1099-DIV/INT', 0, 2000, 0, 125.1]].map((r) => `<tr><td>${r[0]}</td><td class="dim">${r[1]}</td>${r.slice(2).map((v) => `<td class="num">${v ? money(v) : '<span class="dim">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  else body = `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tax-income-payers', rows: [['Fidelity · Individual', '1099-DIV/INT', 980.1, 4120.4, 210.0, 42.1], ['Vanguard · Roth IRA', '— (not taxable)', 0, 0, 0, 0], ['Ally · Savings', '1099-INT', 0, 0, 0, 1311.4], ['Schwab · Options', '1099-DIV/INT', 0, 2000, 0, 125.1]], id: (r) => r[0], name: (r) => r[0], empty: 'No income in this book', cols: [
+      // Each payer's figures by box (S8.5), on the grid (S12.20; the app's are #946).
+      { id: 'payer', h: 'Payer', grow: true, kind: 'text', v: (r) => r[0], cell: (r) => esc(r[0]) },
+      { id: 'form', h: 'Form', kind: 'text', v: (r) => r[1], cell: (r) => `<span class="dim">${esc(r[1])}</span>` },
+      ...[['ord', 'Ordinary Div.', 2], ['qual', 'Qualified Div.', 3], ['cgd', 'Cap. Gain Dist.', 4], ['int', 'Interest', 5]].map(([id, h, i]) => ({ id, h, num: true, kind: 'amount', v: (r) => r[i], cell: (r) => (r[i] ? money(r[i]) : '<span class="dim">—</span>') })),
+    ] })}</div>
     <div class="grid g2 mt"><div class="card"><h3>Foreign Tax Paid (7)</h3><div class="list-item"><span class="grow">Fidelity · Individual<div class="small dim">VXUS, on its dividends</div></span>${money(41.6)}</div></div>
     <div class="card"><h3>Crypto Income</h3><div class="list-item"><span class="grow">Coinbase</span>${money(186.2)}</div></div></div>`;
   // Named on a book someone else made (S8.14.1): accept, or decline and be taken off it.
@@ -3165,8 +3223,17 @@ SCREENS.watchlist = () => {
   };
   const stale = (i) => state.watchStale && i === 0 ? ` ${statePill('stale', 'Older than the quote interval: the next quote could not be taken yet.', 'warn')}` : '';
   return `${bar}
-  <div class="card" style="padding:4px 8px"><div class="table-wrap"><table class="t"><thead><tr><th>Symbol</th><th>Name</th><th class="num">Price</th><th class="num">Day</th><th class="num">1Y</th><th class="num">30 Days</th><th>Source</th><th></th></tr></thead><tbody>
-  ${WATCH.map((r, i) => `<tr><td><b>${r[0]}</b></td><td class="dim">${r[1]}</td><td class="num">${money(r[2])}</td><td class="num">${pct(r[3])}</td><td class="num">${pct(r[4])}</td><td class="num">${sparkline(i * 13 + 3, r[3] >= 0)}</td><td class="small dim" style="white-space:nowrap">${r[5]}<div>${whence(r, i)}${stale(i)}</div></td><td class="num"><button class="icon-btn" aria-label="Remove ${r[0]}" title="Remove ${r[0]}" data-act="confirm" data-v="Remove ${r[0]} from Your Watchlist?||${r[0]} removed">${icon('x')}</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  <div class="card" style="padding:4px 8px">${dgrid({ key: 'watchlist', auto: true, rows: WATCH.map((r, i) => ({ r, i })), id: (x) => x.r[0], name: (x) => x.r[0], cols: [
+    // The Watchlist (S12.2.12), on the grid (S12.20).
+    { id: 'sym', h: 'Symbol', kind: 'text', v: (x) => x.r[0], cell: (x) => `<b>${x.r[0]}</b>` },
+    { id: 'name', h: 'Name', grow: true, w: 200, kind: 'text', v: (x) => x.r[1], cell: (x) => `<span class="dim">${x.r[1]}</span>` },
+    { id: 'price', h: 'Price', num: true, kind: 'amount', v: (x) => x.r[2], cell: (x) => money(x.r[2]) },
+    { id: 'day', h: 'Day', num: true, kind: 'number', v: (x) => x.r[3], cell: (x) => pct(x.r[3]) },
+    { id: 'y1', h: '1Y', num: true, kind: 'number', v: (x) => x.r[4], cell: (x) => pct(x.r[4]) },
+    { id: 'spark', h: '30 Days', num: true, cell: (x) => sparkline(x.i * 13 + 3, x.r[3] >= 0) },
+    { id: 'source', h: 'Source', w: 250, cls: 'small dim', cell: (x) => `<span style="white-space:nowrap">${x.r[5]}</span><div>${whence(x.r, x.i)}${stale(x.i)}</div>` },
+    { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (x) => `<button class="icon-btn row-tool" aria-label="Remove ${x.r[0]}" title="Remove ${x.r[0]}" data-act="confirm" data-v="Remove ${x.r[0]} from Your Watchlist?||${x.r[0]} removed">${icon('x')}</button>` },
+  ] })}</div>`;
 };
 
 // Activity (S12.2): what changed and who did it, newest first; its whole list scrolls (S12.20.1).
@@ -3548,6 +3615,16 @@ DIALOGS.trade = (d) => ({ title: d.close ? `Close ${d.close}` : 'Add Trade', bod
   <div class="row">${field('Contracts', inp('1'))}${field('Price per share', inp('4.12'))}${field('Fees', withReset(inp('0.66', '', 'money'), '0.65', '$0.65'))}</div>
   ${field('Trade date', inp('2026-10-10', '', 'date'))}
   <div class="notice">${icon('info')}<div>Sell to open 1 × AAPL 18 Dec 26 250 C at 4.12 → credit <b class="amt">$411.34</b>. Covered by 100 AAPL in Fidelity · Individual? <a>Link as Covered Call</a></div></div>`, ok: 'Record' });
+// A sale's lots, or a gift's (S3.5), on the grid (S12.20): each one's day bought, how many were
+// held, their cost and term, and how many it takes or gave; Take is changed in its cell, its field
+// drawn only then (S12.20.13).
+const saleLots = (key, lots, last, unit = '') => dgrid({ key, auto: true, rows: lots, id: (l) => l[0], name: (l) => l[0], cols: [
+  { id: 'bought', h: 'Bought', kind: 'date', v: (l) => l[0], cell: (l) => `<span style="white-space:nowrap">${l[0]}</span>` },
+  { id: 'held', h: 'Held', num: true, cell: (l) => `${l[1]}${unit}` },
+  { id: 'cost', h: 'Cost', num: true, kind: 'amount', v: (l) => l[2], cell: (l) => money(l[2]) },
+  { id: 'term', h: 'Term', kind: 'choice', choices: () => ['long', 'short'], v: (l) => l[3], cell: (l) => l[3] },
+  { id: 'take', h: last, num: true, cell: (l) => (l[4] ? `${l[4]}${unit}` : '') },
+] });
 // A sale's lots picked (S2.3, specific identification): the open lots on the trade date, how
 // many each gives; what isn't picked goes oldest first.
 DIALOGS.tradeSell = () => { const lots = [['2021-03-15', 40, 7684.0, 'long', '20'], ['2024-08-02', 25, 6721.25, 'long', ''], ['2026-06-10', 15, 4512.6, 'short', '']]; return { title: 'Add Trade', body: `<div class="toolbar"><div class="chips"><button class="chip on" data-act="seg">Stock / ETF</button><button class="chip" data-act="seg">Option</button><button class="chip" data-act="seg">Crypto</button></div></div>
@@ -3556,8 +3633,7 @@ DIALOGS.tradeSell = () => { const lots = [['2021-03-15', 40, 7684.0, 'long', '20
   <div class="row">${field('Quantity', inp('20', '', 'quantity', 'shares'))}${field('Price', inp('301.50', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
   ${field('Trade date', inp('2026-10-10', '', 'date'))}
   <div class="field"><label>Lots <span class="small dim" style="font-weight:400">the account sells oldest first</span></label>
-  <table class="t"><thead><tr><th>Bought</th><th class="num">Held</th><th class="num">Cost</th><th>Term</th><th class="num">Take</th></tr></thead><tbody>
-  ${lots.map((l) => `<tr><td>${l[0]}</td><td class="num">${l[1]}</td><td class="num">${money(l[2])}</td><td>${l[3]}</td><td class="num"><input aria-label="Take from the lot bought ${l[0]}" style="width:5em" value="${l[4]}"></td></tr>`).join('')}</tbody></table>
+  ${saleLots('sale-lots', lots, 'Take')}
   <div class="small dim">20 of 20 picked</div></div>`, ok: 'Record' }; };
 // A bitcoin sale for one who counts in sats (S1.6.4): the quantity, the lots held and the picks
 // shown and typed in sats, whole; held in BTC.
@@ -3567,13 +3643,19 @@ DIALOGS.tradeSellSats = () => { const lots = [['2024-03-11', '50,000,000', 21400
   <div class="row">${field('Quantity', inp('60,000,000', '', 'quantity', 'sats'))}${field('Price', inp('98,000.00', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
   ${field('Trade date', inp('2026-10-10', '', 'date'))}
   <div class="field"><label>Lots <span class="small dim" style="font-weight:400">the account sells oldest first</span></label>
-  <table class="t"><thead><tr><th>Bought</th><th class="num">Held</th><th class="num">Cost</th><th>Term</th><th class="num">Take</th></tr></thead><tbody>
-  ${lots.map((l) => `<tr><td style="white-space:nowrap">${l[0]}</td><td class="num">${l[1]} sats</td><td class="num">${money(l[2])}</td><td>${l[3]}</td><td class="num" style="width:11em">${inp(l[4], '', 'quantity', 'sats').replace('<input ', `<input aria-label="Take from the lot bought ${l[0]}" `)}</td></tr>`).join('')}</tbody></table>
+  ${saleLots('sale-lots-sats', lots, 'Take', ' sats')}
   <div class="small dim">40,000,000 sats of 60,000,000 sats picked. What isn't picked goes oldest first.</div></div>`, ok: 'Record' }; };
 DIALOGS.import = () => ({ title: 'Import Transactions', wide: true, body: `<div class="drop">${icon('upload')}<div><b>fidelity-history-2026-10.csv</b> · 41 KB</div></div>
   <div class="row mt">${field('Into account', sel(['Fidelity · Individual Brokerage', 'Chase · Everyday Checking'], 'Fidelity · Individual Brokerage'))}${field('Format', sel(['Fidelity history CSV (saved mapping)', 'OFX / QFX', 'Generic CSV…'], 'Fidelity history CSV (saved mapping)'))}</div>
-  <table class="t"><thead><tr><th>Date</th><th>Action</th><th>Symbol</th><th class="num">Qty</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2026-10-08', 'DIVIDEND', 'VTI', '', 286.9, 'new'], ['2026-10-01', 'BUY', 'VXUS', '20', -1323.6, 'new'], ['2026-09-30', 'BUY', 'VTI', '5', -1496.1, 'already present'], ['2026-09-15', 'INTEREST', 'SPAXX', '', 9.81, 'already present']].map((r) => `<tr><td class="dim">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="num">${r[3]}</td><td class="num">${signed(r[4])}</td><td>${r[5] === 'new' ? '<span class="pill ok">new</span>' : statePill('duplicate', 'Already in the account: skipped.')}</td></tr>`).join('')}</tbody></table>
+  ${dgrid({ key: 'import-rows', auto: true, rows: [['2026-10-08', 'DIVIDEND', 'VTI', '', 286.9, 'new'], ['2026-10-01', 'BUY', 'VXUS', '20', -1323.6, 'new'], ['2026-09-30', 'BUY', 'VTI', '5', -1496.1, 'already present'], ['2026-09-15', 'INTEREST', 'SPAXX', '', 9.81, 'already present']], id: (r) => r.slice(0, 3).join('|'), name: (r) => `${r[1]} ${r[2]}`, cols: [
+    // A file's rows to bring in (S1.3.2), on the grid (S12.20).
+    { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>` },
+    { id: 'action', h: 'Action', kind: 'text', v: (r) => r[1], cell: (r) => r[1] },
+    { id: 'symbol', h: 'Symbol', kind: 'text', v: (r) => r[2], cell: (r) => r[2] },
+    { id: 'qty', h: 'Qty', num: true, cell: (r) => r[3] },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[4], cell: (r) => signed(r[4]) },
+    { id: 'state', h: 'State', cell: (r) => (r[5] === 'new' ? '<span class="pill ok">new</span>' : statePill('duplicate', 'Already in the account: skipped.')) },
+  ] })}
   <div class="toolbar mt" style="margin-bottom:0"><a data-act="dlg" data-v="statementImport">Import a Statement</a><a data-act="dlg" data-v="statementKeep">Keep a Statement</a></div>`, ok: 'Import 14 New' });
 // A CSV from an institution for the first time (S1.3.2): its columns named, a trade history's
 // too for an account that holds instruments, and the notes below its rows left out.
@@ -3583,21 +3665,37 @@ DIALOGS.csvMapping = () => {
   return { title: 'Which Columns Are Which?', wide: true, note: 'Saved for the next file from this institution.', body: `<p class="small dim" style="margin-top:0">A CSV from Coinbase, into Coinbase · Exchange</p>
   <div class="split-form">${pick('Date column', 'Timestamp')}${pick('Description column', 'Notes')}${pick('Amount column', 'Total (inclusive of fees and/or spread)')}${pick('Debit column', '')}${pick('Credit column', '')}${pick('Running balance column', '')}${pick('Memo column', '')}${pick('Transaction id column', '')}${pick('Action column', 'Transaction Type')}${pick('Symbol column', 'Asset')}${pick('Quantity column', 'Quantity Transacted')}${pick('Price column', 'Spot Price at Transaction')}${pick('Fees column', 'Fees and/or Spread')}${field('Date format', inp('%Y-%m-%dT%H:%M:%SZ'))}${field('Spending is positive', sel(['No', 'Yes: flip the signs'], 'No'))}</div>
   <p class="small dim">2 lines below the rows were left out: notes, not rows.</p>
-  <div class="table-wrap"><table class="t"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>
-  ${[['2026-09-01T15:02:11Z', 'Deposit', 'USD', '1000', '1.00', '1000.00', '1000.00', '0.00', 'Deposit from Checking'], ['2026-09-03T14:22:10Z', 'Buy', 'BTC', '0.005', '64210.00', '321.05', '325.00', '3.95', 'Bought 0.005 BTC for 325.00 USD'], ['2026-09-20T18:40:31Z', 'Sell', 'SOL', '1', '152.00', '152.00', '149.73', '2.27', 'Sold 1 SOL for 149.73 USD']].map((r) => `<tr>${r.map((c) => `<td class="small">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`, ok: 'Import' };
+  ${dgrid({ key: 'import-sample', auto: true, rows: [['2026-09-01T15:02:11Z', 'Deposit', 'USD', '1000', '1.00', '1000.00', '1000.00', '0.00', 'Deposit from Checking'], ['2026-09-03T14:22:10Z', 'Buy', 'BTC', '0.005', '64210.00', '321.05', '325.00', '3.95', 'Bought 0.005 BTC for 325.00 USD'], ['2026-09-20T18:40:31Z', 'Sell', 'SOL', '1', '152.00', '152.00', '149.73', '2.27', 'Sold 1 SOL for 149.73 USD']].map((r, i) => ({ r, i })), id: (x) => String(x.i), name: (x) => x.r[0],
+    // The file's first rows under its own headings, on the grid (S12.20), by place.
+    cols: cols.map((h, i) => ({ id: `c${i}`, h, cell: (x) => `<span class="small">${esc(x.r[i])}</span>` })) })}`, ok: 'Import' };
 };
+// A statement's lines (S1.3.3), on the grid (S12.20): one brought in is ticked, the grid's own
+// tick box (S12.18.17), one already in the account never; a line left out asks beneath it, its
+// row's body; its words and amount are changed in their cells (S12.20.13).
+const STATEMENT_LINES = [['2026-09-29', 'ACME CORP PAYROLL', 4820, 'new', 99], ['2026-09-27', 'KROGER #412', -142.18, 'new', 97], ['2026-09-25', 'DUKE ENERGY', -188.4, 'new', 72], ['2026-09-15', 'TRANSFER TO SAVINGS', -1000, 'present', 99], ['2026-09-30', 'DAILY BALANCE SUMMARY', 0, 'left', 99], ['2026-09-30', 'SERVICE CHARGE WAIVED', 0, 'ignored', 99]];
+function statementLines() {
+  gridSeed('import-lines', STATEMENT_LINES.filter((r) => r[3] === 'new' || r[3] === 'present').map((r) => r[1]), ['DAILY BALANCE SUMMARY']);
+  return dgrid({ key: 'import-lines', auto: true, rows: STATEMENT_LINES, id: (r) => r[1], name: (r) => r[1], canTick: (r) => r[3] !== 'present', rowCls: (r) => (r[3] === 'new' || r[3] === 'present' ? '' : 'dim'),
+    body: (r) => (r[3] === 'left' ? `<div class="ask-inline" role="group" aria-label="Remember this line"><label for="ask-1">Ignore future lines starting with:</label><input class="in" id="ask-1" value="daily balance summary"><button class="btn sm" data-act="toast" data-v="Not remembered (mock)">Cancel</button><button class="btn sm primary" data-act="toast" data-v="Ignored next time (mock)">OK</button></div>` : null),
+    cols: [
+      { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+      { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>` },
+      { id: 'desc', h: 'Description', grow: true, w: 220, kind: 'text', v: (r) => r[1], cell: (r) => `${r[1]}${r[4] < 90 ? ` <span class="small ocr">${icon('info')} read with ${r[4]}% confidence · check it</span>` : ''}` },
+      { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[2], cell: (r) => signed(r[2]) },
+      { id: 'state', h: 'State', w: 260, cell: (r) => (r[3] === 'present' ? statePill('duplicate', 'It is in the account already: it counts towards the closing balance and isn’t added again.') : r[3] === 'new' ? '<span class="pill info">new</span>' : r[3] === 'ignored' ? '<span class="small dim">Ignored (starts with “service charge waived”) · <a data-act="toast" data-v="Read again from now on (mock)">Stop Ignoring</a></span>' : '') },
+    ] });
+}
 DIALOGS.statementImport = () => ({ title: 'Check the Statement', wide: true, body: `<p class="small dim" style="margin-top:0">chase-statement-2026-09.pdf · read from its text layer · Chase · Joint Household</p>
   <div class="row">${field('Period from', inp('2026-09-01', '', 'date'))}${field('Period to', inp('2026-09-30', '', 'date'))}${field('Opening balance', inp('5,710.50'))}${field('Closing balance', inp('6,120.50'))}</div>
   <div class="kv"><div><div class="k">Opening balance</div><div class="v">${money(5710.5)}</div></div><div><div class="k">47 transactions</div><div class="v">${signed(410)}</div></div><div><div class="k">Closing balance</div><div class="v">${money(6120.5)}</div></div><div><div class="k">Adds up</div><div class="v" style="color:var(--ok)">${icon('check')} yes</div></div></div>
-  <div class="table-wrap mt"><table class="t"><thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2026-09-29', 'ACME CORP PAYROLL', 4820, 'new', 99], ['2026-09-27', 'KROGER #412', -142.18, 'new', 97], ['2026-09-25', 'DUKE ENERGY', -188.4, 'new', 72], ['2026-09-15', 'TRANSFER TO SAVINGS', -1000, 'present', 99], ['2026-09-30', 'DAILY BALANCE SUMMARY', 0, 'left', 99], ['2026-09-30', 'SERVICE CHARGE WAIVED', 0, 'ignored', 99]].map((r) => {
-    const on = r[3] === 'new' || r[3] === 'present';
-    const state = r[3] === 'present' ? statePill('duplicate', 'It is in the account already: it counts towards the closing balance and isn’t added again.') : r[3] === 'new' ? '<span class="pill info">new</span>' : r[3] === 'ignored' ? '<span class="small dim">Ignored (starts with “service charge waived”) · <a data-act="toast" data-v="Read again from now on (mock)">Stop Ignoring</a></span>' : '';
-    const row = `<tr class="${on ? '' : 'dim'}"><td><input type="checkbox" ${on ? 'checked' : ''} ${r[3] === 'present' ? 'disabled' : ''} aria-label="Import ${r[1]}"></td><td class="dim">${r[0]}</td><td>${r[1]}${r[4] < 90 ? `<div class="small ocr">${icon('info')} read with ${r[4]}% confidence · check it</div>` : ''}</td><td class="num">${signed(r[2])}</td><td>${state}</td></tr>`;
-    // A line left out by the person: Remember… asks beneath its row (S1.3.3.4).
-    return r[3] === 'left' ? row + `<tr class="asking"><td colspan="5"><div class="ask-inline" role="group" aria-label="Remember this line"><label for="ask-1">Ignore future lines starting with:</label><input class="in" id="ask-1" value="daily balance summary"><button class="btn sm" data-act="toast" data-v="Not remembered (mock)">Cancel</button><button class="btn sm primary" data-act="toast" data-v="Ignored next time (mock)">OK</button></div></td></tr>` : row;
-  }).join('')}
-  </tbody></table></div>`, ok: 'Import 3 New' });
+  <div class="mt">${statementLines()}</div>`, ok: 'Import 3 New' });
+// A statement whose lines come short of its closing balance: Import anyway, a switch (S12.18.17),
+// brings them in, the Reconcile tab showing what is short.
+DIALOGS.statementShort = () => {
+  const d = DIALOGS.statementImport();
+  const short = d.body.replace(/<div class="k">Adds up<\/div><div class="v"[^]*? yes<\/div>/, `<div class="k">Adds up</div><div class="v" style="color:var(--ask)">${money(0.01)} short</div>`);
+  return { ...d, body: short + `<div class="list-item mt"><span class="grow">Import anyway: the Reconcile tab will show the ${money(0.01)} it is short</span>${sw(false).replace('<button', '<button aria-label="Import anyway"')}</div>` };
+};
 // A statement the reader refuses for what a line says (S1.3.3.6): the refusal says why, and
 // keeping it as it is is offered, as for one whose lines can't be read.
 DIALOGS.statementRefused = () => ({ title: 'Import Transactions', body: `<div class="drop">${icon('upload')}<div><b>umb-statement-2026-09.pdf</b> · 212 KB</div></div>
@@ -3609,9 +3707,17 @@ DIALOGS.statementRefused = () => ({ title: 'Import Transactions', body: `<div cl
 DIALOGS.statementLoan = () => ({ title: 'Check the Statement', wide: true, body: `<p class="small dim" style="margin-top:0">rocket-statement-2023-03.pdf · read from its text layer · Rocket Mortgage · Mortgage</p>
   <div class="row">${field('Period from', inp('2023-02-01', '', 'date'))}${field('Period to', inp('2023-03-31', '', 'date'))}${field('Opening balance', inp('400,000.00'))}${field('Closing balance', inp('397,123.03'))}</div>
   <div class="kv"><div><div class="k">Opening balance</div><div class="v">${money(400000)}</div></div><div><div class="k">2 transactions</div><div class="v">${signed(2876.97 + 150)}</div></div><div><div class="k">Closing balance</div><div class="v">${money(397123.03)}</div></div></div>
-  <div class="table-wrap mt"><table class="t"><thead><tr><th></th><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2023-02-15', 'PAYMENT THANK YOU', 150, true], ['2023-03-01', 'PAYMENT THANK YOU', 2876.97, false]].map((r) => `<tr><td><input type="checkbox" checked aria-label="Import ${r[1]}"></td><td class="dim">${r[0]}${r[3] ? `<div class="small">${statePill('Before start', 'The loan starts Mar 1, 2023: this line is left out and kept with the import until the start is moved or it is left out.', 'warn')}</div>` : ''}</td><td>${r[1]}</td><td class="num">${signed(r[2])}</td><td><span class="pill info">new</span></td></tr>`).join('')}
-  </tbody></table></div>`, ok: 'Import 2 New' });
+  <div class="mt">${(() => {
+    const rows = [['2023-02-15', 'PAYMENT THANK YOU', 150, true], ['2023-03-01', 'PAYMENT THANK YOU', 2876.97, false]];
+    gridSeed('import-loan-lines', rows.map((r) => r[0]));
+    return dgrid({ key: 'import-loan-lines', auto: true, rows, id: (r) => r[0], name: (r) => `${r[1]}, ${r[0]}`, cols: [
+      { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+      { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>${r[3] ? ` ${statePill('Before start', 'The loan starts Mar 1, 2023: this line is left out and kept with the import until the start is moved or it is left out.', 'warn')}` : ''}` },
+      { id: 'desc', h: 'Description', grow: true, kind: 'text', v: (r) => r[1], cell: (r) => r[1] },
+      { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[2], cell: (r) => signed(r[2]) },
+      { id: 'state', h: 'State', cell: () => '<span class="pill info">new</span>' },
+    ] });
+  })()}</div>`, ok: 'Import 2 New' });
 DIALOGS.statementSplit = () => ({ title: 'Part 2 of 2: Account Ending 9030', wide: true, body: `<p class="small dim" style="margin-top:0">umb-statement-2026-09.pdf · read from its text layer · UMB · part 1, checking ending 4417, saved to Joint Household</p>
   ${field('Account', sel(['Choose…', 'Emergency Savings ··9031', 'Joint Household ··4417'], 'Choose…'), 'No account here ends in 9030.')}
   <div class="row mt">${field('Period from', inp('2026-09-01', '', 'date'))}${field('Period to', inp('2026-09-30', '', 'date'))}${field('Opening balance', inp('10,000.00'))}${field('Closing balance', inp('11,502.10'))}</div>
@@ -3619,14 +3725,34 @@ DIALOGS.statementSplit = () => ({ title: 'Part 2 of 2: Account Ending 9030', wid
 DIALOGS.brokerageStatement = () => ({ title: 'Check the Statement', wide: true, body: `<p class="small dim" style="margin-top:0">schwab-brokerage-2026-09.pdf · read from its text layer · Schwab · Individual Brokerage ••8812</p>
   <h4 style="margin:8px 0">Summary</h4><div class="kv"><div><div class="k">Starting value</div><div class="v">${money(241380.12)}</div></div><div><div class="k">Deposits</div><div class="v">${money(1500)}</div></div><div><div class="k">Income</div><div class="v">${money(412.87)}</div></div><div><div class="k">Change in value</div><div class="v">${signed(3257.66)}</div></div><div><div class="k">Ending value</div><div class="v">${money(246550.65)}</div></div></div>
   <p class="small dim">The ending value becomes a balance anchor on Sep 30.</p>
-  <h4 style="margin:12px 0 8px">Positions on Sep 30</h4><div class="table-wrap"><table class="t"><thead><tr><th>Holding</th><th class="num">Statement</th><th class="num">MoolaKata</th><th class="num">Market Value</th><th></th></tr></thead><tbody>
-  ${[['VTI', '412.0000', '412.0000', 125140.88, true], ['AAPL', '150.0000', '150.0000', 38210.5, true], ['SCHD', '603.2140', '598.1020', 17322.11, false], ['SWVXX · cash', '6,214.33', '6,214.33', 6214.33, true]].map((r) => `<tr><td><b>${r[0]}</b></td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num">${money(r[3])}</td><td>${r[4] ? `<span class="pill">${icon('check')} matches</span>` : `<span class="pill warn">5.1120 short</span>`}</td></tr>`).join('')}</tbody></table></div>
+  <h4 style="margin:12px 0 8px">Positions on Sep 30</h4>${dgrid({ key: 'import-positions', auto: true, rows: [['VTI', '412.0000', '412.0000', 125140.88, true], ['AAPL', '150.0000', '150.0000', 38210.5, true], ['SCHD', '603.2140', '598.1020', 17322.11, false], ['SWVXX · cash', '6,214.33', '6,214.33', 6214.33, true]], id: (r) => r[0], name: (r) => r[0], cols: [
+    // A statement's positions against what is held (S1.3.3.8), on the grid (S12.20).
+    { id: 'holding', h: 'Holding', grow: true, kind: 'text', v: (r) => r[0], cell: (r) => `<b>${r[0]}</b>` },
+    { id: 'statement', h: 'Statement', num: true, cell: (r) => r[1] },
+    { id: 'held', h: 'MoolaKata', num: true, cell: (r) => r[2] },
+    { id: 'value', h: 'Market Value', num: true, kind: 'amount', v: (r) => r[3], cell: (r) => money(r[3]) },
+    { id: 'check', h: 'Check', kind: 'choice', choices: () => ['matches', 'short'], fv: (r) => (r[4] ? 'matches' : 'short'), cell: (r) => (r[4] ? `<span class="pill">${icon('check')} matches</span>` : '<span class="pill warn">5.1120 short</span>') },
+  ] })}
   <div class="notice mt">${icon('alert')}<div>SCHD: the Sep 24 reinvestment of 5.1120 isn’t entered yet.</div></div>
-  <h4 style="margin:12px 0 8px">Cash Activity</h4><div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead><tbody>
-  ${[['2026-09-24', 'Dividend · SCHD', 87.42, 'already present'], ['2026-09-15', 'Deposit · from Joint Household', 1500, 'already present'], ['2026-09-30', 'Interest · bank sweep', 6.18, 'already present'], ['2026-09-12', 'Bought 10 AAPL @ 238.91', -2389.1, 'trade']].map((r) => `<tr><td class="dim">${r[0]}</td><td>${r[1]}</td><td class="num">${signed(r[2])}</td><td>${r[3] === 'trade' ? `${statePill('not read', 'A statement’s trades aren’t read: enter each as a trade.', 'warn')} <a data-act="dlg" data-v="trade">enter it as a trade</a>` : statePill('duplicate', 'It is in the account already (its OFX brought it): counted, and never added again.')}</td></tr>`).join('')}</tbody></table></div>`, ok: 'Save the Anchor and Check' });
+  <h4 style="margin:12px 0 8px">Cash Activity</h4>${dgrid({ key: 'import-activity', auto: true, rows: [['2026-09-24', 'Dividend · SCHD', 87.42, 'already present'], ['2026-09-15', 'Deposit · from Joint Household', 1500, 'already present'], ['2026-09-30', 'Interest · bank sweep', 6.18, 'already present'], ['2026-09-12', 'Bought 10 AAPL @ 238.91', -2389.1, 'trade']], id: (r) => r[1], name: (r) => r[1], canTick: () => false, cols: [
+    // A statement's cash activity (S1.3.3.8), on the grid (S12.20): one already in the account
+    // is never ticked; a trade isn't read.
+    { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+    { id: 'd', h: 'Date', kind: 'date', v: (r) => r[0], fv: (r) => r[0], cell: (r) => `<span class="dim">${r[0]}</span>` },
+    { id: 'desc', h: 'Description', grow: true, w: 220, kind: 'text', v: (r) => r[1], cell: (r) => r[1] },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[2], cell: (r) => signed(r[2]) },
+    { id: 'state', h: 'State', w: 300, cell: (r) => (r[3] === 'trade' ? `${statePill('not read', 'A statement’s trades aren’t read: enter each as a trade.', 'warn')} <a data-act="dlg" data-v="trade">enter it as a trade</a>` : statePill('duplicate', 'It is in the account already (its OFX brought it): counted, and never added again.')) },
+  ] })}`, ok: 'Save the Anchor and Check' });
 DIALOGS.optionAdjust = () => ({ title: 'Options on XYZ after Its 3-for-2 Split', wide: true, note: '<a data-act="toast" data-v="Opens the OCC’s information memo search (mock)">Find the OCC’s Memo for XYZ</a>', body: `<div class="row">${field('Underlying', sel(['XYZ', 'AAPL', 'SPY'], 'XYZ'))}${field('Effective', inp('2026-10-05', '', 'date'))}</div>
-  <div class="table-wrap"><table class="t"><thead><tr><th>Contract</th><th>New Root</th><th class="num">Strike</th><th>Deliverable</th><th class="num">Cash</th></tr></thead><tbody>
-  ${[['Short 2 XYZ 15 Jan 27 60 C', 'XYZ1', '60.00', '150 XYZ', '0.00'], ['Long 1 XYZ 18 Dec 26 45 P', 'XYZ1', '45.00', '150 XYZ', '0.00']].map((r) => `<tr><td><b>${r[0]}</b></td><td><input class="in" value="${r[1]}" aria-label="New root" style="max-width:90px"></td><td class="num"><input class="in" value="${r[2]}" aria-label="Strike" style="max-width:90px;text-align:right"></td><td><input class="in" value="${r[3]}" aria-label="Deliverable" style="max-width:160px"></td><td class="num"><input class="in" value="${r[4]}" aria-label="Cash" style="max-width:90px;text-align:right"></td></tr>`).join('')}</tbody></table></div>`, ok: 'Adjust 2 Contracts' });
+  ${dgrid({ key: 'option-adjust', auto: true, rows: [['Short 2 XYZ 15 Jan 27 60 C', 'XYZ1', '60.00', '150 XYZ', '0.00'], ['Long 1 XYZ 18 Dec 26 45 P', 'XYZ1', '45.00', '150 XYZ', '0.00']], id: (r) => r[0], name: (r) => r[0], cols: [
+    // Each contract's adjustment (S3.10.2), on the grid (S12.20): its figures at rest, each
+    // changed in its cell, its field drawn only then (S12.20.13).
+    { id: 'contract', h: 'Contract', grow: true, w: 220, kind: 'text', v: (r) => r[0], cell: (r) => `<b>${r[0]}</b>` },
+    { id: 'root', h: 'New Root', cell: (r) => r[1] },
+    { id: 'strike', h: 'Strike', num: true, cell: (r) => r[2] },
+    { id: 'deliver', h: 'Deliverable', cell: (r) => r[3] },
+    { id: 'cash', h: 'Cash', num: true, cell: (r) => r[4] },
+  ] })}`, ok: 'Adjust 2 Contracts' });
 DIALOGS.statementKeep = () => ({ title: 'Keep a Statement', body: `<div class="drop">${icon('upload')}<div><b>IMG_2318.heic</b> · 2.1 MB · photo of a Schwab brokerage statement</div></div>
     <div class="row mt">${field('Into account', sel(['Schwab · Individual Brokerage', 'Fidelity · Individual Brokerage'], 'Schwab · Individual Brokerage'))}</div>
   <div class="row">${field('Period from', inp('2026-09-01', '', 'date'))}${field('Period to', inp('2026-09-30', '', 'date'))}</div>`, ok: 'Keep It' });
@@ -3705,8 +3831,17 @@ DIALOGS.householdColour = () => ({ title: 'Colour for Jeremy & Candace', body: `
 DIALOGS.loanPayment = () => ({ title: 'Record a Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
   <div class="row">${field('Principal', inp('1,059.52'))}${field('Interest', inp('1,351.25'))}</div><div class="row">${field('Escrow', inp('466.20'))}${field('PMI', inp('0.00'))}</div>`, ok: 'Record' });
 DIALOGS.typeBalance = () => ({ title: 'Type Today’s Balance', body: `<div class="row">${field('Balance', inp('', '', 'money'))}${field('As of', inp('2026-10-12', '', 'date'))}</div>`, ok: 'Check' });
+// The transactions to tick off against a statement (S1.11.6): Cleared is the row's switch, the
+// one field live in a grid cell (S12.20.13).
+const TICKS = [['2026-09-29', 'Acme Corp Payroll', 4820, true], ['2026-09-27', 'Kroger #412', -142.18, true], ['2026-09-25', 'Duke Energy', -188.4, false], ['2026-09-12', 'Kroger #412', -42.18, false]];
+const TICK_COLS = [
+  { id: 'cleared', h: 'Cleared', kind: 'choice', choices: () => ['Yes', 'No'], fv: (x) => (x.r[3] ? 'Yes' : 'No'), v: (x) => (x.r[3] ? 1 : 0), cell: (x) => sw(x.r[3]).replace('<button', `<button aria-label="Cleared: ${esc(x.r[1])}"`) },
+  { id: 'd', h: 'Date', kind: 'date', v: (x) => x.r[0], fv: (x) => x.r[0], cell: (x) => `<span class="dim">${x.r[0]}</span>` },
+  { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (x) => x.r[1], cell: (x) => esc(x.r[1]) },
+  { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.r[2], cell: (x) => signed(x.r[2]) },
+];
 DIALOGS.tickOff = () => ({ title: 'Tick Off against a Statement', wide: true, body: `<div class="row">${field('Statement closing date', inp('2026-09-30', '', 'date'))}${field('Statement closing balance', inp('12,438.04'))}</div>
-  <div class="table-wrap"><table class="t"><thead><tr><th></th><th>Date</th><th>Payee</th><th class="num">Amount</th></tr></thead><tbody>${[['2026-09-29', 'Acme Corp Payroll', 4820, true], ['2026-09-27', 'Kroger #412', -142.18, true], ['2026-09-25', 'Duke Energy', -188.4, false], ['2026-09-12', 'Kroger #412', -42.18, false]].map((r) => `<tr><td><input type="checkbox" ${r[3] ? 'checked' : ''} aria-label="Cleared"></td><td class="dim">${r[0]}</td><td>${r[1]}</td><td class="num">${signed(r[2])}</td></tr>`).join('')}</tbody></table></div>
+  ${dgrid({ key: 'reconcile-ticks', cols: TICK_COLS, rows: TICKS.map((r, i) => ({ r, i })), id: (x) => String(x.i), name: (x) => x.r[1], sort: ['d', 'asc'], empty: 'Nothing left to tick', auto: true })}
   <div class="kv mt"><div><div class="k">Cleared balance</div><div class="v">${money(12668.62)}</div></div><div><div class="k">Statement</div><div class="v">${money(12438.04)}</div></div><div><div class="k">Difference</div><div class="v">${signed(230.58)}</div></div></div>`, ok: 'Mark Reconciled' });
 // Bitcoin's stored closes, a point a year here (the app draws every day's).
 const BTC_HISTORY = [[2013, 750], [2014, 320], [2015, 430], [2016, 960], [2017, 13800], [2018, 3700], [2019, 7200], [2020, 29000], [2021, 46300], [2022, 16500], [2023, 42200], [2024, 93400], [2025, 87500], [2026, BTC_NOW]];
@@ -3718,7 +3853,12 @@ DIALOGS.btcModels = (d, noPrice = !!state.noBtcPrice) => {
   <p class="small dim" style="margin-top:0">Today’s price: ${fmt(BTC_NOW)}</p>
   ${lineChart({ labels: lab, series: [{ name: 'Price history', color: 'var(--fg)', width: 1.5, values: years.map((y) => { const h = BTC_HISTORY.find(([x]) => x === y); return h ? Math.log10(h[1]) : null; }), tipfmt: (v) => fmt(Math.pow(10, v)) }, ...BTC_MODELS.map((m) => ({ name: m.name, color: m.color, values: years.map((y) => { const v = y < 2026 ? null : m.f(y); return v == null ? null : Math.log10(v); }), tipfmt: (v) => fmt(Math.pow(10, v)) }))], area: false, h: 260, yfmt: (v) => fmt(Math.pow(10, v)) })}
   <div class="legend mt"><span><i style="background:var(--fg)"></i>Price history</span>${BTC_MODELS.map((m) => `<span><i style="background:${m.color}"></i>${m.name}</span>`).join('')}</div>
-  <div class="table-wrap mt"><table class="t"><thead><tr><th>Model</th><th class="num">2030</th><th class="num">2035</th><th class="num">2045</th><th>Source and Record</th></tr></thead><tbody>${BTC_MODELS.map((m) => `<tr><td>${m.name}</td>${[2030, 2035, 2045].map((y) => { const v = m.f(y); return `<td class="num">${v == null ? '<span class="dim">—</span>' : fmt(v)}</td>`; }).join('')}<td class="small dim">${m.note}</td></tr>`).join('')}</tbody></table></div>`, ok: null };
+  <div class="mt">${dgrid({ key: 'bitcoin-models', auto: true, rows: BTC_MODELS, id: (m) => m.name, name: (m) => m.name, cols: [
+    // The published models (S6.3.1), on the grid (S12.20).
+    { id: 'model', h: 'Model', kind: 'text', v: (m) => m.name, cell: (m) => m.name },
+    ...[2030, 2035, 2045].map((y) => ({ id: `y${y}`, h: String(y), num: true, kind: 'amount', v: (m) => m.f(y), cell: (m) => { const v = m.f(y); return v == null ? '<span class="dim">—</span>' : fmt(v); } })),
+    { id: 'note', h: 'Source and Record', grow: true, w: 260, cls: 'small dim', cell: (m) => m.note },
+  ] })}</div>`, ok: null };
 };
 DIALOGS.addSource = () => ({ title: 'Add a Price Source', body: `${field('Source', sel(['Tiingo · stocks, ETFs, mutual funds · free key', 'Massive · options · free key', 'Coinbase · crypto · no key', 'CBOE delayed quotes · stocks, ETFs, options · no key · unofficial'], 'Tiingo · stocks, ETFs, mutual funds · free key'))}
   ${field('API key', inp('', '', 'secret'))}<div style="margin:-6px 0 12px"><a>Get a Free Key</a></div>
@@ -3791,8 +3931,25 @@ DIALOGS.budgetSettings = () => ({ title: 'Household: Settings', wide: true, note
   <div class="field"><label>Where money comes from</label><div class="list-item"><span class="grow">Blue Cash Preferred<div class="small dim">paid from</div></span>${sel(['As its history says: Everyday Checking', 'Joint Household', 'Everyday Checking', 'High-Yield Savings'], 'As its history says: Everyday Checking').replace('class="in"', 'class="in" style="max-width:300px"')}</div><div class="list-item"><span class="grow">Freedom Unlimited<div class="small dim">paid from</div></span>${sel(['As its history says: Joint Household', 'Joint Household', 'Everyday Checking'], 'As its history says: Joint Household').replace('class="in"', 'class="in" style="max-width:300px"')}</div><div class="list-item"><span class="grow">High-Yield Savings<div class="small dim">money for its reserves moves from</div></span>${sel(['As its history says: Joint Household', 'Joint Household', 'Everyday Checking'], 'As its history says: Joint Household').replace('class="in"', 'class="in" style="max-width:300px"')}</div></div>`, ok: 'Save' });
 // S7.1.4, S7.10.3: reserves turned off take every target off from this month, after asking.
 DIALOGS.budgetSettingsReservesOff = () => { const d = DIALOGS.budgetSettings(); return { ...d, body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks one thing first:<ol class="asks"><li>Every target comes off from October 2026: ${[...RESERVES].sort((a, b) => a.cat.localeCompare(b.cat)).map((x) => `${x.cat} holds ${x.bal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`).join(', ')}; the balances stop being kept.</li></ol></div></div>${d.body.replace(`<span class="grow">Reserves</span>${sw(true)}`, `<span class="grow">Reserves</span>${sw(false)}`)}`, ok: 'Save Anyway' }; };
-DIALOGS.estimatePlan = () => ({ title: 'Plan from History: The Last 6 Months', wide: true, note: 'Nothing is saved until you save.', body: `<table class="t plan"><thead><tr><th></th><th>Category</th><th class="num">Average</th><th>Every</th><th>From</th></tr></thead><tbody>${[['Housing', 3194, 'Month', 'spent every month'], ['Food', 1088, 'Month', 'spent every month'], ['Health', 286, 'Month', 'spent 5 of 6 months'], ['Insurance', 595, 'Month', 'recurring: Allstate $2,400 a year, Geico $1,140 a year, and $300 a month besides · a reserve toward $3,540'], ['Streaming', 27, 'Month', 'spent every month'], ['Travel', 2350, 'Year', 'spent 2 of 6 months']].map(([c, a, e, f]) => `<tr><td><input type="checkbox" checked aria-label="Keep ${c}"></td><td>${c}</td><td class="num"><input class="in" value="${nf0.format(a)}" aria-label="Amount" style="max-width:110px;text-align:right"></td><td>${e}</td><td class="small dim">${f}</td></tr>`).join('')}</tbody></table>`, ok: 'Save the Plan' });
-DIALOGS.editPlan = () => ({ title: 'Plan from October 2026', wide: true, note: 'Earlier months keep the plan they had.', body: `<table class="t plan"><thead><tr><th>Category</th><th class="num">Amount</th><th>Every</th><th>Rollover</th><th class="num">Target</th><th>Held In</th><th></th></tr></thead><tbody>${[['Housing', 3200, 'Month', false], ['Food', 1100, 'Month', false], ['Kids', 350, 'Month', true], ['Travel', 2400, 'Year', false], ['Auto › Repair', 100, 'Month', true, 5000, 'High-Yield Savings'], ['Home › Roof', 150, 'Month', true, 12000, 'High-Yield Savings'], ['Income › Salary', 9640, 'Month', false]].map(([c, a, e, r, tg, h]) => `<tr><td>${sel([c], c).replace('class="in"', 'class="in" aria-label="Category" style="min-width:130px"')}</td><td class="num"><input class="in" value="${nf0.format(a)}" aria-label="Amount" style="width:80px;text-align:right"></td><td>${sel(['Month', 'Year'], e).replace('class="in"', 'class="in" aria-label="Every" style="min-width:88px"')}</td><td>${sw(r)}</td><td class="num"><input class="in" value="${tg ? nf0.format(tg) : ''}" placeholder="none" aria-label="Target" style="width:80px;text-align:right"></td><td>${sel(['—', 'High-Yield Savings', 'Joint Household'], h || '—').replace('class="in"', 'class="in" aria-label="Held in" style="min-width:140px;max-width:160px"')}</td><td><button class="icon-btn" aria-label="Remove">${icon('x')}</button></td></tr>`).join('')}</tbody></table><div class="toolbar mt"><button class="btn sm">${icon('plus')} Add a Category</button><button class="btn sm" data-act="dlg" data-v="estimatePlan">Estimate from History…</button></div>`, ok: 'Save' });
+// A plan from history (S7.3), on the grid (S12.20): a proposal kept is ticked, the grid's own
+// tick box; its amount is changed in its cell, its field drawn only then (S12.20.13).
+DIALOGS.estimatePlan = () => ({ title: 'Plan from History: The Last 6 Months', wide: true, note: 'Nothing is saved until you save.', body: dgrid({ key: 'budget-estimate', auto: true, rows: [['Housing', 3194, 'Month', 'spent every month'], ['Food', 1088, 'Month', 'spent every month'], ['Health', 286, 'Month', 'spent 5 of 6 months'], ['Insurance', 595, 'Month', 'recurring: Allstate $2,400 a year, Geico $1,140 a year, and $300 a month besides · a reserve toward $3,540'], ['Streaming', 27, 'Month', 'spent every month'], ['Travel', 2350, 'Year', 'spent 2 of 6 months']], id: (r) => r[0], name: (r) => r[0], cols: [
+  { id: 'cat', h: 'Category', grow: true, w: 180, kind: 'text', v: (r) => r[0], cell: (r) => r[0] },
+  { id: 'amt', h: 'Average', num: true, kind: 'amount', v: (r) => r[1], cell: (r) => money(r[1], { cents: false }) },
+  { id: 'every', h: 'Every', kind: 'choice', choices: () => ['Month', 'Year'], v: (r) => r[2], cell: (r) => r[2] },
+  { id: 'from', h: 'From', w: 320, cls: 'small dim', cell: (r) => r[3] },
+] }), ok: 'Save the Plan' });
+// The plan from a month on (S7.3), on the grid (S12.20): each line's values at rest, changed in
+// their cells; Rollover a switch, live (S12.20.13); a line taken away by its row's ✕.
+DIALOGS.editPlan = () => ({ title: 'Plan from October 2026', wide: true, note: 'Earlier months keep the plan they had.', body: `${dgrid({ key: 'budget-plan', auto: true, rows: [['Housing', 3200, 'Month', false], ['Food', 1100, 'Month', false], ['Kids', 350, 'Month', true], ['Travel', 2400, 'Year', false], ['Auto › Repair', 100, 'Month', true, 5000, 'High-Yield Savings'], ['Home › Roof', 150, 'Month', true, 12000, 'High-Yield Savings'], ['Income › Salary', 9640, 'Month', false]], id: (r) => r[0], name: (r) => r[0], cols: [
+  { id: 'cat', h: 'Category', grow: true, w: 160, kind: 'text', v: (r) => r[0], cell: (r) => r[0] },
+  { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r[1], cell: (r) => money(r[1], { cents: false }) },
+  { id: 'every', h: 'Every', kind: 'choice', choices: () => ['Month', 'Year'], v: (r) => r[2], cell: (r) => r[2] },
+  { id: 'roll', h: 'Rollover', cell: (r) => sw(r[3]).replace('<button', `<button aria-label="Rollover: ${r[0]}"`) },
+  { id: 'target', h: 'Target', num: true, kind: 'amount', v: (r) => r[4] ?? null, cell: (r) => (r[4] ? money(r[4], { cents: false }) : '<span class="dim">none</span>') },
+  { id: 'held', h: 'Held In', kind: 'text', v: (r) => r[5] || '', cell: (r) => r[5] || '<span class="dim">—</span>' },
+  { id: 'x', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => `<button class="icon-btn row-tool" aria-label="Remove ${r[0]}">${icon('x')}</button>` },
+] })}<div class="toolbar mt"><button class="btn sm">${icon('plus')} Add a Category</button><button class="btn sm" data-act="dlg" data-v="estimatePlan">Estimate from History…</button></div>`, ok: 'Save' });
 // A list whose options name amounts (S12.3): in privacy mode their names alone, and the chosen
 // one's amount beside it, blurred as any amount. Each option is [its words, its name, amount].
 function pricedSel(opts, cur) {
@@ -3814,7 +3971,7 @@ DIALOGS.tokenShown = () => ({ title: 'Your New Access Token', note: 'It is shown
 DIALOGS.copyKey = (d) => {
   const link = d.link || 'ortiz-cpa';
   return { title: `Access Key for ${link}`, note: 'They are shown once.', body: `<div class="words">${COPY_WORDS.map((w, i) => `<div class="word"><span>${i + 1}</span><b>${w}</b></div>`).join('')}</div>
-  <label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">I have saved the 12 words</span></label>`, ok: 'Done, Words Saved',
+  <div class="list-item"><span class="grow">I have saved the 12 words</span>${sw(false).replace('<button', '<button aria-label="I have saved the 12 words"')}</div>`, ok: 'Done, Words Saved',
     // Reset Copy opens it at once (S11.9.8), and its Done says the copy was deleted.
     after: (sc) => (sc.dataset.done = d.reset ? `Copy deleted; new access key made; pulling everything again from ${link}` : `Access key made · pulling from ${link}`) };
 };
@@ -3851,7 +4008,7 @@ function planDialog(p, o = {}) {
     : `<div class="row">${p.kind === 'Holiday' ? field('Holiday', sel(HOLIDAYS, p.occ)) : ''}<div class="field"><label>Date</label>${readVal(PLAN_DATES[p.kind](p))}</div></div>`;
   const per = p.recv.length > 1 ? `<div class="field"><label>Budget per receiver</label><table class="t"><tbody>${p.recv.map((r) => `<tr><td>${esc(personById(r).name)}</td><td class="num" style="width:160px">${inp(p.per[r] ? String(p.per[r]) : '', 'none', 'money').replace('<input', `<input aria-label="${esc(personById(r).name)}’s budget"`)}</td></tr>`).join('')}</tbody></table></div>` : '';
   const readers = tagBox(p.readers.map((n) => `${n} · doe-parents`), 'ex: Candace Doe', o.reader || {}).replace('<input type="text"', '<input type="text" id="f-linked-readers" aria-label="Linked readers"');
-  const line = o.giftsLine ? `<div class="notice" style="margin-bottom:12px">${icon('info')}<div><b>Household</b> budget has its own Gifts line.<label class="list-item" style="cursor:pointer;padding:6px 0 0;border:0"><input type="checkbox" checked> <span class="grow">Take it out, so your gift plans set it from October</span></label></div></div>` : '';
+  const line = o.giftsLine ? `<div class="notice" style="margin-bottom:12px">${icon('info')}<div><b>Household</b> budget has its own Gifts line.<div class="list-item" style="padding:6px 0 0;border:0"><span class="grow">Take it out, so your gift plans set it from October</span>${sw(true).replace('<button', '<button aria-label="Take it out"')}</div></div></div>` : '';
   // S7.8.5: a giver leaving with gifts of theirs in the plan is asked first, naming them.
   const asks = o.asks ? `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks one thing first: ${o.asks}</div></div>` : '';
   return { title: o.title || p.name, body: `${asks}${line}${field('Occasion', occ)}${when}
@@ -4002,7 +4159,7 @@ DIALOGS.filing = (d) => {
     <div class="row">${field('Capital-loss carryover', inp(cf ? '0 short · 2,100 long' : '', 'ex: 0 short · 2,100 long'))}${['Jane', 'John'].map((n) => `<div class="field" data-help="form-8606-basis"><label for="x-basis-${n.toLowerCase()}">Form 8606 basis, ${n}</label>${inp(cf ? (n === 'John' ? '6,500' : '0') : '').replace('<input', `<input id="x-basis-${n.toLowerCase()}"`)}</div>`).join('')}${field('Charitable carryover', inp(cf ? '0' : ''))}</div>`, ok: 'Save' };
 };
 DIALOGS.dependent = () => ({ title: 'Add a Dependent', body: `<div class="row">${field('Person', sel(['Lisa Doe · daughter', 'Bart Doe · son', 'Meg Doe · daughter', 'Candace Doe · mother-in-law', 'Someone else…'], 'Lisa Doe · daughter'))}${field('Claimed as', sel(['Qualifying child', 'Qualifying relative'], 'Qualifying child'))}</div>
-  <div class="row">${field('Months lived with you', inp('12', '', 'spin', '0-12'))}<div class="field"><label>Student</label><label class="list-item" style="cursor:pointer"><input type="checkbox"> <span class="grow">Full-time student this year</span></label></div></div>
+  <div class="row">${field('Months lived with you', inp('12', '', 'spin', '0-12'))}<div class="field"><label>Student</label><div class="list-item"><span class="grow">Full-time student this year</span>${sw(false).replace('<button', '<button aria-label="Full-time student"')}</div></div></div>
   <div class="field"><label>Accounts in their name</label>${[['Bart’s UTMA', 'Jane Doe', false], ['Joint Brokerage', 'Jane Doe', false]].map((r) => `<div class="list-item"><span class="grow">${r[0]}<div class="small dim">${r[1]}</div></span>${sw(r[2])}</div>`).join('')}</div>`, ok: 'Add' });
 DIALOGS.taxDoc = (d) => {
   const filed = !!d.filed, fl = FILINGS[taxBook().id] || [], f = fl[+(d.i || 0)];
@@ -4019,7 +4176,14 @@ DIALOGS.linkInvite = () => ({ title: 'Invite a Server to Link', note: 'It works 
 DIALOGS.linkAccept = () => ({ title: 'Enter a Link Code', body: `${field('Link code', '<textarea class="in" rows="3" placeholder="ex: mkl1.…"></textarea>')}`, ok: 'Connect' });
 DIALOGS.holding = (d) => ({ title: `${d.sym || 'AAPL'} · Holding`, wide: true, body: `${lineChart({ labels: MONTHS.slice(-24), series: [{ name: d.sym || 'AAPL', color: 'var(--c1)', values: walk(24, 238.5, 0.09, 0.01, 3), tipfmt: (v) => '$' + nf.format(v) }], h: 220, yfmt: (v) => '$' + v.toFixed(0) })}
   <div class="legend"><span>▲ buys and ▼ sells are marked on the app’s chart</span></div>
-  <table class="t mt"><thead><tr><th>Lot Acquired</th><th class="num">Qty</th><th class="num">Cost/Share</th><th class="num">Gain</th><th>Term</th></tr></thead><tbody><tr><td>2023-05-02</td><td class="num">60</td><td class="num">${money(168.4)}</td><td class="num">${signed(4206)}</td><td>Long</td></tr><tr><td>2024-08-19</td><td class="num">40</td><td class="num">${money(177.9)}</td><td class="num">${signed(2424)}</td><td>Long</td></tr></tbody></table>`, ok: null });
+  <div class="mt">${dgrid({ key: 'holding-lots', auto: true, rows: [['2023-05-02', 60, 168.4, 4206, 'Long'], ['2024-08-19', 40, 177.9, 2424, 'Long']], id: (l) => l[0], name: (l) => l[0], cols: [
+    // A holding's lots (S3.5), on the grid (S12.20).
+    { id: 'acq', h: 'Lot Acquired', kind: 'date', v: (l) => l[0], fv: (l) => l[0], cell: (l) => l[0] },
+    { id: 'qty', h: 'Qty', num: true, kind: 'number', v: (l) => l[1], cell: (l) => l[1] },
+    { id: 'cost', h: 'Cost/Share', num: true, kind: 'amount', v: (l) => l[2], cell: (l) => money(l[2]) },
+    { id: 'gain', h: 'Gain', num: true, kind: 'amount', v: (l) => l[3], cell: (l) => signed(l[3]) },
+    { id: 'term', h: 'Term', kind: 'choice', choices: () => ['Long', 'Short'], v: (l) => l[4], cell: (l) => l[4] },
+  ] })}</div>`, ok: null });
 DIALOGS.newPortfolio = () => ({ title: 'Portfolio', body: `${field('Name', inp('Retirement'))}<div class="field"><label>Accounts</label>${visibleAccounts().filter((a) => ['investing', 'retirement', 'crypto'].includes(a.group)).map((a) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${a.group === 'retirement' && a.owner === state.user ? 'checked' : ''}> <span class="grow">${esc(a.name)} <span class="small dim">${esc(a.inst)}</span></span>${a.owner !== state.user ? '<span class="pill">shared</span>' : ''}</label>`).join('')}</div>${field('Benchmark', sel(['VT (global stocks)', 'SPY', '60/40 VT/BND'], 'VT (global stocks)'))}`, ok: 'Save' });
 // The user's own rules, first match wins (S2.7), on Transactions › Rules (S12.2.3.2): the list
 // on the left, the rule chosen on the right, its Discard and Save shown while it holds changes.
@@ -4059,7 +4223,13 @@ const TAGS = [
 function tagsTab() {
   const may = (t) => t.by === state.user || (t.kind === 'public' && USERS[state.user].admin);
   const why = (t, verb) => may(t) ? '' : `Only ${USERS[t.by].name.split(' ')[0]} or an admin ${verb} it`;
-  return `<div class="card"><table class="t"><thead><tr><th>Tag</th><th>Kind</th><th class="num">Transactions</th><th></th></tr></thead><tbody>${TAGS.filter((t) => t.kind === 'public' || t.by === state.user).map((t) => `<tr><td><span class="row-name">${esc(t.name)}</span></td><td><span class="pill${t.kind === 'public' ? ' info' : ''}">${t.kind}</span></td><td class="num">${t.uses}</td><td class="num" style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="dlg" data-v="tagMakePublic">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="toast" data-v="Renamed (mock)"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', 'data-act="dlg" data-v="tagDelete"')}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tags', auto: true, rows: TAGS.filter((t) => t.kind === 'public' || t.by === state.user), id: (t) => t.name, name: (t) => t.name, cols: [
+    // The tags one sees (S2.6.1), on the grid (S12.20): its worded actions stay in its last cell.
+    { id: 'tag', h: 'Tag', grow: true, w: 160, kind: 'text', v: (t) => t.name, cell: (t) => `<span class="row-name">${esc(t.name)}</span>` },
+    { id: 'kind', h: 'Kind', kind: 'choice', choices: () => ['public', 'private'], v: (t) => t.kind, cell: (t) => `<span class="pill${t.kind === 'public' ? ' info' : ''}">${t.kind}</span>` },
+    { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
+    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="dlg" data-v="tagMakePublic">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="toast" data-v="Renamed (mock)"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', 'data-act="dlg" data-v="tagDelete"')}</span>` },
+  ] })}</div>`;
 }
 DIALOGS.tagMakePublic = () => ({ title: 'Make “dining” Public?', body: `<p style="margin-top:0">A public tag is the household’s: everyone who can see a transaction sees it, and anyone who can change the transaction sets it. It can’t be made private again.</p><div class="notice">${icon('info')}<div>A public <b>dining</b> is there already: your 23 transactions take that one, and your private tag goes.</div></div>`, ok: 'Make Public' });
 DIALOGS.tagDelete = () => ({ title: 'Delete “work”?', body: `<p style="margin:0">It comes off 41 transactions, everyone’s, and can’t be put back.</p>`, ok: 'Delete' });
@@ -4170,7 +4340,7 @@ DIALOGS.editTxReinvested = () => {
 // the donation names it.
 DIALOGS.editTxGiven = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-03-12', '', 'date'))}${field('Kind', sel(['Shares transferred in', 'Shares transferred out'], 'Shares transferred out'))}</div><div class="row">${field('Symbol', readVal('VTI'))}${field('Quantity', inp('25', '', 'quantity', 'shares'))}${field('Price', inp(''))}</div>
   <fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend class="small" style="color:var(--fg-dim)">Lots given</legend>
-  <table class="t"><thead><tr><th>Bought</th><th class="num">Held</th><th class="num">Cost</th><th>Term</th><th class="num">Given</th></tr></thead><tbody><tr><td>2021-03-15</td><td class="num">40</td><td class="num">${money(7684.0)}</td><td>long</td><td class="num">25</td></tr></tbody></table></fieldset>
+  ${saleLots('gift-lots', [['2021-03-15', 40, 7684.0, 'long', '25']], 'Given')}</fieldset>
   <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save' });
 // S2.3: a change that drops a sale's pick asks first.
 DIALOGS.editTxPicks = () => ({ ...DIALOGS.transferIn(), title: 'Edit Transaction', body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks first:<ol class="asks"><li>The sale of 10 VTI on Mar 2, 2026 picks lots of this trade: its picks go, and it takes its lots first in, first out.</li></ol></div></div>${DIALOGS.transferIn().body}`, ok: 'Save Anyway' });
@@ -5104,6 +5274,7 @@ const HELP_ALIAS = {
   tickOff: 'account',
   statementImport: 'account',
   statementLoan: 'account',
+  statementShort: 'account',
   statementRefused: 'transactions',
   addSource: 'settings',
   btcModels: 'profile',
@@ -5693,6 +5864,7 @@ const MOCK_DIALOGS= [
   ['addSource', 'Add a price source'],
   ['statementImport', 'Import a statement (PDF)'],
   ['statementLoan', 'Import a loan’s statement (a line before the loan starts)'],
+  ['statementShort', 'Import a statement that comes up short (Import anyway)'],
   ['statementRefused', 'Import a statement the reader refuses (offered to be kept)'],
   ['typeBalance', 'Type today’s balance'],
   ['loanPayment', 'Record a loan payment'],

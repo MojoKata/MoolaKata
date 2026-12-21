@@ -709,8 +709,9 @@ def test_the_documents_tab_shows_what_came_and_what_was_filed(browser, world):
     assert table.locator('button:has-text("Attach")').count() == sum(
         1 for e in expected if not e["document"]
     )
-    filed = _text(page, 'main .card:has-text("Return as filed")')
-    assert filed == "Return as filed Federal · Form 1040 · IRS · as e-filed tp-1040.pdf"
+    filed = grid_rows(grid_named(page, "Documents filed")).filter(has_text="Return as filed")
+    words = " ".join(filed.inner_text().split())
+    assert words == "Return as filed Federal · Form 1040 IRS as e-filed tp-1040.pdf"
     assert problems == []
     page.close()
 
@@ -756,6 +757,23 @@ def test_add_a_filed_document_starts_on_the_first_filing(browser, world):
     assert value_of(page, "#f-filing") == first
     assert page.get_attribute("#f-issuer", "placeholder") is None, "a name is no placeholder"
     assert picked(page, "#f-account") == "", "a filed document names its account too"
+    _close_dialog(page, problems)
+    assert problems == []
+    page.close()
+
+
+def test_the_documents_filed_are_a_grid_each_opened_by_its_tool(browser, world):
+    """S8.16.2, S12.20: a filed document's row names its form, filing, issuer, notes and file;
+    its ✎ opens it."""
+    page, problems = opened(browser, world, YEAR, "documents", 'text="tp-1040.pdf"')
+    filed = grid_named(page, "Documents filed")
+    row = grid_rows(filed).filter(has_text="Return as filed")
+    cells = [grid_cell(row, i).inner_text().strip() for i in range(5)]
+    assert cells[0] == "Return as filed"
+    assert cells[2:] == ["IRS", "as e-filed", "tp-1040.pdf"]
+    assert cells[1], "the filing it went with"
+    row.get_by_role("button", name="Edit Return as filed").click()
+    wait(page, ".dialog #f-filing", problems)
     _close_dialog(page, problems)
     assert problems == []
     page.close()

@@ -32,7 +32,7 @@ import {
   useDraft,
 } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
-import { editTool, ListGrid } from '../components/listgrid.js';
+import { choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 
 export const TABS = /** @type {[string, string][]} */ ([
   ['summary', 'Summary'],
@@ -668,6 +668,68 @@ const documentColumns = (b, add, open) => [
   },
 ];
 
+/**
+ * The documents filed with a return (S8.16.2), on the grid (S12.20): each one's form, the filing
+ * it went with, whom it is from, its notes and its file; its ✎ (👁 to one who reads the book)
+ * where there is more to it than its row.
+ * @param {any} b @param {(doc: any) => void} open
+ */
+const filedColumns = (b, open) => [
+  {
+    id: 'document',
+    header: 'Document',
+    width: 180,
+    value: (/** @type {any} */ d) => d.form,
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.form },
+    cell: (/** @type {any} */ d) => d.form,
+  },
+  {
+    id: 'filing',
+    header: 'Filing',
+    width: 200,
+    value: (/** @type {any} */ d) => d.filing,
+    filter: {
+      kind: 'choice',
+      value: (/** @type {any} */ d) => d.filing,
+      choices: () => choicesOf(b.filings, (/** @type {any} */ f) => f.label),
+    },
+    cell: (/** @type {any} */ d) => html`<span class="dim">${d.filing}</span>`,
+  },
+  {
+    id: 'from',
+    header: 'From',
+    width: 180,
+    value: (/** @type {any} */ d) => d.issuer || '',
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.issuer || null },
+    cell: (/** @type {any} */ d) => html`<span class="dim">${d.issuer || '—'}</span>`,
+  },
+  {
+    id: 'notes',
+    header: 'Notes',
+    grow: true,
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.notes || null },
+    cell: (/** @type {any} */ d) => html`<span class="small dim">${d.notes || ''}</span>`,
+  },
+  {
+    id: 'file',
+    header: 'File',
+    width: 200,
+    value: (/** @type {any} */ d) => d.fileName || '',
+    cell: (/** @type {any} */ d) =>
+      d.fileName ? html`<span class="small dim"><${Icon} name="clip" /> ${d.fileName}</span>` : '',
+  },
+  {
+    id: 'edit',
+    header: '',
+    width: 48,
+    cell: () => '',
+    tools: (/** @type {any} */ d) =>
+      b.access.writable || d.notes || d.accountId
+        ? [editTool(d.form, !b.access.writable, () => open(d))]
+        : [],
+  },
+];
+
 /** @param {{ b: any, done: (out: any) => void }} p */
 function Documents({ b, done }) {
   const add = (/** @type {any} */ start) => openDialog(DocumentDialog, { b, start }).then(done);
@@ -713,27 +775,11 @@ function Documents({ b, done }) {
             direction: 'filed',
             filingId: b.filings[0].id,
           })}><${Icon} name="plus" /> Add a Filed Document</${Action}></div>
-    ${filed.length
-      ? html`<div class="card" style=${{ padding: '4px 8px' }}>${
-        filed.map((/** @type {any} */ d) =>
-          html`
-            <div
-              class="list-item"><div class="grow">${d.form}<div class="small dim">${d
-                .filing}${d.issuer ? ` · ${d.issuer}` : ''}${d.notes
-                ? ` · ${d.notes}`
-                : ''}</div></div>${d
-                  .fileName
-                ? html`<span class="small dim"><${Icon} name="clip" /> ${d.fileName}</span>`
-                : null}${b.access.writable || d.notes || d.accountId
-                ? html`
-                  <${RowTool} name=${d.form} read=${!b.access.writable}
-                    onClick=${() => open(d)} />
-                `
-                : null}</div>
-          `
-        )
-      }</div>`
-      : html`<${Empty}>No filed documents yet</${Empty}>`}
+    <div class="card" style=${{ padding: '4px 8px' }}>
+      <${ListGrid} label="Documents filed" name="tax-documents-filed" rows=${filed}
+        columns=${filedColumns(b, open)} rowKey=${(/** @type {any} */ d) => d.id}
+        empty="No filed documents yet" />
+    </div>
   `;
 }
 

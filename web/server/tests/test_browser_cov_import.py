@@ -8,7 +8,18 @@ name an institution of their own, so what is learned of one stays theirs."""
 import re
 
 import pytest
-from browser import SAVED_TOAST, choose, made, signed_in, value_of, wait
+from browser import (
+    SAVED_TOAST,
+    changed_cell,
+    choose,
+    grid_headers,
+    grid_named,
+    grid_rows,
+    made,
+    signed_in,
+    value_of,
+    wait,
+)
 from corpus import HERE, entry
 from edits import make
 from playwright.sync_api import expect
@@ -91,9 +102,9 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Which Columns Are Which?")
     dialog = page.locator(".dialog")
-    assert dialog.locator("thead th").all_inner_texts()[:3] == [
-        "Transaction Date", "Post Date", "Description"]  # fmt: skip
-    assert dialog.locator("tbody tr").count() == 5
+    sample = grid_named(dialog, "The file's first rows")
+    expect(grid_rows(sample)).to_have_count(5)
+    assert grid_headers(sample)[:3] == ["Transaction Date", "Post Date", "Description"]
     assert dialog.locator("#f-map-symbol").count() == 0, "a card's file holds no trades"
     assert "below the rows was left out: notes, not rows." in dialog.inner_text()
     choose(dialog.locator("#f-map-memo"), None, "Memo")
@@ -159,9 +170,10 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     )
     footer = dialog.locator("footer button.primary")
     assert footer.inner_text() == "Import 6 new"
-    rows = dialog.locator("tbody tr")
-    kroger = rows.filter(has=page.locator('[aria-label="Import POS KROGER #412"]'))
-    kroger.locator("input[type=checkbox]").uncheck()
+    lines = grid_named(dialog, "The statement's lines")
+    rows = grid_rows(lines)
+    kroger = rows.filter(has_text="POS KROGER #412")
+    kroger.locator(".grid-tick").uncheck()
     expect(footer).to_have_text("Import 5 new")
     expect(dialog.locator(".kv")).to_contain_text("short")
     expect(footer).to_be_disabled()
@@ -185,11 +197,14 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
     kroger.get_by_text("Ignored next time").wait_for()
     # A line's amount corrected: the sum follows it.
-    duke = rows.filter(has=page.locator('[aria-label="Import DUKE ENERGY"]'))
-    duke.locator("input[aria-label=Amount]").fill("-188.41")
-    duke.locator("input[aria-label=Description]").fill("DUKE ENERGY CAROLINAS")
+    duke = rows.filter(has_text="DUKE ENERGY")
+    changed_cell(lines, duke, "Amount", "-188.41")
+    changed_cell(lines, duke, "Description", "DUKE ENERGY CAROLINAS")
     accept = dialog.locator("#f-accept-difference")
-    expect(dialog.locator("label.list-item")).to_contain_text("the Reconcile tab will show the")
+    expect(dialog.locator(".list-item", has=page.locator("#f-accept-difference"))).to_contain_text(
+        "the Reconcile tab will show the"
+    )
+    expect(accept).to_have_attribute("role", "switch")
     accept.check()
     expect(footer).to_be_enabled()
     accept.uncheck()
@@ -210,12 +225,12 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")
     assert "Read with what was learned of Prairie Trust's statements." in dialog.inner_text()
-    rows = dialog.locator("tbody tr")
-    kroger = rows.filter(has=page.locator('[aria-label="Import POS KROGER #412"]'))
+    rows = grid_rows(grid_named(dialog, "The statement's lines"))
+    kroger = rows.filter(has_text="POS KROGER #412")
     assert "Ignored (starts with “pos kroger #412”)" in kroger.inner_text()
     kroger.get_by_text("Stop Ignoring").click()
     expect(kroger.locator(".pill.info", has_text="new")).to_have_count(1)
-    payroll = rows.filter(has=page.locator('[aria-label="Import ACME CORP PAYROLL"]')).first
+    payroll = rows.filter(has_text="ACME CORP PAYROLL").first
     assert payroll.locator(".pill", has_text="duplicate").count() == 1
     assert payroll.locator("input[type=checkbox]").is_disabled()
     escaped(page, page.locator(".dialog"))
@@ -383,7 +398,9 @@ def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, hou
     )
     figures = dialog.locator(".kv").first.locator(".k").all_inner_texts()
     assert figures[0] == "Starting value" and "Ending value" in figures
-    vti = dialog.locator("tbody tr", has_text="VANGUARD TOTAL STOCK MARKET ETF").first
+    vti = grid_rows(grid_named(dialog, "Positions on the statement")).filter(
+        has_text="VANGUARD TOTAL STOCK MARKET ETF"
+    )
     assert vti.locator(".pill").inner_text() == "22.0000 short", "none held yet"
     dialog.get_by_role("link", name="enter it as a trade").first.click()
     trade = page.locator(".dialog").nth(1)
@@ -426,7 +443,7 @@ def test_a_statements_reinvested_shares_open_as_a_buy_so_its_income_is_saved_onc
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")
-    row = dialog.locator("tbody tr", has_text="Reinvest Shares")
+    row = grid_rows(grid_named(dialog, "Cash activity")).filter(has_text="Reinvest Shares")
     row.get_by_role("link", name="enter it as a trade").click()
     trade = page.locator(".dialog").nth(1)
     trade.wait_for()
@@ -460,20 +477,22 @@ def test_a_brokerage_statements_positions_are_checked_against_what_is_held(brows
     brokerage_statement(page, problems)
     dialog = page.locator(".dialog")
     assert "The ending value becomes a balance anchor on Sep 30, 2026." in dialog.inner_text()
-    vti = dialog.locator("tbody tr", has_text="VANGUARD TOTAL STOCK MARKET ETF").first
+    vti = grid_rows(grid_named(dialog, "Positions on the statement")).filter(
+        has_text="VANGUARD TOTAL STOCK MARKET ETF"
+    )
     assert vti.locator(".pill").inner_text() == "matches"
-    schd = dialog.locator("tbody tr", has_text="SCHWAB US DIVIDEND EQUITY ETF").first
+    schd = grid_rows(grid_named(dialog, "Positions on the statement")).filter(
+        has_text="SCHWAB US DIVIDEND EQUITY ETF"
+    )
     assert schd.locator(".pill").inner_text() == "1.0000 over"
     assert dialog.locator("footer button.primary").inner_text() == "Save the Anchor and Check"
-    interest = dialog.locator(
-        "tbody tr", has=page.locator('[aria-label="Import Interest Bank Interest"]')
-    )
-    interest.locator("input[type=checkbox]").uncheck()
+    interest = grid_rows(grid_named(dialog, "Cash activity")).filter(has_text="Bank Interest")
+    interest.locator(".grid-tick").uncheck()
     expect(interest).to_have_class(re.compile(r"\bdim\b"))
     interest.get_by_text("Remember…").click()
     dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
     interest.get_by_text("Ignored next time").wait_for()
-    interest.locator("input[type=checkbox]").check()
+    interest.locator(".grid-tick").check()
     expect(interest.locator(".pill.info")).to_have_text("interest")
     escaped(page, page.locator(".dialog"))
     assert problems == []
@@ -556,7 +575,9 @@ def test_a_statements_period_is_refused_at_its_field_and_a_guessed_sign_is_marke
     page.locator(".dialog footer button.primary").click()
     to_title(page, problems, "Check the Statement")
     dialog = page.locator(".dialog")
-    pill = dialog.locator("tbody .pill.info", has_text="sign guessed")
+    pill = grid_named(dialog, "The statement's lines").locator(
+        ".pill.info", has_text="sign guessed"
+    )
     assert pill.get_attribute("data-tip") == "The reader wasn't sure of its sign: check it."
     dialog.locator("#f-period-end").fill("Aug 1, 2026")
     dialog.locator("#f-period-end").press("Tab")

@@ -13,7 +13,7 @@ import { withReauth } from './reauth.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
-import { errAt, Field, FormError, Input, TypedInput } from '../kit/fields.js';
+import { errAt, Field, FormError, Input, Switch, TypedInput } from '../kit/fields.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
@@ -669,10 +669,8 @@ function CopyKey({ close, link }) {
           words.map((w, i) => html`<div class="word"><span>${i + 1}</span><b>${w}</b></div>`)
         }</div>`
         : html`<${Loading} lines=${3} />`}
-      <label class="list-item" style=${{ cursor: 'pointer' }}><input type="checkbox"
-        id="f-words-saved" checked=${saved} onChange=${(/** @type {any} */ e) =>
-          setSaved(e.currentTarget.checked)} /> <span class="grow">I have saved the 12
-          words</span></label>
+      <div class="list-item"><span class="grow">I have saved the 12 words</span><${Switch}
+          on=${saved} label="I have saved the 12 words" id="words-saved" onChange=${setSaved} /></div>
       <${FormError} error=${done.error} />
     </${Dialog}>
   `;

@@ -12,6 +12,7 @@ from browser import (
     choose,
     grid_cell,
     grid_named,
+    grid_rows,
     made,
     months_back,
     pass_on,
@@ -19,6 +20,7 @@ from browser import (
     wait,
 )
 from edits import make, plan529, saved
+from playwright.sync_api import expect
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
 
@@ -95,12 +97,16 @@ def test_a_deposit_is_tagged_with_who_made_it_and_a_gift_over_the_exclusion_is_m
     made(make(h.c, "Cntrb", accountId=a["id"], date=f"{y}-02-01", amount="25000"))
     made(make(h.c, "Txn", accountId=a["id"], date=f"{y}-03-05", kind="deposit", amount="300"))
     path = f"/ui/accounts/{a['id']}/contributions"
-    page, problems = signed_in(browser, h, path, '[aria-label^="Who the Mar 5"]')
+    page, problems = signed_in(browser, h, path, "text=Against the Annual Gift Exclusion")
     over = grid_named(page, "Contributions by contributor and year").locator(".pill")
     assert over.inner_text() == "over"
     assert over.get_attribute("data-tip") == "Over the exclusion, so it is reported on Form 709."
     lisa = h.extra["lisa"]["personId"]
+    # From is changed in its cell (S12.20.13): its picker drawn there, kept with Enter.
+    march = grid_rows(grid_named(page, "Contributions")).filter(has_text="Mar 5")
+    grid_cell(march, 1).dblclick()
     choose(page, '[aria-label^="Who the Mar 5"]', f"person:{lisa}")
+    page.keyboard.press("Enter")
     page.locator(".toast", has_text="Saved").wait_for()
     rows = h.c.get(f"/ui/api/accounts/{a['id']}/contributions").json()["rows"]
     [tagged] = [r for r in rows if r["date"] == f"{y}-03-05"]
@@ -240,8 +246,10 @@ def test_one_who_only_reads_sees_an_expenses_actions_off_and_who_made_a_deposit(
         assert b.get_attribute("data-tip")
     assert line.locator('input[type="file"]').count() == 0
     page.goto(h.base + f"/ui/accounts/{a['id']}/contributions")
-    wait(page, '[aria-label^="Who the"]', problems)
-    assert page.locator('[aria-label^="Who the"]').inner_text() == "—"
+    # Whom a deposit was from reads as its value, a dash for none, its cell never opened.
+    row = grid_rows(grid_named(page, "Contributions")).first
+    expect(grid_cell(row, 1)).to_contain_text("—")
+    expect(grid_cell(row, 1)).to_have_attribute("aria-readonly", "true")
     assert problems == []
     page.close()
 

@@ -221,9 +221,12 @@ def test_a_projection_shared_with_me_is_shown_on_my_dashboard_or_not(browser, ho
     wait(page, "#f-show-on-dashboard", problems)
     was = box.is_checked()
     box.click()
-    wait(page, f"#f-show-on-dashboard{':not(:checked)' if was else ':checked'}", problems)
+    # A switch (S12.18.17): its state is aria-checked.
+    on = "#f-show-on-dashboard[aria-checked=true]"
+    off = "#f-show-on-dashboard[aria-checked=false]"
+    wait(page, off if was else on, problems)
     box.click()
-    wait(page, f"#f-show-on-dashboard{':checked' if was else ':not(:checked)'}", problems)
+    wait(page, on if was else off, problems)
     assert problems == []
     page.close()
 

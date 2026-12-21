@@ -8,12 +8,14 @@ files by category and the deleted receipts' files apart."""
 
 import pytest
 from browser import (
+    GRID_ROWS,
     Household,
     choose,
     made,
     months_back,
     pass_on,
     press_in_dialog,
+    scrolled_to,
     signed_in,
     value_of,
     wait,
@@ -208,9 +210,12 @@ def test_receipts_kept_under_seven_years_warn_only_while_under(browser, househol
     once it is blank. Left unsaved, the category keeps its period."""
     h = household
     before = cats(h)["Entertainment"]["keepReceiptsYears"]
-    tool = 'button[aria-label="Edit Entertainment"]'
-    page, problems = signed_in(browser, h, "/ui/settings/storage", tool)
-    page.click(tool)
+    keep = '[role=grid][aria-label="Keep receipts for"]'
+    page, problems = signed_in(browser, h, "/ui/settings/storage", f"{keep} {GRID_ROWS}")
+    # Its row drawn first: the list holds every category, and draws those in view.
+    scrolled_to(page, keep, "Entertainment").get_by_role(
+        "button", name="Edit Entertainment"
+    ).click()
     years = ".dialog #f-keep-receipts-years"
     hint = ".dialog .field:has(#f-keep-receipts-years) .hint"
     wait(page, years, problems)

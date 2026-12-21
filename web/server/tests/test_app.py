@@ -564,9 +564,10 @@ def test_import_a_statement_through_the_app(page):
     check_guide(page, ".dialog", "the statement check")
     # A line that isn't a transaction, left out and remembered to be ignored from the next
     # statement on (S1.3.3.4).
-    line = page.locator(".dialog tbody tr").nth(1)
-    assert line.locator("input[aria-label=Description]").input_value() == "PENDING HOLD RELEASED"
-    line.locator("input[type=checkbox]").uncheck()
+    lines = '.dialog [role=grid][aria-label="The statement\'s lines"]'
+    line = page.locator(f"{lines} .grid-item > .grid-row:not(.loading)").nth(1)
+    assert "PENDING HOLD RELEASED" in line.get_by_role("gridcell").nth(2).inner_text()
+    line.locator(".grid-tick").uncheck()
     assert page.inner_text(".dialog .kv").count("yes") == 1
     line.get_by_text("Remember…").click()
     asked = page.locator(".dialog .ask-inline input")
