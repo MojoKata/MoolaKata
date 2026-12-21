@@ -122,3 +122,66 @@ def test_a_projection_names_its_set(browser, household):
     assert picked(page, "#f-assumption-set") == bold["id"]
     assert problems == []
     page.close()
+
+
+def test_a_sets_name_and_delete_are_refused_where_they_should_be(browser, household):
+    """S6.3.2.2, S6.3.2.4: a blank name and one taken are refused in their dialog; Delete
+    answered No keeps the set; a delete the server refuses says nothing was deleted."""
+    h = household
+    join(h, "rhea", "Rhea Refused")
+    page, problems = signed_in_as(browser, h, "rhea", "/ui/profile", "#f-assumption-set")
+    _new_set(page, "Spare")
+    # A blank name, in New Set…
+    choose(page, "#f-assumption-set", "new")
+    page.locator(".dialog").get_by_role("button", name="Add the Set").click()
+    expect(page.locator(".dialog")).to_contain_text("A name.")
+    page.keyboard.press("Escape")
+    expect(page.locator(".dialog")).to_have_count(0)
+    # A name another set has, in Rename…
+    _named(page, "Rename…").click()
+    page.locator(".dialog #f-name").fill("My assumptions")
+    page.locator(".dialog").get_by_role("button", name="Rename").click()
+    expect(page.locator(".dialog")).to_contain_text("You have a set by that name.")
+    page.keyboard.press("Escape")
+    # Delete… answered No keeps it.
+    _named(page, "Delete…").click()
+    page.get_by_role("alertdialog").get_by_role("button", name="No").click()
+    assert "Spare" in [x["name"] for x in _sets(h, "rhea")]
+    # A delete the server refuses says nothing was deleted.
+    page.route(
+        "**/ui/api/save",
+        lambda route: route.fulfill(status=500, json={"code": "broken", "detail": "Broken."}),
+        times=1,
+    )
+    _named(page, "Delete…").click()
+    page.get_by_role("alertdialog").get_by_role("button", name="Yes").click()
+    wait(page, '.toast:has-text("Nothing was deleted.")', problems)
+    assert "Spare" in [x["name"] for x in _sets(h, "rhea")]
+    assert [p for p in problems if not p.startswith("500 for")] == []
+    page.close()
+
+
+def test_a_projection_set_back_to_the_default_names_none(browser, household):
+    """S6.3.2.3: Default, chosen again, names no set: it follows whichever is the default."""
+    h = household
+    join(h, "dara", "Dara Default")
+    page, problems = signed_in_as(browser, h, "dara", "/ui/profile", "#f-assumption-set")
+    _new_set(page, "Bright")
+    bright = next(x for x in _sets(h, "dara") if x["name"] == "Bright")
+    c = their_client(h, "dara")
+    p = made(make(c, "Prjct", name="Back", goal="savings",
+                  builtOn={"kind": "typed", "amount": 1000, "allocation": {"bonds": 100}},
+                  inputs={**SAVE, "assumptionSetId": bright["id"]}))  # fmt: skip
+    c.close()
+    page.goto(h.base + f"/ui/projections/{p['id']}")
+    wait(page, "#f-assumption-set", problems)
+    assert picked(page, "#f-assumption-set") == bright["id"]
+    choose(page, "#f-assumption-set", "")
+    page.get_by_role("button", name="Run").click()
+    wait(page, '.toast:has-text("Recomputed")', problems)
+    c = their_client(h, "dara")
+    got = c.get(f"/ui/api/projections/{p['id']}").json()
+    c.close()
+    assert "assumptionSetId" not in got["inputs"] and got["assumptionSet"] == "My assumptions"
+    assert problems == []
+    page.close()

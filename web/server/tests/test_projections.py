@@ -305,6 +305,19 @@ def test_a_new_set_made_first_keeps_the_one_started_with_as_the_default(jane):
     assert r.status_code == 409 and r.json()["errors"][0]["code"] == "default-kept", r.text
 
 
+def test_a_first_new_set_cant_take_the_name_of_the_one_started_with(server, jane):
+    """S6.3.2.4: a new set made before any save makes My assumptions too, so it can't take that
+    name; and a set named that isn't the user's, or is gone, reads as their default."""
+    figures = default_set(jane)["figures"]
+    r = jane.post("/ui/api/save", json={"ops": [_set_op("create", name="My assumptions",
+                                                        figures=figures)]})  # fmt: skip
+    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "name-taken", r.text
+    uid = jane.get("/ui/api/session").json()["user"]["id"]
+    with server.db.read(user=uid) as s:
+        assert assumptions.name_of(s, uid, "Asmpt_gone") == "My assumptions"
+        assert assumptions.load(s, uid, "Asmpt_gone") == assumptions.defaults()
+
+
 def test_a_projection_runs_on_its_set_and_one_deleted_asks_then_follows_the_default(jane):
     """S6.3.2.3: a projection names a set of its owner's, or follows the default; a set deleted
     while a projection names it asks first, naming it, and it then follows the default."""
