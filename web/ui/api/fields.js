@@ -38,6 +38,8 @@ export const FIELDS = {
     note: {"type": "text", "nullable": true},
   },
   AssumptionsRecord: {
+    name: {"type": "text"},
+    isDefault: {"type": "bool"},
     figures: {"type": "json"},
   },
   BookAccountRecord: {

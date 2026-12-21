@@ -440,7 +440,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     # read as the server, since a user's own view holds only their own.
     why = "a projection's owner's assumptions"  # pragma: no mutate
     with scoping.as_server(s, why, expire=False) as srv:
-        figures = assumptions.load(srv, p.ownerId)
+        figures = assumptions.load(srv, p.ownerId, inputs.get("assumptionSetId"))
     # Only the classes the assumptions hold: a save refuses any other (S6.3).
     for k, v in (inputs.get("overrides") or {}).get("classes", {}).items():
         figures["classes"][k].update(v)

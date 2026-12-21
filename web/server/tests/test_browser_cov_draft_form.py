@@ -8,6 +8,7 @@ import json
 
 import pytest
 from browser import wait
+from edits import default_set
 from joined import JOINED_PW, join, signed_in_as, their_client
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_draft_form")]
@@ -18,7 +19,7 @@ ASK = '.dialog:has-text("Save Your Changes?")'
 
 def assumptions(h, username: str) -> dict:
     c = their_client(h, username)
-    figures = c.get("/ui/api/assumptions").json()["figures"]
+    figures = default_set(c)["figures"]
     c.close()
     return figures
 

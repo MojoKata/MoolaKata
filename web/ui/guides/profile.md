@@ -118,10 +118,18 @@ What this browser keeps for you, and only here: each list's sort and columns as 
 the theme, the sidebar folded or open. **Reset State** forgets all of it, after asking, and the
 page starts again from the defaults. You stay signed in.
 
-## Assumptions
+## Assumptions {#assumption-set}
 
-Used by all your projections, so they agree: each asset class's expected yearly return and
-volatility, and inflation. A projection can override a figure. Long-run figures, not forecasts.
+Each asset class's expected yearly return and volatility, inflation and a bitcoin model, kept as
+named sets so a plan can be seen under more than one outlook. You start with **My assumptions**,
+your default. **New Set…**, at the list's end, starts one as a copy of the set shown; **⋮**
+renames it, makes it the default, or deletes it. Every projection uses the default unless it
+names another set, and the payoff planner uses the default. While the card holds changes, save
+or put them back before choosing another set. Long-run figures, not forecasts.
+
+## A set's name {#name}
+
+Your own, one per set: two of yours can't share a name, and a name can't be blank.
 
 ## Expected return {#expected-return}
 

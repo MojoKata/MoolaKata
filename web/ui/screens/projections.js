@@ -573,10 +573,25 @@ class ProjRec extends Rec {
  * the new inputs (S6.7.4). One who can only read sees them read, Run off (S12.18.6).
  * @param {{ x: any, reload: () => void }} p
  */
+/**
+ * A projection's choice of its owner's sets (S6.3.2.3): Default, which follows whichever is the
+ * default, then each by name.
+ * @param {any[]} sets
+ */
+function setOptions(sets) {
+  const first = sets.find((x) => x.isDefault)?.name ?? 'My assumptions';
+  return [
+    ['', `Default (${first})`],
+    ...sets.filter((x) => x.id).map((x) => [x.id, x.name]),
+  ];
+}
+
 function Inputs({ x, reload }) {
   const fd = useDraft((draft) => {
     draft.load(ProjRec, { ...x, rebaseline: false });
   }, [x.id, x.version]);
+  // Its owner's sets, to choose from (S6.3.2.3): only its owner sees them.
+  const sets = useApi(x.access.mine ? '/assumptions' : null);
   const rec = /** @type {ProjRec | undefined} */ (fd.draft?.records[0]);
   const f = rec?.get('inputs') || {};
   const built = rec?.get('builtOn') || { kind: 'typed', amount: 100000 };
@@ -736,10 +751,21 @@ function Inputs({ x, reload }) {
           <${TypedInput} kind="quantity" min=${0} atMost=${5}
             reset=${{ value: '0.1', label: '0.1%' }} value=${f.fees ?? ''} onInput=${set('fees')} />
         </${Field}>
+        <${Field} label="Assumption set" id="assumption-set"
+          error=${errAt(e, 'inputs.assumptionSetId')}>${x.access.mine
+            ? html`
+              <${Select} value=${f.assumptionSetId || ''} onChange=${(/** @type {string} */ v) => {
+                const next = copied(f);
+                if (v) next.assumptionSetId = v;
+                else delete next.assumptionSetId;
+                setF(next);
+              }} options=${setOptions(/** @type {any} */ (sets.data)?.sets || [])} />
+            `
+            : html`<${ReadValue} text=${x.assumptionSet} />`}</${Field}>
         <${Field} label="Bitcoin model" id="bitcoin-model">
           <${Select} value=${f.bitcoinModel || ''} onChange=${set('bitcoinModel', false)}
             options=${[
-              ['', 'From my assumptions'],
+              ['', 'From its assumptions'],
               ['assumption', 'The crypto assumption'],
               ['powerLaw', 'Power law'],
               ['logRegression', 'Log regression'],

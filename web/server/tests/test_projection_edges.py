@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, make, new_id, saved
+from edits import change, default_set, make, new_id, saved
 from test_projections import T0
 
 from moolakata import clock
@@ -3151,9 +3151,15 @@ def _prepared(server, p: dict):
 
 
 def _my_assumptions(c, **figures):
-    """The signed-in user's own assumptions: the shipped ones with `figures` in place (S6.3)."""
-    mine = {**c.get("/ui/api/assumptions").json()["figures"], **figures}
-    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": {"figures": mine}}
+    """The signed-in user's default set: its figures with `figures` in place (S6.3): made the
+    first time, changed after."""
+    current = default_set(c)
+    mine = {**current["figures"], **figures}
+    if current["id"]:
+        saved(change(c, "Asmpt", current, figures=mine))
+        return
+    fields = {"name": "My assumptions", "isDefault": True, "figures": mine}
+    op = {"op": "create", "entity": "Asmpt", "id": new_id("Asmpt"), "fields": fields}
     saved(c.post("/ui/api/save", json={"ops": [op]}))
 
 
@@ -3166,7 +3172,7 @@ def test_a_couples_retirement_plan_is_read_from_its_people_and_inputs(server, ja
     the projection, its inputs and its start, so the same projection draws the same fan."""
     from moolakata.projections import engine
 
-    classes = jane.get("/ui/api/assumptions").json()["figures"]["classes"]
+    classes = default_set(jane)["figures"]["classes"]
     classes["usStocks"] = {"return": 7.5, "volatility": 18}
     _my_assumptions(jane, inflation=3, classes=classes)
     p = made(_retire(jane, people=[{"personId": "@me", "retireAge": 62},

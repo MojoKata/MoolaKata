@@ -33,6 +33,7 @@ from browser import (
 from edits import (
     change,
     create,
+    default_set,
     edit,
     make,
     option_trade,
@@ -1558,22 +1559,23 @@ def test_one_input_changed_keeps_the_others_figures_with_a_point(browser, househ
 def test_one_assumption_changed_keeps_the_others(browser, household):
     """R1.9, S6.3: the assumptions arrive exact; changing one keeps every other as it was."""
     h = household
-    shipped = h.c.get("/ui/api/assumptions").json()["figures"]
+    shipped = default_set(h.c)["figures"]
     page, problems = signed_in(browser, h, "/ui/profile", 'form.card:has-text("Expected return")')
     try:
         page.fill('[aria-label="Bonds expected return"]', "4.5")
         page.click('form.card:has-text("Expected return") button.primary')
         wait(page, '.toast:has-text("Saved · projections recompute")', problems)
-        got = h.c.get("/ui/api/assumptions").json()
+        got = default_set(h.c)
         assert got["figures"]["classes"]["bonds"]["return"] == 4.5
         got["figures"]["classes"]["bonds"]["return"] = shipped["classes"]["bonds"]["return"]
         assert got["figures"] == shipped
         assert problems == []
         page.close()
     finally:
-        mine = h.c.get("/ui/api/assumptions").json()
+        # The figures as they were: a default stays (S6.3.2.2).
+        mine = default_set(h.c)
         if mine["id"]:
-            made(remove(h.c, "Asmpt", mine))
+            saved(change(h.c, "Asmpt", mine, figures=shipped))
 
 
 def test_making_a_savings_target_active_asks_about_one_on_the_same_account(browser, household):

@@ -1,9 +1,10 @@
 # S6. Projections
 
 1. **A projection** asks how money will grow and what it will pay for. It has an owner, a name,
-   a **goal type** (S6.2), what it is **built on**, and whether it is **active** (S6.7). It is
-   shared like an account (S10.3): a viewer sees its results, worked out over its owner's
-   accounts, and the values and tracking of only the accounts shared with them. What it is
+   a **goal type** (S6.2), what it is **built on**, its **assumptions** (one of its owner's
+   sets, S6.3.2), and whether it is **active** (S6.7). It is shared like an account (S10.3): a
+   viewer sees its results, worked out over its owner's accounts and set, and the values and
+   tracking of only the accounts shared with them. What it is
    built on, when it isn't shared with them, is named *a portfolio not shared with you* or
    *an account not shared with you*. The value it starts from is one of its results; the mix
    of asset classes it starts from is what the accounts hold, shown only to one shared every
@@ -59,14 +60,16 @@
    3. **Savings target**: an amount by a date (a house deposit, a car), built on any
       accounts. The answer: the **chance of reaching it** by the date, and the monthly
       saving that would, or *no monthly saving reaches it by then*.
-3. **Assumptions**, kept once per user in **Profile › Assumptions**: expected return and
-   volatility for each asset class (US stocks, international stocks, bonds, cash, crypto,
-   real estate, metals), general inflation (2.5% by default) and education inflation (5% by
-   default). The shipped figures stand until the user saves their own; a save holds every
-   figure, each checked, and what is saved is read as saved, never filled in from the shipped
-   ones (R3.11). Every projection uses them unless it overrides a figure (an asset class's
-   return or volatility, or inflation; a blank one follows the assumptions), so the user's
-   projections and the payoff planner (S6.10) agree with each other. Fees per projection.
+3. **Assumptions**, kept per user in **Profile › Assumptions** as named **sets** (S6.3.2).
+   A set holds expected return and volatility for each asset class (US stocks, international
+   stocks, bonds, cash, crypto, real estate, metals), general inflation (2.5% by default),
+   education inflation (5% by default) and its bitcoin model (S6.3.1). The shipped figures
+   stand until the user saves their own; a save holds every figure, each checked, and what is
+   saved is read as saved, never filled in from the shipped ones (R3.11). Every projection
+   uses its set, the user's default unless it names another, and overrides a figure where it
+   has its own (an asset class's return or volatility, or inflation; a blank one follows its
+   set), so the user's projections and the payoff planner (S6.10) agree with each other.
+   Fees per projection.
    1. **Bitcoin models.** For the bitcoin in what a projection is built on, the user can choose
       a published model in place of the crypto assumption, in Profile › Assumptions or per
       projection. Other coins keep the crypto assumption; a typed amount names no coins, so
@@ -107,6 +110,23 @@
          says nothing of the years after them: *Compare models* draws its path to its target's
          year and shows *—* for its figures after it, and a projection following it grows its
          bitcoin by the crypto assumption from the year after.
+   2. **Sets.** One set or more, so a plan can be seen under more than one outlook. A user
+      starts with one, *My assumptions*, the shipped figures, their **default**; MoolaKata
+      ships no other outlooks, as what counts as conservative or optimistic is the user's to
+      say (R1.16).
+      1. **The card shows one set**, chosen in a picker beside its title, which lists them by
+         name, the default marked; Save writes to the set shown. Its last entry, **New
+         Set…**, asks for a name and starts the set as a copy of the one shown.
+      2. **Its ⋮ menu** acts on the set shown: **Rename…** asks for its name, which is saved
+         with the card's Save; **Make Default**; and **Delete…**, which asks first and
+         deletes at once, the card then showing the default. The default can't be deleted
+         (shown off: *Make another set the default first*). While the card holds changes, the
+         picker and Delete… are off (*Save or put back the changes first*).
+      3. **A projection names its set** in its dialog's **Assumption set**: *Default
+         (My assumptions)*, which follows whichever set is the default, or one by name. A set
+         deleted while projections name it asks first, naming them, and they then follow the
+         default.
+      4. A set's name is the user's own: unique among their sets, refused blank.
 4. **Models:**
    1. **deterministic**: future value at a constant rate, in nominal and today's dollars;
    2. **Monte Carlo**: *N* runs (1000 by default) drawing yearly returns from the asset
@@ -205,8 +225,8 @@
     3. **Recast**: after a lump sum, a mortgage can be **recast** (the term kept, the payment
        lowered) instead of shortened. The planner shows both, with the servicer's recast fee.
     4. **Against investing the extra**: the same money invested in an asset class the user
-       picks, at their expected return for it (S6.3), shows its value at the payoff date
-       next to the interest saved.
+       picks, at their default set's expected return for it (S6.3), named beside it, shows
+       its value at the payoff date next to the interest saved.
        It is a comparison, not advice, and says so (R1.16).
     5. **Saved plans** are kept per loan, each listed with its payoff month and interest saved
        as shortened. One can be marked **the plan I'm following**, and the loan's screen then

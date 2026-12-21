@@ -229,6 +229,12 @@ blank, it is refused.
 Fund and advisory fees, taken from the balance each year, from 0% to 5%: **default** fills in
 0.1% and **min** 0%. Left blank, they are refused.
 
+## Assumption set {#assumption-set}
+
+The set of its owner's assumptions in Profile it runs on: **Default**, which follows whichever set
+is the default, or one by name. Copies of a projection on different sets show one plan under
+different outlooks, side by side in Compare. Shared with you, it runs on its owner's set, named.
+
 ## Bitcoin model
 
 For the bitcoin in what it is built on: your crypto assumption, or a model others publish. A model
@@ -240,8 +246,8 @@ fan, and no model named: they follow the bitcoin in its mix.
 
 ## Assumptions
 
-This projection's own figures in place of its owner's assumptions in Profile: an asset class's
-return or volatility, or inflation. A blank one follows the assumptions, and shows their figure.
+This projection's own figures in place of its set's: an asset class's return or volatility, or
+inflation. A blank one follows the set, and shows its figure.
 
 ## Return (%) {#override-return}
 

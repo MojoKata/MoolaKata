@@ -5,7 +5,7 @@ import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { said } from '../kit/amount.js';
 import { api } from '../api/client.js';
-import { date, today } from '../kit/format.js';
+import { andWords, date, today } from '../kit/format.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { useTitle } from '../components/frame.js';
 import { Avatar, Failed, Loading } from '../kit/bits.js';
@@ -19,7 +19,9 @@ import { AccessTokens } from '../components/tokens.js';
 import { Connections } from '../components/connections.js';
 import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { copied, num } from '../kit/dec.js';
-import { Record as Rec } from '../app/draft.js';
+import { Draft, Record as Rec } from '../app/draft.js';
+import { openMenu } from '../kit/menu.js';
+import { Icon } from '../kit/icon.js';
 import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form.js';
 import { asFields, DAY } from './gifts.js';
 import { FIELDS } from '../api/fields.js';
@@ -662,21 +664,137 @@ function RecoveryCodes({ close, codes, fresh }) {
   `;
 }
 
+/** The key of a set in the picker: its id, or the one the user started with (no id yet). */
+const FIRST = 'first';
+const NEW_SET = 'new';
+
 /**
- * Assumptions (S6.3): the expected return and volatility of each asset class, inflation, and
- * the bitcoin model, shared by every projection of yours unless one overrides a figure.
+ * A set's name asked for (S6.3.2): New Set… and Rename…. `save` makes the change, its refusal
+ * shown here (a name taken, a blank one).
+ * @param {{ close: (v?: any) => void, title: string, ok: string, name?: string,
+ *   save: (name: string) => Promise<any> }} p
+ */
+function SetName({ close, title, ok, name = '', save }) {
+  useDialogGuide('profile');
+  const [typed, setTyped] = useState(name);
+  const [error, setError] = useState(/** @type {any} */ (null));
+  const submit = async () => {
+    if (!typed.trim()) return setError({ message: 'A name.' });
+    try {
+      close(await save(typed.trim()));
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return html`
+    <${Dialog} title=${title} close=${close} onSubmit=${submit}
+      footer=${html`<button class="btn primary">${ok}</button>`}>
+      <${Field} label="Name" id="name" error=${error ? error.message : null}>
+        <${Input} value=${typed} placeholder="ex: Conservative" onInput=${setTyped} />
+        </${Field}>
+        </${Dialog}>
+  `;
+}
+
+/**
+ * Assumptions (S6.3), kept as named sets (S6.3.2): the card shows one, chosen beside its title,
+ * New Set… at the list's end; its ⋮ renames it, makes it the default, or deletes it. Every
+ * projection uses the default unless it names another set.
  */
 function Assumptions() {
   const res = useApi('/assumptions');
   const v = /** @type {any} */ (res.data);
-  // The shipped figures until the user changes one: then their own are made (S6.3).
+  const [shownKey, setShownKey] = useState(/** @type {string | null} */ (null));
+  const sets = /** @type {any[]} */ (v?.sets || []);
+  const keyOf = (/** @type {any} */ x) => x.id ?? FIRST;
+  const shown = sets.find((x) => keyOf(x) === shownKey) || sets.find((x) => x.isDefault);
+  // The one the user started with is made by its first save (S6.3.2).
   const fd = useDraft((draft) => {
-    if (!v) return;
-    if (v.id) draft.load(AsmRec, v);
-    else draft.add(AsmRec, { figures: v.figures }, { optional: true });
-  }, [v?.id, v?.version]);
+    if (!shown) return;
+    if (shown.id) draft.load(AsmRec, shown);
+    else {
+      draft.add(AsmRec, { name: shown.name, isDefault: true, figures: shown.figures }, {
+        optional: true,
+      });
+    }
+  }, [shown?.id, shown?.version, shown?.name]);
   const rec = /** @type {AsmRec | undefined} */ (fd.draft?.records[0]);
-  if (!v || !rec) return null;
+  if (!v || !rec || !shown) return null;
+  const changed = !!fd.draft?.changed;
+  const held = changed ? 'Save or put back the changes first' : null;
+  const reread = (/** @type {string} */ key) => {
+    setShownKey(key);
+    res.reload();
+  };
+  const newSet = () =>
+    openDialog(SetName, {
+      title: 'New Set',
+      ok: 'Add the Set',
+      save: async (/** @type {string} */ name) => {
+        const [made] = await saveNow((d) =>
+          d.add(AsmRec, { name, isDefault: false, figures: copied(shown.figures) })
+        );
+        return made;
+      },
+    }).then((made) => made && reread(made.id));
+  const rename = () =>
+    openDialog(SetName, {
+      title: `Rename ${rec.get('name')}`,
+      ok: 'Rename',
+      name: rec.get('name'),
+      // Kept in the card's draft, saved with its Save (S6.3.2.2).
+      save: (/** @type {string} */ name) => {
+        if (sets.some((x) => x.name === name && keyOf(x) !== keyOf(shown))) {
+          return Promise.reject(new Error('You have a set by that name.'));
+        }
+        rec.set('name', name);
+        return Promise.resolve(name);
+      },
+    });
+  const makeDefault = () =>
+    saveNow((d) => d.load(AsmRec, shown).set('isDefault', true)).then(
+      () => reread(keyOf(shown)),
+      (e) => toast(e.message),
+    );
+  const remove = async () => {
+    const using = /** @type {string[]} */ (shown.usedBy || []);
+    const first = sets.find((x) => x.isDefault)?.name;
+    const sure = await confirmAction({
+      title: `Delete ${shown.name}?`,
+      detail: using.length
+        ? `${andWords(using)} ${
+          using.length > 1 ? 'use it: they’ll' : 'uses it: it’ll'
+        } follow your default, ${first}.`
+        : undefined,
+    });
+    if (!sure) return;
+    const d = new Draft();
+    d.remove(d.load(AsmRec, shown));
+    let o = await d.save();
+    // The question the server asks for projections that name it was the one just answered.
+    if (o.status === 'asks') o = await d.save({ confirmAsks: true });
+    if (o.status !== 'saved') return toast('Nothing was deleted.');
+    toast(`${shown.name} deleted`);
+    reread(FIRST);
+  };
+  const menu = (/** @type {MouseEvent} */ e) =>
+    openMenu(e, [
+      { label: 'Rename…', icon: 'pencil', onSelect: rename },
+      {
+        label: 'Make Default',
+        icon: 'star',
+        disabled: shown.isDefault || changed,
+        why: shown.isDefault ? 'It is the default already' : held ?? undefined,
+        onSelect: makeDefault,
+      },
+      {
+        label: 'Delete…',
+        icon: 'x',
+        disabled: shown.isDefault || changed,
+        why: shown.isDefault ? 'Make another set the default first' : held ?? undefined,
+        onSelect: remove,
+      },
+    ]);
   const f = rec.get('figures');
   const setF = (/** @type {any} */ next) => rec.set('figures', next);
   const err = (/** @type {string} */ k) => rec.error(`figures.${k}`);
@@ -696,7 +814,16 @@ function Assumptions() {
       }} extra=${() =>
         html`<button type="button" class="linklike" onClick=${() =>
           openDialog(BitcoinModels, {})}>Compare models</button>`}>
-      <h3>Assumptions</h3>
+      <h3>Assumptions<span class="spacer"></span><span data-tip=${held ?? undefined}><${Select}
+        id="f-assumption-set" aria-label="Set" style=${{ maxWidth: '240px' }} value=${keyOf(shown)}
+        aria-disabled=${changed ? 'true' : undefined} options=${[
+          ...sets.map((x) => [keyOf(x), x.isDefault ? `${x.name} · default` : x.name]),
+          [NEW_SET, 'New Set…'],
+        ]} onChange=${(
+          /** @type {string} */ k,
+        ) => (k === NEW_SET ? newSet() : setShownKey(k))} /></span><button
+          type="button" class="icon-btn" aria-haspopup="menu" aria-label="The set’s menu"
+          data-tip="The set’s menu" onClick=${menu}><${Icon} name="dots" /></button></h3>
       <table class="t">
         <thead>
           <tr>

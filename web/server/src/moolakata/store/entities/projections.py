@@ -8,6 +8,8 @@ from . import Record, SoftDeleted
 class AssumptionSet(Record):
     id: str
     ownerId: str
+    name: str
+    isDefault: bool = False
     figures: str = "{}"
 
 

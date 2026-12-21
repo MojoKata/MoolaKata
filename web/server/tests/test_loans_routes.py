@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import change, edit, loan_payment, make, remove, saved, share, terms
+from edits import change, default_set, edit, loan_payment, make, remove, saved, share, terms
 from sqlalchemy import select
 from test_accounts import add, logged, new_account
 
@@ -775,9 +775,11 @@ def test_a_plans_money_invested_grows_at_the_users_own_return_for_its_class(serv
     # › Assumptions, not the shipped one (4% for bonds).
     make_user(server, "jane")
     c = sign_in(server, "jane")
-    figures = c.get("/ui/api/assumptions").json()["figures"]
+    figures = default_set(c)["figures"]
     figures["classes"]["bonds"]["return"] = 5.5
-    assert make(c, "Asmpt", figures=figures).status_code == 200
+    assert (
+        make(c, "Asmpt", name="My assumptions", isDefault=True, figures=figures).status_code == 200
+    )
     loan = new_account(c, name="Home", type="mortgage")
     saved(
         terms(c, loan["id"], principal="300000", startDate="2026-01-01", termMonths=360, rate="6")

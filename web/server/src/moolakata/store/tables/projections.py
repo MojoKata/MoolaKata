@@ -16,16 +16,27 @@ from ..sortings import folded
 from ..types import UtcTimestamp
 from ._base import Seen, pairs, record, unique_live
 
-# A user's expected returns and volatility per asset class, inflation and bitcoin model (S6.3).
+# A user's set of expected returns and volatility per asset class, inflation and bitcoin model
+# (S6.3), named, one of theirs the default (S6.3.2).
 AssumptionSet = record(
     "AssumptionSet",
     "Asmpt",
     Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("isDefault", Boolean, nullable=False, server_default=text("0")),
     Column("figures", Text, nullable=False, server_default=text("'{}'")),
+    CheckConstraint("trim(name) != ''", name="name"),
     seen=Seen.per_user("ownerId"),
-    sortings={"default": ("createdAt", "id")},
+    sortings={"default": ("createdAt", "id"), "by name": (folded("name"), "id")},
 )
-unique_live(AssumptionSet, "ownerId")
+# Each name the user's own, among their sets (S6.3.2.4); one default of theirs.
+unique_live(AssumptionSet, "ownerId", "name")
+Index(
+    "ux_AssumptionSet_default",
+    AssumptionSet.c.ownerId,
+    unique=True,
+    sqlite_where=text('"isDefault" AND NOT deleted'),
+)
 
 # How money will grow toward a goal (S6.1). Its inputs and what it is built on are JSON; an
 # active one keeps the baseline it is tracked against (S6.7).

@@ -12,10 +12,11 @@ from fastapi.responses import Response
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, exactjson, projections
+from .. import access, activity, clock, exactjson, gifts, ids, projections
 from ..access import Perms
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, refused_words
 from ..projections import assumptions, bitcoin, taxtables
+from ..store import scoping
 from ..store.entities.projections import AssumptionSet, Projection, ShownProjection, TaxFigure
 from ..store.entities.users import User
 from ..store.sortings import ordered
@@ -54,6 +55,7 @@ class ProjectionRow(Model):
 
 class ProjectionDetail(ProjectionRow):
     inputs: dict
+    assumptionSet: str  # the name of the set it runs on (S6.3.2.3)
     result: dict
     tracking: dict | None
     baselineAt: dt.datetime | None
@@ -134,9 +136,14 @@ def row(s, c_id: str, p: Projection, held: Perms, result: dict | None = None) ->
 def detail(s, c_id: str, p: Projection, held: Perms) -> ProjectionDetail:
     result = projections.compute(s, p, c_id)
     base = row(s, c_id, p, held, result)
+    inputs = json.loads(p.inputs)
+    why = "a projection's owner's assumption set"  # pragma: no mutate
+    with scoping.as_server(s, why, expire=False) as srv:
+        named = assumptions.name_of(srv, p.ownerId, inputs.get("assumptionSetId"))
     return ProjectionDetail(
         **base.model_dump(),
-        inputs=json.loads(p.inputs),
+        inputs=inputs,
+        assumptionSet=named,
         result=exactjson.marked(result),
         tracking=exactjson.marked(projections.tracking(s, p, c_id)),
         baselineAt=p.baselineAt,
@@ -167,6 +174,20 @@ def _extra(field: str, others: Collection[str] = ()) -> FieldError:
     if field.rsplit(".", 1)[-1] in others:
         return not_of_kind({field: True})[0]
     return FieldError(field, "invalid-extra-forbidden", refused_words("extra_forbidden"))
+
+
+def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
+    """A projection's set (S6.3.2.3): none, which follows its owner's default, or one of its
+    owner's sets by id, read as the server, since one who may change it but isn't its owner
+    sees none of them and sends back the one it names."""
+    if set_id is None:
+        return []
+    why = "a projection's owner's assumption sets"  # pragma: no mutate
+    with scoping.as_server(s, why, expire=False) as srv:
+        mine = {r.id for r in assumptions.rows_of(srv, owner_id)}
+    if not isinstance(set_id, str) or set_id not in mine:
+        return [FieldError("inputs.assumptionSetId", "input-invalid", "Choose a set.")]
+    return []
 
 
 def _check(
@@ -220,6 +241,7 @@ def _check(
                 errors.append(FieldError("builtOn", "accounts-unknown", "Choose accounts."))
     # The inputs are always a group of figures (Loose), an empty one when none are sent.
     errors += _check_inputs(inputs, goal)
+    errors += _check_set(s, user_id, inputs.get("assumptionSetId"))
     who = inputs.get("beneficiary")
     # The one it already names stays, seen by the user or not (R3.14).
     if (goal == "education" or who is not None) and not (who and who == kept):
@@ -506,7 +528,7 @@ WITHDRAWALS = {"fourPercent": set(), "fixed": {"amount"}, "percent": {"percent"}
 
 # What each goal type reads of its inputs (S6.1, S6.2, S6.3): any other key is refused, as the
 # API's models refuse a field they don't know, never kept unread.
-COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until"}
+COMMON = {"fees", "bitcoinModel", "overrides", "runs", "until", "assumptionSetId"}
 KEYS = {
     "retirement": COMMON | {"people", "contribution", "withdrawal", "income", "horizonAge"},
     "savings": COMMON | {"target", "date", "monthly"},
@@ -868,22 +890,55 @@ def plans(request: Request, c: Caller = Depends(caller)):
 # ---------- assumptions (S6.3) ----------
 
 
-class AssumptionsView(Model):
+class SetView(Model):
+    """One of a user's assumption sets (S6.3.2): no id for the one they started with, until
+    their first save makes it."""
+
+    name: str
+    isDefault: bool
     figures: dict
+    id: str | None = None
+    version: int = 0
+    # The user's projections that name it, which follow the default once it is deleted.
+    usedBy: list[str] = Field(default_factory=list)
+
+
+class AssumptionsView(Model):
+    sets: list[SetView]  # by name, the default among them
     classes: list[tuple[str, str]]
     bitcoinModels: list[tuple[str, str]]
-    id: str | None = None  # the user's own figures: none while they keep the shipped ones
-    version: int = 0
+
+
+def _naming(s, user_id: str) -> dict[str, list[str]]:
+    """Each of the user's sets by id, the names of their projections that name it (S6.3.2.3)."""
+    out: dict[str, list[str]] = {}
+    q = select(Projection).where(Projection.ownerId == user_id, Projection.deleted == false())
+    for p in s.scalars(ordered(q, "default")):
+        set_id = json.loads(p.inputs).get("assumptionSetId")
+        if set_id:
+            out.setdefault(set_id, []).append(p.name)
+    return {k: sorted(v) for k, v in out.items()}
 
 
 def assumptions_view(s, user_id: str) -> AssumptionsView:
-    row = assumptions.row_of(s, user_id)
+    rows = assumptions.rows_of(s, user_id)
+    naming = _naming(s, user_id)
+    first = SetView(name=assumptions.FIRST, isDefault=True, figures=assumptions.defaults())
+    sets = [
+        SetView(
+            id=r.id,
+            name=r.name,
+            isDefault=r.isDefault,
+            figures=json.loads(r.figures),
+            version=r.version,
+            usedBy=naming.get(r.id, []),
+        )
+        for r in rows
+    ] or [first]
     return AssumptionsView(
-        figures=assumptions.load(s, user_id),
+        sets=sets,
         classes=[(k, label) for k, label, _, _ in assumptions.CLASSES],
         bitcoinModels=assumptions.BITCOIN_MODELS,
-        id=row.id if row else None,
-        version=row.version if row else 0,
     )
 
 
@@ -894,26 +949,68 @@ def get_assumptions(request: Request, c: Caller = Depends(caller)):
 
 
 class AssumptionsRecord(Model):
-    """A user's own assumptions as a draft saves them (S6.3): every figure, checked together;
-    made when they first change the shipped ones, deleted to go back to them."""
+    """One of a user's assumption sets as a draft saves it (S6.3, S6.3.2): its name, whether it
+    is their default, and every figure, checked together."""
 
+    name: str
+    isDefault: bool = False
     figures: Loose
 
 
-def _assumptions_check(body: AssumptionsRecord) -> None:
-    problems = assumptions.check(body.figures)
+def _figures_check(figures: dict) -> None:
+    """Every figure of a set, checked together, refused at the first (S6.3, R3.11)."""
+    problems = assumptions.check(figures)
     if problems:
         errors = [FieldError(f"figures.{f}", "assumption-invalid", m) for f, m in problems]
         raise Problem(422, "assumption-invalid", errors[0].message, errors)
 
 
+def _assumptions_check(s, user_id: str, body: AssumptionsRecord, record_id: str) -> None:
+    """A set's name, the user's own and never blank (S6.3.2.4); then its figures."""
+    name = body.name.strip()
+    if not name:
+        raise refuse("name", "name-required", "A name.")
+    if any(r.name == name and r.id != record_id for r in assumptions.rows_of(s, user_id)):
+        raise refuse("name", "name-taken", "You have a set by that name.")
+    _figures_check(body.figures)
+
+
+def _make_default(s, user_id: str, row: AssumptionSet) -> None:
+    """`row` the user's default, in place of the one that was (S6.3.2.2)."""
+    for r in assumptions.rows_of(s, user_id):
+        if r.isDefault and r is not row:
+            r.isDefault = False
+    s.flush()
+    row.isDefault = True
+
+
 def _assumptions_create(ctx, record_id: str, body: AssumptionsRecord) -> None:
+    """A set saved for the first time: the one they started with, or a new one (New Set…), a
+    copy of the set shown. One not their default made while they have saved none makes the one
+    they started with too, as it stands, so they keep a default (S6.3.2)."""
     s, c = ctx.s, ctx.caller
-    if assumptions.row_of(s, c.id) is not None:
-        raise refuse(None, "assumptions-exist", "Your assumptions are here: change them.", 409)
-    _assumptions_check(body)
-    figures = json.dumps(body.figures, sort_keys=True)
-    s.add(AssumptionSet(id=record_id, ownerId=c.id, figures=figures))
+    _assumptions_check(s, c.id, body, record_id)
+    if not assumptions.rows_of(s, c.id) and not body.isDefault:
+        if body.name.strip() == assumptions.FIRST:
+            raise refuse("name", "name-taken", "You have a set by that name.")
+        first = AssumptionSet(
+            id=ids.new_id("Asmpt"),
+            ownerId=c.id,
+            name=assumptions.FIRST,
+            isDefault=True,
+            figures=json.dumps(assumptions.defaults(), sort_keys=True),
+        )
+        s.add(first)
+    row = AssumptionSet(
+        id=record_id,
+        ownerId=c.id,
+        name=body.name.strip(),
+        figures=json.dumps(body.figures, sort_keys=True),
+    )
+    s.add(row)
+    s.flush()
+    if body.isDefault:
+        _make_default(s, c.id, row)
     activity.record(s, "profile.assumptions", actor=c.id, owner=c.id)
 
 
@@ -925,9 +1022,41 @@ def _assumptions_editable(ctx, record_id: str) -> AssumptionSet:
 
 
 def _assumptions_update(ctx, row: AssumptionSet, body: AssumptionsRecord) -> None:
-    _assumptions_check(body)
+    s, c = ctx.s, ctx.caller
+    _assumptions_check(s, c.id, body, row.id)
+    if row.isDefault and not body.isDefault:
+        raise refuse("isDefault", "default-kept", "Make another set the default first.", 409)
+    row.name = body.name.strip()
     row.figures = json.dumps(body.figures, sort_keys=True)
-    activity.record(ctx.s, "profile.assumptions", actor=ctx.caller.id, owner=ctx.caller.id)
+    if body.isDefault and not row.isDefault:
+        _make_default(s, c.id, row)
+    activity.record(s, "profile.assumptions", actor=c.id, owner=c.id)
+
+
+def _assumptions_delete(ctx, row: AssumptionSet) -> None:
+    """Never the default; asked first while projections name it, which then follow the
+    default (S6.3.2.3)."""
+    s, c = ctx.s, ctx.caller
+    if row.isDefault:
+        raise refuse(None, "default-kept", "Make another set the default first.", 409)
+    q = select(Projection).where(Projection.ownerId == c.id, Projection.deleted == false())
+    using = [
+        p
+        for p in s.scalars(ordered(q, "default"))
+        if json.loads(p.inputs).get("assumptionSetId") == row.id
+    ]
+    if using:
+        names = gifts._and(sorted(p.name for p in using))
+        them = "they’ll" if len(using) > 1 else "it’ll"
+        default = assumptions.name_of(s, c.id)
+        ctx.ask("set-in-use", f"{names} {'use' if len(using) > 1 else 'uses'} it: "
+                f"{them} follow your default, {default}.")  # fmt: skip
+        for p in using:
+            inputs = json.loads(p.inputs)
+            inputs.pop("assumptionSetId")
+            p.inputs = exactjson.dumps(inputs)
+    row.mark_deleted(c.id)
+    activity.record(s, "profile.assumptions", actor=c.id, owner=c.id)
 
 
 save.register(
@@ -937,11 +1066,17 @@ save.register(
         fields=AssumptionsRecord,
         create=_assumptions_create,
         editable=_assumptions_editable,
-        current=lambda ctx, row: {"figures": json.loads(row.figures or "{}")},
+        current=lambda ctx, row: {
+            "name": row.name,
+            "isDefault": row.isDefault,
+            "figures": json.loads(row.figures or "{}"),
+        },
         update=_assumptions_update,
-        # Deleted, the shipped figures stand again.
-        delete=lambda ctx, row: row.mark_deleted(ctx.caller.id),
-        read=lambda ctx, record_id: assumptions_view(ctx.s, ctx.caller.id),
+        delete=_assumptions_delete,
+        # The set saved, as the view lists it.
+        read=lambda ctx, record_id: next(
+            x for x in assumptions_view(ctx.s, ctx.caller.id).sets if x.id == record_id
+        ),
     )
 )
 

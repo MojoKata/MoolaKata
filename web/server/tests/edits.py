@@ -25,6 +25,12 @@ def remove(c, entity: str, record: dict, confirm: bool = False):
     return _save(c, op, confirm)
 
 
+def default_set(c) -> dict:
+    """The caller's default assumption set (S6.3.2), as /assumptions lists it: no id while they
+    keep the one they started with."""
+    return next(x for x in c.get("/ui/api/assumptions").json()["sets"] if x["isDefault"])
+
+
 def saved(r) -> dict:
     """The record a one-op save answered with."""
     assert r.status_code == 200, r.text

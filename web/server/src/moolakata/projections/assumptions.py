@@ -1,6 +1,11 @@
-"""Assumptions (requirements S6.3), kept once per user in Profile › Assumptions: expected return
-and volatility per asset class, general and education inflation, and the bitcoin model. Every
-projection uses them unless it overrides a figure, so a user's projections agree."""
+"""Assumptions (requirements S6.3), kept per user in Profile › Assumptions as named sets
+(S6.3.2): each its expected return and volatility per asset class, general and education
+inflation, and its bitcoin model. Every projection uses its set, the user's default unless it
+names another, overriding a figure where it has its own, so a user's projections agree.
+
+A user who has saved none has one, *My assumptions*, the shipped figures, their default, kept as
+no row (`FIRST`): their first save makes it, and from then on exactly one of their sets is the
+default."""
 
 import json
 
@@ -8,6 +13,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from ..store.entities.projections import AssumptionSet
+from ..store.sortings import ordered
 
 # (key, label, expected return %, volatility %): long-run figures a household might use, not
 # a forecast; each user sets their own.
@@ -40,20 +46,38 @@ def defaults() -> dict:
     }
 
 
-def row_of(s: Session, user_id: str) -> AssumptionSet | None:
-    """The user's own figures, or None while they keep the shipped ones."""
-    return s.scalars(
-        select(AssumptionSet).where(
-            AssumptionSet.ownerId == user_id, AssumptionSet.deleted == false()
-        )
-    ).first()
+# The set a user starts with, the shipped figures, before they save one (S6.3.2).
+FIRST = "My assumptions"
 
 
-def load(s: Session, user_id: str) -> dict:
-    """The shipped figures while the user has saved none; their own read as the save wrote them,
-    which is every figure (`check`): never filled in from the shipped ones (S6.3, R3.11)."""
-    row = row_of(s, user_id)
+def rows_of(s: Session, user_id: str) -> list[AssumptionSet]:
+    """The user's sets, by name: none while they keep the one they started with."""
+    q = select(AssumptionSet).where(
+        AssumptionSet.ownerId == user_id, AssumptionSet.deleted == false()
+    )
+    return list(s.scalars(ordered(q, "by name")))
+
+
+def row_of(s: Session, user_id: str, set_id: str | None = None) -> AssumptionSet | None:
+    """The set named, if it is the user's and live; else their default; None while they keep
+    the one they started with."""
+    rows = rows_of(s, user_id)
+    named = next((r for r in rows if set_id is not None and r.id == set_id), None)
+    return named or next((r for r in rows if r.isDefault), None)
+
+
+def load(s: Session, user_id: str, set_id: str | None = None) -> dict:
+    """A set's figures (`row_of`): the shipped ones while the user has saved none; their own read
+    as the save wrote them, which is every figure (`check`), never filled in from the shipped
+    ones (S6.3, R3.11)."""
+    row = row_of(s, user_id, set_id)
     return defaults() if row is None else json.loads(row.figures)
+
+
+def name_of(s: Session, user_id: str, set_id: str | None = None) -> str:
+    """The name of the set `load` reads."""
+    row = row_of(s, user_id, set_id)
+    return FIRST if row is None else row.name
 
 
 def _figure(v, lo: float, hi: float) -> bool:

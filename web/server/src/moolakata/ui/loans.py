@@ -785,6 +785,7 @@ class OutcomeOut(Model):
 
 class InvestedOut(Model):
     assetClass: str
+    setName: str  # the default set its rate comes from (S6.10.4)
     rate: Ratio
     contributed: Money
     value: Money
@@ -917,6 +918,7 @@ def plan_payoff(account_id: str, body: PlanIn, request: Request, c: Caller = Dep
             recast=_outcome_out(r.recast, r.schedule) if r.recast else None,
             invested=InvestedOut(
                 assetClass=plan.investClass,
+                setName=assumptions.name_of(s, c.id),
                 rate=r.invested.rate,
                 contributed=r.invested.contributed,
                 value=r.invested.value,

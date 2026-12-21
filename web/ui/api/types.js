@@ -277,19 +277,19 @@
  */
 
 /**
- * A user's own assumptions as a draft saves them (S6.3): every figure, checked together;
- * made when they first change the shipped ones, deleted to go back to them.
+ * One of a user's assumption sets as a draft saves it (S6.3, S6.3.2): its name, whether it
+ * is their default, and every figure, checked together.
  * @typedef {Object} AssumptionsRecord
+ * @property {string} name
+ * @property {boolean} [isDefault]
  * @property {Object<string, unknown>} figures
  */
 
 /**
  * @typedef {Object} AssumptionsView
- * @property {Object<string, unknown>} figures
+ * @property {Array<SetView>} sets
  * @property {Array<Array<unknown>>} classes
  * @property {Array<Array<unknown>>} bitcoinModels
- * @property {(string | null)} [id]
- * @property {number} [version]
  */
 
 /**
@@ -1793,6 +1793,7 @@
 /**
  * @typedef {Object} InvestedOut
  * @property {string} assetClass
+ * @property {string} setName
  * @property {import('../kit/dec.js').Dec} rate
  * @property {import('../kit/dec.js').Dec} contributed
  * @property {import('../kit/dec.js').Dec} value
@@ -3574,7 +3575,6 @@
  *   | "anchor-imported"
  *   | "answer-unsigned"
  *   | "assumption-invalid"
- *   | "assumptions-exist"
  *   | "avatar-invalid"
  *   | "bad-credentials"
  *   | "bad-signature"
@@ -3648,6 +3648,7 @@
  *   | "day-invalid"
  *   | "days-invalid"
  *   | "deductible-on-parts"
+ *   | "default-kept"
  *   | "deliverable-invalid"
  *   | "deliverable-missing"
  *   | "dependent-filer"
@@ -3810,6 +3811,7 @@
  *   | "multiplier-invalid"
  *   | "name-invalid"
  *   | "name-missing"
+ *   | "name-required"
  *   | "name-taken"
  *   | "no-address"
  *   | "no-beneficiary"
@@ -4128,7 +4130,6 @@
  *       | "anchor-imported"
  *       | "answer-unsigned"
  *       | "assumption-invalid"
- *       | "assumptions-exist"
  *       | "avatar-invalid"
  *       | "bad-credentials"
  *       | "bad-signature"
@@ -4202,6 +4203,7 @@
  *       | "day-invalid"
  *       | "days-invalid"
  *       | "deductible-on-parts"
+ *       | "default-kept"
  *       | "deliverable-invalid"
  *       | "deliverable-missing"
  *       | "dependent-filer"
@@ -4364,6 +4366,7 @@
  *       | "multiplier-invalid"
  *       | "name-invalid"
  *       | "name-missing"
+ *       | "name-required"
  *       | "name-taken"
  *       | "no-address"
  *       | "no-beneficiary"
@@ -4693,6 +4696,7 @@
  * @property {number} sharedWith
  * @property {number} version
  * @property {Object<string, unknown>} inputs
+ * @property {string} assumptionSet
  * @property {Object<string, unknown>} result
  * @property {(Object<string, unknown> | null)} tracking
  * @property {(string | null)} baselineAt
@@ -5364,6 +5368,18 @@
  * @property {string} version
  * @property {boolean} dev
  * @property {string} serverName
+ */
+
+/**
+ * One of a user's assumption sets (S6.3.2): no id for the one they started with, until
+ * their first save makes it.
+ * @typedef {Object} SetView
+ * @property {string} name
+ * @property {boolean} isDefault
+ * @property {Object<string, unknown>} figures
+ * @property {(string | null)} [id]
+ * @property {number} [version]
+ * @property {Array<string>} [usedBy]
  */
 
 /**

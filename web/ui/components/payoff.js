@@ -407,7 +407,10 @@ function Results({ r, className, rows, showRows }) {
           <div>${[
             'Investing the same ',
             html`<${Amt} v=${r.invested.contributed} cents=${false} />`,
-            ` in ${className} at ${rate(r.invested.rate)} a year instead would be worth about `,
+            // Its rate is the default set's, named (S6.10.4).
+            ` in ${className} at ${
+              rate(r.invested.rate)
+            } a year (${r.invested.setName}) instead would be worth about `,
             html`<b><${Amt} v=${r.invested.value} cents=${false} /></b>`,
             ` by ${month(p.payoffDate)}, against `,
             html`<b><${Amt} v=${p.interestSaved} cents=${false} /></b>`,

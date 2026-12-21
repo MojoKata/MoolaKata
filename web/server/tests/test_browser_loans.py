@@ -146,6 +146,7 @@ def invested_notice(r: dict, label: str) -> str:
     pct = f"{Decimal(str(i['rate'])).normalize():f}%"
     return (
         f"Investing the same {money(i['contributed'], False)} in {label} at {pct} a year "
+        f"({i['setName']}) "
         f"instead would be worth about {money(i['value'], False)} by {month(p['payoffDate'])}, "
         f"against {money(p['interestSaved'], False)} of interest saved."
     )
