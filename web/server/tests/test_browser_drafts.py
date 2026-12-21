@@ -25,6 +25,7 @@ from browser import (
     made,
     months_back,
     pass_on,
+    pick_receipts,
     press_in_dialog,
     signed_in,
     value_of,
@@ -1183,7 +1184,7 @@ def test_a_total_the_text_and_the_scan_disagree_on_is_confirmed_by_picking_one(b
 
 
 def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household):
-    """Uploaded at once, into the inbox; attached by the transaction's draft on Save."""
+    """Picked from those uploaded (S12.2.3); attached by the transaction's draft on Save."""
     h = household
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(1)}-03",
                   amount="-18.00", payee="Corner Bakery"))  # fmt: skip
@@ -1193,10 +1194,23 @@ def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household
     )
     page.click(':is(tr, [role=row]):has-text("Corner Bakery") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
-    page.set_input_files("#f-add-receipt", files=[
-        {"name": "bakery.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 bakery"}
-    ])  # fmt: skip
+    made(h.c.post("/ui/api/receipts", files={
+        "file": ("bakery.pdf", b"%PDF-1.4 bakery", "application/pdf")
+    }))  # fmt: skip
+    add = page.locator(".dialog #x-receipts").get_by_role("button", name="Attach a Receipt…")
+    # Closed without a choice: nothing added.
+    add.click()
+    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker.get_by_role("button", name="Cancel", exact=True).click()
+    picker.wait_for(state="detached")
+    assert page.locator(".dialog #x-receipts .pill.info").count() == 0
+    add.click()
+    pick_receipts(page, ["bakery.pdf"])
     wait(page, '.dialog .pill:has-text("bakery.pdf")', problems)
+    # Picked again while in the draft: added once.
+    add.click()
+    pick_receipts(page, ["bakery.pdf"])
+    assert page.locator(".dialog #x-receipts .pill.info").count() == 1
     receipts = lambda: h.c.get(f"/ui/api/transactions/{t['id']}/receipts").json()["items"]  # noqa: E731
     assert receipts() == [], "uploaded, not yet attached"
     page.click(".dialog footer button.primary")

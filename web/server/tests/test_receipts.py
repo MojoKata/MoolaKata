@@ -388,3 +388,70 @@ def test_the_list_is_read_a_block_at_a_time_and_filtered_by_its_columns(jane):
     bad = jane.get("/ui/api/receipts", params={"filter": '{"kept": "x"}'})
     assert (bad.status_code, bad.json()["errors"][0]["code"]) == (400, "filter-invalid")
     assert later["id"] not in [r["id"] for r in first["items"]]
+
+
+def test_receipts_uploaded_go_on_the_rows_ticked_or_every_row_of_a_result(server, jane):
+    """S12.2.3, S9.3: Transactions attach receipts already uploaded to the rows ticked, or to
+    every row of a result but those unticked (S12.20.10), of those the caller may change; a
+    receipt on a row already is left as it is, and Activity counts, per account."""
+    from test_sharing import share as share_with
+
+    acct = new_account(jane)
+    rows = [
+        add(jane, acct["id"], f"-{i}.00", f"2026-10-0{i}", payee=f"Shop {i}") for i in (1, 2, 3)
+    ]
+    t1, t2, t3 = (t["id"] for t in rows)
+    r1 = upload(jane, png()).json()["id"]
+    r2 = upload(jane, png(color=(10, 200, 10))).json()["id"]
+    saved(attach(jane, r1, t1))
+
+    def counts():
+        items = jane.get("/ui/api/transactions", params={"account": acct["id"]}).json()["items"]
+        return {x["id"]: x["receipts"] for x in items}
+
+    def go(c, **body):
+        return c.post("/ui/api/transactions/attach", json=body)
+
+    # The rows ticked: Shop 1 keeps r1 and takes r2; Shop 2 takes both.
+    r = go(jane, ids=[t1, t2], receiptIds=[r1, r2, r1])
+    assert r.status_code == 200, r.text
+    assert r.json() == {"changed": 2}
+    assert counts() == {t1: 2, t2: 2, t3: 0}
+    assert go(jane, ids=[t1, t2], receiptIds=[r2]).json() == {"changed": 0}
+    # Out of the inbox once attached.
+    assert jane.get("/ui/api/receipts", params={"show": "inbox"}).json()["items"] == []
+    # Every row of a result but those unticked; John's row, shared to read, is passed over.
+    make_user(server, "john")
+    john = sign_in(server, "john")
+    his = new_account(john, name="His", mask="7777")
+    theirs = add(john, his["id"], "-8.00", "2026-10-07", payee="Shop 9")
+    people = {
+        u["displayName"]: u["id"]
+        for u in john.get(f"/ui/api/shares/account/{his['id']}").json()["users"]
+    }
+    share_with(john, "account", his["id"], users={people["Jane"]: "read"})
+    first = jane.get("/ui/api/transactions", params={"payee": "shop", "limit": 2}).json()
+    assert first["total"] == 4
+    result = {"payee": "shop", "cursorToken": first["cursorToken"], "unticked": [t2]}
+    r = go(jane, result=result, receiptIds=[r1])
+    assert r.json() == {"changed": 1}  # Shop 3; Shop 1 has it already
+    assert counts() == {t1: 2, t2: 2, t3: 1}
+    said = [
+        x["text"]
+        for x in jane.get("/ui/api/activity", params={"limit": 50}).json()["items"]
+        if "attached" in x["text"]
+    ]
+    assert said[:2] == [
+        "Jane attached 1 receipt to 1 transaction in Checking",
+        "Jane attached 2 receipts to 2 transactions in Checking",
+    ]
+    # A row read through a share, named, is refused, and nothing is attached.
+    r = go(jane, ids=[t3, theirs["id"]], receiptIds=[r2])
+    assert r.status_code == 403
+    assert counts()[t3] == 1
+    # A receipt the caller can't see; none; the rows ticked and a result together.
+    hers_not = upload(john, png(color=(1, 1, 1))).json()["id"]
+    assert go(jane, ids=[t3], receiptIds=[hers_not]).status_code == 404
+    assert go(jane, ids=[t3], receiptIds=[]).status_code == 422
+    r = go(jane, ids=[t3], result=result, receiptIds=[r2])
+    assert (r.status_code, r.json()["code"]) == (400, "ids-or-result")

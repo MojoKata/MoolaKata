@@ -11,6 +11,18 @@ cost basis.
 A sale without a lot, or a position the imported history doesn't explain, is counted as a thing to
 check.
 
+## Day
+
+The change on the price's own day against the close or typed price before it, the day named in its
+tooltip: on a weekend, Friday's. A holding valued from a statement or its last trade shows a dash,
+having no price from the day before to compare; cash and a money-market fund show 0.00%.
+
+## View
+
+**👁** at a holding's end opens it: its price, Day, value, cost basis and gain; its price over two
+years, your buys ▲ and sells ▼ in this account marked, each mark's tooltip its day, quantity,
+price and account; and its lots.
+
 ## Price
 
 The latest daily close, delayed. Hover it for its source and date: a close from a price source, the broker's

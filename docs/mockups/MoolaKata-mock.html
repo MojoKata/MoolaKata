@@ -2334,7 +2334,12 @@ const LOT_COLS = [
   { id: 'term', h: 'Term', kind: 'choice', choices: () => ['Long', 'Short', 'Unknown'], v: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown'), cell: (l) => (l[0] ? (heldDays(l[0]) > 365 ? 'Long' : 'Short') : 'Unknown') },
   { id: 'basis', h: 'Cost Basis', kind: 'amount', num: true, v: (l) => l[2], cell: (l) => (l[2] == null ? statePill('missing', 'Moved in without its cost: type it on the shares moved in.', 'warn') : money(l[2])) },
 ];
-const lotsGrid = (lots) => dgrid({ key: 'lots', cols: LOT_COLS, rows: lots, id: (l) => l.join('|'), auto: true });
+// A portfolio's holding opens to its lots across its accounts, each naming its account (S5.2.3.2).
+const LOT_ACCTS = ['Fidelity · Individual', 'Vanguard · Roth IRA', 'Schwab · Options'];
+const LOT_ACCT_COL = { id: 'acct', h: 'Account', kind: 'text', v: (l) => l.acct, cell: (l) => esc(l.acct) };
+const lotsGrid = (lots, pf = false) => (pf
+  ? dgrid({ key: 'pf-lots', cols: [...LOT_COLS, LOT_ACCT_COL], rows: lots.map((l, i) => Object.assign([...l], { acct: LOT_ACCTS[i % LOT_ACCTS.length] })), id: (l) => l.join('|') + l.acct, auto: true })
+  : dgrid({ key: 'lots', cols: LOT_COLS, rows: lots, id: (l) => l.join('|'), auto: true }));
 // Cash the holdings' accounts hold beside them, at the Holdings grid's foot.
 const HOLDINGS_CASH = 2415.6;
 // The MOCK pill's "A symbol no price source knows": VTIX typed for VTI, valued from its buy.
@@ -2351,15 +2356,16 @@ function holdingsTable(others = [], key = 'holdings') {
     { id: 'name', h: 'Name', kind: 'text', cls: 'dim', grow: true, v: (x) => (x.h ? x.h.name : ''), cell: (x) => (x.h ? esc(x.h.name) : x.o.kind === 'loan' ? 'Owed on the loan' : 'Item') },
     { id: 'qty', h: 'Quantity', kind: 'number', num: true, v: (x) => x.h && x.h.qty, cell: (x) => (x.h ? x.h.qty.toLocaleString() : '') },
     { id: 'price', h: 'Price', kind: 'amount', num: true, v: (x) => x.h && x.h.price, attrs: (x) => (x.h ? `title="${x.h.unknown ? 'Last trade · as of Oct 2' : 'Daily close · Tiingo · as of Oct 11'}"` : ''), cell: (x) => (x.h ? money(x.h.price) : '') },
-    { id: 'day', h: 'Day', kind: 'amount', num: true, v: (x) => x.h && x.h.day, cell: (x) => (x.h ? pct(x.h.day) : '') },
+    // The change on the price's own day against the price before it (S5.2.3.1); a last trade's none.
+    { id: 'day', h: 'Day', kind: 'amount', num: true, v: (x) => (x.h && !x.h.unknown ? x.h.day : null), attrs: (x) => (x.h ? `title="${x.h.unknown ? 'No daily price: valued from its last trade' : 'Change on Sun, Oct 11'}"` : ''), cell: (x) => (x.h ? (x.h.unknown ? '<span class="dim">—</span>' : pct(x.h.day)) : '') },
     { id: 'value', h: 'Value', kind: 'amount', num: true, v: val, cell: (x) => money(val(x)) },
     { id: 'cost', h: 'Cost Basis', kind: 'amount', num: true, v: (x) => x.h && x.h.cost, cell: (x) => (x.h ? money(x.h.cost) : '') },
     { id: 'gain', h: 'Gain', kind: 'amount', num: true, v: (x) => x.h && val(x) - x.h.cost, cell: (x) => (x.h ? `${signed(val(x) - x.h.cost)}<div class="small">${pct(((val(x) - x.h.cost) / x.h.cost) * 100)}</div>` : '') },
     { id: 'weight', h: 'Weight', kind: 'number', num: true, v: (x) => (x.o && x.o.kind === 'loan' ? null : val(x) / gross), cell: (x) => (x.o && x.o.kind === 'loan' ? '—' : ((val(x) / gross) * 100).toFixed(1) + '%') },
-    { id: 'tool', h: '', label: 'View', fixed: 'end', cls: 'tool', cell: (x) => (x.h ? rowTool(x.h.sym, `data-act="dlg" data-v="holding" data-sym="${x.h.sym}"`, true) : '') },
+    { id: 'tool', h: '', label: 'View', fixed: 'end', cls: 'tool', cell: (x) => (x.h ? rowTool(x.h.sym, `data-act="dlg" data-v="holding" data-sym="${x.h.sym}"${key === 'holdings' ? '' : ' data-pf="1"'}`, true) : '') },
   ];
   const costs = HOLDINGS.reduce((s, h) => s + h.cost, 0);
-  return `${dgrid({ key, cols, rows: [...HOLDINGS_SHOWN.map((h) => ({ h })), ...others.map((o) => ({ o }))], id: (x) => (x.h ? x.h.sym : x.o.name), name: (x) => (x.h ? x.h.sym : x.o.name), body: (x) => (x.h && HOLDING_LOTS[x.h.sym] ? lotsGrid(HOLDING_LOTS[x.h.sym]) : null), foot: [{ label: 'Cash', cells: { value: money(HOLDINGS_CASH) } }, { label: 'Total', cells: { value: money(tot + HOLDINGS_CASH), cost: money(costs), gain: signed(held - costs) } }], empty: key === 'holdings' ? 'Nothing held in this account yet' : 'Nothing held in this portfolio yet' })}
+  return `${dgrid({ key, cols, rows: [...HOLDINGS_SHOWN.map((h) => ({ h })), ...others.map((o) => ({ o }))], id: (x) => (x.h ? x.h.sym : x.o.name), name: (x) => (x.h ? x.h.sym : x.o.name), body: (x) => (x.h && HOLDING_LOTS[x.h.sym] ? lotsGrid(HOLDING_LOTS[x.h.sym], key !== 'holdings') : null), foot: [{ label: 'Cash', cells: { value: money(HOLDINGS_CASH) } }, { label: 'Total', cells: { value: money(tot + HOLDINGS_CASH), cost: money(costs), gain: signed(held - costs) } }], empty: key === 'holdings' ? 'Nothing held in this account yet' : 'Nothing held in this portfolio yet' })}
   <p class="small dim">Daily closes · Tiingo · as of Oct 11</p>`;
 }
 // What "All my accounts" holds besides securities: its loans and items, each a row of its own.
@@ -2383,7 +2389,7 @@ const TX_COLS = [
   { id: 'cat', h: 'Category', kind: 'cats', choices: () => TX.reduce((o, t) => { if (t.cat) { const p0 = t.cat.split(' › ')[0]; o[p0] = o[p0] || []; if (t.cat.includes(' › ') && !o[p0].includes(t.cat)) o[p0].push(t.cat); } return o; }, {}), fv: (t) => (t.cat ? [t.cat, t.cat.split(' › ')[0]] : []), v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
   { id: 'acct', h: 'Account', cls: 'small dim', kind: 'choice', choices: () => [...new Set(TX.map((t) => t.acct))].sort(), v: (t) => t.acct, cell: (t) => esc(t.acct) },
   { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(TX.flatMap((t) => t.tags || []))].sort(), v: (t) => (t.tags || []).join(' '), fv: (t) => t.tags || [], cell: (t) => (t.tags || []).map((x) => `<span class="pill">${esc(x)}</span>`).join(' ') },
-  { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="upload" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
+  { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="receiptPicker" data-n="1" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (t) => t.amt, cell: (t) => signed(t.amt) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
 ];
@@ -2391,7 +2397,7 @@ function txTable(rows, o = {}) {
   return dgrid({ key: o.key || 'tx', cols: TX_COLS, rows, id: (t) => `${t.d}-${slug(t.payee)}-${t.amt}`, name: (t) => t.payee, sort: ['d', 'desc'], total: o.total, loading: o.loading, h: o.h, empty: o.empty || 'No transactions yet' });
 }
 // The actions on the ticked transactions, the count ticked beside them; shown off until one is.
-const txBar = (key) => gridBar(key, (n) => `${selectedCount(n)}${act('Categorise…', n ? '' : 'Tick the transactions to categorise first', 'btn sm', 'data-act="toast" data-v="Categorised (mock)"')}${act('Attach a Receipt…', n ? '' : 'Tick the transactions to attach it to first', 'btn sm', 'data-act="dlg" data-v="upload"')}`);
+const txBar = (key) => gridBar(key, (n) => `${selectedCount(n)}${act('Categorise…', n ? '' : 'Tick the transactions to categorise first', 'btn sm', 'data-act="toast" data-v="Categorised (mock)"')}${act('Attach a Receipt…', n ? '' : 'Tick the transactions to attach it to first', 'btn sm', `data-act="dlg" data-v="receiptPicker" data-n="${n}"`)}`);
 // Transactions (S12.2.3): the Transactions and Rules tabs, each at its own address.
 function txTabs(cur) {
   return `<div class="tabs" role="tablist">${['Transactions', 'Rules', 'Tags'].map((x) => `<button class="tab ${x === cur ? 'on' : ''}" role="tab" data-act="tab" data-k="txpage" data-v="${x}">${x}</button>`).join('')}</div>`;
@@ -3818,6 +3824,17 @@ DIALOGS.connectionCreds = () => ({ title: 'Credit union: Credentials', body: `${
 DIALOGS.connectorPair = () => ({ title: 'Pair a Connector', note: 'The code works once, for 24 hours.', body: `<pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--bg-3);padding:10px;border-radius:8px">mkp1.eyJhIjoiaHR0cHM6Ly9tb25leS5ncmlmZmluLmhvbWUiLCJmIjoiM2Y5YTIxYzA5YjdlZDRlNSIsInMiOiI3UTJLOUY0RFhXM004MVRaIn0</pre>
   <div class="list-item mt"><span class="grow dim">This server’s fingerprint</span><span class="mono small">3f9a 21c0 9b7e d4e5</span></div>`, ok: '' });
 const fromReceipt = (pctv) => `<span class="ocr">${icon('info')} read from the receipt · ${pctv}%</span>`;
+// The receipt picker (S12.2.3): Transactions attach receipts already uploaded, never upload one
+// (S9.3); the Receipts list in small, Inbox first, the receipts ticked attached.
+DIALOGS.receiptPicker = (d) => {
+  const n = +(d.n || 1);
+  const free = d.empty ? [] : RECEIPTS.filter((r) => !r.link);
+  const row = (r) => `<label class="list-item" style="cursor:pointer"><input type="checkbox"><div class="tile t-other">${icon('receipt')}</div><span class="grow">${esc(r.payee || r.name)}<div class="small dim">${r.status === 'reading' ? 'reading…' : r.d + (r.amt ? ' · ' + money(r.amt) : '')}${r.payee ? ' · ' + esc(r.name) : ''}</div></span><span class="pill warn">inbox</span></label>`;
+  return { title: 'Attach a Receipt', body: `<p class="small dim" style="margin-top:0">To ${n === 1 ? 'this transaction' : `the ${nf0.format(n)} transactions ticked`}.</p>
+  <div class="toolbar"><input class="in" style="max-width:280px" placeholder="Search the receipts’ text, payee, amount…" aria-label="Search receipts"><span class="spacer"></span><div class="seg"><button class="on" data-act="seg">Inbox</button><button data-act="seg">All</button></div></div>
+  <div class="mt">${free.length ? free.map(row).join('') : `<p class="dim">Nothing in the inbox. Upload receipts on <a href="#/receipts">Receipts</a>, or choose <b>All</b>.</p>`}</div>`, ok: 'Attach' };
+};
+DIALOGS.receiptPickerEmpty = () => DIALOGS.receiptPicker({ n: '14', empty: '1' });
 DIALOGS.upload = () => ({ title: 'Add Receipts', body: `<div class="drop">${icon('upload')}<div><b>Drop files</b> or <a>choose</a></div></div>
   <div class="list-item mt"><div class="tile t-other">${icon('receipt')}</div><div class="grow">dental-invoice.pdf<div class="small dim">212 KB · checked: PDF · text layer read, no OCR needed</div></div>${statePill('read', 'Read: check its fields, then upload.', 'ok')}</div>
   <div class="list-item"><div class="tile t-other">${icon('receipt')}</div><div class="grow">IMG_2310.jpg<div class="small dim">3.1 MB · checked: JPEG · 1 ahead in the queue</div></div><span class="pill info reading">Reading…</span></div>
@@ -4205,16 +4222,30 @@ DIALOGS.taxDocEdit = () => { const d = DIALOGS.taxDoc({}); return { ...d, title:
 DIALOGS.linkInvite = () => ({ title: 'Invite a Server to Link', note: 'It works once, for 24 hours.', body: `<div class="code-box" style="word-break:break-all">mkl1.eyJhIjoiaHR0cHM6Ly9tb25leS5ncmlmZmluLnRzLm5ldCIsImYiOiIzZjlhMjFjMDliN2VkNGU1…</div>
   `, ok: 'Done' });
 DIALOGS.linkAccept = () => ({ title: 'Enter a Link Code', body: `${field('Link code', '<textarea class="in" rows="3" placeholder="ex: mkl1.…"></textarea>')}`, ok: 'Connect' });
-DIALOGS.holding = (d) => ({ title: `${d.sym || 'AAPL'} · Holding`, wide: true, body: `${lineChart({ labels: MONTHS.slice(-24), series: [{ name: d.sym || 'AAPL', color: 'var(--c1)', values: walk(24, 238.5, 0.09, 0.01, 3), tipfmt: (v) => '$' + nf.format(v) }], h: 220, yfmt: (v) => '$' + v.toFixed(0) })}
-  <div class="legend"><span>▲ buys and ▼ sells are marked on the app’s chart</span></div>
-  <div class="mt">${dgrid({ key: 'holding-lots', auto: true, rows: [['2023-05-02', 60, 168.4, 4206, 'Long'], ['2024-08-19', 40, 177.9, 2424, 'Long']], id: (l) => l[0], name: (l) => l[0], cols: [
-    // A holding's lots (S3.5), on the grid (S12.20).
-    { id: 'acq', h: 'Lot Acquired', kind: 'date', v: (l) => l[0], fv: (l) => l[0], cell: (l) => l[0] },
-    { id: 'qty', h: 'Qty', num: true, kind: 'number', v: (l) => l[1], cell: (l) => l[1] },
-    { id: 'cost', h: 'Cost/Share', num: true, kind: 'amount', v: (l) => l[2], cell: (l) => money(l[2]) },
-    { id: 'gain', h: 'Gain', num: true, kind: 'amount', v: (l) => l[3], cell: (l) => signed(l[3]) },
-    { id: 'term', h: 'Term', kind: 'choice', choices: () => ['Long', 'Short'], v: (l) => l[4], cell: (l) => l[4] },
-  ] })}</div>`, ok: null });
+// A holding's dialog (S5.2.3.3), from its row's 👁, read only: its figures, its price over two
+// years with the trades of the accounts in view marked, and its lots (with their accounts in a
+// portfolio).
+DIALOGS.holding = (d) => {
+  const h = HOLDINGS.find((x) => x.sym === d.sym) || HOLDINGS.find((x) => x.sym === 'AAPL');
+  const pf = !!d.pf;
+  const lots = (HOLDING_LOTS[h.sym] || []).map((l, i) => ({ acq: l[0], qty: +String(l[1]).replace('−', '-'), basis: l[2], acct: LOT_ACCTS[i % LOT_ACCTS.length] }));
+  const value = h.qty * h.price;
+  const kpi = (label, v) => `<div class="kpi"><div class="label">${label}</div><div class="value" style="font-size:18px">${v}</div></div>`;
+  const cols = [
+    { id: 'acq', h: 'Acquired', kind: 'date', v: (l) => l.acq, cell: (l) => l.acq || statePill('missing', 'Moved in without the day it was bought: type it on the shares moved in.', 'warn') },
+    { id: 'qty', h: 'Quantity', num: true, kind: 'number', v: (l) => l.qty, cell: (l) => l.qty.toLocaleString() },
+    { id: 'cps', h: 'Cost/Share', num: true, kind: 'amount', v: (l) => (l.basis == null ? null : l.basis / l.qty), cell: (l) => (l.basis == null ? '<span class="dim">—</span>' : money(l.basis / l.qty)) },
+    { id: 'gain', h: 'Gain', num: true, kind: 'amount', v: (l) => (l.basis == null ? null : l.qty * h.price - l.basis), cell: (l) => (l.basis == null ? '<span class="dim">—</span>' : signed(l.qty * h.price - l.basis)) },
+    { id: 'term', h: 'Term', kind: 'choice', choices: () => ['Long', 'Short', 'Unknown'], v: (l) => (l.acq ? (heldDays(l.acq) > 365 ? 'Long' : 'Short') : 'Unknown'), cell: (l) => (l.acq ? (heldDays(l.acq) > 365 ? 'Long' : 'Short') : 'Unknown') },
+    ...(pf ? [{ id: 'acct', h: 'Account', kind: 'text', v: (l) => l.acct, cell: (l) => esc(l.acct) }] : []),
+  ];
+  return { title: `${h.sym} · Holding`, wide: true, body: `<div class="small dim" style="margin-top:-4px">${esc(h.name)}</div>
+  <div class="grid mt" style="grid-template-columns:repeat(5,minmax(0,1fr))">${kpi('Price', `${money(h.price)}<div class="small dim" style="font-weight:400">${h.unknown ? 'Last trade · Oct 2' : 'Daily close · Tiingo · Oct 11'}</div>`)}${kpi('Day', h.unknown ? '<span class="dim">—</span>' : pct(h.day))}${kpi('Value', money(value))}${kpi('Cost Basis', money(h.cost))}${kpi('Gain', signed(value - h.cost))}</div>
+  <div class="mt">${lineChart({ labels: MONTHS.slice(-24), series: [{ name: h.sym, color: 'var(--c1)', values: walk(24, h.price, 0.09, 0.01, 3), tipfmt: (v) => '$' + nf.format(v) }], h: 220, yfmt: (v) => '$' + v.toFixed(0) })}</div>
+  <div class="legend"><span>▲ a buy · ▼ a sell${pf ? ', in any of the portfolio’s accounts' : ''}: each mark’s tooltip gives its day, quantity, price and account</span></div>
+  <div class="mt">${dgrid({ key: pf ? 'holding-lots-pf' : 'holding-lots', auto: true, rows: lots, id: (l) => `${l.acq}|${l.acct}`, name: (l) => l.acq || 'lot', cols })}</div>`, ok: null };
+};
+DIALOGS.holdingPortfolio = () => DIALOGS.holding({ sym: 'VTI', pf: '1' });
 DIALOGS.newPortfolio = () => ({ title: 'Portfolio', body: `${field('Name', inp('Retirement'))}<div class="field"><label>Accounts</label>${visibleAccounts().filter((a) => ['investing', 'retirement', 'crypto'].includes(a.group)).map((a) => `<label class="list-item" style="cursor:pointer"><input type="checkbox" ${a.group === 'retirement' && a.owner === state.user ? 'checked' : ''}> <span class="grow">${esc(a.name)} <span class="small dim">${esc(a.inst)}</span></span>${a.owner !== state.user ? '<span class="pill">shared</span>' : ''}</label>`).join('')}</div>${field('Benchmark', sel(['VT (global stocks)', 'SPY', '60/40 VT/BND'], 'VT (global stocks)'))}`, ok: 'Save' });
 // The user's own rules, first match wins (S2.7), on Transactions › Rules (S12.2.3.2): the list
 // on the left, the rule chosen on the right, its Discard and Save shown while it holds changes.
@@ -4342,7 +4373,7 @@ DIALOGS.viewTx = () => {
   const why = 'Shared with you to read';
   return { title: 'Transaction', body: `${field('Kind', readVal('Money in', { select: true }))}<div class="row">${field('Contribution year', readVal('2026'))}${field('Contributed by', readVal('Me', { select: true }))}</div><div class="toolbar">${act('Split…', why)}</div>`, more: `${act('Delete', why, 'btn danger')}${act('Save', why, 'btn primary')}` };
 };
-DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make a Rule</button></div>
+DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make a Rule</button><button class="btn sm" data-act="dlgover" data-v="receiptPicker" data-n="1">${icon('clip')} Attach a Receipt…</button></div>
   <div class="list-item"><span class="grow">Reimbursable</span>${sw(false)}</div>
   <div class="row">${field('Reimbursable amount', inp('', 'all of it'))}${field('Owed by', inp(''))}</div>
   <div class="field"><label>In budgets</label>${[['Household (active)', 'Food › Groceries'], ['Household, envelope', 'the Food envelope']].map(([n, c]) => `<div class="list-item"><span class="grow">${n}<div class="small dim">counts in ${c}</div></span><span class="small dim">Leave out</span>${sw(false)}</div>`).join('')}</div>`, ok: 'Save' });
@@ -4641,7 +4672,7 @@ const GUIDES = {
     <h2 id="h-period-from">Period from</h2><p>The statement’s first day, as read from it. The opening balance is the day before.</p><h2 id="h-period-to">Period to</h2><p>Its last day, the day of the closing balance.</p><h2 id="h-opening-balance">Opening balance</h2><p>As the statement shows it; a card’s balance owed shows as negative.</p><h2 id="h-closing-balance">Closing balance</h2><p>The transactions must add up from the opening balance to this one, or the difference is accepted.</p>
     <h2 id="h-into-account">Into account</h2><p>The account the statement or file belongs to.</p>
     <h2 id="h-active">Active</h2><p>Switch off when you close the account. It stays for history and taxes.</p>
-    <h2>Holdings and transactions</h2><p><b>Holdings</b>: <b>▸</b> at a holding opens its lots, the day each was acquired, how many, the days held, its term and its cost basis. <b>Transactions</b>: the account’s, in one list that scrolls as far as it goes, rows still on their way saying <i>Loading…</i>; tick them to categorise them together or attach a receipt to them all, the count ticked beside those actions. The box in the header ticks every one, those not shown yet included.</p>
+    <h2>Holdings and transactions</h2><p><b>Holdings</b>: <b>▸</b> at a holding opens its lots, the day each was acquired, how many, the days held, its term and its cost basis; <b>👁</b> opens the holding: its figures, its price over two years with your buys ▲ and sells ▼, and its lots. <b>Day</b> is the change on the price’s own day against the price before it, named in its tooltip; a holding valued from a statement or its last trade has none. <b>Transactions</b>: the account’s, in one list that scrolls as far as it goes, rows still on their way saying <i>Loading…</i>; tick them to categorise them together or attach a receipt to them all, the count ticked beside those actions. The box in the header ticks every one, those not shown yet included.</p>
     ${gridGuide({ tick: true, open: true })}
     <h2>Loans</h2><p>A loan’s terms give its schedule. Payments from checking are split into principal, interest and escrow by it, and anything beyond the schedule is an overpayment. A payment that differs from the schedule, a rate reset or a recast recomputes it; correct a split from the servicer’s statement. The Schedule marks each payment day passed <b>paid</b>, <b>assumed as scheduled</b> or <b>missed</b>, as the loan’s Payments setting reads one with no payment recorded; the Overview says how many are missed and what is overdue.</p>
     <h2 ${hid('Original principal')}>Original principal</h2><p>What was borrowed, from the closing disclosure or the loan agreement: more than $0. A HELOC's may be $0, a line opened with nothing drawn: <b>Min</b> fills it in.</p>
@@ -4803,6 +4834,7 @@ const GUIDES = {
     <h2 ${hid('Payee')}>Payee</h2><p>Who it was paid to or came from, as you want it shown. The bank’s text is kept, and your rules match on it.</p>
     <h2 ${hid('Category')}>Category</h2><p>Where the money went, for budgets and taxes. <b>New category…</b>, at the end of the list, opens <b>New Category</b> over this dialog; the one it makes is chosen here, and everyone sees it: the household has one tree of categories.</p>
     <h2>Make a Rule</h2><p>Opens <b>New Rule</b> over this dialog, with this payee and category filled in, to file the payee the same way from now on. Its <b>Save</b> makes the rule; this transaction stays as it is.</p>
+    <h2>Attach a Receipt</h2><p>Lists the receipts you have uploaded on <b>Receipts</b>, the inbox first; those you tick are attached when you save the transaction. Upload a new one on Receipts first.</p>
     <h2 ${hid('Memo')}>Memo</h2><p>A note of your own.</p>
     <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Type and the tags holding what you typed are listed, the most used first; Enter or a comma adds the one highlighted. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them.</p>
     <h2 ${hid('Contribution year')}>Contribution year</h2><p>For a retirement account: the tax year a contribution counts for. One made before the April deadline may be for the year before.</p>
@@ -4874,12 +4906,14 @@ const GUIDES = {
     <h2>The list</h2><p>Every transaction that matches, in one list that scrolls as far as it goes; rows still on their way say <i>Loading…</i>. The rows you are reading stay where they are: once transactions this list would show arrive, from an import or someone’s save, or some change meanwhile, the orange ↻ at the top says <i>Your search result is out of date</i>; press it to read the list afresh, from its top. A sort or a filter starts a new list from its top.</p>
     <h2>Changing a category</h2><p>Tick rows, then <b>Categorise…</b> to give them all one category; the box in the header ticks every row of the list, those not shown yet too. One row’s category changes in its cell: Enter or a double click opens the list of categories; <b>Save</b> under the list keeps every change you made, <b>Discard</b> puts them back. A split, a trade or a transfer has no category to change there.</p>
     <h2>Ticking</h2><p>Tick transactions to categorise them together or attach a receipt to them all; the count ticked shows beside those actions, which are off until one is. Shift with a click ticks the rows from the last one ticked. The box in the header ticks every transaction of the list, those not shown yet included.</p>
+    <h2>Attach a Receipt</h2><p>Attaches receipts you have uploaded on <b>Receipts</b> to the transactions ticked, those you can change; a row’s dim clip does it for that row alone. Receipts aren’t uploaded here: upload them on Receipts, where they wait in the inbox. The list starts on the <b>Inbox</b>; <b>All</b> lists every receipt, since one can be attached to many things, such as an invoice paid in parts. Search finds a receipt by its text, payee or amount. Tick the receipts and <b>Attach</b>; Activity says how many transactions they went on.</p>
     ${gridGuide({ tick: true })}`,
   portfolios: `<h1>Portfolios</h1><p>Named groups of accounts, charted as one: value against a benchmark, returns, and holdings.</p><div class="shot">screenshot · portfolio</div>
     <h2 id="h-time-weighted-return">Time-Weighted Return</h2><p>How the investments did, ignoring when you added or took out money. Use it to compare with a benchmark.</p>
     <h2 id="h-money-weighted">Money-Weighted (IRR)</h2><p>How <i>your</i> money did, counting when you added it.</p>
     <h2 id="h-allocation">Allocation</h2><p>What the portfolio holds, by asset class: cash, bonds, US stocks, international stocks, real estate, crypto and metals, each holding in the class a projection grows it by; a home or land is real estate, a metal item metals, and any other item, such as a car or a collectable, or an option is <i>other</i>. What you owe, on a loan or a card, takes no share.</p>
-    <h2>Holdings</h2><p>What the accounts hold, added up by instrument, with each loan and item on a row of its own: a loan what is still owed, an item what it is worth. The total is the portfolio’s value. A weight is a share of what is held; a loan takes none. <b>▸</b> at a holding opens its lots: the day each was acquired, how many, the days held, its term and its cost basis.</p>
+    <h2>Holdings</h2><p>What the accounts hold, added up by instrument, with each loan and item on a row of its own: a loan what is still owed, an item what it is worth. The total is the portfolio’s value. A weight is a share of what is held; a loan takes none. <b>▸</b> at a holding opens its lots across the accounts: the day each was acquired, how many, the days held, its term, its cost basis and its account. <b>👁</b> opens the holding: its figures, its price over two years with the buys ▲ and sells ▼ of the portfolio’s accounts, and its lots.</p>
+    <h2>Day</h2><p>The change on the price’s own day against the close or typed price before it, the day named in its tooltip: on a weekend, Friday’s. A holding valued from a statement or its last trade shows a dash, as there is no price from the day before to compare; cash and a money-market fund show 0.00%.</p>
     ${gridGuide({ open: true })}`,
   positions: `<h1>Positions</h1><p>What you hold, from open to closed, with gains and losses. Options included.</p><div class="shot">screenshot · positions</div>
     <h2>No price source knows it</h2><p>The last daily refresh asked every price source that serves the holding’s kind, and none knew its symbol: it is valued from a statement, a typed price or its last trade. Check the symbol on its trades, or add a source that lists it in Settings › Prices.</p>
@@ -5347,6 +5381,9 @@ const HELP_ALIAS = {
   import: 'transactions',
   csvMapping: 'csvMapping',
   upload: 'receipts',
+  receiptPicker: 'transactions',
+  receiptPickerEmpty: 'transactions',
+  holdingPortfolio: 'portfolios',
   receipt: 'receipts',
   receiptPruned: 'receipts',
   receiptDisagree: 'receipts',
@@ -5893,6 +5930,10 @@ const MOCK_DIALOGS= [
   ['import', 'Import'],
   ['csvMapping', 'Name a CSV’s columns (its first file)'],
   ['upload', 'Add receipts'],
+  ['receiptPicker', 'Attach a receipt (the picker, Transactions)'],
+  ['receiptPickerEmpty', 'Attach a receipt, the inbox empty'],
+  ['holding', 'A holding (an account’s)'],
+  ['holdingPortfolio', 'A holding (a portfolio’s, its lots’ accounts)'],
   ['linkInvite', 'Invite a server'],
   ['copyKey', 'Linked copy access key (admin)'],
   ['householdColour', 'Colour for a linked household'],

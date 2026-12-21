@@ -25,8 +25,9 @@
    whoever can change one of them can detach it from that. Each attachment is a record of its own (`ReceiptLink`),
    made or taken away, never changed: attaching and detaching are changes of the dialog's
    draft, saved with the rest (S12.15), whether in the receipt's dialog or in what it is
-   attached to (a file added to a transaction is uploaded at once, into the inbox, and
-   attached when the transaction is saved).
+   attached to. Transactions take receipts already uploaded, from the receipt picker
+   (S12.2.3), and never upload one; a file added to anything else is uploaded at once, into
+   the inbox, and attached when that is saved.
 4. **Viewing**: thumbnails in a gallery of cards, or rows on the data grid (S12.2.11), a
    viewer with zoom for images and the browser's own PDF viewer for PDFs, served `Content-Disposition: inline` with `Content-Security-Policy:
    sandbox` and `X-Content-Type-Options: nosniff`, from a path that needs the session. The

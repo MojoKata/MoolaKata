@@ -29,7 +29,22 @@
    3. **Holdings**: what the portfolio holds, by account and by instrument, with each loan
       (what is still owed) and each item (what it is worth, S1.10) on a row of its own; its
       total is the portfolio's value. A weight is a share of what is held, cash and items
-      included; a loan takes none;
+      included; a loan takes none. A holding shows its quantity, price (its source and day in
+      its tooltip), **Day**, value, cost basis and gain, as an account's Holdings tab shows
+      them:
+      1. **Day** is the change on the price's own day against the close or typed price before
+         it, when that one is at most 7 days older, so a gap in the closes never passes for a
+         day's move; the cell's tooltip names the day (*Change on Fri, Dec 18*). A statement's
+         value or a last trade shows a dash, and a cash or money-market fund's fixed $1 shows
+         0.00%. The Total has no Day.
+      2. A holding opens to its lots: an account's, or a portfolio's across its accounts, each
+         lot naming its account.
+      3. **The holding's dialog**, from the 👁 at its row's end, read only: its name, its
+         price with its source and day, Day, value, cost basis and gain; a chart of its closes
+         and the user's typed prices over the past two years, the buys ▲ and sells ▼ of the
+         accounts in view marked on it, each mark's tooltip its day, quantity, price and
+         account; and its lots (Acquired, Quantity, Cost/Share, Gain, Term, and Account in a
+         portfolio);
    4. **Allocation**: what is held by asset class, at market value, as a donut with each
       class's share: cash, bonds, US stocks, international stocks, real estate, crypto and
       metals, each holding in the class a projection grows it by (S6.4.2.2); a home or land
@@ -39,7 +54,7 @@
       over the user's net-worth accounts, where **Details** opens *All my accounts*.
 
    A portfolio of chosen holdings, allocation against a target with its drift and rebalancing,
-   allocation by account type, sector, region or holding, income by month, and a holding's price chart with its trades come later ([F#561](https://github.com/MojoKata/MoolaKata/issues/561)).
+   allocation by account type, sector, region or holding, income by month, and a holding's chart in candles come later ([F#561](https://github.com/MojoKata/MoolaKata/issues/561)).
 3. **Net worth** on the Dashboard: assets minus liabilities over time, with the composition
    stacked by account group.
 4. **Charts are drawn in the browser** from series the server computes (`GET

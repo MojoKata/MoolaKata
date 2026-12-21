@@ -1,29 +1,18 @@
 // What an account or a portfolio holds, in a data grid (requirements S12.2.2, S12.2.4, S12.20):
-// each security with its quantity, price (its source and day the tooltip), value, cost basis and
-// gain; a portfolio's loans and items each a row of their own, with each row's weight; Cash and
-// Total frozen at the foot. An account's holding opens to its lots (S12.20.7).
+// each security with its quantity, price (its source and day the tooltip), Day, value, cost
+// basis and gain; a portfolio's loans and items each a row of their own, with each row's weight;
+// Cash and Total frozen at the foot. A holding opens to its lots (S12.20.7), a portfolio's
+// naming their accounts, and its 👁 to the holding's dialog (S5.2.3).
 import { useMemo } from 'preact/hooks';
 import { html } from '../app/html.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, Pct } from '../kit/amount.js';
+import { openDialog } from '../kit/dialog.js';
+import { dayOf, dayTip, HoldingDialog, priceSaid } from './holding-dialog.js';
 import { date, price, quantity, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
-
-/** What a price is, for its tooltip. @param {any} x */
-const priceSaid = (x) =>
-  x.price
-    ? `${
-      x.priceSource === 'close'
-        ? 'Daily close'
-        : x.priceSource === 'statement'
-        ? "The broker's statement value"
-        : x.priceSource === 'manual'
-        ? 'A typed price'
-        : 'The last trade'
-    } · as of ${date(x.priceAsOf)}`
-    : 'No price yet';
 
 /** Days from a day to today. @param {string} day */
 const daysSince = (day) => Math.max(0, Math.round((Date.now() - Date.parse(day)) / 86400000));
@@ -110,10 +99,21 @@ const LOT_COLUMNS = [
   },
 ];
 
+/** A portfolio's lot names its account (S5.2.3.2). */
+const LOT_ACCOUNT = {
+  id: 'account',
+  header: 'Account',
+  filter: { kind: 'text', value: (/** @type {any} */ l) => l.account },
+  width: 180,
+  cell: (/** @type {any} */ l) => l.account,
+};
+
 /**
+ * `scope` is the account's or the portfolio's path (`/accounts/<id>`), for the holding's
+ * dialog; `accounts` says it is a portfolio's, its holdings naming their accounts.
  * @param {{ name: string, label: string, holdings: any[], others?: any[],
  *   foot: { label: string, value: any, note?: any }[], weights?: boolean, accounts?: boolean,
- *   lots?: boolean, empty?: string, fill?: boolean }} p
+ *   lots?: boolean, empty?: string, fill?: boolean, scope: string }} p
  */
 export function HoldingsGrid(p) {
   const fmt = useFormats();
@@ -206,6 +206,17 @@ export function HoldingsGrid(p) {
           }</span>`,
     },
     {
+      id: 'day',
+      header: 'Day',
+      filter: { kind: 'number', value: held((x) => x.day) },
+      width: 90,
+      num: true,
+      cell: (/** @type {any} */ x) =>
+        x.row !== 'holding'
+          ? ''
+          : html`<span data-tip=${dayTip(x)}><${Pct} v=${dayOf(x)} /></span>`,
+    },
+    {
       id: 'value',
       header: 'Value',
       filter: { kind: 'amount', value: (/** @type {any} */ x) => x.value },
@@ -258,13 +269,31 @@ export function HoldingsGrid(p) {
             : html`<span class="dim">—</span>`,
       }]
       : []),
+    {
+      id: 'view',
+      header: '',
+      width: 48,
+      cell: () => '',
+      tools: (/** @type {any} */ x) =>
+        x.row === 'holding'
+          ? [{
+            glyph: 'eye',
+            cls: 'row-tool',
+            tip: `View ${x.symbol}`,
+            label: `View ${x.symbol}`,
+            onClick: () =>
+              openDialog(HoldingDialog, { h: x, scope: p.scope, portfolio: !!p.accounts }),
+          }]
+          : [],
+    },
   ];
   const lotsOf = (/** @type {any} */ x) =>
     html`
-      <${Grid} label=${`Lots of ${x.symbol}`} name="holding-lots" columns=${LOT_COLUMNS} source=${heldRows(
-        x.lots,
-      )}
-        rowKey=${(/** @type {any} */ l) => l.lotId ?? `${l.acquiredOn}:${l.quantity}`}
+      <${Grid} label=${`Lots of ${x.symbol}`} name=${p.accounts ? 'portfolio-lots' : 'holding-lots'}
+        columns=${p.accounts ? [...LOT_COLUMNS, LOT_ACCOUNT] : LOT_COLUMNS}
+        source=${heldRows(x.lots)}
+        rowKey=${(/** @type {any} */ l) =>
+          `${l.lotId ?? `${l.acquiredOn}:${l.quantity}`}:${l.accountId ?? ''}`}
         height="auto" readonly=${true} />
     `;
   // An account's Holdings is a list page, its grid filling the window; a portfolio's flows with
@@ -275,6 +304,7 @@ export function HoldingsGrid(p) {
         height=${p.fill ? undefined : 'flow'} readonly=${true}
         foot=${p.foot.map((f) => ({ ...f, row: 'foot' }))}
         body=${p.lots ? lotsOf : undefined}
+        hasBody=${(/** @type {any} */ x) => x.row === 'holding' && !!x.lots?.length}
         name=${p.name} start=${{ layout: { pinned: { start: ['symbol'] } } }}
         empty=${p.empty ?? 'Nothing held yet'} />
     </div>

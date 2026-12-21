@@ -3,7 +3,8 @@
 // retirement account, the contribution year and who contributed.
 import { useEffect, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
-import { ACCEPT, ReceiptLinkRec, uploadAll } from '../components/receipt.js';
+import { ReceiptLinkRec } from '../components/receipt.js';
+import { ReceiptPicker } from '../components/receipt-picker.js';
 import { html } from '../app/html.js';
 import { Amt, said } from '../kit/amount.js';
 import { api } from '../api/client.js';
@@ -791,7 +792,8 @@ function InBudgets({ txn, rec }) {
 
 /**
  * The receipts attached to a transaction (S9.3), each opening its file, and a way to add one:
- * uploaded at once, into the inbox, and attached by the transaction's draft when it is saved.
+ * picked from those already uploaded (S12.2.3), never uploaded here, and attached by the
+ * transaction's draft when it is saved.
  * @param {{ txn: any, draft: any, canWrite: boolean }} p
  */
 function TxnReceipts({ txn, draft, canWrite }) {
@@ -801,11 +803,14 @@ function TxnReceipts({ txn, draft, canWrite }) {
   const adding = /** @type {ReceiptLinkRec[]} */ (
     draft.records.filter((/** @type {any} */ x) => x instanceof ReceiptLinkRec && !x.removed)
   );
-  const add = async (/** @type {FileList} */ files) => {
-    const made = await uploadAll(files);
-    setNames((was) => ({ ...was, ...Object.fromEntries(made.map((r) => [r.id, r.fileName])) }));
-    for (const r of made) {
-      if (rows.some((x) => x.id === r.id)) continue; // the same file, attached already
+  const add = async () => {
+    const got = await openDialog(ReceiptPicker, { count: 1 });
+    if (!got?.length) return;
+    setNames((was) => ({ ...was, ...Object.fromEntries(got.map((r) => [r.id, r.name])) }));
+    for (const r of got) {
+      // Attached already, or already in the draft: once is enough.
+      if (rows.some((x) => x.id === r.id)) continue;
+      if (adding.some((x) => x.get('receiptId') === r.id)) continue;
       draft.add(ReceiptLinkRec, { receiptId: r.id, kind: 'transaction', itemId: txn.id });
     }
   };
@@ -827,16 +832,8 @@ function TxnReceipts({ txn, draft, canWrite }) {
               onClick=${() => draft.remove(x)}><${Icon} name="x" /></button>
           `
         )}
-        ${!canWrite
-          ? html`<${Action} class="btn sm" why=${READ_ONLY}>Add a Receipt</${Action}>`
-          : html`
-            <label class="btn sm" for="f-add-receipt">Add a receipt</label>
-            <input id="f-add-receipt" class="sr-only" type="file" multiple accept=${ACCEPT}
-              onChange=${(/** @type {any} */ e) => {
-                add(e.currentTarget.files);
-                e.currentTarget.value = '';
-              }} />
-          `}
+        <${Action} class="btn sm" why=${canWrite ? null : READ_ONLY} onClick=${add}>
+          <${Icon} name="clip" /> Attach a Receipt…</${Action}>
       </div>
     </div>
   `;

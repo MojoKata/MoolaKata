@@ -19,6 +19,7 @@ from .. import (
     ids,
     loans,
     options,
+    receipts,
     reimbursements,
     tags,
     user_zones,
@@ -42,7 +43,9 @@ from ..store.entities.accounts import (
     Transaction,
     TransactionTag,
 )
+from ..store.entities.receipts import ReceiptLink
 from ..store.repos import ledger as repo
+from ..store.rows import by_key
 from ..store.sortings import ordered, sort_key
 from ..store.tables.accounts import TXN_KINDS
 from . import listfilter, save
@@ -180,13 +183,22 @@ class TxnResult(Model):
         return TxnFilters(account=self.account, payee=self.payee, filter=self.filter)
 
 
-class Categorise(Model):
+class Ticked(Model):
     """The rows ticked one by one (`ids`), or every row of a result but those unticked
-    (`result`): one of the two."""
+    (`result`): one of the two (S12.20.10)."""
 
     ids: list[str] = Field(default_factory=list)
     result: TxnResult | None = None
+
+
+class Categorise(Ticked):
     categoryId: str | None
+
+
+class Attach(Ticked):
+    """Receipts already uploaded, attached to the rows ticked (S12.2.3, S9.3)."""
+
+    receiptIds: list[IdOf("Rcpt")] = Field(..., min_length=1, max_length=50)  # type: ignore[valid-type]
 
 
 class Done(Model):
@@ -1096,34 +1108,43 @@ def delete_txn(ctx, t: Transaction, a: Account) -> None:
     )
 
 
-@router.post("/transactions/categorise", response_model=Done)
-def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
-    """Bulk categorise (S12.2.3): the rows ticked, or every row of a result but those unticked
-    (S12.20.10), of those the caller may change; Activity says how many, never which amounts."""
+def _checked(body: Ticked) -> None:
     if body.result is not None and body.ids:
         raise refuse("ids", "ids-or-result", "The rows ticked, or a result: not both.", 400)
     if len(body.ids) > 1000:
         raise refuse("ids", "too-many", "At most 1,000 at a time.")
+
+
+def _ticked(s: Session, c: Caller, body: Ticked):
+    """The rows ticked, each with its account, oldest first: every row a result held that the
+    caller may change but those unticked, or the rows named, each refused unless the caller
+    may change it."""
+    if body.result is not None:
+        r = body.result
+        writable = {a.id: p for a, p in access.accounts(s, c.id) if p.writable}
+        q = held(r.filters().query(s, c, writable), r.cursorToken)
+        if r.unticked:
+            q = q.where(Transaction.id.not_in(r.unticked))
+    else:
+        q = select(Transaction).where(Transaction.id.in_(body.ids), Transaction.deleted == false())
+    for t in s.scalars(ordered(q, "oldest first")):
+        a, _ = access.account(s, c.id, t.accountId, "write")
+        yield t, a
+
+
+@router.post("/transactions/categorise", response_model=Done)
+def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
+    """Bulk categorise (S12.2.3): the rows ticked, or every row of a result but those unticked
+    (S12.20.10), of those the caller may change; Activity says how many, never which amounts."""
+    _checked(body)
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         if body.categoryId:
             cat = s.get(Category, body.categoryId)
             if cat is None or cat.deleted:
                 raise refuse("categoryId", "category-unknown", "Choose a category.")
-        if body.result is not None:
-            # Every row the result held that the caller may change, but those unticked.
-            r = body.result
-            writable = {a.id: p for a, p in access.accounts(s, c.id) if p.writable}
-            q = held(r.filters().query(s, c, writable), r.cursorToken)
-            if r.unticked:
-                q = q.where(Transaction.id.not_in(r.unticked))
-        else:
-            q = select(Transaction).where(
-                Transaction.id.in_(body.ids), Transaction.deleted == false()
-            )
         per_account: dict[str, int] = {}
-        for t in s.scalars(ordered(q, "oldest first")):
-            a, _ = access.account(s, c.id, t.accountId, "write")
+        for t, a in _ticked(s, c, body):
             if t.categoryId != body.categoryId:
                 t.categoryId = body.categoryId
                 per_account[a.id] = per_account.get(a.id, 0) + 1
@@ -1140,6 +1161,46 @@ def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
             )
     if per_account:
         srv.events.publish("saved", users=[c.id])  # as a save does (S12.6)
+    return Done(changed=sum(per_account.values()))
+
+
+@router.post("/transactions/attach", response_model=Done)
+def attach(body: Attach, request: Request, c: Caller = Depends(caller)):
+    """Receipts already uploaded, attached to the rows ticked, or every row of a result but
+    those unticked, of those the caller may change (S12.2.3, S9.3): Transactions upload none.
+    A receipt on a row already is left as it is; `changed` counts the rows given one, and
+    Activity says how many receipts went on how many rows, per account."""
+    _checked(body)
+    srv = server(request)
+    with srv.db.tx(user=c.id) as s:
+        chosen = [
+            receipts.to_attach(s, c.id, rid, "receiptIds") for rid in dict.fromkeys(body.receiptIds)
+        ]
+        per_account: dict[str, int] = {}
+        for t, a in _ticked(s, c, body):
+            made = 0
+            for r in chosen:
+                have = by_key(s, ReceiptLink, receiptId=r.id, kind="transaction", itemId=t.id)
+                if have is None or have.deleted:
+                    receipts.link(s, c.id, r, "transaction", t.id, ids.new_id("RcLnk"))
+                    made += 1
+            if made:
+                per_account[a.id] = per_account.get(a.id, 0) + 1
+        for aid, n in per_account.items():
+            a = s.get(Account, aid)
+            activity.record(
+                s,
+                "receipts.attached",
+                actor=c.id,
+                subject_kind="account",
+                subject_id=aid,
+                owner=a.ownerId,
+                detail={"receipts": len(chosen), "count": n},
+            )
+    if per_account:
+        srv.events.publish("saved", users=[c.id])  # as a save does (S12.6)
+        for r in chosen:
+            srv.events.publish("receipt", {"id": r.id}, users=[c.id])
     return Done(changed=sum(per_account.values()))
 
 
