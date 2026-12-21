@@ -22,6 +22,7 @@ from ..store.entities.users import User
 from ..store.repos import ledger as repo
 from ..store.sortings import ordered
 from . import save
+from .accounts import LotRow, TradeMark, lot_rows, trade_marks
 from .conventions import (
     Access,
     ExactRoute,
@@ -308,6 +309,13 @@ class ReturnRow(Model):
     empty: list[str]
 
 
+class PortfolioLot(LotRow):
+    """A lot of a portfolio's holding, in one of its accounts (S5.2.3.2)."""
+
+    accountId: str
+    account: str
+
+
 class HoldingTotal(Model):
     instrumentId: str
     symbol: str
@@ -323,6 +331,8 @@ class HoldingTotal(Model):
     gain: Money | None
     weight: Ratio | None
     accounts: list[str]
+    day: Ratio | None = None  # the change on the price's own day (S5.2.3.1)
+    lots: list[PortfolioLot] = Field(default_factory=list)  # across its accounts, oldest first
 
 
 class OtherHolding(Model):
@@ -440,6 +450,18 @@ def _return_row(row_id: str, name: str, values, flow, today: dt.date) -> ReturnR
     )
 
 
+@router.get(
+    "/portfolios/{portfolio_id}/holdings/{instrument_id}/trades", response_model=list[TradeMark]
+)
+def portfolio_holding_trades(
+    portfolio_id: str, instrument_id: str, request: Request, c: Caller = Depends(caller)
+):
+    """A holding's buys and sells in the portfolio's accounts its viewer reads (S5.2.3.3)."""
+    with server(request).db.read(user=c.id) as s:
+        _, accounts, _ = _target(s, c, portfolio_id)
+        return trade_marks(s, accounts, instrument_id)
+
+
 @router.get("/portfolios/{portfolio_id}/holdings", response_model=PortfolioHoldings)
 def portfolio_holdings(portfolio_id: str, request: Request, c: Caller = Depends(caller)):
     """What the portfolio's visible accounts hold, added up by instrument."""
@@ -459,6 +481,7 @@ def portfolio_holdings(portfolio_id: str, request: Request, c: Caller = Depends(
         for a in accounts:
             led = repo.load(s, a)
             investing = atypes.investing(a.type)
+            open_lots = led.replay().open if investing else []
             if investing:
                 v, r, held = strat.risk_of_account(s, led)
                 opts, any_open = opts + v, any_open or held
@@ -481,9 +504,15 @@ def portfolio_holdings(portfolio_id: str, request: Request, c: Caller = Depends(
                         "known": True,
                         "priced": True,
                         "price": pos.price,
+                        "owner": a.ownerId,
                         "accounts": [],
+                        "lots": [],
                     },
                 )
+                h["lots"] += [
+                    PortfolioLot(**x.model_dump(), accountId=a.id, account=a.name)
+                    for x in lot_rows(open_lots, pos.instrumentId)
+                ]
                 h["qty"] += pos.quantity
                 if pos.value is None:
                     h["priced"] = False
@@ -508,6 +537,11 @@ def portfolio_holdings(portfolio_id: str, request: Request, c: Caller = Depends(
         def weight(v: Decimal | None) -> Decimal | None:
             return (v / gross * 100).quantize(Decimal("0.1")) if v is not None and gross else None
 
+        # Each holding's Day is its price's, for the owner whose price it is (S4.10).
+        days: dict[str, Decimal] = {}
+        for owner in {h["owner"] for h in by.values()}:
+            mine = {i: h["price"] for i, h in by.items() if h["owner"] == owner and h["price"]}
+            days |= valuation.day_changes(s, mine, owner=owner)
         out = []
         for iid, h in sorted(by.items(), key=lambda kv: -kv[1]["value"]):
             inst = insts[iid]
@@ -530,6 +564,8 @@ def portfolio_holdings(portfolio_id: str, request: Request, c: Caller = Depends(
                     gain=value - basis if value is not None and basis is not None else None,
                     weight=weight(value),
                     accounts=sorted(set(h["accounts"])),
+                    day=days.get(iid),
+                    lots=sorted(h["lots"], key=lambda x: (x.acquiredOn, x.account)),
                 )
             )
         return PortfolioHoldings(

@@ -5,6 +5,7 @@ import datetime as dt
 import json
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
@@ -37,6 +38,7 @@ from .conventions import (
     Model,
     Money,
     Quantity,
+    Ratio,
 )
 from .deps import Caller, caller, server
 from .sharing import counted_for
@@ -160,6 +162,76 @@ class LotRow(Model):
     acquiredMissing: bool = False
 
 
+def lot_rows(open_lots, instrument_id: str) -> list[LotRow]:
+    """A holding's open lots, oldest first (S3.1)."""
+    return [
+        LotRow(
+            lotId=x.lotId,
+            acquiredOn=x.acquiredOn,
+            quantity=x.quantity,
+            basis=x.basis,
+            basisMissing=x.basisMissing,
+            standIn=x.standIn,
+            longTerm=None
+            if x.acquiredMissing
+            else long_term(x.heldFrom or x.acquiredOn, clock.today()),
+            acquiredMissing=x.acquiredMissing,
+        )
+        for x in sorted(
+            (x for x in open_lots if x.instrumentId == instrument_id), key=lambda x: x.acquiredOn
+        )
+    ]
+
+
+class TradeMark(Model):
+    """A buy or a sell of a holding, marked on its chart (S5.2.3.3)."""
+
+    transactionId: str
+    date: dt.date
+    side: Literal["buy", "sell"]
+    quantity: Quantity
+    price: Quantity | None
+    accountId: str
+    account: str
+
+
+# The trades a holding's chart marks, by the side each takes (S5.2.3.3).
+SIDES = {
+    "buy": "buy",
+    "reinvest": "buy",
+    "buy-to-open": "buy",
+    "buy-to-close": "buy",
+    "sell": "sell",
+    "sell-to-open": "sell",
+    "sell-to-close": "sell",
+}
+
+
+def trade_marks(s, accounts: list[Account], instrument_id: str) -> list[TradeMark]:
+    """The buys and sells of an instrument in these accounts, oldest first."""
+    named = {a.id: a for a in accounts}
+    if not named:
+        return []
+    q = select(Transaction).where(
+        Transaction.accountId.in_(named),
+        Transaction.instrumentId == instrument_id,
+        Transaction.kind.in_(SIDES),
+        Transaction.deleted == false(),
+    )
+    return [
+        TradeMark(
+            transactionId=t.id,
+            date=t.date,
+            side=SIDES[t.kind],
+            quantity=abs(t.quantity or Decimal(0)),
+            price=t.price,
+            accountId=t.accountId,
+            account=named[t.accountId].name,
+        )
+        for t in s.scalars(ordered(q, "oldest first"))
+    ]
+
+
 class HoldingRow(Model):
     instrumentId: str
     symbol: str
@@ -174,6 +246,7 @@ class HoldingRow(Model):
     unknownSymbol: bool  # no enabled price source knows its symbol (S4.2.2)
     value: Money | None
     gain: Money | None
+    day: Ratio | None = None  # the change on the price's own day (S5.2.3.1)
     lots: list[LotRow]
 
 
@@ -671,10 +744,12 @@ def account_holdings(account_id: str, request: Request, c: Caller = Depends(call
                 )
             )
         }
+        days = valuation.day_changes(
+            s, {p.instrumentId: p.price for p in positions if p.price}, owner=a.ownerId
+        )
         rows = []
         for p in sorted(positions, key=lambda p: -(p.value or Decimal(0))):
             inst = insts[p.instrumentId]
-            lots = [x for x in replay.open if x.instrumentId == p.instrumentId]
             rows.append(
                 HoldingRow(
                     instrumentId=inst.id,
@@ -690,21 +765,8 @@ def account_holdings(account_id: str, request: Request, c: Caller = Depends(call
                     unknownSymbol=inst.priceMissedAt is not None,
                     value=p.value,
                     gain=p.gain,
-                    lots=[
-                        LotRow(
-                            lotId=x.lotId,
-                            acquiredOn=x.acquiredOn,
-                            quantity=x.quantity,
-                            basis=x.basis,
-                            basisMissing=x.basisMissing,
-                            standIn=x.standIn,
-                            longTerm=None
-                            if x.acquiredMissing
-                            else long_term(x.heldFrom or x.acquiredOn, clock.today()),
-                            acquiredMissing=x.acquiredMissing,
-                        )
-                        for x in sorted(lots, key=lambda x: x.acquiredOn)
-                    ],
+                    day=days.get(p.instrumentId),
+                    lots=lot_rows(replay.open, p.instrumentId),
                 )
             )
         cash = sum((x.value for x in parts if x.kind == "cash"), Decimal(0))
@@ -719,6 +781,18 @@ def account_holdings(account_id: str, request: Request, c: Caller = Depends(call
             for p in replay.problems
         ]
         return Holdings(cash=cash, total=total, holdings=rows, problems=problems)
+
+
+@router.get(
+    "/accounts/{account_id}/holdings/{instrument_id}/trades", response_model=list[TradeMark]
+)
+def account_holding_trades(
+    account_id: str, instrument_id: str, request: Request, c: Caller = Depends(caller)
+):
+    """A holding's buys and sells in the account, for its chart (S5.2.3.3)."""
+    with server(request).db.read(user=c.id) as s:
+        a, _ = access.account(s, c.id, account_id)
+        return trade_marks(s, [a], instrument_id)
 
 
 def _reconciliation_row(s, r: Reconciliation) -> ReconciliationRow:

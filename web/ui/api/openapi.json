@@ -1675,6 +1675,45 @@
         "title": "AssumptionsView",
         "type": "object"
       },
+      "Attach": {
+        "additionalProperties": false,
+        "description": "Receipts already uploaded, attached to the rows ticked (S12.2.3, S9.3).",
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "receiptIds": {
+            "items": {
+              "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+              "type": "string",
+              "x-prefix": "Rcpt"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Receiptids",
+            "type": "array"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TxnResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "receiptIds"
+        ],
+        "title": "Attach",
+        "type": "object"
+      },
       "Attention": {
         "additionalProperties": false,
         "properties": {
@@ -3753,7 +3792,6 @@
       },
       "Categorise": {
         "additionalProperties": false,
-        "description": "The rows ticked one by one (`ids`), or every row of a result but those unticked\n(`result`): one of the two.",
         "properties": {
           "categoryId": {
             "anyOf": [
@@ -9906,6 +9944,21 @@
             ],
             "title": "Costbasis"
           },
+          "day": {
+            "anyOf": [
+              {
+                "examples": [
+                  12.5
+                ],
+                "format": "decimal",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
           "gain": {
             "anyOf": [
               {
@@ -10065,6 +10118,21 @@
             ],
             "title": "Costbasis"
           },
+          "day": {
+            "anyOf": [
+              {
+                "examples": [
+                  12.5
+                ],
+                "format": "decimal",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
           "gain": {
             "anyOf": [
               {
@@ -10087,6 +10155,13 @@
           "instrumentId": {
             "title": "Instrumentid",
             "type": "string"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/PortfolioLot"
+            },
+            "title": "Lots",
+            "type": "array"
           },
           "name": {
             "anyOf": [
@@ -18297,6 +18372,48 @@
         "title": "Page[TokenOut]",
         "type": "object"
       },
+      "Page_TradeMark_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TradeMark"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[TradeMark]",
+        "type": "object"
+      },
       "Page_TransferPair_": {
         "properties": {
           "cursorToken": {
@@ -20460,6 +20577,96 @@
           "allocation"
         ],
         "title": "PortfolioHoldings",
+        "type": "object"
+      },
+      "PortfolioLot": {
+        "additionalProperties": false,
+        "description": "A lot of a portfolio's holding, in one of its accounts (S5.2.3.2).",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "accountId": {
+            "title": "Accountid",
+            "type": "string"
+          },
+          "acquiredMissing": {
+            "default": false,
+            "title": "Acquiredmissing",
+            "type": "boolean"
+          },
+          "acquiredOn": {
+            "format": "date",
+            "title": "Acquiredon",
+            "type": "string"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "basisMissing": {
+            "title": "Basismissing",
+            "type": "boolean"
+          },
+          "longTerm": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longterm"
+          },
+          "lotId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lotid"
+          },
+          "quantity": {
+            "examples": [
+              12.5
+            ],
+            "format": "decimal",
+            "title": "Quantity",
+            "type": "number"
+          },
+          "standIn": {
+            "title": "Standin",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lotId",
+          "acquiredOn",
+          "quantity",
+          "basis",
+          "basisMissing",
+          "standIn",
+          "longTerm",
+          "accountId",
+          "account"
+        ],
+        "title": "PortfolioLot",
         "type": "object"
       },
       "PortfolioRecord": {
@@ -28506,6 +28713,71 @@
         },
         "x-entity": "Token"
       },
+      "TradeMark": {
+        "additionalProperties": false,
+        "description": "A buy or a sell of a holding, marked on its chart (S5.2.3.3).",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "accountId": {
+            "title": "Accountid",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "examples": [
+                  12.5
+                ],
+                "format": "decimal",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "examples": [
+              12.5
+            ],
+            "format": "decimal",
+            "title": "Quantity",
+            "type": "number"
+          },
+          "side": {
+            "enum": [
+              "buy",
+              "sell"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "transactionId": {
+            "title": "Transactionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transactionId",
+          "date",
+          "side",
+          "quantity",
+          "price",
+          "accountId",
+          "account"
+        ],
+        "title": "TradeMark",
+        "type": "object"
+      },
       "TransferAnswer": {
         "additionalProperties": false,
         "properties": {
@@ -33637,6 +33909,96 @@
           }
         },
         "summary": "Account Holdings",
+        "tags": [
+          "accounts"
+        ]
+      }
+    },
+    "/ui/api/accounts/{account_id}/holdings/{instrument_id}/trades": {
+      "get": {
+        "description": "A holding's buys and sells in the account, for its chart (S5.2.3.3).",
+        "operationId": "account_holding_trades_ui_api_accounts__account_id__holdings__instrument_id__trades_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TradeMark_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Account Holding Trades",
         "tags": [
           "accounts"
         ]
@@ -39683,6 +40045,96 @@
         ]
       }
     },
+    "/ui/api/portfolios/{portfolio_id}/holdings/{instrument_id}/trades": {
+      "get": {
+        "description": "A holding's buys and sells in the portfolio's accounts its viewer reads (S5.2.3.3).",
+        "operationId": "portfolio_holding_trades_ui_api_portfolios__portfolio_id__holdings__instrument_id__trades_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "portfolio_id",
+            "required": true,
+            "schema": {
+              "title": "Portfolio Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TradeMark_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Portfolio Holding Trades",
+        "tags": [
+          "portfolios"
+        ]
+      }
+    },
     "/ui/api/portfolios/{portfolio_id}/returns": {
       "get": {
         "description": "Time-weighted returns per period, per account and for the portfolio (S5.2.3).",
@@ -44240,6 +44692,44 @@
           }
         },
         "summary": "List Transactions",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/ui/api/transactions/attach": {
+      "post": {
+        "description": "Receipts already uploaded, attached to the rows ticked, or every row of a result but\nthose unticked, of those the caller may change (S12.2.3, S9.3): Transactions upload none.\nA receipt on a row already is left as it is; `changed` counts the rows given one, and\nActivity says how many receipts went on how many rows, per account.",
+        "operationId": "attach_ui_api_transactions_attach_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Attach"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Attach",
         "tags": [
           "transactions"
         ]

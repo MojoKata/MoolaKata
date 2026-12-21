@@ -293,6 +293,14 @@
  */
 
 /**
+ * Receipts already uploaded, attached to the rows ticked (S12.2.3, S9.3).
+ * @typedef {Object} Attach
+ * @property {Array<string>} [ids]
+ * @property {(TxnResult | null)} [result]
+ * @property {Array<string>} receiptIds
+ */
+
+/**
  * @typedef {Object} Attention
  * @property {string} kind
  * @property {number} count
@@ -648,8 +656,6 @@
  */
 
 /**
- * The rows ticked one by one (`ids`), or every row of a result but those unticked
- * (`result`): one of the two.
  * @typedef {Object} Categorise
  * @property {Array<string>} [ids]
  * @property {(TxnResult | null)} [result]
@@ -1675,6 +1681,7 @@
  * @property {boolean} unknownSymbol
  * @property {(import('../kit/dec.js').Dec | null)} value
  * @property {(import('../kit/dec.js').Dec | null)} gain
+ * @property {(import('../kit/dec.js').Dec | null)} [day]
  * @property {Array<LotRow>} lots
  */
 
@@ -1694,6 +1701,8 @@
  * @property {(import('../kit/dec.js').Dec | null)} gain
  * @property {(import('../kit/dec.js').Dec | null)} weight
  * @property {Array<string>} accounts
+ * @property {(import('../kit/dec.js').Dec | null)} [day]
+ * @property {Array<PortfolioLot>} [lots]
  */
 
 /**
@@ -3105,6 +3114,15 @@
  */
 
 /**
+ * @typedef {Object} Page_TradeMark_
+ * @property {Array<TradeMark>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
  * @typedef {Object} Page_TransferPair_
  * @property {Array<TransferPair>} items
  * @property {number} total
@@ -3497,6 +3515,21 @@
  * @property {(import('../kit/dec.js').Dec | null)} capitalAtRisk
  * @property {boolean} [capitalAtRiskUnlimited]
  * @property {Array<AllocationSlice>} allocation
+ */
+
+/**
+ * A lot of a portfolio's holding, in one of its accounts (S5.2.3.2).
+ * @typedef {Object} PortfolioLot
+ * @property {(string | null)} lotId
+ * @property {string} acquiredOn
+ * @property {import('../kit/dec.js').Dec} quantity
+ * @property {(import('../kit/dec.js').Dec | null)} basis
+ * @property {boolean} basisMissing
+ * @property {boolean} standIn
+ * @property {(boolean | null)} longTerm
+ * @property {boolean} [acquiredMissing]
+ * @property {string} accountId
+ * @property {string} account
  */
 
 /**
@@ -5898,6 +5931,18 @@
  * @property {string} [scope]
  * @property {Array<TokenItem>} [items]
  * @property {number} [days]
+ */
+
+/**
+ * A buy or a sell of a holding, marked on its chart (S5.2.3.3).
+ * @typedef {Object} TradeMark
+ * @property {string} transactionId
+ * @property {string} date
+ * @property {("buy" | "sell")} side
+ * @property {import('../kit/dec.js').Dec} quantity
+ * @property {(import('../kit/dec.js').Dec | null)} price
+ * @property {string} accountId
+ * @property {string} account
  */
 
 /**

@@ -107,6 +107,7 @@ TEXT = {
     "receipts.reread": "{actor} asked for every receipt to be read again",
     "receipt.uploaded": "{actor} uploaded a receipt",
     "receipt.attached": "{actor} attached a receipt to a transaction in {subject}",
+    "receipts.attached": "{actor} attached {receipts} to {count_txns} in {subject}",
     "receipt.deleted": "{actor} deleted a receipt",
     "loan.plan-saved": "{actor} saved a payoff plan for {subject}",
     "gift-plan.made": "{actor} made the gift plan {subject}",

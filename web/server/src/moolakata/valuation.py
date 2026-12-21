@@ -215,6 +215,30 @@ def prices(
     return {i: book[i] for i in ids_ if book[i] is not None}
 
 
+# How far back the price before a day's may be for Day to compare with it (S5.2.3.1): a
+# weekend or a holiday between, never a gap in the closes passing for a day's move.
+DAY_REACH = dt.timedelta(days=7)
+
+
+def day_changes(s: Session, found: dict[str, Price], *, owner: str) -> dict[str, Decimal]:
+    """Each price's change on its own day, in percent (S5.2.3.1): a close's or a typed
+    price's against the close or typed price before it, when that one is at most
+    `DAY_REACH` older; a fixed $1's none. A statement's value, a last trade or an option's
+    intrinsic value has none to compare, and no entry."""
+    out = {iid: Decimal("0.00") for iid, p in found.items() if p.source == "fixed"}
+    daily = {iid: p for iid, p in found.items() if p.source in ("close", "manual")}
+    if not daily:
+        return out
+    first = min(p.asOf for p in daily.values()) - DAY_REACH
+    last = max(p.asOf for p in daily.values())
+    tiers = _tiers(s, list(daily), first, last, owner)
+    for iid, p in daily.items():
+        base = _effective(tiers[iid][:1], p.asOf - dt.timedelta(days=1))
+        if base is not None and base.asOf >= p.asOf - DAY_REACH and base.price > 0:
+            out[iid] = ((p.price - base.price) / base.price * 100).quantize(CENT)
+    return out
+
+
 def price_ahead(
     s: Session, ledgers: list, day: dt.date | None = None, until: dt.date | None = None
 ) -> None:
