@@ -1197,9 +1197,20 @@ def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household
     made(h.c.post("/ui/api/receipts", files={
         "file": ("bakery.pdf", b"%PDF-1.4 bakery", "application/pdf")
     }))  # fmt: skip
-    page.locator(".dialog #x-receipts").get_by_role("button", name="Attach a Receipt…").click()
+    add = page.locator(".dialog #x-receipts").get_by_role("button", name="Attach a Receipt…")
+    # Closed without a choice: nothing added.
+    add.click()
+    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker.get_by_role("button", name="Cancel", exact=True).click()
+    picker.wait_for(state="detached")
+    assert page.locator(".dialog #x-receipts .pill.info").count() == 0
+    add.click()
     pick_receipts(page, ["bakery.pdf"])
     wait(page, '.dialog .pill:has-text("bakery.pdf")', problems)
+    # Picked again while in the draft: added once.
+    add.click()
+    pick_receipts(page, ["bakery.pdf"])
+    assert page.locator(".dialog #x-receipts .pill.info").count() == 1
     receipts = lambda: h.c.get(f"/ui/api/transactions/{t['id']}/receipts").json()["items"]  # noqa: E731
     assert receipts() == [], "uploaded, not yet attached"
     page.click(".dialog footer button.primary")

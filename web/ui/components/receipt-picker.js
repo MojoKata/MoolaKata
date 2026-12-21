@@ -13,7 +13,7 @@ import { Dialog } from '../kit/dialog.js';
 import { Seg } from '../kit/fields.js';
 import { Grid } from '../kit/grid/grid.js';
 import { NONE, tickedCount } from '../kit/grid/selection.js';
-import { toast } from '../kit/toast.js';
+import { Action } from '../kit/state.js';
 
 /** As many as one attach takes (`POST /transactions/attach`). */
 export const MOST = 50;
@@ -68,7 +68,6 @@ export function ReceiptPicker({ close, count }) {
     let rows = [];
     if (selection.all) {
       // Every receipt of the list but those unticked: read as the list read them.
-      if (n > MOST) return toast(`At most ${MOST} receipts at a time`);
       const got = await api.get('/receipts', {
         ...params,
         limit: MOST + selection.ids.size,
@@ -76,7 +75,6 @@ export function ReceiptPicker({ close, count }) {
       });
       rows = got.items.filter((/** @type {any} */ r) => !selection.ids.has(r.id));
     } else {
-      if (n > MOST) return toast(`At most ${MOST} receipts at a time`);
       for (let i = 0; i < source.count; i++) {
         const r = /** @type {any} */ (source.row(i));
         if (r && selection.ids.has(r.id)) rows.push(r);
@@ -99,7 +97,9 @@ export function ReceiptPicker({ close, count }) {
         <span class="small dim" role="status">${n ? `${n} ticked` : ''}</span><span
           class="spacer"></span>
         <button type="button" class="btn" data-cancel onClick=${() => close()}>Cancel</button>
-        <button type="button" class="btn primary" disabled=${!n} onClick=${pick}>Attach</button>
+        <${Action} class="btn primary" onClick=${pick} why=${n
+          ? n > MOST ? `At most ${MOST} receipts at a time` : null
+          : 'Tick the receipts to attach first'}>Attach</${Action}>
       `}>
       <p class="small dim" style=${{ marginTop: 0 }}>To ${count === 1
         ? 'this transaction'

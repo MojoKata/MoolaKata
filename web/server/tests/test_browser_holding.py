@@ -31,6 +31,9 @@ def test_day_the_holdings_dialog_and_a_portfolios_lots(browser, household):
     for day, close in ((before, "100.00"), (last, "110.00")):
         made(make(h.c, "TyPrc", instrumentId=held["instrumentId"], date=day.isoformat(),
                   close=close))  # fmt: skip
+    # A trade with no price of its own: its mark sits on that day's price, its price a dash.
+    made(make(h.c, "Txn", accountId=one["id"], date=before.isoformat(), kind="buy",
+              symbol="ZDAY", quantity="1", amount="-100.00"))  # fmt: skip
     path = f"/ui/accounts/{one['id']}/holdings"
     rows = f"main {GRID_ROWS}"
     page, problems = signed_in(browser, h, path, f'{rows}:has-text("ZDAY")')
@@ -48,12 +51,14 @@ def test_day_the_holdings_dialog_and_a_portfolios_lots(browser, household):
     dialog.locator(".chart-box").wait_for()
     dialog.get_by_role("button", name="Show as table").click()
     table = dialog.locator(".chart-table")
-    expect(table.locator("tbody tr")).to_have_count(1)
-    expect(table.locator("tbody tr")).to_contain_text("Buy")
-    expect(table.locator("tbody tr")).to_contain_text("Cov day one")
+    expect(table.locator("tbody tr")).to_have_count(2)
+    expect(table.locator("tbody tr").nth(0)).to_contain_text("Buy")
+    expect(table.locator("tbody tr").nth(0)).to_contain_text("$100.00")
+    expect(table.locator("tbody tr").nth(0)).to_contain_text("Cov day one")
+    expect(table.locator("tbody tr").nth(1)).to_contain_text("—")
     lots = dialog.get_by_role("grid", name="Lots of ZDAY")
-    expect(lots.locator(GRID_ROWS)).to_have_count(1)
-    expect(lots.locator(GRID_ROWS)).to_contain_text("$100.00")  # its cost a share
+    expect(lots.locator(GRID_ROWS)).to_have_count(2)
+    expect(lots.locator(GRID_ROWS).first).to_contain_text("$100.00")  # its cost a share
     assert lots.get_by_text("Account", exact=True).count() == 0, "one account: none named"
     dialog.get_by_role("button", name="Close", exact=True).last.click()
     dialog.wait_for(state="detached")
@@ -64,14 +69,15 @@ def test_day_the_holdings_dialog_and_a_portfolios_lots(browser, household):
     row.wait_for()
     row.locator(".grid-toggle").click()
     lots = page.get_by_role("grid", name="Lots of ZDAY")
-    expect(lots.locator(GRID_ROWS)).to_have_count(2)
+    expect(lots.locator(GRID_ROWS)).to_have_count(3)
     expect(lots.locator(GRID_ROWS).nth(0)).to_contain_text("Cov day one")
     expect(lots.locator(GRID_ROWS).nth(1)).to_contain_text("Cov day two")
+    expect(lots.locator(GRID_ROWS).nth(2)).to_contain_text("Cov day one")
     # Its 👁 marks the trades of both accounts.
     row.get_by_role("button", name="View ZDAY").click()
     dialog = page.get_by_role("dialog", name="ZDAY · Holding", exact=True)
     dialog.get_by_role("button", name="Show as table").click()
-    expect(dialog.locator(".chart-table tbody tr")).to_have_count(2)
+    expect(dialog.locator(".chart-table tbody tr")).to_have_count(3)
     wait(page, ".dialog .chart-table", problems)
     assert problems == []
     page.close()

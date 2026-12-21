@@ -8,6 +8,7 @@ import json
 
 import pytest
 from browser import (
+    GRID_ROWS,
     choose,
     made,
     months_back,
@@ -151,42 +152,95 @@ def uploaded(h, name: str, colour) -> dict:
 
 
 def test_a_receipt_is_attached_from_its_row(browser, household, table):
-    """S12.2.3: a row's dim clip opens the receipt picker, which uploads nothing: a receipt
-    from the inbox, picked, is attached; the row then shows its clip, the count its tooltip."""
+    """S12.2.3: a row's dim clip opens the receipt picker, which uploads nothing: closed, nothing
+    changes; a save that fails says so; a receipt from the inbox, picked, is attached, and the
+    row then shows its clip, the count its tooltip."""
     h = household
     a, path = table
     uploaded(h, "cov-butcher.png", (4, 5, 6))
     page, problems = signed_in(browser, h, path, ROW.format("Cov butcher"))
-    page.get_by_role("button", name="Attach a receipt to Cov butcher").click()
+    clip = page.get_by_role("button", name="Attach a receipt to Cov butcher")
+    clip.click()
     picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
     expect(picker.get_by_text("To this transaction.")).to_be_visible()
     assert picker.locator("input[type=file]").count() == 0, "nothing uploaded here"
+    attach = picker.get_by_role("button", name="Attach", exact=True)
+    assert attach.get_attribute("data-tip") == "Tick the receipts to attach first"
+    picker.get_by_role("button", name="Cancel", exact=True).click()
+    picker.wait_for(state="detached")
+    # The save refused by a fault: said, nothing attached.
+    page.route(
+        "**/ui/api/save",
+        lambda route: route.fulfill(status=500, content_type="application/json", body=FAILED),
+        times=1,
+    )
+    clip.click()
+    pick_receipts(page, ["cov-butcher.png"])
+    page.locator(".toast", has_text="The receipt was not attached").wait_for()
+    assert rows_of(h, a)["Cov butcher"]["receipts"] == 0
+    clip.click()
     pick_receipts(page, ["cov-butcher.png"])
     wait(page, f'{ROW.format("Cov butcher")} [role="img"][aria-label="1 receipt"]', problems)
     assert rows_of(h, a)["Cov butcher"]["receipts"] == 1
-    assert problems == []
+    assert [p for p in problems if "500 for" not in p] == []  # but the fault this test made
     page.close()
 
 
-def test_receipts_are_attached_to_the_rows_ticked(browser, household, table):
-    """S12.2.3: Attach a Receipt… is off until a row is ticked; its picker attaches the
-    receipts ticked to every row ticked, and says how many."""
+def test_receipts_are_attached_to_every_row_ticked(browser, household, table):
+    """S12.2.3: Attach a Receipt… is off until a row is ticked. With every row ticked (the
+    header's box), its picker attaches the receipts ticked to each, and says how many; the
+    picker searches, and its own header's box ticks every receipt it lists."""
     h = household
     a, path = table
-    uploaded(h, "cov-invoice.png", (7, 8, 9))
+    uploaded(h, "cov-invoice-a.png", (7, 8, 9))
+    uploaded(h, "cov-invoice-b.png", (9, 8, 7))
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
     attach = page.get_by_role("button", name="Attach a Receipt…")
     assert attach.get_attribute("aria-disabled") == "true"
     assert attach.get_attribute("data-tip") == "Tick the transactions to attach it to first"
-    tick(page, "Cov baker")
-    tick(page, "Cov butcher")
+    page.locator('main [role="grid"] .grid-head .grid-tick').click()
+    wait(page, '[role="status"]:has-text("2 ticked")', problems)
+    # Closed without a choice: nothing happens.
     attach.click()
     picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
     expect(picker.get_by_text("To the 2 transactions ticked.")).to_be_visible()
-    pick_receipts(page, ["cov-invoice.png"])
-    page.locator(".toast", has_text="1 receipt attached to 2 transactions").wait_for()
+    picker.get_by_role("button", name="Cancel", exact=True).click()
+    picker.wait_for(state="detached")
+    attach.click()
+    search = picker.get_by_label("Search receipts")
+    search.fill("cov-no-such-receipt")
+    expect(picker.get_by_text("No receipt matches")).to_be_visible()
+    search.fill("cov-invoice")
+    expect(picker.locator(GRID_ROWS)).to_have_count(2)
+    picker.locator(".grid-head .grid-tick").click()
+    wait(page, '.dialog [role="status"]:has-text("2 ticked")', problems)
+    picker.get_by_role("button", name="Attach", exact=True).click()
+    page.locator(".toast", has_text="2 receipts attached to 2 transactions").wait_for()
     got = rows_of(h, a)
-    assert got["Cov baker"]["receipts"] >= 1 and got["Cov butcher"]["receipts"] >= 1
+    assert got["Cov baker"]["receipts"] == 2 and got["Cov butcher"]["receipts"] == 2
+    assert problems == []
+    page.close()
+
+
+def test_the_receipt_pickers_empty_lists_say_where_receipts_are_uploaded(browser, household, table):
+    """S12.2.3: with the inbox empty the picker says so and links to Receipts; All with none
+    says none are uploaded yet."""
+    h = household
+    _, path = table
+    page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
+    none = json.dumps({"items": [], "total": 0, "offset": 0, "limit": 500})
+    page.route(
+        "**/ui/api/receipts?*",
+        lambda route: route.fulfill(status=200, content_type="application/json", body=none),
+    )
+    page.get_by_role("button", name="Attach a receipt to Cov baker").click()
+    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    expect(picker.get_by_text("Nothing in the inbox.", exact=False)).to_be_visible()
+    picker.get_by_role("radio", name="All", exact=True).click()
+    expect(picker.get_by_text("No receipts yet.", exact=False)).to_be_visible()
+    picker.get_by_role("link", name="Receipts").click()
+    picker.wait_for(state="detached")
+    page.wait_for_url("**/ui/receipts")
     assert problems == []
     page.close()
 
