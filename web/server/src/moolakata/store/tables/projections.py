@@ -27,7 +27,7 @@ AssumptionSet = record(
     Column("figures", Text, nullable=False, server_default=text("'{}'")),
     CheckConstraint("trim(name) != ''", name="name"),
     seen=Seen.per_user("ownerId"),
-    sortings={"default": ("createdAt", "id")},
+    sortings={"default": ("createdAt", "id"), "by name": (folded("name"), "id")},
 )
 # Each name the user's own, among their sets (S6.3.2.4); one default of theirs.
 unique_live(AssumptionSet, "ownerId", "name")

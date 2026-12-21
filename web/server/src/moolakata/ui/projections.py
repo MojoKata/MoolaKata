@@ -912,9 +912,8 @@ class AssumptionsView(Model):
 def _naming(s, user_id: str) -> dict[str, list[str]]:
     """Each of the user's sets by id, the names of their projections that name it (S6.3.2.3)."""
     out: dict[str, list[str]] = {}
-    for p in s.scalars(
-        select(Projection).where(Projection.ownerId == user_id, Projection.deleted == false())
-    ):
+    q = select(Projection).where(Projection.ownerId == user_id, Projection.deleted == false())
+    for p in s.scalars(ordered(q, "default")):
         set_id = json.loads(p.inputs).get("assumptionSetId")
         if set_id:
             out.setdefault(set_id, []).append(p.name)
@@ -1040,11 +1039,10 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
     s, c = ctx.s, ctx.caller
     if row.isDefault:
         raise refuse(None, "default-kept", "Make another set the default first.", 409)
+    q = select(Projection).where(Projection.ownerId == c.id, Projection.deleted == false())
     using = [
         p
-        for p in s.scalars(
-            select(Projection).where(Projection.ownerId == c.id, Projection.deleted == false())
-        )
+        for p in s.scalars(ordered(q, "default"))
         if json.loads(p.inputs).get("assumptionSetId") == row.id
     ]
     if using:

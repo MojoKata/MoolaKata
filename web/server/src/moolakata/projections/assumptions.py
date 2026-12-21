@@ -13,6 +13,7 @@ from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
 from ..store.entities.projections import AssumptionSet
+from ..store.sortings import ordered
 
 # (key, label, expected return %, volatility %): long-run figures a household might use, not
 # a forecast; each user sets their own.
@@ -51,13 +52,10 @@ FIRST = "My assumptions"
 
 def rows_of(s: Session, user_id: str) -> list[AssumptionSet]:
     """The user's sets, by name: none while they keep the one they started with."""
-    return list(
-        s.scalars(
-            select(AssumptionSet)
-            .where(AssumptionSet.ownerId == user_id, AssumptionSet.deleted == false())
-            .order_by(AssumptionSet.name, AssumptionSet.id)
-        )
+    q = select(AssumptionSet).where(
+        AssumptionSet.ownerId == user_id, AssumptionSet.deleted == false()
     )
+    return list(s.scalars(ordered(q, "by name")))
 
 
 def row_of(s: Session, user_id: str, set_id: str | None = None) -> AssumptionSet | None:
