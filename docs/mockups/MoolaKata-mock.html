@@ -1723,7 +1723,7 @@ function payoffTab(a) {
       { id: 'off', h: 'Paid Off', v: (x) => x.off, cell: (x) => x.off },
       { id: 'saved', h: 'Interest Saved', num: true, kind: 'amount', v: (x) => x.saved, cell: (x) => money(x.saved, { cents: false }) },
     ] })}</div>` : ''}
-    <div class="notice mt">${icon('info')}<div>Investing the same money at 6% a year instead would be worth about <b>${money(inv, { cents: false })}</b> by ${monthLabel(L, plan.months - 1)}, against <b>${money(saved, { cents: false })}</b> of interest saved.</div></div></div>
+    <div class="notice mt">${icon('info')}<div>Investing the same money at 6% a year (My assumptions) instead would be worth about <b>${money(inv, { cents: false })}</b> by ${monthLabel(L, plan.months - 1)}, against <b>${money(saved, { cents: false })}</b> of interest saved.</div></div></div>
     <div class="grid"><div class="card"><h3>Your Plan</h3>${pfIn('Extra each month', 'extra')}<div class="row">${field('From', inp('', '', 'date'))}${field('Until', inp('', '', 'date'))}</div>
       <div class="row">${pfIn('Extra once a year', 'yearly')}${field('In', sel(['January', 'June', 'December'], 'December'))}</div><div class="row">${pfIn('Lump sum', 'lump')}${field('Lump sum date', inp('2027-01-01', '', 'date'))}</div>
       ${pfSw('Biweekly payments', 'biweekly')}${field('Round each payment up to', inp('', 'none', 'money'))}${pfSw('Recast after the lump sum', 'recast')}
@@ -2840,7 +2840,7 @@ SCREENS.projections = (id) => {
         ${state.until ? `<div class="row">${field('Until', sel(['At retirement', 'At Jane’s age', 'At John’s age', 'On a date'], 'At John’s age'))}${field('Until age', inp('58', '', 'spin', '0-120'), 'John retires in 2039, at 62.')}</div>` : field('Until', sel(['At retirement', 'At Jane’s age', 'At John’s age', 'On a date'], 'At retirement'))}
         ${field('Withdrawal', sel(['The 4% rule', 'A fixed amount, rising with inflation', 'A percentage of the balance'], 'The 4% rule'))}
         ${incomeRows([['Social Security', 'Jane', 67, 2900, true], ['Social Security', 'John', 67, 2400, true], ['Teachers’ pension', 'John', 60, 1850, false]])}
-        <div class="row">${field('Fees a year (%)', withWords(inp('0.1', '', 'quantity'), [['min', '0', 'Min: 0%'], ['default', '0.1', 'Use the default: 0.1%']]))}${field('Bitcoin model', sel(['From my assumptions', 'The crypto assumption', 'Power law', 'Log regression', 'Stock-to-flow', 'Saylor, Bitcoin24', 'ARK Invest 2030'], 'From my assumptions'))}</div>
+        <div class="row">${field('Fees a year (%)', withWords(inp('0.1', '', 'quantity'), [['min', '0', 'Min: 0%'], ['default', '0.1', 'Use the default: 0.1%']]))}${field('Assumption set', sel(['Default (My assumptions)', 'Conservative', 'Optimistic'], 'Default (My assumptions)'))}${field('Bitcoin model', sel(['From its assumptions', 'The crypto assumption', 'Power law', 'Log regression', 'Stock-to-flow', 'Saylor, Bitcoin24', 'ARK Invest 2030'], 'From my assumptions'))}</div>
         ${assumptionsFold(PROJ_CLASSES)}
         <button class="btn primary" data-act="toast" data-v="Recomputed: 1,000 runs, seed 41">Run</button></div></div></div>`}`;
 };
@@ -3441,7 +3441,7 @@ SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid 
     <h4 style="margin:10px 0 4px">Worked Out from These</h4>
     ${[['Candace Doe', 'Mother-in-law', 'John’s mother'], ['Jeremy Doe', 'Father-in-law', 'John’s father']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div></div></div>`).join('')}</div>
   <div class="card"><h3>Password</h3>${field('Current password', inp('', '', 'password'))}${field('New password', inp('', '', 'password'))}<button class="btn">Change Password</button></div>
-  <div class="card"><h3>Assumptions</h3>
+  <div class="card"><h3>Assumptions<span class="spacer"></span>${sel(['My assumptions · default', 'Conservative', 'Optimistic', 'New Set…'], 'My assumptions · default').replace('class="in"', 'class="in" id="f-assumption-set" style="max-width:240px" aria-label="Set"')}<button type="button" class="icon-btn" data-act="setsMenu" aria-haspopup="menu" aria-label="The set’s menu" title="The set’s menu">${icon('dots')}</button></h3>
     <table class="t"><thead><tr><th>Asset Class</th><th class="num">Expected Return</th><th class="num">Volatility</th></tr></thead><tbody>${[['US stocks', '7.0%', '16%'], ['International stocks', '7.0%', '18%'], ['Bonds', '4.0%', '6%'], ['Cash', '3.0%', '1%'], ['Crypto', '8.0%', '65%'], ['Real estate', '4.5%', '10%'], ['Metals', '3.0%', '15%']].map((r) => `<tr><td>${r[0]}</td><td class="num"><input class="in" style="max-width:90px;text-align:right" value="${r[1]}" aria-label="${r[0]} expected return"></td><td class="num"><input class="in" style="max-width:90px;text-align:right" value="${r[2]}" aria-label="${r[0]} volatility"></td></tr>`).join('')}</tbody></table>
     <div class="row mt">${field('General inflation', inp('2.5%'))}${field('Education inflation', inp('5.0%'))}</div>
     ${field('Bitcoin model', sel(['Your assumption (crypto row above)', 'Power law', 'Log regression', 'Stock-to-flow', 'Saylor, Bitcoin24 (bear, base, bull)', 'ARK Invest 2030 (bear, base, bull)'], 'Your assumption (crypto row above)'))}<div style="margin:-6px 0 12px"><a data-act="dlg" data-v="btcModels">Compare Models</a></div><button class="btn primary" data-act="toast" data-v="Saved · projections recompute when opened">Save</button></div>
@@ -3910,6 +3910,10 @@ const catBody = ({ name = '', under = 'Nothing: a top-level category', kind = 'E
   return `${field('Name', inp(name, ''))}${field('Under', off(sel(TOPS, under), !!lock), lock || undefined)}<div class="row">${field('Kind', off(sel(['Expense', 'Income', 'Savings', 'Transfer'], kind), !!lock || kindLock))}${field('Tax tag', off(sel(TAX_TAG_NAMES, tag), !!lock))}</div>${note ? `<p class="small dim">${note}</p>` : ''}`;
 };
 DIALOGS.newCategory = () => ({ title: 'New Category', body: catBody({}), ok: 'Add the Category' });
+// An assumption set (S6.3.2): a new one starts as a copy of the set shown; a name is the user's own.
+DIALOGS.newSet = () => ({ title: 'New Set', body: `${field('Name', inp('', 'ex: Conservative'))}<p class="small dim" style="margin:0">A copy of My assumptions.</p>`, ok: 'Add the Set' });
+DIALOGS.renameSet = () => ({ title: 'Rename My assumptions', body: field('Name', inp('My assumptions')), ok: 'Rename' });
+DIALOGS.deleteSet = () => ({ title: 'Delete Conservative?', body: `<p style="margin-top:0">Retire at 62 and Retire at 65 use it: they’ll follow your default, My assumptions.</p>`, ok: 'Delete', danger: true });
 DIALOGS.editCategory = () => ({ title: 'Edit Pets › Vet', body: catBody({ name: 'Vet', under: 'Pets', tag: 'Medical and dental' }), ok: 'Save', note: '<button class="btn danger" data-act="confirm" data-v="Delete Pets › Vet?||Category deleted (mock)">Delete</button>' });
 DIALOGS.editCategoryKept = () => ({ title: 'Edit Gifts', body: catBody({ name: 'Gifts', kindLock: true }), ok: 'Save' });
 DIALOGS.editCategoryLocked = () => ({ title: 'Edit Pet › Dog', body: catBody({ name: 'Dog', under: 'Pet', lock: 'It’s in use now: only admins change its parent, kind and tax tag.', note: 'In use: 47 uses you can see, and 22 you can’t.' }), ok: 'Save', note: '<button class="btn" data-act="tourstart" data-v="uses">Find Them</button>' });
@@ -4938,7 +4942,8 @@ const GUIDES = {
     <h2 id="h-other-income">Other income</h2><p>Social Security, a pension or an annuity: a row each, with its name, whose it is, the age it starts at, what it pays a month, and whether it rises with inflation. It covers part of each withdrawal. <b>Add Income</b> adds a row; the × removes one.</p>
     <h2 id="h-saving-until">Saving until</h2><p>When the saving stops: when school starts, or by the target date, by default; or earlier, at the beneficiary’s age or on a date for an education goal, at a household person’s age (<i>until Jane is 60</i>) or on a date for a savings target. An age needs that person’s birth year. Never after.</p>
     <h2 id="h-bitcoin-model">Bitcoin model</h2><p>For the bitcoin in what it is built on: your crypto assumption, or a model others publish.</p>
-    <h2 id="h-assumptions">Assumptions</h2><p>This projection’s own expected return and volatility for an asset class, or inflation, in place of yours in Profile. A blank one follows Profile, whose figure it shows.</p>
+    <h2 id="h-assumption-set">Assumption set</h2><p>The set of your assumptions in Profile this projection runs on: <b>Default</b>, which follows whichever set is your default, or one by name. Copies of a projection on different sets show one plan under different outlooks, side by side in Compare.</p>
+    <h2 id="h-assumptions">Assumptions</h2><p>This projection’s own expected return and volatility for an asset class, or inflation, in place of its set’s. A blank one follows the set, whose figure it shows.</p>
     <h2 id="h-inflation">Inflation (%)</h2><p>General inflation a year, from 0% to 20%, in place of yours.</p>
     <h2 id="h-target-amount">Target amount</h2><p>What the savings target needs, such as a house deposit.</p>
     <h2 id="h-target-date">Target date</h2><p>When it’s needed.</p>
@@ -5170,7 +5175,8 @@ const GUIDES = {
     <h2 id="h-time-zone">Time zone</h2><p><b>Auto</b> follows the server’s. Times show in it, and your daily summary goes out in it. Times are stored in UTC and shown in your time zone. Dates such as a transaction’s or a birthday stay as written, and a daily close keeps its market day. A bitcoin transaction is a moment on the chain: it is dated in the time zone you were in when it was confirmed.</p><h2 id="h-since-when">Since when?</h2><p>Asked when you change your time zone: the date the new one is in effect from. <b>Today</b>, the usual, is a move: what came before keeps the time zone it had, and nothing is dated again. An earlier date is a correction, when you were already there then: bitcoin transactions confirmed from that date on are dated again in the new time zone, their network fee’s sale valued at the new day’s price, and a date you typed yourself stays. When that moves the gains of a year whose return is filed, Save asks first, and the tax book lists the change. A blank date, one before 1900, or one still to come where the new time zone is, is refused.</p>
     <h2 ${hid('Bitcoin in')}>Bitcoin in</h2><p>How amounts of bitcoin are shown to you, and typed: BTC (0.12345678 BTC) or sats (12,345,678 sats). They are kept to the sat either way.</p>
     <h2 id="h-alert-emails">Alert emails</h2><p><b>Each alert</b>: an email when an alert opens. <b>Daily summary</b>: one email a day listing new alerts, and none on a quiet day. <b>None</b>: on screen only. Alerts always show on the Alerts screen; this is only about email. Emails never show amounts.</p>
-    <h2>Assumptions</h2><p>Expected return and volatility per asset class, and inflation, shared by all your projections and the payoff planner, so they agree, unless a projection overrides one.</p>
+    <h2 id="h-assumption-set">Assumptions</h2><p>Expected return and volatility per asset class, inflation and a bitcoin model, kept as named sets so a plan can be seen under more than one outlook. You start with <b>My assumptions</b>, your default. <b>New Set…</b>, at the list’s end, starts one as a copy of the set shown; <b>⋮</b> renames it, makes it the default, or deletes it. Every projection uses the default unless it names another set, and the payoff planner uses the default. While the card holds changes, save or put them back before choosing another set.</p>
+    <h2 id="h-name">A set’s name</h2><p>Your own, one per set: two of yours can’t share a name, and a name can’t be blank.</p>
     <h2 id="h-general-inflation">General inflation</h2><p>For today’s dollars and rising withdrawals. 2.5% by default.</p>
     <h2 id="h-education-inflation">Education inflation</h2><p>College costs rise faster. 5% by default.</p>
     <h2 id="h-bitcoin-model">Bitcoin model</h2><p>For the bitcoin in your projections; other coins use the crypto row. Your crypto assumption, or a published model: the power law, log regression (the “rainbow chart”), stock-to-flow, Saylor’s Bitcoin24 or ARK’s 2030 targets. <b>Compare Models</b> shows them side by side with their sources and records. Models with bear, base and bull cases show those three paths instead of a fan; their targets are for a year (ARK’s 2030, Saylor’s 2045), and after it bitcoin grows by the crypto row. With no bitcoin price on the server yet, no model is used: bitcoin grows by the crypto row. In a projection shared with you without every account it is built on, you see the fan, and no model named: they follow the bitcoin in its mix.</p>
@@ -5208,6 +5214,9 @@ const HELP_ALIAS = {
   editUser: 'users',
   editGroup: 'users',
   newCategory: 'categoryEdit',
+  newSet: 'profile',
+  renameSet: 'profile',
+  deleteSet: 'profile',
   editCategory: 'categoryEdit',
   editCategoryKept: 'categoryEdit',
   editCategoryLocked: 'categoryEdit',
@@ -5872,6 +5881,9 @@ const MOCK_DIALOGS= [
   ['makeActive', 'Make a projection active'],
   ['makeActiveSavings', 'Make a savings target active (one on the same account)'],
   ['newToken', 'New access token (MCP)'],
+  ['newSet', 'New assumption set'],
+  ['renameSet', 'Rename an assumption set'],
+  ['deleteSet', 'Delete an assumption set in use'],
   ['tokenShown', 'Access token, shown once'],
   ['person', 'Person (their own details and relationships)'],
   ['personDuplicate', 'New person: name already here'],
@@ -5928,6 +5940,17 @@ const MOCK_DIALOGS= [
 window.MOCK_INDEX = { screens: MOCK_SCREENS.map((x) => x[0]), dialogs: MOCK_DIALOGS.map((x) => x[0]), settings: SETTINGS_SECS.map((x) => x[0]) };
 
 /* ---------- linked households menu ---------- */
+// An assumption set's menu (S6.3.2.2): the set shown renamed, made the default, or deleted; the
+// default is never deleted.
+function setsMenu(anchor) {
+  closeMenu();
+  const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<button type="button" role="menuitem" data-act="dlg" data-v="renameSet">${icon('pencil')}Rename…</button><button type="button" role="menuitem" aria-disabled="true" title="It is the default already">${icon('star')}Make Default</button><button type="button" role="menuitem" aria-disabled="true" title="Make another set the default first">${icon('x')}Delete…</button>`;
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, r.right - 200) + 'px'; m.style.top = r.bottom + 6 + 'px';
+  m.querySelector('button')?.focus();
+}
 function householdsMenu(anchor) {
   closeMenu();
   const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
@@ -6163,6 +6186,7 @@ document.addEventListener('click', (e) => {
     case 'tag-x': { const box = t.closest('.tag-box'); t.closest('.tag').remove(); box.querySelector('input').focus(); break; }
     case 'tag-first': t.closest('.tag-box').scrollLeft = 0; break;
     case 'households': e.stopPropagation(); $('#menu') ? closeMenu() : householdsMenu(t); break;
+    case 'setsMenu': e.stopPropagation(); $('#menu') ? closeMenu() : setsMenu(t); break;
     case 'collapse': state.collapsed = !state.collapsed; render(); break;
     case 'help': state.help = !state.help; try { localStorage.setItem('mk-help', state.help ? '1' : '0'); } catch { /* private window */ } render(); break;
     case 'theme': state.theme = { dark: 'light', light: 'system', system: 'dark' }[state.theme]; try { localStorage.setItem('mk-theme', state.theme); } catch { /* private window */ } render(); break;
