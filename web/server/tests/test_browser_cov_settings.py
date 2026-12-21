@@ -235,7 +235,13 @@ def test_a_bitcoin_models_figure_is_corrected_refused_out_of_order_and_put_back(
         wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
         wait(page, f"{row} .pill.warn", problems)
         assert page.locator(f"{row} .pill.warn").get_attribute("title") == "Shipped: 1200000"
-        page.get_by_label("ARK, 2030: Base", exact=True).fill("1200000")
+        box = page.get_by_label("ARK, 2030: Base", exact=True)
+        # The shipped value takes the correction out of the draft; another brings it back,
+        # and the shipped value again takes it out (S16.19).
+        box.fill("1200000")
+        box.fill("1400000")
+        assert box.input_value() == "1400000"
+        box.fill("1200000")
         page.click(f"{form('Bitcoin Models')} button.primary")
         wait(page, f"{row} .pill.warn", problems, state="detached")
     finally:
