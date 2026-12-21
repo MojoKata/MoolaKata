@@ -971,6 +971,9 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     assert r.json()["errors"][0]["message"] == (
         "ARK, 2030: its bear must be below its base, and its base below its bull."
     )
+    fig["value"] = 0
+    r = admin_client.post("/ui/api/save", json={"ops": [op]})
+    assert r.json()["errors"][0]["message"] == "Must be an amount above zero."
     fig["value"] = 1_500_000
     t = saved(admin_client.post("/ui/api/save", json={"ops": [op]}))
     ark = next(x for x in t["rows"] if x["key"] == "arkBase")
@@ -980,11 +983,19 @@ def test_the_bitcoin_models_figures_are_kept_once_and_corrected_by_an_admin(admi
     assert r.status_code == 409 and r.json()["errors"][0]["code"] == "figure-corrected"
     assert jane.get("/ui/api/settings/bitcoin-models").status_code == 403
     correction = {"id": ark["figureId"], "version": ark["version"]}
+    # A correction changed again stays a correction, of its new value.
+    t = saved(change(admin_client, "MdlFg", correction, value=1_600_000))
+    ark = next(x for x in t["rows"] if x["key"] == "arkBase")
+    assert (ark["value"], ark["corrected"]) == (1_600_000, True)
+    correction = {"id": ark["figureId"], "version": ark["version"]}
     r = change(admin_client, "MdlFg", correction, value=1_200_000)
     assert r.json()["errors"][0]["code"] == "figure-shipped"
     r = change(admin_client, "MdlFg", correction, key="arkBear", value=1)
     assert r.json()["errors"][0]["code"] == "figure-fixed"
     assert remove(admin_client, "MdlFg", correction).status_code == 200
+    # One gone is no correction to change.
+    gone = {**correction, "version": correction["version"] + 1}
+    assert change(admin_client, "MdlFg", gone, value=1_700_000).status_code == 404
     t = admin_client.get("/ui/api/settings/bitcoin-models").json()
     ark = next(x for x in t["rows"] if x["key"] == "arkBase")
     assert (ark["value"], ark["corrected"]) == (1_200_000, False)

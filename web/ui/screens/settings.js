@@ -832,15 +832,16 @@ function useFigures({ rows, Rec, base, deps }) {
   };
   /** @param {any} r @param {string} text */
   const type = (r, text) => {
-    if (!draft) return;
+    // Typed only once the draft has drawn the fields.
+    const d = /** @type {any} */ (draft);
     let rec = recOf(r.key);
     const x = read(text);
     if (x.value && x.value.value === r.shipped) {
-      if (rec) draft.remove(rec);
+      if (rec) d.remove(rec);
       return;
     }
-    if (!rec) rec = draft.add(Rec, { ...base, key: r.key, value: r.shipped });
-    else if (rec.removed) draft.unremove(rec);
+    if (!rec) rec = d.add(Rec, { ...base, key: r.key, value: r.shipped });
+    else if (rec.removed) d.unremove(rec);
     rec.inputAs('value', text, read);
   };
   /** @param {any} r */
