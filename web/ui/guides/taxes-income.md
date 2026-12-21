@@ -9,7 +9,7 @@ Interest and dividends in the book's taxable accounts, as the 1099s report them.
 The book shown, for one tax year. Its panels count the book's accounts only, and say which were left
 out.
 
-## Income by Payer {#payers}
+## Income by Payer (1099-INT, 1099-DIV) {#payers}
 
 Interest and dividends by the account that paid them, as each account's 1099 reports them, so the
 form can be checked against them:
