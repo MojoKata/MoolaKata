@@ -21,7 +21,7 @@ from browser import (
     signed_in,
     wait,
 )
-from edits import make, remove, share
+from edits import change, make, remove, saved, share
 from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_projections")]
@@ -240,8 +240,12 @@ def test_a_shared_projections_returns_list_the_classes_in_their_stated_order(
     h = household
     pid = h.extra["retire"]["id"]
     view = h.c.get("/ui/api/assumptions").json()
-    figures = {**view["figures"], "inflation": 3.1}
-    mine = made(make(h.c, "Asmpt", name="My assumptions", isDefault=True, figures=figures))
+    before = next(x for x in view["sets"] if x["isDefault"])
+    figures = {**before["figures"], "inflation": 3.1}
+    if before["id"]:
+        mine = saved(change(h.c, "Asmpt", before, figures=figures))
+    else:
+        mine = made(make(h.c, "Asmpt", name=before["name"], isDefault=True, figures=figures))
     try:
         page, problems = open_page(browser, h.base + "/ui/")
         r = page.request.post(h.base + "/ui/api/session",
@@ -258,7 +262,8 @@ def test_a_shared_projections_returns_list_the_classes_in_their_stated_order(
         assert problems == []
         page.close()
     finally:
-        made(remove(h.c, "Asmpt", mine))
+        # Its figures as they were: a default stays (S6.3.2.2).
+        saved(change(h.c, "Asmpt", mine, figures=before["figures"]))
 
 
 def _listed(page, starts: str) -> list[str]:

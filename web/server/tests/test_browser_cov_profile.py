@@ -261,7 +261,7 @@ def test_the_assumptions_are_changed_and_a_blank_refused(browser, household):
     c = their_client(h, "ada")
     view = c.get("/ui/api/assumptions").json()
     c.close()
-    figures = view["figures"]
+    figures = next(x for x in view["sets"] if x["isDefault"])["figures"]
     assert (figures["inflation"], figures["educationInflation"]) == (2.8, 4.5)
     assert figures["bitcoinModel"] == other
     # The screen's first row is the view's first class; the figures are keyed, not ordered.

@@ -5379,6 +5379,7 @@
  * @property {Object<string, unknown>} figures
  * @property {(string | null)} [id]
  * @property {number} [version]
+ * @property {Array<string>} [usedBy]
  */
 
 /**

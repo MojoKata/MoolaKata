@@ -25796,6 +25796,13 @@
             "title": "Name",
             "type": "string"
           },
+          "usedBy": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Usedby",
+            "type": "array"
+          },
           "version": {
             "default": 0,
             "title": "Version",

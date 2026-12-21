@@ -899,6 +899,8 @@ class SetView(Model):
     figures: dict
     id: str | None = None
     version: int = 0
+    # The user's projections that name it, which follow the default once it is deleted.
+    usedBy: list[str] = Field(default_factory=list)
 
 
 class AssumptionsView(Model):
@@ -907,8 +909,21 @@ class AssumptionsView(Model):
     bitcoinModels: list[tuple[str, str]]
 
 
+def _naming(s, user_id: str) -> dict[str, list[str]]:
+    """Each of the user's sets by id, the names of their projections that name it (S6.3.2.3)."""
+    out: dict[str, list[str]] = {}
+    for p in s.scalars(
+        select(Projection).where(Projection.ownerId == user_id, Projection.deleted == false())
+    ):
+        set_id = json.loads(p.inputs).get("assumptionSetId")
+        if set_id:
+            out.setdefault(set_id, []).append(p.name)
+    return {k: sorted(v) for k, v in out.items()}
+
+
 def assumptions_view(s, user_id: str) -> AssumptionsView:
     rows = assumptions.rows_of(s, user_id)
+    naming = _naming(s, user_id)
     first = SetView(name=assumptions.FIRST, isDefault=True, figures=assumptions.defaults())
     sets = [
         SetView(
@@ -917,6 +932,7 @@ def assumptions_view(s, user_id: str) -> AssumptionsView:
             isDefault=r.isDefault,
             figures=json.loads(r.figures),
             version=r.version,
+            usedBy=naming.get(r.id, []),
         )
         for r in rows
     ] or [first]

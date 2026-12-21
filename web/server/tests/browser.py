@@ -32,7 +32,7 @@ from playwright.sync_api import expect
 
 from moolakata.config import load
 from moolakata.dev.settled import SETTLED, TRACK_FETCHES
-from moolakata.dev.waits import eventually
+from moolakata.dev.waits import eventually, until
 from moolakata.keys import master, phrase
 
 PASSWORD = "a long admin passphrase"
@@ -965,7 +965,8 @@ def scrolled_to(page, grid: str, text: str):
 def column_of(grid, header: str) -> int:
     """A column's place among a grid's cells, by its header's words (the tick box's and a
     tool's columns, which have none, counted); once that header is drawn."""
-    grid.get_by_role("columnheader").filter(has_text=header).first.wait_for()
+    # Read once its headers are drawn whole: a grid read again (Reload) draws them anew.
+    until(grid.page, lambda: header in _header_words(grid), what=f"the {header} column")
     return _header_words(grid).index(header)
 
 

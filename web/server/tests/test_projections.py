@@ -319,6 +319,8 @@ def test_a_projection_runs_on_its_set_and_one_deleted_asks_then_follows_the_defa
     assert got["result"]["assumptions"]["inflation"] == 9
     r = change(jane, "Prjct", got, inputs={**got["inputs"], "assumptionSetId": "Asmpt_nope"})
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "inputs.assumptionSetId"
+    named = next(x for x in jane.get("/ui/api/assumptions").json()["sets"] if x["id"] == high["id"])
+    assert named["usedBy"] == ["On high"]
     r = remove(jane, "Asmpt", high)
     assert asked(r) == ["set-in-use"]
     assert "On high uses it: it’ll follow your default, My assumptions." in r.text

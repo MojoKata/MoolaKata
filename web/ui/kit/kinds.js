@@ -3,7 +3,7 @@
 // are tested without a page; `<TypedInput>` (components/fields.js) draws them.
 import { Dec } from './dec.js';
 import { parseDuration } from './duration.js';
-import { date, DEFAULT_TIMEZONE, money, quantity, today } from './format.js';
+import { andWords, date, DEFAULT_TIMEZONE, money, quantity, today } from './format.js';
 import { readDate, readTime, timeText } from './dates.js';
 
 /**
@@ -133,7 +133,7 @@ export function says(k, b) {
   if (!k.chars) return '';
   if (!k.takes.length) return 'No spaces.';
   const w = [...k.takes, ...(b.negative && k.numeric ? ['-'] : [])];
-  return (w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0]) + ' only.';
+  return andWords(w) + ' only.';
 }
 
 /**

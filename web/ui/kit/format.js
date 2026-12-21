@@ -234,3 +234,8 @@ export function symbol(s) {
       `${at}${root} ${dd} ${mon[0]}${mon.slice(1).toLowerCase()} ${yy} ${strike} ${right}`,
   );
 }
+
+/** Words in a sentence: "a", "a and b", "a, b and c". @param {string[]} w */
+export function andWords(w) {
+  return w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] ?? '';
+}
