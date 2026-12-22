@@ -4,6 +4,7 @@ household, so what the test reads is its own whatever ran before it."""
 
 import re
 from decimal import Decimal
+from urllib.parse import urlparse
 
 import pytest
 from browser import (
@@ -11,6 +12,7 @@ from browser import (
     changed_cell,
     choose,
     column_of,
+    every_row,
     grid_cell,
     grid_named,
     grid_rows,
@@ -124,6 +126,29 @@ def toast(page, text: str, problems: list) -> None:
 
 
 # ---------- Positions: open ----------
+
+
+def test_a_link_to_lots_missing_a_basis_filters_the_cost_column(browser, household):
+    # S12.2.5: ?basis=none opens the Open tab with its Cost column filtered to no value: the
+    # positions with a lot missing its basis, never one whose lots all have one; the address
+    # stays as the link had it.
+    h = household
+    acct = brokerage(h, "Basis link")
+    trade(h, acct, OPENED, "buy", "ZBK", 10, 100)
+    moved_in(h, acct, OPENED, "ZBN", 5)
+    page, problems = signed_in(browser, h, "/ui/positions?basis=none", ".grid-hcell")
+    wait(page, f'{ROWS}:has-text("ZBN")', problems)
+    assert urlparse(page.url).query == "basis=none"
+    grid = grid_named(page, "Open positions")
+    funnel = grid.locator(".grid-hcell", has_text="Cost").locator(".grid-funnel")
+    assert funnel.get_attribute("data-tip") == "Cost: no value"
+    at = column_of(grid, "Cost")
+    rows = every_row(page, '[role=grid][aria-label="Open positions"]')
+    assert any("ZBN" in " ".join(cells) for cells in rows), rows
+    assert not any("ZBK" in " ".join(cells) for cells in rows), rows
+    assert all("missing" in cells[at] for cells in rows), rows
+    assert problems == []
+    page.close()
 
 
 def test_an_open_holdings_lots_show_their_terms_one_moved_in_unknown(browser, household):

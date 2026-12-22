@@ -1,6 +1,7 @@
 // Positions (requirements S3.1, S3.9, S12.2): what is held, from open to closed, with each lot's
 // holding period, and gains by year, month, account, instrument or term.
 import { useMemo, useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { useApi, useList } from '../app/hooks.js';
 import { date, quantity, symbol } from '../kit/format.js';
@@ -21,6 +22,7 @@ import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { isTicked, NONE } from '../kit/grid/selection.js';
 import { choicesOf } from '../components/listgrid.js';
+import { startFilters } from '../kit/grid/filtering.js';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['open', 'Open'],
@@ -59,6 +61,13 @@ export default function Positions({ tab }) {
   const current = TABS.some(([k]) => k === tab) ? /** @type {string} */ (tab) : 'open';
   useTitle('Positions');
   useGuide('positions-' + current);
+  const { query } = useLocation();
+  // A link to the lots missing a basis (the Dashboard's line) opens the Open tab with its Cost
+  // column filtered to no value, and no other filter (S12.2.5), once, as Transactions'
+  // ?category= does (S12.2.3); the address stays as the link had it.
+  useState(() => {
+    if (query.basis === 'none') startFilters('positions-open', { cost: { kind: 'amount' } });
+  });
   const [kind, setKind] = useState('all');
   const res = useApi('/positions', { kind }, ['import', 'prices']);
   const v = /** @type {any} */ (res.data);

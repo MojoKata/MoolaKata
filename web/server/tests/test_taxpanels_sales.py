@@ -834,12 +834,12 @@ def acct(id_, name, type_, owner="u1"):
     return SimpleNamespace(id=id_, name=name, type=type_, ownerId=owner)
 
 
-def sale(description, sold, basis="1", acquired_missing=False, lot_missing=False):
+def sale(description, sold, basis="1", acquired_missing=False, lot_missing=False, sale_id=None):
     return panels.Row(
         description=description, acquired=None, sold=sold, proceeds=D("10"),
         basis=None if basis is None else D(basis), code="", adjustment=D(0), longTerm=False,
         box="A", account="Brokerage", accountId="a2", acquiredMissing=acquired_missing,
-        lotMissing=lot_missing,
+        lotMissing=lot_missing, saleId=sale_id,
     )  # fmt: skip
 
 
@@ -878,9 +878,19 @@ def test_each_doubtful_thing_is_listed_with_its_kind_words_and_link(quiet, monke
     replay = SimpleNamespace(
         positions=dict,  # no option open
         problems=[
-            SimpleNamespace(kind="sale-without-lot", instrumentId="i1", date=dt.date(2026, 5, 1)),
+            SimpleNamespace(
+                kind="sale-without-lot",
+                instrumentId="i1",
+                date=dt.date(2026, 5, 1),
+                transactionId="Txn_msft",
+            ),
             # The year before's, and another kind of problem: not this book's to list.
-            SimpleNamespace(kind="sale-without-lot", instrumentId="i1", date=dt.date(2025, 12, 31)),
+            SimpleNamespace(
+                kind="sale-without-lot",
+                instrumentId="i1",
+                date=dt.date(2025, 12, 31),
+                transactionId="Txn_old",
+            ),
             SimpleNamespace(kind="oversold", instrumentId="i1", date=dt.date(2026, 6, 1)),
         ],
         open=[
@@ -932,9 +942,9 @@ def test_each_doubtful_thing_is_listed_with_its_kind_words_and_link(quiet, monke
         (panels.Account, "a8"): theirs, (panels.Account, "a9"): mine,
     }  # fmt: skip
     rows = [
-        sale("5 VTI", dt.date(2026, 6, 2), acquired_missing=True),
-        sale("3 MSFT", dt.date(2026, 5, 1), basis=None, lot_missing=True),
-        sale("2 IBM", dt.date(2026, 7, 3), basis=None),
+        sale("5 VTI", dt.date(2026, 6, 2), acquired_missing=True, sale_id="Txn_vti"),
+        sale("3 MSFT", dt.date(2026, 5, 1), basis=None, lot_missing=True, sale_id="Txn_msft"),
+        sale("2 IBM", dt.date(2026, 7, 3), basis=None, sale_id="Txn_ibm"),
     ]
     got = panels.issues(Records(records, [gift, own, lost]), SimpleNamespace(year=2026), rows)
     link = "/ui/accounts/a2/holdings"
@@ -958,6 +968,11 @@ def test_each_doubtful_thing_is_listed_with_its_kind_words_and_link(quiet, monke
          "Form 8615 may apply", None),
         ("gift-basis", "Brokerage: shares from John's Brokerage on Aug 9 keep the giver's basis",
          None),
+    ]  # fmt: skip
+    # Each of a sale's issues names it, so the Taxes badge counts the sale once (S12.1.1.1).
+    assert [(i.kind, i.sale) for i in got if i.sale] == [
+        ("sale-without-lot", "Txn_msft"), ("sale-acquired-missing", "Txn_vti"),
+        ("sale-basis", "Txn_msft"), ("sale-basis", "Txn_ibm"),
     ]  # fmt: skip
 
 
