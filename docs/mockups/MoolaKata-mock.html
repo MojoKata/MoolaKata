@@ -3506,7 +3506,7 @@ SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid 
     <h4 style="margin:10px 0 4px">Worked Out from These</h4>
     ${[['Candace Doe', 'Mother-in-law', 'John’s mother'], ['Jeremy Doe', 'Father-in-law', 'John’s father']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div></div></div>`).join('')}</div>
   <div class="card"><h3>Password</h3>${field('Current password', inp('', '', 'password'))}${field('New password', inp('', '', 'password'))}<button class="btn">Change Password</button></div>
-  <div class="card" data-form="stick"><h3>Assumptions<span class="spacer"></span>${sel(['My assumptions · default', 'Conservative', 'Optimistic', 'New Set…'], 'My assumptions · default').replace('class="in"', 'class="in" id="f-assumption-set" style="max-width:240px" aria-label="Set"')}<button type="button" class="icon-btn" data-act="setsMenu" aria-haspopup="menu" aria-label="The set’s menu" title="The set’s menu">${icon('dots')}</button></h3>
+  <div class="card" data-form><h3>Assumptions<span class="spacer"></span>${sel(['My assumptions · default', 'Conservative', 'Optimistic', 'New Set…'], 'My assumptions · default').replace('class="in"', 'class="in" id="f-assumption-set" style="max-width:240px" aria-label="Set"')}<button type="button" class="icon-btn" data-act="setsMenu" aria-haspopup="menu" aria-label="The set’s menu" title="The set’s menu">${icon('dots')}</button></h3>
     <table class="t"><thead><tr><th>Asset Class</th><th class="num">Expected Return</th><th class="num">Volatility</th></tr></thead><tbody>${[['US stocks', '7.0%', '16%'], ['International stocks', '7.0%', '18%'], ['Bonds', '4.0%', '6%'], ['Cash', '3.0%', '1%'], ['Crypto', '8.0%', '65%'], ['Real estate', '4.5%', '10%'], ['Metals', '3.0%', '15%']].map((r) => `<tr><td>${r[0]}</td><td class="num"><input class="in" style="max-width:90px;text-align:right" value="${r[1]}" aria-label="${r[0]} expected return"></td><td class="num"><input class="in" style="max-width:90px;text-align:right" value="${r[2]}" aria-label="${r[0]} volatility"></td></tr>`).join('')}</tbody></table>
     <div class="row mt">${field('General inflation', inp('2.5%'))}${field('Education inflation', inp('5.0%'))}</div>
     ${field('Bitcoin model', sel(['Your assumption (crypto row above)', 'Power law', 'Log regression', 'Stock-to-flow', 'Saylor, Bitcoin24 (bear, base, bull)', 'ARK Invest 2030 (bear, base, bull)'], 'Your assumption (crypto row above)'))}<div style="margin:-6px 0 12px"><a data-act="dlg" data-v="btcModels">Compare models</a></div><button class="btn primary" data-act="toast" data-v="Saved · projections recompute when opened">Save</button></div>
@@ -5781,7 +5781,7 @@ function formFrames() {
     }
     if (!foot?.classList.contains('toolbar')) continue;
     foot.classList.add('form-foot');
-    foot.classList.toggle('stick', f.dataset.form === 'stick' || [...foot.querySelectorAll('button:not([aria-disabled=true]), a.btn')].some((b) => !FORM_SAVES.has(b.textContent.trim())));
+    foot.classList.toggle('stick', [...foot.querySelectorAll('button:not([aria-disabled=true]), a.btn')].some((b) => !FORM_SAVES.has(b.textContent.trim())));
     feet.observe(foot);
   }
 }

@@ -85,7 +85,7 @@
        buttons at the bottom of the window. The buttons are held while the form holds changes
        or shows a refusal or a question (S12.15.4), and whenever the form is on screen when
        the row has an action besides saving (**Send Test Email**, **Test**, **Backup Now**,
-       **Delete Account…**, **Compare models**, a projection's **Run**). This holds at every
-       window height; the info bar stays at most three lines high. A part held at an edge is
-       drawn as a dialog's header and footer are, on the form's own background, with a thin
-       line between it and the fields, drawn only while it is held.
+       **Delete Account…**, a projection's **Run**). This holds at every window height; the
+       info bar stays at most three lines high. A part held at an edge is drawn as a dialog's
+       header and footer are, on the form's own background, with a thin line between it and
+       the fields, drawn only while it is held.
