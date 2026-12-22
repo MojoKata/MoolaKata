@@ -464,3 +464,31 @@ def test_a_wash_sale_rests_on_what_a_partial_pick_left_to_the_accounts_method(se
     assert r.status_code == 200, r.text
     back = _trade(jane, a, "2026-06-10", "buy", "10", "155")
     assert rows(server, user_id(jane)) == [(r.json()["id"], back, D(10), D("1500.00"))]
+
+
+def test_a_share_transfers_pairing_let_go_works_the_wash_sales_out_again(server, frozen):
+    """S3.8.4 (#952): shares moved in kind carry their lots, and a wash sale resting on them,
+    across the pair; the pairing let go, the moved-in shares have no basis, and the household's
+    wash sales are worked out again at once, as a fresh round would: B's sale washes nothing."""
+    from edits import change
+
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    a = new_account(jane, name="A", type="brokerage")["id"]
+    b = new_account(jane, name="B", type="brokerage")["id"]
+    loss_sale(jane, a)
+    trade(jane, a, "2026-06-10", "buy", "10", "155", "AAPL")
+    [first] = txn_ids(server, a, "sell")
+    _, bought = txn_ids(server, a, "buy")
+    _moved(server, a, b, bought, dt.date(2026, 7, 1))
+    trade(jane, b, "2026-08-01", "sell", "10", "140", "AAPL")
+    trade(jane, b, "2026-08-10", "buy", "10", "145", "AAPL")
+    assert len(rows(server, user_id(jane))) == 2
+    [into] = txn_ids(server, b, "transfer-in")
+    r = change(jane, "Txn", jane.get(f"/ui/api/transactions/{into}").json(), transferWithId=None)
+    assert r.status_code == 200, r.text
+    stored = rows(server, user_id(jane))
+    with server.db.tx(unscoped="test: a fresh round") as s:
+        washes.recompute(s, user_id(jane))
+    assert stored == rows(server, user_id(jane))
+    assert [(s_, q, d) for s_, _, q, d in stored] == [(first, D(10), D("500.00"))]

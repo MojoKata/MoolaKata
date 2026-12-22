@@ -225,12 +225,21 @@ def sweep(srv) -> list[str]:
     return locked
 
 
+def _bytes(f) -> int:
+    """A file's size; none once it is gone: SQLite removes the copy's write-ahead log at a
+    checkpoint, between the folder's listing and the file's reading (#917)."""
+    try:
+        return f.stat().st_size if f.is_file() else 0
+    except FileNotFoundError:
+        return 0
+
+
 def size(srv, link_id: str) -> tuple[int, int]:
     """The copy's size on disk and its number of receipts."""
     path = folder(srv.config.data_dir, link_id)
     if not path.exists():
         return 0, 0
-    total = sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+    total = sum(_bytes(f) for f in path.rglob("*"))
     receipts = (
         sum(1 for _ in (path / "receipts").glob("*.mkr")) if (path / "receipts").exists() else 0
     )

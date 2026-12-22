@@ -1629,7 +1629,16 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
         if body.transferWithId:
             _transfer_with(ctx, t, body.transferWithId)
         else:
+            # Sent as none, it was paired: `sent` holds only what differs from the stored pair.
+            halves = (t, ctx.s.get(Transaction, t.transferId))
             repo.unlink_transfer(ctx.s, t)
+            if t.instrumentId:
+                # Shares moved in kind carry their lots, and the wash sales resting on them,
+                # across the pair (S3.8.4): let go, each half's household works its wash sales
+                # out again, as deleting a half does (#952).
+                ctx.s.flush()
+                for owner in dict.fromkeys(ctx.s.get(Account, h.accountId).ownerId for h in halves):
+                    washes.recompute(ctx.s, owner)
     if sent - {"leftOutOf", "transferWithId"}:
         a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         _reconciled(ctx, t)

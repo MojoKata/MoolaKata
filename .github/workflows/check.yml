@@ -33,6 +33,7 @@ jobs:
     outputs:
       kit: ${{ steps.kit.outputs.kit }}
       mutation: ${{ steps.mutation.outputs.mutation }}
+      server: ${{ steps.server.outputs.server }}
       tree: ${{ steps.tested.outputs.tree }}
       tested: ${{ steps.tested.outputs.tested }}
     steps:
@@ -69,6 +70,19 @@ jobs:
             echo "mutation=true" >> "$GITHUB_OUTPUT"
           else
             echo "mutation=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+      # The reversed reads' run checks that no answer rests on the order rows came back in
+      # (docs/schema.md §9.7): only server code or what runs its tests can change that.
+      - name: whether the server's code or what runs its tests changed
+        id: server
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "server=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          if grep -qE '^(web/server/|web/check$|web/dev\.sh$|web/pins$|web/install/|\.github/workflows/check\.yml$)' "$RUNNER_TEMP/changed"; then
+            echo "server=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "server=false" >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
       # Main merged into a stacked pull request after the squash of the one below it carries
@@ -212,7 +226,7 @@ jobs:
   reversed:
     name: server tests reversed ${{ matrix.part }} of 8
     needs: [changes, timings]
-    if: needs.changes.outputs.tested != 'true'
+    if: needs.changes.outputs.tested != 'true' && needs.changes.outputs.server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -649,6 +663,8 @@ jobs:
           KIT_CHANGED: ${{ needs.changes.outputs.kit }}
           PREFLIGHT: ${{ needs.mutation-preflight.result }}
           MUTATION_CHANGED: ${{ needs.changes.outputs.mutation }}
+          REVERSED: ${{ needs.reversed.result }}
+          SERVER_CHANGED: ${{ needs.changes.outputs.server }}
           CHANGES: ${{ needs.changes.result }}
           TESTED: ${{ needs.changes.outputs.tested }}
         run: |
@@ -658,13 +674,15 @@ jobs:
             echo "this tree passed already; its parts were skipped"
             exit 0
           fi
-          # The ui-kit's two jobs are skipped only where the kit is unchanged, and the mutation
-          # preflight only where neither the tests nor the mutation tooling changed: those skips
-          # pass; anything else that isn't a success fails the check.
+          # The ui-kit's two jobs are skipped only where the kit is unchanged, the mutation
+          # preflight only where neither the tests nor the mutation tooling changed, and the
+          # reversed reads' run only where neither the server's code nor what runs its tests
+          # changed: those skips pass; anything else that isn't a success fails the check.
           skips=0
           if [ "$KIT" = skipped ] && [ "$KIT_CHANGED" = false ]; then skips=$((skips + 1)); fi
           if [ "$ENGINES" = skipped ] && [ "$KIT_CHANGED" = false ]; then skips=$((skips + 1)); fi
           if [ "$PREFLIGHT" = skipped ] && [ "$MUTATION_CHANGED" = false ]; then skips=$((skips + 1)); fi
+          if [ "$REVERSED" = skipped ] && [ "$SERVER_CHANGED" = false ]; then skips=$((skips + 1)); fi
           for r in $RESULTS; do
             [ "$r" = success ] && continue
             if [ "$r" = skipped ] && [ "$skips" -gt 0 ]; then skips=$((skips - 1)); continue; fi
