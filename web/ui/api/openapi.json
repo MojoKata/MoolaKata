@@ -4180,15 +4180,8 @@
         "description": "Someone already here by a name (S10.10.3): who, whether the caller sees them, and who\nadded them, to use them or ask them to be shared.",
         "properties": {
           "createdBy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Createdby"
+            "title": "Createdby",
+            "type": "string"
           },
           "id": {
             "title": "Id",
