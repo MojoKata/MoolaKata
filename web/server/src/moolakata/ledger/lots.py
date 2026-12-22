@@ -152,8 +152,8 @@ class Replay:
 
 def _order(method: str, lots: list[OpenLot]) -> list[OpenLot]:
     """Lots in the order a method takes them: newest first, the highest cost a share first (a
-    lot whose basis is missing last), or else oldest first: what specific identification
-    leaves unpicked, and average cost's shares (S2.3)."""
+    lot whose basis is missing last), or else oldest first: specific identification's with
+    nothing picked, and average cost's shares (S2.3)."""
     if method == "lifo":
         return sorted(lots, key=lambda x: x.acquiredOn, reverse=True)
     if method == "hifo":
@@ -421,8 +421,10 @@ def _transaction(
         qty = abs(t.quantity or ZERO)
         if not qty:
             return
-        # Lots picked make the sale specific identification, whatever the method (S2.3).
-        method = "specific" if picks else _method(t, averaged)
+        # Lots picked make the sale specific identification, whatever the method; what isn't
+        # picked goes by the method recorded on the sale (S2.3).
+        rest = _method(t, averaged)
+        method = "specific" if picks else rest
         proceeds = (
             t.amount + (getattr(t, "proceedsAdjustment", None) or ZERO)
             if t.kind == "sell"
@@ -430,7 +432,7 @@ def _transaction(
         )
         # A short call's credit adds to the proceeds; a long put's premium comes off them.
         proceeds -= out.premium.pop(t.id, None) or ZERO
-        _consume(out, t, qty, method, proceeds, realize=t.kind == "sell", picks=picks)
+        _consume(out, t, qty, method, proceeds, realize=t.kind == "sell", picks=picks, rest=rest)
     elif t.kind == "split" and t.splitRatio:
         for lot in out.open:
             if lot.instrumentId == t.instrumentId:
@@ -704,12 +706,21 @@ def _cover(out: Replay, t, qty: Decimal, proceeds: Decimal, *, short: bool) -> N
 
 
 def _consume(
-    out: Replay, t, qty: Decimal, method: str, proceeds: Decimal, *, realize: bool, picks=()
+    out: Replay,
+    t,
+    qty: Decimal,
+    method: str,
+    proceeds: Decimal,
+    *,
+    realize: bool,
+    picks=(),
+    rest: str | None = None,
 ) -> None:
     """Take a sale's quantity from the open lots: the picked lots for specific
-    identification, else in the method's order; average cost pools the basis (S2.3). A
-    method not known is refused, never taken for first in (R3.11); picks count only for a
-    sale, the only trade that has them."""
+    identification, what isn't picked in the order of `rest` (the method recorded on the
+    sale; first in without one), else in the method's order; average cost pools the basis
+    (S2.3). A method not known is refused, never taken for first in (R3.11); picks count
+    only for a sale, the only trade that has them."""
     if method not in METHODS:
         raise ValueError(f"lot method {method!r} is none of {', '.join(METHODS)}")
     held = [lot for lot in out.open if lot.instrumentId == t.instrumentId and lot.quantity > 0]
@@ -732,7 +743,7 @@ def _consume(
                     plan.append((lot, take))
                     left -= take
                     want -= take
-    for lot in _order(method, held):
+    for lot in _order((rest or method) if method == "specific" else method, held):
         if left <= 0:
             break
         take = min(left, room(lot))

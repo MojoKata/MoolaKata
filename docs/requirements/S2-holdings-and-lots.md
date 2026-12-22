@@ -29,9 +29,14 @@
    Lots typed again change in place, in order, each keeping its identity, so a sale's pick of
    one holds (S2.3).
 3. **Sales consume lots** by the account's **lot method**: FIFO (the default), LIFO, HIFO,
-   specific identification (chosen per sale), or **average cost** (mutual funds, and crypto
+   specific identification (chosen per sale: its lots picked where the sale is typed, in the
+   transaction dialog or the trade dialog, S12.2.5), or **average cost** (mutual funds, and crypto
    where elected: a listed share in an account set to average cost is sold first in). A sale
-   picks from any lot it holds that day, those carried in by a paired transfer among them. A
+   picks from any lot it holds that day, those carried in by a paired transfer among them, and
+   what it doesn't pick goes by the lot method recorded on it: FIFO, LIFO or HIFO, first in
+   under specific identification and for a listed share under average cost. A fund's or coin's
+   shares sold at average cost are one pool and take no picks: a sale of them that names a lot
+   is refused. A
    change that takes a picked lot away (its trade deleted, its kind changed, its shares typed
    again as fewer lots) or leaves it less than was picked asks first, naming the sale;
    confirmed, the sale's picks go and it takes its lots by its method. The method in force at the sale is recorded on it, however the sale arrives

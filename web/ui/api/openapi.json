@@ -13784,6 +13784,17 @@
             "title": "Quantity",
             "type": "number"
           },
+          "restBy": {
+            "enum": [
+              "fifo",
+              "lifo",
+              "hifo",
+              "first-in",
+              "average"
+            ],
+            "title": "Restby",
+            "type": "string"
+          },
           "symbol": {
             "title": "Symbol",
             "type": "string"
@@ -13796,7 +13807,8 @@
           "acquiredOn",
           "quantity",
           "basis",
-          "longTerm"
+          "longTerm",
+          "restBy"
         ],
         "title": "LotChoice",
         "type": "object"
@@ -21519,6 +21531,7 @@
               "pick-fixed",
               "pick-not-a-sale",
               "pick-over",
+              "picks-averaged",
               "picks-over",
               "place-missing",
               "plan-delete",
@@ -22114,6 +22127,7 @@
                   "pick-fixed",
                   "pick-not-a-sale",
                   "pick-over",
+                  "picks-averaged",
                   "picks-over",
                   "place-missing",
                   "plan-delete",
