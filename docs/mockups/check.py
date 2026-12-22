@@ -177,6 +177,24 @@ def main(out: Path) -> int:
             page.wait_for_timeout(60)
             shot(f"settings-{section}")
             missing_help(f"settings › {section}", "main")
+        # A long screen form (S12.15.9): scrolled, its heading, info bar and buttons held in view,
+        # the line under the heading drawn while it is held.
+        page.evaluate("location.hash = '#/settings/btc-models?on=models-bar,scrolled'")
+        page.wait_for_timeout(250)
+        held = page.evaluate(
+            """() => {
+              const body = document.querySelector('main .page-body'), b = body.getBoundingClientRect();
+              const shown = (s) => { const r = document.querySelector('main [data-form] ' + s)
+                .getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; };
+              return { scrolled: body.scrollTop > 0, heading: shown('h3'), bar: shown('.info-bar'),
+                buttons: shown('.form-foot .btn.primary'),
+                stuck: !!document.querySelector('main [data-form] > .form-head.stuck') };
+            }"""
+        )
+        if not all(held.values()):
+            errors.append(f"long form: not all held in view as it scrolls: {held}")
+        shot("settings-btc-models-held")
+        page.evaluate("state.modelsBar = false; state.scrolled = false")
 
         page.evaluate("location.hash = '#/dashboard'")
         page.wait_for_timeout(120)
