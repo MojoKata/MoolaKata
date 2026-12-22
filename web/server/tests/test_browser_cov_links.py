@@ -224,12 +224,14 @@ def test_the_link_address_and_how_long_a_copy_stays_unlocked_are_saved(page):
     page.fill("#f-link-address", "")
     page.locator(f"{LINKS} form button.primary").click()
     expect(page.locator(".toast", has_text="Saved")).to_have_count(1)
+    # Gone before the next save, so the next Saved counted is that save's alone: a toast stays
+    # 3.2 s, longer than the next save takes on a quick machine.
+    expect(page.locator(".toast")).to_have_count(0)
     # Enter, then leaving the field at once: one save, never a second with the old version.
     saves: list[str] = []
     page.on("request", lambda r: r.url.endswith("/ui/api/save") and saves.append(r.url))
     release = page.locator("#f-link-release")
     release.fill("30m")
-    # Waited on by its own save: the address's Saved may still be showing.
     with page.expect_response(lambda r: r.url.endswith("/ui/api/save")):
         release.press("Enter")
         release.press("Tab")
