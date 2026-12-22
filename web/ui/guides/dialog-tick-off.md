@@ -1,4 +1,4 @@
-# Tick Off against a Statement
+# Tick Off against Statement
 
 ## Statement closing date {#statement-date}
 

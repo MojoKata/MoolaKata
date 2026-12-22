@@ -5,7 +5,7 @@ each one on calls the hosts under its name once a day, after the US market close
 or later in Settings › Prices, where sources that need a free key are added too.
 
 Until a source is on, nothing is priced: holdings are valued from the brokers' files and their last
-trades, the header reads **No Price Source**, and the benchmark charts have no prices yet.
+trades, the header reads **No price source**, and the benchmark charts have no prices yet.
 
 ## CBOE delayed quotes
 

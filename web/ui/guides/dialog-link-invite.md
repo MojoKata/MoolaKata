@@ -1,4 +1,4 @@
-# Invite a Server to Link
+# Invite Server to Link
 
 ## Link code {#link-code}
 

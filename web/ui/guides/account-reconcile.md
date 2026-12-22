@@ -17,7 +17,7 @@ two imports covering the same days, whose shared rows were matched, not doubled.
 
 Copy the balance from the institution's site. MoolaKata compares it with its own for that day.
 
-## Tick Off against a Statement
+## Tick Off against Statement
 
 Enter a statement's closing date and balance, then tick transactions as cleared until the difference
 is zero. The period is then reconciled, and editing a transaction inside it asks first.
@@ -41,7 +41,7 @@ where a CSV's running balance parts from MoolaKata's, named by its date, payee a
 Two identical rows on one day, or two rows the file gave the same id. **Both Are Real** keeps both and remembers it; otherwise delete one
 from Transactions.
 
-## Accept as an Adjustment
+## Accept as Adjustment
 
 Records the difference as a balance adjustment with a note, shown as such in the account and in
 Activity.

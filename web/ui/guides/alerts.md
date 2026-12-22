@@ -28,7 +28,7 @@ What raises one, by whom it is for:
   needing a sign-in or failing; a wallet transaction the chain has dropped; an option past its
   expiry that wasn't settled, asking what happened; a holding still valued from an older
   statement while newer ones arrive; and a loan's rows an import left out for being dated before
-  the loan starts. That alert has **Move the Start**, which opens the loan's terms, and **Leave
+  the loan starts. That alert has **Move Start**, which opens the loan's terms, and **Leave
   Them Out**, which lets the rows go and ends it at once; once the start is on or before them,
   **Add Them** goes to the loan's Overview, where they are added.
 - **Everyone**: a request to share a private person they made (the admins see it too), an

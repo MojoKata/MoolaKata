@@ -35,7 +35,7 @@ likely that payment.
 ## Left Out of Imports
 
 A payment or draw an import brought dated before the loan's start date is left out, since a loan
-has none before it starts, and kept here with the file it came in. **Move the Start** opens the
+has none before it starts, and kept here with the file it came in. **Move Start** opens the
 terms: once the start date is on or before the rows, **Add Them** adds them, each checked again
 against the start. **Leave Them Out** lets them go for good. Both need write on the loan; the alert
 for them ends once they are added or left out.

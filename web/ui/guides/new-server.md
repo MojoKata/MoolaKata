@@ -22,7 +22,7 @@ Key Storage checks a copy later.
 Three of the words, by their number, from your sheet. Four letters of each are enough. A wrong
 one is refused: check the sheet. **Back** shows the same words again.
 
-## Make the Key
+## Make Key
 
 Writes the key, opens the server, and goes on to the admin's account. From now on the server is
 locked after every restart until someone enters the phrase.

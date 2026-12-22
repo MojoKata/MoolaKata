@@ -6,7 +6,7 @@ account, selling all it holds (buying back all of a short one).
 ## Kind {#kind}
 
 **Stock / ETF** for shares of a stock, an ETF or a fund; **Option** for a contract; **Crypto** for
-coins. Each kind keeps what you typed in it while you look at another; **Record** records the one
+coins. Each kind keeps what you typed in it while you look at another; **Save** records the one
 shown. The kind is chosen here, whatever Positions shows: **Add Trade** on Positions opens on
 **Option**, and an account's own on the kind it holds (**Crypto** for a crypto exchange or a
 wallet, **Stock / ETF** for any other).
