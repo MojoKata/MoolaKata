@@ -21,21 +21,27 @@ concurrency:
 
 jobs:
   # What a pull request changes, for a part that runs only when it changes (S17.10.1): the
-  # ui-kit's job and the mutation preflight. On main every part runs.
+  # ui-kit's job and the mutation preflight. On main every part runs. And whether a passing run
+  # tested this tree already (`tested`): then every other part is skipped and `check` passes.
   changes:
     name: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       kit: ${{ steps.kit.outputs.kit }}
       mutation: ${{ steps.mutation.outputs.mutation }}
+      tree: ${{ steps.tested.outputs.tree }}
+      tested: ${{ steps.tested.outputs.tested }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # A pull request's merge commit and its first parent, the base: their difference is
-          # what the pull request changes.
-          fetch-depth: 2
+          # what the pull request changes. One more: the head's own parents, for `tested`.
+          fetch-depth: 3
       - name: whether the ui-kit changed
         id: kit
         run: |
@@ -63,6 +69,18 @@ jobs:
             echo "mutation=false" >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
+      # Main merged into a stacked pull request after the squash of the one below it carries
+      # the same changes: the tree a passing run of the tip before it tested (S17.10.1).
+      - name: whether a passing run tested this tree already
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "tested=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          PYTHONPATH=web/server/src python3 -m moolakata.dev.citested "$tree" "$HEAD_SHA" "$GITHUB_OUTPUT"
 
   # The times the server's and the browser's parts split by (S17.10.1), one file for every part
   # of the run, so each makes the same split: the mean of what each test took in main's last
@@ -101,7 +119,8 @@ jobs:
   # whose times count in those parts' share (MK_TEST_AHEAD, as the matrix runs them).
   tests:
     name: server tests ${{ matrix.part }} of 9 (${{ matrix.parts }})
-    needs: timings
+    needs: [changes, timings]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -190,7 +209,8 @@ jobs:
   # first run's coverage is the one kept).
   reversed:
     name: server tests reversed ${{ matrix.part }} of 8
-    needs: timings
+    needs: [changes, timings]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -226,7 +246,8 @@ jobs:
   # The browser tests in eight parts side by side, each on four workers.
   browser:
     name: browser tests ${{ matrix.part }} of 8
-    needs: timings
+    needs: [changes, timings]
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -294,6 +315,8 @@ jobs:
   # as the same users on the same seeded server and crawls every second job, keeping its record.
   mockup-crawl:
     name: app-mockup crawl ${{ matrix.part }} of 2
+    needs: changes
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -391,6 +414,8 @@ jobs:
   # a pull request's design changes open from the run; main's is published with the coverage site.
   mockups:
     name: hand-mockup
+    needs: changes
+    if: needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -428,7 +453,7 @@ jobs:
   ui-kit-engines:
     name: ui-kit engines
     needs: changes
-    if: needs.changes.outputs.kit == 'true'
+    if: needs.changes.outputs.kit == 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -457,7 +482,7 @@ jobs:
   ui-kit:
     name: ui-kit
     needs: changes
-    if: needs.changes.outputs.kit == 'true'
+    if: needs.changes.outputs.kit == 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -517,7 +542,7 @@ jobs:
   mutation-preflight:
     name: mutation preflight
     needs: changes
-    if: needs.changes.outputs.mutation == 'true'
+    if: needs.changes.outputs.mutation == 'true' && needs.changes.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -622,8 +647,15 @@ jobs:
           KIT_CHANGED: ${{ needs.changes.outputs.kit }}
           PREFLIGHT: ${{ needs.mutation-preflight.result }}
           MUTATION_CHANGED: ${{ needs.changes.outputs.mutation }}
+          CHANGES: ${{ needs.changes.result }}
+          TESTED: ${{ needs.changes.outputs.tested }}
         run: |
           echo "changes, timings, tests, reversed, browser, ui-kit, ui-kit engines, mutation preflight, mockup crawl, app-mockup, hand-mockup, coverage: $RESULTS"
+          # A tree a passing run tested already: every other part skipped, nothing to fail.
+          if [ "$CHANGES" = success ] && [ "$TESTED" = true ]; then
+            echo "this tree passed already; its parts were skipped"
+            exit 0
+          fi
           # The ui-kit's two jobs are skipped only where the kit is unchanged, and the mutation
           # preflight only where neither the tests nor the mutation tooling changed: those skips
           # pass; anything else that isn't a success fails the check.
@@ -636,6 +668,20 @@ jobs:
             if [ "$r" = skipped ] && [ "$skips" -gt 0 ]; then skips=$((skips - 1)); continue; fi
             exit 1
           done
+      # The tree this run passed, which a later run of the same tree finds (`tested`).
+      - name: the tree it passed
+        if: github.event_name == 'pull_request'
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}
+        run: mkdir -p "$RUNNER_TEMP/tested" && echo "$TREE" > "$RUNNER_TEMP/tested/tree"
+      - name: the tree, kept for later runs
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree
+          path: ${{ runner.temp }}/tested/tree
+          if-no-files-found: error
+          retention-days: 30
 
   # The coverage site to the repository's GitHub Pages, after a passing check on main, with the
   # mockup the run generated beside the hand-written one (S12.9), and the ui-kit's pages. Its
