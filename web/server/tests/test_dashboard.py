@@ -552,7 +552,7 @@ def test_a_lot_moved_in_without_its_basis_needs_its_accounts_writer(jane):
     assert upload(jane, a["id"], "transfer.ofx", data)["state"] == "done"
     (got,) = attention(jane, "basis-missing")
     assert (got["text"], got["count"], got["link"]) == (
-        "1 lot without a cost basis", 1, "/ui/positions"
+        "1 lot without a cost basis", 1, "/ui/positions?basis=none"
     )  # fmt: skip
 
 
@@ -564,7 +564,7 @@ def test_a_lot_without_its_basis_counts_while_any_of_it_is_held(jane):
         transferLots=[{"acquiredOn": "2020-01-02", "quantity": "4"},
                       {"acquiredOn": "2021-01-04", "quantity": "6"}])  # fmt: skip
     assert [(a["count"], a["link"]) for a in attention(jane, "basis-missing")] == [
-        (2, "/ui/positions")
+        (2, "/ui/positions?basis=none")
     ]
     add(jane, brk["id"], "1200.00", "2026-04-01", kind="sell", symbol="VTI", quantity="5",
         price="240")  # fmt: skip

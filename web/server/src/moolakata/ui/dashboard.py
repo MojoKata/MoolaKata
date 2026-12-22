@@ -256,9 +256,9 @@ def _attention(
                     kind="basis-missing",
                     count=missing,
                     text=f"{missing} lot{'' if missing == 1 else 's'} without a cost basis",
-                    # Where the lots are: Positions' Open tab, each position missing one shown
-                    # with its cost missing (S12.2.1).
-                    link="/ui/positions",
+                    # Where the lots are: Positions' Open tab, filtered to the positions with
+                    # a lot missing its basis (S12.2.1, S12.2.5).
+                    link="/ui/positions?basis=none",
                 )
             )
     if inbox := receipts.in_inbox(s, c.id):
