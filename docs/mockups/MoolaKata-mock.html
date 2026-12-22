@@ -3927,20 +3927,51 @@ DIALOGS.receiptPruned = () => DIALOGS.receipt({ r: PRUNED_RECEIPT });
 // no transaction offered until its amount is confirmed.
 const DISAGREE_RECEIPT = { name: 'hardware-scan.pdf', kind: 'PDF', d: '2026-10-07', amt: 72.34, payee: 'Ace Hardware', link: null, status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 98 }, disagree: [72.34, 12.34], text: 'ACE HARDWARE #4417\n10/07/2026 11:02\nWOOD SCREWS 1LB    8.99\nSANDPAPER          3.35\nTOTAL             72.34' };
 DIALOGS.receiptDisagree = () => DIALOGS.receipt({ r: DISAGREE_RECEIPT });
+// A grocery receipt read line by line (S9.8.9): each line [description, qty, unit price (none
+// printed: null), amount, read from the receipt (else a person's)]; a coupon a negative line.
+// The transaction it is attached to was split by its lines, so each line is used by a part.
+const WF_LINES = [['ORGANIC BANANAS', 1, null, 2.38, true], ['GREEK YOGURT', 2, 3.49, 6.98, true], ['Chicken thighs', 1.32, 8.99, 11.87, false], ['OLIVE OIL XV', 1, null, 14.99, true], ['COUPON OLIVE OIL', 1, null, -2, true], ['SALMON FILLET', 1, null, 9.99, true], ['SPARKLING WATER', 4, 1.25, 5, true], ['PAPER TOWELS 6PK', 1, null, 12.99, true], ['LAUNDRY DETERGENT', 1, null, 18.99, true]];
+const LINES_RECEIPT = { name: 'wholefoods-1003.jpg', kind: 'JPG', d: '2026-10-03', amt: 86.4, tax: 5.21, payee: 'Whole Foods', link: 'Transaction · Whole Foods · Oct 3 (split by its lines)', status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 92, tax: 94 }, lines: WF_LINES, used: 'Part of the split of Whole Foods, Oct 3', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/03/2026  18:20\nORGANIC BANANAS     2.38\nGREEK YOGURT\n  2 @ 3.49          6.98\nCHICKEN THIGHS\n  1.32 lb @ 8.99 /lb  11.87\nOLIVE OIL XV       14.99\nCOUPON OLIVE OIL    2.00-\nSALMON FILLET       9.99\nSPARKLING WATER\n  4 @ 1.25          5.00\nPAPER TOWELS 6PK   12.99\nLAUNDRY DETERGENT  18.99\nSUBTOTAL           81.19\nTAX                 5.21\nTOTAL              86.40' };
+DIALOGS.receiptLines = () => DIALOGS.receipt({ r: LINES_RECEIPT });
+// The same receipt read before it was split, its salmon misread as 0.99: the lines and the tax
+// don't add up to the total, flagged until they do (S9.8.9.3).
+const SHORT_RECEIPT = { ...LINES_RECEIPT, link: null, match: 'Whole Foods · −$86.40 · Oct 3 · Everyday Checking', used: null, lines: WF_LINES.map((l) => (l[0] === 'SALMON FILLET' ? [l[0], 1, null, 0.99, true] : l[0] === 'Chicken thighs' ? ['CHICKEN THIGHS', 1.32, 8.99, 11.87, true] : l)) };
+DIALOGS.receiptLinesShort = () => DIALOGS.receipt({ r: SHORT_RECEIPT });
+const sumOf = (lines) => Math.round(lines.reduce((t, l) => t + l[3] * 100, 0)) / 100;
+// The receipt's Lines grid (S9.8.9.2): values at rest, a cell's editor drawn only on edit
+// (S12.20.13); a line read from the receipt marked so until it is changed; Remove off while
+// something uses the line, its tooltip saying what.
+function receiptLines(r) {
+  const qty = (l) => (l[2] == null ? String(l[1]) : Number.isInteger(l[1]) ? String(l[1]) : `${l[1]} lb`);
+  const sum = sumOf(r.lines), total = Math.round((sum + r.tax) * 100) / 100;
+  const adds = total === r.amt;
+  const grid = dgrid({ key: 'receipt-lines' + (r.used ? '' : '-short'), auto: true, rows: r.lines.map((l, i) => ({ l, i })), id: (x) => String(x.i), name: (x) => x.l[0], cols: [
+    { id: 'desc', h: 'Description', grow: true, w: 220, kind: 'text', v: (x) => x.l[0], cell: (x) => `${esc(x.l[0])}${x.l[4] ? ` <span class="ocr small" tabindex="0" data-tip="Read from the receipt" aria-label="Read from the receipt">${icon('info')}</span>` : ''}` },
+    { id: 'qty', h: 'Qty', num: true, kind: 'amount', v: (x) => x.l[1], cell: (x) => qty(x.l) },
+    { id: 'unit', h: 'Unit Price', num: true, kind: 'amount', v: (x) => x.l[2], cell: (x) => (x.l[2] == null ? '<span class="dim">—</span>' : money(x.l[2])) },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.l[3], cell: (x) => (x.l[3] < 0 ? signed(x.l[3]) : money(x.l[3])) },
+    { id: 'x', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (x) => act(icon('x'), r.used, 'icon-btn row-tool', `aria-label="Remove ${esc(x.l[0])}" title="Remove"`).replace('<button type="button" class="icon-btn row-tool" aria-disabled', `<button type="button" class="icon-btn row-tool" aria-label="Remove ${esc(x.l[0])}" aria-disabled`) },
+  ], foot: { label: 'Lines', cells: { amt: money(sum) } } });
+  const said = `Lines ${money(sum)} + tax ${money(r.tax)} = ${money(total)}`;
+  return `<h4 class="small dim" style="margin:14px 0 6px" id="x-lines">Lines</h4>
+    ${adds ? '' : attention(`The lines don’t add up to the total: ${said}, the amount ${money(r.amt)}.`, '', 'warn', 'alert')}
+    ${grid}
+    <div class="toolbar mt"><button class="btn sm">${icon('plus')} Add Line</button><span class="spacer"></span><span class="small ${adds ? 'dim' : ''}">${said}${adds ? ` ${icon('check')} adds up` : ''}</span></div>`;
+}
 DIALOGS.receipt = (d) => {
   const r = d.r || RECEIPTS.find((x) => x.name === d.name) || RECEIPTS.find((x) => x.suggested);
   const c = r.conf || {};
   const hint = (k) => (r.status === 'read' && c[k] ? fromReceipt(c[k]) : '');
   let side;
-  if (r.status === 'reading') side = `${attention('Reading this receipt…', '', 'reading', 'refresh')}${field('Date', inp('', '', 'date'))}${field('Amount', inp(''))}${field('Payee', inp(''))}`;
-  else if (r.status === 'failed') side = `<div class="notice bad">${icon('alert')}<div>${esc(r.reason)}</div></div>${field('Date', inp(r.d, '', 'date'))}${field('Amount', inp(''))}${field('Payee', inp(''))}<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`;
-  else side = `${r.disagree ? attention(`The text and the scan disagree: check the total. Text ${money(r.disagree[0])} · scan ${money(r.disagree[1])}<div class="toolbar" style="margin:8px 0 0">${r.disagree.map((v) => `<button class="btn sm" data-act="toast" data-v="Confirmed when you save">Use ${money(v)}</button>`).join('')}</div>`, '', 'warn', 'alert') : ''}${field('Date', inp(r.d, '', 'date'), hint('date'))}${field('Amount', inp(r.amt != null ? String(r.amt) : '', '', 'money'), hint('total'))}${field('Payee', inp(r.payee), hint('merchant'))}${r.card ? `<div class="small dim" style="margin:-6px 0 12px">Card ending ${r.card}</div>` : ''}${field('Notes', inp(''))}${field('Tags', tagBox(r.link && r.link.includes('Medical') ? ['medical', '2026'] : []))}
+  if (r.status === 'reading') side = `${attention('Reading this receipt…', '', 'reading', 'refresh')}${field('Date', inp('', '', 'date'))}<div class="row">${field('Amount', inp(''))}${field('Tax', inp(''))}</div>${field('Payee', inp(''))}`;
+  else if (r.status === 'failed') side = `<div class="notice bad">${icon('alert')}<div>${esc(r.reason)}</div></div>${field('Date', inp(r.d, '', 'date'))}<div class="row">${field('Amount', inp(''))}${field('Tax', inp(''))}</div>${field('Payee', inp(''))}<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`;
+  else side = `${r.disagree ? attention(`The text and the scan disagree: check the total. Text ${money(r.disagree[0])} · scan ${money(r.disagree[1])}<div class="toolbar" style="margin:8px 0 0">${r.disagree.map((v) => `<button class="btn sm" data-act="toast" data-v="Confirmed when you save">Use ${money(v)}</button>`).join('')}</div>`, '', 'warn', 'alert') : ''}${field('Date', inp(r.d, '', 'date'), hint('date'))}<div class="row">${field('Amount', inp(r.amt != null ? r.amt.toFixed(2) : '', '', 'money'), hint('total'))}${field('Tax', inp(r.tax != null ? r.tax.toFixed(2) : '', '', 'money'), hint('tax'))}</div>${field('Payee', inp(r.payee), hint('merchant'))}${r.card ? `<div class="small dim" style="margin:-6px 0 12px">Card ending ${r.card}</div>` : ''}${field('Notes', inp(''))}${field('Tags', tagBox(r.link && r.link.includes('Medical') ? ['medical', '2026'] : []))}
     ${r.link ? `<div class="list-item"><span class="grow small dim">Linked to: ${esc(r.link)}</span>${r.detach ? '<button class="btn sm" data-act="toast" data-v="Detached when you save: it then waits in the inbox">Detach</button>' : ''}</div>${r.also ? `<p class="small dim">Also kept with ${r.also} ${r.also === 1 ? 'thing' : 'things'} not shared with you.</p>` : ''}` : r.match ? `<div class="notice">${icon('clip')}<div><b>Attach to</b> ${esc(r.match)}?<div class="toolbar" style="margin:8px 0 0"><button class="btn sm primary" data-act="toast" data-v="Attached when you save">Attach</button>${(r.alts || []).map((a) => `<button class="btn sm" data-act="toast" data-v="Attached when you save">${esc(a.split(' · ')[0])}</button>`).join('')}</div></div></div>` : ''}
     ${r.pruned ? '' : keepRow(r)}
     <div class="toolbar mt"><span class="small dim">${r.method === 'OCR' ? 'Read with OCR' : 'Read from the PDF’s text layer'}</span><span class="spacer"></span>${r.pruned ? '' : `<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`}</div>`;
   return { title: r.name, wide: true, body: `<div class="split" style="align-items:flex-start"><div style="flex:1 1 300px">${r.pruned ? attention(r.kept, '', 'info') : `<div style="min-height:300px;background:var(--bg-3);border-radius:8px;display:grid;place-items:center"><div class="paper ${r.status === 'reading' ? 'reading' : ''}" style="width:180px;height:240px;gap:10px;padding:18px"><i></i><i style="width:60%"></i><i></i><i style="width:40%"></i><i></i><i style="width:75%"></i><i></i></div></div>`}
     ${r.text ? `<details class="mt"><summary class="small">Text read from the receipt (searchable)</summary><div class="ocr-text mt">${esc(r.text)}</div></details>` : ''}</div>
-    <div style="flex:0 1 260px">${side}</div></div>`, ok: 'Save' };
+    <div style="flex:0 1 260px">${side}</div></div>${r.lines ? receiptLines(r) : ''}`, ok: 'Save' };
 };
 DIALOGS.householdColour = () => ({ title: 'Colour for Jeremy & Candace', body: `<div class="field"><label for="f-colour">Colour</label><div class="swatches">${Object.entries(PEER_HUES).map(([k, v], i) => `<button class="swatch ${state.peerHue[state.user] === k ? 'on' : ''}" ${i ? '' : 'id="f-colour"'} style="background:${v}" data-act="hue" data-v="${k}" title="${k}" aria-label="${k}"></button>`).join('')}</div></div>`, ok: null });
 DIALOGS.loanPayment = () => ({ title: 'Add Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
@@ -4173,12 +4204,33 @@ DIALOGS.gift = (d) => {
     <div class="row">${field('Description', inp(g ? g.what : ''))}${field('Year', inp(g && g.year ? String(g.year) : d.g != null || d.into ? '' : String(state.year), 'none: an idea'))}</div>
     <div class="field"><label>Status</label><div class="seg">${['Idea', 'Planned', 'Bought', 'Given', 'Received'].map((l) => (l === 'Received' && p ? `<button aria-disabled="true" title="Only a direct gift is received." aria-description="Only a direct gift is received.">${l}</button>` : `<button class="${l.toLowerCase() === st ? 'on' : ''}" data-act="seg">${l}</button>`)).join('')}</div></div>
     <div class="row">${field('Cost', inp(g && g.amt ? g.amt.toFixed(2) : '', '', 'money'))}${field('Paid with', sel(['Not bought yet', 'Blue Cash Preferred · Oct 9 · Michaels −$45.00', 'Type the amount'], g && g.status === 'bought' ? 'Blue Cash Preferred · Oct 9 · Michaels −$45.00' : 'Not bought yet'))}</div>
+    <div class="toolbar" style="margin-top:-4px">${d.lines ? '<button class="btn sm" data-act="dlgover" data-v="costFromLines">Cost from Lines…</button>' : act('Cost from Lines…', 'No receipt with lines is attached')}</div>
     <div class="list-item"><span class="grow">Given in money</span>${sw(false)}</div>
-    ${field('Where bought', inp(''))}${field('Notes', '<textarea class="in" rows="2"></textarea>')}
-    <div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach Receipt</button></div>`, ok: 'Save',
+    ${field('Where bought', inp(d.lines ? 'Michaels' : ''))}${field('Notes', '<textarea class="in" rows="2"></textarea>')}
+    <div class="toolbar">${d.lines ? '<span class="pill">michaels-1009.jpg</span>' : ''}<button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach Receipt</button></div>`, ok: 'Save',
   note: g ? `<button class="btn danger" data-act="confirm" data-v="Delete “${esc(g.what)}”?||Gift deleted (mock)">Delete</button>` : '' };
 };
 const giftIdx = (what) => String(GIFTS.findIndex((g) => g.what === what));
+// A gift whose receipt has lines (S7.8.9): Cost from Lines… on; the plain gift, with no such
+// receipt, shows it off.
+DIALOGS.giftCostLines = () => DIALOGS.gift({ g: giftIdx('Watercolour set'), lines: true });
+DIALOGS.giftNoLines = () => DIALOGS.gift({ g: giftIdx('Watercolour set') });
+// Its dialog (S7.8.9): the receipt's lines left, less what other gifts use; a tick per line, a
+// quantity on a line of several; a coupon goes with the line above it, in the same share. The
+// cost is their amounts and their share of the tax. Each line [description, qty, left, amount].
+const MICHAELS_LINES = [['WATERCOLOUR SET 24', 1, 1, 24.99], ['COUPON 20% OFF', 1, 1, -5], ['BRUSH SET', 2, 1, 14.98], ['SKETCHBOOK A4', 1, 1, 6.99]];
+DIALOGS.costFromLines = () => {
+  gridSeed('gift-lines', ['0', '1', '2']);
+  const grid = dgrid({ key: 'gift-lines', auto: true, rows: MICHAELS_LINES.map((l, i) => ({ l, i })), id: (x) => String(x.i), name: (x) => x.l[0], canTick: (x) => x.l[3] > 0, cols: [
+    { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+    { id: 'desc', h: 'Description', grow: true, w: 200, kind: 'text', v: (x) => x.l[0], cell: (x) => `${esc(x.l[0])}${x.l[3] < 0 ? ' <span class="small dim">goes with the line above</span>' : ''}` },
+    { id: 'left', h: 'Left', num: true, kind: 'amount', v: (x) => x.l[2], cell: (x) => (x.l[1] > 1 ? `${x.l[2]} of ${x.l[1]}` : String(x.l[2])) },
+    { id: 'qty', h: 'Qty', num: true, kind: 'amount', v: (x) => x.l[1], cell: (x) => (x.l[1] > 1 ? '1' : '<span class="dim">—</span>') },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.l[3], cell: (x) => (x.l[3] < 0 ? signed(x.l[3]) : money(x.l[3])) },
+  ] });
+  return { title: 'Cost from Lines', wide: true, note: 'michaels-1009.jpg · lines ' + money(41.96) + ' + tax ' + money(3.04) + ' = ' + money(45), body: `${grid}
+    <div class="kv mt"><div><div class="k">Lines</div><div class="v">${money(27.48)}</div></div><div><div class="k">Share of the tax</div><div class="v">${money(1.99)}</div></div><div><div class="k">Cost</div><div class="v">${money(29.47)}</div></div></div>`, ok: 'Done', cancel: 'Discard' };
+};
 DIALOGS.giftInPlan = () => DIALOGS.gift({ g: giftIdx('Riding lessons'), into: 'lisa-bday' });
 DIALOGS.giftNotMaker = () => DIALOGS.gift({ g: giftIdx(state.user === 'john' ? 'Watercolour set' : 'LEGO Friends treehouse') });
 // S7.8.3: a received gift is always direct, with its receivers and the thank-you tick.
@@ -4447,7 +4499,29 @@ DIALOGS.viewTx = () => {
   const why = 'Shared with you to read';
   return { title: 'Transaction', body: `${field('Kind', readVal('Money in', { select: true }))}<div class="row">${field('Contribution year', readVal('2026'))}${field('Contributed by', readVal('Me', { select: true }))}</div><div class="toolbar">${act('Split…', why)}</div>`, more: `${act('Delete', why, 'btn danger')}${act('Save', why, 'btn primary')}` };
 };
-DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make Rule</button><button class="btn sm" data-act="dlgover" data-v="receiptPicker" data-n="1">${icon('clip')} Attach Receipt…</button></div>
+// Split by Lines… (S9.8.9.4): offered while its receipt's lines add up to a total equal to the
+// transaction's amount; off otherwise, saying why.
+const SPLIT_LINES_BTN = '<button class="btn sm" data-act="dlgover" data-v="splitByLines">Split by Lines…</button>';
+DIALOGS.editTxNoLines = () => ({ ...DIALOGS.editTx(), body: DIALOGS.editTx().body.replace(SPLIT_LINES_BTN, act('Split by Lines…', 'The receipt’s lines don’t add up to its total')) });
+// Its dialog fills the transaction's draft (S12.15.7): each line's category, by default the one
+// that description last went to at this merchant, else the transaction's; a discount follows
+// the line above it; the tax spread over the parts in proportion, the rounding cent on the
+// largest part. Each row [line, category, a category of its own (else the default)].
+const SPLIT_CATS = { 'PAPER TOWELS 6PK': 'Housing › Household supplies', 'LAUNDRY DETERGENT': 'Housing › Household supplies' };
+DIALOGS.splitByLines = () => {
+  const rows = WF_LINES.map((l, i) => ({ l, i, cat: SPLIT_CATS[l[0]] || 'Food › Groceries', follows: l[3] < 0 }));
+  const parts = [['Food › Groceries', 49.21, 3.16], ['Housing › Household supplies', 31.98, 2.05]];
+  const grid = dgrid({ key: 'split-lines', auto: true, rows, id: (x) => String(x.i), name: (x) => x.l[0], cols: [
+    { id: 'desc', h: 'Description', grow: true, w: 200, kind: 'text', v: (x) => x.l[0], cell: (x) => esc(x.l[0]) },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.l[3], cell: (x) => (x.l[3] < 0 ? signed(x.l[3]) : money(x.l[3])) },
+    { id: 'cat', h: 'Category', w: 230, kind: 'choice', choices: () => ['Food › Groceries', 'Housing › Household supplies'], v: (x) => x.cat, cell: (x) => (x.follows ? `<span class="dim" tabindex="0" data-tip="A discount follows the line above it">${x.cat}</span>` : x.cat) },
+  ] });
+  return { title: 'Split by Lines', wide: true, note: 'wholefoods-1003.jpg · lines ' + money(81.19) + ' + tax ' + money(5.21) + ' = ' + money(86.4), body: `${grid}
+    <h4 class="small dim" style="margin:14px 0 6px" id="x-parts">Parts</h4>
+    ${parts.map(([c, a, t]) => `<div class="list-item"><span class="grow">${c}<div class="small dim">lines ${money(a)} + tax ${money(t)}</div></span>${signed(-(Math.round((a + t) * 100) / 100))}</div>`).join('')}
+    <p class="small dim">The parts add up to the transaction’s ${signed(-86.4)}.</p>`, ok: 'Done', cancel: 'Discard' };
+};
+DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make Rule</button><button class="btn sm" data-act="dlgover" data-v="receiptPicker" data-n="1">${icon('clip')} Attach Receipt…</button>${SPLIT_LINES_BTN}</div>
   <div class="list-item"><span class="grow">Reimbursable</span>${sw(false)}</div>
   <div class="row">${field('Reimbursable amount', inp('', 'all of it'))}${field('Owed by', inp(''))}</div>
   <div class="field"><label>In budgets</label>${[['Household (active)', 'Food › Groceries'], ['Household, envelope', 'the Food envelope']].map(([n, c]) => `<div class="list-item"><span class="grow">${n}<div class="small dim">counts in ${c}</div></span><span class="small dim">Leave out</span>${sw(false)}</div>`).join('')}</div>`, ok: 'Save' });
@@ -4872,6 +4946,7 @@ const GUIDES = {
     <h2 id="h-receivers-received">Receivers of a received gift</h2><p>You, and any other users here who got it with you. Each of them sees it and ticks <b>Thank-you sent</b>; only whoever recorded it changes the rest.</p>
     <h2>Thank-you sent</h2><p>Ticked once the thanks have gone. Only a received gift has it.</p>
     <h2 ${hid('Cost')}>Cost</h2><p>What it cost, or will. Linked to its transaction when bought.</p>
+    <h2 id="h-cost-from-lines">Cost from Lines…</h2><p>Fills the cost from the lines of a receipt kept with the gift: <b>Cost from Lines</b> opens over this dialog, and its <b>Done</b> puts the cost here and keeps which lines it used, saved with the gift. It needs a receipt with lines that add up to its total; until then it is off, its tooltip saying why. Another gift from the same receipt is offered only the lines left, and deleting this gift frees its lines.</p>
     <h2 ${hid('Paid with')}>Paid with</h2><p>Link the transaction, so the cost is exact, or type it. One purchase can be split across several gifts.</p>
     <h2 ${hid('Where bought')}>Where bought</h2><p>A shop or a link.</p>
     <h2>Given in money</h2><p>A gift of cash or a cheque.</p>
@@ -4904,6 +4979,15 @@ const GUIDES = {
     <h2 ${hid('Basis to the new shares')}>Basis to the new shares</h2><p>For a spin-off, the share of your basis that moves to the new company, in percent, as the company’s Form 8937 states it; the rest stays with the shares you held.</p>
     <h2 ${hid('Cash for each share held')}>Cash for each share held</h2><p>What a merger paid in cash for each share, besides any shares. It is asked of every merger: for one paid all in shares, <b>Min</b> fills in $0.00. Cash in lieu of a fractional share is a sale of its own.</p>
     <h2 ${hid("A new share's price that day")}>A new share’s price that day</h2><p>With cash and shares, the cash is a gain only as far as the gain goes (IRC §356), and the acquirer’s price that day tells the gain.</p>`,
+  splitByLines: `<h1>Split by Lines</h1><p>The transaction split by category from its receipt’s lines. Nothing is saved until the transaction’s <b>Save</b>; <b>Discard</b> leaves its parts as they were.</p>
+    <h2 id="h-category">Category</h2><p>Where each line goes. Each starts at the category that description went to the last time at this merchant (case aside), else the transaction’s own. A discount line follows the line above it, and changes with it.</p>
+    <h2 id="h-parts">Parts</h2><p>The lines sharing a category make one part, in the order of their first line. The tax is spread over the parts in proportion to their amounts, each rounded to the cent; the cent left by rounding goes to the largest part, so the parts add up to the transaction exactly. A purchase’s parts are money out, a refund’s money in.</p>
+    <h2>Done</h2><p>Puts the parts in the transaction’s dialog, replacing any it had, and marks each line as used by its part.</p>`,
+  costFromLines: `<h1>Cost from Lines</h1><p>A gift’s cost from the lines of its receipt. Nothing is saved until the gift’s <b>Save</b>; <b>Discard</b> leaves its cost as it was.</p>
+    <h2 id="h-tick">Tick</h2><p>The line or lines the gift is. A line other gifts use all of isn’t listed; <b>Left</b> is what they leave of it. A discount goes with the line above it, in the same share.</p>
+    <h2 id="h-qty">Qty</h2><p>On a line of several of the same item, how many are this gift: 1 of a line of 2 is half its amount.</p>
+    <h2 id="h-cost">Cost</h2><p>The lines’ amounts, a line’s share for a quantity, and their share of the receipt’s tax in proportion to their amounts, rounded to the cent.</p>
+    <h2>Done</h2><p>Puts the cost in the gift’s dialog and keeps which lines it used, and how many of each, with the gift.</p>`,
   editTx: `<h1>Transaction</h1><p>A transaction as you see it; the bank’s own text stays beside what you change.</p>
     <h2 ${hid('Account')}>Account</h2><p>The account it belongs to. Only an account you keep by hand takes one typed in; the others fill from their imports.</p>
     <h2 ${hid('Date')}>Date</h2><p>The day it posted, as the bank wrote it. Type it as <code>10/3/2026</code>, <code>10/3</code> (this year), <code>oct 3</code>, <code>today</code>, <code>yesterday</code> or <code>tomorrow</code>, or press ↓ for the calendar. In a loan’s account, a payment or a draw is dated on or after the day the loan started: an earlier one is refused. In a closed account, it is on or before the day the account closed: a later one is refused.</p>
@@ -4912,6 +4996,7 @@ const GUIDES = {
     <h2 ${hid('Category')}>Category</h2><p>Where the money went, for budgets and taxes. <b>New category…</b>, at the end of the list, opens <b>New Category</b> over this dialog; the one it makes is chosen here, and everyone sees it: the household has one tree of categories.</p>
     <h2>Make Rule</h2><p>Opens <b>New Rule</b> over this dialog, with this payee and category filled in, to file the payee the same way from now on. Its <b>Save</b> makes the rule; this transaction stays as it is.</p>
     <h2>Attach Receipt</h2><p>Lists the receipts you have uploaded on <b>Receipts</b>, the inbox first; those you tick are attached when you save the transaction. Upload a new one on Receipts first.</p>
+    <h2 id="h-split-by-lines">Split by Lines…</h2><p>Splits the transaction by category from its receipt’s lines: <b>Split by Lines</b> opens over this dialog with each line’s category filled in, and its <b>Done</b> puts the parts here, replacing any it had, to be saved with the transaction. It needs a receipt attached (or being attached) whose lines and tax add up to its total, and that total the transaction’s amount, its sign aside; until then it is off, its tooltip saying why. With several such receipts, the first attached is used.</p>
     <h2 ${hid('Memo')}>Memo</h2><p>A note of your own.</p>
     <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Type and the tags holding what you typed are listed, the most used first; Enter or a comma adds the one highlighted. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them.</p>
     <h2 ${hid('Contribution year')}>Contribution year</h2><p>For a retirement account: the tax year a contribution counts for. One made before the April deadline may be for the year before.</p>
@@ -5152,7 +5237,9 @@ const GUIDES = {
     <h2 id="h-inbox">Inbox</h2><p>Receipts not attached to anything yet. Attaching suggests transactions with the same amount and date.</p>
     <h2 id="h-attach-to">Attach to</h2><p>A transaction, a tax item, or a tax document. The best match has the same amount, the same day and a similar payee; nothing is attached until you upload. Attaching and detaching are saved with the receipt’s other changes, on <b>Save</b>. A receipt is seen through what it is kept with: a transaction’s by whoever can read the transaction, a gift’s through the gift plans that show the gift, a donation’s by its owner and those who see the giving plan it counts in, an item’s, a loan’s, a 529 expense’s or a statement’s by whoever can read the account, and a tax document’s file by whoever can read the tax book. Its reader sees only what it is kept with that they can see: the rest is counted, <i>Also kept with 1 thing not shared with you</i>, never named.</p>
     <h2 id="h-reading">Reading</h2><p>MoolaKata reads each receipt on this server, a PDF page by page: a page’s own text when it has some, otherwise OCR. Nothing is sent anywhere. It fills the empty fields, marked <i>read from the receipt</i> with how sure it is, and suggests the transaction it belongs to. Check them, attach it, then save. While it is being read, the fields fill in when it’s done; you can type them meanwhile.</p>
-    <h2 id="h-date">Date</h2><p>The date printed on the receipt.</p><h2 id="h-amount">Amount</h2><p>The total: the amount due, not the subtotal or the tax.</p><h2 id="h-payee">Payee</h2><p>The merchant, renamed by your payee rules or, when none renames it, as a payee of your own accounts’ transactions that has its words: <i>Blue Bottle Coffee #042</i> is read as <i>Blue Bottle Coffee Hayes Valley</i> when that is how your transactions name it.</p>
+    <h2 id="h-date">Date</h2><p>The date printed on the receipt.</p><h2 id="h-amount">Amount</h2><p>The total: the amount due, not the subtotal or the tax.</p><h2 id="h-tax">Tax</h2><p>The sales tax printed on the receipt, part of the amount. It is never a line: the lines and the tax add up to the amount.</p>
+    <h2 id="h-lines">Lines</h2><p>What the receipt lists, line by line: what it is, how many, at what price each (none where none is printed; a weight such as <code>1.32 lb @ 8.99 /lb</code> gives its pounds), and the amount. A discount or a coupon is a negative line. Reading fills them, each marked <i>read from the receipt</i> until you change it; a line the reader couldn’t make sense of is left out, and stays in the text read. Press Enter, F2 or double-click a cell to change it; <b>Add Line</b> adds one and <b>×</b> at a line’s end takes it away, off while a split’s part or a gift uses it, its tooltip saying which. Lines are saved with the receipt’s other changes, on <b>Save</b>. <b>Read Again</b> replaces only lines still as read and used by nothing.</p>
+    <h2 id="h-lines-add-up">The lines don’t add up to the total</h2><p>The lines and the tax should add up to the amount. When they don’t (a misread digit, a line left out), the sums are shown above the lines until they do, as you change them. Until then the receipt can’t split a transaction or fill a gift’s cost.</p><h2 id="h-payee">Payee</h2><p>The merchant, renamed by your payee rules or, when none renames it, as a payee of your own accounts’ transactions that has its words: <i>Blue Bottle Coffee #042</i> is read as <i>Blue Bottle Coffee Hayes Valley</i> when that is how your transactions name it.</p>
     <h2 id="h-read-again">Read Again</h2><p>Reads the receipt again. Only empty fields and ones filled by an earlier reading change; what you typed stays. A receipt whose file was pruned has none: it keeps its record and the text read from it.</p>
     <h2 id="h-text-scan-disagree">The text and the scan disagree</h2><p>A total read from a PDF’s text is checked against the picture of that page. When they differ (a scanner’s own text can misread a digit), both readings are shown and no transaction is offered until you confirm the amount: <b>Use</b> one of them, or type it, and save. It is then yours, as a typed amount is.</p>
     <h2 id="h-search">Search</h2><p>Searches the text read from every receipt, so <code>blue bottle</code> or <code>142.18</code> finds it.</p>
@@ -5471,6 +5558,13 @@ const HELP_ALIAS = {
   receipt: 'receipts',
   receiptPruned: 'receipts',
   receiptDisagree: 'receipts',
+  receiptLines: 'receipts',
+  receiptLinesShort: 'receipts',
+  splitByLines: 'splitByLines',
+  editTxNoLines: 'editTx',
+  giftCostLines: 'gifts',
+  giftNoLines: 'gifts',
+  costFromLines: 'costFromLines',
   linkInvite: 'settings',
   linkAccept: 'settings',
   share: 'share',
@@ -6002,6 +6096,8 @@ const MOCK_DIALOGS= [
   ['receipt', 'Receipt (read, with a match)'],
   ['receiptPruned', 'Receipt whose file was pruned (no Read Again)'],
   ['receiptDisagree', 'Receipt whose text and scan disagree on the total'],
+  ['receiptLines', 'Receipt read line by line (its lines in a split)'],
+  ['receiptLinesShort', 'Receipt whose lines don’t add up to the total'],
   ['newUser', 'New user (invitation)'],
   ['newGroup', 'New group'],
   ['share', 'Share'],
@@ -6060,6 +6156,9 @@ const MOCK_DIALOGS= [
   ['relationship', 'Add relationship'],
   ['gift', 'Gift (direct: any people, any occasion)'],
   ['giftInPlan', 'Gift put into a plan (its givers will see it)'],
+  ['giftCostLines', 'Gift with a receipt’s lines (Cost from Lines…)'],
+  ['giftNoLines', 'Cost from Lines… off: no receipt with lines'],
+  ['costFromLines', 'A gift’s cost from its receipt’s lines'],
   ['giftNotMaker', 'Gift in a plan, made by another giver (Plan off)'],
   ['giftReceived', 'Gift received (its receivers, thank-you sent)'],
   ['donation', 'Add donation (shares)'],
@@ -6074,6 +6173,8 @@ const MOCK_DIALOGS= [
   ['taxDoc', 'Add tax document'],
   ['taxDocEdit', 'A tax document kept: change or remove it'],
   ['editTx', 'Edit a transaction (Make a rule)'],
+  ['splitByLines', 'Split a transaction by its receipt’s lines'],
+  ['editTxNoLines', 'Split by Lines… off: the lines don’t add up'],
   ['ownTx', 'A transaction shared to read, in a budget of your own (its leave-outs)'],
   ['viewTx', 'A transaction shared to read (what its row doesn’t show)'],
   ['editUser', 'Edit a user (admin)'],
@@ -6131,7 +6232,7 @@ const MORE_GROUPS = ['Profile', 'Linked Households', 'Signing In', 'New Server',
 const SCREEN_GROUP = { dashboard: 'Dashboard', accounts: 'Accounts', account: 'Accounts', transactions: 'Transactions', portfolios: 'Portfolios', positions: 'Positions', budgets: 'Budgets', projections: 'Projections', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', watchlist: 'Watchlist', activity: 'Activity', alerts: 'Alerts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile', linked: 'Linked Households', locked: 'Server Locked', restarting: 'Server Locked', 'locked-reencrypting': 'Server Locked', signin: 'Signing In', 'two-step': 'Signing In', signup: 'Signing In', 'signup-confirm': 'Signing In', 'signup-taken': 'Signing In', forgot: 'Signing In', welcome: 'Signing In', reset: 'Signing In', 'confirm-email': 'Signing In', disabled: 'Signing In', 'new-server': 'New Server', 'new-server-phrase': 'New Server', 'new-server-check': 'New Server', setup: 'New Server', 'setup-prices': 'New Server' };
 function screenGroup(path) { const k = path.split('/')[0]; return SCREEN_GROUP[k] || (k.startsWith('connector-') ? 'Connector Page' : 'States'); }
 // A dialog's group, by the guide it shows; it opens over its group's screen.
-const GUIDE_GROUP = { account: 'Accounts', accounts: 'Accounts', share: 'Accounts', csvMapping: 'Accounts', transactions: 'Transactions', editTx: 'Transactions', rules: 'Transactions', tags: 'Transactions', portfolios: 'Portfolios', positions: 'Positions', corporateAction: 'Positions', budgets: 'Budgets', categoryEdit: 'Budgets', categoryMerge: 'Budgets', projections: 'Projections', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile', linked: 'Linked Households' };
+const GUIDE_GROUP = { account: 'Accounts', accounts: 'Accounts', share: 'Accounts', csvMapping: 'Accounts', transactions: 'Transactions', editTx: 'Transactions', splitByLines: 'Transactions', rules: 'Transactions', tags: 'Transactions', portfolios: 'Portfolios', positions: 'Positions', corporateAction: 'Positions', budgets: 'Budgets', categoryEdit: 'Budgets', categoryMerge: 'Budgets', projections: 'Projections', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile', linked: 'Linked Households', costFromLines: 'Gifts' };
 const GROUP_SCREEN = { Dashboard: 'dashboard', Accounts: 'accounts', Transactions: 'transactions', Portfolios: 'portfolios', Positions: 'positions', Budgets: 'budgets', Projections: 'projections', Gifts: 'gifts', Giving: 'giving', Taxes: 'taxes', Receipts: 'receipts', 'Users and Groups': 'users', Settings: 'settings', Profile: 'profile', 'Linked Households': 'accounts' };
 function dialogGroup(name) { return GUIDE_GROUP[HELP_ALIAS[name] || name] || 'Dashboard'; }
 // The states the address carries (on=…), each off by default: [key, label, group, get, set].
