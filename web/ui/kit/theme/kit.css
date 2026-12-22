@@ -1760,8 +1760,10 @@
   }
 
   /* The data grid (#680): one column template for the header and every row, rows drawn as
-     they come into view, the header kept in view; the active cell ringed inside. */
-  .grid {
+     they come into view, the header kept in view; the active cell ringed inside. Its box is
+     its role's: a page's layout grid shares the name, and its clipping would let no form in it
+     hold its heading or buttons in view (S12.15.9). */
+  .grid[role='grid'] {
     border: 1px solid var(--border);
     border-radius: var(--r);
     background: var(--bg-2);
@@ -1805,7 +1807,7 @@
   }
   /* A header's ⋮ sits 3px from its end; its words, and a cell's, end as far in again as the
      ⋮ and the gap before it, so a number's header lines up with the figures under it. */
-  .grid {
+  .grid[role='grid'] {
     --grid-menu-w: 14px;
     --grid-inset-r: calc(3px + var(--grid-menu-w) + 4px);
   }

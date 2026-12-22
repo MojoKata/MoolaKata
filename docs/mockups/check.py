@@ -183,7 +183,8 @@ def main(out: Path) -> int:
         page.wait_for_timeout(250)
         held = page.evaluate(
             """() => {
-              const body = document.querySelector('main .page-body'), b = body.getBoundingClientRect();
+              const body = document.querySelector('main .page-body');
+              const b = body.getBoundingClientRect();
               const shown = (s) => { const r = document.querySelector('main [data-form] ' + s)
                 .getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; };
               return { scrolled: body.scrollTop > 0, heading: shown('h3'), bar: shown('.info-bar'),

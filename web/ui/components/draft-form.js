@@ -372,6 +372,49 @@ export async function askToLeave(where, answered, saveIt) {
 }
 
 /**
+ * The box that scrolls an element: the nearest around it that clips, as a sticky part's is
+ * (S12.1.5: the page's body, or the content); none, the window.
+ * @param {Element} el
+ */
+function scrollerOf(el) {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    if (/auto|scroll|hidden/.test(getComputedStyle(n).overflowY)) return n;
+  }
+  return null;
+}
+
+/**
+ * Whether a part of a screen's form held at an edge of what scrolls (S12.15.9) is held there
+ * now, for the line drawn toward the fields only then. An observer hears it cross the edge, so
+ * nothing is worked out as the page scrolls: cut by a line 1px inside the edge, it is held
+ * there, or carried past it by the form's end.
+ * @param {'top' | 'bottom'} edge
+ * @returns {[(el: Element | null) => void, boolean]}
+ */
+function useStuck(edge) {
+  const [el, setEl] = useState(/** @type {Element | null} */ (null));
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    if (!el) return;
+    const top = edge === 'top';
+    const io = new IntersectionObserver(([e]) => {
+      const r = e.rootBounds;
+      setStuck(
+        !!r && e.intersectionRatio < 1 &&
+          (top ? e.boundingClientRect.top < r.top : e.boundingClientRect.bottom > r.bottom),
+      );
+    }, {
+      root: scrollerOf(el),
+      rootMargin: top ? '-1px 0px 0px 0px' : '0px 0px -1px 0px',
+      threshold: 1,
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el]);
+  return [setEl, stuck];
+}
+
+/**
  * A screen's form that edits a draft (Settings, Profile; S12.15): its own Save, and while it
  * holds changes, moving elsewhere in the app, Back or leaving the page asks first. `where`
  * names it in the question ("Settings › General").
@@ -379,9 +422,11 @@ export async function askToLeave(where, answered, saveIt) {
  * `class` styles the form (a card). `changed` replaces the draft's own answer (a new record
  * not yet saved is a change, S12.2.3.2.2). `discard`, given, shows Discard and Save only
  * while the form holds changes (S12.2.3.2.1); Discard calls it. `read` draws every field in
- * its read persona (S12.18.6).
+ * its read persona (S12.18.6). Its heading and info bar are held at the top of what scrolls,
+ * its buttons at the bottom while they have something to do, or always with `hold` (an action
+ * of its own, a projection's Run; S12.15.9).
  * @param {{ f: ReturnType<typeof useDraft>, where: string, what: string,
- *   read?: boolean | string,
+ *   read?: boolean | string, hold?: boolean,
  *   label?: string, confirm?: string, before?: () => boolean | void,
  *   saved: (o: any) => void, extra?: (s: { save: any, outcome: any }) => any,
  *   changed?: () => boolean, discard?: () => void, class?: string, children: any }} p
@@ -414,6 +459,13 @@ export function DraftForm(p) {
       }),
     [p.where],
   );
+  const [headAt, headStuck] = useStuck('top');
+  const [footAt, footStuck] = useStuck('bottom');
+  const extra = p.extra?.({ save, outcome }) || null;
+  // The buttons held in view while they have something to do: changes, a refusal or question
+  // shown, an action beside Save (S12.15.9).
+  const hold = !!(p.hold || extra || has() || bar ||
+    ['refused', 'asks', 'stale'].includes(outcome?.status));
   return html`
     <form class=${p.class || 'draft-form'} onSubmit=${(/** @type {Event} */ e) => {
       e.preventDefault();
@@ -423,11 +475,20 @@ export function DraftForm(p) {
         ? html`<${Failed} error=${f.error} />`
         : !draft
         ? html`<${Loading} lines=${4} />`
-        : html`${head}${bar}<${Reads} why=${p.read}>${rest}</${Reads}>`}
+        : html`${
+          head || bar
+            ? html`<div class=${
+              headStuck ? 'form-head stuck' : 'form-head'
+            } ref=${headAt}>${head}${bar}</div>`
+            : null
+        }<${Reads} why=${p.read}>${rest}</${Reads}>`}
       <${SaveOutcome} outcome=${outcome} draft=${draft}
         again=${() => save.run().catch(() => {})} />
-      <div class="toolbar mt">
-        ${p.extra?.({ save, outcome }) || null}<span class="spacer"></span>
+      <div class=${`toolbar mt form-foot${hold ? ' stick' : ''}${
+        hold && footStuck ? ' stuck' : ''
+      }`}
+        ref=${footAt}>
+        ${extra}<span class="spacer"></span>
         ${p.read
           ? html`<${Action} class="btn primary" why=${readWhy(p.read)}>${
             p.label ||
