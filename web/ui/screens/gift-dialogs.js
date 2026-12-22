@@ -194,7 +194,7 @@ export function PersonDialog({ close, person: p }) {
   });
   const ask = useSubmit(async () => {
     await api.post(`/persons/${clash.id}/ask-to-share`);
-    toast(`Asked ${clash.createdBy || 'an admin'} to share ${clash.name}`);
+    toast(`Asked ${clash.createdBy} to share ${clash.name}`);
     close();
   });
   const rels = useApi(p ? `/persons/${p.id}/relations` : null, {});
@@ -288,10 +288,7 @@ export function PersonDialog({ close, person: p }) {
                     <${Icon} name="info" />
                     <div><b>${clash.name} is already here</b>${clash.visible
                       ? ''
-                      : `, kept private by ${
-                        clash.createdBy ||
-                        'someone'
-                      }`}. Is this the same person? <${Answers}
+                      : `, kept private by ${clash.createdBy}`}. Is this the same person? <${Answers}
                       yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
                       no="No, a different person" busy=${ask.busy} onYes=${() =>
                         clash.visible ? close({ use: clash.id }) : ask.run().catch(() => {})}
@@ -350,7 +347,7 @@ function NewPersonDialog({ close, draft }) {
   };
   const ask = useSubmit(async () => {
     await api.post(`/persons/${clash.id}/ask-to-share`);
-    toast(`Asked ${clash.createdBy || 'an admin'} to share ${clash.name}`);
+    toast(`Asked ${clash.createdBy} to share ${clash.name}`);
     cancel(null);
   });
   const birthday = who.typed('birthday') ??
@@ -388,10 +385,7 @@ function NewPersonDialog({ close, draft }) {
               <${Icon} name="info" />
               <div><b>${clash.name} is already here</b>${clash.visible
                 ? ''
-                : `, kept private by ${
-                  clash.createdBy ||
-                  'someone'
-                }`}. Is this the same person? <${Answers}
+                : `, kept private by ${clash.createdBy}`}. Is this the same person? <${Answers}
                 yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
                 no="No, a different person" busy=${ask.busy} onYes=${() =>
                   clash.visible ? cancel({ use: clash.id }) : ask.run().catch(() => {})}

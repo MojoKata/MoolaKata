@@ -106,7 +106,9 @@ class Clash(Model):
     name: str
     visible: bool
     private: bool
-    createdBy: str | None
+    # Every person has an owner, a user whose name is kept (users are never deleted); only that
+    # owner makes one private, so one the caller can't see always names them (S10.10.3).
+    createdBy: str
 
 
 @router.get("/persons/clash", response_model=Clash | None)
