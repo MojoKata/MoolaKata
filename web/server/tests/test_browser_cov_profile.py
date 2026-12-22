@@ -304,7 +304,7 @@ def test_a_statement_line_ignored_is_taken_back(browser, household):
     ]
     page.locator(f"{card} .list-item").first.get_by_role("button", name="Remove").click()
     assert page.locator("#confirm-title").inner_text() == (
-        "Stop ignoring Lines Starting “employer match”?"
+        "Stop Ignoring Lines Starting “employer match”?"
     )
     page.get_by_role("button", name="No", exact=True).click()
     assert forgot == []

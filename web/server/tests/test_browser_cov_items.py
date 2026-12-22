@@ -139,7 +139,7 @@ def test_a_valuation_and_an_improvement_refused_show_why_on_their_lines(browser,
     page.fill("#x-valuation-value", "350000")
     page.fill("#x-valuation-date", ahead)
     choose(page, "#x-valuation-source", "appraisal")
-    page.click(".dialog footer button.primary")
+    page.click('.dialog button:has-text("Add"):not(:has-text("Improvement"))')
     row = page.locator(".dialog .list-item", has_text="Appraisal")
     row.wait_for()
     page.fill("#x-improvement-description", "New roof")

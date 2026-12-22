@@ -65,7 +65,7 @@ def test_a_line_refused_twice_over_says_each_refusal(browser, household):
     ahead = "2999-01-01"
     page.fill("#x-valuation-value", "350000")
     page.fill("#x-valuation-date", ahead)
-    page.click(".dialog footer button.primary")
+    page.click('.dialog button:has-text("Add"):not(:has-text("Improvement"))')
     page.fill("#x-improvement-description", "Cov deck")
     page.fill("#x-improvement-amount", "5000")
     page.fill("#x-improvement-date", ahead)
