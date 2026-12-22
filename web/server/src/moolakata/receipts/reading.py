@@ -41,7 +41,7 @@ log = logging.getLogger("moolakata.receipts")
 TIME_LIMIT = 60
 STATEMENT_TIME_LIMIT = 300  # a scanned statement's every page, at about 10 s a page
 MEMORY_CAP = 1536 * 1024 * 1024
-FIELDS = ("date", "amount", "payee")
+FIELDS = ("date", "amount", "payee", "tax")
 
 
 def resident(pid: int) -> int:
@@ -442,6 +442,7 @@ def save_reading(
         "date": found.date.value if found.date else None,
         "amount": found.total.value if found.total else None,
         "payee": found.merchant.value if found.merchant else None,
+        "tax": found.tax.value if found.tax else None,
     }
     if values["payee"]:
         # The merchant as the uploader's payee rules show it (S2.7.7, S9.8.2.5.3), else as a
@@ -456,7 +457,7 @@ def save_reading(
         empty = getattr(r, f) is None
         if (empty or f in filled) and values[f] is not None:
             v = values[f]
-            _given(r, f, Decimal(v) if f == "amount" else v)
+            _given(r, f, Decimal(v) if f in ("amount", "tax") else v)
             filled.add(f)
     r.filled = json.dumps(sorted(filled))
     if check is not None and disagree:
@@ -466,6 +467,9 @@ def save_reading(
     else:
         r.scanTotal = None
         _given(r, "totalChecked", None)
+    from . import lines as receipt_lines
+
+    receipt_lines.read_again(s, r, found.lines)
     index(s, r)
 
 

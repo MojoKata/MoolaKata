@@ -21,6 +21,7 @@ from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.education import (
     Gift,
     GiftBudget,
+    GiftLine,
     GiftPerson,
     GiftPlan,
     GiftPlanGiver,
@@ -1641,5 +1642,124 @@ save.register(
         update=_gift_update,
         delete=_gift_delete,
         read=lambda ctx, record_id: _gift_for(ctx.s, ctx.caller, record_id),
+    )
+)
+
+
+# ---------- the receipt lines a gift's cost is made of (S7.8.9) ----------
+
+
+class GiftLineRecord(Model):
+    """A line of a receipt kept with the gift, and how many of it the gift is (S7.8.9.3)."""
+
+    giftId: IdOf("Gift")  # type: ignore[valid-type]
+    lineId: IdOf("RcLin")  # type: ignore[valid-type]
+    quantity: Decimal
+
+
+class GiftLineOut(GiftLineRecord):
+    id: str
+    version: int
+
+
+def _gift_line_out(gl: GiftLine) -> GiftLineOut:
+    return GiftLineOut(
+        id=gl.id, version=gl.version, giftId=gl.giftId, lineId=gl.lineId, quantity=gl.quantity
+    )
+
+
+@router.get("/gifts/{gift_id}/lines", response_model=list[GiftLineOut])
+def gift_lines(gift_id: str, request: Request, c: Caller = Depends(caller)):
+    """The receipt lines its cost is made of (S7.8.9), each a record of its own."""
+    with server(request).db.read(user=c.id) as s:
+        if access.perms(s, Gift, gift_id, c.id) is None:
+            raise Problem(404, "not-found", "Not found")
+        return [
+            _gift_line_out(gl)
+            for gl in s.scalars(
+                ordered(
+                    select(GiftLine).where(GiftLine.giftId == gift_id, GiftLine.deleted == false()),
+                    "default",
+                )
+            )
+        ]
+
+
+def _gift_line_checked(ctx, body: GiftLineRecord) -> None:
+    """A quantity above none, of a line no more than what is left of it once every other
+    gift's is counted, on a receipt kept with the gift: checked once the save's ops are in,
+    so a receipt attached and lines taken in the same save are counted (S7.8.9)."""
+    if body.quantity <= 0:
+        raise refuse("quantity", "quantity-invalid", "More than zero.")
+    _gift_editable(ctx, body.giftId)
+    gift_id, line_id = body.giftId, body.lineId
+    ctx.verify(f"gift-line:{gift_id}:{line_id}", lambda: _gift_line_fits(ctx, gift_id, line_id))
+
+
+def _gift_line_fits(ctx, gift_id: str, line_id: str) -> None:
+    from ..receipts import lines as receipt_lines
+    from ..store.entities.receipts import ReceiptLine, ReceiptLink
+
+    s = ctx.s
+    kept = s.scalar(
+        select(ReceiptLink.receiptId)
+        .join(ReceiptLine, ReceiptLine.receiptId == ReceiptLink.receiptId)
+        .where(
+            ReceiptLine.id == line_id,
+            ReceiptLine.deleted == false(),
+            ReceiptLink.kind == "gift",
+            ReceiptLink.itemId == gift_id,
+            ReceiptLink.deleted == false(),
+        )
+    )
+    if kept is None:
+        raise refuse("lineId", "line-not-kept-with", "A line of a receipt kept with the gift.")
+    with scoping.as_server(s, "what is left of a receipt's line") as srv:
+        ln = srv.get(ReceiptLine, line_id)
+        if receipt_lines.uses(srv, [ln])[ln.id].given > ln.quantity:
+            raise refuse(
+                "quantity",
+                "quantity-over",
+                f"At most {ln.quantity.normalize():f} of it, less what other gifts are.",
+            )
+
+
+def _gift_line_create(ctx, record_id: str, body: GiftLineRecord) -> None:
+    _gift_line_checked(ctx, body)
+    ctx.s.add(
+        GiftLine(id=record_id, giftId=body.giftId, lineId=body.lineId, quantity=body.quantity)
+    )
+
+
+def _gift_line_editable(ctx, record_id: str) -> GiftLine:
+    gl = ctx.s.get(GiftLine, record_id)
+    if gl is None or gl.deleted:
+        raise Problem(404, "not-found", "Not found")
+    _gift_editable(ctx, gl.giftId)
+    return gl
+
+
+def _gift_line_update(ctx, gl: GiftLine, body: GiftLineRecord) -> None:
+    if (body.giftId, body.lineId) != (gl.giftId, gl.lineId):
+        raise refuse("lineId", "gift-line-fixed", "A gift's line stays with its gift.")
+    _gift_line_checked(ctx, body)
+    gl.quantity = body.quantity
+
+
+save.register(
+    save.Kind(
+        prefix="GfLin",
+        entity=GiftLine,
+        fields=GiftLineRecord,
+        create=_gift_line_create,
+        editable=_gift_line_editable,
+        current=lambda ctx, gl: {
+            "giftId": gl.giftId,
+            "lineId": gl.lineId,
+            "quantity": gl.quantity,
+        },
+        update=_gift_line_update,
+        delete=lambda ctx, gl: gl.mark_deleted(ctx.caller.id),
+        read=lambda ctx, record_id: _gift_line_out(ctx.s.get(GiftLine, record_id)),
     )
 )

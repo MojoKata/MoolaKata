@@ -17,12 +17,13 @@ from .. import access, activity, exactjson, ids, parsing, receipts, settings, ta
 from ..access import Perms
 from ..errors import Problem, new_error_id, refuse
 from ..keys.files import FileError
+from ..receipts import lines as receipt_lines
 from ..receipts import reading, retention
 from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.assets import Item
 from ..store.entities.education import QualifiedExpense
-from ..store.entities.receipts import Receipt, ReceiptLink
+from ..store.entities.receipts import Receipt, ReceiptLine, ReceiptLink
 from ..store.entities.users import User
 from ..store.sortings import ordered
 from . import listfilter, save
@@ -76,8 +77,11 @@ class ReceiptRow(Model):
     access: Access
     date: dt.date | None
     amount: Money | None
+    tax: Money | None
     payee: str | None
     notes: str | None
+    # Whether its lines and tax add up to its amount (S9.8.9.3): none without lines.
+    linesAddUp: bool | None
     tags: list[str]  # the reader's own, by name (S2.6)
     tagIds: list[str]
     links: list[LinkOut]
@@ -270,8 +274,12 @@ def row(s, r: Receipt, held: Perms, user_id: str) -> ReceiptRow:
         access=Access.of(held),
         date=r.date,
         amount=r.amount,
+        tax=r.tax,
         payee=r.payee,
         notes=r.notes,
+        linesAddUp=receipt_lines.adds_up(
+            (ln.amount for ln in receipt_lines.of(s, r.id)), r.tax, r.amount
+        ),
         tags=[t.name for t in tagged],
         tagIds=[t.id for t in tagged],
         links=links,
@@ -510,6 +518,7 @@ class ReceiptRecord(Model):
 
     date: dt.date | None = None
     amount: Money | None = None
+    tax: Money | None = None
     payee: str | None = None
     notes: str | None = None
     tagIds: list[IdOf("Tag")] = Field(  # type: ignore[valid-type]  # the saver's own
@@ -521,7 +530,7 @@ class ReceiptRecord(Model):
     totalChecked: bool | None = None
 
 
-RECEIPT_FIELDS = ("date", "amount", "payee", "notes")
+RECEIPT_FIELDS = ("date", "amount", "tax", "payee", "notes")
 
 
 def _receipt_create(ctx, record_id: str, body: ReceiptRecord) -> None:
@@ -557,7 +566,7 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
         value = getattr(body, f)
         if isinstance(value, str):
             value = value.strip() or None
-        if f == "amount" and value is not None:
+        if f in ("amount", "tax") and value is not None:
             value = abs(Decimal(value))
         if value != getattr(r, f):
             # A value a person gives is theirs: reading again won't replace it.
@@ -668,6 +677,201 @@ save.register(
         update=_link_update,
         delete=lambda ctx, ln: receipts.unlink(ctx.s, ctx.caller.id, ln),
         read=_link_read,
+    )
+)
+
+
+class ReceiptLineRecord(Model):
+    """One line of a receipt (S9.8.9.1), as a draft saves it: typed or corrected in the
+    receipt's dialog, or the part of a split it goes into, set by Split by Lines…
+    (S9.8.9.4)."""
+
+    receiptId: IdOf("Rcpt")  # type: ignore[valid-type]
+    position: int = Field(ge=0)
+    description: str
+    quantity: Decimal = Decimal(1)
+    unitPrice: Money | None = None
+    amount: Money
+    splitId: IdOf("Split") | None = None  # type: ignore[valid-type]
+
+
+class ReceiptLineOut(ReceiptLineRecord):
+    id: str
+    version: int
+    access: Access
+    # Still as read from the receipt, until a person changes it (S9.8.9.2).
+    fromReading: bool
+    # What uses it, as Remove's tooltip says it; none while nothing does. A use the reader
+    # can't see is said without naming it.
+    usedBy: str | None
+    # How many of it gifts' costs use (S7.8.9.1): what is left is offered to another gift.
+    given: Decimal
+    # The category its description last went to at this merchant (S9.8.9.4.1).
+    usualCategoryId: str | None
+
+
+LINE_FIELDS = ("description", "quantity", "unitPrice", "amount")
+
+
+def _used_by(s, user_id: str, use: receipt_lines.Use) -> str | None:
+    """Remove's tooltip (S9.8.9.2): the split or gift that uses the line, named only to one who
+    reads it."""
+    from ..store.entities.education import Gift
+
+    if use.split is not None:
+        t = s.get(Transaction, use.split.transactionId)  # the reader's session: None if unseen
+        if t is None:
+            return "Part of a split not shared with you"
+        return f"Part of the split of {t.payee or 'a transaction'}, {t.date:%b} {t.date.day}"
+    for g, _ in use.gifts:
+        if access.perms(s, Gift, g.id, user_id) is not None:
+            return f"Part of the gift {g.description}"
+    return "Part of a gift not shared with you" if use.gifts else None
+
+
+def line_rows(s, user_id: str, r: Receipt, held: Perms) -> list[ReceiptLineOut]:
+    have = receipt_lines.of(s, r.id)
+    with scoping.as_server(s, "what uses a receipt's lines") as srv:
+        used = receipt_lines.uses(srv, [srv.get(ReceiptLine, ln.id) for ln in have])
+        usual = {
+            d: receipt_lines.usual_category(srv, srv.get(Receipt, r.id), d)
+            for d in {ln.description for ln in have}
+        }
+    return [
+        ReceiptLineOut(
+            id=ln.id,
+            version=ln.version,
+            access=Access.of(held),
+            receiptId=r.id,
+            position=ln.position,
+            description=ln.description,
+            quantity=ln.quantity,
+            unitPrice=ln.unitPrice,
+            amount=ln.amount,
+            splitId=ln.splitId if used[ln.id].split is not None else None,
+            fromReading=ln.fromReading,
+            usedBy=_used_by(s, user_id, used[ln.id]),
+            given=used[ln.id].given,
+            usualCategoryId=usual[ln.description],
+        )
+        for ln in have
+    ]
+
+
+@router.get("/receipts/{receipt_id}/lines", response_model=list[ReceiptLineOut])
+def receipt_lines_of(receipt_id: str, request: Request, c: Caller = Depends(caller)):
+    """Its lines, in their places on it (S9.8.9), each a record of its own."""
+    with server(request).db.read(user=c.id) as s:
+        r, held = receipts.get(s, c.id, receipt_id)
+        return line_rows(s, c.id, r, held)
+
+
+def _line_checked(ctx, body: ReceiptLineRecord) -> Receipt:
+    """A line made or changed: a description and a quantity above none, on a receipt the
+    caller writes; a part it goes into is one of a transaction the receipt is kept with, by
+    the time the save is done (S9.8.9.4)."""
+    if not body.description.strip():
+        raise refuse("description", "description-missing", "What the line is.")
+    if len(body.description) > 200:
+        raise refuse("description", "description-too-long", "At most 200 characters.")
+    if body.quantity <= 0:
+        raise refuse("quantity", "quantity-invalid", "More than zero.")
+    if body.unitPrice is not None and body.unitPrice < 0:
+        raise refuse("unitPrice", "amount-invalid", "Zero or more.")
+    r, _ = receipts.get(ctx.s, ctx.caller.id, body.receiptId, "write")
+    if body.splitId is not None:
+        split_id, record_id = body.splitId, ctx.record_id
+        ctx.verify(f"line-split:{record_id}", lambda: _split_kept_with(ctx, r, split_id))
+    return r
+
+
+def _split_kept_with(ctx, r: Receipt, split_id: str) -> None:
+    from ..store.entities.accounts import Split
+
+    sp = ctx.s.get(Split, split_id)
+    attached = {ln.itemId for ln in receipts.links(ctx.s, r.id) if ln.kind == "transaction"}
+    if sp is None or sp.deleted or sp.transactionId not in attached:
+        raise refuse(
+            "splitId", "split-not-kept-with", "A part of a transaction this receipt is kept with."
+        )
+
+
+def _line_create(ctx, record_id: str, body: ReceiptLineRecord) -> None:
+    _line_checked(ctx, body)
+    ctx.s.add(
+        ReceiptLine(
+            id=record_id,
+            receiptId=body.receiptId,
+            position=body.position,
+            description=body.description.strip(),
+            quantity=body.quantity,
+            unitPrice=body.unitPrice,
+            amount=body.amount,
+            splitId=body.splitId,
+        )
+    )
+
+
+def _line(ctx, record_id: str) -> ReceiptLine:
+    """A live line, of a receipt the caller writes."""
+    ln = ctx.s.get(ReceiptLine, record_id)
+    if ln is None or ln.deleted:
+        raise Problem(404, "not-found", "Not found")
+    receipts.get(ctx.s, ctx.caller.id, ln.receiptId, "write")
+    return ln
+
+
+def _line_current(ctx, ln: ReceiptLine) -> dict:
+    return {
+        "receiptId": ln.receiptId,
+        "position": ln.position,
+        **{f: getattr(ln, f) for f in LINE_FIELDS},
+        "splitId": ln.splitId,
+    }
+
+
+def _line_update(ctx, ln: ReceiptLine, body: ReceiptLineRecord) -> None:
+    """Corrected, it is the person's: a re-reading keeps it (S9.8.6)."""
+    if body.receiptId != ln.receiptId:
+        raise refuse("receiptId", "line-fixed", "A line stays with its receipt.")
+    _line_checked(ctx, body)
+    body.description = body.description.strip()
+    changed = [f for f in LINE_FIELDS if getattr(body, f) != getattr(ln, f)]
+    for f in changed:
+        setattr(ln, f, getattr(body, f))
+    if changed or body.position != ln.position:
+        ln.fromReading = False
+    ln.position = body.position
+    if body.splitId != ln.splitId:
+        ln.splitId = body.splitId
+
+
+def _line_delete(ctx, ln: ReceiptLine) -> None:
+    """Never while something uses it (S9.8.9.2)."""
+    with scoping.as_server(ctx.s, "what uses a receipt's line") as srv:
+        use = receipt_lines.uses(srv, [srv.get(ReceiptLine, ln.id)])[ln.id]
+    if use.any:
+        raise refuse(None, "line-used", _used_by(ctx.s, ctx.caller.id, use) or "It is in use.")
+    ln.mark_deleted(ctx.caller.id)
+
+
+def _line_read(ctx, record_id: str) -> ReceiptLineOut:
+    ln = ctx.s.get(ReceiptLine, record_id)
+    r, held = receipts.get(ctx.s, ctx.caller.id, ln.receiptId)
+    return next(x for x in line_rows(ctx.s, ctx.caller.id, r, held) if x.id == record_id)
+
+
+save.register(
+    save.Kind(
+        prefix="RcLin",
+        entity=ReceiptLine,
+        fields=ReceiptLineRecord,
+        create=_line_create,
+        editable=_line,
+        current=_line_current,
+        update=_line_update,
+        delete=_line_delete,
+        read=_line_read,
     )
 )
 
