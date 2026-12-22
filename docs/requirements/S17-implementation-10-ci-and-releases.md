@@ -32,7 +32,11 @@
        request changes, and on every push to `main`; the `check` job takes their being skipped
        as passing. The mutation preflight's job (`web/dev.sh mutate preflight`, S17.5.12) runs
        the same way: on a pull request only when it changes the server's tests, the mutation
-       tools or what their tree is made from, and on every push to `main`. A pull request's run
+       tools or what their tree is made from, and on every push to `main`; and so does the
+       server's run with every unordered read reversed, on a pull request only when it changes
+       the server (`web/server/`) or what runs its tests (`web/check`, `web/dev.sh`,
+       `web/pins`, `web/install/`, the workflow), since nothing else changes the order its
+       answers may rest on. A pull request's run
        whose tree (the pull request merged into its base) a passing run already tested passes at
        once, every other part skipped: each passing run of a pull request keeps the tree it
        tested as its `tested-tree` artifact, and the first job looks for this run's tree among
