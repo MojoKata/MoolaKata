@@ -26,7 +26,14 @@ apprenticeships, or student-loan repayment.
 
 ## Paid on {#paid-on}
 
-The day it was paid. It counts in that tax year.
+The day it was paid. It counts in that tax year, unless a **Year** is given.
+
+## Year
+
+The tax year it counts in, when not the year it was paid: spring tuition paid in December counts in
+the year of the spring term, so it is matched with that year's distributions. A whole year, as
+`2027`: the year before or after the year paid, no further, as **Paid on** stands each time it is
+saved. Left blank, it counts in the year paid and follows a change of **Paid on**.
 
 ## Kind
 

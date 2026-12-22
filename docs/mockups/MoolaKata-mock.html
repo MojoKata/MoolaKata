@@ -1806,7 +1806,7 @@ function withdrawTab() {
     amt('dist', 'Distributions', 1), amt('exp', 'Qualified Expenses', 2), amt('roll', 'Rolled Over', 3), amt('nc', 'Not Covered', 4, true),
   ] })}
   </div>
-  <div class="card mt"><h3>Add Qualified Expense</h3><div class="row">${field('Expense date', inp('2026-08-15', '', 'date'))}${field('Kind', sel(['Tuition and fees', 'Room and board', 'Books and supplies', 'A computer and internet', 'K-12 tuition', 'Apprenticeship', 'Student-loan repayment'], 'Tuition and fees'))}${field('Expense amount', inp('', '', 'money'))}</div>${field('Description', inp(''))}<div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Receipt</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Expense added">Add</button></div></div>`;
+  <div class="card mt"><h3>Add Qualified Expense</h3><div class="row">${field('Expense date', inp('2026-08-15', '', 'date'))}${field('Year', inp('', '2026, the year paid', 'count'))}${field('Kind', sel(['Tuition and fees', 'Room and board', 'Books and supplies', 'A computer and internet', 'K-12 tuition', 'Apprenticeship', 'Student-loan repayment'], 'Tuition and fees'))}${field('Expense amount', inp('', '', 'money'))}</div>${field('Description', inp(''))}<div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Receipt</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Expense added">Add</button></div></div>`;
 }
 function itemsTab(a) {
   if (a.type === 'precious-metals') {
@@ -4795,7 +4795,8 @@ const GUIDES = {
     <h2 ${hid('Contributor')}>Contributor</h2><p>You, or a person on your list: a grandparent’s contribution is their gift to the beneficiary, counted against the annual gift exclusion.</p>
     <h2 ${hid('Paid from')}>Paid from</h2><p>The bank account it came from, to record both halves of the transfer.</p>
     <h2>Five-year election</h2><p>Superfunding: five years of exclusions given at once, counted a fifth a year, and elected on Form 709; anything above five times its year’s exclusion counts in its own year.</p>
-    <h2 ${hid('Expense date')}>Expense date</h2><p>The day a qualified expense was paid; it counts in that tax year.</p>
+    <h2 ${hid('Expense date')}>Expense date</h2><p>The day a qualified expense was paid; it counts in that tax year, unless a <b>Year</b> is given.</p>
+    <h2 ${hid('Year')}>Year</h2><p>The tax year it counts in, when not the year it was paid: spring tuition paid in December counts in the year of the spring term, so it is matched with that year’s distributions. A whole year, as <code>2027</code>: the year before or after the year paid, no further, as the date stands each time it is saved. Left blank, it counts in the year paid and follows a change of the date.</p>
     <h2 ${hid('Kind')}>Kind</h2><p>Which qualified expense: tuition and fees, room and board, books, a computer, K-12 tuition, an apprenticeship, or student-loan repayment.</p>
     <h2 ${hid('Expense amount')}>Expense amount</h2><p>What it cost.</p>
     <h2 ${hid('Description')}>Description</h2><p>What it was for, kept with its receipts.</p>

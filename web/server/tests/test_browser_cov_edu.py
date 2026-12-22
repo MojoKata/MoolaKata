@@ -1,10 +1,11 @@
 """A 529's tabs driven in headless Chromium (requirements S1.8): its beneficiary chosen in
 Settings, the facts on its Overview, a deposit tagged with who made it, a gift over the
-exclusion, the years' withdrawals against expenses, a qualified expense with its receipt and
-removed, and the Goal tab from no beneficiary to a projection; each list that fails to load
-says why, and one who only reads sees the expense's actions off."""
+exclusion, the years' withdrawals against expenses, a qualified expense's year, a qualified
+expense with its receipt and removed, and the Goal tab from no beneficiary to a projection;
+each list that fails to load says why, and one who only reads sees the expense's actions off."""
 
 import json
+import re
 
 import pytest
 from browser import (
@@ -213,6 +214,41 @@ def test_a_qualified_expense_keeps_its_receipt_and_is_removed(browser, household
     left = h.c.get(f"/ui/api/accounts/{a['id']}/withdrawals").json()["expenses"]
     assert [x["kind"] for x in left] == ["books"]
     assert [p for p in problems if "500 for" not in p] == []
+    page.close()
+
+
+def test_an_expenses_year_is_saved_and_one_too_far_refused_at_its_field(browser, household):
+    """S1.8.3, R3.11: Add Qualified Expense's Year says what a blank gets, the year of the
+    date as typed; a year two from the year paid is refused at the Year field with why, and
+    the year after it is saved and said on the expense's line."""
+    h = household
+    a = a_529(h, "Cov 529 year")
+    form_at = 'form:has-text("Add Qualified Expense")'
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/withdrawals", form_at)
+    form = page.locator(form_at)
+    year = form.locator("#f-year")
+    expect(year).to_have_attribute("placeholder", re.compile(r"^\d{4}, the year paid$"))
+    y = int(months_back(0)[:4]) - 1
+    form.locator("#f-paid-on").fill(f"{y}-12-28")
+    expect(year).to_have_attribute("placeholder", f"{y}, the year paid")
+    form.locator("#f-amount").fill("4000")
+    form.locator("#f-description").fill("Spring term")
+    year.fill(str(y + 2))
+    form.locator("button.primary").click()
+    expect(form.locator("#f-year-err")).to_contain_text(
+        f"Within a year of the year paid: {y - 1} to {y + 1}."
+    )
+    url = f"/ui/api/accounts/{a['id']}/withdrawals"
+    assert h.c.get(url).json()["expenses"] == []
+    year.fill(str(y + 1))
+    expect(form.locator("#f-year-err")).to_have_count(0)
+    form.locator("button.primary").click()
+    page.locator(".toast", has_text="Expense added").wait_for()
+    (e,) = h.c.get(url).json()["expenses"]
+    assert (e["date"], e["year"], e["description"]) == (f"{y}-12-28", y + 1, "Spring term")
+    expect(page.locator(".list-item", has_text="Spring term")).to_contain_text(f"counts in {y + 1}")
+    # The refusal is the save's answer, a 422; nothing else went wrong.
+    assert [p for p in problems if "422 for" not in p] == []
     page.close()
 
 
