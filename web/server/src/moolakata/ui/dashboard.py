@@ -219,11 +219,13 @@ def _held_without_basis(s, writable: list[str]) -> int:
     whole is gone from here: its sale is the Taxes badge's to count (S12.1.1.1). Read from
     each account's replay, as Positions shows them, in the accounts with such a lot recorded:
     shares moved on carry their lot's basis, and its want of one, with them (S2.2)."""
-    where = s.scalars(
-        select(Lot.accountId)
-        .where(Lot.accountId.in_(writable), Lot.deleted == false(), Lot.basisMissing)
-        .distinct()
-    ).all()
+    where = set(
+        s.scalars(
+            select(Lot.accountId).where(
+                Lot.accountId.in_(writable), Lot.deleted == false(), Lot.basisMissing
+            )
+        )
+    )
     return sum(
         1
         for account_id in where
