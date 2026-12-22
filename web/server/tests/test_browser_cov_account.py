@@ -13,6 +13,7 @@ from browser import (
     SAVED_TOAST,
     made,
     open_page,
+    picked,
     press_in_dialog,
     signed_in,
     wait,
@@ -143,6 +144,33 @@ def test_a_mismatch_keeps_both_rows_and_is_accepted_as_an_adjustment(browser, ho
     txns = h.c.get("/ui/api/transactions", params={"account": [acct["id"]]}).json()["items"]
     adjusted = [t for t in txns if t["kind"] == "adjustment"]
     assert [t["memo"] for t in adjusted] == ["the bank's own rounding"]
+    assert problems == []
+    page.close()
+
+
+def test_a_mismatch_after_days_not_imported_offers_import_file_for_its_account(browser, household):
+    """S1.11.4: a balance that parts after days no import covers names that gap among what may
+    explain it, with Import File, which opens the import dialog on this account."""
+    h = household
+    acct = account(h, "Cov gap mismatch", institution="Gap Two CU")
+    imported(h, acct, "aug.csv", b"Date,Description,Amount,Balance\n"
+                                 b"2026-08-01,Pay,100.00,100.00\n"
+                                 b"2026-08-05,Shop,-10.00,90.00\n")  # fmt: skip
+    # What happened between them is missing: the balance read in September parts.
+    imported(h, acct, "sep.csv", b"Date,Description,Amount,Balance\n"
+                                 b"2026-09-10,Pay,100.00,500.00\n")  # fmt: skip
+    path = f"/ui/accounts/{acct['id']}/reconcile"
+    page, problems = signed_in(browser, h, path, "h3:has-text('Mismatch on')")
+    card = page.locator(".card", has=page.locator("h3:has-text('Mismatch on')"))
+    gap = card.locator(".list-item", has_text="has no imports")
+    assert " ".join(gap.inner_text().split()) == (
+        "Gap: Aug 6, 2026 to Sep 9, 2026 has no imports. Import File"
+    )
+    gap.get_by_role("button", name="Import File").click()
+    wait(page, ".dialog input[type=file]", problems)
+    assert picked(page.locator(".dialog"), "#f-into-account") == acct["id"]
+    page.locator(".dialog").get_by_role("button", name="Cancel").click()
+    wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()
 
