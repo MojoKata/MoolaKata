@@ -57,8 +57,8 @@ the baseline.
 
 ## Needs Attention
 
-Transactions to categorise, lots without a cost basis, accounts whose reported balance doesn't match
-or whose next statement is overdue, an occasion coming up with nothing bought yet, a return past its
+Transactions to categorise, receipts in your inbox, lots without a cost basis, accounts whose
+reported balance doesn't match or whose next statement is overdue, an occasion coming up with nothing bought yet, a return past its
 due date, a year whose realized gains changed after its federal return was filed, giving behind the
 even pace to its target, a holding still valued from an old statement, items valued over a year ago,
 a connection that needs a sign-in or is failing, and stale prices. Admins also see a price source

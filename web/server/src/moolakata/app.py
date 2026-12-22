@@ -97,6 +97,10 @@ class Server:
     market_days: dict = field(default_factory=dict)
     # This server's link key's public half and fingerprint, once worked out (S11.1).
     link_public: tuple[bytes, str] | None = None
+    # The navigation's counts each user was last sent, so a write tells only those whose
+    # counts it moved (S12.1.1.1); one count at a time, so the last kept is the newest.
+    badges_sent: dict[str, dict[str, int]] = field(default_factory=dict)
+    badges_lock: threading.Lock = field(default_factory=threading.Lock)
 
     def __post_init__(self) -> None:
         self.jobs = Jobs(
@@ -118,15 +122,20 @@ class Server:
 
     def told(self, touched: dict[str, set[str]]) -> None:
         """A write committed (store/written.py): everyone who can read the accounts whose
-        transactions it wrote hears `transactions`, and everyone an Activity entry it made shows
-        to hears `activity` (S12.6). Bare events: each screen asks its own out-of-date check,
-        through the caller's own access, what changed for it (S12.20.1.1)."""
+        transactions it wrote hears `transactions`, everyone an Activity entry it made shows
+        to hears `activity`, and those whose navigation counts it moved hear `badges` (S12.6).
+        Bare events: each screen asks its own out-of-date check, through the caller's own
+        access, what changed for it (S12.20.1.1)."""
         from sqlalchemy import select
 
         from .store import access_views
         from .store.entities.accounts import Account, Transaction
         from .store.entities.core import Activity
 
+        if touched["kinds"]:
+            self.recount()
+        if not (touched["accounts"] or touched["txns"] or touched["activity"]):
+            return
         with self.db.read(unscoped="the live stream: who reads what a write touched") as s:
             accounts = set(touched["accounts"])
             if touched["txns"]:
@@ -156,27 +165,37 @@ class Server:
         return set(s.scalars(select(view.c.userId).where(view.c.targetId.in_(targets))))
 
     def badges(self, caller) -> dict[str, int]:
-        """The navigation's counts (S12.1.1), sent on the live stream; they grow with the
-        screens that have them. Keys are the entries' labels, lowercased."""
-        counts: dict[str, int] = {}
+        """The navigation's counts (S12.1.1.1), sent on the live stream. Keys are the entries'
+        labels, lowercased."""
         if self.store is None:
-            return counts
-        from . import alerts, clock, gifts
-        from .auth import signup
+            return {}
+        from . import badges
 
-        with self.db.read(unscoped="app: badges") as s:
-            unseen = alerts.unseen(s, caller.id, caller.admin)
-            waiting = len(signup.waiting(s)) if caller.admin else 0
-            # Occasions inside their lead time with a receiver nothing is bought for yet
-            # (S7.7.3).
-            due = sum(1 for u in gifts.upcoming(s, caller.id, clock.today()) if u.due)
-        if due:
-            counts["gifts"] = due
-        if unseen:
-            counts["alerts"] = unseen
-        if waiting:
-            counts["users and groups"] = waiting
+        with self.badges_lock:
+            counts = badges.counts(self, caller.id, caller.admin)
+            self.badges_sent[caller.id] = counts
         return counts
+
+    def recount(self) -> None:
+        """A write that may move the navigation's counts: each user with a page open whose
+        counts moved since they were last sent hears `badges` (S12.6)."""
+        from . import badges
+        from .auth.users import is_admin
+
+        users = sorted(self.events.users())
+        if not users:
+            return
+        with self.db.read(unscoped="the live stream: who is an admin, for their counts") as s:
+            admins = {u for u in users if is_admin(s, u)}
+        moved = []
+        with self.badges_lock:
+            for u in users:
+                counts = badges.counts(self, u, u in admins)
+                if self.badges_sent.get(u) != counts:
+                    self.badges_sent[u] = counts
+                    moved.append(u)
+        if moved:
+            self.events.publish("badges", {}, users=moved)
 
     def import_cap(self) -> int:
         """The largest file the connector may post: Settings › Imports' size (S16.8), with the

@@ -313,9 +313,9 @@ def on_tax_documents(s: Session, receipt_id: str) -> list:
     )
 
 
-def kept_with(s: Session, receipt_id: str) -> int:
-    """How many things a receipt is kept with, whoever reads them: its live links to live
-    records, counted as the server and never named (S9.3)."""
+def _kept(column, receipts):
+    """A select of `column` (of the ReceiptLink table) over the live links of `receipts` (the
+    table's column → condition) to live records, whoever reads them (S9.3)."""
     from ..store import views
     from ..store.entities.education import Gift
     from ..store.entities.giving import Donation
@@ -339,13 +339,43 @@ def kept_with(s: Session, receipt_id: str) -> int:
                 exists().where(t.c.id == rl.c.itemId, t.c.effectiveDeleted == false()),
             )
         )
-    q = (
-        select(func.count())
+    return (
+        select(column(rl))
         .select_from(rl)
         .join(live, live.c.id == rl.c.id)
-        .where(rl.c.receiptId == receipt_id, live.c.effectiveDeleted == false(), or_(*found))
+        .where(receipts(rl.c.receiptId), live.c.effectiveDeleted == false(), or_(*found))
     )
+
+
+def kept_with(s: Session, receipt_id: str) -> int:
+    """How many things a receipt is kept with, whoever reads them: its live links to live
+    records, counted as the server and never named (S9.3)."""
+    q = _kept(lambda _: func.count(), lambda c: c == receipt_id)
     return s.scalar(scoping.unscoped(q, "how many things a receipt is kept with"))
+
+
+def in_inbox(s: Session, user_id: str) -> int:
+    """How many receipts are in the user's inbox (S9.3): their own, kept with nothing, whoever
+    reads what it would be kept with, and on no tax document they read; read in the user's
+    session. The Receipts list's Inbox, the Dashboard's line and the navigation's badge
+    (S12.1.1.1) count the same."""
+    from ..store.entities.taxes import TaxDocument
+
+    mine = set(
+        s.scalars(select(Receipt.id).where(Receipt.ownerId == user_id, Receipt.deleted == false()))
+    )
+    if not mine:
+        return 0
+    q = _kept(lambda rl: rl.c.receiptId, lambda c: c.in_(mine))
+    kept = set(s.scalars(scoping.unscoped(q, "which of a user's receipts are kept with anything")))
+    filed = set(
+        s.scalars(
+            select(TaxDocument.receiptId).where(
+                TaxDocument.receiptId.in_(mine), TaxDocument.deleted == false()
+            )
+        )
+    )
+    return len(mine - kept - filed)
 
 
 def perms_for(s: Session, user_id: str, r: Receipt) -> access.Perms | None:

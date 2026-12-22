@@ -155,7 +155,7 @@ export default function Dashboard() {
           ? d.attention.map((/** @type {any} */ a) =>
             html`
               <div
-                class="list-item"><${Icon} name=${a.kind === 'uncategorised'
+                class="list-item"><${Icon} name=${INFO.includes(a.kind)
                   ? 'info'
                   : 'alert'} /><div class="grow small">${said(a.text)}</div><a href=${a
                   .link}>See</a></div>
@@ -193,6 +193,9 @@ function rhythm(/** @type {string} */ every) {
     year: 'yearly',
   })[every] || (every === 'twice a month' ? every : `every ${every}`);
 }
+
+/** The Needs Attention lines that are work to do rather than something wrong. */
+const INFO = ['uncategorised', 'receipts-inbox'];
 
 const TONE =
   /** @type {Record<string, string>} */ ({ 'on track': 'ok', ahead: 'ok', behind: 'warn' });

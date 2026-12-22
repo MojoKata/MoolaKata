@@ -1,6 +1,7 @@
 // Receipts (requirements S9): drop files to upload them, the inbox of receipts attached to
 // nothing yet, search, and the receipts as a gallery of cards or a grid of rows (#932).
 import { useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
@@ -13,7 +14,9 @@ import { ReceiptsList } from '../components/receipts-list.js';
 export default function Receipts() {
   useTitle('Receipts');
   useGuide('receipts');
-  const [show, setShow] = useState('all');
+  // `?show=inbox`, the Dashboard's line to it, opens on the inbox (S12.2.11).
+  const { query } = useLocation();
+  const [show, setShow] = useState(query.show === 'inbox' ? 'inbox' : 'all');
   const [q, setQ] = useState('');
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
