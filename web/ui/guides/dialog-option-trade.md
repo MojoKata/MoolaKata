@@ -1,5 +1,11 @@
 # Add Trade
 
+## Kind {#kind}
+
+**Stock / ETF** for shares of a stock, an ETF or a fund; **Option** for a contract; **Crypto** for
+coins. Each kind keeps what you typed in it while you look at another; **Record** records the one
+shown. The kind is chosen here, whatever Positions shows.
+
 ## Trade {#action}
 
 **Buy to open** a long call or put; **sell to open** writes one, a short position: a negative lot

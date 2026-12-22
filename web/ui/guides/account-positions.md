@@ -12,8 +12,9 @@ What this account holds and has closed, as Positions shows them for every accoun
 
 Each instrument: long or short, the quantity, its cost (for a short position, the credit), the
 market value at the latest close, the unrealized gain or loss, and whether its lots are short or
-long term. Click one for its lots. An option also shows its expiry, with **Close…**, **Expired,
-Assigned or Exercised…** and **Type a Mark…**. To group legs as a strategy, use Positions.
+long term. Click one for its lots and **Close…**, which starts the trade that closes it, of its
+kind. An option also shows its expiry, with **Expired, Assigned or Exercised…** and **Type a
+Mark…**. To group legs as a strategy, use Positions.
 
 ## Closed
 
