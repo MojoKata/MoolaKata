@@ -27,7 +27,7 @@ One whose symbol no price source knew at the last daily refresh says so: check t
 trades, or add a source that lists it in Settings › Prices.
 
 An option also shows its days to expiry; opened, its expiry and its other actions: **Expired,
-Assigned or Exercised…**, which records its end, and **Type a Mark…**, which gives it a price when
+Assigned or Exercised…**, which records its end, and **Type Mark…**, which gives it a price when
 the price source has none.
 
 ## Select

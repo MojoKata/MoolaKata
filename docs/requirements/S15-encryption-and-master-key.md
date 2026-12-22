@@ -299,7 +299,8 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       still give the data key that opens every later copy, so a rotation always re-encrypts. It
       is done in Settings › Key Storage:
       1. **Rotate** (admins) asks for the password again and **the current phrase**, or a
-         break-glass code from the host when it is lost (S15.5.2), so an admin's session alone
+         break-glass code from the host when it is lost (S15.5.2): it asks *Do you have the
+         recovery phrase?*, and **No** shows the break-glass path. So an admin's session alone
          can't change the phrase the household holds; a wrong one counts toward the sign-in
          lockout. It lists **the copies on the host**, each re-encrypted (the default), deleted
          or left, as at a re-encryption (S15.7.2). It then makes a new key in the server's

@@ -82,7 +82,7 @@ def test_a_line_refused_twice_over_says_each_refusal(browser, household):
         route.fulfill(status=403, content_type="application/problem+json", body=json.dumps(body))
 
     page.route("**/ui/api/save", refused_whole)
-    page.get_by_role("button", name="Record the Sale…").click()
+    page.get_by_role("button", name="Record Sale…").click()
     page.click(".dialog footer button.primary")
     wait(page, f'.dialog .list-item:has-text("Cov deck") .err:has-text("{READ_ONLY}")', problems)
     for line in ("Cov deck", "Estimate"):

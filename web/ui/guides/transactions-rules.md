@@ -19,7 +19,7 @@ receipts you add: a rule that renames a payee renames the merchant a receipt nam
 ## Add Rule
 
 Adds a rule at the end of the list, the first one while there are none, and shows it on the right; **Discard** takes it away again. A
-transaction's own dialog offers **Make a Rule**, which opens **New Rule** over it with its payee
+transaction's own dialog offers **Make Rule**, which opens **New Rule** over it with its payee
 and category filled in.
 
 ## Apply to the uncategorised

@@ -9,7 +9,16 @@ import { andWords, date, today } from '../kit/format.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { useTitle } from '../components/frame.js';
 import { Avatar, Failed, Loading } from '../kit/bits.js';
-import { errAt, Field, FormError, Input, Select, TypedInput } from '../kit/fields.js';
+import {
+  Acknowledge,
+  errAt,
+  Field,
+  FormError,
+  Input,
+  KEPT_FIRST,
+  Select,
+  TypedInput,
+} from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { ModelsChart } from '../charts/chart.js';
@@ -26,7 +35,7 @@ import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form
 import { asFields, DAY } from './gifts.js';
 import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
+import { Action, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
 import { startAgain } from '../store/prefs.js';
 import { ListGrid } from '../components/listgrid.js';
 
@@ -390,8 +399,8 @@ function RelationshipDialog({ close, me, r }) {
       save.run().catch(
         () => {},
       )} changed=${() => JSON.stringify(f) !== was}
-      footer=${html`${
-        r
+      footer=${html`
+        ${r
           ? html`
             <button type="button" class="btn danger" disabled=${remove.busy}
               onClick=${async () => {
@@ -402,8 +411,9 @@ function RelationshipDialog({ close, me, r }) {
               }}>Remove</button><span class="spacer"
             ></span>
           `
-          : null
-      }<button class="btn primary" disabled=${save.busy}>${r ? 'Save' : 'Add'}</button>`}>
+          : null}<button type="button" class="btn" data-cancel>Discard</button><button class="btn primary"
+          disabled=${save.busy}>Save</button>
+      `}>
       ${admin
         ? html`
           <${Field} label="Person" id="person"
@@ -499,7 +509,7 @@ function Email({ p, reload }) {
           `
           : null}
         <${FormError} error=${save.error} shown=${['email']} />
-        <button class="btn" disabled=${save.busy}>Send the Confirmation Link</button></form>
+        <button class="btn" disabled=${save.busy}>Send Confirmation Link</button></form>
   `;
 }
 
@@ -627,7 +637,10 @@ function TwoStepSetup({ close, setup }) {
   return html`
     <${Dialog} title="Turn On Two-Step Sign-In" close=${close}
       onSubmit=${() => save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${save.busy}>Turn On</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${save.busy}>Turn On</button>
+      `}>
       <div class="qr"><img src=${setup.qrImage} width="180" height="180"
         alt="QR code for your authenticator app" /></div>
       <p class="small center"><span class="dim">Key:</span> <code class="key">${key}</code></p>
@@ -647,19 +660,24 @@ function TwoStepSetup({ close, setup }) {
 function RecoveryCodes({ close, codes, fresh }) {
   useDialogGuide('dialog-recovery-codes');
   const text = codes.join('\n') + '\n';
+  const [saved, setSaved] = useState(false);
   return html`
     <${Dialog} title=${fresh ? 'New Recovery Codes' : 'Two-Step Sign-In Is On'} close=${close}
-      onSubmit=${() => close(true)}
+      onSubmit=${() => saved && close(true)}
       note="They won't be shown again."
       footer=${html`
         <button type="button" class="btn" onClick=${() =>
           navigator.clipboard?.writeText(text).then(() => toast('Copied'))}>Copy</button>
         <a class="btn" download="moolakata-recovery-codes.txt"
           href=${'data:text/plain;charset=utf-8,' + encodeURIComponent(text)}>Download</a>
-        <button class="btn primary">I've Saved Them</button>
+        <${Action} type="submit" class="btn primary" why=${saved
+          ? null
+          : KEPT_FIRST}>Done</${Action}>
       `}>
       ${fresh ? html`<${Attention}>The old ones no longer work.</${Attention}>` : null}
       <ul class="codes">${codes.map((c) => html`<li><code>${c}</code></li>`)}</ul>
+      <${Acknowledge} label="I've saved the recovery codes" id="codes-saved" on=${saved}
+        onChange=${setSaved} />
       </${Dialog}>
   `;
 }
@@ -670,7 +688,8 @@ const NEW_SET = 'new';
 
 /**
  * A set's name asked for (S6.3.2): New Set… and Rename…. `save` makes the change, its refusal
- * shown here (a name taken, a blank one).
+ * shown here (a name taken, a blank one). `ok` is Save for a new set, saved at once, and Done
+ * for a name kept in the card's draft (S12.15.8).
  * @param {{ close: (v?: any) => void, title: string, ok: string, name?: string,
  *   save: (name: string) => Promise<any> }} p
  */
@@ -688,7 +707,10 @@ function SetName({ close, title, ok, name = '', save }) {
   };
   return html`
     <${Dialog} title=${title} close=${close} onSubmit=${submit}
-      footer=${html`<button class="btn primary">${ok}</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button><button
+          class="btn primary">${ok}</button>
+      `}>
       <${Field} label="Name" id="name" error=${error ? error.message : null}>
         <${Input} value=${typed} placeholder="ex: Conservative" onInput=${setTyped} />
         </${Field}>
@@ -729,7 +751,7 @@ function Assumptions() {
   const newSet = () =>
     openDialog(SetName, {
       title: 'New Set',
-      ok: 'Add the Set',
+      ok: 'Save',
       save: async (/** @type {string} */ name) => {
         const [made] = await saveNow((d) =>
           d.add(AsmRec, { name, isDefault: false, figures: copied(shown.figures) })
@@ -740,7 +762,7 @@ function Assumptions() {
   const rename = () =>
     openDialog(SetName, {
       title: `Rename ${rec.get('name')}`,
-      ok: 'Rename',
+      ok: 'Done',
       name: rec.get('name'),
       // Kept in the card's draft, saved with its Save (S6.3.2.2).
       save: (/** @type {string} */ name) => {

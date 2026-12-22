@@ -28,7 +28,7 @@ def test_last_years_target_is_set_as_an_amount_then_a_percent_of_the_agi(browser
     page, problems = signed_in(browser, h, "/ui/giving", "main .card.kpi")
     page.get_by_role("button", name=str(YEAR - 1), exact=True).click()
     wait(page, f'main .empty:has-text("No giving plan for {YEAR - 1} yet")', problems)
-    page.get_by_role("button", name="Set a Target").click()
+    page.get_by_role("button", name="Set Target").click()
     wait(page, f'{DIALOG}:has-text("Giving Plan {YEAR - 1}") #x-target-kind', problems)
     page.locator(f"{DIALOG} #x-target-kind").get_by_role("radio", name="A fixed amount").click()
     page.fill(f"{DIALOG} #f-amount", "5,000")
@@ -242,7 +242,7 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
     wait(page, f'{DIALOG}:has-text("Winter coats")', problems)
     text = page.locator(DIALOG).inner_text()
     assert "Date" not in text and "Deductible" not in text
-    attach = page.locator(DIALOG).get_by_role("button", name="Attach the Acknowledgement")
+    attach = page.locator(DIALOG).get_by_role("button", name="Attach Acknowledgement")
     assert attach.get_attribute("data-tip") == "Shared with you to read"
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")

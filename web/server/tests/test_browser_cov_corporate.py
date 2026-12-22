@@ -1,5 +1,5 @@
 """Add Corporate Action's holding driven in headless Chromium (requirements S3.10): with
-nothing held it chooses none and Record It waits; a holding of options alone, or a short one,
+nothing held it chooses none and Save waits; a holding of options alone, or a short one,
 says so by its name. What is held is the server's answer, changed."""
 
 import json

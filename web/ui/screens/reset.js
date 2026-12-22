@@ -32,7 +32,7 @@ export default function Reset() {
           </${Field}>
           <${FormError} error=${save.error} shown=${['password']} />
           <button class="btn primary" style=${{ width: '100%', justifyContent: 'center' }}
-            disabled=${save.busy}>Change the Password</button>
+            disabled=${save.busy}>Change Password</button>
           </form>
           </${AuthCard}>
   `;

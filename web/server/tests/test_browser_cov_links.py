@@ -50,7 +50,7 @@ def ok_problems(page, *codes: str) -> None:
 
 def test_reset_copy_asks_the_password_again_and_shows_the_new_words_at_once(page):
     """S11.9.8: Reset Copy, once confirmed (and the password given again), deletes the copy
-    and opens the words dialog Create the Access Key uses, which makes the new key as it
+    and opens the words dialog Create Access Key uses, which makes the new key as it
     opens: closed, the list shows the key made."""
     visit(page, "/ui/settings/links")
     row = copy_row(page)
@@ -63,7 +63,7 @@ def test_reset_copy_asks_the_password_again_and_shows_the_new_words_at_once(page
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_have_text("Your Password Again")
     page.fill("#f-reauth-password", PASSWORD)
-    dialog.get_by_role("button", name="Go On").click()
+    dialog.get_by_role("button", name="Continue").click()
     expect(dialog.get_by_role("heading")).to_have_text("Access Key for doe-parents")
     expect(dialog.locator(".words .word")).to_have_count(12)
     assert len(sent) == 2
@@ -83,7 +83,7 @@ def test_reset_copy_with_its_words_saved_makes_the_new_key(page):
     page.get_by_role("alertdialog").get_by_role("button", name="Yes").click()
     dialog = page.locator(".dialog")
     expect(dialog.locator(".words .word")).to_have_count(12)
-    done = dialog.get_by_role("button", name="Done, Words Saved")
+    done = dialog.get_by_role("button", name="Done", exact=True)
     expect(done).to_be_disabled()
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     dialog.get_by_role("button", name="Copy").click()
@@ -169,7 +169,7 @@ JOB = {"id": "Job_x", "kind": "reset-copy", "state": "queued", "progress": 0, "r
 
 
 def test_a_failed_reset_and_a_refused_access_key_say_why(page):
-    """S11.9.8: a reset whose job fails says so on the card; Create the Access Key refused says
+    """S11.9.8: a reset whose job fails says so on the card; Create Access Key refused says
     so in its dialog."""
     failed = JOB | {"state": "failed", "error": {"message": "The folder is in use."}}
     page.route("**/ui/api/settings/links/*/reset-copy",
@@ -182,7 +182,7 @@ def test_a_failed_reset_and_a_refused_access_key_say_why(page):
     done_routes(page)
     listed(page, copy={"keyMadeAt": None})
     acted(page, "copy-key", {"code": "key-exists", "detail": "This copy has its access key."}, 409)
-    copy_row(page).get_by_role("button", name="Create the Access Key").click()
+    copy_row(page).get_by_role("button", name="Create Access Key").click()
     dialog = page.locator(".dialog")
     expect(dialog.locator(".notice.bad")).to_contain_text("This copy has its access key.")
     press_in_dialog(page, "Escape")
@@ -198,12 +198,12 @@ def test_create_the_access_key_closed_or_saved(page):
     for saved in (False, True):
         listed(page, copy={"keyMadeAt": None})
         acted(page, "copy-key", words)
-        copy_row(page).get_by_role("button", name="Create the Access Key").click()
+        copy_row(page).get_by_role("button", name="Create Access Key").click()
         dialog = page.locator(".dialog")
         expect(dialog.locator(".words .word")).to_have_count(12)
         if saved:
             page.check("#f-words-saved")
-            dialog.get_by_role("button", name="Done, Words Saved").click()
+            dialog.get_by_role("button", name="Done", exact=True).click()
             toast(page, "Access key made · pulling from doe-parents")
         else:
             press_in_dialog(page, "Escape")
@@ -414,11 +414,11 @@ def test_a_pause_refuses_a_blank_then_runs_its_time_and_resumes(page):
 
 
 def test_an_invitation_is_made_copied_and_withdrawn(page):
-    """S11.1.1: Invite a Server makes a code, shown once and copied; the invitation waits in
+    """S11.1.1: Invite Server makes a code, shown once and copied; the invitation waits in
     the list until it is withdrawn, then is listed as ended."""
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     visit(page, "/ui/settings/links")
-    page.get_by_role("button", name="Invite a Server").click()
+    page.get_by_role("button", name="Invite Server").click()
     dialog = page.locator(".dialog")
     code = dialog.locator("code")
     expect(code).to_contain_text("mkl1.")
@@ -445,7 +445,7 @@ def test_a_link_code_is_refused_at_its_field_or_asks_to_link(page):
     """S11.1.2: Connect waits for a code; a damaged one is refused at the field; one taken
     says whom it asked."""
     visit(page, "/ui/settings/links")
-    page.get_by_role("button", name="Enter a Link Code").click()
+    page.get_by_role("button", name="Enter Link Code").click()
     dialog = page.locator(".dialog")
     connect = dialog.get_by_role("button", name="Connect")
     expect(connect).to_be_disabled()
@@ -462,7 +462,7 @@ def test_a_link_code_is_refused_at_its_field_or_asks_to_link(page):
     page.unroute("**/ui/api/settings/links/join")
     nameless = link(state="pending")
     page.route("**/ui/api/settings/links/join", lambda route: route.fulfill(json=nameless))
-    page.get_by_role("button", name="Enter a Link Code").click()
+    page.get_by_role("button", name="Enter Link Code").click()
     page.fill("#f-link-code", "mkl1.another")
     dialog.get_by_role("button", name="Connect").click()
     toast(page, "Asked the server to link")
@@ -478,7 +478,7 @@ def test_an_invitation_that_cant_be_made_says_why(page):
         lambda route: route.fulfill(status=409, json={"code": "no-certificate", "detail": why}),
     )
     visit(page, "/ui/settings/links")
-    page.get_by_role("button", name="Invite a Server").click()
+    page.get_by_role("button", name="Invite Server").click()
     dialog = page.locator(".dialog")
     expect(dialog.locator(".notice.bad")).to_contain_text(why)
     expect(dialog.get_by_role("button", name="Copy")).to_be_disabled()

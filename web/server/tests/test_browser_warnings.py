@@ -75,7 +75,7 @@ def test_lots_moved_in_say_a_cost_is_missing_until_it_is_typed(browser, househol
 
 
 def test_a_different_person_by_a_name_already_here_needs_a_birth_year(browser, household):
-    """S10.10.3: a new person by the name of one already here shows them; A Different Person
+    """S10.10.3: a new person by the name of one already here shows them; No (a different person)
     warns by Birthday that the birth year must differ from theirs; a name typed again, the
     warning goes."""
     page, problems = signed_in(
@@ -89,7 +89,7 @@ def test_a_different_person_by_a_name_already_here_needs_a_birth_year(browser, h
     page.click(".dialog footer button.primary")
     wait(page, '.dialog .notice:has-text("Lisa Doe is already here")', problems)
     assert page.locator(hint).count() == 0, "not yet marked a different person"
-    page.click('.dialog button:has-text("A Different Person")')
+    page.click('.dialog button[aria-label="No, a different person"]')
     wait(page, f'{hint}:text-is("A birth year that differs from theirs.")', problems)
     page.fill(".dialog #f-name", "Lisa Dee")
     wait(page, hint, problems, state="detached")

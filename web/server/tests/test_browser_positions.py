@@ -230,7 +230,7 @@ def test_an_options_mark_typed_is_its_value_until_a_close(browser, household):
     option(h, acct, OPENED, "buy-to-open", "ZMK", "call", "75", premium="2.00")
     page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZMK")
     row(page, "ZMK").locator(".grid-toggle").click()
-    page.get_by_role("button", name="Type a Mark…").click()
+    page.get_by_role("button", name="Type Mark…").click()
     wait(page, "#f-mark-price", problems)
     assert page.locator(".dialog").inner_text().startswith("Mark ZMK")
     page.fill("#f-mark-price", "3.25")
@@ -257,7 +257,7 @@ def test_a_mark_typed_today_opens_to_be_changed(browser, household):
     page.reload()
     wait(page, 'main .grid-row:has-text("ZMA"):has-text("typed mark")', problems)
     row(page, "ZMA").locator(".grid-toggle").click()
-    page.get_by_role("button", name="Type a Mark…").click()
+    page.get_by_role("button", name="Type Mark…").click()
     wait(page, "#f-mark-price", problems)
     assert Decimal(page.input_value("#f-mark-price")) == Decimal("3.25")
     page.fill("#f-mark-price", "4")
@@ -647,9 +647,11 @@ def test_a_roll_is_proposed_and_kept_or_left_on_its_own(browser, household, keep
     page, problems = signed_in(browser, h, "/ui/positions/strategies", f"text=Rolled {sym}")
     notice = page.locator(".notice", has_text=f"in Rolled {sym}")
     [shown] = strategies_of(h, acct)
-    assert f"the day a leg of {shown['name']} on {sym} closed: a roll?" in notice.inner_text()
+    said = f"the day a leg of {shown['name']} on {sym} closed. Keep it in the strategy?"
+    assert said in notice.inner_text()
     assert notice.locator("b").inner_text() == shown["name"] != ""
-    notice.get_by_role("button", name="Keep It in the Strategy" if keep else "Not a Roll").click()
+    yes, no = "Yes, keep it in the strategy", "No, it isn't a roll"
+    notice.get_by_role("button", name=yes if keep else no).click()
     toast(page, "Rolled into the strategy" if keep else "Left on its own", problems)
     wait(page, f'.notice:has-text("in Rolled {sym}")', problems, state="detached")
     (st,) = strategies_of(h, acct)
@@ -664,7 +666,7 @@ def test_a_roll_is_proposed_and_kept_or_left_on_its_own(browser, household, keep
 
 def test_a_short_call_against_shares_is_offered_as_a_covered_call(browser, household):
     # S3.5.2: shares and a short call on them are offered as a covered call, the shares'
-    # quantity named; Group them makes it.
+    # quantity named; Yes groups them.
     h = household
     acct = brokerage(h, "Covered")
     trade(h, acct, f"{months_back(3)}-03", "buy", "ZCC", 100, 40)
@@ -674,7 +676,7 @@ def test_a_short_call_against_shares_is_offered_as_a_covered_call(browser, house
     text = notice.inner_text()
     assert "2 legs on ZCC in Covered look like a covered call" in text, text
     assert "100 ZCC" in text
-    notice.get_by_role("button", name="Group Them").click()
+    notice.get_by_role("button", name="Yes, group them as a strategy").click()
     toast(page, "Grouped as a covered call", problems)
     (st,) = strategies_of(h, acct)
     assert st["shape"] == "Covered call"
@@ -741,9 +743,9 @@ def test_an_adjusted_underlying_gives_its_contracts_a_new_root(browser, househol
     h = household
     acct = short_put_strategy(h, "Adjusted desk", "ZAJ")
     page, problems = signed_in(
-        browser, h, "/ui/positions/strategies", 'button:has-text("An Underlying Was Adjusted")'
+        browser, h, "/ui/positions/strategies", 'button:has-text("Adjust Contracts")'
     )
-    page.click('button:has-text("An Underlying Was Adjusted")')
+    page.click('button:has-text("Adjust Contracts")')
     wait(page, "#f-adjust-underlying", problems)
     choose(page, "#f-adjust-underlying", label="ZAJ")
     wait(page, '.dialog:has-text("Options on ZAJ after a corporate action")', problems)

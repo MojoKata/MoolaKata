@@ -415,7 +415,8 @@ def test_two_step_sign_in_through_the_app(page):
     wait_guide(john, "dialog-recovery-codes")
     codes = john.locator(".dialog ul.codes code").all_inner_texts()
     assert len(codes) == 10
-    john.get_by_role("button", name="I've saved them").click()
+    john.check(".dialog #f-codes-saved")
+    john.locator(".dialog").get_by_role("button", name="Done", exact=True).click()
     john.wait_for_selector("#two-step .pill.ok")
     assert "10 recovery codes left" in john.inner_text("#two-step")
     assert john.problems == []
@@ -507,17 +508,17 @@ def test_sign_up_through_the_app(page):
     guest.fill("#f-email", "erin@shaw.family")
     guest.fill("#f-username", "jane")  # taken: it is asked for again once the email is confirmed
     guest.fill("#f-password", "a long passphrase for erin")
-    guest.get_by_role("button", name="Ask for an Account").click()
+    guest.get_by_role("button", name="Request Account").click()
     guest.wait_for_selector("text=a link to confirm it is on its way")
     url = last_mail_link()
     assert "/ui/signup/confirm#" in url
     guest.goto(page.base + url[url.index("/ui/") :])
     guest.wait_for_selector("text=Choose Another Username")
     guest.fill("#f-username", "john")
-    guest.get_by_role("button", name="Send the Request").click()
+    guest.get_by_role("button", name="Send Request").click()
     guest.wait_for_selector("text=That username is taken: choose another")
     guest.fill("#f-username", "erin")
-    guest.get_by_role("button", name="Send the Request").click()
+    guest.get_by_role("button", name="Send Request").click()
     guest.wait_for_selector("text=Waiting for approval")
 
     visit(admin, "/ui/users")

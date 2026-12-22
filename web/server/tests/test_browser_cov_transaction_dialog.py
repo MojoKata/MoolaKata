@@ -4,7 +4,7 @@ attached already is not attached again; shares moved in take lots added and remo
 uses an account of its own, taken away after it with what it holds."""
 
 import pytest
-from browser import choose, made, pick_receipts, signed_in, wait
+from browser import asked_discard, choose, made, pick_receipts, signed_in, wait
 from edits import attach, detach, drop, make
 from playwright.sync_api import expect
 from test_receipts import png
@@ -18,7 +18,7 @@ def escaped(page, dialog) -> None:
     """Escape closes `dialog`, through Discard when it asks first (S12.15.6): whichever comes
     is waited for, never read at once."""
     page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
+    discard = asked_discard(page)
     until(page, lambda: discard.is_visible() or dialog.count() == 0, what="closed or asked")
     if discard.is_visible():
         discard.click()
@@ -77,7 +77,7 @@ def test_a_transactions_receipts_show_and_one_attached_already_is_not_again(brow
     pill.first.wait_for()
     assert pill.count() == 1
     assert pill.first.get_attribute("href") == f"/ui/api/receipts/{receipt['id']}/file"
-    dialog.get_by_role("button", name="Attach a Receipt…").click()
+    dialog.get_by_role("button", name="Attach Receipt…").click()
     pick_receipts(page, ["pens.png"], every=True)
     assert dialog.locator("#x-receipts .pill.info").count() == 0, "not attached twice"
     page.keyboard.press("Escape")

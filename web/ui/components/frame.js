@@ -133,7 +133,7 @@ function PriceStatus() {
     return html`<div class="price-status" data-tip="An admin adds one in Settings › Prices">
       <span class="dot stale" aria-hidden="true"></span>${
       session.value?.user.admin
-        ? html`<a class="txt" href="/ui/settings/prices">No Price Source</a>`
+        ? html`<a class="txt" href="/ui/settings/prices">No price source</a>`
         : html`<span class="txt">No Price Source</span>`
     }</div>`;
   }

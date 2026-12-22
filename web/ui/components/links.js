@@ -13,13 +13,21 @@ import { withReauth } from './reauth.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
-import { errAt, Field, FormError, Input, Switch, TypedInput } from '../kit/fields.js';
+import {
+  Acknowledge,
+  errAt,
+  Field,
+  FormError,
+  Input,
+  KEPT_FIRST,
+  TypedInput,
+} from '../kit/fields.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { DraftForm } from './draft-form.js';
 import { saveSetting, useSettingsDraft } from './settings-draft.js';
-import { Empty, StatePill } from '../kit/state.js';
+import { Action, Empty, StatePill } from '../kit/state.js';
 import { choicesOf, ListGrid } from './listgrid.js';
 
 const KIND = /** @type {Record<string, string>} */ ({
@@ -221,7 +229,7 @@ const linkColumns = (rows, fmt, act, pause) => [
 
 /**
  * The linked copies (S11.7, S11.9), on the grid (S12.20, #932): each copy's size, the changes
- * waiting, its access key and lock, and Create the Access Key, Lock Now and Reset Copy.
+ * waiting, its access key and lock, and Create Access Key, Lock Now and Reset Copy.
  * @param {import('../kit/formats.js').Fmt} fmt @param {any} act @param {() => void} reload
  */
 const copyColumns = (fmt, act, reload) => [
@@ -321,7 +329,7 @@ const copyColumns = (fmt, act, reload) => [
             openDialog(CopyKey, { link: l }).then((made) => {
               if (made) toast(`Access key made · pulling from ${l.peerName}`);
               reload();
-            })}>Create the Access Key</button>`
+            })}>Create Access Key</button>`
           : html`
             ${c.unlocked
               ? html`
@@ -375,8 +383,8 @@ export function LinksSection() {
   const pause = (/** @type {any} */ l) =>
     openDialog(PauseDialog, { link: l }).then((x) => x && res.reload());
   // Lock Now and Reset Copy, the password asked for again when the server wants it (S13.7.2).
-  // A reset shows the new words at once, in Create the Access Key's dialog (S11.9.8), which
-  // makes the key as it opens: closed before they show, Create the Access Key makes one.
+  // A reset shows the new words at once, in Create Access Key's dialog (S11.9.8), which
+  // makes the key as it opens: closed before they show, Create Access Key makes one.
   const copyAct = useSubmit(async (/** @type {any} */ l, /** @type {string} */ what) => {
     const out = await withReauth(() => api.post(`/settings/links/${l.id}/${what}`));
     if (what === 'lock') {
@@ -430,9 +438,9 @@ export function LinksSection() {
     <div class="card">
       <h3 style=${{ flexWrap: 'wrap' }}>Linked Servers<span class="spacer"></span><button
         class="btn" onClick=${() =>
-          openDialog(JoinLink, {}).then((x) => x && res.reload())}>Enter a Link Code</button>
+          openDialog(JoinLink, {}).then((x) => x && res.reload())}>Enter Link Code</button>
         <button class="btn primary" onClick=${() =>
-          openDialog(InviteLink, {}).then(() => res.reload())}><${Icon} name="plus" /> Invite a
+          openDialog(InviteLink, {}).then(() => res.reload())}><${Icon} name="plus" /> Invite
           Server</button></h3>
       <div class="notice" style=${{ marginBottom: '12px' }}>
         <${Icon} name="info" />
@@ -551,7 +559,7 @@ function InviteLink({ close }) {
     make.run().catch(() => {});
   }, []);
   return html`
-    <${Dialog} title="Invite a Server to Link" close=${close} onSubmit=${() => close(true)}
+    <${Dialog} title="Invite Server to Link" close=${close} onSubmit=${() => close(true)}
       note="It works once, for 24 hours."
       footer=${html`
         <button type="button" class="btn" disabled=${!made} onClick=${() =>
@@ -583,8 +591,11 @@ function JoinLink({ close }) {
     close(out);
   });
   return html`
-    <${Dialog} title="Enter a Link Code" close=${close} onSubmit=${() => save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${save.busy || !code}>Connect</button>`}>
+    <${Dialog} title="Enter Link Code" close=${close} onSubmit=${() => save.run().catch(() => {})}
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button
+          class="btn primary" disabled=${save.busy || !code}>Connect</button>
+      `}>
       <${Field} label="Link code" error=${errAt(save.error, 'code')}>
         <textarea class="in mono" rows="3" value=${code} onInput=${(/** @type {any} */ e) =>
           setCode(e.currentTarget.value)}
@@ -660,7 +671,8 @@ function CopyKey({ close, link }) {
           navigator.clipboard?.writeText(/** @type {string[]} */ (words).join(' ')).then(() =>
             toast('Copied')
           )}>Copy</button>
-        <button class="btn primary" disabled=${!saved || done.busy}>Done, Words Saved</button>
+        <${Action} type="submit" class="btn primary" disabled=${done.busy}
+          why=${saved ? null : KEPT_FIRST}>Done</${Action}>
       `}>
       ${make.error
         ? html`<${FormError} error=${make.error} />`
@@ -669,8 +681,8 @@ function CopyKey({ close, link }) {
           words.map((w, i) => html`<div class="word"><span>${i + 1}</span><b>${w}</b></div>`)
         }</div>`
         : html`<${Loading} lines=${3} />`}
-      <div class="list-item"><span class="grow">I have saved the 12 words</span><${Switch}
-          on=${saved} label="I have saved the 12 words" id="words-saved" onChange=${setSaved} /></div>
+      <${Acknowledge} label="I have saved the 12 words" id="words-saved" on=${saved}
+        onChange=${setSaved} />
       <${FormError} error=${done.error} />
     </${Dialog}>
   `;
@@ -704,7 +716,10 @@ function PauseDialog({ close, link }) {
   return html`
     <${Dialog} title=${`Pause the Link with ${link.peerName || 'the other server'}`} close=${close}
       onSubmit=${() => go.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${go.busy}>Pause</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button
+          class="btn primary" disabled=${go.busy}>Pause</button>
+      `}>
       <${Field} label="Pause for" id="pause-for" error=${errAt(go.error, 'for')}
         hint=${minutes
           ? `Resumes on its own ${

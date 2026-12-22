@@ -195,7 +195,7 @@ export function CategoryDialog({ close, cat, kind, parentId }) {
   const hasKids = !!cat && cats.list.some((c) => c.parentId === cat.id);
   return html`
     <${DraftDialog} f=${f} title=${cat ? `Edit ${cat.path}` : 'New Category'} close=${close}
-      what="This category" label=${cat ? 'Save' : 'Add the Category'}
+      what="This category"
       done=${cat ? 'Category saved' : 'Category added'}
       saved=${(/** @type {any} */ o) => {
         toast(cat ? 'Category saved' : 'Category added');
@@ -327,9 +327,10 @@ export function MergeDialog({ close, cat }) {
   return html`
     <${Dialog} title=${`Merge ${cat.path}`} close=${close} wide=${kids.length > 0}
       onSubmit=${() => run.run().catch(() => {})}
-      footer=${html`<button class="btn danger" disabled=${
-        run.busy || !into || !!problem
-      }>Merge</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn danger"
+          disabled=${run.busy || !into || !!problem}>Merge</button>
+      `}>
       ${!cats.loaded ? html`<${Loading} lines=${3} />` : html`
         <${Attention}>Everything filed under ${cat.path} moves, for every user, and ${cat
           .path} is deleted.</${Attention}>

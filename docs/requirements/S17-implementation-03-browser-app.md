@@ -72,7 +72,7 @@
          an edit redraws what reads that record), makes new records' ids, marks checkpoints
          for a dialog opened from a dialog (S12.15.7), and saves through S13.8.11, keeping its
          `Idempotency-Key` while a retry sends the same ops. The live stream (S12.6) never
-         changes a draft. It is dropped after a save that succeeds or a **Cancel**, and kept
+         changes a draft. It is dropped after a save that succeeds or a **Discard**, and kept
          after a question, a refusal or a lost connection. In the generated mockup's build
          (S12.9) the ids it makes repeat from run to run, counted apart from the server's.
       6. **The shared form pieces** (`components/draft-form.js`) make a form its fields and

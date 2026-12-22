@@ -34,7 +34,7 @@ Your own tags; others who share the account don't see them.
 
 The **Rules** tab holds your categorisation rules: what a payee looks like, and the category,
 payee and tags to set. They run on what you import, and on the uncategorised when you choose. A
-transaction's own dialog offers **Make a Rule** from it.
+transaction's own dialog offers **Make Rule** from it.
 
 ## Import
 
@@ -56,7 +56,7 @@ back.
 A clip where receipts are attached; its tooltip counts them. On a row you may change, the dim
 clip attaches one you have uploaded.
 
-## Attach a Receipt
+## Attach Receipt
 
 Attaches receipts you have uploaded on **Receipts** to the rows ticked, those you may change.
 Receipts aren't uploaded here: upload them on Receipts, where they wait in the inbox. The list

@@ -92,7 +92,7 @@ def test_save_before_a_split_records_nothing_and_a_split_that_fails_says_why(
     record = page.locator(".dialog footer button.primary").first
     expect(record).to_be_disabled()
     page.keyboard.press("Escape")
-    ask = page.locator(".dialog", has_text="Save Your Changes?")
+    ask = page.locator(".dialog-ask")  # its Save, apart from the dialog's own (S12.15.8.1)
     ask.get_by_role("button", name="Save", exact=True).click()
     wait(page, '.dialog:has-text("Save Your Changes?")', problems, state="detached")
     assert page.locator(".dialog").count() == 1

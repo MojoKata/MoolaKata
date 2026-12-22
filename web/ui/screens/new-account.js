@@ -103,7 +103,7 @@ function AccountForm({ type, close, back }) {
   };
   return html`
     <${DraftDialog} f=${d} title=${`New ${t.label} Account`} close=${close} what="This account"
-      label="Create" saved=${made}
+      saved=${made}
       extra=${() => html`<button type="button" class="btn" onClick=${back}>Back</button>`}>
       ${acct
         ? html`

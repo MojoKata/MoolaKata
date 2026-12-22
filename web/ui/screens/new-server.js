@@ -8,9 +8,9 @@ import { useSubmit } from '../app/hooks.js';
 import { date } from '../kit/format.js';
 import { loadSession } from '../store/session.js';
 import { AuthCard } from '../components/auth.js';
-import { errAt, Field, FormError, Input } from '../kit/fields.js';
+import { Acknowledge, errAt, Field, FormError, Input, KEPT_FIRST } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
-import { Attention } from '../kit/state.js';
+import { Action, Attention } from '../kit/state.js';
 
 const WIDE = { width: '100%', justifyContent: 'center' };
 
@@ -19,9 +19,11 @@ export default function NewServer({ refresh }) {
   const [step, setStep] = useState('welcome'); // welcome, phrase, check
   const [offer, setOffer] = useState(/** @type {any} */ (null));
   const [typed, setTyped] = useState(/** @type {Record<string, string>} */ ({}));
+  const [written, setWritten] = useState(false);
   const show = useSubmit(async () => {
     setOffer(await api.post('/welcome/phrase'));
     setTyped({});
+    setWritten(false);
     // The words of the phrase gone were refused; the new one's are typed back afresh.
     make.setError(null);
     setStep('phrase');
@@ -58,8 +60,10 @@ export default function NewServer({ refresh }) {
         <div class="mt">
           <${Attention} icon=${html`<${Icon} name="alert" />`}>A reload shows other
           words</${Attention}></div>
-        <button type="button" class="btn primary mt" style=${WIDE}
-          onClick=${() => setStep('check')}>I've Written Them Down</button>
+        <${Acknowledge} label="I've written down the 12 words" id="phrase-written" on=${written}
+          onChange=${setWritten} />
+        <${Action} class="btn primary mt" style=${WIDE} why=${written ? null : KEPT_FIRST}
+          onClick=${() => setStep('check')}>Continue</${Action}>
         </${AuthCard}>
     `;
   }
@@ -86,12 +90,12 @@ export default function NewServer({ refresh }) {
         ${gone
           ? html`
             <button type="button" class="btn primary" style=${WIDE} disabled=${show.busy}
-              onClick=${() => show.run().catch(() => {})}>Show a New Phrase</button>
+              onClick=${() => show.run().catch(() => {})}>Show New Phrase</button>
           `
           : html`<div class="row"><button type="button" class="btn"
             onClick=${() => setStep('phrase')}>Back</button><span class="spacer"></span><button
             class="btn primary" disabled=${make.busy}>${
-            make.busy ? 'Making the Key…' : 'Make the Key'
+            make.busy ? 'Making Key…' : 'Make Key'
           }</button></div>`}
         </form>
       </${AuthCard}>

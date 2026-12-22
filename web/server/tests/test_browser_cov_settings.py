@@ -64,21 +64,21 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
     wait(page, f'{DIALOG}:has-text("Add Price Source") .picker', problems)
     choose(page, f"{DIALOG} .picker", src["name"])
     if src.get("keyUrl"):
-        link = page.locator(DIALOG).get_by_role("link", name="Get a Free Key")
+        link = page.locator(DIALOG).get_by_role("link", name="Get a free key")
         assert link.get_attribute("href") == src["keyUrl"]
-    page.get_by_role("button", name="Add the Source").click()
+    page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
     wait(page, f'{SAVED_TOAST}:has-text("{src["label"]} added: set its key to enable it")',
          problems)  # fmt: skip
     row = f'main {GRID_ROWS}:has(b:text-is("{src["label"]}"))'
     try:
         wait(page, row, problems)
-        page.locator(row).get_by_role("button", name="Set the Key").click()
+        page.locator(row).get_by_role("button", name="Set Key").click()
         wait(page, f"{DIALOG} #f-api-key", problems)
         # Typed and cleared, nothing changes; typed, it turns the source on with it.
         page.fill(f"{DIALOG} #f-api-key", "x")
         page.fill(f"{DIALOG} #f-api-key", "")
         page.fill(f"{DIALOG} #f-api-key", "a-test-key-123")
-        page.get_by_role("button", name="Save the Key").click()
+        page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
         words = f"{src['label']}'s key is set and the source is on"
         wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
         wait(page, f"{row} .pill.ok", problems)
@@ -139,7 +139,7 @@ def test_with_every_source_added_there_is_none_to_add(browser, household):
     expect(refused).to_have_count(len(v["available"]))
     page.get_by_role("button", name="Add Source").click()
     wait(page, f'{DIALOG} .empty:has-text("Every source MoolaKata ships is added")', problems)
-    expect(page.get_by_role("button", name="Add the Source")).to_be_disabled()
+    expect(page.locator(DIALOG).get_by_role("button", name="Save", exact=True)).to_be_disabled()
     page.click(".dialog-x")
     assert problems == []
     page.close()
@@ -287,7 +287,7 @@ def test_emails_waiting_and_set_aside_are_said_and_a_test_needs_a_host(browser, 
     assert said.endswith(": connection refused")
     hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
     assert hint.startswith("Set ") and hint.endswith(" by Admin.")
-    expect(page.get_by_role("button", name="Send a Test Email")).to_be_disabled()
+    expect(page.get_by_role("button", name="Send Test Email")).to_be_disabled()
     # A password typed and cleared changes nothing.
     page.fill("#f-smtp-password", "secret")
     page.fill("#f-smtp-password", "")
@@ -400,14 +400,15 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     # Rotate: the lost phrase's code, then the phrase, refused once the words are typed back.
     page.get_by_role("button", name="Rotate", exact=True).click()
     wait(page, f'{DIALOG}:has-text("Rotate the Master Key")', problems)
-    page.get_by_role("button", name="The Phrase Is Lost").click()
+    page.get_by_role("button", name="No, the phrase is lost").click()
     wait(page, f"{DIALOG} #f-break-glass-code", problems)
-    page.get_by_role("button", name="I Have the Phrase").click()
+    page.get_by_role("button", name="Yes, I have the recovery phrase").click()
     page.fill(f"{DIALOG} #f-current-recovery-phrase", WRONG)
-    page.get_by_role("button", name="Show the New Phrase").click()
+    page.get_by_role("button", name="Show New Phrase").click()
     wait(page, f'{DIALOG}:has-text("The New Recovery Phrase") ol.phrase li', problems)
     words = page.locator(f"{DIALOG} ol.phrase li").all_inner_texts()
-    page.get_by_role("button", name="I've Written Them Down").click()
+    page.check("#f-phrase-written")
+    page.locator(DIALOG).get_by_role("button", name="Continue", exact=True).click()
     wait(page, f'{DIALOG}:has-text("Check What You Wrote")', problems)
     # A word typed wrong is refused at it, and Back shows the phrase again.
     boxes = page.locator(f"{DIALOG} input[id^=f-rotate-word-]")
@@ -419,7 +420,8 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     wait(page, f"{DIALOG} .field:has(#f-rotate-word-{numbers[0]}) .err", problems)
     page.get_by_role("button", name="Back").click()
     wait(page, f'{DIALOG}:has-text("The New Recovery Phrase")', problems)
-    page.get_by_role("button", name="I've Written Them Down").click()
+    page.check("#f-phrase-written")
+    page.locator(DIALOG).get_by_role("button", name="Continue", exact=True).click()
     page.fill(f"#f-rotate-word-{numbers[0]}", words[numbers[0] - 1])
     page.get_by_role("button", name="Rotate and Restart").click()
     wait(page, f"{DIALOG} .notice.bad:has-text(\"That isn't this server's recovery phrase.\")",
@@ -463,7 +465,7 @@ def test_a_copys_removal_asks_for_the_phrase(browser, household):
     wait(page, f'{DIALOG}:has-text("Remove {name}") #f-recovery-phrase', problems)
     assert "It can't be put back." in page.locator(DIALOG).inner_text()
     page.fill(f"{DIALOG} #f-recovery-phrase", WRONG)
-    page.get_by_role("button", name="Remove It").click()
+    page.locator(DIALOG).get_by_role("button", name="Remove", exact=True).click()
     err = f"{DIALOG} .field:has(#f-recovery-phrase) .err"
     wait(page, err, problems)
     assert page.locator(err).inner_text() == "That isn't this server's recovery phrase."

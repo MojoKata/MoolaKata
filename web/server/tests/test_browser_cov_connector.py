@@ -121,7 +121,7 @@ def test_each_state_reads_as_its_pill(page):
     expect(page.locator(CARD)).to_contain_text("aaaa bbbb cccc dddd")
     expect(page.locator(CARD)).to_contain_text("Replacement code")
     expect(page.locator(CARD).locator(".pill", has_text="code out")).to_be_visible()
-    expect(page.locator(CARD).get_by_role("button", name="Pair a Replacement…")).to_be_visible()
+    expect(page.locator(CARD).get_by_role("button", name="Pair Replacement…")).to_be_visible()
     shown(page, state="pairing", codeExpiresAt=NOW, fingerprint=None)
     expect(pill(page)).to_contain_text("pairing")
     expect(page.locator(CARD).locator(".pill", has_text="code out")).to_be_visible()
@@ -155,17 +155,17 @@ def test_unpair_asks_first_then_stops_every_connection(page):
 
 
 def test_the_pairing_code_is_shown_and_copied(page):
-    """S18.4.1: Pair a Replacement… makes a code, shows it with its command and copies it; a
+    """S18.4.1: Pair Replacement… makes a code, shows it with its command and copies it; a
     replacement warns that the paired connector's Connections stop."""
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     shown(page)
     run = "docker compose exec connector moolakata-connector pair mkc1.example"
     answered(page, "pairings", {"code": "mkc1.example", "expiresAt": NOW, "command": run})
-    page.locator(CARD).get_by_role("button", name="Pair a Replacement…").click()
+    page.locator(CARD).get_by_role("button", name="Pair Replacement…").click()
     dialog = page.locator(".dialog")
     expect(dialog.locator("code").first).to_have_text("mkc1.example")
     expect(dialog).to_contain_text("Pairing replaces the connector paired now")
-    dialog.get_by_role("button", name="Copy the Code").click()
+    dialog.get_by_role("button", name="Copy Code").click()
     expect(page.locator('.toast:has-text("Copied")')).to_be_visible()
     assert page.evaluate("navigator.clipboard.readText()") == "mkc1.example"
     dialog.get_by_role("button", name="Done").click()
@@ -177,7 +177,7 @@ def test_the_pairing_code_is_shown_and_copied(page):
     page.locator(CARD).get_by_role("button", name="Pair…").click()
     expect(dialog.locator(".notice.bad")).to_contain_text("No address to put in it.")
     expect(dialog).not_to_contain_text("Pairing replaces")
-    expect(dialog.get_by_role("button", name="Copy the Code")).to_be_disabled()
+    expect(dialog.get_by_role("button", name="Copy Code")).to_be_disabled()
     press_in_dialog(page, "Escape")
     expect(dialog).to_have_count(0)
     page.unroute("**/ui/api/settings/connector/*")

@@ -40,8 +40,8 @@
     5. **Changed meanwhile.** When a record changed since the form read it (S13.8.6), nothing
        is saved: the form says so in its info bar (S12.15.4), with **Reload**, which opens it
        again from the records as they stand and loses the changes made in it, and, in a
-       dialog, **Cancel**.
-    6. **Changes not saved.** While a draft holds changes, Escape, ✕, **Cancel** or the
+       dialog, **Discard**.
+    6. **Changes not saved.** While a draft holds changes, Escape, ✕, **Discard** or the
        browser's Back asks **Save your changes?**, with **Keep editing**, focused and what
        Escape answers, **Discard**, in red, and **Save**; a click on the dimmed content does
        nothing; and on a screen's form, so does moving elsewhere in the app. **Save** saves
@@ -53,10 +53,27 @@
        the sign-in or locked screen says so.
     7. **A dialog opened from a dialog** opens over it, and the first, as it was, is back when
        it closes. One that makes a record on the way (a person for a gift, an organisation
-       for a donation, a category with **New category…**, S12.2.6, a rule with **Make a
-       rule**, S2.7.6) saves it with its own **Save**, and the first dialog then refers to it
-       where it asked (the category chosen in the field that offered it); cancelling the
+       for a donation, a category with **New category…**, S12.2.6, a rule with **Make
+       Rule**, S2.7.6) saves it with its own **Save**, and the first dialog then refers to it
+       where it asked (the category chosen in the field that offered it); discarding the
        first leaves it. One that fills in a record the first dialog's records own (a split, a
        plan line's reserve, a gift plan's new receiver) edits the first dialog's draft:
-       **Done** keeps its changes without saving them, **Cancel** puts back what it changed,
+       **Done** keeps its changes without saving them, **Discard** puts back what it changed,
        and they are saved, or discarded, with the first dialog's.
+    8. **A dialog's buttons** say what pressing them does, as commands (R3.13):
+       1. **A dialog that saves to the server** ends with **Discard** and **Save**, whatever it
+          makes or changes (a new account, a payment, a trade, a rule). **Discard** closes it,
+          asking first while it holds changes (S12.15.6).
+       2. **A dialog that saves into another dialog's form** (S12.15.7) ends with **Discard**
+          and **Done**.
+       3. **A dialog that carries out an action**, rather than saving what its fields hold,
+          names the action as a command (**Import**, **Copy**, **Pause**, **Rotate and
+          Restart**), with **Cancel** beside it, which closes it and does nothing.
+       4. **A secret shown once** (two-step sign-in's recovery codes, a recovery phrase, a
+          linked copy's access key) asks that it was kept with a checkbox carrying the
+          promise (*I've saved the recovery codes*) and its button, off until the box is
+          ticked, its tooltip saying why: **Continue** where a step follows (a phrase's words
+          typed back), **Done** where the dialog closes. An acknowledgement that is ticked is a checkbox; a
+          setting that is on or off stays a switch.
+       5. **A dialog that only shows something** closes with **Done**, or **Close** for a
+          record shown to read (S12.18.6).

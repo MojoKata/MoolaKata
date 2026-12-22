@@ -111,7 +111,7 @@ function NewToken({ close }) {
     );
   return html`
     <${DraftDialog} f=${f} title="New Access Token" close=${close} what="This token"
-      label="Create Token" saved=${(/** @type {any} */ o) => {
+      saved=${(/** @type {any} */ o) => {
         const { secret, ...token } = o.saved[0].record;
         close({ token, secret });
       }}>

@@ -335,7 +335,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
         ? 'Edit Transaction'
         : 'Add Transaction'}
       done=${deleting ? 'Deleted' : editing ? 'Saved' : 'Added'}
-      label=${editing ? 'Save' : 'Add'}
+      discard=${!own && !readOnly}
       confirm=${deleting ? 'Delete it anyway' : 'Change it anyway'}
       saveWhy=${!own && readOnly && !draft?.changed ? READ_ONLY : null}
       disabled=${own && !draft?.changed}
@@ -384,7 +384,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                     t.set('transferWithId', null);
                     const r = await save.run().catch(() => null);
                     if (r?.status !== 'asks' && r?.status !== 'saved') t.revert('transferWithId');
-                  }}>Not a Transfer</${Action}>
+                  }}>Unpair Transfer</${Action}>
               `
               : null}
             ${editing && !trade && !txn.transferPaired && (txn.payeeRaw || txn.payee)
@@ -395,9 +395,8 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                     payeeMatch: txn.payeeRaw || txn.payee,
                     categoryId: t?.get('categoryId') || null,
                   },
-                })}>Make a Rule</button>`
+                })}>Make Rule</button>`
               : null}<span class="spacer" style=${{ flex: 1 }}></span>
-            <button type="button" class="btn" data-cancel>Cancel</button>
           `}>
       ${t && own
         ? html`
@@ -641,7 +640,7 @@ function TxnReceipts({ txn, draft, canWrite }) {
           `
         )}
         <${Action} class="btn sm" why=${canWrite ? null : READ_ONLY} onClick=${add}>
-          <${Icon} name="clip" /> Attach a Receipt…</${Action}>
+          <${Icon} name="clip" /> Attach Receipt…</${Action}>
       </div>
     </div>
   `;

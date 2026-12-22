@@ -65,7 +65,7 @@ def test_leave_them_out_from_the_alert_resolves_it(browser, household, left_out)
         .inner_text()
         .startswith("alerted.ofx · added 0, matched 0 · opened ")
     )
-    fix = page.locator(row).get_by_role("link", name="Move the Start")
+    fix = page.locator(row).get_by_role("link", name="Move Start")
     assert fix.get_attribute("href") == left_out["link"]
     page.locator(row).get_by_role("button", name="Leave Them Out").click()
     wait(page, '.toast:has-text("Done")', problems)

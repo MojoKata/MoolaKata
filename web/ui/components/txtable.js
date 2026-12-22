@@ -185,7 +185,7 @@ export function TxActions({ result }) {
             : 'Attached to those already',
         );
         result.reload();
-      }}>Attach a Receipt…</${Action}>
+      }}>Attach Receipt…</${Action}>
   `;
 }
 

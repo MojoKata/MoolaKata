@@ -508,7 +508,7 @@ def test_a_new_retirement_without_a_birth_year_is_refused_at_who(browser, househ
                                    'button:has-text("New Projection")')  # fmt: skip
         page.click('button:has-text("New Projection")')
         page.fill(".dialog #f-name", "No birth year")
-        page.click('.dialog footer button:has-text("Create")')
+        page.click('.dialog footer button:has-text("Save")')
         words = f"{person['name']}'s birth year isn't set: it is set in their Profile."
         wait(page, f'.dialog .err:has-text("{words}")', problems)
         names = [x["name"] for x in h.c.get("/ui/api/projections").json()["items"]]

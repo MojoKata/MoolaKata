@@ -120,11 +120,11 @@ def test_a_roll_proposed_for_a_strategy_no_longer_listed_does_nothing(browser, h
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     answered(page, "**/ui/api/positions/strategies", proposed)
     page.goto(h.base + PATH)
-    wait(page, 'main button:has-text("Keep It in the Strategy")', problems)
+    wait(page, 'main button[aria-label="Yes, keep it in the strategy"]', problems)
     sent = []
     page.on("request", lambda r: "/roll" in r.url and sent.append(r.url))
-    page.click('main button:has-text("Keep It in the Strategy")')
-    page.click('main button:has-text("Not a Roll")')
+    page.click('main button[aria-label="Yes, keep it in the strategy"]')
+    page.click('main button[aria-label="No, it isn\'t a roll"]')
     # Settled, so a request either click made has been sent, answered and said (S17.5.8).
     page.wait_for_function(SETTLED)
     assert sent == [] and page.locator(SAVED_TOAST).count() == 0
@@ -192,9 +192,9 @@ def test_the_adjustment_dialog_with_none_or_one_contract(browser, household):
     """S3.10.2: with no open options it says so, and offers nothing to do; with one, its
     deliverable a symbol alone and its cash blank, it sends those, and says one was adjusted."""
     h = household
-    page, problems = signed_in(browser, h, PATH, 'main button:has-text("An Underlying Was")')
+    page, problems = signed_in(browser, h, PATH, 'main button:has-text("Adjust Contracts")')
     answered(page, "**/ui/api/options/adjustable", lambda body: {**body, "items": []})
-    page.click('main button:has-text("An Underlying Was")')
+    page.click('main button:has-text("Adjust Contracts")')
     wait(page, '.dialog:has-text("No open options")', problems)
     d = page.locator(".dialog")
     assert "Adjusted Options" in d.locator("h2, h3").first.inner_text()
@@ -213,7 +213,7 @@ def test_the_adjustment_dialog_with_none_or_one_contract(browser, household):
         route.fulfill(status=200, content_type="application/json", body='{"contracts": 1}')
 
     page.route("**/ui/api/options/adjust", adjusted)
-    page.click('main button:has-text("An Underlying Was")')
+    page.click('main button:has-text("Adjust Contracts")')
     wait(page, '.dialog footer button.primary:has-text("Adjust 1 Contract")', problems)
     adjust = grid_named(page.locator(".dialog"), "Contracts adjusted")
     contract = grid_rows(adjust).first
@@ -235,7 +235,7 @@ def test_the_adjustment_dialog_with_none_or_one_contract(browser, household):
             status=200, content_type="application/json", body='{"contracts": 2}'
         ),
     )
-    page.click('main button:has-text("An Underlying Was")')
+    page.click('main button:has-text("Adjust Contracts")')
     wait(page, '.dialog footer button.primary:has-text("Adjust 2 Contracts")', problems)
     page.click(".dialog footer button.primary")
     wait(page, '.toast:has-text("2 contracts adjusted")', problems)

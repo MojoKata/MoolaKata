@@ -145,7 +145,7 @@ export function DialogHost() {
 /**
  * The frame every dialog draws in.
  * `changed`, for a dialog that edits a draft (S12.15.6), says whether it holds changes not
- * saved: then Escape, ✕, Cancel (a footer button marked data-cancel) or the browser's Back ask
+ * saved: then Escape, ✕, Discard (a footer button marked data-cancel) or the browser's Back ask
  * before closing, a click on the dimmed
  * content does nothing, and leaving the page brings the browser's own question.
  * `save`, for such a dialog, saves from the question (resolving to whether it saved). `size`
@@ -283,8 +283,11 @@ export function Dialog(
             ${bar || null}
             <div class="body">${children}</div>
             ${footer !== null
-              ? html`<footer onClick=${(/** @type {any} */ e) => {
-                // Cancel (a button marked data-cancel) asks first too, as Escape does.
+              ? html`<footer onClickCapture=${(/** @type {any} */ e) => {
+                // Discard or Cancel (a button marked data-cancel) asks first too, as Escape does.
+                // Read as the click starts, before the button's own handler: a step it draws
+                // (Rotate's Back) may redraw this very button as the next step's Cancel, which
+                // a click read on its way back up would take as Cancel and close the dialog.
                 if (!e.target.closest?.('[data-cancel]')) return;
                 e.preventDefault();
                 leave();

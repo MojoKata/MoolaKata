@@ -161,7 +161,7 @@ def test_a_receipt_is_attached_from_its_row(browser, household, table):
     page, problems = signed_in(browser, h, path, ROW.format("Cov butcher"))
     clip = page.get_by_role("button", name="Attach a receipt to Cov butcher")
     clip.click()
-    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
     expect(picker.get_by_text("To this transaction.")).to_be_visible()
     assert picker.locator("input[type=file]").count() == 0, "nothing uploaded here"
     attach = picker.get_by_role("button", name="Attach", exact=True)
@@ -187,7 +187,7 @@ def test_a_receipt_is_attached_from_its_row(browser, household, table):
 
 
 def test_receipts_are_attached_to_every_row_ticked(browser, household, table):
-    """S12.2.3: Attach a Receipt… is off until a row is ticked. With every row ticked (the
+    """S12.2.3: Attach Receipt… is off until a row is ticked. With every row ticked (the
     header's box), its picker attaches the receipts ticked to each, and says how many; the
     picker searches, and its own header's box ticks every receipt it lists."""
     h = household
@@ -195,14 +195,14 @@ def test_receipts_are_attached_to_every_row_ticked(browser, household, table):
     uploaded(h, "cov-invoice-a.png", (7, 8, 9))
     uploaded(h, "cov-invoice-b.png", (9, 8, 7))
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
-    attach = page.get_by_role("button", name="Attach a Receipt…")
+    attach = page.get_by_role("button", name="Attach Receipt…")
     assert attach.get_attribute("aria-disabled") == "true"
     assert attach.get_attribute("data-tip") == "Tick the transactions to attach it to first"
     page.locator('main [role="grid"] .grid-head .grid-tick').click()
     wait(page, '[role="status"]:has-text("2 ticked")', problems)
     # Closed without a choice: nothing happens.
     attach.click()
-    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
     expect(picker.get_by_text("To the 2 transactions ticked.")).to_be_visible()
     picker.get_by_role("button", name="Cancel", exact=True).click()
     picker.wait_for(state="detached")
@@ -234,7 +234,7 @@ def test_the_receipt_pickers_empty_lists_say_where_receipts_are_uploaded(browser
         lambda route: route.fulfill(status=200, content_type="application/json", body=none),
     )
     page.get_by_role("button", name="Attach a receipt to Cov baker").click()
-    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
     expect(picker.get_by_text("Nothing in the inbox.", exact=False)).to_be_visible()
     picker.get_by_role("radio", name="All", exact=True).click()
     expect(picker.get_by_text("No receipts yet.", exact=False)).to_be_visible()

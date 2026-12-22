@@ -36,7 +36,7 @@ def test_an_options_end_in_a_filed_year_asks_first_and_is_recorded_confirmed(bro
 
     def record() -> None:
         with page.expect_response(lambda r: "/settle" in r.url and r.status == 409):
-            dialog.get_by_role("button", name="Record").click()
+            dialog.get_by_role("button", name="Save", exact=True).click()
         expect(ask.locator("#confirm-title")).to_have_text("Change a Filed Year?")
         expect(ask.locator("#confirm-detail")).to_contain_text("amending")
 

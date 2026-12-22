@@ -84,7 +84,7 @@ Who was paid, or who paid you.
 
 ## Category
 
-Where the money went, for budgets and taxes. **Make a Rule** opens **New Rule** over this dialog,
+Where the money went, for budgets and taxes. **Make Rule** opens **New Rule** over this dialog,
 to file this payee the same way from now on, from what you import; this transaction stays as it
 is.
 
@@ -148,11 +148,11 @@ counts it.
 
 ## Receipts
 
-The receipts attached to it; each opens its file. **Attach a Receipt…** picks one or more you
+The receipts attached to it; each opens its file. **Attach Receipt…** picks one or more you
 have uploaded and attaches them here when you save. Whoever can read this account can see its
 receipts.
 
-## Attach a Receipt… {#attach-receipt}
+## Attach Receipt… {#attach-receipt}
 
 Lists the receipts you have uploaded on **Receipts**, the inbox first; **All** lists every one.
 Those you tick are attached to this transaction when you save; ✕ leaves one where it was. Upload a

@@ -58,6 +58,18 @@ export function Attention({ children, actions, tone = 'warn', icon }) {
 }
 
 /**
+ * A notice's question answered (S12.19.4): Yes and No, drawn as links, each named for a
+ * screen reader by its whole answer (`yes`: "Yes, pair them as one transfer"). `busy` holds both off while
+ * an answer is at work.
+ * @param {{ yes: string, no: string, onYes: () => void, onNo: () => void, busy?: boolean }} p
+ */
+export function Answers({ yes, no, onYes, onNo, busy }) {
+  return html`<span class="answers"><button type="button" class="linklike" aria-label=${yes}
+    disabled=${busy} onClick=${onYes}>Yes</button> <button type="button" class="linklike"
+    aria-label=${no} disabled=${busy} onClick=${onNo}>No</button></span>`;
+}
+
+/**
  * Opening a record from its row (S12.19.5): an icon-only button at the row's end, never a
  * click on the row. A pencil for a record the person may change, which opens it to edit; an
  * eye for one they may only read, which opens it read (S12.18.6). Its name says which, and

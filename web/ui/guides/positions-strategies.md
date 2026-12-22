@@ -15,9 +15,10 @@ foot.
 
 Legs on one underlying opened in one account on the same day are offered as a strategy, and so is a
 short call against the shares it delivers, held: 100 a contract, or what an adjusted contract
-delivers, the shares a merger brought included. **Group Them**, or **Not a Strategy**, which isn't
-asked again. A leg closed and another opened on the same underlying the same day is offered as a
-roll: kept in the strategy, it keeps its history, closed legs and their P/L included.
+delivers, the shares a merger brought included: *Group them as a strategy?* **Yes**, or **No**,
+which isn't asked again. A leg closed and another opened on the same underlying the same day is
+offered as a roll, *Keep it in the strategy?*: kept, it keeps its history, closed legs and their
+P/L included.
 
 ## Strategy
 

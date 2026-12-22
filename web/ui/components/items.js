@@ -447,7 +447,7 @@ export function ItemDialog({ close, a, id }) {
   }, [f.draft?.refusedSaves]);
   return html`
     <${DraftDialog} f=${f} wide close=${close} what="This item"
-      title=${it ? it.name : 'Add Item'} label=${it ? 'Save' : 'Add'}
+      title=${it ? it.name : 'Add Item'}
       saveWhy=${canWrite ? null : READ_ONLY}
       saved=${(/** @type {any} */ o) => {
         toast(it ? 'Saved' : `${rec?.get('name')} added`);
@@ -967,7 +967,7 @@ function SaleCard({ it, rec }) {
         rec.set('soldOn', null);
         rec.set('proceeds', null);
         rec.set('saleFees', null);
-      }}>Undo the Sale</${Action}>
+      }}>Undo Sale</${Action}>
     `;
   }
   if (!sold || !it.access.writable) {
@@ -976,7 +976,7 @@ function SaleCard({ it, rec }) {
       <div
         class="toolbar mt">
         <${Action} class="btn sm" why=${whyRead(it)}
-          onClick=${() => rec.set('soldOn', fmt.today())}>Record the Sale…</${Action}></div>
+          onClick=${() => rec.set('soldOn', fmt.today())}>Record Sale…</${Action}></div>
     `;
   }
   return html`

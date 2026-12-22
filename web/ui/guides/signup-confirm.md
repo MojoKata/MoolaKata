@@ -10,4 +10,4 @@ the sign-in screen.
 
 The username you asked for is checked only once your email is confirmed. When someone here has
 it already, or asked for it first, choose another: lowercase letters, digits, dots, dashes or
-underscores. **Send the Request** passes the request to the admins with the new one.
+underscores. **Send Request** passes the request to the admins with the new one.

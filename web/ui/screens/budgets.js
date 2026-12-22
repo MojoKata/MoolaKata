@@ -589,7 +589,7 @@ function Review({ b }) {
           <div
             class="list-item"><${Icon} name="alert" /><div class="grow">${o.label} was ${shownMoney(
               o.over,
-            )} over</div><a href=${`/ui/budgets/${b.id}/month`}>See the Month</a></div>
+            )} over</div><a href=${`/ui/budgets/${b.id}/month`}>See the month</a></div>
         `
       )}
       ${v.toMove.map((/** @type {any} */ x) =>
@@ -602,7 +602,7 @@ function Review({ b }) {
               : dec(x.toMove).gt(0)
               ? 'to'
               : 'back from'} ${x.accountName}</div><a
-                    href=${`/ui/budgets/${b.id}/where`}>Where the Money Is</a></div>
+                    href=${`/ui/budgets/${b.id}/where`}>Where the money is</a></div>
         `
       )}
       ${v.uncategorised
@@ -725,7 +725,10 @@ function MakeActiveDialog({ close, b, from }) {
   return html`
     <${Dialog} title="Make This Budget Active?" close=${close}
       onSubmit=${() => save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${save.busy}>Make Active</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${save.busy}>Make Active</button>
+      `}>
       <p style=${{ marginTop: 0 }}><b>${b.name}</b> becomes the budget you follow${from
         ? html`, in place of <b>${from.name}</b>, which stays as a scenario`
         : ''}.</p>
@@ -754,7 +757,10 @@ function CopyDialog({ close, b }) {
   });
   return html`
     <${Dialog} title="Copy as Scenario" close=${close} onSubmit=${() => save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${save.busy}>Copy</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${save.busy}>Copy</button>
+      `}>
       <${Field} label="Name" error=${errAt(save.error, 'name')}>
         <${Input} value=${name} onInput=${setName} required />
         </${Field}>
@@ -928,7 +934,7 @@ function MoveDialog({ close, b, month, rows, to, cards = [] }) {
   }];
   return html`
     <${DraftDialog} f=${f} title=${`Move Money: ${monthLabel(month)}`} close=${close}
-      what="This move" label="Move" done="Moved">
+      what="This move" done="Moved">
       ${rec
         ? html`
           <div class="row">
@@ -1073,7 +1079,7 @@ function WhereMoneyIs({ b, month }) {
                   )}</div></span>${x.kept ? null : html`
                   <${Action} class="btn sm" data-help="keep-own"
                     why=${h.accountId ? moveWhy : NOT_SHARED_KEEP} onClick=${() =>
-                      keepOwn(x)}>Keep as the Account's Own</${Action}>
+                      keepOwn(x)}>Keep as Account's Own</${Action}>
                 `}</div>
             `
           )}
@@ -1233,7 +1239,7 @@ function AssignDialog({ close, b, h, landed, month }) {
   }
   return html`
     <${DraftDialog} f=${f} title="Assign Landed Money" close=${close} what="This assignment"
-      label="Assign" done="Assigned" before=${before}>
+      done="Assigned" before=${before}>
       <p style=${{ marginTop: 0 }}>${shownMoney(landed.amount)} ${landed.payee || 'landed'} in ${h
         .accountName} on ${date(landed.date)}.</p>
       ${lines.length
@@ -1379,7 +1385,7 @@ const RECURRING_COLUMNS = [
 
 /**
  * What awaits being paid back (S2.9), oldest first, on the grid (S12.20, #932): each with
- * Pair a Payback.
+ * Pair Payback.
  * @param {any[]} rows @param {(r: any) => void} pair
  */
 const awaitingColumns = (rows, pair) => [
@@ -1460,7 +1466,7 @@ const awaitingColumns = (rows, pair) => [
       html`
         <button type="button" class="btn sm" data-help="pair" disabled=${!r.offers
           .length} title=${r.spendingId ? null : 'In an account not shared with you'}
-          onClick=${() => pair(r)}>Pair a Payback</button>
+          onClick=${() => pair(r)}>Pair Payback</button>
       `,
   },
 ];
@@ -1533,8 +1539,8 @@ function PairDialog({ close, item }) {
   const rec = /** @type {PairRec | undefined} */ (f.draft?.records[0]);
   const pick = rec?.get('paybackId');
   return html`
-    <${DraftDialog} f=${f} title="Pair a Payback" close=${close} what="This pairing"
-      label="Pair" done="Paired: that much is paid back" disabled=${!pick}>
+    <${DraftDialog} f=${f} title="Pair Payback" close=${close} what="This pairing"
+      done="Paired: that much is paid back" disabled=${!pick}>
       <p style=${{ marginTop: 0 }}>${item.payee || 'Spending'}, ${date(item.date)}: ${shownMoney(
         item.awaited,
       )} awaited${item.owedBy ? ` from ${item.owedBy}` : ''}.</p>
@@ -1636,7 +1642,7 @@ function BudgetDialog({ close }) {
   };
   return html`
     <${DraftDialog} f=${f} title="New Budget" wide close=${close} what="This budget"
-      label="Make It" saved=${(/** @type {any} */ o) => {
+      saved=${(/** @type {any} */ o) => {
         toast('Budget made');
         close({ ...o.saved[0].record, estimate: Number(estimate) || 0 });
       }}>
@@ -2015,7 +2021,7 @@ function EstimateDialog({ close, b, month, months }) {
   const changed = () => drop.size > 0 || Object.keys(amounts).length > 0;
   return html`
     <${DraftDialog} f=${p.f} title="Plan from History" wide close=${close} changed=${changed}
-      before=${apply} what="The plan" done="Plan saved" label="Save the Plan"
+      before=${apply} what="The plan" done="Plan saved"
       disabled=${!found.length} note="Nothing is saved until you save.">
       <${Field} label="Months to average" id="months">
         <${Select} value=${span} onChange=${(/** @type {string} */ v) => setSpan(v)} options=${[

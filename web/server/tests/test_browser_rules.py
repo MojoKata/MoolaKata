@@ -171,7 +171,7 @@ def test_make_a_rule_opens_new_rule_over_the_transaction(browser, household):
     page.click(opener)
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill(".dialog #f-memo", "kept while the rule is made")
-    page.click('.dialog button:has-text("Make a Rule")')
+    page.click('.dialog button:has-text("Make Rule")')
     wait(page, f"{TOP} #d1-f-payee-contains", problems)
     assert page.locator(f"{TOP} h2").inner_text() == "New Rule"
     assert page.input_value(f"{TOP} #d1-f-payee-contains") == "Browser pretzels"
@@ -182,7 +182,7 @@ def test_make_a_rule_opens_new_rule_over_the_transaction(browser, household):
     until(page, "document.querySelectorAll('.dialog').length === 1")
     assert page.input_value(".dialog #f-memo") == "kept while the rule is made"
     made_rule = next(x for x in rules(h) if x["payeeMatch"] == "Browser pretzels")
-    page.click('.dialog footer button:has-text("Cancel")')
+    page.click('.dialog footer button:has-text("Discard")')
     wait(page, "text=Save your changes?", problems)
     page.click('.dialog-ask-buttons button:has-text("Discard")')
     wait(page, ".dialog", problems, state="detached")

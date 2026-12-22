@@ -15,10 +15,12 @@ import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import {
+  Acknowledge,
   errAt,
   Field,
   FormError,
   Input,
+  KEPT_FIRST,
   Select,
   SpinInput,
   Switch,
@@ -39,7 +41,7 @@ import { Record as Rec } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
+import { Action, Answers, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 
 /** A year, by which the recovery phrase's check is due again (S15.6). */
@@ -564,7 +566,7 @@ const sourceColumns = (rows, fmt, change, remove, reload) => [
               openDialog(SetKey, { src }).then((x) => x && reload())}>change</button>
           `
           : html`<button type="button" class="btn sm" onClick=${() =>
-            openDialog(SetKey, { src }).then((x) => x && reload())}>Set the Key</button>`
+            openDialog(SetKey, { src }).then((x) => x && reload())}>Set Key</button>`
       }</span>`,
   },
   {
@@ -651,9 +653,10 @@ function AddSource({ close, sources }) {
   });
   return html`
     <${Dialog} title="Add Price Source" close=${close} onSubmit=${() => save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${
-        save.busy || !chosen
-      }>Add the Source</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button><button class="btn primary"
+          disabled=${save.busy || !chosen}>Save</button>
+      `}>
         ${options.length
           ? html`<${Field} label="Source"><${Select} value=${name} onChange=${setName}
       options=${
@@ -673,7 +676,7 @@ function AddSource({ close, sources }) {
                 chosen.keyUrl
                   ? html`
                     ${' '}<a href=${chosen
-                      .keyUrl} target="_blank" rel="noopener noreferrer">Get a Free Key</a>
+                      .keyUrl} target="_blank" rel="noopener noreferrer">Get a free key</a>
                   `
                   : null
               }</p>`
@@ -702,7 +705,10 @@ function RemoveCopy({ close, c }) {
   return html`
     <${Dialog} title=${`Remove ${c.name}`} close=${close} onSubmit=${() =>
       remove.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${remove.busy}>Remove It</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${remove.busy}>Remove</button>
+      `}>
       <${Field} label="Recovery phrase" error=${errAt(remove.error, 'phrase')}>
         <${Input} type="secret" value=${words} onInput=${setWords} autocomplete="off"
           autocorrect="off" autocapitalize="off" spellcheck=${false} required />
@@ -723,7 +729,10 @@ function VerifyKey({ close }) {
   });
   return html`
     <${Dialog} title="Verify Key" close=${close} onSubmit=${() => check.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${check.busy}>Verify</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${check.busy}>Verify</button>
+      `}>
       <${Field} label="Recovery phrase" error=${errAt(check.error, 'phrase')}>
         <${Input} type="secret" value=${words} onInput=${setWords} autocomplete="off"
           autocorrect="off" autocapitalize="off" spellcheck=${false} required />
@@ -742,7 +751,7 @@ function SetKey({ close, src }) {
   const rec = f.draft?.records[0];
   return html`
     <${DraftDialog} f=${f} title=${`${src.label}'s Key`} close=${close} what="This source"
-      label="Save the Key" done=${`${src.label}'s key is set and the source is on`}>
+      done=${`${src.label}'s key is set and the source is on`}>
       ${rec
         ? html`
           <${Field} label="API key" error=${rec.error('apiKey')}>
@@ -758,7 +767,7 @@ function SetKey({ close, src }) {
           ${src.keyUrl
             ? html`
               <p class="small"><a href=${src.keyUrl} target="_blank" rel="noopener noreferrer"
-                >Get a Free Key</a></p>
+                >Get a free key</a></p>
             `
             : null}
         `
@@ -1026,7 +1035,7 @@ function EmailSection() {
         html`
           <button type="button" class="btn" disabled=${test.busy ||
             !values.smtpHost}
-            onClick=${() => test.run().catch(() => {})}>Send a Test Email</button>
+            onClick=${() => test.run().catch(() => {})}>Send Test Email</button>
         `}>
       <h3>Email (SMTP)</h3>
       ${values.smtpHost ? null : html`
@@ -1311,7 +1320,10 @@ function CopiesKept({ close, v }) {
   });
   return html`
     <${Dialog} title="Copies Kept" close=${close} onSubmit=${() => save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${save.busy}>Save</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button><button class="btn primary"
+          disabled=${save.busy}>Save</button>
+      `}>
       <${Field} label="Days of backups kept" error=${errAt(save.error, 'copies')}>
         <${SpinInput} min=${3} max=${365} value=${n} onInput=${setN} required />
         </${Field}>
@@ -1596,6 +1608,7 @@ function RotateKey({ close, copies }) {
   useDialogGuide('dialog-rotate');
   const [step, setStep] = useState('start'); // start, phrase, check
   const [lost, setLost] = useState(false);
+  const [written, setWritten] = useState(false);
   const [current, setCurrent] = useState('');
   const [code, setCode] = useState('');
   const [choices, setChoices] = useState(/** @type {Record<string, string>} */ ({}));
@@ -1604,6 +1617,7 @@ function RotateKey({ close, copies }) {
   const show = useSubmit(async () => {
     setOffer(await api.post('/settings/keys/rotate/phrase'));
     setTyped({});
+    setWritten(false);
     setStep('phrase');
   });
   const rotate = useSubmit(async () => {
@@ -1625,7 +1639,10 @@ function RotateKey({ close, copies }) {
     return html`
       <${Dialog} title="Rotate the Master Key" close=${close} onSubmit=${() =>
         show.run().catch(() => {})}
-        footer=${html`<button class="btn primary" disabled=${show.busy}>Show the New Phrase</button>`}>
+        footer=${html`
+          <button type="button" class="btn" data-cancel>Cancel</button><button
+            class="btn primary" disabled=${show.busy}>Show New Phrase</button>
+        `}>
         ${lost
           ? html`
             <${Field} label="Break-glass code" error=${errAt(rotate.error, 'code')}>
@@ -1639,10 +1656,10 @@ function RotateKey({ close, copies }) {
                 autocorrect="off" autocapitalize="off" spellcheck=${false} required />
               </${Field}>
           `}
-        <div style=${{ marginBottom: '14px' }}><button type="button" class="btn sm"
-          data-help="lost-phrase" onClick=${() => setLost(!lost)}>${lost
-            ? 'I Have the Phrase'
-            : 'The Phrase Is Lost'}</button></div>
+        <div class="notice mb" role="status" data-help="lost-phrase"><${Icon} name="info" /><div
+        >Do you have the recovery phrase? <${Answers} yes="Yes, I have the recovery phrase"
+          no="No, the phrase is lost" onYes=${() => setLost(false)} onNo=${() =>
+            setLost(true)} /></div></div>
         <${CopyChoices} copies=${copies} choices=${choices} set=${setChoices} />
         <${FormError} error=${show.error} />
         </${Dialog}>
@@ -1650,8 +1667,12 @@ function RotateKey({ close, copies }) {
   }
   if (step === 'phrase') {
     return html`
-      <${Dialog} title="The New Recovery Phrase" close=${close} onSubmit=${() => setStep('check')}
-        footer=${html`<button class="btn primary">I've Written Them Down</button>`}>
+      <${Dialog} title="The New Recovery Phrase" close=${close} onSubmit=${() =>
+        written && setStep('check')}
+        footer=${html`
+          <${Action} type="submit" class="btn primary"
+            why=${written ? null : KEPT_FIRST}>Continue</${Action}>
+        `}>
         <${Attention}>They're shown here once.</${Attention}>
         <ol class="phrase" aria-label="The new recovery phrase">${offer.words.map((
           /** @type {string} */ w,
@@ -1660,6 +1681,8 @@ function RotateKey({ close, copies }) {
           .serverName} · ${date(offer.made)}</div>
         <div class="mt"><${Attention} icon=${html`<${Icon} name="alert" />`}>Keep the old phrase
           too, until every copy made under it is gone</${Attention}></div>
+        <${Acknowledge} label="I've written down the 12 words" id="phrase-written"
+          on=${written} onChange=${setWritten} />
         </${Dialog}>
     `;
   }
@@ -1671,7 +1694,8 @@ function RotateKey({ close, copies }) {
           setStep(
             back === 'phrase-wrong' || back === 'code-wrong' ? 'start' : 'phrase',
           )}>Back</button><span
-          class="spacer"></span><button class="btn primary" disabled=${rotate.busy}>${rotate.busy
+          class="spacer"></span><button type="button" class="btn" data-cancel>Cancel</button><button
+          class="btn primary" disabled=${rotate.busy}>${rotate.busy
             ? 'Rotating…'
             : 'Rotate and Restart'}</button>
       `}>

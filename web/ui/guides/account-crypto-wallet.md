@@ -55,5 +55,5 @@ delete it.
 ## Transfers between your accounts
 
 A transfer out of one of your accounts and in to another of the same amount, within 3 days, is
-offered as a pair. **Match Them**, and the coins arrive with the lots they left with: the basis and
+offered as a pair: *Pair them as one transfer?* **Yes**, and the coins arrive with the lots they left with: the basis and
 the day each was acquired carry over, so nothing is taxed or missing a basis.

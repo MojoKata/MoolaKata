@@ -13,13 +13,16 @@ from browser import (
     SAVED_TOAST,
     made,
     open_page,
+    picked,
     press_in_dialog,
     signed_in,
     wait,
 )
 from corpus import HERE
 from edits import make, share
+from playwright.sync_api import expect
 from test_accounts import upload, wait_job
+from test_browser_positions import brokerage
 from test_reading import text_pdf
 from test_statements import _import
 
@@ -77,7 +80,7 @@ def test_holdings_open_their_lots_and_say_what_is_missing(browser, household):
 
 
 def test_the_reconcile_tab_names_gaps_and_overlaps_between_imports(browser, household):
-    """S1.11.2: two imports with days between them leave a gap, which offers Import a File;
+    """S1.11.2: two imports with days between them leave a gap, which offers Import File;
     two that cover the same days overlap, their shared rows matched."""
     h = household
     acct = account(h, "Cov gaps", institution="Gap CU")
@@ -94,7 +97,7 @@ def test_the_reconcile_tab_names_gaps_and_overlaps_between_imports(browser, hous
     )
     overlap = page.locator(".list-item", has_text="two imports both cover")
     assert "Rows they share were matched, not doubled." in overlap.first.inner_text()
-    gap.first.get_by_role("button", name="Import a File").click()
+    gap.first.get_by_role("button", name="Import File").click()
     wait(page, ".dialog input[type=file]", problems)
     page.locator(".dialog").get_by_role("button", name="Close").click()
     wait(page, ".dialog", problems, state="detached")
@@ -129,18 +132,45 @@ def test_a_mismatch_keeps_both_rows_and_is_accepted_as_an_adjustment(browser, ho
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog", problems, state="detached")
 
-    card.get_by_role("button", name="Accept as an Adjustment…").click()
+    card.get_by_role("button", name="Accept as Adjustment…").click()
     wait(page, ".dialog #f-note", problems)
     dialog = page.locator(".dialog")
     assert dialog.locator("#dialog-title").inner_text() == "Accept as a Balance Adjustment"
     assert dialog.locator("p.small.dim").inner_text().startswith("A transaction of ")
     dialog.locator("#f-note").fill("the bank's own rounding")
-    dialog.get_by_role("button", name="Record the Adjustment").click()
+    dialog.get_by_role("button", name="Save", exact=True).click()
     page.locator(SAVED_TOAST, has_text="Recorded as a balance adjustment").wait_for()
     wait(page, ".dialog", problems, state="detached")
     txns = h.c.get("/ui/api/transactions", params={"account": [acct["id"]]}).json()["items"]
     adjusted = [t for t in txns if t["kind"] == "adjustment"]
     assert [t["memo"] for t in adjusted] == ["the bank's own rounding"]
+    assert problems == []
+    page.close()
+
+
+def test_a_mismatch_after_days_not_imported_offers_import_file_for_its_account(browser, household):
+    """S1.11.4: a balance that parts after days no import covers names that gap among what may
+    explain it, with Import File, which opens the import dialog on this account."""
+    h = household
+    acct = account(h, "Cov gap mismatch", institution="Gap Two CU")
+    imported(h, acct, "aug.csv", b"Date,Description,Amount,Balance\n"
+                                 b"2026-08-01,Pay,100.00,100.00\n"
+                                 b"2026-08-05,Shop,-10.00,90.00\n")  # fmt: skip
+    # What happened between them is missing: the balance read in September parts.
+    imported(h, acct, "sep.csv", b"Date,Description,Amount,Balance\n"
+                                 b"2026-09-10,Pay,100.00,500.00\n")  # fmt: skip
+    path = f"/ui/accounts/{acct['id']}/reconcile"
+    page, problems = signed_in(browser, h, path, "h3:has-text('Mismatch on')")
+    card = page.locator(".card", has=page.locator("h3:has-text('Mismatch on')"))
+    gap = card.locator(".list-item", has_text="has no imports")
+    assert " ".join(gap.inner_text().split()) == (
+        "Gap: Aug 6, 2026 to Sep 9, 2026 has no imports. Import File"
+    )
+    gap.get_by_role("button", name="Import File").click()
+    wait(page, ".dialog input[type=file]", problems)
+    assert picked(page.locator(".dialog"), "#f-into-account") == acct["id"]
+    page.locator(".dialog").get_by_role("button", name="Cancel").click()
+    wait(page, ".dialog", problems, state="detached")
     assert problems == []
     page.close()
 
@@ -287,4 +317,36 @@ def test_deleting_an_account_from_settings_asks_first(browser, household):
     assert page.locator(SAVED_TOAST).all_inner_texts() == ["Cov doomed deleted"]
     assert h.c.get(f"/ui/api/accounts/{acct['id']}").status_code == 404
     assert problems == []
+    page.close()
+
+
+def test_a_transfer_proposed_asks_to_pair_them_answered_by_yes_or_no(browser, household):
+    """S1.7.1, S12.19.4: shares moved between the owner's accounts are proposed as a pair, the
+    notice ending with Pair them as one transfer?; Yes and No, each named by its whole answer,
+    send it."""
+    h = household
+    acct = brokerage(h, "Cov transfer")
+    pair = {"id": "Xfer_cov", "version": 1, "symbol": "VTI", "quantity": "10",
+            "fromAccount": "Cov transfer", "fromDate": "2026-10-02",
+            "toAccount": "Cov elsewhere", "toDate": "2026-10-03"}  # fmt: skip
+    sent = []
+
+    def answer(route):
+        if route.request.method == "GET":
+            return route.fulfill(json={"items": [pair]})
+        sent.append(route.request.post_data_json)
+        return route.fulfill(json={})
+
+    page, problems = signed_in(browser, h, "/ui/accounts", "main")
+    page.route("**/ui/api/transfers/bitcoin**", answer)
+    page.goto(f"{h.base}/ui/accounts/{acct}")
+    notice = page.locator(".notice", has_text="Pair them as one transfer?")
+    expect(notice).to_contain_text("left Cov transfer on")
+    notice.get_by_role("button", name="Yes, pair them as one transfer").click()
+    expect(page.locator(SAVED_TOAST, has_text="Matched: they carry their lots")).to_be_visible()
+    notice.get_by_role("button", name="No, it isn't a transfer").click()
+    expect(page.locator(SAVED_TOAST, has_text="Not a transfer between")).to_be_visible()
+    assert sent == [{"confirm": True}, {"confirm": False}]
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
     page.close()

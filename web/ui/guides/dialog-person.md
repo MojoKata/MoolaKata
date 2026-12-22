@@ -2,7 +2,7 @@
 
 One of the household's people: their own details and relationships. Gift plans name them as
 receivers. Added from a gift plan's **New Person…**, they are saved with the plan: **Done** keeps
-them in it, **Cancel** leaves them out.
+them in it, **Discard** leaves them out.
 
 A user of a linked server is a person of their own here. When one has this person's name, the dialog
 offers **Join Them**: joined, that user is this person, which stays as private as it was.
@@ -10,8 +10,9 @@ offers **Join Them**: joined, that user is this person, which stays as private a
 ## Name
 
 The person's name, as you know them. One person, once: a name already here shows that person
-instead, to use them, or to ask whoever added them to share them. **A Different Person** with the
-same name is added once both have birth years, and they differ.
+instead and asks *Is this the same person?*: **Yes** uses them, or asks whoever added them to
+share them. **No** adds a different person with the same name once both have birth years, and
+they differ.
 
 ## Sex
 

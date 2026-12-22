@@ -430,9 +430,7 @@ function Results({ r, className, rows, showRows }) {
       `
       : null}
     <div class="toolbar mt"><span class="spacer"></span><button type="button" class="btn sm"
-      onClick=${showRows}>${rows
-        ? 'Hide the Plan’s Schedule'
-        : 'Show the Plan’s Schedule'}</button></div>
+      onClick=${showRows}>${rows ? 'Hide Schedule' : 'Show Schedule'}</button></div>
     ${rows ? html`<${PlanRows} rows=${r.planRows} />` : null}
   `;
 }

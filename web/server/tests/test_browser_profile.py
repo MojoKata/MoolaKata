@@ -79,12 +79,12 @@ def test_a_relationship_added_refused_at_its_field_changed_and_removed(browser, 
     choose(page, "#f-other-person", label="John Doe")
     page.fill("#f-from-date", "2020-01-01")
     page.fill("#f-to-date", "2019-01-01")
-    dialog.get_by_role("button", name="Add", exact=True).click()
+    dialog.get_by_role("button", name="Save", exact=True).click()
     wait(page, '.field:has(#f-to-date) .err:has-text("It ends after it begins.")', problems)
     assert [x for x in problems if "422" not in x] == []
     problems.clear()  # the refusal asked for
     page.fill("#f-to-date", "")
-    dialog.get_by_role("button", name="Add", exact=True).click()
+    dialog.get_by_role("button", name="Save", exact=True).click()
     wait(page, ".dialog", problems, state="detached")
     row = card.locator(".list-item", has_text="John Doe")
     wait(page, '[data-help=relationships] .list-item:has-text("John Doe")', problems)
@@ -106,7 +106,7 @@ def test_a_new_email_address_is_waiting_until_its_link_is_followed(browser, hous
     h = household
     page, problems = signed_in(browser, h, "/ui/profile", "#f-new-email-address")
     page.fill("#f-new-email-address", "admin2@home.lan")
-    page.get_by_role("button", name="Send the Confirmation Link").click()
+    page.get_by_role("button", name="Send Confirmation Link").click()
     wait(page, '.toast:has-text("A confirmation link went to admin2@home.lan")', problems)
     wait(page, "text=waiting for admin2@home.lan to be confirmed", problems)
     assert page.locator("#f-reauth-password").count() == 0

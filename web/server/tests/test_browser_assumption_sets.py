@@ -33,7 +33,7 @@ def _new_set(page, name: str) -> None:
     choose(page, "#f-assumption-set", "new")
     dialog = page.locator(".dialog")
     dialog.locator("#f-name").fill(name)
-    dialog.get_by_role("button", name="Add the Set").click()
+    dialog.get_by_role("button", name="Save", exact=True).click()
     expect(dialog).to_have_count(0)
 
 
@@ -53,13 +53,13 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
     # A name taken is refused in its dialog.
     choose(page, "#f-assumption-set", "new")
     page.locator(".dialog #f-name").fill("Careful")
-    page.locator(".dialog").get_by_role("button", name="Add the Set").click()
+    page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
     expect(page.locator(".dialog")).to_contain_text("You have a set by that name.")
     page.keyboard.press("Escape")
     # Rename… is kept in the card's draft, saved with Save; while changed, the picker is off.
     _named(page, "Rename…").click()
     page.locator(".dialog #f-name").fill("Cautious")
-    page.locator(".dialog").get_by_role("button", name="Rename").click()
+    page.locator(".dialog").get_by_role("button", name="Done", exact=True).click()
     expect(page.locator("#f-assumption-set")).to_have_attribute("aria-disabled", "true")
     page.click(f"{FORM} button.primary")
     wait(page, '.toast:has-text("Saved")', problems)
@@ -133,14 +133,14 @@ def test_a_sets_name_and_delete_are_refused_where_they_should_be(browser, househ
     _new_set(page, "Spare")
     # A blank name, in New Set…
     choose(page, "#f-assumption-set", "new")
-    page.locator(".dialog").get_by_role("button", name="Add the Set").click()
+    page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
     expect(page.locator(".dialog")).to_contain_text("A name.")
     page.keyboard.press("Escape")
     expect(page.locator(".dialog")).to_have_count(0)
     # A name another set has, in Rename…
     _named(page, "Rename…").click()
     page.locator(".dialog #f-name").fill("My assumptions")
-    page.locator(".dialog").get_by_role("button", name="Rename").click()
+    page.locator(".dialog").get_by_role("button", name="Done", exact=True).click()
     expect(page.locator(".dialog")).to_contain_text("You have a set by that name.")
     page.keyboard.press("Escape")
     # Delete… answered No keeps it.

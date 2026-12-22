@@ -289,6 +289,12 @@ def press_in_dialog(page, key: str) -> None:
     page.keyboard.press(key)
 
 
+def asked_discard(page):
+    """Discard in the question a dialog asks before its changes are lost (S12.15.6), apart from
+    the dialog's own Discard beside its Save, which asked it (S12.15.8.1)."""
+    return page.locator(".dialog-ask").get_by_role("button", name="Discard", exact=True)
+
+
 def months_back(n: int) -> str:
     """The month `n` months before this one, as 2026-10."""
     today = dt.date.today()
@@ -991,7 +997,7 @@ def changed_cell(grid, row, header: str, text: str) -> None:
 def pick_receipts(page, names: list[str], every: bool = False) -> None:
     """The receipt picker (S12.2.3): the receipts named ticked, from All when `every`, and
     attached; the picker gone."""
-    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
     picker.wait_for()
     if every:
         picker.get_by_role("radio", name="All", exact=True).click()

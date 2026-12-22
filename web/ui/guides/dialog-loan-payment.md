@@ -18,7 +18,7 @@ already holds the payment (imported first), paired with it rather than recorded 
 records it on the loan only: for a payment from an account MoolaKata doesn't hold, or one already
 in a bank account, which **Looks like a Payment** then offers to pair.
 
-## Show the Split
+## Show Split
 
 How the schedule splits this amount on this day: into principal, interest, escrow and PMI. Correct
 it from the servicer's statement if it differs.

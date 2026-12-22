@@ -270,7 +270,7 @@ def test_the_goal_tab_asks_for_a_beneficiary_then_projects_their_education(brows
     page.click('main button:has-text("Education")')
     page.locator(".toast", has_text="Education projection made").wait_for()
     wait(page, "main .chart-box", problems)
-    assert page.locator("main a", has_text="Change It in Projections").count() == 1
+    assert page.locator("main a", has_text="Change it in Projections").count() == 1
     assert "% funded" in page.locator("main h3 .pill").inner_text()
     assert page.locator(".facts h3", has_text="Its Years").count() == 1
     assert problems == []

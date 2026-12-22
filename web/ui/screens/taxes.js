@@ -456,7 +456,7 @@ function DependentDialog({ close, b, d, fromRow }) {
   return html`
     <${DraftDialog} f=${f} close=${close} what="This dependent" row=${fromRow ? DEPENDENT_ROW : []}
       title=${d ? d.name : 'Add Dependent'}
-      label=${d ? 'Save' : 'Add'} done=${() =>
+      done=${() =>
         rec?.removed
           ? 'Dependent removed'
           : d
@@ -887,7 +887,7 @@ function NewBook({ close, rows }) {
   const has = rows.some((r) => r.year === (rec?.get('year') ?? 0) - 1);
   return html`
     <${DraftDialog} f=${f} title="New Tax Book" close=${close} what="This tax book"
-      label="Create" saved=${(/** @type {any} */ o) => {
+      saved=${(/** @type {any} */ o) => {
         const out = o.saved[0].record;
         toast(
           out.dependentsLeftOut.length
@@ -1274,7 +1274,6 @@ function DocumentDialog({ close, b, start, doc, fromRow }) {
   return html`
     <${DraftDialog} f=${f} close=${close} what="This document" row=${fromRow ? DOCUMENT_ROW : []}
       title=${doc ? doc.form : filed ? 'Add Filed Document' : 'Add Tax Document'}
-      label=${doc ? 'Save' : 'Add'}
       done=${() => rec?.removed ? 'Document removed' : doc ? 'Document saved' : 'Document kept'}
       read=${whyRead(b) || false}
       extra=${({ save }) =>

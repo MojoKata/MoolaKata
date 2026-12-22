@@ -20,7 +20,7 @@ import { birthYearDiffers } from '../app/warnings.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Action, Attention } from '../kit/state.js';
+import { Action, Answers, Attention } from '../kit/state.js';
 import { TagInput } from '../kit/tags.js';
 import { session } from '../store/session.js';
 
@@ -194,7 +194,7 @@ export function PersonDialog({ close, person: p }) {
   });
   const ask = useSubmit(async () => {
     await api.post(`/persons/${clash.id}/ask-to-share`);
-    toast(`Asked ${clash.createdBy || 'an admin'} to share ${clash.name}`);
+    toast(`Asked ${clash.createdBy} to share ${clash.name}`);
     close();
   });
   const rels = useApi(p ? `/persons/${p.id}/relations` : null, {});
@@ -287,14 +287,12 @@ export function PersonDialog({ close, person: p }) {
                   <div class="notice" role="status">
                     <${Icon} name="info" />
                     <div><b>${clash.name} is already here</b>${clash.visible
-                      ? html`. <button type="button" class="btn sm" onClick=${() =>
-                        close({ use: clash.id })}>Use ${clash.name}</button>`
-                      : html`
-                        ${''}, kept private by ${clash.createdBy || 'someone'}. <button
-                          type="button" class="btn sm" disabled=${ask.busy} onClick=${() =>
-                            ask.run().catch(() => {})}>Ask to Share</button>
-                      `} <button type="button" class="btn sm" onClick=${() =>
-                      who.set('differentPerson', true)}>A Different Person</button></div>
+                      ? ''
+                      : `, kept private by ${clash.createdBy}`}. Is this the same person? <${Answers}
+                      yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
+                      no="No, a different person" busy=${ask.busy} onYes=${() =>
+                        clash.visible ? close({ use: clash.id }) : ask.run().catch(() => {})}
+                      onNo=${() => who.set('differentPerson', true)} /></div>
                   </div>
                 `
                 : null}
@@ -332,7 +330,8 @@ function NewPersonDialog({ close, draft }) {
     close(v);
   };
   const done = async () => {
-    // One person, once: a name already here shows them, unless marked A Different Person.
+    // One person, once: a name already here shows them, unless answered No: a different
+    // person (S10.10.3).
     if (!who.get('differentPerson') && who.get('name')?.trim()) {
       const other = await api.get('/persons/clash', {
         name: who.get('name'),
@@ -348,7 +347,7 @@ function NewPersonDialog({ close, draft }) {
   };
   const ask = useSubmit(async () => {
     await api.post(`/persons/${clash.id}/ask-to-share`);
-    toast(`Asked ${clash.createdBy || 'an admin'} to share ${clash.name}`);
+    toast(`Asked ${clash.createdBy} to share ${clash.name}`);
     cancel(null);
   });
   const birthday = who.typed('birthday') ??
@@ -357,7 +356,7 @@ function NewPersonDialog({ close, draft }) {
     <${Dialog} title="New Person" close=${() => cancel(null)}
       changed=${() => draft.changedSince(at)} save=${done}
       onSubmit=${() => done()} footer=${html`
-        <button type="button" class="btn" data-cancel>Cancel</button>
+        <button type="button" class="btn" data-cancel>Discard</button>
         <button class="btn primary">Done</button>
       `}>
       <div class="row">
@@ -385,14 +384,12 @@ function NewPersonDialog({ close, draft }) {
             <div class="notice" role="status">
               <${Icon} name="info" />
               <div><b>${clash.name} is already here</b>${clash.visible
-                ? html`. <button type="button" class="btn sm" onClick=${() =>
-                  cancel({ use: clash.id })}>Use ${clash.name}</button>`
-                : html`
-                  ${''}, kept private by ${clash.createdBy || 'someone'}. <button
-                    type="button" class="btn sm" disabled=${ask.busy} onClick=${() =>
-                      ask.run().catch(() => {})}>Ask to Share</button>
-                `} <button type="button" class="btn sm" onClick=${() =>
-                who.set('differentPerson', true)}>A Different Person</button></div>
+                ? ''
+                : `, kept private by ${clash.createdBy}`}. Is this the same person? <${Answers}
+                yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
+                no="No, a different person" busy=${ask.busy} onYes=${() =>
+                  clash.visible ? cancel({ use: clash.id }) : ask.run().catch(() => {})}
+                onNo=${() => who.set('differentPerson', true)} /></div>
             </div>
           `
           : null}
@@ -1058,14 +1055,14 @@ export function GiftDialog({ close, gift, start, fromRow }) {
             ? html`
               <div class="toolbar">
                 <${Action} class="btn sm" why=${readWhy}><${Icon}
-                  name="clip" /> Attach a Receipt</${Action}></div>
+                  name="clip" /> Attach Receipt</${Action}></div>
             `
             : gift
             ? html`
               <div class="toolbar"><label class="btn sm" for="f-gift-files"><${Icon}
                 name="clip" /> ${busy
                   ? 'Uploading…'
-                  : `Attach a Receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
+                  : `Attach Receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
                   id="f-gift-files" class="sr-only" type="file" multiple accept=${ACCEPT}
                   data-help="receipts" onChange=${(/** @type {any} */ ev) => {
                     send(ev.currentTarget.files);

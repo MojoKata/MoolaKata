@@ -35,7 +35,7 @@
       source (R3.5): the welcome offers the ones that need no key, each off until the admin
       turns it on (S12.14.1). Until
       a source that fetches is enabled, nothing is priced: the header's price status reads
-      *No Price Source*, its tip saying an admin adds one in Settings › Prices, and for an
+      *No price source*, its tip saying an admin adds one in Settings › Prices, and for an
       admin it links there (S12.5); a benchmark chart says it has no prices yet (S5.2.1).
 3. **Starting sources**, chosen for being free and daily. Their terms change, so each is
    checked again when a release ships.
@@ -103,7 +103,7 @@
    3. **Massive** is asked for one contract at a time, with its history, by its OCC ticker in
       Massive's own form: `O:` before it and the root unpadded (`O:MSFT261120P00480000`).
    4. **Without a close**, from any source: a typed mark, a price on the option's instrument
-      entered from the open position (**Type a Mark**); failing that, its intrinsic value, the
+      entered from the open position (**Type Mark…**); failing that, its intrinsic value, the
       underlying's latest close past the strike, never below zero. The Open tab labels a mark
       that is typed or intrinsic. Greeks are out of scope
       ([NO#588](https://github.com/MojoKata/MoolaKata/issues/588)).

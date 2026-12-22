@@ -118,7 +118,7 @@ export function TradeDialog({ close, accountId, start, kind: opening }) {
     <${DraftDialog} f=${f} title=${from(kind)?.symbol
       ? `Close ${symbol(start.symbol)}`
       : 'Add Trade'}
-      close=${close} what="This trade" label="Record" done="Trade recorded" before=${before}
+      close=${close} what="This trade" done="Trade recorded" before=${before}
       changed=${() => Object.values(drafts).some((d) => !!d.draft?.changed)}
       disabled=${!rec?.get('accountId')}>
       <div class="toolbar" data-help="kind">

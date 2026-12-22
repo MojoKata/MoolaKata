@@ -183,7 +183,7 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
     wait(page, ".dialog #f-kind", problems)
     dialog = page.locator(".dialog")
     assert page.locator("#dialog-title").inner_text() == "Transaction"
-    for name in ("Delete", "Save", "Add Lot", "Attach a Receipt…"):
+    for name in ("Delete", "Save", "Add Lot", "Attach Receipt…"):
         off(dialog, name)
     # Read, every field is its read persona: no control to type in or choose from.
     body = dialog.locator(".body")
@@ -211,7 +211,7 @@ def test_a_readers_reconcile_tab_shows_its_checks_off(browser, household, reader
     page, problems = signed_in_as_reader(
         browser, h, f"/ui/accounts/{h.checking['id']}/reconcile", "h3:has-text('Balance Checks')"
     )
-    for name in ("Type Today's Balance", "Tick Off against a Statement"):
+    for name in ("Type Today's Balance", "Tick Off against Statement"):
         b = page.get_by_role("button", name=name, exact=True).first
         assert b.get_attribute("aria-disabled") == "true", name
         assert b.get_attribute("data-tip") == "Shared with you to read", name
@@ -256,7 +256,7 @@ def test_a_readers_item_shows_its_changes_off(browser, household, reader):
     assert dialog.locator(".chips button").count() == 0
     # What belongs to it is on its Valuation tab (S1.10.6), its changes off there too.
     dialog.locator('[role=tab]:has-text("Valuation")').click()
-    for name in ("Add Valuation", "Add Improvement", "Add", "Record the Sale…"):
+    for name in ("Add Valuation", "Add Improvement", "Add", "Record Sale…"):
         off(dialog, name)
     off(dialog, "Remove Kitchen remodel")
     assert problems == []
@@ -333,7 +333,7 @@ def test_a_readers_budget_shows_its_changes_off(browser, household, reader):
 def test_a_readers_giving_plan_shows_its_changes_off(browser, household, reader):
     h = household
     # Her own giving comes first; the plan shared with her is chosen beside the year (S7.9.1).
-    page, problems = signed_in_as_reader(browser, h, "/ui/giving", "text=Set a Target")
+    page, problems = signed_in_as_reader(browser, h, "/ui/giving", "text=Set Target")
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
     wait(page, "text=shared by", problems)
     off(page, "Edit")
@@ -676,7 +676,7 @@ def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
     """S7.1.1, S12.19.1: Rita writes an envelope budget counting a card and a savings account
     neither shared with her. The card's line owed, not backed, shows Cover from… off; in Where
     the money is, the money landed in the savings and moved in from the budget's checking show
-    Assign and Keep as the Account's Own off; each says why."""
+    Assign and Keep as Account's Own off; each says why."""
     from test_budgets import cats, save_plan
     from test_reserves import reserves_on
 
@@ -713,7 +713,7 @@ def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
         off(page, "Assign", "Only someone this account is shared with can give what landed in it")
         off(
             page,
-            "Keep as the Account's Own",
+            "Keep as Account's Own",
             "Only someone this account is shared with can keep what moved into it as its own",
         )
         assert problems == []
@@ -727,7 +727,7 @@ def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
 
 def test_landed_moneys_actions_are_off_for_one_who_reads_the_budget(browser, household, reader):
     """S12.19.1: Rita reads an envelope budget whose savings and checking are shared with her:
-    in Where the money is, Assign and Keep as the Account's Own are moves she may not make,
+    in Where the money is, Assign and Keep as Account's Own are moves she may not make,
     shown off, saying why."""
     from test_budgets import cats, save_plan
     from test_reserves import reserves_on
@@ -756,7 +756,7 @@ def test_landed_moneys_actions_are_off_for_one_who_reads_the_budget(browser, hou
             browser, h, f"/ui/budgets/{b['id']}/where", "text=Unassigned"
         )
         off(page, "Assign")
-        off(page, "Keep as the Account's Own")
+        off(page, "Keep as Account's Own")
         assert problems == []
         page.close()
     finally:

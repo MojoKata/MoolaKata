@@ -422,7 +422,7 @@ export async function leaveOut(path) {
 }
 
 /**
- * One import's rows left out, with Move the Start, Add Them (those the start now lets in) and
+ * One import's rows left out, with Move Start, Add Them (those the start now lets in) and
  * Leave Them Out.
  * @param {{ a: any, i: any, done: () => void }} p
  */
@@ -454,8 +454,8 @@ function KeptRows({ a, i, done }) {
     )}
     <div
       class="toolbar mt">${why
-        ? html`<${Action} class="btn sm" why=${why}>Move the Start</${Action}>`
-        : html`<a class="btn sm" href=${`/ui/accounts/${a.id}/settings`}>Move the Start</a>`}<${Action} class="btn sm" why=${why ||
+        ? html`<${Action} class="btn sm" why=${why}>Move Start</${Action}>`
+        : html`<a class="btn sm" href=${`/ui/accounts/${a.id}/settings`}>Move Start</a>`}<${Action} class="btn sm" why=${why ||
         (rows.some((x) => x.fits)
           ? null
           : 'Dated before the loan starts: move the start first')} disabled=${act
@@ -728,7 +728,7 @@ export function PaymentDialog({ close, a, v }) {
   const e = failed;
   return html`
     <${DraftDialog} f=${f} title="Add Payment" close=${close} what="This payment"
-      label="Record" done="Payment recorded and split" before=${before}
+      done="Payment recorded and split" before=${before}
       disabled=${!split}>
       ${loan
         ? html`
@@ -750,7 +750,7 @@ export function PaymentDialog({ close, a, v }) {
             `
             : null}
           <div class="toolbar"><span class="spacer"></span><button type="button" class="btn sm" disabled=${!split}
-              onClick=${() => setShown(true)}>Show the Split</button></div>
+              onClick=${() => setShown(true)}>Show Split</button></div>
           ${shown && split
             ? html`<div class="row" style=${{ flexWrap: 'wrap' }}>${
               PARTS.map(([k, label]) =>
@@ -797,7 +797,7 @@ function ServicerDialog({ close, a }) {
   const rec = f.draft?.records[0];
   return html`
     <${DraftDialog} f=${f} title="Type the Servicer's Balance" close=${close}
-      what="This balance" label="Check" done="Balance recorded and checked">
+      what="This balance" done="Balance recorded and checked">
       ${rec
         ? html`
           <div class="row">

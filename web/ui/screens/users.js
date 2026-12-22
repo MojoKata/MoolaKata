@@ -300,7 +300,7 @@ function NewUser({ close, groups }) {
   const rec = /** @type {UserRec | undefined} */ (f.draft?.records[0]);
   return html`
     <${DraftDialog} f=${f} title="New User" close=${close} what="This user"
-      label="Send the Invitation"
+      label="Send Invitation"
       saved=${(/** @type {any} */ o) => {
         const u = o.saved[0].record;
         toast(`Invitation sent to ${u.email}`);

@@ -68,7 +68,7 @@ import { TransactionDialog, Txn } from './transaction-dialog.js';
 import { Record as Rec, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Dec, dec } from '../kit/dec.js';
-import { Action, Attention, StatePill } from '../kit/state.js';
+import { Action, Answers, Attention, StatePill } from '../kit/state.js';
 
 /** @param {{ id: string, tab?: string }} p */
 export default function Account({ id, tab }) {
@@ -468,7 +468,7 @@ function Reconcile({ a, all, reload }) {
             <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
               openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
                 again,
-              )}>Import a File</${Action}></div>
+              )}>Import File</${Action}></div>
         `
       )}
       ${v.overlaps.map((/** @type {string[]} */ o) =>
@@ -507,9 +507,7 @@ function Reconcile({ a, all, reload }) {
       <${Action} class="btn sm" why=${whyNotAdd('Anchr', a)} onClick=${() =>
         openDialog(TypeBalance, { a }).then((x) => x && again())}>Type Today's Balance</${Action}>
       <${Action} class="btn sm" why=${whyNotAdd('Anchr', a)} onClick=${() =>
-        openDialog(TickOff, { a }).then((x) =>
-          x && again()
-        )}>Tick Off against a Statement</${Action}>
+        openDialog(TickOff, { a }).then((x) => x && again())}>Tick Off against Statement</${Action}>
     </h3>
       <${ListGrid} label="Balances the institution reported, and MoolaKata's" name="balance-checks"
         rows=${v.checks.slice(-12).reverse()} rowKey=${checkKey} columns=${CHECK_COLUMNS}
@@ -599,7 +597,7 @@ function Mismatch({ a, check, all, again }) {
               <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
                 openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
                   again,
-                )}>Import a File</${Action}></div>
+                )}>Import File</${Action}></div>
           `
         )}
         ${row
@@ -622,7 +620,7 @@ function Mismatch({ a, check, all, again }) {
           why=${whyNotAdd('Txn', a)} onClick=${() =>
             openDialog(Adjust, { a, check }).then((x) =>
               x && again()
-            )}>Accept as an Adjustment…</${Action}></div>
+            )}>Accept as Adjustment…</${Action}></div>
       </div>
   `;
 }
@@ -645,7 +643,7 @@ function TypeBalance({ close, a }) {
   const rec = /** @type {AnchorRec | undefined} */ (f.draft?.records[0]);
   return html`
     <${DraftDialog} f=${f} title="Type Today's Balance" close=${close} what="This balance"
-      label="Check" done="Balance recorded and checked">
+      done="Balance recorded and checked">
       ${rec
         ? html`
           <div class="row">
@@ -674,7 +672,7 @@ function Adjust({ close, a, check }) {
   const rec = /** @type {Txn | undefined} */ (f.draft?.records[0]);
   return html`
     <${DraftDialog} f=${f} title="Accept as a Balance Adjustment" close=${close}
-      what="This adjustment" label="Record the Adjustment"
+      what="This adjustment"
       done="Recorded as a balance adjustment">
       <p class="small dim"
         style=${{ marginTop: 0 }}>A transaction of <${Amt} v=${check
@@ -728,11 +726,14 @@ function TickOff({ close, a }) {
   const rows =
     /** @type {any} */ (txns.data)?.items?.filter((/** @type {any} */ t) => !t.reconciled) || [];
   return html`
-    <${Dialog} title="Tick Off against a Statement" wide close=${close}
+    <${Dialog} title="Tick Off against Statement" wide close=${close}
       onSubmit=${() => (rec ? finish.run().catch(() => {}) : start.run().catch(() => {}))}
-      footer=${html`<button class="btn primary" disabled=${
-        start.busy || finish.busy || (rec && !dec(rec.difference).isZero())
-      }>${rec ? 'Mark Reconciled' : 'Start'}</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${start.busy || finish.busy || (rec && !dec(rec.difference).isZero())}>${rec
+            ? 'Mark Reconciled'
+            : 'Start'}</button>
+      `}>
       <div class="row">
         <${Field} label="Statement closing date" id="statement-date">
           <${TypedInput} kind="date" value=${day} onInput=${setDay}
@@ -1162,11 +1163,9 @@ function TransferPairs({ a, reload }) {
             )} and arrived in ${x
             .toAccount} on ${date(
               x.toDate,
-            )}: one transfer? <button type="button" class="btn sm primary" disabled=${act.busy}
-              onClick=${() =>
-                act.run(x, true).catch(() => {})}>Match Them</button> <button type="button"
-              class="btn sm" disabled=${act.busy} onClick=${() =>
-                act.run(x, false).catch(() => {})}>Not a Transfer</button></div>
+            )}. Pair them as one transfer? <${Answers} yes="Yes, pair them as one transfer" no="No, it isn't a transfer"
+              busy=${act.busy} onYes=${() => act.run(x, true).catch(() => {})}
+              onNo=${() => act.run(x, false).catch(() => {})} /></div>
         </div>
       `
     )

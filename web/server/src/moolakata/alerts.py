@@ -271,7 +271,7 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                 title=f"{name} shares something with people here",
                 about="its copy waits for an access key",
                 link="/ui/settings/links",
-                fix="Create the Access Key",
+                fix="Create Access Key",
                 icon="link",
             )
 
@@ -591,7 +591,7 @@ def imports_left_out(s: Session, server) -> Iterable[Cause]:
         what = f"{len(kept)} row{'s' if len(kept) > 1 else ''} of the {made:%b %-d} import"
         if any(x.date < start for x in kept):
             title = f"{a.name}: {what} left out, dated before the loan starts ({start:%b %-d, %Y})"
-            link, fix = f"/ui/accounts/{a.id}/settings", "Move the Start"
+            link, fix = f"/ui/accounts/{a.id}/settings", "Move Start"
         else:
             title = f"{a.name}: {what} can be added now"
             link, fix = f"/ui/accounts/{a.id}", "Add Them"

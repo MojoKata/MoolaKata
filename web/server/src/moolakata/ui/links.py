@@ -384,7 +384,7 @@ def make_copy_key(link_id: str, request: Request, c: Caller = Depends(admin)):
 @router.post("/settings/links/{link_id}/copy-key/saved", response_model=JobOut, status_code=202)
 def copy_key_saved(link_id: str, request: Request, c: Caller = Depends(admin)):
     """The access key's words saved, as its dialog confirms (S11.9.2.1): the pull of everything
-    into the copy begins now, as a job (S13.8.7), after Create the Access Key and Reset Copy
+    into the copy begins now, as a job (S13.8.7), after Create Access Key and Reset Copy
     alike (S11.9.8), not at the next exchange."""
     srv = server(request)
     with srv.db.read(user=c.id) as s:

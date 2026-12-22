@@ -73,7 +73,10 @@ def test_the_texts_read_cover_each_place_title_case_goes():
         confirmAction({ title: 'Delete this gift?' });
         html`<h3>Saved plans <span class="dim">a note</span></h3>
           <button class="btn"><${Icon} name="plus" /> New budget</button>
-          <button class="link-btn">min</button>
+          <button class="link-btn">min</button><button aria-pressed="true">Chart</button>
+          <a class="btn sm" href="/ui/rules/new">Add rule</a>
+          <a href="/ui/">Back to the dashboard</a>
+          <button class="linklike" aria-label="Yes, pair them as one transfer">Yes</button>
           <th>Cost basis</th><div class="label">Net worth</div>
           <${Action} why=${w}>Make active</${Action}>
           <${DraftDialog} title="New rule" label="Add the rule" />
@@ -93,6 +96,9 @@ def test_the_texts_read_cover_each_place_title_case_goes():
         ("dialog title", "Delete this gift?"),
         ("h3", "Saved plans"),  # its sub-caption is no part of it
         ("button", "New budget"),  # the icon draws no word
+        ("button link", "Add rule"),  # a link drawn as a button reads as a button
+        ("link", "Back to the dashboard"),
+        ("link", "Yes"),  # a button drawn as a link reads as a link
         ("th", "Cost basis"),
         ("card label", "Net worth"),
         ("Action", "Make active"),
@@ -106,55 +112,100 @@ def test_buttons_headers_titles_and_tabs_are_in_title_case():
     wrong = []
     for name, src in uitext.sources():
         for line, what, frags in uitext.texts(src):
-            if bad := uitext.wrong_words(frags):
+            if what != "link" and (bad := uitext.wrong_words(frags)):
                 wrong.append(f"{name}:{line} [{what}] {', '.join(bad)}")
     assert not wrong, "not in Title Case (R3.13):\n" + "\n".join(wrong)
 
 
-# What a person presses: a button, a link drawn as one, a dialog's Save, a menu's item.
-PRESSED = {"button", "Action", "SaveButton", "save button", "link", "menu item"}
-# A button that adds a record reads Add and the record's name, no article: Add Donation.
-ADD_WITH_ARTICLE = re.compile(r"(?:Record|Add) an?\b")
+# Names a link's sentence case keeps capitalised, beside the navigation's (a screen's name):
+# a screen it doesn't list, and a broker's name.
+NAMES = {"Profile", "Schwab"}
 
 
-def adds_with_an_article(src: str):
-    """Each button whose words add a record with an article (Record a …, Add an …): (line,
+def names() -> set[str]:
+    """The names sentence case writes as they are: NAMES and each screen the navigation lists."""
+    out = set(NAMES)
+    for _, src in uitext.sources():
+        for _, what, frags in uitext.listed_texts(src):
+            if what == "nav":
+                out |= set(re.findall(r"[A-Z][a-z]+", "".join(f for f in frags if f)))
+    return out
+
+
+@pytest.mark.parametrize(
+    ("frags", "want"),
+    [
+        (["Back to the Dashboard"], ["Back to the dashboard"]),  # a word past the first
+        (["Change It in Projections"], ["Change it in Projections"]),  # a screen's name kept
+        (["receipts"], ["receipts"]),  # inside a sentence: its first word as it is
+        (["Open Schwab's Sign-In at ", None], ["Open Schwab's sign-in at ", None]),
+        (["Find the OCC's Memo for ", None], ["Find the OCC's memo for ", None]),  # an acronym
+        (["Ignored · Stop Ignoring"], ["Ignored · Stop ignoring"]),  # first after a dot
+        (["Yes"], ["Yes"]),
+    ],
+)
+def test_sentence_case(frags, want):
+    assert uitext.sentence_case(frags, {"Projections", "Schwab"}) == want
+
+
+def test_links_are_in_sentence_case():
+    """What looks like a link (a link, a button drawn as one) is in sentence case (R3.13)."""
+    known = names()
+    wrong = []
+    for name, src in uitext.sources():
+        for line, what, frags in uitext.texts(src):
+            want = uitext.sentence_case(frags, known)
+            if what == "link" and (bad := uitext.wrong_words(frags, want)):
+                wrong.append(f"{name}:{line} {', '.join(bad)}")
+    assert not wrong, "a link not in sentence case (R3.13):\n" + "\n".join(wrong)
+
+
+# What looks like a button (R3.13): a button, a link drawn as one, a dialog's Save. A menu's
+# items and plain links are freer, and a screen reader's name (aria-label) isn't read.
+BUTTONS = {"button", "Action", "SaveButton", "save button", "button link"}
+ARTICLE = re.compile(r"(?i)\b(?:a|an|the)\b")
+
+
+def buttons_with_an_article(src: str):
+    """Each button whose words hold an article (Attach a Receipt…, Copy the Code): (line,
     words), each value in them as `…`."""
     for line, what, frags in uitext.texts(src):
         words = re.sub(r"\s+", " ", "".join("…" if f is None else f for f in frags)).strip()
-        if what in PRESSED and ADD_WITH_ARTICLE.match(words):
+        if what in BUTTONS and ARTICLE.search(words):
             yield line, words
 
 
-def test_a_button_adding_with_an_article_is_found():
+def test_a_button_with_an_article_is_found():
     src = """html`<button class="btn"><${Icon} name="plus" /> Record a Payment</button>
       <${Action} why=${w}>Add an
         Item</${Action}>
-      <${DraftDialog} title="New Rule" label="Add a rule" />
-      <a class="btn sm" href="/ui/taxes/filings">Add an Amended Return</a>
-      <button class="btn">Record a ${kind}</button>
+      <${DraftDialog} title="New Rule" label="Add the rule" />
+      <a class="btn sm" href="/ui/taxes/filings">Get an Amended Return</a>
+      <button class="btn">Show the ${kind}</button>
       <button class="btn">Add Payment</button><button class="btn">Record</button>
-      <button class="btn">Add the Rule</button><button class="btn">Record the Sale…</button>
-      <button class="btn">Add Another</button><button class="btn">Record All</button>
-      <h3>Add a Lot</h3>`"""
-    assert [w for _, w in adds_with_an_article(src)] == [
+      <button class="btn">${n} Attachments</button><button class="btn">Area</button>
+      <a href="/ui/">Back to the dashboard</a><button class="linklike">Keep a copy</button>
+      <h3>Add a Lot</h3>`;
+      openMenu(e, [{ label: 'Add a person…', onSelect }]);"""
+    assert [w for _, w in buttons_with_an_article(src)] == [
         "Record a Payment",
         "Add an Item",
-        "Add a rule",
-        "Add an Amended Return",
-        "Record a …",
+        "Add the rule",
+        "Get an Amended Return",
+        "Show the …",
     ]
 
 
-def test_a_button_that_adds_a_record_reads_add_and_its_name():
-    """A button that adds a record reads Add and the record's name, with no article: Add
-    Donation, Add Payment, Add Corporate Action; never Record a … or Add a …."""
+def test_a_button_reads_as_a_command_with_no_article():
+    """A button presents an action: it reads as a verb, or a verb and its noun, with no
+    article (R3.13): Attach Receipt…, Add Donation, Send Test Email; never Attach a Receipt…
+    or Record a Payment."""
     found = [
         f"{name}:{line} {words!r}"
         for name, src in uitext.sources()
-        for line, words in adds_with_an_article(src)
+        for line, words in buttons_with_an_article(src)
     ]
-    assert not found, "a button adding with an article (Add and its name):\n" + "\n".join(found)
+    assert not found, "a button whose words hold an article:\n" + "\n".join(found)
 
 
 def test_a_fixed_hint_is_found():
@@ -242,19 +293,24 @@ AROUND_VALUES = {
     ("components/tour.js", "uses you can see"),  # a tour's step (S12.17)
     ("components/tour.js", "more you can't see"),  # a tour's step
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
-    ("screens/account.js", "one transfer?"),  # a question, its answers as buttons
+    (
+        "screens/account.js",
+        "Pair them as one transfer?",
+    ),  # a question, its answers Yes and No (S12.19.4)
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
     ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
     ("screens/import.js", "don't add up to the summary's"),  # a check worked out, before Save
+    ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
     ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
     ("screens/linked.js", "as of their last sync"),  # a count's state
     ("screens/linked.js", "by a newer MoolaKata"),  # a state: items this one can't show
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
+    ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/settings.js", "more in accounts you don't see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send
-    ("screens/signin.js", "can ask for an account"),  # the answer to Ask for an Account
+    ("screens/signin.js", "can ask for an account"),  # the answer to Request Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
     ("screens/users.js", "This turns off two-step sign-in"),  # Turn It Off's consequence
 }
@@ -287,11 +343,13 @@ def test_a_guide_heading_reads_as_the_button_tab_or_header_it_names():
     (S12.7.4). Words that are also a field's label are left to the browser suite, which sees
     which one the screen draws."""
     titled: dict[str, str] = {}
+    links: dict[str, str] = {}
     for _, src in uitext.sources():
-        for _, _, frags in uitext.texts(src):
+        for _, what, frags in uitext.texts(src):
             if len(frags) == 1 and frags[0] is not None:
                 t = frags[0].strip().rstrip("…").strip()
-                titled.setdefault(t.lower(), t)
+                (links if what == "link" else titled).setdefault(t.lower(), t)
+    titled = links | titled  # a link's words where no button or header has the same ones
     labels = field_labels()
     wrong = []
     for g in sorted((paths.UI / "guides").glob("*.md")):

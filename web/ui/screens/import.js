@@ -178,7 +178,10 @@ export function ImportDialog({ close, accounts, accountId }) {
     return html`
       <${Dialog} title="Which Columns Are Which?" wide close=${close}
         onSubmit=${applyMapping} note="Saved for the next file from this institution."
-        footer=${html`<button class="btn primary" disabled=${busy}>Import</button>`}>
+        footer=${html`
+          <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+            disabled=${busy}>Import</button>
+        `}>
         <div class="split-form">
               ${COLUMNS.filter(([, , trade]) => !trade || mapping.trades).map((
                 [k, label],
@@ -240,9 +243,14 @@ export function ImportDialog({ close, accounts, accountId }) {
       note=${keeping
         ? 'Kept on the account as it is, named by its period. Its lines aren’t read.'
         : "OFX, QFX or CSV, or a statement (PDF or photo). Re-importing adds only what's new."}
-      footer=${html`<button class="btn primary" disabled=${busy || !file || !target}>${
-        busy ? 'Reading…' : keeping ? 'Next' : 'Import'
-      }</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${busy || !file || !target}>${busy
+            ? 'Reading…'
+            : keeping
+            ? 'Next'
+            : 'Import'}</button>
+      `}>
       <${Field} label="Into account" id="into-account">
         <${Select} value=${target} onChange=${setTarget}
           options=${writable.map((a) => [a.id, a.name])} />
@@ -282,7 +290,7 @@ export function ImportDialog({ close, accounts, accountId }) {
             ) => {
               e.preventDefault();
               setKeeping(true);
-            }}>Keep a Statement without Reading It</a></p>
+            }}>Keep a statement without reading it</a></p>
         `}
       </${Dialog}>
   `;
@@ -317,7 +325,10 @@ function KeepReview({ kept, close }) {
   };
   return html`
     <${Dialog} title="Keep the Statement" close=${close} onSubmit=${save}
-      footer=${html`<button class="btn primary" disabled=${busy}>Keep It</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${busy}>Keep</button>
+      `}>
       <p class="small dim" style=${{ marginTop: 0 }}>${kept.fileName}${kept.institution
         ? ` · ${kept.institution}`
         : ''}</p>
@@ -404,7 +415,7 @@ function LineState({ r, set, fresh }) {
       onClick=${(/** @type {Event} */ e) => {
       e.preventDefault();
       set({ stop: true, include: true });
-    }}>Stop Ignoring</a></span>`;
+    }}>Stop ignoring</a></span>`;
   }
   if (r.include) return fresh;
   if (r.remember) {
@@ -584,16 +595,17 @@ function StatementReview({ review, setReview, close, done, part = null }) {
       note=${review.learned
         ? `Read with what was learned of ${review.institution || 'this institution'}'s statements.`
         : 'What you correct here is remembered for the next statement from this institution.'}
-      footer=${html`${
-        part
+      footer=${html`
+        ${part
           ? html`
             <button type="button" class="btn" disabled=${busy}
               onClick=${() => save(true)}>Leave This Part Out</button><span class="spacer"></span>
           `
-          : null
-      }<button class="btn primary" disabled=${
-        busy || (diff !== 0n && !review.accept) || (part && !review.accountId)
-      }>${busy ? 'Saving…' : label}</button>`}>
+          : null}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${busy || (diff !== 0n && !review.accept) || (part && !review.accountId)}>${busy
+            ? 'Saving…'
+            : label}</button>
+      `}>
       <p class="small dim" style=${{ marginTop: 0 }}>${review.fileName} · ${review.method === 'text'
         ? 'read from its text layer'
         : 'read with OCR'}${review.institution ? ` · ${review.institution}` : ''}</p>
@@ -866,9 +878,10 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
       note=${`What you ask to ignore is remembered for the next statement from ${
         review.institution || 'this institution'
       }.`}
-      footer=${html`<button class="btn primary" disabled=${busy}>${
-        busy ? 'Saving…' : review.snapshot ? 'Save the Holdings' : 'Save the Anchor and Check'
-      }</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button><button class="btn primary"
+          disabled=${busy}>${busy ? 'Saving…' : 'Save'}</button>
+      `}>
       <p class="small dim" style=${{ marginTop: 0 }}>${review
         .fileName} · read from its text layer${review.institution
         ? ` · ${review.institution}`

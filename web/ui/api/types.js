@@ -733,7 +733,7 @@
  * @property {string} name
  * @property {boolean} visible
  * @property {boolean} private
- * @property {(string | null)} createdBy
+ * @property {string} createdBy
  */
 
 /**

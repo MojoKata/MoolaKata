@@ -8,8 +8,10 @@ capitalised; each part of a hyphenated word follows the same rule; acronyms and 
 written.
 
 The words read are the literal text a template writes in a button, a heading (h1 to h4), a
-column header, a tab, a dialog's title and a dialog's Save; a value in it (`${name}`) is
-data, read as no word, and splits the text around it.
+column header, a tab, a dialog's title, a dialog's Save and a link; a value in it (`${name}`)
+is data, read as no word, and splits the text around it. A control is read by how it looks,
+not by its tag: a link drawn as a button (`btn`) is a button, and a button drawn as a link
+(`linklike`) is a link, whose words are in sentence case.
 """
 
 import re
@@ -106,9 +108,50 @@ def title_case(fragments: list[str | None]) -> list[str | None]:
     return out
 
 
-def wrong_words(fragments: list[str | None]) -> list[str]:
-    """The words not in Title Case."""
-    want = title_case(fragments)
+def _lower(word: str, names: set[str]) -> str:
+    """The word as sentence case writes it, past its text's first word."""
+    if not word[:1].isalpha() or word.lower() in AS_WRITTEN or word == "I":
+        return word
+    if re.sub(r"['’]s$", "", word) in names:
+        return word
+    # An acronym or a name written its own way (MoolaKata, OCC's) stays; each part of a
+    # hyphenated word is read alone (Sign-In → sign-in).
+    return "-".join(
+        p if any(c.isupper() for c in p[1:]) else p[:1].lower() + p[1:] for p in word.split("-")
+    )
+
+
+def sentence_case(fragments: list[str | None], names: set[str]) -> list[str | None]:
+    """The text's literal fragments in sentence case: its first word as it is (a link inside a
+    sentence starts in lower case), and the first after a colon, a dot or a chevron; a name
+    (`names`), an acronym or a unit as written; every other word lowercase."""
+    out: list[str | None] = []
+    at_start = True
+    for frag in fragments:
+        if frag is None:
+            out.append(None)
+            at_start = False
+            continue
+        res, pos = [], 0
+        for t in re.finditer(r"(?<!['’])[A-Za-z0-9][\w'’.\-]*|[:·›—–/]", frag):
+            res.append(frag[pos : t.start()])
+            pos = t.end()
+            g = t.group()
+            if g in STARTS:
+                res.append(g)
+                at_start = True
+                continue
+            core = g.rstrip(".")
+            res.append((core if at_start else _lower(core, names)) + g[len(core) :])
+            at_start = False
+        res.append(frag[pos:])
+        out.append("".join(res))
+    return out
+
+
+def wrong_words(fragments: list[str | None], want: list[str | None] | None = None) -> list[str]:
+    """The words not as `want` writes them: in Title Case unless it is given."""
+    want = title_case(fragments) if want is None else want
     bad = []
     for got, w in zip(fragments, want, strict=True):
         if got is None or got == w:
@@ -139,9 +182,13 @@ ELEMENTS = {"button", "th", "h1", "h2", "h3", "h4"}
 COMPONENTS = {"Action", "SaveButton"}  # drawn as a button; their text is their children
 TITLED = re.compile(r"^\$\{(\w*Dialog|DraftForm|AuthCard|Confirm\w*)\}$")
 INLINE = {"b", "i", "em", "strong", "code", "abbr", "kbd", "sup", "sub", "u"}
-# Buttons that read as links: the small lowercase ones under a field (R3.10) and links inside a
-# sentence, which take its case; and buttons that are a list's choices (a chip, a segment).
-LINKLIKE = re.compile(r'class="[^"]*\b(?:link-btn|linklike)\b|aria-pressed=|role="radio"')
+# Buttons not read: the small lowercase values under a field (R3.10) and a list's choices (a
+# chip, a segment), which are values, not words of the app's.
+CHOICE = re.compile(r'class="[^"]*\blink-btn\b|aria-pressed=|role="radio"')
+# What a control looks like sets its words (R3.13): a button drawn as a link reads as a link,
+# and a link drawn as a button (`btn`) as a button.
+LINKLIKE = re.compile(r'class="[^"]*\blinklike\b')
+BUTTONLIKE = re.compile(r'class="[^"]*\bbtn\b')
 # A stat's label: the header of its card.
 CARD_LABEL = re.compile(r'class="label"')
 DECORATION = re.compile(r"\bIcon\b|\bSpinner\b|html`|^' '$|^''$")
@@ -313,10 +360,17 @@ def headed_texts(src: str):
                 comp = name.removeprefix("${").removesuffix("}")
                 attrs = src[a:b]
                 if kind == "open":
+                    pressed = name == "button" or comp in COMPONENTS
                     if name in INLINE and stack:
                         stack.append((name, stack[-1][1], name))  # its words are its parent's
-                    elif (name in ELEMENTS or comp in COMPONENTS) and not LINKLIKE.search(attrs):
+                    elif pressed and CHOICE.search(attrs):
+                        stack.append((name, None, name))
+                    elif pressed and LINKLIKE.search(attrs):
+                        stack.append((name, [], "link"))
+                    elif name in ELEMENTS or comp in COMPONENTS:
                         stack.append((name, [], comp))
+                    elif name == "a" and BUTTONLIKE.search(attrs):
+                        stack.append((name, [], "button link"))
                     elif name == "a" and not re.search(r'class="[^"]*\bpill\b', attrs):
                         stack.append((name, [], "link"))
                     elif CARD_LABEL.search(attrs):
@@ -333,12 +387,7 @@ def headed_texts(src: str):
                         continue
                     if frags is not None and tag not in INLINE:
                         for each in expand(frags):
-                            cleaned = _clean(each)
-                            # A link whose words start in lower case sits inside a sentence.
-                            inside = (
-                                what == "link" and cleaned and str(cleaned[0]).strip()[:1].islower()
-                            )
-                            if cleaned and not inside:
+                            if cleaned := _clean(each):
                                 yield src.count("\n", 0, a) + 1, what, cleaned
                 if kind in ("open", "self"):
                     line = src.count("\n", 0, a) + 1

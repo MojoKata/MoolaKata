@@ -64,9 +64,10 @@
       Legs can be grouped by hand (select them, **Group**) and a group undone at any time. A
       strategy's legs are in one account, on one underlying; the shares an underlying became
       by a symbol change or a merger in that account are its own (S3.10). A proposal turned
-      down (*Not a strategy*) isn't made again.
+      down (**No** to *Group them as a strategy?*, S12.19.4) isn't made again.
    2. **Rolls**: a leg closed and another opened on the same underlying the same day is
-      offered to stay in the group, or turned down. A strategy keeps its history (its legs,
+      offered to stay in the group (*Keep it in the strategy?* **Yes** **No**), or turned
+      down. A strategy keeps its history (its legs,
       its rolls and its P/L from open to close, closed legs included); it opened when its
       first leg did, and closes when its last option leg does, however it ends: closed,
       expired, assigned or exercised.

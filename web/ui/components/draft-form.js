@@ -206,7 +206,7 @@ function Reauth({ again }) {
             </${Field}>
             <button type="button" class="btn sm" style=${{ marginBottom: '14px' }}
               disabled=${go.busy || !password} onClick=${() =>
-                go.run().catch(() => {})}>Go On</button>
+                go.run().catch(() => {})}>Continue</button>
             </div>
             </div>
             </div>
@@ -234,8 +234,9 @@ function SaveButton({ outcome, busy, ready, label, confirm, reload, disabled }) 
 }
 
 /**
- * A dialog that edits a draft (S12.15): Escape, ✕, Cancel or Back ask before discarding its
- * changes; Save sends them, Save anyway confirms the questions asked, Reload reads the records
+ * A dialog that edits a draft (S12.15): Escape, ✕, Discard or Back ask before discarding its
+ * changes (S12.15.8.1: Discard beside Save, unless `discard` is false for a dialog whose
+ * `extra` closes it another way); Save sends them, Save anyway confirms the questions asked, Reload reads the records
  * again after a 412. `f` is what `useDraft` gave. `before` runs ahead of a save (false stops
  * it); `changed` replaces the draft's own answer for a dialog that puts its choices into the
  * draft only when it saves. `extra` draws the footer's other buttons, given the save (a
@@ -247,7 +248,7 @@ function SaveButton({ outcome, busy, ready, label, confirm, reload, disabled }) 
  *   what: string, done?: Done, label?: string, confirm?: string, wide?: boolean, note?: any,
  *   before?: () => boolean | void, changed?: () => boolean, disabled?: boolean,
  *   saved?: (o: any) => void, saveWhy?: string | null, read?: boolean | string,
- *   row?: string[],
+ *   row?: string[], discard?: boolean,
  *   extra?: (s: { save: any, outcome: any }) => any, children: any }} p
  */
 /**
@@ -298,7 +299,9 @@ export function DraftDialog(p) {
       footer=${html`
         ${p.extra?.({ save, outcome }) || null}${p.read
           ? html`<button type="button" class="btn" onClick=${() => close()}>Close</button>`
-          : null}${saveWhy
+          : p.discard === false
+          ? null
+          : html`<button type="button" class="btn" data-cancel>Discard</button>`}${saveWhy
           ? html`<${Action} class="btn primary" why=${saveWhy}>${p.label || 'Save'}</${Action}>`
           : html`
             <${SaveButton} outcome=${outcome} busy=${save.busy} ready=${!!draft}

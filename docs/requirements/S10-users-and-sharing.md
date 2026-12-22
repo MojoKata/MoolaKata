@@ -53,7 +53,8 @@
          accepted twice. Its seed is a secret (S14.4).
       2. **Turning it on**, in Profile: a QR code and the same key as text, then a code from
          the app to confirm it, and only then is it on. The ten **recovery codes** follow,
-         shown once, to copy or download: each 16 characters of a 31-letter alphabet (about
+         shown once, to copy or download, closed once *I've saved the recovery codes* is ticked
+         (S12.15.8.4): each 16 characters of a 31-letter alphabet (about
          79 bits, so a hash of one cannot be searched), written in four groups of four, and
          taken with any case or spacing; only their hashes are kept. Profile shows how many
          are left, warns at three, and **New recovery codes** replaces them all.
@@ -171,7 +172,7 @@
    which notes that it confirms who they are. Each linked server with anyone set to Read has
    **Include receipts** (off by default, S11.5); a grant to a local user or a group has none,
    and one sent with it is refused at it (R3.11). A user who has access only through a group is
-   shown *via* it. Nothing changes until **Save** (with **Cancel** beside it): each grant is a
+   shown *via* it. Nothing changes until **Save** (with **Discard** beside it): each grant is a
    record of the dialog's draft (S12.15), made, changed or removed by its switch, and Include
    receipts is set on the grants of that server's people. When a share is removed, the
    receiver's access ends on their next request. Their own annotations, such as their private
@@ -249,9 +250,10 @@
        server's user, who never signs in here), and by an admin. A user's death is recorded
        by an admin.
     3. **One person, once.** Adding a person whose name matches one already here, ignoring
-       case, shows that person instead. A private one shows **Ask to share**, which asks its
-       creator and the admins (an alert, S12.11). **A different person** adds the new one
-       only once both have birth years and they differ, so the two can be told apart. The
+       case, shows that person instead and asks *Is this the same person?* (S12.19.4). Its
+       **Yes** uses that person, or, for a private one, asks its creator and the admins to
+       share it (an alert, S12.11). **No** adds the new one as a different person only once
+       both have birth years and they differ, so the two can be told apart. The
        dialog asks on any match; Save refuses only a person, added or changed, who can't be
        told apart from one here of that name (either birth year missing, or the same): at
        the name, or at the birth year once marked a different person. A person added from a
