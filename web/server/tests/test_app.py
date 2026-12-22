@@ -415,7 +415,8 @@ def test_two_step_sign_in_through_the_app(page):
     wait_guide(john, "dialog-recovery-codes")
     codes = john.locator(".dialog ul.codes code").all_inner_texts()
     assert len(codes) == 10
-    john.get_by_role("button", name="I've saved them").click()
+    john.check(".dialog #f-codes-saved")
+    john.locator(".dialog").get_by_role("button", name="Done", exact=True).click()
     john.wait_for_selector("#two-step .pill.ok")
     assert "10 recovery codes left" in john.inner_text("#two-step")
     assert john.problems == []

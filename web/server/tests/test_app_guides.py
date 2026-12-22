@@ -357,7 +357,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     check_guide(page, ".dialog", "a token's chosen items")
     page.fill(".dialog #f-token-name", "A test token")
     choose(page, ".dialog #f-can-read", "all")
-    page.get_by_role("button", name="Create token").click()
+    page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
     wait_guide(page, "dialog-token-shown")
     check_guide(page, ".dialog", "a token shown once")
     assert "mkt_" in page.inner_text(".dialog")
