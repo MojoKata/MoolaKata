@@ -1461,6 +1461,9 @@ class Issue:
     kind: str
     text: Said | str  # its amounts as data (S12.3)
     link: str | None = None
+    # The sale (its transaction) an issue is of: a sale with no lot, no basis or no day bought
+    # counts once on the Taxes badge, however many of these it has (S12.1.1.1).
+    sale: str | None = None
 
     def __post_init__(self) -> None:
         # A contract it names reads as people are shown it (S2.1), whichever line wrote it.
@@ -1535,6 +1538,7 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
                         p.kind,
                         f"{a.name}: {inst.symbol} sold on {p.date:%b %-d} without a lot to match",
                         f"/ui/accounts/{a.id}/holdings",
+                        p.transactionId,
                     )
                 )
         for lot in rp.open:
@@ -1592,6 +1596,7 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
                     f"{r.account}: the sale of {r.description} on {r.sold:%b %-d} is of shares "
                     "moved in: when they were bought, for its term",
                     f"/ui/accounts/{r.accountId}/holdings",
+                    r.saleId,
                 )
             )
         if r.basis is None:
@@ -1600,6 +1605,7 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
                     "sale-basis",
                     f"{r.account}: the sale of {r.description} on {r.sold:%b %-d} has no basis"
                     + (" or day bought" if r.lotMissing else ""),
+                    sale=r.saleId,
                 )
             )
     # Dependents (S8.14.5): claimed on two books, a filer claimed on another, Form 8615.

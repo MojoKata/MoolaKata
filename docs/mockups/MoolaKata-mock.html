@@ -1085,8 +1085,9 @@ const NAV = [
 ];
 // A badge counts what waits on the person (S12.1.1.1). Taxes: 2025's gains changed after its
 // return was filed, until settled, and 2026's Issues to review (its return not filed yet): the
-// NFLX sale without a lot, the AMD put's end not recorded, the possible wash sale. The ETH lot
-// without a basis stays on the Dashboard; the BTC held as a statement said is a lot's too.
+// NFLX sale without a lot, and so without a basis, once; the AMD put's end not recorded; the
+// possible wash sale. The ETH lot still held without a basis stays on the Dashboard; the BTC
+// held as a statement said is a lot's too.
 const taxesWaiting = () => (state.waived ? 0 : 1) + 3;
 const inboxCount = () => RECEIPTS.filter((r) => !r.link).length;
 // At the navigation's foot, below a space that closes before the navigation scrolls (S12.1.1).
@@ -1496,7 +1497,7 @@ SCREENS.dashboard = (param) => {
         <div class="list-item">${icon('alert', 'warn')}<div class="grow small">MSFT 16 Oct 480 P expires in 6 days <span class="dim">· out of the money</span></div><a data-go="positions">View</a></div>
         <div class="list-item">${icon('info')}<div class="grow small">3 transactions to categorise</div><a data-go="transactions">Sort</a></div>
         ${inboxCount() ? `<div class="list-item">${icon('receipt')}<div class="grow small">${inboxCount()} receipt${inboxCount() === 1 ? '' : 's'} in the inbox</div><a data-act="inbox-go">Attach</a></div>` : ''}
-        <div class="list-item">${icon('tax')}<div class="grow small">1 lot without a cost basis <span class="dim">(ETH transfer in)</span></div><a data-go="taxes">Fix</a></div>
+        <div class="list-item">${icon('tax')}<div class="grow small">1 lot without a cost basis <span class="dim">(ETH transfer in)</span></div><a data-go="positions">Fix</a></div>
         ${state.waived ? '' : `<div class="list-item">${icon('tax')}<div class="grow small">2025’s realized gains changed after the federal return was filed</div><a data-act="changed-go">Look</a></div>`}
         <div class="list-item">${icon('gift')}<div class="grow small">Lisa’s birthday in 9 days <span class="dim">· 1 planned, nothing bought</span></div><a data-go="gifts/plans/lisa-bday">Plan</a></div>
         <div class="list-item">${icon('heart')}<div class="grow small">Giving is ${money(GIVING_PACE.behind, { cents: false })} behind pace <span class="dim">· ${GIVING_PACE.pct}% of the target</span></div><a data-go="giving">See</a></div>
@@ -4681,7 +4682,7 @@ const GUIDES = {
     <h2 id="h-investments">Investments</h2><p>Brokerage, retirement, 529 and crypto accounts (exchanges and wallets), valued at the latest daily close of what they hold.</p>
     <h2 id="h-allocation">Allocation</h2><p>What your accounts that count in net worth hold, by asset class: cash, bonds, US stocks, international stocks, real estate, crypto and metals, each holding in the class a projection grows it by; a home or land is real estate, a metal item metals, and any other item, such as a car or a collectable, or an option is <i>other</i>. What you owe, on a loan or a card, takes no share. <b>Details</b> opens your <i>All my accounts</i> portfolio.</p>
     <h2 id="h-budget">Budget</h2><p>The budget you follow, this month: what was spent against what was planned. Open it for the rest. In an envelope budget, spending charged to a card beyond what its envelope held counts as spent and is named: <i>on cards, not backed</i>.</p>
-    <h2 id="h-needs-attention">Needs Attention</h2><p>Options expiring within a week, uncategorised transactions, receipts in the inbox, lots without a cost basis, a year whose realized gains changed after its federal return was filed, an occasion coming up with nothing bought yet, giving behind the even pace to its target, a holding still valued from an old statement, items valued over a year ago, and a connection that needs a sign-in or is failing. Admins also see a price source failing for longer than Settings › Alerts allows.</p>
+    <h2 id="h-needs-attention">Needs Attention</h2><p>Options expiring within a week, uncategorised transactions, receipts in the inbox, lots you still hold without a cost basis, a year whose realized gains changed after its federal return was filed, an occasion coming up with nothing bought yet, giving behind the even pace to its target, a holding still valued from an old statement, items valued over a year ago, and a connection that needs a sign-in or is failing. Admins also see a price source failing for longer than Settings › Alerts allows.</p>
     <h2 id="h-upcoming">Upcoming</h2><p>Up to five recurring transactions due in the next 30 days, soonest first: each with its next date, how often it comes, and its usual amount. They’re found in your cash and card accounts’ history, as a budget’s Recurring tab finds them; one that has stopped coming is left out.</p>
     <blockquote>Values derived from prices show their age on hover. The dot by the time at the top turns amber when a holding you can see has no price, or its price is stale: each is judged by the price that values it for its account’s owner, an option at intrinsic value by its underlying’s price.</blockquote>`,
   accounts: `<h1>Accounts</h1><p>Every account you own or that someone has shared with you, grouped by kind.</p><div class="shot">screenshot · accounts</div>

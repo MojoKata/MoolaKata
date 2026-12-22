@@ -46,14 +46,15 @@ def counts(srv, user_id: str, admin: bool) -> dict[str, int]:
 
 
 # The Issues (S8.4) a person acts on and that clear once they have: a possible wash sale left
-# for the preparer (S3.8.5), a sale without a lot to match, an option's end not recorded, a
-# sale of shares moved in without their day bought, their share of a joint carryover, and a
-# person claimed on two books. Lots without a basis (and the sales and moves in of them) stay
-# on the Dashboard; what only informs (an account left out, Form 8615, a gift's basis) is no
-# one's to clear.
+# for the preparer (S3.8.5), a sale without a lot to match or with no cost basis (its gain is
+# unknown until the cost is typed, and the return's figures wait on it), an option's end not
+# recorded, a sale of shares moved in without their day bought, their share of a joint
+# carryover, and a person claimed on two books. Lots still held without a basis stay on the
+# Dashboard: they touch no return yet, and old lots moved in would keep the badge high. What
+# only informs (an account left out, Form 8615, a gift's basis) is no one's to clear.
 TO_REVIEW = frozenset({
-    "possible-wash-sale", "sale-without-lot", "option-unresolved", "sale-acquired-missing",
-    "carryover-share", "claimed-twice", "claimed-elsewhere",
+    "possible-wash-sale", "sale-without-lot", "sale-basis", "option-unresolved",
+    "sale-acquired-missing", "carryover-share", "claimed-twice", "claimed-elsewhere",
 })  # fmt: skip
 
 
@@ -74,5 +75,9 @@ def _to_review(s: Session, user_id: str) -> int:
             if closed.closing_filing(w, b) is not None:
                 continue
             rows, washes = panels.form_8949(w, b, panels.spouse_accounts(w, b))
-            total += sum(1 for i in panels.issues(w, b, rows, washes) if i.kind in TO_REVIEW)
+            found = [i for i in panels.issues(w, b, rows, washes) if i.kind in TO_REVIEW]
+            # A sale counts once, whether its lot, its basis or its day bought is missing, or
+            # several of them, or it took from several lots (S12.1.1.1).
+            total += sum(1 for i in found if i.sale is None)
+            total += len({i.sale for i in found if i.sale is not None})
     return total

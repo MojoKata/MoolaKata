@@ -317,8 +317,8 @@ def test_to_categorise_and_a_missing_basis_leave_out_what_was_deleted(server, ja
 
     def txn(day, acct=bank, **kw):
         return Transaction(id=ids.new_id("Txn"), accountId=acct["id"], payee="Shop",
-                           date=dt.date(2026, 9, day), kind="withdrawal", amount=Decimal("-10"),
-                           **{"createdById": SYSTEM, **kw})  # fmt: skip
+                           date=dt.date(2026, 9, day), amount=Decimal("-10"),
+                           **{"createdById": SYSTEM, "kind": "withdrawal", **kw})  # fmt: skip
 
     def lot(held, **kw):
         return Lot(id=ids.new_id("Lot"), accountId=held.accountId, instrumentId=held.instrumentId,
@@ -334,7 +334,9 @@ def test_to_categorise_and_a_missing_basis_leave_out_what_was_deleted(server, ja
             txn(2, deletedAt=gone, deletedById=SYSTEM if gone is not None else None),
             txn(3),
         )
-        held, elsewhere = txn(4, instrumentId=fund.id), txn(5, other, instrumentId=fund.id)
+        # A buy: its lot is held, as the line counts only lots still held.
+        held = txn(4, instrumentId=fund.id, kind="buy", quantity=Decimal(1))
+        elsewhere = txn(5, other, instrumentId=fund.id)
         s.add_all([live, deleted, unsplit, held, elsewhere])
         s.flush()
         s.add(Split(id=ids.new_id("Split"), transactionId=unsplit.id, amount=Decimal("-10"),
@@ -550,8 +552,26 @@ def test_a_lot_moved_in_without_its_basis_needs_its_accounts_writer(jane):
     assert upload(jane, a["id"], "transfer.ofx", data)["state"] == "done"
     (got,) = attention(jane, "basis-missing")
     assert (got["text"], got["count"], got["link"]) == (
-        "1 lot without a cost basis", 1, "/ui/accounts"
+        "1 lot without a cost basis", 1, "/ui/positions"
     )  # fmt: skip
+
+
+def test_a_lot_without_its_basis_counts_while_any_of_it_is_held(jane):
+    """S12.2.1: a lot still held, whole or in part, counts; one sold whole is gone from the
+    line, its sale the Taxes badge's (S12.1.1.1); the line opens Positions, where they are."""
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    add(jane, brk["id"], "0.00", "2026-03-02", kind="transfer-in", symbol="VTI", quantity="10",
+        transferLots=[{"acquiredOn": "2020-01-02", "quantity": "4"},
+                      {"acquiredOn": "2021-01-04", "quantity": "6"}])  # fmt: skip
+    assert [(a["count"], a["link"]) for a in attention(jane, "basis-missing")] == [
+        (2, "/ui/positions")
+    ]
+    add(jane, brk["id"], "1200.00", "2026-04-01", kind="sell", symbol="VTI", quantity="5",
+        price="240")  # fmt: skip
+    assert [a["count"] for a in attention(jane, "basis-missing")] == [1]
+    add(jane, brk["id"], "1250.00", "2026-05-01", kind="sell", symbol="VTI", quantity="5",
+        price="250")  # fmt: skip
+    assert attention(jane, "basis-missing") == []
 
 
 # ---- Stale valuations (S4.3, S1.10.2) ----

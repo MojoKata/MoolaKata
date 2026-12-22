@@ -5,7 +5,7 @@ import datetime as dt
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import false, func, select
+from sqlalchemy import false, select
 
 from .. import access, budgets, categories, figures, projections, receipts, valuation
 from ..ledger import expected, reconcile
@@ -13,7 +13,7 @@ from ..ledger import types as atypes
 from ..prices import refresh as pricing
 from ..said import said
 from ..store import scoping
-from ..store.entities.accounts import Lot, Transaction
+from ..store.entities.accounts import Account, Lot, Transaction
 from ..store.entities.budgets import Budget
 from ..store.repos import ledger as repo
 from ..store.sortings import ordered
@@ -214,6 +214,24 @@ def _upcoming(s, mine: list, today: dt.date) -> list[Upcoming]:
     return out[:UPCOMING_ROWS]
 
 
+def _held_without_basis(s, writable: list[str]) -> int:
+    """The lots still held, whole or in part, whose cost basis is missing (S12.2.1). One sold
+    whole is gone from here: its sale is the Taxes badge's to count (S12.1.1.1). Read from
+    each account's replay, as Positions shows them, in the accounts with such a lot recorded:
+    shares moved on carry their lot's basis, and its want of one, with them (S2.2)."""
+    where = s.scalars(
+        select(Lot.accountId)
+        .where(Lot.accountId.in_(writable), Lot.deleted == false(), Lot.basisMissing)
+        .distinct()
+    ).all()
+    return sum(
+        1
+        for account_id in where
+        for lot in repo.load(s, s.get(Account, account_id)).replay().open
+        if lot.lotId and lot.basis is None
+    )
+
+
 def _attention(
     s, c: Caller, visible: list, writable: list[str], today: dt.date, dev: bool
 ) -> list[Attention]:
@@ -231,18 +249,16 @@ def _attention(
                     link="/ui/transactions?category=none",
                 )
             )
-        missing = s.scalar(
-            select(func.count())
-            .select_from(Lot)
-            .where(Lot.accountId.in_(writable), Lot.deleted == false(), Lot.basisMissing)
-        )
+        missing = _held_without_basis(s, writable)
         if missing:
             out.append(
                 Attention(
                     kind="basis-missing",
                     count=missing,
                     text=f"{missing} lot{'' if missing == 1 else 's'} without a cost basis",
-                    link="/ui/accounts",
+                    # Where the lots are: Positions' Open tab, each position missing one shown
+                    # with its cost missing (S12.2.1).
+                    link="/ui/positions",
                 )
             )
     if inbox := receipts.in_inbox(s, c.id):

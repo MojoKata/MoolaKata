@@ -6,8 +6,10 @@
       budget's month (S7.12), upcoming recurring transactions (those due in the next 30 days,
       at most five), occasions inside their reminder time (S7.7.3), giving against its
       target, the **Plans** card of active projections (S6.8), and transactions to
-      categorise, receipts in the inbox (opening Receipts on its Inbox), stale prices, stale
-      valuations, or sources and imports that need attention;
+      categorise, receipts in the inbox (opening Receipts on its Inbox), lots still held,
+      whole or in part, without a cost basis (opening Positions, S3.9; one sold is its sale's,
+      on the Taxes badge, S12.1.1.1), stale prices, stale valuations, or sources and imports
+      that need attention;
    2. **Accounts**: every account the user owns or holds a share of, grouped (Banking,
       Investing, Retirement, Education, Crypto, Giving, Liabilities, Physical assets), each with its type icon,
       institution, balance, change, when it was last updated (its newest import, even one
