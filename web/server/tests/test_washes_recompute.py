@@ -7,7 +7,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import remove
+from edits import edit, remove, saved
 from sqlalchemy import select
 from test_accounts import add, new_account
 from test_people import me, relate
@@ -444,3 +444,33 @@ def test_a_deferred_loss_follows_its_shares_through_two_moves_in_kind(server, fr
     assert rows(server, user_id(jane)) == sorted(
         [(first, bought, D(10), D("500.00")), (second, back, D(10), D("650.00"))]
     )
+
+
+def test_unlinking_a_transfer_of_shares_works_out_its_wash_sales_again(server, frozen):
+    """S3.8.3: a save that lets go of a transfer of shares moves their lots off the other
+    account, so the wash sales resting on them are worked out again at once: the $650 one in B
+    rests on the moved shares' basis and goes, the $500 one in A stays, and a fresh recompute
+    leaves the stored ones as they are."""
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    a = new_account(jane, name="A", type="brokerage")["id"]
+    b = new_account(jane, name="B", type="brokerage")["id"]
+    loss_sale(jane, a)
+    trade(jane, a, "2026-06-10", "buy", "10", "155", "AAPL")
+    [first] = txn_ids(server, a, "sell")
+    _, bought = txn_ids(server, a, "buy")
+    _moved(server, a, b, bought, dt.date(2026, 7, 1))
+    [moved_in] = txn_ids(server, b, "transfer-in")
+    trade(jane, b, "2026-08-01", "sell", "10", "140", "AAPL")
+    trade(jane, b, "2026-08-10", "buy", "10", "145", "AAPL")
+    [second] = txn_ids(server, b, "sell")
+    [back] = txn_ids(server, b, "buy")
+    owner = user_id(jane)
+    assert rows(server, owner) == sorted(
+        [(first, bought, D(10), D("500.00")), (second, back, D(10), D("650.00"))]
+    )
+    assert saved(edit(jane, "Txn", f"/ui/api/transactions/{moved_in}", transferWithId=None))
+    assert rows(server, owner) == [(first, bought, D(10), D("500.00"))]
+    with server.db.tx(unscoped="test: the wash sales worked out afresh") as s:
+        washes.recompute(s, owner)
+    assert rows(server, owner) == [(first, bought, D(10), D("500.00"))]

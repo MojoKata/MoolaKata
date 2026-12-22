@@ -1618,7 +1618,7 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
         fixed = _fixed_by_action(ctx.s, t)
         if fixed is not None:
             raise refuse("transferWithId", "made-by-an-action", fixed)
-        access.account(ctx.s, ctx.caller.id, t.accountId, "write")
+        a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         # Paired or let go, each half counts as a transfer or not: a reconciled period of
         # either asks first (S1.11.6).
         for half_id in (t.id, t.transferId, body.transferWithId):
@@ -1629,6 +1629,11 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
             _transfer_with(ctx, t, body.transferWithId)
         else:
             repo.unlink_transfer(ctx.s, t)
+        # Letting go of a transfer of shares moves their lots off the other account, so the
+        # wash sales resting on them are worked out again (S3.8.3).
+        if t.instrumentId:
+            ctx.s.flush()
+            washes.recompute(ctx.s, a.ownerId)
     if sent - {"leftOutOf", "transferWithId"}:
         a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         _reconciled(ctx, t)
