@@ -218,6 +218,39 @@ def test_a_new_person_by_a_name_already_here_is_used_instead(browser, household)
     page.close()
 
 
+def test_a_new_receiver_kept_private_by_another_is_asked_to_be_shared(browser, household):
+    """S10.10.3: in a gift plan's New Person, Done on the name of one another user keeps
+    private asks Is this the same person?; Yes asks its maker to share them, saying whom, and
+    the person's dialog closes, the plan's staying."""
+    h = household
+    join(h, "kimg", "Kim Gifts")
+    join(h, "leog", "Leo Gifts")
+    c = their_client(h, "kimg")
+    kept = made(make(c, "Persn", name="Pam Private", sex="female", private=True))
+    c.close()
+    page, problems = signed_in_as(
+        browser, h, "leog", "/ui/gifts/plans", 'button:has-text("New Gift Plan")'
+    )
+    asked = []
+    page.on("request", lambda r: r.url.endswith("/ask-to-share") and asked.append(r.url))
+    page.click('button:has-text("New Gift Plan")')
+    wait(page, f"{SAVE}:enabled", problems)
+    page.click(f'{DIALOG} button:has-text("New Person")')
+    wait(page, "#d1-f-name", problems)
+    page.fill("#d1-f-name", "Pam Private")
+    page.locator(f'{DIALOG} footer button:text-is("Done")').click()
+    notice = f'{DIALOG} .notice:has-text("Pam Private is already here")'
+    wait(page, notice, problems)
+    said = page.locator(notice).inner_text()
+    assert ", kept private by Kim Gifts. Is this the same person?" in said, said
+    page.locator(notice).get_by_role("button", name="Yes, ask to share").click()
+    wait(page, f'{SAVED_TOAST}:has-text("Asked Kim Gifts to share Pam Private")', problems)
+    expect(page.locator(DIALOG)).to_have_count(1)  # the plan's, the person's gone
+    assert [u.rsplit("/", 2)[-2] for u in asked] == [kept["id"]]
+    assert problems == []
+    page.close()
+
+
 def test_a_giver_leaving_with_gifts_of_their_own_is_asked_first(browser, household):
     """S7.7.5: the admin takes herself off a plan she made a gift in: the save asks first,
     naming it; Save anyway leaves the plan, and the gift with it."""
