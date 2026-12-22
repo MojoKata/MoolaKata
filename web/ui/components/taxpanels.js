@@ -150,6 +150,9 @@ function txfLeftOut(n) {
   `;
 }
 
+/** Why a sale's loss is no deduction: situational words, its tooltip (R3.12). */
+const PERSONAL_LOSS = "A loss on property you used yourself isn't deductible.";
+
 /** Why a possible wash sale is the preparer's to decide, by its rule (S3.8.5). */
 const REVIEW_WHY = /** @type {Record<string, string>} */ ({
   'option-loss': 'An option on the same underlying opened within 30 days.',
@@ -890,7 +893,10 @@ function Property({ p }) {
               <div class="grow">${r.description}<div class="small dim">${date(
                 r.sold,
               )}${r.collectable ? ' · collectable' : ''}${r.code === 'L'
-                ? ' · a loss on personal-use property, not deductible'
+                ? html`
+                  · <span tabindex="0" data-tip=${PERSONAL_LOSS}
+                    aria-description=${PERSONAL_LOSS}>not deductible</span>
+                `
                 : ''}</div></div>
               <${Amt} v=${r.gain || '0'} signed />
             </div>
