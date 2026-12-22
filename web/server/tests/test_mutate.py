@@ -257,7 +257,9 @@ def test_the_workflows_collect_the_tests_in_mutants_before_any_mutation_job():
     )
     check = yaml.safe_load((flows / "check.yml").read_text())
     job = check["jobs"]["mutation-preflight"]
-    assert job["needs"] == "changes" and job["if"] == "needs.changes.outputs.mutation == 'true'"
+    assert job["needs"] == "changes" and job["if"] == (
+        "needs.changes.outputs.mutation == 'true' && needs.changes.outputs.tested != 'true'"
+    )
     assert job["steps"][-1]["run"] == "web/dev.sh mutate preflight"
     assert job["timeout-minutes"] <= 15
     (step,) = [s for s in check["jobs"]["changes"]["steps"] if s.get("id") == "mutation"]

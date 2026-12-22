@@ -32,7 +32,14 @@
        request changes, and on every push to `main`; the `check` job takes their being skipped
        as passing. The mutation preflight's job (`web/dev.sh mutate preflight`, S17.5.12) runs
        the same way: on a pull request only when it changes the server's tests, the mutation
-       tools or what their tree is made from, and on every push to `main`. Each job fetches the commit before as well, for the coverage of the changed
+       tools or what their tree is made from, and on every push to `main`. A pull request's run
+       whose tree (the pull request merged into its base) a passing run already tested passes at
+       once, every other part skipped: each passing run of a pull request keeps the tree it
+       tested as its `tested-tree` artifact, and the first job looks for this run's tree among
+       the passing runs of the head commit and its parents (`moolakata.dev.citested`), so main
+       merged into a pull request stacked on one just squashed, which brings the same changes,
+       costs no second run; any doubt (no such run, its artifact gone, the API refusing) runs
+       every part. Each job fetches the commit before as well, for the coverage of the changed
        lines, and the coverage reports (S17.5.8) are kept as the
        run's artifact. A newer push to a pull request cancels its older run; on `main`,
        runs queue instead, and after a passing check the `coverage site` job publishes the
