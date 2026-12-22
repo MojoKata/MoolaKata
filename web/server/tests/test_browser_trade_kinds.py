@@ -61,6 +61,13 @@ def take_from(page, bought: str, quantity: str) -> None:
                  quantity)  # fmt: skip
 
 
+def cash_line(page, words: str) -> None:
+    """The cash a trade comes to, once its quantity and price are given: its words and the
+    amount, an element of its own, read whole."""
+    line = page.locator(".dialog p.small.dim").filter(has_text=re.compile("^(Paid|Received):"))
+    expect(line).to_have_text(words)
+
+
 def txns(h, acct: str) -> list[dict]:
     return h.c.get("/ui/api/transactions", params={"account": acct}).json()["items"]
 
@@ -104,8 +111,9 @@ def test_a_stock_buy_is_recorded_with_the_cash_it_comes_to(browser, household):
     page.fill("#f-symbol", "ZBY")
     page.fill("#f-quantity", "10")
     page.fill("#f-price", "25.50")
-    page.fill("#f-fees", "1")
-    wait(page, '.dialog :text("Paid: $256.00.")', problems)
+    # An amount is typed from the cents, as a register takes it (S12.18.8): 1.00 is $1.
+    page.fill("#f-fees", "1.00")
+    cash_line(page, "Paid: $256.00.")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     toast(page, "Trade recorded", problems)
@@ -137,7 +145,7 @@ def test_a_stock_sale_picks_its_lots_in_the_trade_dialog(browser, household):
     take_from(page, NEWER, "8")
     line = "8 of 12 picked. What isn't picked goes by the account's method: LIFO."
     expect(page.locator(".dialog").get_by_text(line, exact=True)).to_be_visible()
-    wait(page, '.dialog :text("Received: $3,000.00.")', problems)
+    cash_line(page, "Received: $3,000.00.")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     (sale,) = [x for x in txns(h, acct) if x["kind"] == "sell"]
@@ -212,7 +220,7 @@ def test_a_bitcoin_sale_is_typed_in_sats_for_one_who_counts_in_sats(browser, hou
         assert grid_cell(lot_row(page, NEWER), 1).inner_text() == "50,000,000 sats"
         take_from(page, NEWER, "40000000")
         wait(page, '.dialog :text("40,000,000 sats of 60,000,000 sats picked")', problems)
-        wait(page, '.dialog :text("Received: $42,000.00.")', problems)
+        cash_line(page, "Received: $42,000.00.")
         page.click(".dialog footer button.primary")
         wait(page, ".dialog", problems, state="detached")
         (sale,) = [x for x in txns(h, acct) if x["kind"] == "sell"]

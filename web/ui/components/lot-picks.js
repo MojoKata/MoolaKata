@@ -132,15 +132,6 @@ export function LotPicks({ t, draft, saleId }) {
     }
   }, [emptied]);
   if (!symbol || !lots.length) return null;
-  const legend = html`<legend class="small" style=${{ color: 'var(--fg-dim)' }}>Lots</legend>`;
-  if (averaged) {
-    return html`
-      <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
-        ${legend}
-        <div class="small dim">Average cost: no lots to pick</div>
-      </fieldset>
-    `;
-  }
   const taken = picks.filter((p) => !p.removed && p.get('quantity') != null).reduce(
     (x, p) => x.add(Dec.of(p.get('quantity'))),
     Dec.parse('0'),
@@ -148,37 +139,47 @@ export function LotPicks({ t, draft, saleId }) {
   const sold = t.get('quantity') != null ? Dec.of(t.get('quantity')) : null;
   const refused = picks.map((p) => p.error('quantity') || p.error('lotId') || p.error(null))
     .find(Boolean);
-  const over = sold != null && taken.cmp(sold) > 0;
+  const over = !averaged && sold != null && taken.cmp(sold) > 0;
+  // The picks' state, in one status line: a pool with none to pick, none picked, or how many.
+  const state = averaged
+    ? 'Average cost: no lots to pick'
+    : taken.isZero()
+    ? "None picked: the account's lot method chooses."
+    : `${qty(taken)} of ${sold != null ? qty(sold) : '?'} picked. ` +
+      (over ? 'More than the sale.' : REST[rest] || '');
   return html`
     <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
-      ${legend}
-      <${ListGrid} label="Lots" name="sale-lots" rows=${lots} readonly=${false}
-        rowKey=${(/** @type {any} */ l) => l.lotId} sort=${[{ id: 'bought', desc: false }]}
-        columns=${[
-          ...lotColumns(qty),
-          {
-            id: 'take',
-            header: 'Take',
-            width: 150,
-            num: true,
-            help: 'take',
-            value: (/** @type {any} */ l) => asNumber(pickOf(l)?.get('quantity')),
-            cell: (/** @type {any} */ l) => {
-              const q = pickOf(l)?.get('quantity');
-              return q == null ? '' : qty(q);
+      <legend class="small" style=${{ color: 'var(--fg-dim)' }}>Lots</legend>
+      ${averaged ? null : html`
+        <${ListGrid} label="Lots" name="sale-lots" rows=${lots} readonly=${false}
+          rowKey=${(/** @type {any} */ l) => l.lotId} sort=${[{ id: 'bought', desc: false }]}
+          columns=${[
+            ...lotColumns(qty),
+            {
+              id: 'take',
+              header: 'Take',
+              width: 150,
+              num: true,
+              help: 'take',
+              value: (/** @type {any} */ l) => asNumber(pickOf(l)?.get('quantity')),
+              cell: (/** @type {any} */ l) => {
+                const q = pickOf(l)?.get('quantity');
+                return q == null ? '' : qty(q);
+              },
+              edit: edit(
+                pickOf,
+                'quantity',
+                (/** @type {any} */ l, /** @type {Pick} */ pick) =>
+                  html`
+                    <${RecField} rec=${pick} name="quantity" bare help="take" bitcoin=${btc}
+                      label=${`Take from the lot bought ${l.acquiredOn}`} />
+                  `,
+              ),
             },
-            edit: edit(pickOf, 'quantity', (/** @type {any} */ l, /** @type {Pick} */ pick) =>
-              html`
-                <${RecField} rec=${pick} name="quantity" bare help="take" bitcoin=${btc}
-                  label=${`Take from the lot bought ${l.acquiredOn}`} />
-              `),
-          },
-        ]} />
+          ]} />
+      `}
       ${refused ? html`<div class="err">${said(refused)}</div>` : null}
-      <div class=${'small ' + (over ? 'err' : 'dim')}>${taken.isZero()
-        ? "None picked: the account's lot method chooses."
-        : `${qty(taken)} of ${sold != null ? qty(sold) : '?'} picked. ` +
-          (over ? 'More than the sale.' : REST[rest] || '')}</div>
+      <div class=${'small ' + (over ? 'err' : 'dim')} role="status">${state}</div>
     </fieldset>
   `;
 }

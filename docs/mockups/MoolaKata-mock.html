@@ -3656,7 +3656,7 @@ const saleLotsOf = (inst) => (POS_LOTS[inst] || []).map((l) => [l[0] || '—', l
 // A sale's lots, Take changed in its cell, and how many are picked of the sale.
 const lotPicks = (key, lots, line, unit = '') => `<div class="field" data-help="lots"><label>Lots</label>
   ${saleLots(key, lots, 'Take', unit)}
-  <div class="small dim">${line}</div></div>`;
+  <div class="small dim" role="status">${line}</div></div>`;
 // Shares or coins: account, symbol, buy or sell, quantity, price, fees and day; a sale its lots.
 const shareTrade = (d, kind) => {
   const accts = TRADE_ACCOUNTS[kind], coin = kind === 'crypto';
@@ -3724,7 +3724,7 @@ DIALOGS.tradeSellAveraged = () => ({ title: 'Add Trade', body: `${tradeChips('st
   <div class="row">${field('Symbol', inp('VFIAX'))}${field('Action', sel(['Buy', 'Sell'], 'Sell'))}</div>
   <div class="row">${field('Quantity', inp('4', '', 'quantity'))}${field('Price', inp('612.40', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
   ${field('Date', inp('2026-10-10', '', 'date'))}
-  <div class="field" data-help="lots"><label>Lots</label><div class="small dim">Average cost: no lots to pick</div></div>
+  <div class="field" data-help="lots"><label>Lots</label><div class="small dim" role="status">Average cost: no lots to pick</div></div>
   ${tradeCash(2449.6)}`, ok: 'Record' });
 // The trade dialog on each kind, as its chips open it, and on a stock position's Close….
 DIALOGS.tradeStock = () => DIALOGS.trade({ kind: 'stock' });
