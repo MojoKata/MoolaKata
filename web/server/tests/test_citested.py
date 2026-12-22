@@ -72,7 +72,8 @@ def test_the_runs_and_parents_are_asked_of_gh_and_git(monkeypatch):
     assert citested.parents("h") == ["a", "b"]
     assert citested.passing_runs("o/r", "s") == ["11", "12"]
     assert asked[0] == ("git", "rev-parse", "h^@")
-    assert "repos/o/r/actions/runs?head_sha=s&status=success&per_page=20" in asked[1]
+    assert "repos/o/r/actions/runs?head_sha=s&per_page=50" in asked[1]
+    assert '.conclusion == "success"' in asked[1][-1]
 
 
 def test_a_tree_tested_already_skips_every_part_and_the_check_passes():

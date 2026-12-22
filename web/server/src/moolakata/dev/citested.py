@@ -39,10 +39,12 @@ def parents(head: str) -> list[str]:
 
 
 def passing_runs(repo: str, sha: str) -> list[str]:
-    """The passing `check` runs of a pull request's head commit, newest first."""
+    """The passing `check` runs of a pull request's head commit, newest first. Filtered here by
+    their conclusion: the API's own `status=success` leaves passing runs out."""
     out = _run(
-        "gh", "api", f"repos/{repo}/actions/runs?head_sha={sha}&status=success&per_page=20",
-        "--jq", f'.workflow_runs[] | select(.path == "{WORKFLOW_PATH}") | .id',
+        "gh", "api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=50",
+        "--jq",
+        f'.workflow_runs[] | select(.path == "{WORKFLOW_PATH}" and .conclusion == "success") | .id',
     )  # fmt: skip
     return out.split()
 
