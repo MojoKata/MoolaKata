@@ -88,17 +88,23 @@
       trades realized at its foot. **Add trade** opens the trade dialog, which records every
       kind of trade:
       1. **Its kind** is chosen in the dialog by its chips, *Stock / ETF*, *Option* and
-         *Crypto*, never taken from the screen's filters (a filter isn't a choice); it opens on
-         *Option*. Each kind keeps a draft of its own, so what was typed under one is still
+         *Crypto*, never taken from the screen's filters (a filter isn't a choice). Positions'
+         **Add trade** opens on *Option*; an account's own (its *Holdings*) on the kind the
+         account holds, *Crypto* for a crypto exchange or a self-custody wallet and *Stock / ETF*
+         for any other. Each kind keeps a draft of its own, so what was typed under one is still
          there when it is chosen again; **Record** records the kind shown.
       2. **A stock, ETF or fund, or coins**: its account, symbol, action (*Buy* or *Sell*),
          quantity (bitcoin in the person's unit, S1.6.4), price, fees (0 to start, S3.2) and
          date, and the cash paid or received once the quantity and price are given, fees
          included. A sale lists the lots held on its date to pick (S2.3), as the transaction
-         dialog's does. The accounts offered are those that hold the kind: for a stock, ETF or
-         fund an investing account that holds securities, for coins a crypto exchange or a
-         self-custody wallet.
-      3. **An option**: its option leg builder (S3.2), in any investing account.
+         dialog's does, naming under them what isn't picked goes by (*What isn't picked goes by
+         the account's method: HIFO*); a fund's or coin's shares sold at average cost show
+         *Average cost: no lots to pick* in its place. The accounts offered are those that hold
+         the kind: for a stock, ETF or fund an investing account that holds securities, for
+         coins a crypto exchange or a self-custody wallet.
+      3. **An option**: its contract (underlying, call or put, strike and expiry), the trade
+         (buy or sell, to open or to close), contracts, premium and fees (S3.2), and the cash
+         paid or received, in any investing account.
       4. **Close…** on an open position opens the dialog on that holding, of its kind, named
          for it (*Close VTI*), in its account, with the trade that closes it: for shares or
          coins a sale of all held (a buy of all a short position owes); for an option its
