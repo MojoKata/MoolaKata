@@ -894,7 +894,7 @@ function Property({ p }) {
                 r.sold,
               )}${r.collectable ? ' · collectable' : ''}${r.code === 'L'
                 ? html`
-                  · <span tabindex="0" data-tip=${PERSONAL_LOSS}
+                  ${' '}· <span tabindex="0" data-tip=${PERSONAL_LOSS}
                     aria-description=${PERSONAL_LOSS}>not deductible</span>
                 `
                 : ''}</div></div>
