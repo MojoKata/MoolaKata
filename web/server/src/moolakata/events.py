@@ -128,3 +128,8 @@ class Broker:
     def count(self) -> int:
         with self._lock:
             return len(self._subs)
+
+    def users(self) -> set[str]:
+        """The users with a stream open."""
+        with self._lock:
+            return {sub.user_id for sub in self._subs}

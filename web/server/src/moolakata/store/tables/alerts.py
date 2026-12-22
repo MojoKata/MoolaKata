@@ -33,19 +33,18 @@ Alert = exception(
     sortings={"default": ("-openedAt", "-id")},
 )
 
-# Each person's own state of an alert: seen (for the badge), dismissed, emailed.
+# Each person's own state of an alert: dismissed, emailed.
 AlertState = exception(
     "AlertState",
     "never deleted at all: kept with its alert (§4.4)",
     Column("alertId", Text, ForeignKey("Alert.id"), nullable=False),
     Column("userId", Text, ForeignKey("User.id"), nullable=False),
-    Column("seenAt", UtcTimestamp),
     Column("dismissedAt", UtcTimestamp),
     Column("emailedAt", UtcTimestamp),
     UniqueConstraint("alertId", "userId"),
     Index("ix_AlertState_userId", "userId"),
     prefix="AlSt",
     seen=Seen.per_user("userId"),
-    not_figures="a user's read and dismissed marks on alerts",
+    not_figures="a user's dismissed and emailed marks on alerts",
     sortings={"default": ("createdAt", "id")},
 )

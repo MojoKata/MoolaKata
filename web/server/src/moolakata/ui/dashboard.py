@@ -7,7 +7,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import false, func, select
 
-from .. import access, budgets, categories, figures, projections, valuation
+from .. import access, budgets, categories, figures, projections, receipts, valuation
 from ..ledger import expected, reconcile
 from ..ledger import types as atypes
 from ..prices import refresh as pricing
@@ -220,15 +220,7 @@ def _attention(
     out = []
     if writable:
         # What the list its link opens holds (S7.3.1), in the accounts the reader may change.
-        uncategorised = s.scalar(
-            select(func.count())
-            .select_from(Transaction)
-            .where(
-                Transaction.accountId.in_(writable),
-                Transaction.deleted == false(),
-                categories.needs_category(),
-            )
-        )
+        uncategorised = categories.to_categorise(s, writable)
         if uncategorised:
             out.append(
                 Attention(
@@ -253,6 +245,15 @@ def _attention(
                     link="/ui/accounts",
                 )
             )
+    if inbox := receipts.in_inbox(s, c.id):
+        out.append(
+            Attention(
+                kind="receipts-inbox",
+                count=inbox,
+                text=f"{inbox} receipt{'' if inbox == 1 else 's'} in the inbox",
+                link="/ui/receipts?show=inbox",
+            )
+        )
     for a in visible:
         # The accounts the alerts check, each linked to where it is reconciled (S1.11).
         if not reconcile.checked(a.type) or a.closedOn is not None:
@@ -290,34 +291,7 @@ def _attention(
                     link=f"/ui/gifts/plans/{up.plan.id}",
                 )
             )
-    # A filing past its due date, not filed, with no extension still running (S8.15).
-    from ..taxes import books as taxbooks
-    from ..taxes import closed
-
-    for b, held in taxbooks.visible(s, c.id):
-        if not held.writable:
-            continue
-        for f in taxbooks.filings(s, b):
-            if taxbooks.overdue(f, today):
-                where = "Federal" if f.jurisdiction == "federal" else f.place
-                out.append(
-                    Attention(
-                        kind="filing-overdue",
-                        count=1,
-                        text=f"{where} return for {b.year} is past its due date",
-                        link="/ui/taxes/filings",
-                    )
-                )
-        # Edits made anyway since the federal return was filed, not yet settled (S8.15).
-        if closed.unsettled(s, b):
-            out.append(
-                Attention(
-                    kind="changed-after-filing",
-                    count=1,
-                    text=f"{b.year}'s realized gains changed after the federal return was filed",
-                    link="/ui/taxes/issues",
-                )
-            )
+    out += taxes_attention(s, c.id, today)
     out += _valuations(s, c, visible, today)
     out += _sources(s, c, dev)
     out += _giving(s, c, today)
@@ -331,6 +305,41 @@ def _attention(
                 link="/ui/settings/prices" if c.admin else "/ui/accounts",
             )
         )
+    return out
+
+
+def taxes_attention(s, user_id: str, today: dt.date) -> list[Attention]:
+    """The tax books the user may change: each filing past its due date, not filed, with no
+    extension still running, and each year whose realized gains changed after its federal
+    return was filed, not yet settled (S8.15). The Taxes entry's badge counts them too
+    (S12.1.1.1)."""
+    from ..taxes import books as taxbooks
+    from ..taxes import closed
+
+    out = []
+    for b, held in taxbooks.visible(s, user_id):
+        if not held.writable:
+            continue
+        for f in taxbooks.filings(s, b):
+            if taxbooks.overdue(f, today):
+                where = "Federal" if f.jurisdiction == "federal" else f.place
+                out.append(
+                    Attention(
+                        kind="filing-overdue",
+                        count=1,
+                        text=f"{where} return for {b.year} is past its due date",
+                        link="/ui/taxes/filings",
+                    )
+                )
+        if closed.unsettled(s, b):
+            out.append(
+                Attention(
+                    kind="changed-after-filing",
+                    count=1,
+                    text=f"{b.year}'s realized gains changed after the federal return was filed",
+                    link="/ui/taxes/issues",
+                )
+            )
     return out
 
 

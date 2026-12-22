@@ -1064,7 +1064,7 @@ const state = {
   help: (() => { try { return localStorage.getItem('mk-help') !== '0'; } catch { return true; } })(),
   theme: (() => { try { return localStorage.getItem('mk-theme') || 'dark'; } catch { return 'dark'; } })(),
   tabs: {}, filters: {}, newItems: 3, update: false, range: '1Y', year: 2026, taxBook: 'tb26', settings: 'general', scenario: 0, proj: 'ret62', showShared: false, signedOut: false, locked: true, unlockedBy: 'Jane', peerHue: { jane: 'teal', john: 'violet', bart: 'amber' },
-  alertsUnseen: { jane: 2, john: 1, bart: 0 }, dismissed: [], payoff: { extra: 300, yearly: 0, lump: 10000, biweekly: false, recast: false }, goal: { cost: 28000, years: 4, infl: 5, monthly: 500 },
+  dismissed: [], payoff: { extra: 300, yearly: 0, lump: 10000, biweekly: false, recast: false }, goal: { cost: 28000, years: 4, infl: 5, monthly: 500 },
 };
 function applyTheme() {
   const t = state.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : state.theme;
@@ -1080,11 +1080,17 @@ function go(path) { location.hash = '#/' + path; }
 const NAV = [
   ['dashboard', 'Dashboard', 'dashboard'], ['accounts', 'Accounts', 'bank'], ['transactions', 'Transactions', 'tx', 3],
   ['portfolios', 'Portfolios', 'pie'], ['positions', 'Positions', 'candles'], ['budgets', 'Budgets', 'target'],
-  ['projections', 'Projections', 'trend'], ['gifts', 'Gifts', 'gift', 1], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax', 2], ['receipts', 'Receipts', 'receipt', 2],
+  ['projections', 'Projections', 'trend'], ['gifts', 'Gifts', 'gift', 1], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax', () => taxesWaiting()], ['receipts', 'Receipts', 'receipt', () => inboxCount()],
   ['watchlist', 'Watchlist', 'star'],
 ];
+// A badge counts what waits on the person (S12.1.1.1). Taxes: 2025's gains changed after its
+// return was filed, until settled, and 2026's Issues to review (its return not filed yet): the
+// NFLX sale without a lot, the AMD put's end not recorded, the possible wash sale. The ETH lot
+// without a basis stays on the Dashboard; the BTC held as a statement said is a lot's too.
+const taxesWaiting = () => (state.waived ? 0 : 1) + 3;
+const inboxCount = () => RECEIPTS.filter((r) => !r.link).length;
 // At the navigation's foot, below a space that closes before the navigation scrolls (S12.1.1).
-const FOOT_NAV = [['activity', 'Activity', 'pulse'], ['alerts', 'Alerts', 'bell', 'alerts']];
+const FOOT_NAV = [['activity', 'Activity', 'pulse'], ['alerts', 'Alerts', 'bell', () => alertsFor(state.user).filter((a) => a.open).length]];
 const ADMIN_NAV = [['users', 'Users and Groups', 'users', 1], ['settings', 'Settings', 'sliders']];
 
 /* ---------- charts (hand-drawn SVG; the app uses the chosen library) ---------- */
@@ -1489,7 +1495,7 @@ SCREENS.dashboard = (param) => {
       <div class="card"><h3>Needs Attention</h3>
         <div class="list-item">${icon('alert', 'warn')}<div class="grow small">MSFT 16 Oct 480 P expires in 6 days <span class="dim">· out of the money</span></div><a data-go="positions">View</a></div>
         <div class="list-item">${icon('info')}<div class="grow small">3 transactions to categorise</div><a data-go="transactions">Sort</a></div>
-        <div class="list-item">${icon('receipt')}<div class="grow small">2 receipts in the inbox</div><a data-go="receipts">Attach</a></div>
+        ${inboxCount() ? `<div class="list-item">${icon('receipt')}<div class="grow small">${inboxCount()} receipt${inboxCount() === 1 ? '' : 's'} in the inbox</div><a data-act="inbox-go">Attach</a></div>` : ''}
         <div class="list-item">${icon('tax')}<div class="grow small">1 lot without a cost basis <span class="dim">(ETH transfer in)</span></div><a data-go="taxes">Fix</a></div>
         ${state.waived ? '' : `<div class="list-item">${icon('tax')}<div class="grow small">2025’s realized gains changed after the federal return was filed</div><a data-act="changed-go">Look</a></div>`}
         <div class="list-item">${icon('gift')}<div class="grow small">Lisa’s birthday in 9 days <span class="dim">· 1 planned, nothing bought</span></div><a data-go="gifts/plans/lisa-bday">Plan</a></div>
@@ -2978,7 +2984,6 @@ function filingCard(f, i) {
 }
 
 SCREENS.alerts = () => {
-  state.alertsUnseen[state.user] = 0; setTimeout(() => { const b = $('#alerts-badge'); if (b) b.remove(); });
   const list = alertsFor(state.user), open = list.filter((a) => a.open), done = list.filter((a) => !a.open);
   const row = (a) => `<div class="list-item" style="align-items:flex-start"><div class="tile t-${a.open ? 'liability' : 'other'}">${icon(a.icon)}</div><div class="grow"><span class="row-name">${a.title}</span><div class="row-more">${a.about} · opened ${a.since}${a.resolved ? ` · resolved ${a.resolved}` : ''}</div></div>${a.open ? `<button class="btn sm" data-go="${a.go}">${a.fix}</button>${a.act ? `<button class="btn sm" data-act="leaveout" data-v="${a.id}">${a.act}</button>` : ''}<button class="btn sm" data-act="dismiss" data-v="${a.id}">Dismiss</button>` : '<span class="pill ok">resolved</span>'}</div>`;
   return `<div class="card"><h3>Open</h3>${open.length ? open.map(row).join('') : empty('Nothing needs you')}</div>
@@ -5279,7 +5284,7 @@ const GUIDES = {
     <h2>Open</h2><p>One alert per cause, newest first. It resolves by itself when the cause clears, such as a sync succeeding again. An admin who owns what failed, such as their own Connection, sees it once, as its owner. <b>Dismiss</b> hides it for you only. A loan’s rows an import left out, dated before the loan starts, have <b>Move the Start</b>, which opens the loan’s terms, and <b>Leave Them Out</b>, which lets them go and ends the alert at once; once the start is on or before them, <b>Add Them</b> goes to the loan’s Overview.</p>
     <h2>Resolved</h2><p>Alerts whose cause cleared, kept 90 days.</p>
     <h2>What raises one</h2><p>For admins: a price source, the bitcoin explorer or node, email, or a linked server failing for longer than Settings › Alerts allows; a linked server whose data is refused, one that refuses what this server sent, one marked broken, one whose certificate changed, and a first share waiting for its access key; the bitcoin node showing a certificate other than the one trusted; the MoolaKata Connector locked, not heard from for 15 minutes, or reporting from a new address; a Connection needing a sign-in or failing; a failed backup; the yearly check of the recovery phrase, and the master key’s rotation once due; a break-glass code asked for on the host; and the receipt reader running without its file sandbox on a host that doesn’t offer Landlock.</p><p>For an account’s owner: their wallets’ explorer or node failing; a statement overdue; a balance that has disagreed with the institution’s for a week (a loan’s with its servicer’s); a Connection that keeps their accounts current needing a sign-in or failing; a wallet transaction the chain has dropped; an option past its expiry that wasn’t settled; a holding still valued from an older statement while newer ones arrive; and a loan’s rows an import left out for being dated before the loan starts.</p><p>For everyone: a request to share a private person they made, an occasion coming up, an option expiring within a week, a pledge due, an active projection falling behind, and the budget’s cash running short before payday.</p>
-    <h2>The badge</h2><p>Counts the open alerts you haven’t seen. New ones arrive without a reload.</p>
+    <h2>The badge</h2><p>Counts the open alerts you haven’t dismissed. New ones arrive without a reload; one dismissed or resolved leaves it.</p>
     <h2>Emails</h2><p>Each alert, a daily summary, or none: your choice in Profile. They never show amounts.</p>`,
   profile: `<h1>Profile</h1><p>Your name, email, password and two-step sign-in, and the facts the tax screens need. <b>Sign Out</b>, at the top right, ends your session in this browser.</p>
     <h2>Connections</h2><p>Your sign-ins at institutions, kept by the MoolaKata Connector, never by MoolaKata. A connection is a sign-in at one institution. What you type for one is encrypted in your browser for the connector, so MoolaKata never holds it. A sign-in that expires, as Schwab’s does each week, is marked <b>needs sign-in</b> and asks you again here; the last run of one that works is in its <b>ok</b> pill’s tooltip.</p>
@@ -5641,7 +5646,7 @@ function render() {
   const title = { dashboard: 'Dashboard', accounts: 'Accounts', account: `<span class="crumb">Accounts ›</span> ${esc(acctById(param).name)}`, transactions: 'Transactions', portfolios: param ? `<span class="crumb">Portfolios ›</span> Portfolio` : 'Portfolios', positions: 'Positions', budgets: 'Budgets', projections: 'Projections', gifts: param === 'plans' && route().sub ? `<span class="crumb">Gifts ›</span> ${esc(planById(route().sub).name)}` : param === 'people' && route().sub ? `<span class="crumb">Gifts ›</span> ${esc((personById(route().sub) || PEOPLE[0]).name)}` : 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', watchlist: 'Watchlist', activity: 'Activity', alerts: 'Alerts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile' }[screen] || 'Not Found';
   const navActive = screen === 'account' ? 'accounts' : screen;
   const themeIcon = { dark: 'moon', light: 'bulb', system: 'palette' }[state.theme];
-  const item = ([k, l, ic, badge]) => `<a class="nav-item ${navActive === k ? 'active' : ''}" data-go="${k}" title="${l}">${icon(ic)}<span class="nav-label">${l}</span>${badge === 'alerts' ? (state.alertsUnseen[state.user] ? `<span class="nav-badge" id="alerts-badge">${state.alertsUnseen[state.user]}</span>` : '') : badge ? `<span class="nav-badge">${badge}</span>` : ''}</a>`;
+  const item = ([k, l, ic, badge]) => { const n = typeof badge === 'function' ? badge() : badge; return `<a class="nav-item ${navActive === k ? 'active' : ''}" data-go="${k}" title="${l}">${icon(ic)}<span class="nav-label">${l}</span>${n ? `<span class="nav-badge">${n}</span>` : ''}</a>`; };
   const tourTop = $('.tour')?.scrollTop;
   $('#root').innerHTML = `<div class="app ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''} ${state.tour ? 'touring' : ''}">
     <aside class="side">
@@ -6329,7 +6334,7 @@ document.addEventListener('click', (e) => {
     case 'stale': state.stale = !state.stale; render(); break;
     case 'mupdate': state.update = !state.update; render(); break;
     case 'mnew': state.newItems = 3; render(); break;
-    case 'malert': { ALERTS.unshift({ id: 'n' + ALERTS.length, for: 'admins', open: true, icon: 'sync', title: 'Tiingo key rejected', about: 'price source · enter the key again', since: 'just now', go: 'settings', fix: 'Prices' }); state.alertsUnseen[state.user] = (state.alertsUnseen[state.user] || 0) + 1; render(); toast('New alert: Tiingo key rejected'); break; }
+    case 'malert': { ALERTS.unshift({ id: 'n' + ALERTS.length, for: 'admins', open: true, icon: 'sync', title: 'Tiingo key rejected', about: 'price source · enter the key again', since: 'just now', go: 'settings', fix: 'Prices' }); render(); toast('New alert: Tiingo key rejected'); break; }
     case 'projpick': state.projPick = state.projPick.includes(v) ? state.projPick.filter((x) => x !== v) : [...state.projPick, v]; render(); break;
     case 'openproj': state.proj = v; if (route().screen !== 'projections') go('projections'); else render(); break;
     case 'gogoal': state.tabs['acct-529'] = 'Goal'; go('account/529'); break;
@@ -6364,6 +6369,7 @@ document.addEventListener('click', (e) => {
     case 'discard': closeDialog(); break;
     case 'trapsave': closeDialog(); toast('Saved'); break;
     case 'changed-go': state.taxBook = 'tb25'; state.year = 2025; state.tabs.tax = 'Issues'; go('taxes'); break;
+    case 'inbox-go': state.filters.rc = 'Inbox'; go('receipts'); break;
     case 'waive': state.waived = true; toast('Settled: no amendment needed'); render(); break;
     case 'taxbook-go': { const b = TAX_BOOKS.find((x) => x.id === v); state.taxBook = b.id; state.year = b.year; render(); break; }
     case 'lock': state.locked = true; render(); toast('doe-parents locked for everyone'); break;

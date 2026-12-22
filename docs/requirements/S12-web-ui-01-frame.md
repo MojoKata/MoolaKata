@@ -3,7 +3,7 @@
 1. **Frame**: drawn once around every signed-in screen, from one list of navigation entries;
    no screen draws or changes it.
    1. A **sidebar** pinned to the viewport: the household's avatar and name (a red **DEV**
-      pill beside the name in dev mode) with the version number alone under it, the navigation with count badges, and at its
+      pill beside the name in dev mode) with the version number alone under it, the navigation with its count badges, and at its
       foot the signed-in user's
       tile with the **theme** button (crescent moon for dark, lightbulb for light, palette
       for the system's; a click moves to the next). The navigation has the household's money
@@ -11,6 +11,38 @@
       Groups and Settings for an admin, S12.2), with the space between them; when the window
       is too short for both, the space closes first and the navigation then scrolls. A round
       button on its edge collapses it to icons and opens it again; the browser remembers which.
+      1. **Count badges**: an entry's badge counts what waits on the person to act on, never
+         what is new since they looked, and shows only while there is any:
+         1. **Transactions**: the transactions to categorise (S7.3.1) in the accounts the
+            person may change, as the Dashboard's line counts them (S12.2.1); those of an
+            account shared with them to read are another's to categorise;
+         2. **Gifts**: the occasions inside their lead time with a receiver nothing is bought
+            for yet (S7.7.3);
+         3. **Taxes**: in the tax books the person may change, each filing past its due date,
+            not filed and with no extension running, and each year whose realized gains
+            changed after its federal return was filed (S8.15), as the Dashboard lists them;
+            and, in a book whose year no federal return has closed yet, each of its Issues
+            (S8.4) the person acts on that clears once they have: a possible wash sale left
+            for the preparer (S3.8.5), a sale without a lot to match, an option whose end
+            isn't recorded, a sale of shares moved in without the day they were bought, their
+            share of a joint return's carryover not typed (S8.17), and a person claimed on
+            two books (S8.14.5). Once the year's federal return is filed, they stop counting;
+         4. **Receipts**: the person's receipts in the inbox, kept with nothing yet (S9.3),
+            as the Dashboard's line and the Receipts list's Inbox count them; another's inbox
+            never counts;
+         5. **Alerts**: the open alerts the person hasn't dismissed (S12.11.4);
+         6. **Users and Groups** (admins): the sign-up requests waiting (S10.1.4.2).
+
+         Not counted, on purpose: what an alert already counts (an account's balance out of
+         step, a connection that needs a sign-in, a pledge due) on any other entry, so nothing
+         is counted twice; lots without a cost basis, which stay on the Dashboard; and Issues
+         that only inform (an account left out of a book, Form 8615, a gift's carried-over
+         basis). A write that moves a person's counts (a transaction categorised, a receipt
+         uploaded, attached, detached or deleted, a filing saved, a change after filing
+         settled, an alert dismissed) reaches the badges of every page they have open through
+         the live stream (S12.6), without a reload; so does a count the clock alone moves (a
+         filing falling due, an occasion entering its lead time), within the quarter of an
+         hour the alerts are checked in (S12.11.2).
    2. The **help pane** on the right (S12.7), and a **toast** area for confirmations: each
       slides up from the bottom, stays a moment and slides back down, so it is noticed (no
       movement with reduced motion).

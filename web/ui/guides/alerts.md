@@ -8,7 +8,8 @@ What needs you. Activity records what happened; an alert asks you to do somethin
 
 One alert per cause: a failing price source raises one alert, not one per try. It stays open while
 the cause lasts and **resolves by itself** when the cause clears. The button beside it goes where to
-fix it. **Dismiss** hides it for you alone; it stays open for anyone else it's for. An admin who owns
+fix it. **Dismiss** hides it for you alone; it stays open for anyone else it's for. The badge on
+Alerts counts the open ones you haven't dismissed. An admin who owns
 what failed, such as their own Connection, sees it once, as its owner.
 
 What raises one, by whom it is for:

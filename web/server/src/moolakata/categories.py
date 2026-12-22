@@ -86,6 +86,22 @@ def needs_category():
     )
 
 
+def to_categorise(s: Session, account_ids: list[str]) -> int:
+    """How many live transactions of these accounts need a category: the Dashboard's line and
+    the Transactions entry's badge (S12.2.1, S12.1.1.1), of the accounts the reader may change."""
+    if not account_ids:
+        return 0
+    return s.scalar(
+        select(func.count())
+        .select_from(Transaction)
+        .where(
+            Transaction.accountId.in_(account_ids),
+            Transaction.deleted == false(),
+            needs_category(),
+        )
+    )
+
+
 def live(s: Session) -> list[Category]:
     return list(s.scalars(ordered(select(Category).where(Category.deleted == false()), "default")))
 

@@ -27,6 +27,5 @@ class AlertState(Kept):
     id: str = field(default_factory=lambda: new_id("AlSt"))
     alertId: str
     userId: str
-    seenAt: dt.datetime | None = None
     dismissedAt: dt.datetime | None = None
     emailedAt: dt.datetime | None = None

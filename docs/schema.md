@@ -127,7 +127,7 @@ and each prefix is unique.
 | AcShr  | AccountShare     | A grant of an account to a user or a group, at an access class.                                       |
 | Acct   | Account          | One place money is held, owned by one user, with an account type.                                     |
 | Actv   | Activity         | A change worth showing: who made it and what it is about, never an amount.                            |
-| AlSt   | AlertState       | One person's state of an alert: when they saw it, dismissed it, were emailed it.                      |
+| AlSt   | AlertState       | One person's state of an alert: when they dismissed it, were emailed it.                              |
 | Alert  | Alert            | Something that needs a user's attention, one per cause, open until the cause clears.                  |
 | Anchr  | Anchor           | A balance the institution reported on a date, that the account's balance is checked against.          |
 | Asmpt  | AssumptionSet    | A user's named set of expected returns, volatility and inflation for projections, one their default.  |
