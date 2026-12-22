@@ -564,6 +564,17 @@ function Review({ b }) {
   if (!v) return html`<${Loading} lines=${5} />`;
   const write = b.access.writable;
   const months = Array.from({ length: 12 }, (_, i) => monthKey(new Date(y, m - 2 - i, 1)));
+  // An overspent line is covered by a move in the month reviewed (S7.14, S7.11.1): Move Money
+  // opens on that month's figures, the line where the money goes. Moves are the budget's own
+  // setting; one who may not make them sees Cover From… off (S12.19.1). What is to move has no
+  // action: that transfer is made at the bank (S7.10.4).
+  const moveWhy = whyNotAdd('BdgMv', b);
+  const cover = async (/** @type {string} */ to) => {
+    const mv = await api.get(`/budgets/${b.id}/month`, { month });
+    const cards = mv.cards.filter((/** @type {any} */ x) => x.accountId);
+    const done = await openDialog(MoveDialog, { b, month, rows: mv.rows, to, cards });
+    if (done) res.reload();
+  };
   return html`
     <div class="toolbar">
       <${Select} style=${{ maxWidth: '180px' }} aria-label="Month reviewed"
@@ -589,20 +600,28 @@ function Review({ b }) {
           <div
             class="list-item"><${Icon} name="alert" /><div class="grow">${o.label} was ${shownMoney(
               o.over,
-            )} over</div><a href=${`/ui/budgets/${b.id}/month`}>See the month</a></div>
+            )} over</div>${b.moves
+              ? html`
+                <${Action} class="btn sm" data-help="cover-from" why=${moveWhy}
+                  onClick=${() =>
+                    cover(o.categoryId).catch((e) => toast(e.message))}>Cover From…</${Action}>
+              `
+              : null}</div>
         `
       )}
       ${v.toMove.map((/** @type {any} */ x) =>
         html`
           <div
-            class="list-item"><${Icon} name="sync" /><div class="grow">${shownMoney(
+            class="list-item">
+            <${Icon} name="sync" />
+            <div class="grow">${shownMoney(
               dec(x.toMove).abs(),
             )} to move ${x.fromName
               ? `from ${x.fromName} to`
               : dec(x.toMove).gt(0)
               ? 'to'
-              : 'back from'} ${x.accountName}</div><a
-                    href=${`/ui/budgets/${b.id}/where`}>Where the money is</a></div>
+              : 'back from'} ${x.accountName}</div>
+          </div>
         `
       )}
       ${v.uncategorised

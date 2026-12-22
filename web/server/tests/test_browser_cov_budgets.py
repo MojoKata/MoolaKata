@@ -5,6 +5,7 @@ move made and deleted, the month reviewed and changed after, what recurs, a payb
 the budget's accounts changed from a month, and each tab's failed state."""
 
 import re
+from decimal import Decimal
 
 import pytest
 from browser import (
@@ -199,6 +200,114 @@ def test_last_month_is_reviewed_and_a_change_after_is_named(browser, household, 
          problems)  # fmt: skip
     assert problems == []
     page.close()
+
+
+def test_an_overspent_line_in_the_review_is_covered_in_the_month_reviewed(browser, household):
+    """S7.14, S7.11.1: last month's overspent line offers Cover From…, which opens Move Money
+    for that month with the line as where the money goes; saved, the move is in that month,
+    not this one, and the line is gone from the review."""
+    from edits import edit
+
+    h = household
+    c = h.c
+    acct = made(make(c, "Acct", name="Rev checking", type="checking"))
+    b = made(make(c, "Bdgt", name="Rev budget", accountIds=[acct["id"]]))
+    made(edit(c, "Bdgt", f"/ui/api/budgets/{b['id']}", moves=True))
+    last = months_back(1)
+    lines = [{"categoryId": h.cats["Food › Groceries"], "amount": "50.00"},
+             {"categoryId": h.cats["Food › Dining out"], "amount": "100.00"}]  # fmt: skip
+    made(save_plan(c, b, f"{last}-01", lines))
+    made(make(c, "Txn", accountId=acct["id"], date=f"{last}-05", amount="-80.00",
+              payee="Kroger", categoryId=h.cats["Food › Groceries"]))  # fmt: skip
+    page, problems = signed_in(browser, h, f"/ui/budgets/{b['id']}/review", "#f-month-reviewed")
+    over = 'main .list-item:has-text("Food › Groceries was $30.00 over")'
+    wait(page, over, problems)
+    page.locator(over).get_by_role("button", name="Cover From…").click()
+    dialog = f'{DIALOG}:has-text("Move Money: {month_label(last)}")'
+    wait(page, f"{dialog} #f-to", problems)
+    assert value_of(page, f"{dialog} #f-to") == h.cats["Food › Groceries"]
+    assert page.locator(f"{dialog} #f-amount-to-move").input_value() == "30.00"
+    choose(page, f"{dialog} #f-from", h.cats["Food › Dining out"])
+    page.click(f"{dialog} footer button.primary")
+    wait(page, f'{SAVED_TOAST}:has-text("Moved")', problems)
+    wait(page, over, problems, state="detached")
+    wait(page, f'main .empty:has-text("Nothing left to do for {month_label(last)}")', problems)
+    month = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": last}).json()
+    [mv] = month["moves"]
+    assert Decimal(str(mv["amount"])) == Decimal("30")
+    assert (mv["fromLabel"], mv["toLabel"]) == ("Food › Dining out", "Food › Groceries")
+    now = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": months_back(0)}).json()
+    assert now["moves"] == []
+    gone(h, "Rev budget")
+    assert problems == []
+    page.close()
+
+
+def test_the_review_names_what_is_to_move_between_accounts_with_no_action(browser, household):
+    """S7.14, S7.10.4: the followed budget's review names each transfer to make at the bank,
+    with no action: to an account behind its reserves, back from one ahead of them, and from
+    the account holding a reserve to the one that paid for it."""
+    from edits import edit
+
+    h = household
+    c = h.c
+    last = months_back(1)
+    chk = made(make(c, "Acct", name="Rev chk", type="checking"))
+    ally, marcus, behind, ahead = (
+        made(make(c, "Acct", name=name, type="savings"))
+        for name in ("Rev Ally", "Rev Marcus", "Rev Behind", "Rev Ahead")
+    )
+    b = made(make(c, "Bdgt", name="Rev reserves",
+                  accountIds=[x["id"] for x in (chk, ally, marcus, behind, ahead)]))  # fmt: skip
+    made(edit(c, "Bdgt", f"/ui/api/budgets/{b['id']}", reserves=True))
+    b = c.get(f"/ui/api/budgets/{b['id']}").json()
+    repair = h.cats["Transportation › Car maintenance"]
+
+    def reserve(category, amount, where):
+        return {"categoryId": category, "amount": amount, "target": "5000.00",
+                "heldInId": where["id"]}  # fmt: skip
+
+    made(save_plan(c, b, f"{last}-01", [
+        reserve(h.cats["Housing › Maintenance"], "300.00", ally),
+        reserve(repair, "400.00", marcus),
+        reserve(h.cats["Housing › Insurance"], "100.00", behind),
+        reserve(h.cats["Travel"], "100.00", ahead),
+    ]))  # fmt: skip
+
+    def moved(to, amount):
+        made(make(c, "Txn", accountId=chk["id"], date=f"{last}-01", amount=f"-{amount}",
+                  payee="Transfer out", kind="withdrawal"))  # fmt: skip
+        made(make(c, "Txn", accountId=to["id"], date=f"{last}-01", amount=amount,
+                  payee="Transfer in", kind="deposit"))  # fmt: skip
+
+    # Ally and Marcus are backed until Ally pays for the repair Marcus holds the reserve of;
+    # Behind is given nothing for its reserve, and Ahead more than its reserve put in.
+    moved(ally, "300.00")
+    moved(marcus, "400.00")
+    moved(ahead, "150.00")
+    made(make(c, "Txn", accountId=ally["id"], date=f"{last}-05", amount="-200.00",
+              payee="Midas", categoryId=repair))  # fmt: skip
+    me = c.get("/ui/api/profile").json()
+    was = me["activeBudgetId"]
+    try:
+        saved(change(c, "User", me, activeBudgetId=b["id"]))
+        page, problems = signed_in(
+            browser, h, f"/ui/budgets/{b['id']}/review", 'main .list-item:has-text(" to move ")'
+        )
+        lines = page.locator('main .list-item:has-text(" to move ")')
+        said = sorted(re.sub(r"\s+", " ", x).strip() for x in lines.all_inner_texts())
+        assert said == [
+            "$100.00 to move to Rev Behind",
+            "$200.00 to move from Rev Marcus to Rev Ally",
+            "$50.00 to move back from Rev Ahead",
+        ]
+        assert lines.locator("button, a").count() == 0
+        assert problems == []
+        page.close()
+    finally:
+        me = c.get("/ui/api/profile").json()
+        saved(change(c, "User", me, activeBudgetId=was))
+        gone(h, "Rev reserves")
 
 
 def test_what_recurs_is_listed_with_a_change_in_its_amount(browser, household, cov):
