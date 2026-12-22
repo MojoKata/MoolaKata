@@ -687,6 +687,36 @@ def test_a_copys_size_counts_every_file_in_its_folder_and_its_receipts_alone(ser
     assert shown() == (20, 2)
 
 
+def test_a_file_gone_between_the_listing_and_its_size_counts_as_none(server, setup, monkeypatch):
+    # #917: SQLite removes shared.db-wal at a checkpoint between the folder's listing and the
+    # file's stat; the copy's size counts it as no bytes, never a 500.
+    link_id, admin, _, _ = setup
+    path = lcopy.folder(server.config.data_dir, link_id)
+    path.mkdir(parents=True)
+    (path / "shared.db").write_bytes(b"x" * 5)
+    listed = type(path).rglob
+
+    class Gone:
+        """A file there when listed and checked, removed before its size is read."""
+
+        def is_file(self):
+            return True
+
+        def stat(self):
+            raise FileNotFoundError(2, "No such file or directory", str(path / "shared.db-wal"))
+
+    def rglob(self, pattern):
+        yield from listed(self, pattern)
+        if self == path:
+            yield Gone()
+
+    monkeypatch.setattr(type(path), "rglob", rglob)
+    r = admin.get("/ui/api/settings/links")
+    assert r.status_code == 200, r.text
+    [out] = r.json()["links"]
+    assert (out["linkedCopy"]["sizeBytes"], out["linkedCopy"]["receipts"]) == (5, 0)
+
+
 def test_a_copys_keys_are_derived_apart_and_the_same_in_every_release():
     # S11.9.2.2: the database key and the private key each come from the copy key with
     # HKDF-SHA256 under their own label. A copy on disk opens, and its stored public key
