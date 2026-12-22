@@ -2254,6 +2254,7 @@
  * @property {import('../kit/dec.js').Dec} quantity
  * @property {(import('../kit/dec.js').Dec | null)} basis
  * @property {boolean} longTerm
+ * @property {("fifo" | "lifo" | "hifo" | "first-in" | "average")} restBy
  */
 
 /**
@@ -3983,6 +3984,7 @@
  *   | "pick-fixed"
  *   | "pick-not-a-sale"
  *   | "pick-over"
+ *   | "picks-averaged"
  *   | "picks-over"
  *   | "place-missing"
  *   | "plan-delete"
@@ -4539,6 +4541,7 @@
  *       | "pick-fixed"
  *       | "pick-not-a-sale"
  *       | "pick-over"
+ *       | "picks-averaged"
  *       | "picks-over"
  *       | "place-missing"
  *       | "plan-delete"

@@ -107,3 +107,53 @@ def test_a_trades_live_lots_come_oldest_first_then_in_the_order_made(server):
             s.flush()
         got = [x.id for x in T._live_lots(s, t)]
     assert got == [oldest, earlier, later]
+
+
+def test_the_lots_say_how_what_isnt_picked_goes_by_the_accounts_method(server, jane):
+    """S2.3: a sale's lots say what its rest goes by: the account's method, first in for
+    specific identification and for a listed share under average cost, and average cost for a
+    fund's shares, which take no picks."""
+    for method, symbol, want in (("fifo", "VTI", "fifo"), ("lifo", "VTI", "lifo"),
+                                 ("hifo", "VTI", "hifo"),
+                                 ("specific", "VTI", "first-in"), ("average", "VTI", "first-in"),
+                                 ("average", "VFIAX", "average")):  # fmt: skip
+        brk = new_account(jane, name=f"By {method} {symbol}", type="brokerage",
+                          lotMethod=method)["id"]  # fmt: skip
+        trade(jane, brk, "2025-01-05", "buy", "10", "100", symbol=symbol)
+        [lot] = lots_on(jane, brk, "2026-09-01").values()
+        assert lot["restBy"] == want, (method, symbol)
+
+
+def test_a_funds_shares_sold_at_average_cost_take_no_picks(server, jane):
+    """S2.3: under average cost a fund's shares are one pool: a sale naming a lot is refused,
+    saying so, and nothing is saved."""
+    brk = new_account(jane, name="Averaged", type="brokerage", lotMethod="average")["id"]
+    trade(jane, brk, "2025-01-05", "buy", "10", "100", symbol="VFIAX")
+    [lot] = lots_on(jane, brk, "2026-09-01").values()
+    r = make(jane, "Txn", accountId=brk, date="2026-09-01", kind="sell", symbol="VFIAX",
+             quantity="4", price="120", amount="480.00",
+             picks=[{"lotId": lot["lotId"], "quantity": "4"}])  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("picks-averaged", "Sold at average cost: no lots to pick.")
+    ]
+    items = jane.get("/ui/api/transactions", params={"account": brk}).json()["items"]
+    assert [x["kind"] for x in items] == ["buy"]
+
+
+def test_a_listed_share_in_an_average_cost_account_keeps_its_picks_the_rest_first_in(server, jane):
+    """S2.3: average cost is for funds and coins: a share's sale picks its lots, and what
+    isn't picked goes first in."""
+    brk = new_account(jane, name="Averaged shares", type="brokerage", lotMethod="average")["id"]
+    for day, price in (("2024-01-05", "100"), ("2025-01-05", "200"), ("2026-01-05", "300")):
+        trade(jane, brk, day, "buy", "10", price, symbol="IBM")
+    newest = lots_on(jane, brk, "2026-09-01")[("IBM", "2026-01-05")]["lotId"]
+    r = make(jane, "Txn", accountId=brk, date="2026-09-01", kind="sell", symbol="IBM",
+             quantity="15", price="250", amount="3750.00",
+             picks=[{"lotId": newest, "quantity": "5"}])  # fmt: skip
+    assert r.status_code == 200, r.text
+    left = {k[1]: v["quantity"] for k, v in lots_on(jane, brk, "2026-09-02").items()}
+    assert left == {"2025-01-05": "10.0", "2026-01-05": "5.0"}, "the oldest ten went"
+    # The sale edited reads its lots by the method recorded on it.
+    again = lots_on(jane, brk, "2026-09-01", r.json()["id"])
+    assert {x["restBy"] for x in again.values()} == {"first-in"}
