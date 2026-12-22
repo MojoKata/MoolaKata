@@ -468,7 +468,7 @@ function Reconcile({ a, all, reload }) {
             <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
               openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
                 again,
-              )}>Import a File</${Action}></div>
+              )}>Import File</${Action}></div>
         `
       )}
       ${v.overlaps.map((/** @type {string[]} */ o) =>
@@ -507,9 +507,7 @@ function Reconcile({ a, all, reload }) {
       <${Action} class="btn sm" why=${whyNotAdd('Anchr', a)} onClick=${() =>
         openDialog(TypeBalance, { a }).then((x) => x && again())}>Type Today's Balance</${Action}>
       <${Action} class="btn sm" why=${whyNotAdd('Anchr', a)} onClick=${() =>
-        openDialog(TickOff, { a }).then((x) =>
-          x && again()
-        )}>Tick Off against a Statement</${Action}>
+        openDialog(TickOff, { a }).then((x) => x && again())}>Tick Off against Statement</${Action}>
     </h3>
       <${ListGrid} label="Balances the institution reported, and MoolaKata's" name="balance-checks"
         rows=${v.checks.slice(-12).reverse()} rowKey=${checkKey} columns=${CHECK_COLUMNS}
@@ -599,7 +597,7 @@ function Mismatch({ a, check, all, again }) {
               <${Action} class="btn sm" why=${whyNotAdd('Txn', a)} onClick=${() =>
                 openDialog(ImportDialog, { accounts: all, accountId: a.id }).then(
                   again,
-                )}>Import a File</${Action}></div>
+                )}>Import File</${Action}></div>
           `
         )}
         ${row
@@ -622,7 +620,7 @@ function Mismatch({ a, check, all, again }) {
           why=${whyNotAdd('Txn', a)} onClick=${() =>
             openDialog(Adjust, { a, check }).then((x) =>
               x && again()
-            )}>Accept as an Adjustment…</${Action}></div>
+            )}>Accept as Adjustment…</${Action}></div>
       </div>
   `;
 }
@@ -728,7 +726,7 @@ function TickOff({ close, a }) {
   const rows =
     /** @type {any} */ (txns.data)?.items?.filter((/** @type {any} */ t) => !t.reconciled) || [];
   return html`
-    <${Dialog} title="Tick Off against a Statement" wide close=${close}
+    <${Dialog} title="Tick Off against Statement" wide close=${close}
       onSubmit=${() => (rec ? finish.run().catch(() => {}) : start.run().catch(() => {}))}
       footer=${html`<button class="btn primary" disabled=${
         start.busy || finish.busy || (rec && !dec(rec.difference).isZero())

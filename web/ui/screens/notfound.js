@@ -7,7 +7,7 @@ export default function NotFound() {
   useGuide('dashboard');
   return html`
     <div class="card">
-      <p>There is nothing here. <a href="/ui/">Back to the Dashboard</a></p>
+      <p>There is nothing here. <a href="/ui/">Back to the dashboard</a></p>
     </div>
   `;
 }

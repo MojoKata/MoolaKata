@@ -395,7 +395,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                     payeeMatch: txn.payeeRaw || txn.payee,
                     categoryId: t?.get('categoryId') || null,
                   },
-                })}>Make a Rule</button>`
+                })}>Make Rule</button>`
               : null}<span class="spacer" style=${{ flex: 1 }}></span>
             <button type="button" class="btn" data-cancel>Cancel</button>
           `}>
@@ -641,7 +641,7 @@ function TxnReceipts({ txn, draft, canWrite }) {
           `
         )}
         <${Action} class="btn sm" why=${canWrite ? null : READ_ONLY} onClick=${add}>
-          <${Icon} name="clip" /> Attach a Receipt…</${Action}>
+          <${Icon} name="clip" /> Attach Receipt…</${Action}>
       </div>
     </div>
   `;

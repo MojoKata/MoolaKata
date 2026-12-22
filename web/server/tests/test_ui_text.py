@@ -305,7 +305,7 @@ AROUND_VALUES = {
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/settings.js", "more in accounts you don't see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send
-    ("screens/signin.js", "can ask for an account"),  # the answer to Ask for an Account
+    ("screens/signin.js", "can ask for an account"),  # the answer to Ask for Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
     ("screens/users.js", "This turns off two-step sign-in"),  # Turn It Off's consequence
 }

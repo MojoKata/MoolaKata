@@ -86,12 +86,12 @@ export default function NewServer({ refresh }) {
         ${gone
           ? html`
             <button type="button" class="btn primary" style=${WIDE} disabled=${show.busy}
-              onClick=${() => show.run().catch(() => {})}>Show a New Phrase</button>
+              onClick=${() => show.run().catch(() => {})}>Show New Phrase</button>
           `
           : html`<div class="row"><button type="button" class="btn"
             onClick=${() => setStep('phrase')}>Back</button><span class="spacer"></span><button
             class="btn primary" disabled=${make.busy}>${
-            make.busy ? 'Making the Key…' : 'Make the Key'
+            make.busy ? 'Making Key…' : 'Make Key'
           }</button></div>`}
         </form>
       </${AuthCard}>

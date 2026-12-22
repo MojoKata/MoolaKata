@@ -589,7 +589,7 @@ function Review({ b }) {
           <div
             class="list-item"><${Icon} name="alert" /><div class="grow">${o.label} was ${shownMoney(
               o.over,
-            )} over</div><a href=${`/ui/budgets/${b.id}/month`}>See the Month</a></div>
+            )} over</div><a href=${`/ui/budgets/${b.id}/month`}>See the month</a></div>
         `
       )}
       ${v.toMove.map((/** @type {any} */ x) =>
@@ -602,7 +602,7 @@ function Review({ b }) {
               : dec(x.toMove).gt(0)
               ? 'to'
               : 'back from'} ${x.accountName}</div><a
-                    href=${`/ui/budgets/${b.id}/where`}>Where the Money Is</a></div>
+                    href=${`/ui/budgets/${b.id}/where`}>Where the money is</a></div>
         `
       )}
       ${v.uncategorised
@@ -1073,7 +1073,7 @@ function WhereMoneyIs({ b, month }) {
                   )}</div></span>${x.kept ? null : html`
                   <${Action} class="btn sm" data-help="keep-own"
                     why=${h.accountId ? moveWhy : NOT_SHARED_KEEP} onClick=${() =>
-                      keepOwn(x)}>Keep as the Account's Own</${Action}>
+                      keepOwn(x)}>Keep as Account's Own</${Action}>
                 `}</div>
             `
           )}
@@ -1379,7 +1379,7 @@ const RECURRING_COLUMNS = [
 
 /**
  * What awaits being paid back (S2.9), oldest first, on the grid (S12.20, #932): each with
- * Pair a Payback.
+ * Pair Payback.
  * @param {any[]} rows @param {(r: any) => void} pair
  */
 const awaitingColumns = (rows, pair) => [
@@ -1460,7 +1460,7 @@ const awaitingColumns = (rows, pair) => [
       html`
         <button type="button" class="btn sm" data-help="pair" disabled=${!r.offers
           .length} title=${r.spendingId ? null : 'In an account not shared with you'}
-          onClick=${() => pair(r)}>Pair a Payback</button>
+          onClick=${() => pair(r)}>Pair Payback</button>
       `,
   },
 ];
@@ -1533,7 +1533,7 @@ function PairDialog({ close, item }) {
   const rec = /** @type {PairRec | undefined} */ (f.draft?.records[0]);
   const pick = rec?.get('paybackId');
   return html`
-    <${DraftDialog} f=${f} title="Pair a Payback" close=${close} what="This pairing"
+    <${DraftDialog} f=${f} title="Pair Payback" close=${close} what="This pairing"
       label="Pair" done="Paired: that much is paid back" disabled=${!pick}>
       <p style=${{ marginTop: 0 }}>${item.payee || 'Spending'}, ${date(item.date)}: ${shownMoney(
         item.awaited,

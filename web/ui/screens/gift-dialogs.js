@@ -1058,14 +1058,14 @@ export function GiftDialog({ close, gift, start, fromRow }) {
             ? html`
               <div class="toolbar">
                 <${Action} class="btn sm" why=${readWhy}><${Icon}
-                  name="clip" /> Attach a Receipt</${Action}></div>
+                  name="clip" /> Attach Receipt</${Action}></div>
             `
             : gift
             ? html`
               <div class="toolbar"><label class="btn sm" for="f-gift-files"><${Icon}
                 name="clip" /> ${busy
                   ? 'Uploading…'
-                  : `Attach a Receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
+                  : `Attach Receipt${ids.length ? ` (${ids.length})` : ''}`}</label><input
                   id="f-gift-files" class="sr-only" type="file" multiple accept=${ACCEPT}
                   data-help="receipts" onChange=${(/** @type {any} */ ev) => {
                     send(ev.currentTarget.files);

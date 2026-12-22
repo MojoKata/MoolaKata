@@ -564,7 +564,7 @@ const sourceColumns = (rows, fmt, change, remove, reload) => [
               openDialog(SetKey, { src }).then((x) => x && reload())}>change</button>
           `
           : html`<button type="button" class="btn sm" onClick=${() =>
-            openDialog(SetKey, { src }).then((x) => x && reload())}>Set the Key</button>`
+            openDialog(SetKey, { src }).then((x) => x && reload())}>Set Key</button>`
       }</span>`,
   },
   {
@@ -673,7 +673,7 @@ function AddSource({ close, sources }) {
                 chosen.keyUrl
                   ? html`
                     ${' '}<a href=${chosen
-                      .keyUrl} target="_blank" rel="noopener noreferrer">Get a Free Key</a>
+                      .keyUrl} target="_blank" rel="noopener noreferrer">Get a free key</a>
                   `
                   : null
               }</p>`
@@ -758,7 +758,7 @@ function SetKey({ close, src }) {
           ${src.keyUrl
             ? html`
               <p class="small"><a href=${src.keyUrl} target="_blank" rel="noopener noreferrer"
-                >Get a Free Key</a></p>
+                >Get a free key</a></p>
             `
             : null}
         `
@@ -1026,7 +1026,7 @@ function EmailSection() {
         html`
           <button type="button" class="btn" disabled=${test.busy ||
             !values.smtpHost}
-            onClick=${() => test.run().catch(() => {})}>Send a Test Email</button>
+            onClick=${() => test.run().catch(() => {})}>Send Test Email</button>
         `}>
       <h3>Email (SMTP)</h3>
       ${values.smtpHost ? null : html`

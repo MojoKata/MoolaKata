@@ -126,7 +126,7 @@ function Overview({ v, shown, reload }) {
   if (!plan) {
     return html`<${Empty} action=${html`
       <button type="button" class="btn primary"
-        onClick=${editPlan}>Set a Target</button>
+        onClick=${editPlan}>Set Target</button>
     `}>No giving plan for ${v.year} yet</${Empty}>
       ${
       num(v.given)
@@ -879,7 +879,7 @@ function DonationView({ close, d }) {
         ? html`
           <div class="toolbar">
             <${Action} class="btn sm" why=${whyRead(d)}><${Icon}
-                    name="clip" /> Attach the Acknowledgement</${Action}></div>
+                    name="clip" /> Attach Acknowledgement</${Action}></div>
         `
         : html`
           <div
@@ -887,7 +887,7 @@ function DonationView({ close, d }) {
               ? 'Uploading…'
               : kept
               ? `${kept} acknowledgement${kept === 1 ? '' : 's'} to keep on Save`
-              : 'Attach the Acknowledgement'}</label><input id="f-ack-files" class="sr-only"
+              : 'Attach Acknowledgement'}</label><input id="f-ack-files" class="sr-only"
               type="file" accept=${ACCEPT} data-help="acknowledgement" onChange=${(
                 /** @type {any} */ ev,
               ) => {

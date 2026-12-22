@@ -92,7 +92,7 @@ export function ReceiptPicker({ close, count }) {
         onClick=${() => close()}>Receipts</a>.
     `;
   return html`
-    <${Dialog} title="Attach a Receipt" wide=${true} close=${close}
+    <${Dialog} title="Attach Receipt" wide=${true} close=${close}
       footer=${html`
         <span class="small dim" role="status">${n ? `${n} ticked` : ''}</span><span
           class="spacer"></span>

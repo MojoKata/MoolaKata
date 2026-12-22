@@ -382,7 +382,7 @@ export function Open({ rows, reload, compact = false }) {
               openDialog(Settle, { row: r }).then((x) => x && reload())}
             >Expired, Assigned or Exercised…</button><button type="button" class="btn sm"
               onClick=${() =>
-                openDialog(Mark, { row: r }).then((x) => x && reload())}>Type a Mark…</button>
+                openDialog(Mark, { row: r }).then((x) => x && reload())}>Type Mark…</button>
           `
           : null}</div>
     `;

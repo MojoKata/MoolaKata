@@ -236,7 +236,7 @@ export function ConnectionDialog({ close, connection }) {
       changed=${() => JSON.stringify(f) !== start}
       note=${v.fingerprint ? `Sealed with the connector's key ${v.fingerprint}.` : ''}
       footer=${html`<button class="btn primary" disabled=${save.busy}>${
-        f.how === 'host' ? 'Show the Command' : 'Seal and Send'
+        f.how === 'host' ? 'Show Command' : 'Seal and Send'
       }</button>`}>
       ${v.paired && !v.confirmed
         ? html`
@@ -337,7 +337,7 @@ export function ConnectionDialog({ close, connection }) {
                 <div class="notice">
                   <${Icon} name="info" />
                   <div><a href=${existing.signInAddress} target="_blank" rel="noopener">Open
-                    Schwab's Sign-In at ${existing.signInHost}</a></div>
+                    Schwab's sign-in at ${existing.signInHost}</a></div>
                 </div>
               `
               : null}

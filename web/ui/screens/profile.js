@@ -499,7 +499,7 @@ function Email({ p, reload }) {
           `
           : null}
         <${FormError} error=${save.error} shown=${['email']} />
-        <button class="btn" disabled=${save.busy}>Send the Confirmation Link</button></form>
+        <button class="btn" disabled=${save.busy}>Send Confirmation Link</button></form>
   `;
 }
 

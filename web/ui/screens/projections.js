@@ -1175,7 +1175,7 @@ function Rebaseline({ close, name }) {
     <${Dialog} title="Re-baseline?" close=${() => close(undefined)}
       footer=${html`
         <button type="button" class="btn" onClick=${() =>
-          close(false)}>Keep the Baseline</button><button
+          close(false)}>Keep Baseline</button><button
           type="button" class="btn primary"
           onClick=${() => close(true)}>Re-baseline</button>
       `}>

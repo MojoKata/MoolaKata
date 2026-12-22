@@ -171,7 +171,7 @@ export function ConnectorSection() {
       <div class="toolbar mt">
         <button class="btn" onClick=${() =>
           openDialog(PairDialog, { paired }).then(() => res.reload())}>${paired
-          ? 'Pair a Replacement…'
+          ? 'Pair Replacement…'
           : 'Pair…'}</button>
         <span class="spacer"></span>${paired || v.state === 'pairing'
           ? html`<button class="btn danger" disabled=${unpair.busy} onClick=${async () => {
@@ -297,7 +297,7 @@ function PairDialog({ close, paired }) {
       note="The code works once, for 24 hours."
       footer=${html`
         <button type="button" class="btn" disabled=${!made} onClick=${() =>
-          navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy the
+          navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy
           Code</button>
         <button class="btn primary">Done</button>
       `}>

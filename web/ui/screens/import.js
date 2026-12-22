@@ -282,7 +282,7 @@ export function ImportDialog({ close, accounts, accountId }) {
             ) => {
               e.preventDefault();
               setKeeping(true);
-            }}>Keep a Statement without Reading It</a></p>
+            }}>Keep a statement without reading it</a></p>
         `}
       </${Dialog}>
   `;
@@ -404,7 +404,7 @@ function LineState({ r, set, fresh }) {
       onClick=${(/** @type {Event} */ e) => {
       e.preventDefault();
       set({ stop: true, include: true });
-    }}>Stop Ignoring</a></span>`;
+    }}>Stop ignoring</a></span>`;
   }
   if (r.include) return fresh;
   if (r.remember) {

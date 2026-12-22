@@ -42,7 +42,7 @@ export default function SignupConfirm() {
             </${Field}>
             <${FormError} error=${save.error} shown=${['username']} />
             <button class="btn primary" style=${{ width: '100%', justifyContent: 'center' }}
-              disabled=${save.busy}>Send the Request</button>
+              disabled=${save.busy}>Send Request</button>
             </form>
             </${AuthCard}>
     `;
