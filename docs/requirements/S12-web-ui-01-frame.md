@@ -23,10 +23,13 @@
             changed after its federal return was filed (S8.15), as the Dashboard lists them;
             and, in a book whose year no federal return has closed yet, each of its Issues
             (S8.4) the person acts on that clears once they have: a possible wash sale left
-            for the preparer (S3.8.5), a sale without a lot to match, an option whose end
-            isn't recorded, a sale of shares moved in without the day they were bought, their
-            share of a joint return's carryover not typed (S8.17), and a person claimed on
-            two books (S8.14.5). Once the year's federal return is filed, they stop counting;
+            for the preparer (S3.8.5), a sale without a lot to match or with no cost basis, an
+            option whose end isn't recorded, a sale of shares moved in without the day they
+            were bought, their share of a joint return's carryover not typed (S8.17), and a
+            person claimed on two books (S8.14.5). A sale counts once, however many of its
+            lot, its basis and its day bought are missing: its gain is unknown until its cost
+            is typed, and the return's figures wait on it. Once the year's federal return is
+            filed, they stop counting;
          4. **Receipts**: the person's receipts in the inbox, kept with nothing yet (S9.3),
             as the Dashboard's line and the Receipts list's Inbox count them; another's inbox
             never counts;
@@ -35,14 +38,15 @@
 
          Not counted, on purpose: what an alert already counts (an account's balance out of
          step, a connection that needs a sign-in, a pledge due) on any other entry, so nothing
-         is counted twice; lots without a cost basis, which stay on the Dashboard; and Issues
-         that only inform (an account left out of a book, Form 8615, a gift's carried-over
-         basis). A write that moves a person's counts (a transaction categorised, a receipt
-         uploaded, attached, detached or deleted, a filing saved, a change after filing
-         settled, an alert dismissed) reaches the badges of every page they have open through
-         the live stream (S12.6), without a reload; so does a count the clock alone moves (a
-         filing falling due, an occasion entering its lead time), within the quarter of an
-         hour the alerts are checked in (S12.11.2).
+         is counted twice; lots still held without a cost basis, which stay on the Dashboard
+         (S12.2.1), since no return waits on them until they are sold and old lots moved in
+         would keep the badge high; and Issues that only inform (an account left out of a
+         book, Form 8615, a gift's carried-over basis). A write that moves a person's counts
+         (a transaction categorised, a receipt uploaded, attached, detached or deleted, a
+         filing saved, a change after filing settled, an alert dismissed) reaches the badges
+         of every page they have open through the live stream (S12.6), without a reload; so
+         does a count the clock alone moves (a filing falling due, an occasion entering its
+         lead time), within the quarter of an hour the alerts are checked in (S12.11.2).
    2. The **help pane** on the right (S12.7), and a **toast** area for confirmations: each
       slides up from the bottom, stays a moment and slides back down, so it is noticed (no
       movement with reduced motion).

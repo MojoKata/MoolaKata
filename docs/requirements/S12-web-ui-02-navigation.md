@@ -6,8 +6,10 @@
       budget's month (S7.12), upcoming recurring transactions (those due in the next 30 days,
       at most five), occasions inside their reminder time (S7.7.3), giving against its
       target, the **Plans** card of active projections (S6.8), and transactions to
-      categorise, receipts in the inbox (opening Receipts on its Inbox), stale prices, stale
-      valuations, or sources and imports that need attention;
+      categorise, receipts in the inbox (opening Receipts on its Inbox), lots still held,
+      whole or in part, without a cost basis (opening Positions on them, S12.2.5; one sold
+      is its sale's, on the Taxes badge, S12.1.1.1), stale prices, stale valuations, or
+      sources and imports that need attention;
    2. **Accounts**: every account the user owns or holds a share of, grouped (Banking,
       Investing, Retirement, Education, Crypto, Giving, Liabilities, Physical assets), each with its type icon,
       institution, balance, change, when it was last updated (its newest import, even one
@@ -86,8 +88,10 @@
       opens to its lots, what it has realized so far, its **Close…** and an option's other
       actions, and legs ticked are grouped as a strategy; a strategy opens to its legs, a closed
       one dim, the open ones' P/L and capital at risk at the foot; the Closed tab totals what its
-      trades realized at its foot. **Add trade** opens the trade dialog, which records every
-      kind of trade:
+      trades realized at its foot. `?basis=none` opens the Open tab with its Cost column
+      filtered to no value, the positions with a lot missing its cost basis, and no other
+      filter, as `?category=` does for Transactions (S12.2.3). **Add trade** opens the trade
+      dialog, which records every kind of trade:
       1. **Its kind** is chosen in the dialog by its chips, *Stock / ETF*, *Option* and
          *Crypto*, never taken from the screen's filters (a filter isn't a choice). Positions'
          **Add trade** opens on *Option*; an account's own (its *Holdings*) on the kind the

@@ -91,7 +91,9 @@ def main(out: Path) -> int:
             for screen in index["screens"]:
                 if locked and not screen.startswith("linked"):
                     continue
-                tag = screen.replace("/", "_") + ("-locked" if locked else "")
+                # A screen's address may carry a query (positions?basis=none).
+                tag = screen.replace("/", "_").replace("?", "_").replace("=", "-")
+                tag += "-locked" if locked else ""
                 page.evaluate(f"state.signedOut = false; location.hash = '#/{screen}'")
                 page.wait_for_timeout(120)
                 shot(tag)

@@ -191,7 +191,8 @@ def test_a_filed_federal_return_ends_the_wash_sales_count_and_a_change_after_it_
 
 def test_taxes_counts_each_issue_to_review_and_nothing_that_only_informs(monkeypatch):
     """S12.1.1.1: of a book's Issues, those a person acts on and that clear once acted on
-    count, one each; lots without a basis, and what only informs, don't; a book whose year a
+    count, one each, and a sale once however many it has; lots without a basis, and what only
+    informs, don't; a book whose year a
     federal return has closed, or one the person may only read, counts none."""
     from types import SimpleNamespace as NS
 
@@ -217,10 +218,14 @@ def test_taxes_counts_each_issue_to_review_and_nothing_that_only_informs(monkeyp
     monkeypatch.setattr(closed, "closing_filing", lambda s, x: "1040" if x is filed else None)
     monkeypatch.setattr(panels, "spouse_accounts", lambda s, x: [])
     monkeypatch.setattr(panels, "form_8949", lambda s, x, spouses: ([], []))
-    monkeypatch.setattr(panels, "issues", lambda s, x, rows, washes: [
-        NS(kind=k) for k in every])  # fmt: skip
+    # A sale's own issues count it once: two parts with no basis and its missing lot are one,
+    # another sale's another; one not to review never counts, whatever sale it is of.
+    of_sales = [("sale-basis", "Txn_a"), ("sale-basis", "Txn_a"), ("sale-without-lot", "Txn_a"),
+                ("sale-acquired-missing", "Txn_b"), ("basis-missing", "Txn_c")]  # fmt: skip
+    listed = [NS(kind=k, sale=None) for k in every] + [NS(kind=k, sale=i) for k, i in of_sales]
+    monkeypatch.setattr(panels, "issues", lambda s, x, rows, washes: listed)
     monkeypatch.setattr(scoping, "as_server", lambda s, why: _Same(NS(get=lambda _, i: store[i])))
-    assert b._to_review(None, "User_jane") == len(b.TO_REVIEW) == 7
+    assert b._to_review(None, "User_jane") == len(b.TO_REVIEW) + 2 == 10
     assert set(every) >= b.TO_REVIEW
 
 
@@ -273,6 +278,36 @@ def test_a_sale_without_a_lot_an_options_end_and_a_moved_in_sales_day_count_unti
             transferLots=[{"acquiredOn": "2020-01-02", "quantity": "5", "costBasis": "400"}],
         )
     )
+    assert "taxes" not in badges(jane)
+
+
+def test_a_sale_with_no_basis_counts_once_and_a_held_lot_without_one_never(two):
+    """S12.1.1.1: a sale with no cost basis counts once, though it took from two lots with
+    none, or its shares moved in without their day bought too; a lot held without a basis is
+    the Dashboard's, never the badge's; once the basis is typed, or the year's federal return
+    filed, the sale stops counting."""
+    c, ids_ = two
+    jane = c["jane"]
+    book = make(jane, "TaxBk", year=2026, filers=[ids_["jane"]]).json()
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    lots = [{"acquiredOn": "2020-01-02", "quantity": "4"},
+            {"acquiredOn": "2021-01-04", "quantity": "6"}]  # fmt: skip
+    moved = add(jane, brk["id"], "0.00", "2026-01-12", kind="transfer-in", symbol="VTI",
+                quantity="10", transferLots=lots)  # fmt: skip
+    assert "taxes" not in badges(jane) and attention(jane, "basis-missing") == [2]
+    _trade(jane, brk["id"], "2026-03-02", "sell", "5", "120", symbol="VTI")
+    assert badges(jane)["taxes"] == 1 and attention(jane, "basis-missing") == [1]
+    # Shares moved in with neither their day bought nor their basis, sold: one sale, once.
+    add(jane, brk["id"], "0.00", "2026-02-02", kind="transfer-in", symbol="KO", quantity="5")
+    _trade(jane, brk["id"], "2026-04-01", "sell", "5", "60", symbol="KO")
+    assert badges(jane)["taxes"] == 2
+    moved = jane.get(f"/ui/api/transactions/{moved['id']}").json()
+    typed = [{**lots[0], "costBasis": "300.00"}, {**lots[1], "costBasis": "500.00"}]
+    saved(change(jane, "Txn", moved, transferLots=typed))
+    assert badges(jane)["taxes"] == 1 and attention(jane, "basis-missing") == []
+    filed = make(jane, "Filng", bookId=book["id"], jurisdiction="federal", form="1040",
+                 progress="filed", filedOn="2026-12-19")  # fmt: skip
+    assert filed.status_code == 200, filed.text
     assert "taxes" not in badges(jane)
 
 
