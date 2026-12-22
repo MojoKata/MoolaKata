@@ -8,6 +8,7 @@ import { Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Amt, said } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
+import { quantity } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { RecField } from './draft-form.js';
 import { asNumber, ListGrid, useRecEdit } from './listgrid.js';
@@ -16,8 +17,15 @@ import { asNumber, ListGrid, useRecEdit } from './listgrid.js';
 export class Pick extends Record {
   /** @override */
   static prefix = 'LotPk';
-  /** @override */
-  static fields = FIELDS.LotPickRecord;
+  /**
+   * A Take left empty is no pick (S2.3), never a blank refused: a new one isn't sent, a saved
+   * one emptied is taken away (`LotPicks`), so none goes to the server without its quantity.
+   * @override
+   */
+  static fields = {
+    ...FIELDS.LotPickRecord,
+    quantity: { ...FIELDS.LotPickRecord.quantity, nullable: true },
+  };
   /** @override */
   static defaults = { quantity: null };
   /** @override */
@@ -96,7 +104,7 @@ export function LotPicks({ t, draft, saleId }) {
   const symbol = String(t.get('symbol') || '').trim().toUpperCase();
   const btc = isBitcoin(t);
   /** A quantity as the lots show it: bitcoin in the person's unit. @param {Dec | string} q */
-  const qty = (q) => (btc ? fmt.bitcoin(String(q)) : String(q));
+  const qty = (q) => (btc ? fmt.bitcoin(String(q)) : quantity(String(q)));
   const date = t.get('date');
   const accountId = t.get('accountId');
   const res = useList(
@@ -194,7 +202,7 @@ export function GivenLots({ t, draft }) {
   const fmt = useFormats();
   const btc = isBitcoin(t);
   /** @param {Dec | string} q */
-  const qty = (q) => (btc ? fmt.bitcoin(String(q)) : String(q));
+  const qty = (q) => (btc ? fmt.bitcoin(String(q)) : quantity(String(q)));
   const picks =
     /** @type {Pick[]} */ (draft.records.filter((/** @type {any} */ r) =>
       r instanceof Pick && r.get('saleId') === t.id

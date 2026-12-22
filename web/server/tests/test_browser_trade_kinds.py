@@ -162,6 +162,41 @@ def test_a_stock_sale_picks_its_lots_in_the_trade_dialog(browser, household):
     page.close()
 
 
+def test_a_saved_picks_take_emptied_goes_and_typed_again_comes_back(browser, household):
+    # S2.3: a sale opened with its pick: the Take emptied takes the pick away (none picked),
+    # typed again brings it back with its new quantity, and Save keeps that one pick.
+    h = household
+    acct = brokerage(h, "Repick desk")
+    trade(h, acct, OLDER, "buy", "ZRP", 10, 100)
+    trade(h, acct, NEWER, "buy", "ZRP", 10, 300)
+    day = f"{months_back(1)}-03"
+    lots = h.c.get(f"/ui/api/accounts/{acct}/lots", params={"date": day}).json()["items"]
+    (lot,) = [x for x in lots if x["acquiredOn"] == NEWER]
+    sale = made(make(h.c, "Txn", accountId=acct, date=day, kind="sell", symbol="ZRP",
+                      quantity="12", price="250", amount="3000.00",
+                      picks=[{"lotId": lot["lotId"], "quantity": "8"}]))  # fmt: skip
+    tool = ':is(tr, [role=row]):has-text("sell ZRP") .row-tool'
+    page, problems = signed_in(browser, h, f"/ui/accounts/{acct}/transactions", tool)
+    page.click(tool)
+    expect(lot_row(page, NEWER)).to_have_count(1)
+    status = page.locator(".dialog fieldset [role=status]")
+    expect(status).to_have_text(
+        "8 of 12 picked. What isn't picked goes by the account's method: FIFO."
+    )
+    take_from(page, NEWER, "")
+    expect(status).to_have_text("None picked: the account's lot method chooses.")
+    take_from(page, NEWER, "6")
+    expect(status).to_have_text(
+        "6 of 12 picked. What isn't picked goes by the account's method: FIFO."
+    )
+    page.click(".dialog footer button.primary")
+    wait(page, ".dialog", problems, state="detached")
+    picks = h.c.get(f"/ui/api/transactions/{sale['id']}").json()["picks"]
+    assert [(p["lotId"], Decimal(str(p["quantity"]))) for p in picks] == [(lot["lotId"], 6)]
+    assert problems == []
+    page.close()
+
+
 def test_a_funds_shares_sold_at_average_cost_have_no_lots_to_pick(browser, household):
     # S2.3: under average cost a fund's shares are one pool: the sale shows no lots to pick.
     h = household
