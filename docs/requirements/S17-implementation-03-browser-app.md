@@ -196,3 +196,18 @@
           under its field, or above it where the window has no room below, and follows it as
           anything scrolls. The tooltip is shown again with each tip, which keeps it above a
           popup.
+       8. **Several of a list** (`TagInput`, S12.18.12) adds what is typed in one of two modes,
+          its caller's choice:
+          1. **auto-add**: a name that is no item's becomes a new one as it is added (Enter, a
+             comma, the field left), its key given by the caller;
+          2. **confirmed-add**: only an item's exact name becomes a chip, case aside, and a name
+             that is none's stays in the box, for the caller to refuse or make. The caller
+             supplies a component for a slot at the bottom of the list, which the picker draws
+             under the options while what is typed is no item's name, handing it what is
+             typed: a record's tags put the **Private** switch and **New Tag** there
+             (S12.18.12.1).
+
+          The picker knows nothing of the records behind its chips: each item comes in as its
+          key, name and uses, and how its chip looks (a tag's colour and padlock, S2.6.1.5),
+          and the keys chosen go out. Each mode has a demo of its own on the picker's kit page
+          (S17.3.10.4), with the kit's tests of it.

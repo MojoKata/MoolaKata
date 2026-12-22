@@ -51,6 +51,11 @@
    attaches it nowhere (S10.3.1). Receipts cross a link only when the owner ticks **Include
    receipts** on that share, and then only as encrypted files in the other side's linked copy
    (S11.5, S11.9).
+   1. **Tags** on a receipt follow a transaction's rule (S2.6.1): a public tag shows with the
+      receipt to everyone who can see it, people on a linked server among them when its
+      receipts cross, and is added or taken off by anyone who can change the receipt; a
+      private tag is its user's own, seen and set by them alone, and never crosses a link.
+      Its **Tags** field is the same tag box, with **Private** and **New Tag** (S12.18.12.1).
 7. **Retention**: a receipt is deleted only by its owner and only when nothing links to it. The
    file stays while any live receipt names its hash; a deleted receipt doesn't keep it from
    file pruning (S14.10.5). Backups leave the receipts directory out: the host backs it up with

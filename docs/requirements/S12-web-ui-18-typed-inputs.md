@@ -103,11 +103,14 @@
            past those shown; Enter or a click picks, Escape closes, and the focus goes back to
            the field.
     12. **Several of a list** (a record's tags, a gift's people): each chosen item is a chip
-        with its own ×, and after them a box to type in. Typing lists those whose name holds
-        what was typed anywhere, case aside (tags most used first, people by name); Enter, or
-        a comma, adds the one highlighted, or the one whose name is what was typed, and the
-        list stays open for the next; Backspace in the empty box takes off the last chip; a
-        paste of names separated by commas adds each that is one. A click on a chip, or ← at
+        with its own ×, and after them a box to type in; a tag's chip, here and in the list,
+        is drawn in its colour, with a padlock when it is private (S2.6.1.5). Typing lists
+        those whose name holds what was typed anywhere, case aside (tags most used first,
+        people by name), with none highlighted until ↓ or ↑ reaches one; Enter, or a comma,
+        adds the one highlighted, or the one whose name is what was typed, and the list stays
+        open for the next. Only an exact name becomes a chip: what was typed in part stays in
+        the box, never taken for the first it matches. Backspace in the empty box takes off the
+        last chip; a paste of names separated by commas adds each that is one. A click on a chip, or ← at
         the start of the box, takes the focus to the chips: the arrows move along them, Home
         and End to the first and back to the box, and Backspace or Delete takes the chip off.
         What was typed becomes a chip when the field is left, not when a chip takes the
@@ -117,8 +120,9 @@
            Save. Where the list may grow (a record's tags, never a filter), the list then
            ends in a bar with **New Tag** on its right, which makes the tag as a chip, made
            with the record when it is saved; until then the box's text is refused as *Not a
-           tag yet: New Tag makes it*. For a transaction's tags, and a rule's, the bar's left
-           has a **Private** switch, on to start, saying which the new tag is (S2.6.1). Where
+           tag yet: New Tag makes it*. For a transaction's tags, a receipt's and a rule's, the
+           bar's left has a **Private** switch, on to start, saying which the new tag is
+           (S2.6.1). Where
            the list can't grow (people, who are added on their own page), the text is refused
            as *No match*.
         2. **Many chips**: the field grows a row at a time to three rows of chips, and then

@@ -32,8 +32,8 @@
          by payee or memo above the grid and filtered by its columns (S12.20.17): Date, Payee,
          Category, Account, Tags and Amount, with bulk categorise, split, attach receipt, and
          **Import**; `?category=<id>` opens it with the Category column filtered to it. The
-         list is a data grid (S12.20): Date, Payee, Category, Account, Tags (each a pill), Receipt,
-         Amount, and each
+         list is a data grid (S12.20): Date, Payee, Category, Account, Tags (each a chip,
+         S2.6.1.5), Receipt, Amount, and each
          row's ✎ (👁 on a row read through a share) at its end; sorted by Date, Payee or Amount.
          Rows ticked, every row of the list included (S12.20.10), are categorised together by
          **Categorise…**, the count ticked beside it. A row's category changes in its cell
@@ -68,15 +68,21 @@
             **Apply to N uncategorised**) is disabled, its tooltip saying *Save changes
             first*;
       3. *Tags* (`/ui/transactions/tags`): the user's private tags and the household's public
-         ones (S2.6.1), by name, each with its kind (*public* or *private*) and how many
-         transactions it is on, and what may be done with it:
+         ones (S2.6.1), by name, each as its chip (S2.6.1.5) with its kind (*public* or
+         *private*), its colour, and how many transactions and receipts it is on, and what may
+         be done with it:
          1. **Make Public**, on a private tag, asks first and says it can't be undone; when a
-            public tag has its name, it says the private tag's transactions take that one and
-            the private tag goes.
+            public tag has its name, it says the private tag's transactions and receipts take
+            that one and the private tag goes.
          2. **Rename** and **Delete**, on a tag the user may change: a private tag is its
             user's, a public one its maker's and an admin's. Another's public tag shows them
             off, the tooltip naming who may (*Only Jane or an admin renames it*). Delete asks
-            first, naming how many transactions it comes off; a public tag comes off everyone's.
+            first, naming how many transactions and receipts it comes off; a public tag comes
+            off everyone's.
+         3. **Colour**: a swatch of the tag's colour, which opens *Colour for “work”*, the
+            palette's eight colours with the tag's own marked; a click on one sets it and
+            closes it (S2.6.1.5.2). On a tag the user may not change, the swatch is off, its
+            tooltip naming who may (*Only Jane or an admin changes its colour*).
    4. **Portfolios**: the user's portfolios and those shared with them; a portfolio page with
       the charts of S5.2, its holdings (a data grid, S12.20: each instrument, loan and item a row,
       with its weight; a holding opening to its lots across the portfolio's accounts and its 👁
@@ -147,12 +153,12 @@
        searched, as **Cards** (a
        gallery, each receipt's picture with its payee, date, amount and what it is attached to)
        or as **Rows** (the data grid, S12.20: Picture, Date, Payee, Amount, Attached To, Tags
-       and Uploaded), the switch beside the search and kept in the browser. Both are one list
-       read a block at a time (S13.8.5): the gallery wraps the cards into rows as the width
-       holds and draws only those in view, its scrollbar covering every receipt. The rows filter
-       by their columns on the server (S12.20.17), and those filters hold in the gallery too,
-       which says how many beside the switch and clears them. An account's Receipts tab is the
-       same, of that account's;
+       (each a chip, S2.6.1.5) and Uploaded), the switch beside the search and kept in the
+       browser. Both are one list read a block at a time (S13.8.5): the gallery wraps the
+       cards into rows as the width holds and draws only those in view, its scrollbar covering
+       every receipt. The rows filter by their columns on the server (S12.20.17), and those
+       filters hold in the gallery too, which says how many beside the switch and clears them.
+       An account's Receipts tab is the same, of that account's;
    12. **Watchlist** *(small)*: instruments the user follows without holding them, theirs
        alone (S12.10.3.4). **Symbol** and **Add** put one at the end of the list, with
        **Coin** for a coin's ticker (S2.1); a symbol on the list already, or one with no price

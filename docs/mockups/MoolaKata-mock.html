@@ -440,6 +440,15 @@ input.in.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tag-bar label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .tag-bar .spacer { flex: 1; }
 .tag-box.bad { border-color: var(--deny); }
+/* A tag's chip in its colour, one of the theme's categorical palette (S2.6.1.5), and a private
+   one's padlock; a name no tag has (a person, a cause) stays a plain chip. */
+.tag[data-hue], .pill.tagp[data-hue] { background: color-mix(in srgb, var(--tc) 22%, var(--bg-3)); border-color: color-mix(in srgb, var(--tc) 60%, transparent); color: var(--fg); }
+.pill.tagp { gap: 3px; }
+.tag-lock { display: inline-flex; align-items: center; color: var(--fg-dim); margin-right: 2px; }
+.tag-lock svg { width: 11px; height: 11px; }
+.tag-list [role=option] .pill.tagp { font-size: inherit; padding: 1px 8px; }
+.swatch.sm { width: 28px; height: 18px; border-radius: 6px; border: 1px solid var(--border-strong); vertical-align: middle; }
+.swatch.sm[aria-disabled=true] { opacity: .45; cursor: default; }
 .pw .icon-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; }
 input.in:focus, select.in:focus, textarea.in:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 input.in.bad { border-color: var(--deny); }
@@ -888,7 +897,7 @@ const POSITIONS_CLOSED = [
   { kind: 'crypto', inst: 'SOL', acct: 'Coinbase', side: 'Long', qty: '40', open: '2024-11-02', close: '2026-05-19', proceeds: 6440.0, cost: 5210.0, gain: 1230.0, term: 'Long', how: 'Sold' },
 ];
 const TX = [
-  { d: '2026-10-09', acct: 'Everyday Checking', payee: 'Whole Foods Market', cat: 'Food › Groceries', amt: -142.18, rc: true, tags: ['household'] },
+  { d: '2026-10-09', acct: 'Everyday Checking', payee: 'Whole Foods Market', cat: 'Food › Groceries', amt: -142.18, rc: true, tags: ['household', 'groceries'] },
   { d: '2026-10-08', acct: 'Blue Cash Preferred', payee: 'Shell', cat: 'Transport › Fuel', amt: -58.4, tags: ['work', 'travel'] },
   { d: '2026-10-08', acct: 'Individual Brokerage', payee: 'Dividend · VTI', cat: 'Income › Dividends', amt: 286.9 },
   // A reinvested dividend typed once (S2.4.8, S2.5): its income and the buy, one action.
@@ -1041,11 +1050,11 @@ const CARRIED_2025 = [['Refund', 1240, 'the filing’s result'], ['Adjusted gros
 const GIVING_PACE = (() => { const target = (GIVING.income * GIVING.pct) / 100, pace = (target * 284) / 365; return { target, pace, behind: Math.max(0, pace - GIVEN), pct: Math.round((GIVEN / target) * 100) }; })();
 const RECEIPTS = [
   { name: 'IMG_2304.jpg', kind: 'JPG', d: '2026-10-10', amt: null, payee: '', link: null, status: 'reading' },
-  { name: 'chipotle-1220.jpg', kind: 'JPG', d: '2024-12-20', amt: 14.85, payee: 'Chipotle', link: 'Transaction', status: 'read', method: 'OCR', conf: { date: 96, total: 97, merchant: 93 }, kept: 'Kept until Dec 2026', soon: true, keepWhy: 'Dining › Restaurants keeps receipts 2 years' },
-  { name: 'wholefoods-1009.jpg', kind: 'JPG', d: '2026-10-09', kept: 'Kept until Oct 2029', keepWhy: 'Food › Groceries keeps receipts 3 years', amt: 142.18, payee: 'Whole Foods Market', link: 'Transaction', also: 1, status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 91 }, card: '4471', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/09/2026  17:42\nORG BANANAS        2.38\nOAT MILK           4.99\n...\nSUBTOTAL         134.20\nTAX                7.98\nTOTAL            142.18\nVISA XXXX4471' },
+  { name: 'chipotle-1220.jpg', kind: 'JPG', tags: ['dining'], d: '2024-12-20', amt: 14.85, payee: 'Chipotle', link: 'Transaction', status: 'read', method: 'OCR', conf: { date: 96, total: 97, merchant: 93 }, kept: 'Kept until Dec 2026', soon: true, keepWhy: 'Dining › Restaurants keeps receipts 2 years' },
+  { name: 'wholefoods-1009.jpg', kind: 'JPG', tags: ['household'], d: '2026-10-09', kept: 'Kept until Oct 2029', keepWhy: 'Food › Groceries keeps receipts 3 years', amt: 142.18, payee: 'Whole Foods Market', link: 'Transaction', also: 1, status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 91 }, card: '4471', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/09/2026  17:42\nORG BANANAS        2.38\nOAT MILK           4.99\n...\nSUBTOTAL         134.20\nTAX                7.98\nTOTAL            142.18\nVISA XXXX4471' },
   { name: 'IMG_2291.heic', kind: 'HEIC', d: '2026-09-30', amt: 7.5, payee: 'Blue Bottle Coffee', link: null, status: 'read', method: 'OCR', conf: { date: 94, total: 96, merchant: 88 }, card: '1009', suggested: true, match: 'SQ *BLUE BOTTLE · −$7.50 · Sep 30 · Blue Cash Preferred', alts: ['Venmo — J. Doe · −$120.00 · Sep 29'], text: 'BLUE BOTTLE COFFEE\nCHICAGO\nSep 30, 2026 8:12 AM\nCAPPUCCINO         6.50\nTIP                1.00\nTOTAL              7.50\nAMEX ****1009' },
   { name: 'redcross-donation.pdf', kind: 'PDF', d: '2026-10-04', amt: 500.0, payee: 'American Red Cross', link: 'The donation to American Red Cross', detach: true, status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'American Red Cross\nThank you for your gift\nDate: October 4, 2026\nAmount: $500.00\nNo goods or services were provided.' },
-  { name: 'dental-invoice.pdf', kind: 'PDF', d: '2026-10-02', amt: 240.0, payee: 'Dr. Patel Family Dental', link: 'Tax · Medical', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 97 }, text: 'Dr. Patel Family Dental\nInvoice 20431  2026-10-02\nCleaning and exam   240.00\nAMOUNT DUE          240.00' },
+  { name: 'dental-invoice.pdf', kind: 'PDF', tags: ['medical'], d: '2026-10-02', amt: 240.0, payee: 'Dr. Patel Family Dental', link: 'Tax · Medical', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 97 }, text: 'Dr. Patel Family Dental\nInvoice 20431  2026-10-02\nCleaning and exam   240.00\nAMOUNT DUE          240.00' },
   { name: 'utilities-sep.pdf', kind: 'PDF', d: '2026-10-06', amt: 188.32, payee: 'City Utilities', link: 'Transaction', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'CITY UTILITIES\nStatement date 10/06/2026\nBALANCE DUE  $188.32' },
   { name: 'scan-0042.pdf', kind: 'PDF', d: '2026-10-08', amt: null, payee: '', link: null, status: 'failed', reason: 'No text found: the scan is too blurry. Type the fields, or scan it again.' },
   { name: '1099-B-fidelity-2025.pdf', kind: 'PDF', d: '2026-02-14', amt: null, payee: 'Fidelity', link: 'Tax doc · 2025', status: 'read', method: 'text layer', conf: { date: 100, total: 0, merchant: 99 }, text: 'Form 1099-B 2025\nFidelity Brokerage Services LLC\n...' },
@@ -1383,17 +1392,52 @@ function inp(v = '', ph = '', type = 'text', unit = '') {
     : `<input class="in" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}">`;
   return type === 'password' ? `<span class="pw">${el}<button type="button" class="icon-btn" data-act="reveal" aria-label="Show password" aria-pressed="false">${icon('eye')}</button></span>` : el;
 }
+// The tags (S2.6.1): your private ones and the household's public ones, each with its colour, its
+// place in the theme's categorical palette (--c1 to --c8, S2.6.1.5), and how many transactions
+// and receipts it is on.
+const TAGS = [
+  { name: 'dining', kind: 'private', by: 'jane', uses: 23, rc: 1, c: 3 },
+  { name: 'dining', kind: 'public', by: 'john', uses: 5, rc: 0, c: 6 },
+  { name: 'groceries', kind: 'private', by: 'jane', uses: 31, rc: 4, c: 2 },
+  { name: 'home office', kind: 'private', by: 'jane', uses: 9, rc: 2, c: 5 },
+  { name: 'household', kind: 'public', by: 'jane', uses: 64, rc: 3, c: 7 },
+  { name: 'medical', kind: 'private', by: 'jane', uses: 7, rc: 4, c: 6 },
+  { name: 'options', kind: 'private', by: 'jane', uses: 4, rc: 0, c: 8 },
+  { name: 'streaming', kind: 'private', by: 'jane', uses: 12, rc: 0, c: 1 },
+  { name: 'travel', kind: 'public', by: 'john', uses: 18, rc: 2, c: 4 },
+  { name: 'vacation', kind: 'public', by: 'john', uses: 12, rc: 0, c: 4 },
+  { name: 'work', kind: 'public', by: 'jane', uses: 41, rc: 6, c: 1 },
+  { name: 'work trips', kind: 'public', by: 'john', uses: 6, rc: 1, c: 2 },
+  { name: 'woodwork', kind: 'private', by: 'jane', uses: 2, rc: 0, c: 3 },
+  { name: 'homework', kind: 'private', by: 'jane', uses: 1, rc: 0, c: 5 },
+  { name: '2026', kind: 'private', by: 'jane', uses: 0, rc: 3, c: 4 },
+];
+const TAG_HUES = ['blue', 'green', 'purple', 'yellow', 'teal', 'pink', 'orange', 'grey'];
+// The tag a chip names, as its viewer sees it: their own private one first, else the public one.
+const tagOf = (name) => TAGS.find((t) => t.name === name && t.kind === 'private' && t.by === state.user) || TAGS.find((t) => t.name === name && t.kind === 'public');
+// A tag's chip drawn in its colour, with a private one's padlock (S2.6.1.5): by its name, or the
+// tag itself where two share a name (Transactions › Tags).
+function tagLook(x) {
+  const t = typeof x === 'string' ? tagOf(x) : x;
+  const lock = `<span class="tag-lock" role="img" aria-label="Private: only you see it" data-tip="Private: only you see it">${icon('lock')}</span>`;
+  return t ? { attrs: ` data-hue style="--tc:var(--c${t.c})"`, lock: t.kind === 'private' ? lock : '' } : { attrs: '', lock: '' };
+}
+function tagPill(x) { const l = tagLook(x); return `<span class="pill tagp"${l.attrs}>${l.lock}${esc(typeof x === 'string' ? x : x.name)}</span>`; }
+// A record's tags (S12.18.12, confirmed-add): only a tag's exact name becomes a chip, and a name
+// no tag has waits for New Tag. `o.what` names the record New Tag saves the tag with.
+const tagsBox = (items, ph = '', o = {}) => tagBox(items, ph, { ...o, tags: true });
 // Several of a list (S12.18.12): each chosen item a chip with its ×, then a box to type in.
 // `o.one` keeps it to one line, with a count of the chips scrolled out to the left; `o.typed` and
 // `o.list` show it mid-entry, the matches listed under it.
 function tagBox(items, ph = '', o = {}) {
-  const chips = items.map((x) => `<span class="tag" tabindex="-1">${esc(x)}<button type="button" class="icon-btn" data-act="tag-x" aria-label="Remove ${esc(x)}" title="Remove ${esc(x)}">${icon('x')}</button></span>`).join('');
+  const look = (x) => (o.tags ? tagLook(x) : { attrs: '', lock: '' });
+  const chips = items.map((x) => `<span class="tag" tabindex="-1"${look(x).attrs}>${look(x).lock}${esc(x)}<button type="button" class="icon-btn" data-act="tag-x" aria-label="Remove ${esc(x)}" title="Remove ${esc(x)}">${icon('x')}</button></span>`).join('');
   const before = o.before ? `<button type="button" class="before" data-act="tag-first" aria-label="${o.before} before" title="${o.before} before">${icon('chev')}${o.before}</button>` : '';
   // A name no tag has: the list ends in Private (on to start) and New Tag (S12.18.12.1).
-  const bar = o.make ? `<div class="tag-bar"><label>${sw(true).replace('role="switch"', 'role="switch" aria-label="Private"')} Private</label><span class="spacer"></span><button type="button" class="btn sm" data-act="toast" data-v="“${esc(o.typed || '')}” made a private tag, saved with the transaction (mock)">New Tag</button></div>` : '';
-  const list = o.list ? `<div class="tag-list${o.up ? ' up' : ''}"><div role="listbox" id="tag-list">${o.list.map(([name, uses], i) => `<div role="option" id="tag-opt-${i}" aria-selected="${i === 0}">${esc(name)}${uses != null ? `<span class="uses">${uses}</span>` : ''}</div>`).join('')}</div>${bar}</div>` : '';
+  const bar = o.make ? `<div class="tag-bar"><label>${sw(true).replace('role="switch"', 'role="switch" aria-label="Private"')} Private</label><span class="spacer"></span><button type="button" class="btn sm" data-act="toast" data-v="“${esc(o.typed || '')}” made a private tag, saved with the ${o.what || 'transaction'} (mock)">New Tag</button></div>` : '';
+  const list = o.list ? `<div class="tag-list${o.up ? ' up' : ''}"><div role="listbox" id="tag-list">${o.list.map(([name, uses], i) => `<div role="option" id="tag-opt-${i}" aria-selected="${i === o.active}">${o.tags ? tagPill(name) : esc(name)}${uses != null ? `<span class="uses">${uses}</span>` : ''}</div>`).join('')}</div>${bar}</div>` : '';
   const err = o.bad ? `<div class="err">${esc(o.bad)}</div>` : '';
-  return `<div class="tag-wrap"><div class="tag-box${o.one ? ' one-line' : ''}${o.bad ? ' bad' : ''}">${before}${chips}<input type="text" role="combobox" aria-expanded="${!!o.list}" aria-controls="tag-list"${o.list && o.list.length ? ' aria-activedescendant="tag-opt-0"' : ''}${o.bad ? ' aria-invalid="true"' : ''} value="${esc(o.typed || '')}" placeholder="${items.length ? '' : esc(ph)}"></div>${list}${err}</div>`;
+  return `<div class="tag-wrap"><div class="tag-box${o.one ? ' one-line' : ''}${o.bad ? ' bad' : ''}">${before}${chips}<input type="text" role="combobox" aria-expanded="${!!o.list}" aria-controls="tag-list"${o.list && o.active != null ? ` aria-activedescendant="tag-opt-${o.active}"` : ''}${o.bad ? ' aria-invalid="true"' : ''} value="${esc(o.typed || '')}" placeholder="${items.length ? '' : esc(ph)}"></div>${list}${err}</div>`;
 }
 // A month of days under a date field (S12.18.10.1): six weeks, the picked day and today marked.
 function calendar(iso) {
@@ -2408,7 +2452,7 @@ const TX_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
   { id: 'cat', h: 'Category', kind: 'cats', choices: () => TX.reduce((o, t) => { if (t.cat) { const p0 = t.cat.split(' › ')[0]; o[p0] = o[p0] || []; if (t.cat.includes(' › ') && !o[p0].includes(t.cat)) o[p0].push(t.cat); } return o; }, {}), fv: (t) => (t.cat ? [t.cat, t.cat.split(' › ')[0]] : []), v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
   { id: 'acct', h: 'Account', cls: 'small dim', kind: 'choice', choices: () => [...new Set(TX.map((t) => t.acct))].sort(), v: (t) => t.acct, cell: (t) => esc(t.acct) },
-  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(TX.flatMap((t) => t.tags || []))].sort(), v: (t) => (t.tags || []).join(' '), fv: (t) => t.tags || [], cell: (t) => (t.tags || []).map((x) => `<span class="pill">${esc(x)}</span>`).join(' ') },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(TX.flatMap((t) => t.tags || []))].sort(), v: (t) => (t.tags || []).join(' '), fv: (t) => t.tags || [], cell: (t) => (t.tags || []).map(tagPill).join(' ') },
   { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="receiptPicker" data-n="1" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (t) => t.amt, cell: (t) => signed(t.amt) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
@@ -3023,7 +3067,7 @@ const RC_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (r) => r.payee || r.name, cell: (r) => esc(r.payee || r.name) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r.amt, cell: (r) => (r.amt == null ? '' : money(r.amt)) },
   { id: 'att', h: 'Attached To', kind: 'choice', choices: () => ['Transaction', 'Tax document', 'Inbox'], fv: (r) => (r.link ? (r.link.startsWith('Tax') ? 'Tax document' : 'Transaction') : 'Inbox'), v: (r) => r.link || '', cell: (r) => (r.link ? `<span class="pill ok">${esc(r.link)}</span>` : '<span class="pill warn">inbox</span>') },
-  { id: 'tags', h: 'Tags', v: () => '', cell: () => '' },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(RECEIPTS.flatMap((r) => r.tags || []))].sort(), v: (r) => (r.tags || []).join(' '), fv: (r) => r.tags || [], cell: (r) => (r.tags || []).map(tagPill).join(' ') },
   { id: 'up', h: 'Uploaded', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? 'just now' : r.d) },
 ];
 SCREENS.receipts = () => {
@@ -3353,6 +3397,16 @@ const CONN_COLS = [
   { id: 'host', h: 'Host', cls: 'mono small', kind: 'text', fv: (r) => r[4], cell: (r) => r[4] },
   { id: 'state', h: 'State', kind: 'choice', choices: () => ['ok', 'needs sign-in'], fv: (r) => r[6], cell: (r) => statePill(r[6], r[7], r[5]) },
 ];
+// A pull under way (S11.7.1): three thin bars, by date, by records and, while files are due, by
+// their bytes, under a line saying the same.
+function syncProgress() {
+  const files = !state.linkNoFiles;
+  const bar = (label, tip, pct) => `<div class="bar thin" style="margin-top:3px" role="progressbar" aria-label="Sync progress ${label}" title="${tip}" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`;
+  return `<span class="pill info">syncing</span><div class="small dim" style="margin:4px 0 1px">${['Up to Jul 1, 2024', '412,300 of 1,904,112 records', ...(files ? ['47 MB of 1.2 GB of files'] : [])].map((x) => `<span style="white-space:nowrap">${x}</span>`).join(' · ')}</div>`
+    + bar('by date: up to Jul 1, 2024 of Mar 2, 2011 to today', 'By date: up to Jul 1, 2024', 85)
+    + bar('by records: 412,300 of 1,904,112', 'By records: 412,300 of 1,904,112', 21.7)
+    + (files ? bar('by file bytes: 47 MB of 1.2 GB', 'By file bytes: 47 MB of 1.2 GB', 3.8) : '');
+}
 const LINK_COLS = [
   // A link's cells are read in full, wrapped as they were in the table.
   { id: 'server', h: 'Server', kind: 'text', v: (r) => r.name, cell: (r) => `<div style="white-space:normal;min-width:200px">${r.server}</div>` },
@@ -3394,7 +3448,7 @@ SCREENS.settings = () => {
     <div class="list-item" style="margin-bottom:12px"><span class="grow dim">This server’s fingerprint</span><code>3f9a 21c0 9b7e d4e5</code></div>
     ${field('This server’s link address', inp('https://money.doe.ts.net', 'the public URL (https://money.doe.ts.net)'))}<div class="toolbar" style="margin-bottom:12px"><button class="btn sm" data-act="toast" data-v="Saved">Save</button></div>
     ${dgrid({ key: 'linked-servers', cols: LINK_COLS, rows: [
-      { name: 'doe-parents', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>doe-parents</b><div class="small dim">https://money.parents.example · <code>8b1c 44e0 a2f9 0d17</code> · MoolaKata 0.1.0 · protocol 1</div></div></div>`, state: `<span class="pill info">syncing</span><div class="small dim" style="margin-top:4px">Up to Jul 1, 2024 (47 MB of 2 GB)</div><div class="bar thin" style="margin-top:4px" role="progressbar" aria-label="Sync progress by date: up to Jul 1, 2024 of Mar 2, 2011 to today" title="By date: up to Jul 1, 2024" aria-valuenow="85" aria-valuemin="0" aria-valuemax="100"><i style="width:85%"></i></div><div class="bar thin" style="margin-top:3px" role="progressbar" aria-label="Sync progress by size: 47 MB of 2 GB" title="By size: 47 MB of 2 GB" aria-valuenow="2" aria-valuemin="0" aria-valuemax="100"><i style="width:2.3%"></i></div>`, pull: `41 min ago`, flows: `↓ 2 in · ↑ 1 out`, act: `<button class="btn sm" data-act="toast" data-v="Pulling now…">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> <button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
+      { name: 'doe-parents', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>doe-parents</b><div class="small dim">https://money.parents.example · <code>8b1c 44e0 a2f9 0d17</code> · MoolaKata 0.1.0 · protocol 1</div></div></div>`, state: syncProgress(), pull: `41 min ago`, flows: `↓ 2 in · ↑ 1 out`, act: `<button class="btn sm" data-act="toast" data-v="Pulling now…">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> <button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
       { name: 'ortiz-cpa', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>ortiz-cpa</b><div class="small dim">https://books.ortizcpa.lan:8443 · <code>c07e 9a12 55b3 e8f0</code> · certificate <code>5e1a 77c2 0b9d 3f48</code></div></div></div>`, state: `${state.linkBroken ? statePill('broken', 'The other server has no link with this one: end it, or link again.', 'bad') : state.linkCert ? statePill('unreachable', 'Unreachable since Oct 15.', 'warn') + '<div class="small" data-help="certificate-changed">Its certificate changed to <code>9d04 e1b7 22fa 6c03 4b8e 5a19 d7c2 0e66 13af 8b70 c5d9 2e41 76b3 0fa8 e925 4c1d</code>. Compare it with their admin before accepting it.</div>' : state.linkRefusing ? statePill('refusing', 'It answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay.', 'bad') : state.linkRefusedBy ? statePill('refused by ortiz-cpa', 'It refused what this server sent: change 12 fails its signature check.', 'bad') : statePill('paused', 'Paused until Oct 16, 09:30: no data crosses either way until then, only shares taken back, people taken off one, and an end, and it resumes on its own.', 'warn')}`, pull: `yesterday`, flows: `↑ 1 out`, act: `${state.linkCert && !state.linkBroken ? '<button class="btn sm primary" data-act="toast" data-v="Its new certificate is accepted (after your password)">Accept It</button> ' : ''}${state.linkBroken || state.linkCert ? '' : state.linkRefusing ? '<button class="btn sm" data-act="toast" data-v="ortiz-cpa answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> ' : state.linkRefusedBy ? '<button class="btn sm" data-act="toast" data-v="ortiz-cpa refused what this server sent: change 12 fails its signature check">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> ' : '<button class="btn sm" data-act="toast" data-v="Resumed: pulling now…">Resume Now</button> '}<button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
       { name: 'shaw-home', server: `<div class="acct-row"><div class="tile t-other">${icon('server')}</div><div><b>shaw-home</b> ${statePill('request', 'The other server asks to link with this one: approve it once the fingerprints match.', 'info')}<div class="small dim">https://shaw-home.tail0c3.ts.net · <code>61d4 f0a8 2c9e 7b35</code></div></div></div>`, state: `Used your code from 2026-10-09. Check the fingerprint with them before approving.`, pull: ``, flows: ``, act: `<button class="btn sm">Reject</button> <button class="btn sm primary">Approve</button>` },
     ], id: (r) => r.name, name: (r) => r.name, empty: 'No links yet' })}</div>
@@ -3927,6 +3981,8 @@ DIALOGS.receiptPruned = () => DIALOGS.receipt({ r: PRUNED_RECEIPT });
 // no transaction offered until its amount is confirmed.
 const DISAGREE_RECEIPT = { name: 'hardware-scan.pdf', kind: 'PDF', d: '2026-10-07', amt: 72.34, payee: 'Ace Hardware', link: null, status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 98 }, disagree: [72.34, 12.34], text: 'ACE HARDWARE #4417\n10/07/2026 11:02\nWOOD SCREWS 1LB    8.99\nSANDPAPER          3.35\nTOTAL             72.34' };
 DIALOGS.receiptDisagree = () => DIALOGS.receipt({ r: DISAGREE_RECEIPT });
+// A tag typed on a receipt: its matches as chips, and New Tag saving it with the receipt (S9.6.1).
+DIALOGS.receiptTagTyped = () => DIALOGS.receipt({ name: 'wholefoods-1009.jpg', tagTyped: true, after: (s) => s.querySelector('.tag-box input').focus() });
 DIALOGS.receipt = (d) => {
   const r = d.r || RECEIPTS.find((x) => x.name === d.name) || RECEIPTS.find((x) => x.suggested);
   const c = r.conf || {};
@@ -3934,13 +3990,13 @@ DIALOGS.receipt = (d) => {
   let side;
   if (r.status === 'reading') side = `${attention('Reading this receipt…', '', 'reading', 'refresh')}${field('Date', inp('', '', 'date'))}${field('Amount', inp(''))}${field('Payee', inp(''))}`;
   else if (r.status === 'failed') side = `<div class="notice bad">${icon('alert')}<div>${esc(r.reason)}</div></div>${field('Date', inp(r.d, '', 'date'))}${field('Amount', inp(''))}${field('Payee', inp(''))}<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`;
-  else side = `${r.disagree ? attention(`The text and the scan disagree: check the total. Text ${money(r.disagree[0])} · scan ${money(r.disagree[1])}<div class="toolbar" style="margin:8px 0 0">${r.disagree.map((v) => `<button class="btn sm" data-act="toast" data-v="Confirmed when you save">Use ${money(v)}</button>`).join('')}</div>`, '', 'warn', 'alert') : ''}${field('Date', inp(r.d, '', 'date'), hint('date'))}${field('Amount', inp(r.amt != null ? String(r.amt) : '', '', 'money'), hint('total'))}${field('Payee', inp(r.payee), hint('merchant'))}${r.card ? `<div class="small dim" style="margin:-6px 0 12px">Card ending ${r.card}</div>` : ''}${field('Notes', inp(''))}${field('Tags', tagBox(r.link && r.link.includes('Medical') ? ['medical', '2026'] : []))}
+  else side = `${r.disagree ? attention(`The text and the scan disagree: check the total. Text ${money(r.disagree[0])} · scan ${money(r.disagree[1])}<div class="toolbar" style="margin:8px 0 0">${r.disagree.map((v) => `<button class="btn sm" data-act="toast" data-v="Confirmed when you save">Use ${money(v)}</button>`).join('')}</div>`, '', 'warn', 'alert') : ''}${field('Date', inp(r.d, '', 'date'), hint('date'))}${field('Amount', inp(r.amt != null ? String(r.amt) : '', '', 'money'), hint('total'))}${field('Payee', inp(r.payee), hint('merchant'))}${r.card ? `<div class="small dim" style="margin:-6px 0 12px">Card ending ${r.card}</div>` : ''}${field('Notes', inp(''))}${field('Tags', tagsBox(r.tags || [], '', { what: 'receipt', ...(d.tagTyped ? { typed: 'gro', up: true, make: true, list: [['groceries', 31]] } : {}) }))}
     ${r.link ? `<div class="list-item"><span class="grow small dim">Linked to: ${esc(r.link)}</span>${r.detach ? '<button class="btn sm" data-act="toast" data-v="Detached when you save: it then waits in the inbox">Detach</button>' : ''}</div>${r.also ? `<p class="small dim">Also kept with ${r.also} ${r.also === 1 ? 'thing' : 'things'} not shared with you.</p>` : ''}` : r.match ? `<div class="notice">${icon('clip')}<div><b>Attach to</b> ${esc(r.match)}?<div class="toolbar" style="margin:8px 0 0"><button class="btn sm primary" data-act="toast" data-v="Attached when you save">Attach</button>${(r.alts || []).map((a) => `<button class="btn sm" data-act="toast" data-v="Attached when you save">${esc(a.split(' · ')[0])}</button>`).join('')}</div></div></div>` : ''}
     ${r.pruned ? '' : keepRow(r)}
     <div class="toolbar mt"><span class="small dim">${r.method === 'OCR' ? 'Read with OCR' : 'Read from the PDF’s text layer'}</span><span class="spacer"></span>${r.pruned ? '' : `<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`}</div>`;
   return { title: r.name, wide: true, body: `<div class="split" style="align-items:flex-start"><div style="flex:1 1 300px">${r.pruned ? attention(r.kept, '', 'info') : `<div style="min-height:300px;background:var(--bg-3);border-radius:8px;display:grid;place-items:center"><div class="paper ${r.status === 'reading' ? 'reading' : ''}" style="width:180px;height:240px;gap:10px;padding:18px"><i></i><i style="width:60%"></i><i></i><i style="width:40%"></i><i></i><i style="width:75%"></i><i></i></div></div>`}
     ${r.text ? `<details class="mt"><summary class="small">Text read from the receipt (searchable)</summary><div class="ocr-text mt">${esc(r.text)}</div></details>` : ''}</div>
-    <div style="flex:0 1 260px">${side}</div></div>`, ok: 'Save' };
+    <div style="flex:0 1 260px">${side}</div></div>`, ok: 'Save', after: d.after };
 };
 DIALOGS.householdColour = () => ({ title: 'Colour for Jeremy & Candace', body: `<div class="field"><label for="f-colour">Colour</label><div class="swatches">${Object.entries(PEER_HUES).map(([k, v], i) => `<button class="swatch ${state.peerHue[state.user] === k ? 'on' : ''}" ${i ? '' : 'id="f-colour"'} style="background:${v}" data-act="hue" data-v="${k}" title="${k}" aria-label="${k}"></button>`).join('')}</div></div>`, ok: null });
 DIALOGS.loanPayment = () => ({ title: 'Add Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
@@ -4335,7 +4391,7 @@ const RULE_DIRS = ['Money in or out', 'Money out', 'Money in'];
 const RULE_ACCTS = ['Any account', 'Everyday Checking', 'Blue Cash Preferred'];
 // A rule's fields: the Rules tab's right side, and New rule over a transaction's dialog (S2.7.6).
 function ruleFields(r) {
-  return `${field('Payee contains', inp(r.payee, 'ex: WHOLE FOODS, or re:^AMZN'))}<div class="row">${field('Amount from', inp(r.from || '', 'any', 'money'))}${field('Amount to', inp(r.to || '', 'any', 'money'))}</div><div class="row">${field('Direction', sel(RULE_DIRS, r.dir || RULE_DIRS[0]))}${field('Account', sel(RULE_ACCTS, r.acct || RULE_ACCTS[0]))}</div>${field('Category', sel(RULE_CATS, r.cat || RULE_CATS[0]))}${field('Rename to', inp(r.rename || '', 'leave the payee'))}${field('Tags', tagBox(r.tags ? r.tags.split(',').map((x) => x.trim()) : [], 'none'))}`;
+  return `${field('Payee contains', inp(r.payee, 'ex: WHOLE FOODS, or re:^AMZN'))}<div class="row">${field('Amount from', inp(r.from || '', 'any', 'money'))}${field('Amount to', inp(r.to || '', 'any', 'money'))}</div><div class="row">${field('Direction', sel(RULE_DIRS, r.dir || RULE_DIRS[0]))}${field('Account', sel(RULE_ACCTS, r.acct || RULE_ACCTS[0]))}</div>${field('Category', sel(RULE_CATS, r.cat || RULE_CATS[0]))}${field('Rename to', inp(r.rename || '', 'leave the payee'))}${field('Tags', tagsBox(r.tags ? r.tags.split(',').map((x) => x.trim()) : [], 'none'))}`;
 }
 DIALOGS.newRule = () => ({ title: 'New Rule', body: ruleFields({ payee: 'WHOLE FOODS MKT', cat: 'Food › Groceries' }), ok: 'Save' });
 DIALOGS.editTxNewRule = () => ({ ...DIALOGS.editTx(), after: () => showDialog('newRule', {}, true) });
@@ -4343,32 +4399,32 @@ function ruleWhen(r) {
   return [r.payee.startsWith('re:') ? `<code>${esc(r.payee)}</code>` : `“${esc(r.payee)}”`, r.from && r.to ? `${money(+r.from)}–${money(+r.to)}` : r.from ? `${money(+r.from)} or more` : r.to ? `up to ${money(+r.to)}` : '', r.dir && r.dir !== RULE_DIRS[0] ? r.dir.toLowerCase() : '', r.acct && r.acct !== RULE_ACCTS[0] ? `in ${esc(r.acct)}` : ''].filter(Boolean).join(' · ');
 }
 function ruleThen(r) {
-  return [r.cat && r.cat !== RULE_CATS[0] ? `<span class="pill">${esc(r.cat)}</span>` : '', r.rename ? `shown as ${esc(r.rename)}` : '', r.tags ? r.tags.split(',').map((x) => '#' + esc(x.trim())).join(' ') : ''].filter(Boolean).join(' · ');
+  return [r.cat && r.cat !== RULE_CATS[0] ? `<span class="pill">${esc(r.cat)}</span>` : '', r.rename ? `shown as ${esc(r.rename)}` : '', r.tags ? r.tags.split(',').map((x) => tagPill(x.trim())).join(' ') : ''].filter(Boolean).join(' · ');
 }
 // The address past the screen: transactions/rules/<n | new | sorted>/<changed | leaving>; the
 // last two parts are the MOCK pill's states, not addresses of the app.
 function hashNow() { return addrPath(); }
-// Transactions › Tags (S12.2.3.3, S2.6.1): your private tags and the household's public ones.
-const TAGS = [
-  { name: 'dining', kind: 'private', by: 'jane', uses: 23 },
-  { name: 'dining', kind: 'public', by: 'john', uses: 5 },
-  { name: 'home office', kind: 'private', by: 'jane', uses: 9 },
-  { name: 'vacation', kind: 'public', by: 'john', uses: 12 },
-  { name: 'work', kind: 'public', by: 'jane', uses: 41 },
-];
 function tagsTab() {
   const may = (t) => t.by === state.user || (t.kind === 'public' && USERS[state.user].admin);
-  const why = (t, verb) => may(t) ? '' : `Only ${USERS[t.by].name.split(' ')[0]} or an admin ${verb} it`;
-  return `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tags', auto: true, rows: TAGS.filter((t) => t.kind === 'public' || t.by === state.user), id: (t) => t.name, name: (t) => t.name, cols: [
+  const why = (t, verb) => may(t) ? '' : `Only ${USERS[t.by].name.split(' ')[0]} or an admin ${verb.includes(' ') ? verb : `${verb} it`}`;
+  return `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tags', auto: true, rows: TAGS.filter((t) => t.kind === 'public' || t.by === state.user), id: (t) => `${t.kind}:${t.name}`, name: (t) => t.name, cols: [
     // The tags one sees (S2.6.1), on the grid (S12.20): its worded actions stay in its last cell.
-    { id: 'tag', h: 'Tag', grow: true, w: 160, kind: 'text', v: (t) => t.name, cell: (t) => `<span class="row-name">${esc(t.name)}</span>` },
+    { id: 'tag', h: 'Tag', grow: true, w: 142, kind: 'text', v: (t) => t.name, cell: (t) => tagPill(t) },
     { id: 'kind', h: 'Kind', kind: 'choice', choices: () => ['public', 'private'], v: (t) => t.kind, cell: (t) => `<span class="pill${t.kind === 'public' ? ' info' : ''}">${t.kind}</span>` },
+    // Its colour (S2.6.1.5.2): a swatch opening the palette; off, with who may, on another's.
+    { id: 'colour', h: 'Colour', v: (t) => TAG_HUES[t.c - 1], cell: (t) => `<button type="button" class="swatch sm" style="background:var(--c${t.c})" aria-label="Colour: ${TAG_HUES[t.c - 1]}" ${may(t) ? `title="Colour: ${TAG_HUES[t.c - 1]}" data-act="dlg" data-v="tagColour" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
     { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
+    { id: 'rc', h: 'Receipts', num: true, kind: 'number', v: (t) => t.rc, cell: (t) => t.rc },
     { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="dlg" data-v="tagMakePublic">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="toast" data-v="Renamed (mock)"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', 'data-act="dlg" data-v="tagDelete"')}</span>` },
   ] })}</div>`;
 }
-DIALOGS.tagMakePublic = () => ({ title: 'Make “dining” Public?', body: `<p style="margin-top:0">A public tag is the household’s: everyone who can see a transaction sees it, and anyone who can change the transaction sets it. It can’t be made private again.</p><div class="notice">${icon('info')}<div>A public <b>dining</b> is there already: your 23 transactions take that one, and your private tag goes.</div></div>`, ok: 'Make Public' });
-DIALOGS.tagDelete = () => ({ title: 'Delete “work”?', body: `<p style="margin:0">It comes off 41 transactions, everyone’s, and can’t be put back.</p>`, ok: 'Delete' });
+DIALOGS.tagMakePublic = () => ({ title: 'Make “dining” Public?', body: `<p style="margin-top:0">A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.</p><div class="notice">${icon('info')}<div>A public <b>dining</b> is there already: your 23 transactions and your receipt take that one, and its colour, and your private tag goes.</div></div>`, ok: 'Make Public' });
+// A tag's colour (S2.6.1.5.2): the palette's eight, its own marked; a click sets it.
+DIALOGS.tagColour = (d) => {
+  const t = TAGS.find((x) => x.name === (d.name || 'work') && x.kind === (d.kind || 'public'));
+  return { title: `Colour for “${t.name}”`, body: `<div class="field"><label for="f-colour">Colour</label><div class="swatches">${TAG_HUES.map((h, i) => `<button type="button" class="swatch ${t.c === i + 1 ? 'on' : ''}" ${i ? '' : 'id="f-colour"'} style="background:var(--c${i + 1})" data-act="tagcolour" data-v="${i + 1}" data-name="${esc(t.name)}" data-kind="${t.kind}" title="${h}" aria-label="${h}"></button>`).join('')}</div></div>`, ok: null };
+};
+DIALOGS.tagDelete = () => ({ title: 'Delete “work”?', body: `<p style="margin:0">It comes off 41 transactions and 6 receipts, everyone’s, and can’t be put back.</p>`, ok: 'Delete' });
 function rulesTab() {
   const [, , pick = '', how = ''] = hashNow().split('/');
   const isNew = pick === 'new', i = isNew ? RULES.length : +pick - 1;
@@ -4447,7 +4503,7 @@ DIALOGS.viewTx = () => {
   const why = 'Shared with you to read';
   return { title: 'Transaction', body: `${field('Kind', readVal('Money in', { select: true }))}<div class="row">${field('Contribution year', readVal('2026'))}${field('Contributed by', readVal('Me', { select: true }))}</div><div class="toolbar">${act('Split…', why)}</div>`, more: `${act('Delete', why, 'btn danger')}${act('Save', why, 'btn primary')}` };
 };
-DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make Rule</button><button class="btn sm" data-act="dlgover" data-v="receiptPicker" data-n="1">${icon('clip')} Attach Receipt…</button></div>
+DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagsBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make Rule</button><button class="btn sm" data-act="dlgover" data-v="receiptPicker" data-n="1">${icon('clip')} Attach Receipt…</button></div>
   <div class="list-item"><span class="grow">Reimbursable</span>${sw(false)}</div>
   <div class="row">${field('Reimbursable amount', inp('', 'all of it'))}${field('Owed by', inp(''))}</div>
   <div class="field"><label>In budgets</label>${[['Household (active)', 'Food › Groceries'], ['Household, envelope', 'the Food envelope']].map(([n, c]) => `<div class="list-item"><span class="grow">${n}<div class="small dim">counts in ${c}</div></span><span class="small dim">Leave out</span>${sw(false)}</div>`).join('')}</div>`, ok: 'Save' });
@@ -4462,22 +4518,22 @@ DIALOGS.editTxAsks = () => ({ ...DIALOGS.editTx(), body: `<div class="notice" st
 // S3.4, S2.4.7: what an assignment or a corporate action made keeps its figures; its notes change.
 DIALOGS.editTxMade = () => {
   const why = 'This trade came with the assignment of MSFT 20 Nov 26 480 P on Nov 20, 2026: change that.';
-  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('11/20/2026'))}${field('Kind', readVal('Buy', { select: true }))}</div><div class="row">${field('Symbol', readVal('MSFT'))}${field('Quantity', readVal('100'))}${field('Price', readVal('480.00'))}</div><div class="row">${field('Amount', readVal('-48,000.00'))}${field('Fees', readVal('0.00'))}</div>${field('Memo', inp('assigned early'))}${field('Tags', tagBox(['options']))}`, ok: 'Save' };
+  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('11/20/2026'))}${field('Kind', readVal('Buy', { select: true }))}</div><div class="row">${field('Symbol', readVal('MSFT'))}${field('Quantity', readVal('100'))}${field('Price', readVal('480.00'))}</div><div class="row">${field('Amount', readVal('-48,000.00'))}${field('Fees', readVal('0.00'))}</div>${field('Memo', inp('assigned early'))}${field('Tags', tagsBox(['options']))}`, ok: 'Save' };
 };
 // S2.4.8, S2.5: a reinvested dividend typed once is its income and the buy; the buy is changed
 // and its income follows; deleting either deletes both.
 const REINVEST_DELETE = '<button class="btn danger" data-act="confirm" data-v="Delete the reinvestment and its income?||Reinvestment and its income deleted (mock)">Delete</button>';
-DIALOGS.editTxReinvest = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-08', '', 'date'))}${field('Kind', sel(['Buy', 'Sell', 'Dividend', 'Reinvested dividend', 'Interest'], 'Reinvested dividend'))}</div><div class="row">${field('Symbol', readVal('SCHD'))}${field('Quantity', inp('2.3112'))}${field('Price', inp('27.00'))}</div><div class="row">${field('Amount', inp('-62.40', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save', note: REINVEST_DELETE });
+DIALOGS.editTxReinvest = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-08', '', 'date'))}${field('Kind', sel(['Buy', 'Sell', 'Dividend', 'Reinvested dividend', 'Interest'], 'Reinvested dividend'))}</div><div class="row">${field('Symbol', readVal('SCHD'))}${field('Quantity', inp('2.3112'))}${field('Price', inp('27.00'))}</div><div class="row">${field('Amount', inp('-62.40', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagsBox([]))}`, ok: 'Save', note: REINVEST_DELETE });
 DIALOGS.editTxReinvested = () => {
   const why = 'This came with the reinvestment of SCHD on Oct 8, 2026: change that, and this changes with it.';
-  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('10/08/2026'))}${field('Kind', readVal('Dividend', { select: true }))}</div><div class="row">${field('Amount', readVal('62.40'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save', note: REINVEST_DELETE };
+  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('10/08/2026'))}${field('Kind', readVal('Dividend', { select: true }))}</div><div class="row">${field('Amount', readVal('62.40'))}</div>${field('Memo', inp(''))}${field('Tags', tagsBox([]))}`, ok: 'Save', note: REINVEST_DELETE };
 };
 // S2.3, S7.9.3: a gift of shares lists the lot it gave, as a sale lists its picks, to read:
 // the donation names it.
 DIALOGS.editTxGiven = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-03-12', '', 'date'))}${field('Kind', sel(['Shares transferred in', 'Shares transferred out'], 'Shares transferred out'))}</div><div class="row">${field('Symbol', readVal('VTI'))}${field('Quantity', inp('25', '', 'quantity', 'shares'))}${field('Price', inp(''))}</div>
   <fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend class="small" style="color:var(--fg-dim)">Lots given</legend>
   ${saleLots('gift-lots', [['2021-03-15', 40, 7684.0, 'long', '25']], 'Given')}</fieldset>
-  <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save' });
+  <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagsBox([]))}`, ok: 'Save' });
 // S2.3: a change that drops a sale's pick asks first.
 DIALOGS.editTxPicks = () => ({ ...DIALOGS.transferIn(), title: 'Edit Transaction', body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks first:<ol class="asks"><li>The sale of 10 VTI on Mar 2, 2026 picks lots of this trade: its picks go, and it takes its lots first in, first out.</li></ol></div></div>${DIALOGS.transferIn().body}`, ok: 'Save Anyway' });
 // S12.15.5: a record changed since the dialog read it: nothing saved.
@@ -4487,13 +4543,13 @@ DIALOGS.editTxStale = () => ({ ...DIALOGS.editTx(), bar: 'This transaction chang
 DIALOGS.editTxRefused = () => ({ ...DIALOGS.editTx(), bar: 'You can read this account but not change it: Jane Doe shared Everyday Checking with you to read only. Ask her to share it to write, or save the change from an account of your own. The category Groceries is no longer one you can use: its owner made it private. The payee Whole Foods Market is matched by a rule of Jane Doe’s, which only she can change.' });
 // S12.15.6: a screen's form holding changes, and a move elsewhere in the app.
 DIALOGS.settingsDiscard = () => ({ title: 'Save Your Changes?', more: '<button class="btn danger" data-act="discard">Discard</button>', body: `<p class="small dim" style="margin:0">What you changed in Settings › General isn’t saved. Save it, or discard it and go on.</p>`, ok: 'Save', cancel: 'Keep Editing', focusCancel: true });
-DIALOGS.newTx = (d = {}) => ({ title: 'Add Transaction', body: `${field('Account', sel(visibleAccounts().filter((a) => !a.linked).map((a) => a.name), 'Everyday Checking'))}<div class="row">${field('Date', inp('2026-10-10', '', 'date'))}${field('Amount', inp('-42.00', '', 'money'))}</div>${field('Payee', inp(''))}${field('Category', sel(['Food › Groceries', 'Food › Dining', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Dining'))}${field('Memo', inp(''))}${field('Tags', d.tags || tagBox([], 'none'))}`, ok: 'Save', after: d.after });
+DIALOGS.newTx = (d = {}) => ({ title: 'Add Transaction', body: `${field('Account', sel(visibleAccounts().filter((a) => !a.linked).map((a) => a.name), 'Everyday Checking'))}<div class="row">${field('Date', inp('2026-10-10', '', 'date'))}${field('Amount', inp('-42.00', '', 'money'))}</div>${field('Payee', inp(''))}${field('Category', sel(['Food › Groceries', 'Food › Dining', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Dining'))}${field('Memo', inp(''))}${field('Tags', d.tags || tagsBox([], 'none'))}`, ok: 'Save', after: d.after });
 // Its date's calendar open (S12.18.10.1), and a tag being typed with its matches listed (S12.18.12).
 DIALOGS.alertTimes = () => ({ title: 'Daily Summary', body: `<div style="min-height:470px">${field('Daily summary at', inp('07:00', '', 'time'))}</div>`, ok: 'Save', after: (s) => openTimes(s.querySelector('[data-act=times]')) });
 DIALOGS.newTxCalendar = () => DIALOGS.newTx({ after: (s) => openCalendar(s.querySelector('[data-act=calendar]')) });
-DIALOGS.newTxTags = () => DIALOGS.newTx({ tags: tagBox(['dining'], '', { typed: 'wo', up: true, make: true, list: [['work', 41], ['work trips', 6], ['woodworking', 2], ['homework', 1]] }), after: (s) => s.querySelector('.tag-box input').focus() });
+DIALOGS.newTxTags = () => DIALOGS.newTx({ tags: tagsBox(['dining'], '', { typed: 'wo', up: true, make: true, list: [['work', 41], ['work trips', 6], ['woodwork', 2], ['homework', 1]] }), after: (s) => s.querySelector('.tag-box input').focus() });
 // A name typed that no tag has, left unmade: refused at Save until New Tag makes it.
-DIALOGS.newTxTagUnmade = () => DIALOGS.newTx({ tags: tagBox(['dining'], '', { typed: 'wood stove', bad: 'Not a tag yet: New Tag makes it.' }) });
+DIALOGS.newTxTagUnmade = () => DIALOGS.newTx({ tags: tagsBox(['dining'], '', { typed: 'wood stove', bad: 'Not a tag yet: New Tag makes it.' }) });
 // New category… chosen: the new one's fields open below, saved with the transaction (S12.15.7).
 DIALOGS.newTxNewCategory = () => ({ title: 'Add Transaction', body: `<div class="row">${field('Date', inp('2026-10-10', '', 'date'))}${field('Amount', inp('-86.00', '', 'money'))}</div>${field('Payee', inp('Banfield Pet Hospital'))}${field('Category', sel(['Food › Groceries', 'Food › Dining', 'Housing › Utilities', 'New category…', 'Split…'], 'New category…'))}${field('Memo', inp(''))}`, ok: 'Save', after: () => showDialog('newCategory', {}, true) });
 
@@ -4913,7 +4969,7 @@ const GUIDES = {
     <h2>Make Rule</h2><p>Opens <b>New Rule</b> over this dialog, with this payee and category filled in, to file the payee the same way from now on. Its <b>Save</b> makes the rule; this transaction stays as it is.</p>
     <h2>Attach Receipt</h2><p>Lists the receipts you have uploaded on <b>Receipts</b>, the inbox first; those you tick are attached when you save the transaction. Upload a new one on Receipts first.</p>
     <h2 ${hid('Memo')}>Memo</h2><p>A note of your own.</p>
-    <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Type and the tags holding what you typed are listed, the most used first; Enter or a comma adds the one highlighted. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them.</p>
+    <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone, its padlock saying so; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Each shows in its colour, set on Transactions › Tags. Type and the tags holding what you typed are listed, the most used first; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is what you typed. Only a tag’s whole name adds it: part of one stays in the box. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them.</p>
     <h2 ${hid('Contribution year')}>Contribution year</h2><p>For a retirement account: the tax year a contribution counts for. One made before the April deadline may be for the year before.</p>
     <h2 ${hid('Contributed by')}>Contributed by</h2><p>You, your employer (a match), a rollover, or a Roth conversion. A transfer matched from another retirement account says it by itself.</p>
     <h2 ${hid('Deductible')}>Deductible</h2><p>For your own contribution to a traditional IRA: whether you deduct it on your return. <b>Not deductible</b> contributions make your Form 8606 basis, so a later Roth conversion is taxed only on the rest. Until you choose it is <b>Not decided</b>, and a conversion that year waits for it. Deducted only in part? Split it: each part is marked. Whether you can deduct it depends on your income and a workplace plan; your preparer decides.</p>
@@ -4944,9 +5000,10 @@ const GUIDES = {
     <h2 id="h-fees-column">Fees column</h2><p>Optional: commission, fees or spread.</p>
     <h2 id="h-date-format">Date format</h2><p>How the file writes dates: <code>%m/%d/%Y</code> for 10/12/2026, <code>%Y-%m-%d</code> for 2026-10-12.</p>
     <h2 id="h-spending-is-positive">Spending is positive</h2><p>Card exports often show purchases as positive amounts: this flips them.</p>`,
-  tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, with how many transactions each is on. A private tag is yours alone; a public one is the household’s, seen with the transaction by everyone who can see it, linked households among them, and set by anyone who can change the transaction. Tags are made where you type them, in a transaction’s <b>Tags</b>.</p>
-    <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s. It can’t be made private again. When a public tag has its name already, your transactions take that one and your private tag goes.</p>
-    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction it is on, everyone’s.</p>`,
+  tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, each in its colour, with how many transactions and receipts each is on. A private tag is yours alone, and shows a padlock; a public one is the household’s, seen with the transaction or receipt by everyone who can see it, linked households among them, and set by anyone who can change it. Tags are made where you type them, in a transaction’s, receipt’s or rule’s <b>Tags</b>.</p>
+    <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn; the swatch opens the eight to choose from. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
+    <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s, keeping its colour. It can’t be made private again. When a public tag has its name already, your transactions and receipts take that one, with its colour, and your private tag goes.</p>
+    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s.</p>`,
   rules: `<h1>Rules</h1><p>Your rules for the transactions you import: each says what a payee looks like and what to set when one matches. They are yours alone, never shared, and never sent to a linked server. The list is on the left; choose a rule to see and change it on the right.</p>
     <h2 id="h-first-match">First match wins</h2><p>Rules apply to what you import, and to the uncategorised when you choose. A transaction takes the first rule, top to bottom, that it matches, so a narrow rule goes above a broad one: <code>re:^KROGER FUEL</code> above <code>kroger</code>. Move a rule with <b>↑</b> and <b>↓</b>. While the rule you’re changing has changes, they and <b>Apply</b> are off: save changes first.</p><p>Rules set a category only where there is none, and never touch a split, a transfer between your accounts or a trade. They run on every file, statement and connector fetch you import, and on the receipts you add: a rule that renames a payee renames the merchant a receipt names.</p>
     <h2>Add Rule</h2><p>Adds a rule at the end of the list and shows it on the right; <b>Discard</b> takes it away again. A transaction’s own dialog offers <b>Make Rule</b>, which opens <b>New Rule</b> over it with its payee and category filled in.</p>
@@ -4959,7 +5016,7 @@ const GUIDES = {
     <h2 ${hid('Account')}>Account</h2><p>One account, or any of those you can change.</p>
     <h2 ${hid('Category')}>Category</h2><p>What a matching transaction is filed under, when it has no category yet. <b>Leave it as it is</b> for a rule that only renames or tags.</p>
     <h2 ${hid('Rename to')}>Rename to</h2><p>The payee shown in your lists: <code>Amazon</code> for <code>AMZN Mktp US*2K4LL</code>. The bank’s text stays beside it, and the rules match on the bank’s text.</p>
-    <h2 ${hid('Tags')}>Tags</h2><p>Tags added to each match. Type and the tags holding what you typed are listed; Enter or a comma adds the one highlighted. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on. A public tag is set only on transactions you can change.</p>`,
+    <h2 ${hid('Tags')}>Tags</h2><p>Tags added to each match. Type and the tags holding what you typed are listed; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is what you typed. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on. A public tag is set only on transactions you can change.</p>`,
   categoryEdit: `<h1>A Category</h1><p>A category of the household’s tree. Everyone sees it, and a change to it shows in Activity.</p>
     <h2 ${hid('Name')}>Name</h2><p>Up to 60 characters, without ›. Two categories under the same parent can’t share a name, whatever its case. Anyone may rename a category.</p>
     <h2 ${hid('Under')}>Under</h2><p>The top-level category it goes under, or none for a top-level one. Categories have two levels, so one with categories of its own stays at the top. Its parent, kind and tax tag are its maker’s to change until something is filed under it; after that, and for a shipped category or someone else’s, an admin’s.</p>
@@ -5156,7 +5213,7 @@ const GUIDES = {
     <h2 id="h-read-again">Read Again</h2><p>Reads the receipt again. Only empty fields and ones filled by an earlier reading change; what you typed stays. A receipt whose file was pruned has none: it keeps its record and the text read from it.</p>
     <h2 id="h-text-scan-disagree">The text and the scan disagree</h2><p>A total read from a PDF’s text is checked against the picture of that page. When they differ (a scanner’s own text can misread a digit), both readings are shown and no transaction is offered until you confirm the amount: <b>Use</b> one of them, or type it, and save. It is then yours, as a typed amount is.</p>
     <h2 id="h-search">Search</h2><p>Searches the text read from every receipt, so <code>blue bottle</code> or <code>142.18</code> finds it.</p>
-    <h2 id="h-notes">Notes</h2><p>Anything worth keeping with it.</p><h2 id="h-tags">Tags</h2><p>Your own labels, for finding receipts later. Type one and press Enter or a comma.</p>
+    <h2 id="h-notes">Notes</h2><p>Anything worth keeping with it.</p><h2 id="h-tags">Tags</h2><p>Labels for finding receipts later, the same tags transactions take. A private tag is yours alone, its padlock saying so; a public one is seen by everyone who can see the receipt, and set by anyone who can change it. Type and the tags holding what you typed are listed; Enter or a comma adds the one you move to, or the tag whose name is what you typed. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on.</p>
     <h2 id="h-keep">Keep</h2><p>Keeps the file for ever, whatever its retention: for a warranty, or a medical bill an HSA may repay later. Its tooltip says how long the file is kept otherwise, and what sets it.</p><p>A file is kept for as long as what it is attached to needs it, then the period its category sets (<b>Keep receipts for</b>, Settings › Storage; a subcategory without one takes its parent’s), counted from when that ended: a transaction’s date, a lot’s last sale, a gift’s occasion. Over everything it is kept with, the latest end and the longest period win. Where several share the longest period, the tooltip names the one that ends latest, then the first category by name; while some are still open, the first open one by category name. A transfer, an uncategorised transaction or a category with no period keeps it for ever, as does being attached to nothing. A statement is kept for the statements’ period after its own last day; a loan’s other documents are kept while the loan is open, then the statements’ period from the day it is paid off. The category is named only when what sets it is shared with you, else <i>Kept for something not shared with you</i>.</p><p>A warning shows by Keep only while it applies: <i>Expires Dec 2026</i> within 90 days, <i>Expired, prunable</i> once past, when an admin may prune the file in Settings › Storage. The <b>Kept until</b> column of the list shows the same date for every receipt.</p>`,
   watchlist: `<h1>Watchlist</h1><p>Instruments you follow without holding them: stocks, ETFs, funds, coins and metals. Your Watchlist is yours alone: nobody else sees it, and it never goes to a linked household.</p><div class="shot">screenshot · watchlist</div>
     <h2 id="h-symbol">Symbol</h2><p>The ticker to add, such as <code>AAPL</code>, <code>VTSAX</code> or <code>BRK.B</code>: one to five letters or digits, starting with a letter, and a class letter after a dot or a dash. A symbol MoolaKata already knows is that instrument; a new one is a fund when it is five letters ending in X, a stock otherwise.</p>
@@ -5206,7 +5263,7 @@ const GUIDES = {
     <h2 id="h-linked-servers">Linked Servers</h2><p>Other MoolaKata servers that share read-only with this one. <b>Invite Server</b> makes a code to give the other server’s admin alone: it holds this server’s link address, its key’s fingerprint and a one-time secret, and works once, for 24 hours. When they enter it, their server shows up here as a <b>request</b> with its fingerprint: compare fingerprints with them (by phone, in person) before approving. The code carries this server’s certificate as read at its link address, or, when that can’t be reached and this server serves HTTPS itself, the one it serves. When neither can be read, no code is made, since it would carry no key for the other server to pin: the dialog says <i>This server can’t read its own certificate at its link address</i>, and the link address below is the one to check. A paused link shows <b>paused</b>, until when in its tooltip; one that can’t be reached shows <b>unreachable</b>, since when in its tooltip. One that answers, but whose data this server refuses (a list of users that doesn’t fit, a change that doesn’t check), shows <b>refusing</b>, what was refused and why in its tooltip, and admins are alerted at once; it clears at the first exchange that takes all it sends. One that refuses what this server sent shows <b>refused by</b> its name, its reason in the tooltip, and admins are alerted at once; it clears once the other server takes what this one sends.</p>
     <h2 id="h-link-code">Link code</h2><p>From the other server’s admin. Valid once, for 24 hours. MoolaKata connects to the address in the code, checks that server’s key against the fingerprint in it, and sends this server’s address and key; their admin approves it.</p>
     <h2 id="h-this-server-s-link-address">This server’s link address</h2><p>Where other servers reach this one, without a path: MoolaKata answers them under <code>/link/</code>. It must be reachable by the other server: a forwarded port, a reverse proxy, or both on Tailscale or WireGuard. Empty, the public URL is used. A link works when either side can reach the other.</p>
-    <h2 id="h-sync-progress">Sync progress</h2><p>A first full sync, or a large change, arrives oldest first across everything shared, so the linked household’s copy fills from its earliest records and is usable up to a day while the rest arrives. While it runs, the link shows how far it has come: <i>Up to Jul 1, 2024 (47 MB of 2 GB)</i>, with two thin bars, the first by date (from its oldest record to today) and the second by size. The two move at different rates, since recent years usually hold most of the records. A pull cut short carries on where it stopped.</p>
+    <h2 id="h-sync-progress">Sync progress</h2><p>A first full sync, or a large change, arrives oldest first across everything shared, so the linked household’s copy fills from its earliest records and is usable up to a day while the rest arrives. While it runs, the link shows how far it has come: <i>Up to Jul 1, 2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files</i>, with three thin bars: by date, from its oldest record to today; by records, of the exact count the other server took when it began; and by the bytes of the receipts and documents it sends, shown only while some are still to arrive. They move at different rates, since recent years usually hold most of the records. A pull cut short carries on where it stopped.</p>
     <h2>Broken</h2><p>The other server answered that it has no link with this one, restored from an older backup, say. End the link, or link again: a new link code, made and entered on either side, replaces this link, and the new link pulls everything afresh. Only the other server ending the link ends it here.</p>
     <h2 id="h-certificate-changed">Its certificate changed</h2><p>The connection to each server is TLS, checked before anything is sent: a public certificate against the trusted roots, a server’s own certificate by its key, pinned when the link was made. A server whose own key changes tells its peers first; one that presents a key it didn’t announce is refused until you compare the new key with its admin and <b>Accept It</b>, after your password again. What crosses a link is sealed to the receiving copy’s key, so nothing in between reads it.</p>
     <h2 id="h-pause-for">Pause for</h2><p>How long the link stays paused, with no data or receipts crossing either way (a share taken back, a person taken off one, or the link ended, still crosses) and no alert that it is unreachable, then resumes on its own: a duration such as <code>12h</code>, or <code>2w 3d 4h</code> for two weeks, three days and four hours. Units are w, d, h and m, largest first. A pause is at most 52 weeks: a longer stop is what <b>End Link</b> is for. <b>default</b> fills in <code>1d</code> and <b>max</b> <code>52w</code>; a blank is refused. <b>Resume Now</b> ends a pause early.</p>
@@ -5353,6 +5410,7 @@ const HELP_ALIAS = {
   newTxTagUnmade: 'editTx',
   tagMakePublic: 'tags',
   tagDelete: 'tags',
+  tagColour: 'tags',
   editTxNewRule: 'editTx',
   viewTx: 'editTx',
   ownTx: 'editTx',
@@ -5471,6 +5529,7 @@ const HELP_ALIAS = {
   receipt: 'receipts',
   receiptPruned: 'receipts',
   receiptDisagree: 'receipts',
+  receiptTagTyped: 'receipts',
   linkInvite: 'settings',
   linkAccept: 'settings',
   share: 'share',
@@ -5971,6 +6030,7 @@ const MOCK_DIALOGS= [
   ['newTxTags', 'Add transaction: a tag typed, its matches listed (New Tag)'],
   ['newTxTagUnmade', 'Add transaction: a tag typed but not made (refused)'],
   ['tagDelete', 'Delete a public tag'],
+  ['tagColour', 'A tag’s colour (Transactions › Tags)'],
   ['tagMakePublic', 'Make a tag public (one of its name there already)'],
   ['editTxNewRule', 'Edit a transaction: Make a rule (New rule over it)'],
   ['newConnection', 'New connection (connector)'],
@@ -6002,6 +6062,7 @@ const MOCK_DIALOGS= [
   ['receipt', 'Receipt (read, with a match)'],
   ['receiptPruned', 'Receipt whose file was pruned (no Read Again)'],
   ['receiptDisagree', 'Receipt whose text and scan disagree on the total'],
+  ['receiptTagTyped', 'Receipt: a tag typed, its matches listed (New Tag)'],
   ['newUser', 'New user (invitation)'],
   ['newGroup', 'New group'],
   ['share', 'Share'],
@@ -6152,6 +6213,7 @@ const MOCK_STATES = [
   ['link-refusing', 'A linked server’s data refused: refusing', 'Settings', () => !!state.linkRefusing, (v) => { state.linkRefusing = v; }],
   ['link-refused-by', 'What this server sent refused: refused by', 'Settings', () => !!state.linkRefusedBy, (v) => { state.linkRefusedBy = v; }],
   ['link-cap', 'A locked copy’s inbox full: waiting for an unlock', 'Settings', () => !!state.linkCap, (v) => { state.linkCap = v; }],
+  ['link-no-files', 'A pull with no files due: two progress bars', 'Settings', () => !!state.linkNoFiles, (v) => { state.linkNoFiles = v; }],
   ['link-no-consent', 'A linked server’s release not allowed yet: can’t show yet', 'Linked Households', () => !!state.linkNoConsent, (v) => { state.linkNoConsent = v; }],
   ['link-too-old', 'A linked server’s release over 12 months old: can’t show yet', 'Linked Households', () => !!state.linkTooOld, (v) => { state.linkTooOld = v; }],
   ['connector-moved', 'The connector reports from a new address', 'Settings', () => !!state.connectorMoved, (v) => { state.connectorMoved = v; }],
@@ -6405,6 +6467,7 @@ document.addEventListener('click', (e) => {
     case 'lock': state.locked = true; render(); toast('doe-parents locked for everyone'); break;
     case 'unlock': state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked for everyone it shares with'); break;
     case 'hue': state.peerHue[state.user] = v; closeDialog(); render(); break;
+    case 'tagcolour': { const tg = TAGS.find((x) => x.name === t.dataset.name && x.kind === t.dataset.kind); if (tg) tg.c = +v; closeDialog(); render(); break; }
     case 'mlock': state.locked = !state.locked; render(); break;
     case 'mspouse': state.spouseWaiting = !state.spouseWaiting; render(); break;
     case 'mconfirm': e.stopPropagation(); state.spouseWaiting = false; toast('Confirmed'); render(); break;
