@@ -129,7 +129,10 @@
          CPU priority, a memory cap (1.5 GB resident, watched from the server: an address-space
          limit can't be used, since ONNX Runtime and OpenCV map far more than they touch) and a
          60-second limit per receipt. The worker is restarted after a crash or a timeout, so a
-         hostile or broken file cannot take down the server. **The worker is a sandbox**, for a
+         hostile or broken file cannot take down the server. A worker that can't start leaves
+         the file *the reader couldn't start*, and the server's log says why: the error, the
+         worker's exit code, the end of what it wrote while starting and how long it took.
+         **The worker is a sandbox**, for a
          file that exploits the libraries that read it:
          1. it answers in one fixed shape, length-prefixed JSON that the server checks field by
             field, never pickled objects, so a worker an exploit has taken can't run code in
@@ -137,8 +140,9 @@
          2. before it reads anything it gives up what it doesn't need: a seccomp filter denies
             it every socket, local ones included (so it can't reach the host commands' socket,
             S13.6), and any signal but to itself (so it can't stop the server); on a kernel
-            with Landlock (Linux 5.13 or later) it can't open the data directory; it inherits no file descriptor but its pipe and no environment,
-            and writes no core dump;
+            with Landlock (Linux 5.13 or later) it can't open the data directory; it inherits
+            no file descriptor but its pipes and its error output, which it sends nowhere once
+            it is ready, and no environment, and writes no core dump;
          3. the server marks itself non-dumpable, so no other process of its account can read
             its memory;
          4. every file a person or the connector brings is parsed there, never in the server:
