@@ -6,6 +6,8 @@
    or loss, days held, and short- or long-term status per lot. A closed position's day
    opened is its earliest lot's day bought; where a lot's day bought is missing (shares moved
    in without it, or a sale with no lot to match), the day opened and the term are unknown.
+   Trades of every kind, shares, options and coins, are recorded there with **Add trade**,
+   and an open position is closed with its **Close…** (S12.2.5).
 2. **Option transactions:** *buy to open*, *sell to open*, *buy to close*, *sell to close*,
    **expire** (worthless), **assigned** and **exercised**. Each carries contracts, premium per
    share, fees and commission. A trade's fees are typed, 0 for none, and a blank is refused
