@@ -1,6 +1,6 @@
 """Settings › Linked Servers in headless Chromium against the seeded dev server (requirements
 S11.9.2.1, S11.9.8): a copy's pull of everything is asked for once its words are saved, by the
-words dialog's Done, after Reset Copy as after Create the Access Key; a Done the server can't
+words dialog's Done, after Reset Copy as after Create Access Key; a Done the server can't
 take stays open and says why."""
 
 import json
@@ -43,7 +43,7 @@ def test_reset_copy_pulls_everything_once_the_new_words_are_saved(page):
     expect(dialog.locator(".words .word")).to_have_count(12)
     assert sent == ["reset-copy", "copy-key"]  # nothing pulled into a copy whose words wait
     page.check("#f-words-saved")
-    dialog.get_by_role("button", name="Done, Words Saved").click()
+    dialog.get_by_role("button", name="Done", exact=True).click()
     expect(dialog).to_have_count(0)
     expect(page.locator(".toast", has_text=RESET)).to_be_visible()
     assert sent == ["reset-copy", "copy-key", "copy-key/saved"]
@@ -79,7 +79,7 @@ def test_a_done_the_server_cant_take_stays_open_and_says_why(page):
     dialog = page.locator(".dialog")
     expect(dialog.locator(".words .word")).to_have_count(12)
     page.check("#f-words-saved")
-    done = dialog.get_by_role("button", name="Done, Words Saved")
+    done = dialog.get_by_role("button", name="Done", exact=True)
     done.click()
     expect(dialog.locator(".notice.bad")).to_contain_text("This copy has no access key yet.")
     expect(dialog.locator(".words .word")).to_have_count(12)  # the words stay to be saved

@@ -167,7 +167,7 @@ def test_a_sign_up_request_is_approved_into_a_group_once_the_password_is_given(b
     page.locator(card).get_by_role("button", name="Approve").click()
     wait(page, '.dialog:has-text("Your Password Again")', problems)
     page.fill("#f-reauth-password", PASSWORD)
-    page.get_by_role("button", name="Go On").click()
+    page.get_by_role("button", name="Continue").click()
     wait(page, f'{SAVED_TOAST}:has-text("Erin Shaw can sign in now")', problems)
     wait(page, card, problems, state="detached")
     assert [s for s in sent if s[0] == "approve"][-1][1] == {"groupIds": [group["id"]]}

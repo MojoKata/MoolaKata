@@ -1,6 +1,6 @@
 """A loan's left-out rows and documents driven in headless Chromium (requirements S1.9.3,
 S1.9.8): rows the start now lets in are added, one or more, and one with no payee goes as a
-row; read only, Move the Start is off with why; a Leave Them Out that fails says why; files
+row; read only, Move Start is off with why; a Leave Them Out that fails says why; files
 added are kept, counted, and a keep that fails says why."""
 
 import json
@@ -131,7 +131,7 @@ def test_read_only_move_the_start_is_off_and_a_leave_out_that_fails_says_why(
     page.route(f"**/ui/api/accounts/{a['id']}", read_only)
     page.reload()
     wait(page, CARD, problems)
-    move = card.get_by_role("button", name="Move the Start")
+    move = card.get_by_role("button", name="Move Start")
     assert move.get_attribute("aria-disabled") == "true" and move.get_attribute("data-tip")
     assert [p for p in problems if "500 for" not in p] == []
     page.unroute_all(behavior="ignoreErrors")

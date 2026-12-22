@@ -218,8 +218,8 @@ def test_a_payback_is_paired_with_what_it_pays_back(browser, household, cov):
     page, problems = signed_in(browser, h, path, row)
     assert "(one part)" in page.locator(row).inner_text()
     assert "Pat" in page.locator(row).inner_text()
-    page.locator(row).get_by_role("button", name="Pair a Payback").click()
-    wait(page, f'{DIALOG}:has-text("Pair a Payback") input[type=radio]', problems)
+    page.locator(row).get_by_role("button", name="Pair Payback").click()
+    wait(page, f'{DIALOG}:has-text("Pair Payback") input[type=radio]', problems)
     assert "$50.00 awaited from Pat." in page.locator(DIALOG).inner_text()
     page.locator(f"{DIALOG} input[type=radio]").first.check()
     page.click(f"{DIALOG} footer button.primary")
@@ -288,7 +288,7 @@ def test_a_new_budget_is_made_with_its_accounts_and_planned_from_history(browser
         "label.list-item", has_text=re.compile(rf"^\s*{re.escape(checking)}")
     ).first.locator("input").uncheck()
     choose(page, f"{DIALOG} #f-estimate-from-history", "3")
-    page.get_by_role("button", name="Make It").click()
+    page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
     wait(page, f'{SAVED_TOAST}:has-text("Budget made")', problems)
     # The plan from the last three months: a line left out, one changed.
     # On the grid: a line left out is unticked; an amount is changed in its cell.
@@ -418,7 +418,7 @@ def test_where_the_reserves_money_is_kept_as_the_accounts_own_and_assigned(brows
     text = re.sub(r"\s+", " ", page.locator(card).inner_text())
     assert "Withdrawals this month 0 of 1 allowed" in text
     expect(page.locator(f"{card} .pill:has-text('scenario')")).to_have_count(1)
-    page.locator(card).get_by_role("button", name="Keep as the Account's Own").first.click()
+    page.locator(card).get_by_role("button", name="Keep as Account's Own").first.click()
     wait(page, f'{SAVED_TOAST}:has-text("Kept as the account\'s own")', problems)
     page.locator(card).get_by_role("button", name="Assign").first.click()
     wait(page, f'{DIALOG}:has-text("Assign Landed Money")', problems)

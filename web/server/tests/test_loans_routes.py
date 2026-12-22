@@ -1408,7 +1408,7 @@ def _left_out_alert(server, c) -> dict | None:
 
 
 def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(server, frozen):
-    """S1.9.3, S12.11: the owner is alerted to rows left out, with Move the Start (the terms)
+    """S1.9.3, S12.11: the owner is alerted to rows left out, with Move Start (the terms)
     and Leave Them Out; adding one still before the start is refused at its row in the save's
     words; once the start is moved on or before them the alert says they can be added, and Add
     Them adds them, checked again, and ends it. A read share sees them and can't add or delete
@@ -1423,7 +1423,7 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     assert a["title"] == (
         "Home: 2 rows of the Oct 13 import left out, dated before the loan starts (Jan 1, 2026)"
     )
-    assert (a["link"], a["fix"]) == (f"/ui/accounts/{loan['id']}/settings", "Move the Start")
+    assert (a["link"], a["fix"]) == (f"/ui/accounts/{loan['id']}/settings", "Move Start")
     assert (a["act"], a["actPath"]) == ("Leave Them Out", f"/imports/{imp}/left-out")
     payment, draw = _kept(c, imp)
     path = f"/ui/api/imports/{imp}/left-out"

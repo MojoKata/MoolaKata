@@ -44,7 +44,7 @@ def test_a_new_projection_opens_within_the_app(browser, household):
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-name", problems)
     dialog.locator("#f-name").fill("Cov new plan")
-    dialog.get_by_role("button", name="Create").click()
+    dialog.get_by_role("button", name="Save", exact=True).click()
     page.wait_for_url(re.compile(r".*/ui/projections/Prjct_\w+$"))
     pid = page.url.rsplit("/", 1)[1]
     try:

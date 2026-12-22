@@ -894,7 +894,7 @@ def test_an_items_valuation_and_sale_are_saved_with_it(browser, household):
     wait(page, ".dialog .chart-box", problems)
     page.fill("#x-valuation-value", "6200")
     page.click('.dialog button:has-text("Add")')
-    page.click('.dialog button:has-text("Record the Sale…")')
+    page.click('.dialog button:has-text("Record Sale…")')
     page.fill("#x-proceeds", "6100")
     page.fill("#x-sale-fees", "0")
     page.click(".dialog footer button.primary")
@@ -943,7 +943,7 @@ def test_an_items_history_that_fails_says_so_on_its_valuation_tab(browser, house
     page.click('.dialog [role=tab]:has-text("Valuation")')
     wait(page, ".dialog .notice.bad", problems)
     assert page.locator(".dialog .chart-box").count() == 0
-    assert page.locator('.dialog button:has-text("Record the Sale…")').count() == 1
+    assert page.locator('.dialog button:has-text("Record Sale…")').count() == 1
     assert [p for p in problems if "500" not in p] == []
     page.close()
 
@@ -1197,10 +1197,10 @@ def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household
     made(h.c.post("/ui/api/receipts", files={
         "file": ("bakery.pdf", b"%PDF-1.4 bakery", "application/pdf")
     }))  # fmt: skip
-    add = page.locator(".dialog #x-receipts").get_by_role("button", name="Attach a Receipt…")
+    add = page.locator(".dialog #x-receipts").get_by_role("button", name="Attach Receipt…")
     # Closed without a choice: nothing added.
     add.click()
-    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
     picker.get_by_role("button", name="Cancel", exact=True).click()
     picker.wait_for(state="detached")
     assert page.locator(".dialog #x-receipts .pill.info").count() == 0
@@ -1266,8 +1266,8 @@ def test_not_a_transfer_undoes_the_match_through_the_save(browser, household):
         browser, h, path, ':is(tr, [role=row]):has-text("From checking") .row-tool'
     )
     page.click(':is(tr, [role=row]):has-text("From checking") .row-tool')
-    wait(page, '.dialog button:has-text("Not a Transfer"):enabled', problems)
-    page.click('.dialog button:has-text("Not a Transfer")')
+    wait(page, '.dialog button:has-text("Undo Match"):enabled', problems)
+    page.click('.dialog button:has-text("Undo Match")')
     wait(page, ".dialog", problems, state="detached")
     assert pair() is None
     assert h.c.get(f"/ui/api/transactions/{out['id']}").json()["transferId"] is None
@@ -1277,7 +1277,7 @@ def test_not_a_transfer_undoes_the_match_through_the_save(browser, household):
 
 def test_an_actions_leg_shows_not_a_transfer_off_saying_why(browser, household):
     """S2.4.7, S12.19.1: a corporate action's two transactions are never let go of each other,
-    so Not a Transfer is shown off on its leg, its tooltip why its figures are kept."""
+    so Undo Match is shown off on its leg, its tooltip why its figures are kept."""
     h = household
     acct = made(make(h.c, "Acct", name="Renamed", type="brokerage"))
     buy = saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(2)}-03", kind="buy",
@@ -1295,8 +1295,8 @@ def test_an_actions_leg_shows_not_a_transfer_off_saying_why(browser, household):
     row = ':is(tr, [role=row]):has-text("NEWCO") .row-tool'
     page, problems = signed_in(browser, h, path, row)
     page.click(row)
-    off = page.locator('.dialog button:has-text("Not a Transfer")')
-    wait(page, '.dialog button:has-text("Not a Transfer")[aria-disabled="true"]', problems)
+    off = page.locator('.dialog button:has-text("Undo Match")')
+    wait(page, '.dialog button:has-text("Undo Match")[aria-disabled="true"]', problems)
     why = "A corporate action's transaction changes only its memo, category, tags and mark."
     assert off.get_attribute("data-tip") == why
     off.click(force=True)  # a click on a button shown off does nothing
@@ -1427,7 +1427,7 @@ def test_cancel_asks_before_discarding_too(browser, household):
     page.click(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-memo", "not kept")
-    page.click('.dialog footer button:has-text("Cancel")')
+    page.click('.dialog footer button:has-text("Discard")')
     wait(page, "text=Save your changes?", problems)
     page.get_by_role("button", name="Discard", exact=True).click()
     wait(page, ".dialog", problems, state="detached")
@@ -1489,7 +1489,7 @@ def test_an_active_projections_new_inputs_ask_about_its_baseline(browser, househ
     page.fill("#f-fees", "0.3")
     page.click('form.card:has-text("Inputs") button.primary')
     wait(page, '.dialog:has-text("Re-baseline?")', problems)
-    page.click('.dialog button:has-text("Keep the Baseline")')
+    page.click('.dialog button:has-text("Keep Baseline")')
     wait(page, '.toast:has-text("Recomputed")', problems)
     now = h.c.get(f"/ui/api/projections/{p['id']}").json()
     assert now["inputs"]["fees"] == 0.3 and now["baselineAt"] == was["baselineAt"]
@@ -1512,13 +1512,13 @@ def test_a_projections_blank_figures_are_refused_and_their_words_fill_them_in(br
     page.fill("#f-fees", "")
     page.click(f"{form} button.primary")
     wait(page, '.dialog:has-text("Re-baseline?")', problems)
-    page.click('.dialog button:has-text("Keep the Baseline")')
+    page.click('.dialog button:has-text("Keep Baseline")')
     wait(page, f'{form} .err:has-text("Between 0% and 5%.")', problems)
     fees.click()
     assert page.input_value("#f-fees") == "0.1" and fees.is_disabled()
     page.click(f"{form} button.primary")
     wait(page, '.dialog:has-text("Re-baseline?")', problems)
-    page.click('.dialog button:has-text("Keep the Baseline")')
+    page.click('.dialog button:has-text("Keep Baseline")')
     wait(page, '.toast:has-text("Recomputed")', problems)
     assert h.c.get(f"/ui/api/projections/{p['id']}").json()["inputs"]["fees"] == 0.1
     assert [x for x in problems if not x.startswith("422 for")] == [], "the blank, refused"
@@ -1876,7 +1876,7 @@ def test_a_loan_payment_is_recorded_split_with_its_bank_half(browser, household)
     page.click('button:has-text("Add Payment")')
     wait(page, "#f-from-account", problems)
     choose(page, "#f-from-account", label=h.checking["name"])
-    page.click('button:has-text("Show the Split")')
+    page.click('button:has-text("Show Split")')
     wait(page, "#x-part-principal", problems)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
@@ -1992,11 +1992,13 @@ def test_legs_proposed_together_are_grouped_or_turned_down_as_a_strategy(browser
         saved(option_trade(h.c, acct["id"], day, action, sym, "put", strike, expiry, "1",
                            premium))  # fmt: skip
     page, problems = signed_in(
-        browser, h, "/ui/positions/strategies", 'button:has-text("Group Them")'
+        browser, h, "/ui/positions/strategies", 'button[aria-label="Yes, group them as a strategy"]'
     )
-    page.locator('.notice:has-text("on QQQ")').locator('button:has-text("Group Them")').click()
+    yes = 'button[aria-label="Yes, group them as a strategy"]'
+    page.locator('.notice:has-text("on QQQ")').locator(yes).click()
     wait(page, '.toast:has-text("Grouped")', problems)
-    page.locator('.notice:has-text("on IWM")').locator('button:has-text("Not a Strategy")').click()
+    no = 'button[aria-label="No, they aren\'t a strategy"]'
+    page.locator('.notice:has-text("on IWM")').locator(no).click()
     wait(page, '.toast:has-text("Left as they are")', problems)
     v = h.c.get("/ui/api/positions/strategies").json()
     mine = [x for x in v["strategies"] if x["accountId"] == acct["id"]]

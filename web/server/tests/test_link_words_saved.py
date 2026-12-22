@@ -1,5 +1,5 @@
 """A linked copy's pull of everything begins once its access key's words are saved (requirements
-S11.9.2.1, S11.9.8): the words dialog's confirmation starts it, after Create the Access Key and
+S11.9.2.1, S11.9.8): the words dialog's confirmation starts it, after Create Access Key and
 after Reset Copy alike, with no Pull Now and no waiting for the next exchange."""
 
 from conftest import make_user, sign_in

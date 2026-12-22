@@ -143,7 +143,7 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ),
         (
             f"/ui/accounts/{ids['checking']}/reconcile",
-            "Tick Off against a Statement",
+            "Tick Off against Statement",
             "dialog-tick-off",
         ),
         (f"/ui/accounts/{ids['mortgage']}", "Add Payment", "dialog-loan-payment"),
@@ -153,7 +153,7 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ("/ui/budgets", "Edit Plan", "dialog-plan"),
         ("/ui/budgets", "Settings", "dialog-budget-settings"),
         ("/ui/budgets", "Estimate from History…", "dialog-estimate"),
-        ("/ui/budgets/x/reimbursements", "Pair a Payback", "dialog-pair"),
+        ("/ui/budgets/x/reimbursements", "Pair Payback", "dialog-pair"),
         ("/ui/budgets/x/where", "Assign", "dialog-assign"),
         ("/ui/budgets", "Move", "dialog-move"),
         ("/ui/budgets/x/list", "Copy as Scenario", "dialog-copy"),
@@ -179,8 +179,8 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ("/ui/users", "New User", "dialog-new-user"),
         ("/ui/users", "New Group", "dialog-group"),
         ("/ui/settings/prices", "Add Source", "dialog-add-source"),
-        ("/ui/settings/links", "Enter a Link Code", "dialog-link-join"),
-        ("/ui/settings/connector", "Pair a Replacement…", "dialog-connector-pair"),
+        ("/ui/settings/links", "Enter Link Code", "dialog-link-join"),
+        ("/ui/settings/connector", "Pair Replacement…", "dialog-connector-pair"),
     ]
 
 
@@ -205,7 +205,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     kroger.wait_for()
     kroger.locator(".row-tool").click()
     wait_guide(page, "dialog-transaction")
-    page.get_by_role("button", name="Make a Rule").click()
+    page.get_by_role("button", name="Make Rule").click()
     wait_guide(page, "dialog-rule")
     check_guide(page, ".dialog-layer:not([inert]) .dialog", "a new rule")
     press_in_dialog(page, "Escape")
@@ -240,7 +240,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
         close_dialog(page)
     # A payment's split names its heading; an ARM's resets add rows that do too.
     open_dialog(page, f"/ui/accounts/{ids['mortgage']}", "Add Payment", "dialog-loan-payment")
-    page.get_by_role("button", name="Show the Split").click()
+    page.get_by_role("button", name="Show Split").click()
     page.wait_for_selector(".dialog #x-part-principal")
     check_guide(page, ".dialog", "a payment's split")
     close_dialog(page)
@@ -265,8 +265,8 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
         page.get_by_role("row", name=re.compile(name)).locator(".row-tool").click()
         page.wait_for_selector(".dialog")
         wait_guide(page, "dialog-item")
-        if page.get_by_role("button", name="Record the Sale…").count():
-            page.get_by_role("button", name="Record the Sale…").click()
+        if page.get_by_role("button", name="Record Sale…").count():
+            page.get_by_role("button", name="Record Sale…").click()
         check_guide(page, ".dialog", f"a {t} item")
         close_dialog(page)
     open_dialog(page, f"/ui/accounts/{ids['collectables']}/items", "Add Item", "dialog-item")
@@ -328,7 +328,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     wait_guide(page, "dialog-option-settle")
     check_guide(page, ".dialog", "an option's end")
     close_dialog(page)
-    page.get_by_role("button", name="Type a Mark…").click()
+    page.get_by_role("button", name="Type Mark…").click()
     page.wait_for_selector(".dialog")
     wait_guide(page, "dialog-option-mark")
     check_guide(page, ".dialog", "an option's mark")
@@ -383,7 +383,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     page.fill(".content #f-link-address", page.url.split("/ui/")[0])
     page.get_by_role("button", name="Save", exact=True).click()
     page.wait_for_selector("text=Saved")
-    open_dialog(page, "/ui/settings/links", "Invite a Server", "dialog-link-invite")
+    open_dialog(page, "/ui/settings/links", "Invite Server", "dialog-link-invite")
     page.wait_for_selector(".dialog code")
     check_guide(page, ".dialog", "an invitation's code")
     assert "mkl1." in page.inner_text(".dialog")

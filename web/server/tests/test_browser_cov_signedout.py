@@ -123,11 +123,11 @@ def test_a_reset_link_refuses_a_short_password_then_changes_it(site, browser):
     page, problems = open_page(browser, base + "/ui/reset#" + token)
     heading(page, "Choose a New Password")
     page.locator("#f-password").fill("short")
-    page.get_by_role("button", name="Change the Password").click()
+    page.get_by_role("button", name="Change Password").click()
     wait(page, "#f-password-err", problems)
     assert page.locator("#f-password-err").inner_text() == "Use at least 12 characters."
     page.locator("#f-password").fill("another long passphrase")
-    page.get_by_role("button", name="Change the Password").click()
+    page.get_by_role("button", name="Change Password").click()
     heading(page, "Password Changed")
     assert sub(page) == "Every session was signed out. Sign in with the new password."
     page.get_by_role("link", name="Sign In").click()
@@ -145,7 +145,7 @@ def test_a_reset_link_gone_bad_says_why_on_the_form(site, browser):
     page, problems = open_page(browser, base + "/ui/reset#not-a-token")
     heading(page, "Choose a New Password")
     page.locator("#f-password").fill(GOOD)
-    page.get_by_role("button", name="Change the Password").click()
+    page.get_by_role("button", name="Change Password").click()
     wait(page, ".notice.bad", problems)
     said = page.locator(".notice.bad").inner_text()
     assert said and "#f-password-err" not in said
@@ -208,7 +208,7 @@ def test_an_address_that_names_no_screen_says_so_and_leads_home(site, browser):
     base, _ = site
     page, problems = signed_in(site, browser, "/ui/nowhere")
     wait(page, "text=There is nothing here.", problems)
-    page.get_by_role("link", name="Back to the Dashboard").click()
+    page.get_by_role("link", name="Back to the dashboard").click()
     page.wait_for_url(base + "/ui/")
     assert problems == []
     page.close()
@@ -226,7 +226,7 @@ def test_forgot_password_sends_a_link_whoever_is_named(site, browser):
     heading(page, "Sign In")
     page.get_by_role("button", name="Forgot password?").click()
     page.locator("#f-username-or-email").fill("nobody-here")
-    page.get_by_role("button", name="Send the Link").click()
+    page.get_by_role("button", name="Send Link").click()
     status = page.locator(".notice[role=status]")
     status.wait_for()
     assert status.inner_text() == "If nobody-here has an account here, an email is on its way."
@@ -344,7 +344,7 @@ def test_sign_up_shows_once_open_with_its_domains_and_leads_back(site, browser):
     try:
         page, problems = open_page(browser, base + "/ui/")
         page.get_by_role("button", name="Sign up").click()
-        heading(page, "Ask for an Account")
+        heading(page, "Ask for Account")
         assert page.locator(".field:has(#f-email) .hint").inner_text() == (
             "Addresses at home.lan, shaw.family."
         )
@@ -390,7 +390,7 @@ def test_a_session_ended_elsewhere_says_so_on_the_sign_in_card(site, browser):
 
 def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path, browser):
     """S15.4.4: words typed back for a phrase no longer on offer (twenty newer ones pushed it
-    out) offer a new phrase in place of Make the Key; a key made meanwhile elsewhere turns
+    out) offer a new phrase in place of Make Key; a key made meanwhile elsewhere turns
     the welcome into the locked screen, whose phrase opens it to the first admin's setup."""
     import os
 
@@ -408,15 +408,15 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         for i in range(fields.count()):
             n = int(fields.nth(i).get_attribute("id").removeprefix("x-word-"))
             fields.nth(i).fill(words[n - 1])
-        page.get_by_role("button", name="Make the Key").click()
+        page.get_by_role("button", name="Make Key").click()
         wait(page, ".notice.bad", problems)
         assert (
             page.locator(".notice.bad")
             .inner_text()
             .startswith("Those words aren't on offer now: show a new phrase.")
         )
-        assert page.get_by_role("button", name="Make the Key").count() == 0
-        page.get_by_role("button", name="Show a New Phrase").click()
+        assert page.get_by_role("button", name="Make Key").count() == 0
+        page.get_by_role("button", name="Show New Phrase").click()
         heading(page, "Your Recovery Phrase")
         words = page.locator("ol.phrase li").all_inner_texts()
         page.get_by_role("button", name="I've Written Them Down").click()
@@ -426,7 +426,7 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         for i in range(fields.count()):
             n = int(fields.nth(i).get_attribute("id").removeprefix("x-word-"))
             fields.nth(i).fill(words[n - 1])
-        page.get_by_role("button", name="Make the Key").click()
+        page.get_by_role("button", name="Make Key").click()
         heading(page, "MoolaKata Is Locked")
         page.locator("#f-recovery-phrase").fill(" ".join(phrase.to_words(key)))
         page.get_by_role("button", name="Unlock").click()

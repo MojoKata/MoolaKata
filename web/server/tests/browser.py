@@ -991,7 +991,7 @@ def changed_cell(grid, row, header: str, text: str) -> None:
 def pick_receipts(page, names: list[str], every: bool = False) -> None:
     """The receipt picker (S12.2.3): the receipts named ticked, from All when `every`, and
     attached; the picker gone."""
-    picker = page.get_by_role("dialog", name="Attach a Receipt", exact=True)
+    picker = page.get_by_role("dialog", name="Attach Receipt", exact=True)
     picker.wait_for()
     if every:
         picker.get_by_role("radio", name="All", exact=True).click()

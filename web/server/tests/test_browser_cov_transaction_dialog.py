@@ -77,7 +77,7 @@ def test_a_transactions_receipts_show_and_one_attached_already_is_not_again(brow
     pill.first.wait_for()
     assert pill.count() == 1
     assert pill.first.get_attribute("href") == f"/ui/api/receipts/{receipt['id']}/file"
-    dialog.get_by_role("button", name="Attach a Receipt…").click()
+    dialog.get_by_role("button", name="Attach Receipt…").click()
     pick_receipts(page, ["pens.png"], every=True)
     assert dialog.locator("#x-receipts .pill.info").count() == 0, "not attached twice"
     page.keyboard.press("Escape")

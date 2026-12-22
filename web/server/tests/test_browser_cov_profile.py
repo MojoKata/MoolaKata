@@ -97,7 +97,7 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     expect(label).to_have_value("")
     choose(page, "#f-relation", "child-of")
     choose(page, "#f-other-person", label="John Doe")
-    page.locator(DIALOG).get_by_role("button", name="Add", exact=True).click()
+    page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
     wait(page, DIALOG, problems, state="detached")
     john = f'{RELS} .list-item:has-text("John Doe")'
     wait(page, john, problems)
@@ -139,7 +139,7 @@ def test_an_admin_relates_two_others(browser, household):
     assert page.locator(f"{DIALOG} label[for=f-relation]").inner_text() == "They are the"
     choose(page, "#f-relation", "friend")
     choose(page, "#f-other-person", label="Lisa Doe")
-    page.locator(DIALOG).get_by_role("button", name="Add", exact=True).click()
+    page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
     wait(page, DIALOG, problems, state="detached")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     # Made as asked; not the admin's own, it is no row of theirs.
@@ -161,17 +161,17 @@ def test_an_email_address_and_a_password_are_refused_then_changed(browser, house
     page, problems = signed_in_as(browser, h, "eve", "/ui/profile", "#f-new-email-address")
     email = page.locator("form.card:has(h3:text-is('Email Address'))")
     page.fill("#f-new-email-address", "admin@home.lan")
-    email.get_by_role("button", name="Send the Confirmation Link").click()
+    email.get_by_role("button", name="Send Confirmation Link").click()
     err = ".field:has(#f-new-email-address) .err"
     wait(page, err, problems)
     assert page.locator(err).inner_text() == "Another user has this email address."
     # Asked for the password again, then sent.
     asked = asks_once(page, "**/ui/api/profile/email")
     page.fill("#f-new-email-address", "eve@new.lan")
-    email.get_by_role("button", name="Send the Confirmation Link").click()
+    email.get_by_role("button", name="Send Confirmation Link").click()
     wait(page, "#f-reauth-password", problems)
     page.fill("#f-reauth-password", JOINED_PW)
-    email.get_by_role("button", name="Send the Confirmation Link").click()
+    email.get_by_role("button", name="Send Confirmation Link").click()
     wait(page, f'{SAVED_TOAST}:has-text("A confirmation link went to eve@new.lan")', problems)
     wait(page, "#f-reauth-password", problems, state="detached")
     assert len(asked) == 1
@@ -210,7 +210,8 @@ def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(brows
     page.locator(DIALOG).get_by_role("button", name="Turn On").click()
     wait(page, f'{DIALOG}:has-text("Two-Step Sign-In Is On") .codes', problems)
     expect(page.locator(f"{DIALOG} .codes li")).to_have_count(10)
-    page.get_by_role("button", name="I've Saved Them").click()
+    page.check(f"{DIALOG} #f-codes-saved")
+    page.locator(DIALOG).get_by_role("button", name="Done", exact=True).click()
     wait(page, f'{SAVED_TOAST}:has-text("Two-step sign-in is on")', problems)
     wait(page, "#two-step .pill.ok", problems)
     assert re.sub(r"\s+", " ", card.locator("p.small").inner_text()) == "10 recovery codes left."
@@ -220,7 +221,8 @@ def test_two_step_sign_in_is_turned_on_its_codes_made_again_and_turned_off(brows
     assert "The old ones no longer work." in page.locator(DIALOG).inner_text()
     page.locator(DIALOG).get_by_role("button", name="Copy").click()
     wait(page, f'{SAVED_TOAST}:has-text("Copied")', problems)
-    page.get_by_role("button", name="I've Saved Them").click()
+    page.check(f"{DIALOG} #f-codes-saved")
+    page.locator(DIALOG).get_by_role("button", name="Done", exact=True).click()
     wait(page, DIALOG, problems, state="detached")
     # Off, once the password is given again.
     asks_once(page, "**/ui/api/profile/two-step/off")
@@ -302,7 +304,7 @@ def test_a_statement_line_ignored_is_taken_back(browser, household):
     ]
     page.locator(f"{card} .list-item").first.get_by_role("button", name="Remove").click()
     assert page.locator("#confirm-title").inner_text() == (
-        "Stop Ignoring Lines Starting “employer match”?"
+        "Stop ignoring Lines Starting “employer match”?"
     )
     page.get_by_role("button", name="No", exact=True).click()
     assert forgot == []

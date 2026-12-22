@@ -206,7 +206,7 @@ function Reauth({ again }) {
             </${Field}>
             <button type="button" class="btn sm" style=${{ marginBottom: '14px' }}
               disabled=${go.busy || !password} onClick=${() =>
-                go.run().catch(() => {})}>Go On</button>
+                go.run().catch(() => {})}>Continue</button>
             </div>
             </div>
             </div>

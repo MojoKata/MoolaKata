@@ -40,7 +40,7 @@ def test_a_save_that_needs_the_password_again_asks_for_it_then_saves(browser, ho
     page.fill("#f-general-inflation", "3.1")
     page.click(f"{FORM} button.primary")
     wait(page, f"{FORM} #f-reauth-password", problems)
-    go = page.locator(f"{FORM} button", has_text="Go On")
+    go = page.locator(f"{FORM} button", has_text="Continue")
     assert go.is_disabled()
     page.fill(f"{FORM} #f-reauth-password", "not the password")
     go.click()

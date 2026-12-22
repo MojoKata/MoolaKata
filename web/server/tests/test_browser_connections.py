@@ -97,7 +97,7 @@ def test_change_credentials_shows_and_seals_the_host_and_takes_a_new_address(tmp
 
 def test_pairing_a_replacement_warns_only_while_a_connector_is_paired(tmp_path, browser):
     """R3.12, S18.4: Pair… with nothing paired says nothing of a replacement; once a connector
-    is paired, Pair a Replacement… warns that its Connections stop."""
+    is paired, Pair Replacement… warns that its Connections stop."""
     warning = "Pairing replaces the connector paired now: its Connections stop"
     base, proc = unlocked(tmp_path)
     try:
@@ -132,8 +132,8 @@ def test_pairing_a_replacement_warns_only_while_a_connector_is_paired(tmp_path, 
         assert fake.call("/connector/v1/pair", fake.pair_body(code, raw)).status_code == 200
         made(c.post("/ui/api/settings/connector/confirm"))
         page.reload()
-        wait(page, 'button:has-text("Pair a Replacement…")', problems)
-        page.click('button:has-text("Pair a Replacement…")')
+        wait(page, 'button:has-text("Pair Replacement…")', problems)
+        page.click('button:has-text("Pair Replacement…")')
         wait(page, ".dialog code.mono", problems)
         assert warning in " ".join(page.inner_text(".dialog .attention").split())
         assert problems == []

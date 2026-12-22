@@ -45,7 +45,7 @@ def test_a_token_for_chosen_items_is_shown_once_copied_and_listed(page):
     for name in (account, portfolio, other):
         dialog.get_by_role("checkbox", name=name, exact=True).check()
     dialog.get_by_role("checkbox", name=other, exact=True).uncheck()
-    dialog.get_by_role("button", name="Create Token").click()
+    dialog.get_by_role("button", name="Save", exact=True).click()
     expect(dialog.get_by_role("heading")).to_have_text("Your New Access Token")
     secret = dialog.locator("[data-help=token] code").inner_text()
     dialog.get_by_role("button", name="Copy").click()

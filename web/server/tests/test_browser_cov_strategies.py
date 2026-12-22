@@ -120,11 +120,11 @@ def test_a_roll_proposed_for_a_strategy_no_longer_listed_does_nothing(browser, h
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     answered(page, "**/ui/api/positions/strategies", proposed)
     page.goto(h.base + PATH)
-    wait(page, 'main button:has-text("Keep It in the Strategy")', problems)
+    wait(page, 'main button[aria-label="Yes, keep it in the strategy"]', problems)
     sent = []
     page.on("request", lambda r: "/roll" in r.url and sent.append(r.url))
-    page.click('main button:has-text("Keep It in the Strategy")')
-    page.click('main button:has-text("Not a Roll")')
+    page.click('main button[aria-label="Yes, keep it in the strategy"]')
+    page.click('main button[aria-label="No, it isn\'t a roll"]')
     # Settled, so a request either click made has been sent, answered and said (S17.5.8).
     page.wait_for_function(SETTLED)
     assert sent == [] and page.locator(SAVED_TOAST).count() == 0

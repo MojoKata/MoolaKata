@@ -228,7 +228,7 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     rows = grid_rows(grid_named(dialog, "The statement's lines"))
     kroger = rows.filter(has_text="POS KROGER #412")
     assert "Ignored (starts with “pos kroger #412”)" in kroger.inner_text()
-    kroger.get_by_text("Stop Ignoring").click()
+    kroger.get_by_text("Stop ignoring").click()
     expect(kroger.locator(".pill.info", has_text="new")).to_have_count(1)
     payroll = rows.filter(has_text="ACME CORP PAYROLL").first
     assert payroll.locator(".pill", has_text="duplicate").count() == 1
@@ -239,16 +239,16 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
 
 
 def test_a_statement_kept_without_reading_names_its_period(browser, household):
-    """S1.3.3.6: Keep a Statement without Reading It keeps the file on the account, named by
+    """S1.3.3.6: Keep a statement without reading it keeps the file on the account, named by
     the period it covers, read where it could be; a period ending before it starts is refused
     at its field."""
     h = household
     acct = account(h, "Cov kept", institution="Prairie Trust")
     page, problems = opened(browser, h, acct)
     dialog = page.locator(".dialog")
-    dialog.get_by_text("Keep a Statement without Reading It").click()
+    dialog.get_by_text("Keep a statement without reading it").click()
     to_title(page, problems, "Keep a Statement")
-    assert dialog.get_by_text("Keep a Statement without Reading It").count() == 0
+    assert dialog.get_by_text("Keep a statement without reading it").count() == 0
     upload(page, "september.pdf", text_pdf(PRAIRIE.splitlines()), PDF)
     assert dialog.locator("footer button.primary").inner_text() == "Next"
     dialog.locator("footer button.primary").click()
@@ -259,11 +259,11 @@ def test_a_statement_kept_without_reading_names_its_period(browser, household):
     dialog.locator("#f-period-start").fill("Sep 2, 2026")
     dialog.locator("#f-period-end").fill("Aug 1, 2026")
     dialog.locator("#f-period-end").press("Tab")
-    dialog.get_by_role("button", name="Keep It").click()
+    dialog.get_by_role("button", name="Keep", exact=True).click()
     wait(page, "#f-period-end-err", problems)
     assert dialog.locator("#f-period-end-err").inner_text() == "The period ends before it starts."
     dialog.locator("#f-period-end").fill("Sep 30, 2026")
-    dialog.get_by_role("button", name="Keep It").click()
+    dialog.get_by_role("button", name="Keep", exact=True).click()
     page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
     wait(page, ".dialog", problems, state="detached")
     assert [p for p in problems if "/keep" not in p] == []
@@ -283,7 +283,7 @@ def test_a_statement_with_no_lines_is_offered_to_be_kept(browser, household):
     page.get_by_role("button", name="Keep It without Reading").click()
     to_title(page, problems, "Keep the Statement")
     assert page.locator(".dialog #f-period-start").input_value() == "Sep 1, 2026"
-    page.get_by_role("button", name="Keep It").click()
+    page.locator(".dialog").get_by_role("button", name="Keep", exact=True).click()
     page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
     assert problems == []
     page.close()
@@ -307,7 +307,7 @@ def test_a_statement_the_reader_refuses_says_why_and_is_offered_to_be_kept(brows
     page.get_by_role("button", name="Keep It without Reading").click()
     to_title(page, problems, "Keep the Statement")
     assert page.locator(".dialog #f-period-start").input_value() == "Sep 1, 2026"
-    page.get_by_role("button", name="Keep It").click()
+    page.locator(".dialog").get_by_role("button", name="Keep", exact=True).click()
     page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
     assert problems == []
     page.close()
@@ -417,7 +417,7 @@ def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, hou
         "date": "Sep 3, 2026",
     }, filled
     escaped(page, trade)
-    assert dialog.locator("footer button.primary").inner_text() == "Save the Holdings"
+    assert dialog.locator("footer button.primary").inner_text() == "Save"
     dialog.locator("footer button.primary").click()
     to_title(page, problems, "Imported")
     page.get_by_role("button", name="Done").click()
@@ -485,7 +485,7 @@ def test_a_brokerage_statements_positions_are_checked_against_what_is_held(brows
         has_text="SCHWAB US DIVIDEND EQUITY ETF"
     )
     assert schd.locator(".pill").inner_text() == "1.0000 over"
-    assert dialog.locator("footer button.primary").inner_text() == "Save the Anchor and Check"
+    assert dialog.locator("footer button.primary").inner_text() == "Save"
     interest = grid_rows(grid_named(dialog, "Cash activity")).filter(has_text="Bank Interest")
     interest.locator(".grid-tick").uncheck()
     expect(interest).to_have_class(re.compile(r"\bdim\b"))

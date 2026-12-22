@@ -525,7 +525,7 @@ def test_a_pairing_code_is_compact_json_carrying_t_only_for_its_own_certificate(
 def test_a_replacement_code_shows_beside_the_paired_connector_while_it_can_be_used(
     server, admin, paired, frozen_clock
 ):
-    """S18.4.1, S16.18 (#707): Pair a Replacement makes a code while a connector is paired;
+    """S18.4.1, S16.18 (#707): Pair Replacement makes a code while a connector is paired;
     Settings › Connector still shows the paired connector, its fingerprint and Connections,
     with the replacement code's expiry beside it while the code can be used."""
     before = admin.get("/ui/api/settings/connector").json()
@@ -1237,7 +1237,7 @@ def test_a_posted_loan_file_leaves_out_and_keeps_rows_before_the_loan_starts(ser
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     got = [a for a in c.get("/ui/api/alerts").json()["open"] if a["kind"] == "import-left-out"]
-    assert [a["fix"] for a in got] == ["Move the Start"]
+    assert [a["fix"] for a in got] == ["Move Start"]
 
 
 def test_a_posted_file_the_import_refuses_is_refused_signed_and_adds_nothing(server, paired):

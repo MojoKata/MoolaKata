@@ -139,7 +139,7 @@ def test_a_valuation_and_an_improvement_refused_show_why_on_their_lines(browser,
     page.fill("#x-valuation-value", "350000")
     page.fill("#x-valuation-date", ahead)
     choose(page, "#x-valuation-source", "appraisal")
-    page.click('.dialog button:has-text("Add"):not(:has-text("Improvement"))')
+    page.click(".dialog footer button.primary")
     row = page.locator(".dialog .list-item", has_text="Appraisal")
     row.wait_for()
     page.fill("#x-improvement-description", "New roof")
@@ -309,9 +309,9 @@ def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, hous
     assert page.locator(".dialog .list-item", has_text="Gain").count() == 1
     assert page.locator(".dialog .pill", has_text="collectable").count() == 1
     assert page.locator(".dialog .pill", has_text="personal").count() == 0
-    page.click('.dialog button:has-text("Undo the Sale")')
+    page.click('.dialog button:has-text("Undo Sale")')
     wait(page, '.dialog :text("The sale is undone when you save.")', problems)
-    page.click('.dialog button:has-text("Record the Sale…")')
+    page.click('.dialog button:has-text("Record Sale…")')
     wait(page, "#x-proceeds", problems)
     page.keyboard.press("Escape")
     page.locator('.dialog button:has-text("Discard")').click()
@@ -346,7 +346,7 @@ def test_one_who_only_reads_sees_the_valuation_tabs_adds_off(browser, household)
     wait(page, ".dialog [role=tab]", problems)
     tab(page, problems, "Valuation")
     wait(page, ".dialog .chart-box", problems)
-    for name in ("Add Valuation", "Add Improvement", "Add", "Record the Sale…"):
+    for name in ("Add Valuation", "Add Improvement", "Add", "Record Sale…"):
         b = page.locator(f'.dialog button:text-is("{name}"), .dialog button:has-text("{name}")')
         assert b.first.get_attribute("aria-disabled") == "true", name
         assert b.first.get_attribute("data-tip"), name

@@ -32,7 +32,7 @@ def test_demo_runs_in_its_sandbox(running, browser):
 
 
 def test_a_server_with_no_price_source_says_so_in_its_header(running, browser):
-    """S4.2.3, S12.5: a new server enables no source (R3.5); the header reads No Price Source,
+    """S4.2.3, S12.5: a new server enables no source (R3.5); the header reads No price source,
     its tip saying where one is added, and for an admin it links to Settings › Prices."""
     page, problems = open_page(browser, running + "/ui/")
     r = page.request.post(
@@ -45,7 +45,7 @@ def test_a_server_with_no_price_source_says_so_in_its_header(running, browser):
     assert r.ok, r.text()
     page.goto(running + "/ui/")
     status = page.locator(".price-status")
-    link = status.get_by_role("link", name="No Price Source")
+    link = status.get_by_role("link", name="No price source")
     link.wait_for(timeout=30000)
     assert status.get_attribute("data-tip") == "An admin adds one in Settings › Prices"
     link.click()
@@ -68,7 +68,7 @@ def test_the_welcome_makes_the_key_and_the_first_admin(tmp_path, browser):
         words = page.locator("ol.phrase li").all_inner_texts()
         assert len(words) == 12 and phrase.from_words(words)
         page.get_by_role("button", name="I've written them down").click()
-        page.get_by_role("button", name="Make the Key").wait_for()
+        page.get_by_role("button", name="Make Key").wait_for()
         asked = [
             int(re.search(r"\d+", label).group())
             for label in page.locator("label").all_inner_texts()
@@ -76,7 +76,7 @@ def test_the_welcome_makes_the_key_and_the_first_admin(tmp_path, browser):
         ]
         for n in asked:
             page.locator(f"#x-word-{n}").fill(words[n - 1][:4])
-        page.get_by_role("button", name="Make the Key").click()
+        page.get_by_role("button", name="Make Key").click()
         page.get_by_text("Set Up the Admin Account").wait_for(timeout=60000)
         assert httpx.get(base + "/healthz").status_code == 200
         page.locator("#f-your-name").fill("Pat Tester")
@@ -132,7 +132,7 @@ def test_rotate_restarts_the_server_and_it_opens_with_the_new_phrase(tmp_path, b
         page.goto(base + "/ui/settings/keys")
         page.get_by_role("button", name="Rotate", exact=True).click()
         page.get_by_label("Current recovery phrase").fill(old)
-        page.get_by_role("button", name="Show the New Phrase").click()
+        page.get_by_role("button", name="Show New Phrase").click()
         page.locator(".dialog ol.phrase").wait_for()
         words = page.locator(".dialog ol.phrase li").all_inner_texts()
         assert len(words) == 12

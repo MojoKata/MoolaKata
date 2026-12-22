@@ -482,7 +482,7 @@ def test_a_link_gone_by_the_time_a_change_answers_is_not_found(server, fixed):
 def test_an_access_key_is_refused_for_a_link_not_there_with_one_or_not_active(
     server, admin_client, fixed
 ):
-    """S11.9.2.1: Create the Access Key is refused for a link not there (404), for one that has
+    """S11.9.2.1: Create Access Key is refused for a link not there (404), for one that has
     its key already (409, a conflict: Reset copy makes a new one) and for one not active or
     paused (422), each in its words."""
     keyed, pending = _link(server, []), _link(server, [], "pending")

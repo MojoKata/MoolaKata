@@ -174,7 +174,7 @@ def test_a_new_person_is_left_out_by_cancel_and_by_the_plan_discarded(browser, h
     page.click(f'{DIALOG} button:has-text("New Person")')
     wait(page, "#d1-f-name", problems)
     page.fill("#d1-f-name", "Vic Gifts")
-    page.locator(f'{DIALOG} footer button:text-is("Cancel")').last.click()
+    page.locator(f'{DIALOG} footer button:text-is("Discard")').last.click()
     page.click('.dialog-ask-buttons button:has-text("Discard")')
     expect(page.locator(DIALOG)).to_have_count(1)
     expect(page.locator(f'{DIALOG} .tag[aria-label="Vic Gifts"]')).to_have_count(0)
@@ -207,7 +207,7 @@ def test_a_new_person_by_a_name_already_here_is_used_instead(browser, household)
     page.fill("#d1-f-name", "Wes Gifts")
     page.locator(f'{DIALOG} footer button:text-is("Done")').click()
     wait(page, f'{DIALOG} .notice:has-text("Wes Gifts is already here")', problems)
-    page.click(f'{DIALOG} button:has-text("Use Wes Gifts")')
+    page.click(f'{DIALOG} button[aria-label="Yes, use Wes Gifts"]')
     wait(page, f'{DIALOG} .tag[aria-label="Wes Gifts"]', problems)
     page.click(SAVE)
     wait(page, f'{SAVED_TOAST}:has-text("Gift plan made")', problems)
@@ -589,7 +589,7 @@ def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, hou
         "#f-gift-files",
         files=[{"name": "train.png", "mimeType": "image/png", "buffer": png((90, 60, 200))}],
     )
-    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach a Receipt (1)")', problems)
+    wait(page, f'{DIALOG} label[for=f-gift-files]:has-text("Attach Receipt (1)")', problems)
     page.click(SAVE)
     wait(page, f'{SAVED_TOAST}:has-text("Gift saved")', problems)
     g = gift_named(h.c, "Train set")
@@ -679,7 +679,7 @@ def test_a_private_person_by_the_name_typed_is_asked_to_be_shared(browser, house
     notice = f'{DIALOG} .notice:has-text("Pat Private is already here")'
     wait(page, notice, problems)
     assert ", kept private by Gina Gifts." in page.locator(notice).inner_text()
-    page.locator(notice).get_by_role("button", name="Ask to Share").click()
+    page.locator(notice).get_by_role("button", name="Yes, ask to share").click()
     wait(page, f'{SAVED_TOAST}:has-text("Asked Gina Gifts to share Pat Private")', problems)
     wait(page, DIALOG, problems, state="detached")
     # The save refused for the name already here is the answer the test brought about.
@@ -697,7 +697,7 @@ def test_a_person_already_here_is_used_and_another_is_added_then_deleted(browser
     choose(page, f"{DIALOG} #f-sex", "female")
     page.click(SAVE)
     wait(page, f'{DIALOG} .notice:has-text("Ola Gifts is already here")', problems)
-    page.click(f'{DIALOG} button:has-text("Use Ola Gifts")')
+    page.click(f'{DIALOG} button[aria-label="Yes, use Ola Gifts"]')
     page.wait_for_url(f"**/ui/gifts/people/{person_id(h, 'Ola Gifts')}")
     # A new one is added and its page shown; deleted, it goes for everyone.
     page.goto(h.base + "/ui/gifts/people")
