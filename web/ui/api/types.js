@@ -1189,7 +1189,7 @@
  * @typedef {Object} ExpenseOut
  * @property {string} id
  * @property {string} date
- * @property {number} year
+ * @property {(number | null)} year
  * @property {string} kind
  * @property {string} kindLabel
  * @property {(string | null)} description
@@ -4168,6 +4168,7 @@
  *   | "write-refused"
  *   | "year-invalid"
  *   | "year-missing"
+ *   | "year-too-far"
  *   | "year-unknown"
  *   | "years-invalid"
  *   | "zone-invalid"
@@ -4725,6 +4726,7 @@
  *       | "write-refused"
  *       | "year-invalid"
  *       | "year-missing"
+ *       | "year-too-far"
  *       | "year-unknown"
  *       | "years-invalid"
  *       | "zone-invalid"

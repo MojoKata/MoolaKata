@@ -2424,6 +2424,49 @@ def test_0084_gives_every_transaction_no_reinvestment_and_keys_one_to_a_transact
     engine.dispose()
 
 
+def test_0093_keeps_an_expenses_year_only_one_either_side_of_the_year_paid(tmp_path):
+    """S1.8.3: a year written as the date's (a blank, before) becomes none, so it follows the
+    date; one a year either side is kept; one further off is cleared, counting in the year
+    paid; and a year further off is refused from then on."""
+    from alembic import command
+
+    engine = make_engine(tmp_path / "old.db", None)
+    made = "2026-09-01T08:00:00.000000Z"
+    acct = ids.new_id("Acct")
+    years = {"same": 2026, "before": 2025, "after": 2027, "far": 2029}
+    rows = {k: ids.new_id("QExpn") for k in years}
+    with engine.connect() as conn:
+        command.upgrade(migrate.alembic_config(conn), "0092")
+        conn.commit()
+        q = conn.exec_driver_sql
+        # System, which the revisions before seed, owns it: a person then needs an owner too.
+        q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
+          "VALUES (?, ?, 'A', '529', ?, ?)", (acct, SYSTEM, made, made))  # fmt: skip
+        for k, year in years.items():
+            q('INSERT INTO "QualifiedExpense" (id, "accountId", date, year, kind, amount, '
+              "\"createdAt\", \"updatedAt\") VALUES (?, ?, '2026-12-28', ?, 'tuition', 400000, "
+              "?, ?)", (rows[k], acct, year, made, made))  # fmt: skip
+        conn.commit()
+
+    migrate.upgrade(engine, None, None)
+
+    with engine.connect() as conn:
+        q = conn.exec_driver_sql
+        got = dict(q('SELECT id, year FROM "QualifiedExpense"').fetchall())
+        assert got == {
+            rows["same"]: None,
+            rows["before"]: 2025,
+            rows["after"]: 2027,
+            rows["far"]: None,
+        }
+        with pytest.raises(Exception, match="ck_QualifiedExpense_year"):
+            q('UPDATE "QualifiedExpense" SET year = 2028 WHERE id = ?', (rows["same"],))
+        assert q("PRAGMA foreign_key_check").fetchall() == []
+        indexes = [r[1] for r in q('PRAGMA index_list("QualifiedExpense")').fetchall()]
+        assert "ix_QualifiedExpense_account" in indexes
+    engine.dispose()
+
+
 def test_a_failed_write_names_no_value_it_was_given(store):
     # S13.7.9: the engines hide statement parameters, so a failed write logs no value.
     from sqlalchemy.exc import IntegrityError

@@ -430,7 +430,8 @@ save.register(
 
 class ExpenseIn(Model):
     date: dt.date
-    year: int | None = None  # the tax year it counts in: the date's, unless said
+    # The tax year it counts in when not the year paid (S1.8.3); blank, it follows the date.
+    year: int | None = None
     kind: str
     description: str | None = None
     amount: Money
@@ -439,7 +440,7 @@ class ExpenseIn(Model):
 class ExpenseOut(Model):
     id: str
     date: dt.date
-    year: int
+    year: int | None
     kind: str
     kindLabel: str
     description: str | None
@@ -498,9 +499,17 @@ def _expense_values(body) -> dict:
         raise refuse("kind", "kind-invalid", "One of the qualified expenses.")
     if body.amount <= 0:
         raise refuse("amount", "amount-invalid", "More than zero.")
+    # Another year is the one before or after the year paid (spring tuition paid in December),
+    # checked against the date at every save, so a date changed later never leaves it further
+    # off; a given year is kept, never cleared for the date's (S1.8.3).
+    paid = body.date.year
+    if body.year is not None and abs(body.year - paid) > 1:
+        raise refuse(
+            "year", "year-too-far", f"Within a year of the year paid: {paid - 1} to {paid + 1}."
+        )
     return {
         "date": body.date,
-        "year": body.year or body.date.year,
+        "year": body.year,
         "kind": body.kind,
         "description": (body.description or "").strip() or None,
         "amount": body.amount,

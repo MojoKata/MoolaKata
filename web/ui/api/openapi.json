@@ -7059,8 +7059,15 @@
             "type": "integer"
           },
           "year": {
-            "title": "Year",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
           }
         },
         "required": [
@@ -21711,6 +21718,7 @@
               "write-refused",
               "year-invalid",
               "year-missing",
+              "year-too-far",
               "year-unknown",
               "years-invalid",
               "zone-invalid"
@@ -22307,6 +22315,7 @@
                   "write-refused",
                   "year-invalid",
                   "year-missing",
+                  "year-too-far",
                   "year-unknown",
                   "years-invalid",
                   "zone-invalid"

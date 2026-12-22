@@ -241,7 +241,8 @@ def withdrawals(s: Session, account: Account) -> list[WithdrawalYear]:
             rolled[t.date.year] += -t.amount
     spent: dict[int, Decimal] = defaultdict(lambda: ZERO)
     for e in expenses(s, account):
-        spent[e.year] += e.amount
+        # The year given for it, else the year it was paid (S1.8.3).
+        spent[e.date.year if e.year is None else e.year] += e.amount
     years = sorted(set(taken) | set(spent), reverse=True)
     return [
         WithdrawalYear(y, taken[y], spent[y], max(taken[y] - spent[y] - rolled[y], ZERO), rolled[y])

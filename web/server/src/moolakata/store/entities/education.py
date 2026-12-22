@@ -106,9 +106,9 @@ class QualifiedExpense(Record):
     id: str
     accountId: str
     date: dt.date
-    year: int
     kind: str
     amount: Decimal
+    year: int | None = None
     description: str | None = None
     transactionId: str | None = None
 
