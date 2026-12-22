@@ -186,7 +186,7 @@ function SaveDialog({ close }) {
     <${Dialog} title="Save Filters" close=${close} changed=${() => name !== ''}
       onSubmit=${() => name.trim() && close(name.trim())}
       footer=${html`
-        <button type="button" class="btn" data-cancel>Cancel</button>
+        <button type="button" class="btn" data-cancel>Discard</button>
         <button type="submit" class="btn primary">Save</button>
       `}>
       <${Field} label="Name" id="filters-name">

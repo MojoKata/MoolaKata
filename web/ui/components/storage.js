@@ -346,7 +346,11 @@ function PruneDialog({ close, v }) {
   return html`
     <${Dialog} title=${`Prune ${count(files)} Files`} close=${close}
       onSubmit=${() => run.run().catch(() => {})}
-      footer=${html`<button class="btn danger" disabled=${run.busy || !files}>Prune</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn danger"
+          disabled=${run.busy ||
+            !files}>Prune</button>
+      `}>
       ${v.expiredBy.map((/** @type {any} */ x) =>
         html`<label class="list-item" style=${{ cursor: 'pointer' }}><input type="checkbox"
           checked=${ticked.includes(x.category)} onChange=${() => toggle(x.category)} /> <span

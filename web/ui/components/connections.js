@@ -235,9 +235,12 @@ export function ConnectionDialog({ close, connection }) {
       close=${() => close(made?.connection)} onSubmit=${() => save.run().catch(() => {})}
       changed=${() => JSON.stringify(f) !== start}
       note=${v.fingerprint ? `Sealed with the connector's key ${v.fingerprint}.` : ''}
-      footer=${html`<button class="btn primary" disabled=${save.busy}>${
-        f.how === 'host' ? 'Show Command' : 'Seal and Send'
-      }</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button><button
+          class="btn primary" disabled=${save.busy}>${f.how === 'host'
+            ? 'Show Command'
+            : 'Seal and Send'}</button>
+      `}>
       ${v.paired && !v.confirmed
         ? html`
           <${Attention} icon=${html`<${Icon} name="alert" />`}>Connector not confirmed by an admin

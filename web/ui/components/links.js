@@ -13,13 +13,21 @@ import { withReauth } from './reauth.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { useDialogGuide } from './help.js';
-import { errAt, Field, FormError, Input, Switch, TypedInput } from '../kit/fields.js';
+import {
+  Acknowledge,
+  errAt,
+  Field,
+  FormError,
+  Input,
+  KEPT_FIRST,
+  TypedInput,
+} from '../kit/fields.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { DraftForm } from './draft-form.js';
 import { saveSetting, useSettingsDraft } from './settings-draft.js';
-import { Empty, StatePill } from '../kit/state.js';
+import { Action, Empty, StatePill } from '../kit/state.js';
 import { choicesOf, ListGrid } from './listgrid.js';
 
 const KIND = /** @type {Record<string, string>} */ ({
@@ -584,7 +592,10 @@ function JoinLink({ close }) {
   });
   return html`
     <${Dialog} title="Enter Link Code" close=${close} onSubmit=${() => save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${save.busy || !code}>Connect</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button
+          class="btn primary" disabled=${save.busy || !code}>Connect</button>
+      `}>
       <${Field} label="Link code" error=${errAt(save.error, 'code')}>
         <textarea class="in mono" rows="3" value=${code} onInput=${(/** @type {any} */ e) =>
           setCode(e.currentTarget.value)}
@@ -660,7 +671,8 @@ function CopyKey({ close, link }) {
           navigator.clipboard?.writeText(/** @type {string[]} */ (words).join(' ')).then(() =>
             toast('Copied')
           )}>Copy</button>
-        <button class="btn primary" disabled=${!saved || done.busy}>Done, Words Saved</button>
+        <${Action} type="submit" class="btn primary" disabled=${done.busy}
+          why=${saved ? null : KEPT_FIRST}>Done</${Action}>
       `}>
       ${make.error
         ? html`<${FormError} error=${make.error} />`
@@ -669,8 +681,8 @@ function CopyKey({ close, link }) {
           words.map((w, i) => html`<div class="word"><span>${i + 1}</span><b>${w}</b></div>`)
         }</div>`
         : html`<${Loading} lines=${3} />`}
-      <div class="list-item"><span class="grow">I have saved the 12 words</span><${Switch}
-          on=${saved} label="I have saved the 12 words" id="words-saved" onChange=${setSaved} /></div>
+      <${Acknowledge} label="I have saved the 12 words" id="words-saved" on=${saved}
+        onChange=${setSaved} />
       <${FormError} error=${done.error} />
     </${Dialog}>
   `;
@@ -704,7 +716,10 @@ function PauseDialog({ close, link }) {
   return html`
     <${Dialog} title=${`Pause the Link with ${link.peerName || 'the other server'}`} close=${close}
       onSubmit=${() => go.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${go.busy}>Pause</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button
+          class="btn primary" disabled=${go.busy}>Pause</button>
+      `}>
       <${Field} label="Pause for" id="pause-for" error=${errAt(go.error, 'for')}
         hint=${minutes
           ? `Resumes on its own ${

@@ -643,7 +643,7 @@ function TypeBalance({ close, a }) {
   const rec = /** @type {AnchorRec | undefined} */ (f.draft?.records[0]);
   return html`
     <${DraftDialog} f=${f} title="Type Today's Balance" close=${close} what="This balance"
-      label="Check" done="Balance recorded and checked">
+      done="Balance recorded and checked">
       ${rec
         ? html`
           <div class="row">
@@ -672,7 +672,7 @@ function Adjust({ close, a, check }) {
   const rec = /** @type {Txn | undefined} */ (f.draft?.records[0]);
   return html`
     <${DraftDialog} f=${f} title="Accept as a Balance Adjustment" close=${close}
-      what="This adjustment" label="Record the Adjustment"
+      what="This adjustment"
       done="Recorded as a balance adjustment">
       <p class="small dim"
         style=${{ marginTop: 0 }}>A transaction of <${Amt} v=${check
@@ -728,9 +728,12 @@ function TickOff({ close, a }) {
   return html`
     <${Dialog} title="Tick Off against Statement" wide close=${close}
       onSubmit=${() => (rec ? finish.run().catch(() => {}) : start.run().catch(() => {}))}
-      footer=${html`<button class="btn primary" disabled=${
-        start.busy || finish.busy || (rec && !dec(rec.difference).isZero())
-      }>${rec ? 'Mark Reconciled' : 'Start'}</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${start.busy || finish.busy || (rec && !dec(rec.difference).isZero())}>${rec
+            ? 'Mark Reconciled'
+            : 'Start'}</button>
+      `}>
       <div class="row">
         <${Field} label="Statement closing date" id="statement-date">
           <${TypedInput} kind="date" value=${day} onInput=${setDay}

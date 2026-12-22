@@ -335,7 +335,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
         ? 'Edit Transaction'
         : 'Add Transaction'}
       done=${deleting ? 'Deleted' : editing ? 'Saved' : 'Added'}
-      label=${editing ? 'Save' : 'Add'}
+      discard=${!own && !readOnly}
       confirm=${deleting ? 'Delete it anyway' : 'Change it anyway'}
       saveWhy=${!own && readOnly && !draft?.changed ? READ_ONLY : null}
       disabled=${own && !draft?.changed}
@@ -397,7 +397,6 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                   },
                 })}>Make Rule</button>`
               : null}<span class="spacer" style=${{ flex: 1 }}></span>
-            <button type="button" class="btn" data-cancel>Cancel</button>
           `}>
       ${t && own
         ? html`

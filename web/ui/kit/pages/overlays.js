@@ -22,7 +22,7 @@ function Edit({ close, depth = 0 }) {
       changed=${() => v !== ''} onSubmit=${() => close(v)}
       size=${{ width: `${520 - depth * 90}px`, minHeight: `${240 + depth * 90}px` }}
       footer=${html`
-        <button type="button" class="btn" data-cancel>Cancel</button>
+        <button type="button" class="btn" data-cancel>Discard</button>
         <button type="button" class="btn" onClick=${() =>
           openDialog(Edit, { depth: depth + 1 })}>Open one over it</button>
         <button type="submit" class="btn primary">Save</button>

@@ -880,6 +880,26 @@ export function SwitchRow({ label, hint, on, onChange, disabled, readonly, why }
 }
 
 /**
+ * An acknowledgement the person ticks (S12.15.8.4): a checkbox carrying a promise ("I've saved
+ * the recovery codes"), which holds the dialog's Done off until it is ticked (`KEPT_FIRST`). A
+ * setting that is on or off is a switch instead.
+ * @param {{ label: string, id: string, on: boolean, onChange: (v: boolean) => void }} p
+ */
+export function Acknowledge({ label, id, on, onChange }) {
+  const ids = useContext(IdPrefix);
+  return html`
+    <label class="list-item acknowledge" style=${{
+      cursor: 'pointer',
+    }}><input type="checkbox" id=${ids + 'f-' + id}
+      checked=${on} onChange=${(/** @type {any} */ e) =>
+        onChange(e.currentTarget.checked)} /><span class="grow">${label}</span></label>
+  `;
+}
+
+/** Why a dialog's Done is off before its acknowledgement is ticked (S12.15.8.4). */
+export const KEPT_FIRST = 'Tick the box once they are kept';
+
+/**
  * A segmented choice, such as None · Read · Write.
  * Read, the chosen one's words. `off` shows a choice off for now, its tooltip saying why
  * (S12.19.1): a gift in a plan can't be received.

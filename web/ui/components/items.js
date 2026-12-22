@@ -447,7 +447,7 @@ export function ItemDialog({ close, a, id }) {
   }, [f.draft?.refusedSaves]);
   return html`
     <${DraftDialog} f=${f} wide close=${close} what="This item"
-      title=${it ? it.name : 'Add Item'} label=${it ? 'Save' : 'Add'}
+      title=${it ? it.name : 'Add Item'}
       saveWhy=${canWrite ? null : READ_ONLY}
       saved=${(/** @type {any} */ o) => {
         toast(it ? 'Saved' : `${rec?.get('name')} added`);

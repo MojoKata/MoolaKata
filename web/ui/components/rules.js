@@ -104,8 +104,7 @@ export function NewRuleDialog({ close, fill }) {
   const rec = /** @type {RuleRec | undefined} */ (f.draft?.records[0]);
   return html`
     <${DraftDialog} f=${f} title="New Rule" close=${close} what="This rule"
-      label="Add the Rule" done="Rule added"
-      extra=${() => html`<button type="button" class="btn" data-cancel>Cancel</button>`}>
+      done="Rule added">
       ${rec && f.draft ? html`<${RuleFields} rec=${rec} draft=${f.draft} />` : null}
     </${DraftDialog}>
   `;

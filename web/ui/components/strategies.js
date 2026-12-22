@@ -423,9 +423,12 @@ function AdjustDialog({ close }) {
         `
         : null}
       footer=${g
-        ? html`<button class="btn primary" disabled=${save.busy}>${`Adjust ${g.contracts.length} Contract${
-          g.contracts.length === 1 ? '' : 's'
-        }`}</button>`
+        ? html`
+          <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+            disabled=${save.busy}>${`Adjust ${g.contracts.length} Contract${
+              g.contracts.length === 1 ? '' : 's'
+            }`}</button>
+        `
         : null}>
       ${!g ? html`<${Empty}>No open options</${Empty}>` : html`
         <div class="row">

@@ -89,7 +89,7 @@ export function CorporateAction({ close, accountId }) {
   );
   return html`
     <${DraftDialog} f=${f} title="Add Corporate Action" close=${close}
-      what="This corporate action" label="Record It" done="Corporate action recorded"
+      what="This corporate action" done="Corporate action recorded"
       disabled=${!chosen}>
       ${rec
         ? html`

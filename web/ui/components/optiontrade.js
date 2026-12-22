@@ -162,7 +162,10 @@ export function Settle({ close, row }) {
   return html`
     <${Dialog} title=${`${symbol(row.symbol)}: What Happened?`} close=${close} onSubmit=${() =>
       save.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${save.busy}>Record</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button><button
+          class="btn primary" disabled=${save.busy}>Save</button>
+      `}>
       <div class="field" data-help="how" id="x-how"><label>It was</label>
         <${Seg} label="It was" value=${f.how} onChange=${set('how')} options=${[
           ['expired', 'Expired worthless'],

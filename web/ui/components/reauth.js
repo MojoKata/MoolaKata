@@ -17,7 +17,10 @@ function Reauth({ close }) {
   return html`
     <${Dialog} title="Your Password Again" close=${close}
       onSubmit=${() => go.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${go.busy || !password}>Go On</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${go.busy || !password}>Continue</button>
+      `}>
       <p class="small dim" style=${{ marginTop: 0 }}>This needs your password: it was given over
         10 minutes ago.</p>
       <${Field} label="Your password" id="reauth-password">

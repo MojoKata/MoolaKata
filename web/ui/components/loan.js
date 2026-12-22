@@ -728,7 +728,7 @@ export function PaymentDialog({ close, a, v }) {
   const e = failed;
   return html`
     <${DraftDialog} f=${f} title="Add Payment" close=${close} what="This payment"
-      label="Record" done="Payment recorded and split" before=${before}
+      done="Payment recorded and split" before=${before}
       disabled=${!split}>
       ${loan
         ? html`
@@ -797,7 +797,7 @@ function ServicerDialog({ close, a }) {
   const rec = f.draft?.records[0];
   return html`
     <${DraftDialog} f=${f} title="Type the Servicer's Balance" close=${close}
-      what="This balance" label="Check" done="Balance recorded and checked">
+      what="This balance" done="Balance recorded and checked">
       ${rec
         ? html`
           <div class="row">

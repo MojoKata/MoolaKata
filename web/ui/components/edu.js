@@ -71,7 +71,7 @@ function PersonDialog({ close }) {
   const rec = /** @type {Beneficiary | undefined} */ (f.draft?.records[0]);
   return html`
     <${DraftDialog} f=${f} title="Add Person" close=${close} what="This person"
-      label="Add the Person" done="Person added">
+      done="Person added">
       ${rec
         ? html`
           <${RecField} rec=${rec} name="name" label="Their name" />

@@ -359,7 +359,7 @@ function NewPersonDialog({ close, draft }) {
     <${Dialog} title="New Person" close=${() => cancel(null)}
       changed=${() => draft.changedSince(at)} save=${done}
       onSubmit=${() => done()} footer=${html`
-        <button type="button" class="btn" data-cancel>Cancel</button>
+        <button type="button" class="btn" data-cancel>Discard</button>
         <button class="btn primary">Done</button>
       `}>
       <div class="row">

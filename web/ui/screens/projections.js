@@ -1174,8 +1174,8 @@ function Rebaseline({ close, name }) {
   return html`
     <${Dialog} title="Re-baseline?" close=${() => close(undefined)}
       footer=${html`
-        <button type="button" class="btn" onClick=${() =>
-          close(false)}>Keep Baseline</button><button
+        <button type="button" class="btn" data-cancel>Cancel</button><button type="button" class="btn"
+          onClick=${() => close(false)}>Keep Baseline</button><button
           type="button" class="btn primary"
           onClick=${() => close(true)}>Re-baseline</button>
       `}>
@@ -1215,9 +1215,10 @@ function MakeActive({ close, p }) {
   return html`
     <${Dialog} title=${`Make “${p.name}” Active?`} close=${close}
       onSubmit=${() => go.run().catch(() => {})}
-      footer=${html`<button class="btn primary" disabled=${
-        go.busy || !others
-      }>Make Active</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
+          disabled=${go.busy || !others}>Make Active</button>
+      `}>
       ${asks.error
         ? html`<${Failed} error=${asks.error} />`
         : !others
@@ -1291,7 +1292,10 @@ function NewProjection({ close }) {
   return html`
     <${Dialog} title="New Projection" close=${close} onSubmit=${() => save.run().catch(() => {})}
       changed=${() => !!name || goal !== 'retirement' || built.kind !== 'typed' || !!child}
-      footer=${html`<button class="btn primary" disabled=${save.busy}>Create</button>`}>
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button><button class="btn primary"
+          disabled=${save.busy}>Save</button>
+      `}>
       <div class="field" data-help="goal" id="x-goal"><label>Goal type</label>
         <${Seg} label="Goal type" value=${goal} onChange=${setGoal}
           options=${[['retirement', 'Retirement'], ['savings', 'Savings target'], [
