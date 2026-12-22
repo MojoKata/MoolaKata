@@ -296,7 +296,9 @@ def _string(src: str, a: int, b: int) -> list | None:
     return None
 
 
-RESULT = re.compile(r"(?:^|[?:]|\|\||\?\?)\s*('(?:[^'\\]|\\.)*'|`[^`$]*`)(?=\s*(?:$|:))")
+RESULT = re.compile(
+    r"(?:^|[?:]|\|\||\?\?)\s*('(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`[^`$]*`)(?=\s*(?:$|:))"
+)
 
 
 def _choices(src: str, a: int, b: int) -> list | None:
@@ -578,3 +580,94 @@ def auth_subtitles(src: str):
                     words = re.sub(r"\s+", " ", "".join(frags)).strip()
                     if len(words.split()) >= FEWEST:
                         yield src.count("\n", 0, a) + 1, words
+
+
+# --- secondary lines (R3.12) --------------------------------------------------------------
+
+# A secondary line: a form's, a card's, a dialog's or a list row's small or dim words.
+DIM = re.compile(r'class="(?:[^"]*\s)?(?:dim|small)(?:\s[^"]*)?"')
+# The page's state draws with its own components and keeps its words (S12.19): an empty
+# state, a notice and what needs attention.
+QUIET = {"Empty", "Attention"}
+NOTICE = re.compile(r'class="[^"]*\bnotice\b')
+# What a dialog's footer (`note`) or a field (`hint`) writes as its small line.
+LINE_ATTRS = ("note", "hint")
+CONST = re.compile(
+    r"^(?:export )?const (\w+)\s*=\s*('(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\");", re.M
+)
+
+
+def _consts(src: str) -> dict[str, str]:
+    """The file's own string constants, by name: a line that writes `${NAME}` writes them."""
+    return {m.group(1): m.group(2)[1:-1] for m in CONST.finditer(src)}
+
+
+def _words(parts: list) -> list[str]:
+    """Each text the parts make, a choice of strings read one at a time and each value as `…`,
+    that has MIXED_FEWEST or more fixed words."""
+    out = []
+    for each in expand(parts):
+        fixed = "".join(x for x in each if x is not None)
+        if len(re.findall(r"[A-Za-z]{2,}", fixed)) >= MIXED_FEWEST:
+            text = re.sub(r"\s+", " ", "".join(x if x is not None else " … " for x in each))
+            out.append(re.sub(r" ([,.;:])", r"\1", text).strip())
+    return out
+
+
+def secondary_lines(src: str):
+    """Each small or dim line a template writes (a form's, a card's, a dialog's or a list row's
+    secondary line, a dialog's footer note, a field's hint) with MIXED_FEWEST or more fixed
+    words, outside the page's state (S12.19): (line, words), each value as `…` and each choice
+    of strings (`x ? 'A' : 'B'`) read one string at a time. Fixed words there either show (a
+    label, a value, the page's state, a warning while it applies) or explain, which the guide
+    does (R3.12)."""
+    consts = _consts(src)
+    i = 0
+    while (i := src.find("html`", i)) >= 0:
+        i += len("html`")
+        stack: list[list] = []  # [name, parts, start, a secondary line, quiet]
+        for tok in _tokens(src, i):
+            if tok[0] == "tag":
+                kind, name, a, b = tok[1:]
+                attrs = src[a:b]
+                quiet = bool(stack and stack[-1][4]) or (
+                    name.strip("${}") in QUIET or bool(NOTICE.search(attrs))
+                )
+                if kind in ("open", "self") and not quiet:
+                    for attr in LINE_ATTRS:
+                        for words in _words(_attr(src, a, b, attr) or []):
+                            yield src.count("\n", 0, a) + 1, words
+                if kind == "open":
+                    stack.append([name, [], a, bool(DIM.search(attrs)), quiet])
+                elif kind == "self" and name.startswith("${") and stack:
+                    if not DECORATION.search(name):
+                        stack[-1][1].append(None)
+                elif kind == "close":
+                    while stack:
+                        e = stack.pop()
+                        if e[0] == name or name in ("", "/"):
+                            break
+                    else:
+                        continue
+                    if e[3] and not e[4]:
+                        for words in _words(e[1]):
+                            yield src.count("\n", 0, e[2]) + 1, words
+                    if stack:
+                        stack[-1][1].extend(e[1] if e[0] in INLINE else [None])
+                continue
+            if stack:
+                _, a, b = tok
+                if tok[0] == "text":
+                    stack[-1][1].append(src[a:b])
+                    continue
+                inside = src[a:b].strip()
+                if inside in consts:
+                    stack[-1][1].append(consts[inside])
+                    continue
+                # A choice's strings are read even beside a template, which is read on its own.
+                lit = _string(src, a, b)
+                if lit is None and (alt := _choices(src, a, b)):
+                    lit = [Alt(alt)]
+                if lit is None and DECORATION.search(inside):
+                    continue
+                stack[-1][1].extend(lit if lit is not None else [None])
