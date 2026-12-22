@@ -243,6 +243,73 @@ def test_an_overspent_line_in_the_review_is_covered_in_the_month_reviewed(browse
     page.close()
 
 
+def test_the_review_names_what_is_to_move_between_accounts_with_no_action(browser, household):
+    """S7.14, S7.10.4: the followed budget's review names each transfer to make at the bank,
+    with no action: to an account behind its reserves, back from one ahead of them, and from
+    the account holding a reserve to the one that paid for it."""
+    from edits import edit
+
+    h = household
+    c = h.c
+    last = months_back(1)
+    chk = made(make(c, "Acct", name="Rev chk", type="checking"))
+    ally, marcus, behind, ahead = (
+        made(make(c, "Acct", name=name, type="savings"))
+        for name in ("Rev Ally", "Rev Marcus", "Rev Behind", "Rev Ahead")
+    )
+    b = made(make(c, "Bdgt", name="Rev reserves",
+                  accountIds=[x["id"] for x in (chk, ally, marcus, behind, ahead)]))  # fmt: skip
+    made(edit(c, "Bdgt", f"/ui/api/budgets/{b['id']}", reserves=True))
+    b = c.get(f"/ui/api/budgets/{b['id']}").json()
+    repair = h.cats["Transportation › Car maintenance"]
+
+    def reserve(category, amount, where):
+        return {"categoryId": category, "amount": amount, "target": "5000.00",
+                "heldInId": where["id"]}  # fmt: skip
+
+    made(save_plan(c, b, f"{last}-01", [
+        reserve(h.cats["Housing › Maintenance"], "300.00", ally),
+        reserve(repair, "400.00", marcus),
+        reserve(h.cats["Housing › Insurance"], "100.00", behind),
+        reserve(h.cats["Travel"], "100.00", ahead),
+    ]))  # fmt: skip
+
+    def moved(to, amount):
+        made(make(c, "Txn", accountId=chk["id"], date=f"{last}-01", amount=f"-{amount}",
+                  payee="Transfer out", kind="withdrawal"))  # fmt: skip
+        made(make(c, "Txn", accountId=to["id"], date=f"{last}-01", amount=amount,
+                  payee="Transfer in", kind="deposit"))  # fmt: skip
+
+    # Ally and Marcus are backed until Ally pays for the repair Marcus holds the reserve of;
+    # Behind is given nothing for its reserve, and Ahead more than its reserve put in.
+    moved(ally, "300.00")
+    moved(marcus, "400.00")
+    moved(ahead, "150.00")
+    made(make(c, "Txn", accountId=ally["id"], date=f"{last}-05", amount="-200.00",
+              payee="Midas", categoryId=repair))  # fmt: skip
+    me = c.get("/ui/api/profile").json()
+    was = me["activeBudgetId"]
+    try:
+        saved(change(c, "User", me, activeBudgetId=b["id"]))
+        page, problems = signed_in(
+            browser, h, f"/ui/budgets/{b['id']}/review", 'main .list-item:has-text(" to move ")'
+        )
+        lines = page.locator('main .list-item:has-text(" to move ")')
+        said = sorted(re.sub(r"\s+", " ", x).strip() for x in lines.all_inner_texts())
+        assert said == [
+            "$100.00 to move to Rev Behind",
+            "$200.00 to move from Rev Marcus to Rev Ally",
+            "$50.00 to move back from Rev Ahead",
+        ]
+        assert lines.locator("button, a").count() == 0
+        assert problems == []
+        page.close()
+    finally:
+        me = c.get("/ui/api/profile").json()
+        saved(change(c, "User", me, activeBudgetId=was))
+        gone(h, "Rev reserves")
+
+
 def test_what_recurs_is_listed_with_a_change_in_its_amount(browser, household, cov):
     h = household
     path, _ = at(h, cov, "recurring", "")
