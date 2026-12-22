@@ -39,7 +39,9 @@ QualifiedExpense = record(
     "QExpn",
     Column("accountId", Text, ForeignKey("Account.id", ondelete="CASCADE"), nullable=False),
     Column("date", Day, nullable=False),
-    Column("year", Integer, nullable=False),  # the tax year it counts in
+    # The tax year it counts in when not the year paid, one either side of it; none, it counts
+    # in the year paid and follows a change of date (S1.8.3).
+    Column("year", Integer),
     Column("kind", Text, nullable=False),
     Column("description", Text),
     Column("amount", Cents, nullable=False),
@@ -50,6 +52,9 @@ QualifiedExpense = record(
         name="kind",
     ),
     CheckConstraint("amount > 0", name="amount"),
+    CheckConstraint(
+        "year IS NULL OR abs(year - CAST(substr(date, 1, 4) AS INTEGER)) <= 1", name="year"
+    ),
     Index("ix_QualifiedExpense_account", "accountId", "year"),
     seen=Seen.child("accountId"),
     sortings={"default": ("-date", "-createdAt", "-id")},

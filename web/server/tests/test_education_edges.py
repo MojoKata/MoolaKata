@@ -173,13 +173,46 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
 
 def test_a_qualified_expense_counts_in_the_year_paid_unless_another_is_given(jane):
     """S1.8.3: an expense with no year given counts in the tax year it was paid, as the
-    requirement says a blank means; one given another year counts there."""
+    requirement says a blank means, and follows a change of its date; one paid in December
+    and given the next year counts there."""
     acct, _, _ = plan(jane)
     paid = made(make(jane, "QExpn", accountId=acct["id"], date="2026-12-28", kind="tuition",
                      amount="4000"))  # fmt: skip
     given = made(make(jane, "QExpn", accountId=acct["id"], date="2026-12-28", kind="tuition",
-                      amount="4000", year=2027))  # fmt: skip
-    assert (paid["year"], given["year"]) == (2026, 2027)
+                      amount="1500", year=2027))  # fmt: skip
+    assert (paid["year"], given["year"]) == (None, 2027)
+    url = f"/ui/api/accounts/{acct['id']}/withdrawals"
+    counted = lambda: [(y["year"], y["expenses"]) for y in jane.get(url).json()["years"]]  # noqa: E731
+    assert counted() == [(2027, "1500.00"), (2026, "4000.00")]
+    paid = saved(change(jane, "QExpn", paid, date="2027-01-04"))
+    assert paid["year"] is None
+    assert counted() == [(2027, "5500.00")]
+
+
+def test_a_qualified_expenses_year_is_one_either_side_of_the_year_paid(jane):
+    """S1.8.3: a given year is the year before or after the year paid, no further, at its
+    field with its reason; a change of date that would leave it further off is refused the
+    same way and changes nothing, and a given year is kept, never cleared for the date's."""
+    acct, _, _ = plan(jane)
+
+    def expense(year):
+        return make(jane, "QExpn", accountId=acct["id"], date="2026-12-28", kind="tuition",
+                    amount="4000", year=year)  # fmt: skip
+
+    for year in (2028, 2024):
+        refused(expense(year), "year", "year-too-far",
+                "Within a year of the year paid: 2025 to 2027.")  # fmt: skip
+    before, after = made(expense(2025)), made(expense(2027))
+    assert (before["year"], after["year"]) == (2025, 2027)
+    refused(change(jane, "QExpn", after, date="2025-08-15"), "year", "year-too-far",
+            "Within a year of the year paid: 2024 to 2026.")  # fmt: skip
+    listed = jane.get(f"/ui/api/accounts/{acct['id']}/withdrawals").json()["expenses"]
+    kept = next(x for x in listed if x["id"] == after["id"])
+    assert (kept["date"], kept["year"], kept["version"]) == ("2026-12-28", 2027, after["version"])
+    moved = saved(change(jane, "QExpn", after, date="2027-02-01"))
+    assert (moved["date"], moved["year"]) == ("2027-02-01", 2027)
+    blank = saved(change(jane, "QExpn", moved, year=None))
+    assert blank["year"] is None
 
 
 def test_a_qualified_expense_is_changed_and_stays_with_its_529(jane):

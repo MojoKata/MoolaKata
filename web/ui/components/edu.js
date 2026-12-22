@@ -520,6 +520,8 @@ function AddExpense({ a, kinds, done }) {
     draft.add(ExpenseRec, { accountId: a.id, date: fmt.today(), kind: 'tuition' });
   }, [a.id]);
   const rec = /** @type {ExpenseRec | undefined} */ (f.draft?.records[0]);
+  // A blank year counts in the year paid, as the date stands (S1.8.3, R3.11).
+  const paid = /^\d{4}(?=-)/.exec(String(rec?.get('date') ?? ''))?.[0];
   return html`
     <${DraftForm} f=${f} class="card mt" where="the expense" what="This expense" label="Add"
       saved=${() => {
@@ -532,6 +534,8 @@ function AddExpense({ a, kinds, done }) {
         ? html`
           <div class="row">
             <${RecField} rec=${rec} name="date" label="Paid on" id="paid-on" type="date" />
+            <${RecField} rec=${rec} name="year" label="Year" format=${String}
+              placeholder=${paid ? `${paid}, the year paid` : 'The year paid'} />
             <${RecField} rec=${rec} name="kind" label="Kind" options=${kinds} />
             <${RecField} rec=${rec} name="amount" label="Amount" />
           </div>
@@ -569,9 +573,11 @@ function Expense({ x, canWrite, done }) {
     done();
   });
   const fid = `f-expense-files-${x.id}`;
+  // A year given for it, when not the year paid (S1.8.3).
+  const other = x.year != null && x.year !== Number(x.date.slice(0, 4));
   return html`
     <div class="list-item"><div class="grow">${x.description || x.kindLabel}<div
-      class="small dim">${x.kindLabel} · ${date(x.date)}${x.year !== Number(x.date.slice(0, 4))
+      class="small dim">${x.kindLabel} · ${date(x.date)}${other
         ? ` · counts in ${x.year}`
         : ''}${x.documents.length
         ? html`${' '}· <${Icon} name="clip" /> ${x.documents.length} receipt${

@@ -13,10 +13,13 @@
    3. **Withdrawals** are matched with **qualified expenses** (tuition and fees, room and
       board, books, a computer, K-12 tuition, apprenticeships, student-loan repayment), each
       with its receipts (S9) and counted in the tax year it was paid, unless another year is
-      given for it (spring tuition paid in December). Each year shows distributions (from Form 1099-Q, rollovers
-      included) against the qualified expenses and what was **rolled over** (moved to the
-      beneficiary's Roth IRA, or to another 529), and the part neither covers, whose earnings
-      may be taxable (S8.10). A rollover's limits are the preparer's to apply.
+      given for it (spring tuition paid in December) in its **Year**, beside its date. A given
+      year is the year before or after the year paid, no further: one further off is refused at
+      its field, as is a change of the date that would leave it so, and a given year is kept,
+      never cleared for the date's. Left blank, it counts in the year paid and follows the date.
+      Each year shows distributions (from Form 1099-Q, rollovers included) against the
+      qualified expenses and what was **rolled over** (moved to the beneficiary's Roth IRA, or
+      to another 529), and the part neither covers, whose earnings may be taxable (S8.10). A rollover's limits are the preparer's to apply.
    4. **Rollover to a Roth IRA**: once the account has been open 15 years, it shows how much
       could still roll over to the beneficiary's Roth IRA: the account's value, less the last
       five years' contributions and their earnings (estimated, each grown by the account's
