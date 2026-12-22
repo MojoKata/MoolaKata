@@ -25,8 +25,15 @@ The month this review is of: last month unless you pick another.
 ## Mark Reviewed
 
 Records who reviewed the month, and when, with its figures then as each person the budget is shared
-with sees them. A reviewed month whose figures later change (a late transaction, a recategorised one,
-a move in it) is flagged **changed** to each person whose own figures changed, with what changed,
-until it's reviewed again: a planned line's spending or plan, spending outside
-the plan, the uncategorised count, what left or entered the budget, and each of the month's totals
-(spent, income, saved, To Budget) that changed. Months are never locked.
+with sees them. A reviewed month whose figures later change (a late transaction, a recategorised
+one, a move in it) is flagged **changed** to each person whose own figures changed, with what
+changed, until it's reviewed again: a planned line's spending or plan, spending outside the plan,
+the uncategorised count, what left or entered the budget, and each of the month's totals (spent,
+income, saved, To Budget) that changed. Months are never locked.
+
+## Cover From… {#cover-from}
+
+An overspent line, covered by a move from a category with money left in the month reviewed: **Move
+Money** opens on that month with the line as where the money goes. It is there when the budget makes
+moves, and off when you may not make them. What is to move between accounts has no action: make that
+transfer at the bank.
