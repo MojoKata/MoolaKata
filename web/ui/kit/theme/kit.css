@@ -49,6 +49,18 @@
   /* A row's name and its details, the same in every list: the name stands out among the row's
      own parts, in the text's own weight and full colour, never as bold as its card's
      heading; the details are dimmed, on a line of their own or after the name. */
+  /* A button drawn as a link (R3.13): a notice's Yes and No (S12.19.4). */
+  .linklike {
+    border: 0;
+    background: none;
+    color: var(--info);
+    cursor: pointer;
+    padding: 0;
+    font: inherit;
+  }
+  .linklike:hover {
+    text-decoration: underline;
+  }
   .row-name {
     font-weight: normal;
   }
