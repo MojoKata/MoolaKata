@@ -384,7 +384,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                     t.set('transferWithId', null);
                     const r = await save.run().catch(() => null);
                     if (r?.status !== 'asks' && r?.status !== 'saved') t.revert('transferWithId');
-                  }}>Not a Transfer</${Action}>
+                  }}>Undo Match</${Action}>
               `
               : null}
             ${editing && !trade && !txn.transferPaired && (txn.payeeRaw || txn.payee)

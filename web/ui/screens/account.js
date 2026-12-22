@@ -68,7 +68,7 @@ import { TransactionDialog, Txn } from './transaction-dialog.js';
 import { Record as Rec, whyNotAdd, whyRead } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Dec, dec } from '../kit/dec.js';
-import { Action, Attention, StatePill } from '../kit/state.js';
+import { Action, Answers, Attention, StatePill } from '../kit/state.js';
 
 /** @param {{ id: string, tab?: string }} p */
 export default function Account({ id, tab }) {
@@ -1160,11 +1160,9 @@ function TransferPairs({ a, reload }) {
             )} and arrived in ${x
             .toAccount} on ${date(
               x.toDate,
-            )}: one transfer? <button type="button" class="btn sm primary" disabled=${act.busy}
-              onClick=${() =>
-                act.run(x, true).catch(() => {})}>Match Them</button> <button type="button"
-              class="btn sm" disabled=${act.busy} onClick=${() =>
-                act.run(x, false).catch(() => {})}>Not a Transfer</button></div>
+            )}. Match them? <${Answers} yes="Yes, match them" no="No, it isn't a transfer"
+              busy=${act.busy} onYes=${() => act.run(x, true).catch(() => {})}
+              onNo=${() => act.run(x, false).catch(() => {})} /></div>
         </div>
       `
     )

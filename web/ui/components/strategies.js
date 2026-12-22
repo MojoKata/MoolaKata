@@ -20,7 +20,7 @@ import { useDialogGuide } from './help.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Action } from '../kit/state.js';
+import { Action, Answers } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
 import { ListGrid, useTyped } from './listgrid.js';
@@ -89,11 +89,9 @@ export function Strategies() {
               ${symbol(p.legs[0].symbol)} opened ${date(p.openedOn)} in ${p
                 .accountName}, the day a leg
                         of <b>${p.shape}</b> on ${p
-                          .underlying} closed: a roll? <button type="button" class="btn sm
-                        primary" disabled=${act.busy} onClick=${() =>
-                          roll(p, true)}>Keep It in the Strategy</button> <button
-                type="button" class="btn sm"
-                disabled=${act.busy} onClick=${() => roll(p, false)}>Not a Roll</button>
+                          .underlying} closed. Keep it in the strategy? <${Answers}
+                yes="Yes, keep it in the strategy" no="No, it isn't a roll" busy=${act.busy}
+                onYes=${() => roll(p, true)} onNo=${() => roll(p, false)} />
             `
             : html`
               ${p.legs.length} legs on ${p.underlying} ${p.kind === 'covered-call'
@@ -101,11 +99,9 @@ export function Strategies() {
                 : `opened ${date(p.openedOn)} in`} ${p.accountName} look like a <b>${p.shape
                 .toLowerCase()}</b>: ${p.legs.map((/** @type {any} */ l) =>
                   symbol(l.quantity ? `${quantity(l.quantity)} ${l.symbol}` : l.symbol)
-                ).join(', ')}. <button
-                type="button" class="btn sm primary" disabled=${act.busy}
-                onClick=${() =>
-                  group(p, false)}>Group Them</button> <button type="button" class="btn sm"
-                disabled=${act.busy} onClick=${() => group(p, true)}>Not a Strategy</button>
+                ).join(', ')}. Group them as a strategy? <${Answers}
+                yes="Yes, group them as a strategy" no="No, they aren't a strategy"
+                busy=${act.busy} onYes=${() => group(p, false)} onNo=${() => group(p, true)} />
             `}</div>
         </div>
       `
@@ -121,8 +117,8 @@ export function Strategies() {
         : []} />
     <div class="toolbar mt"><span class="spacer"></span><button type="button"
       class="btn sm" onClick=${() =>
-        openDialog(AdjustDialog, {}).then((x) => x && res.reload())}>An Underlying Was
-      Adjusted…</button></div>
+        openDialog(AdjustDialog, {}).then((x) => x && res.reload())}>Adjust
+      Contracts…</button></div>
   `;
 }
 

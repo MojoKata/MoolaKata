@@ -20,7 +20,7 @@ import { birthYearDiffers } from '../app/warnings.js';
 import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Action, Attention } from '../kit/state.js';
+import { Action, Answers, Attention } from '../kit/state.js';
 import { TagInput } from '../kit/tags.js';
 import { session } from '../store/session.js';
 
@@ -287,14 +287,15 @@ export function PersonDialog({ close, person: p }) {
                   <div class="notice" role="status">
                     <${Icon} name="info" />
                     <div><b>${clash.name} is already here</b>${clash.visible
-                      ? html`. <button type="button" class="btn sm" onClick=${() =>
-                        close({ use: clash.id })}>Use ${clash.name}</button>`
-                      : html`
-                        ${''}, kept private by ${clash.createdBy || 'someone'}. <button
-                          type="button" class="btn sm" disabled=${ask.busy} onClick=${() =>
-                            ask.run().catch(() => {})}>Ask to Share</button>
-                      `} <button type="button" class="btn sm" onClick=${() =>
-                      who.set('differentPerson', true)}>A Different Person</button></div>
+                      ? ''
+                      : `, kept private by ${
+                        clash.createdBy ||
+                        'someone'
+                      }`}. Is this the same person? <${Answers}
+                      yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
+                      no="No, a different person" busy=${ask.busy} onYes=${() =>
+                        clash.visible ? close({ use: clash.id }) : ask.run().catch(() => {})}
+                      onNo=${() => who.set('differentPerson', true)} /></div>
                   </div>
                 `
                 : null}
@@ -332,7 +333,8 @@ function NewPersonDialog({ close, draft }) {
     close(v);
   };
   const done = async () => {
-    // One person, once: a name already here shows them, unless marked A Different Person.
+    // One person, once: a name already here shows them, unless answered No: a different
+    // person (S10.10.3).
     if (!who.get('differentPerson') && who.get('name')?.trim()) {
       const other = await api.get('/persons/clash', {
         name: who.get('name'),
@@ -385,14 +387,15 @@ function NewPersonDialog({ close, draft }) {
             <div class="notice" role="status">
               <${Icon} name="info" />
               <div><b>${clash.name} is already here</b>${clash.visible
-                ? html`. <button type="button" class="btn sm" onClick=${() =>
-                  cancel({ use: clash.id })}>Use ${clash.name}</button>`
-                : html`
-                  ${''}, kept private by ${clash.createdBy || 'someone'}. <button
-                    type="button" class="btn sm" disabled=${ask.busy} onClick=${() =>
-                      ask.run().catch(() => {})}>Ask to Share</button>
-                `} <button type="button" class="btn sm" onClick=${() =>
-                who.set('differentPerson', true)}>A Different Person</button></div>
+                ? ''
+                : `, kept private by ${
+                  clash.createdBy ||
+                  'someone'
+                }`}. Is this the same person? <${Answers}
+                yes=${clash.visible ? `Yes, use ${clash.name}` : 'Yes, ask to share'}
+                no="No, a different person" busy=${ask.busy} onYes=${() =>
+                  clash.visible ? cancel({ use: clash.id }) : ask.run().catch(() => {})}
+                onNo=${() => who.set('differentPerson', true)} /></div>
             </div>
           `
           : null}

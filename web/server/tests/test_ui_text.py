@@ -293,15 +293,17 @@ AROUND_VALUES = {
     ("components/tour.js", "uses you can see"),  # a tour's step (S12.17)
     ("components/tour.js", "more you can't see"),  # a tour's step
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
-    ("screens/account.js", "one transfer?"),  # a question, its answers as buttons
+    ("screens/account.js", "Match them?"),  # a question, its answers Yes and No (S12.19.4)
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
     ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
     ("screens/import.js", "don't add up to the summary's"),  # a check worked out, before Save
+    ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
     ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
     ("screens/linked.js", "as of their last sync"),  # a count's state
     ("screens/linked.js", "by a newer MoolaKata"),  # a state: items this one can't show
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
+    ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/settings.js", "more in accounts you don't see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send

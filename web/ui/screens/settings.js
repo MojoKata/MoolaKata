@@ -39,7 +39,7 @@ import { Record as Rec } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Attention, Empty, RowTool, StatePill } from '../kit/state.js';
+import { Answers, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 
 /** A year, by which the recovery phrase's check is due again (S15.6). */
@@ -1625,7 +1625,10 @@ function RotateKey({ close, copies }) {
     return html`
       <${Dialog} title="Rotate the Master Key" close=${close} onSubmit=${() =>
         show.run().catch(() => {})}
-        footer=${html`<button class="btn primary" disabled=${show.busy}>Show the New Phrase</button>`}>
+        footer=${html`
+          <button type="button" class="btn" data-cancel>Cancel</button><button
+            class="btn primary" disabled=${show.busy}>Show New Phrase</button>
+        `}>
         ${lost
           ? html`
             <${Field} label="Break-glass code" error=${errAt(rotate.error, 'code')}>
@@ -1639,10 +1642,10 @@ function RotateKey({ close, copies }) {
                 autocorrect="off" autocapitalize="off" spellcheck=${false} required />
               </${Field}>
           `}
-        <div style=${{ marginBottom: '14px' }}><button type="button" class="btn sm"
-          data-help="lost-phrase" onClick=${() => setLost(!lost)}>${lost
-            ? 'I Have the Phrase'
-            : 'The Phrase Is Lost'}</button></div>
+        <div class="notice mb" role="status" data-help="lost-phrase"><${Icon} name="info" /><div
+        >Do you have the recovery phrase? <${Answers} yes="Yes, I have the recovery phrase"
+          no="No, the phrase is lost" onYes=${() => setLost(false)} onNo=${() =>
+            setLost(true)} /></div></div>
         <${CopyChoices} copies=${copies} choices=${choices} set=${setChoices} />
         <${FormError} error=${show.error} />
         </${Dialog}>
