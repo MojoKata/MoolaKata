@@ -480,7 +480,7 @@ function Reconcile({ a, all, reload }) {
                 o[0],
               )} to ${date(
                 o[1],
-              )}. Rows they share were matched, not doubled.</div>
+              )}.</div>
           </div>
         `
       )}

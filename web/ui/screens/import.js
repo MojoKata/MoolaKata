@@ -177,7 +177,7 @@ export function ImportDialog({ close, accounts, accountId }) {
       setMapping({ ...mapping, mapping: { ...m, [k]: v || null } });
     return html`
       <${Dialog} title="Which Columns Are Which?" wide close=${close}
-        onSubmit=${applyMapping} note="Saved for the next file from this institution."
+        onSubmit=${applyMapping}
         footer=${html`
           <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
             disabled=${busy}>Import</button>
@@ -240,9 +240,6 @@ export function ImportDialog({ close, accounts, accountId }) {
   return html`
     <${Dialog} title=${keeping ? 'Keep a Statement' : 'Import Transactions'} close=${close}
       onSubmit=${start}
-      note=${keeping
-        ? 'Kept on the account as it is, named by its period. Its lines aren’t read.'
-        : "OFX, QFX or CSV, or a statement (PDF or photo). Re-importing adds only what's new."}
       footer=${html`
         <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary"
           disabled=${busy || !file || !target}>${busy
@@ -594,7 +591,7 @@ function StatementReview({ review, setReview, close, done, part = null }) {
       : 'Check the Statement'} wide close=${close} onSubmit=${() => save(false)}
       note=${review.learned
         ? `Read with what was learned of ${review.institution || 'this institution'}'s statements.`
-        : 'What you correct here is remembered for the next statement from this institution.'}
+        : null}
       footer=${html`
         ${part
           ? html`
@@ -875,9 +872,6 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
   );
   return html`
     <${Dialog} title="Check the Statement" wide close=${close} onSubmit=${save}
-      note=${`What you ask to ignore is remembered for the next statement from ${
-        review.institution || 'this institution'
-      }.`}
       footer=${html`
         <button type="button" class="btn" data-cancel>Discard</button><button class="btn primary"
           disabled=${busy}>${busy ? 'Saving…' : 'Save'}</button>
