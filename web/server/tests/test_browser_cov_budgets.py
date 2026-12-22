@@ -5,6 +5,7 @@ move made and deleted, the month reviewed and changed after, what recurs, a payb
 the budget's accounts changed from a month, and each tab's failed state."""
 
 import re
+from decimal import Decimal
 
 import pytest
 from browser import (
@@ -197,6 +198,47 @@ def test_last_month_is_reviewed_and_a_change_after_is_named(browser, household, 
     choose(page, "#f-month-reviewed", months_back(6))
     wait(page, f'main .empty:has-text("Nothing left to do for {month_label(months_back(6))}")',
          problems)  # fmt: skip
+    assert problems == []
+    page.close()
+
+
+def test_an_overspent_line_in_the_review_is_covered_in_the_month_reviewed(browser, household):
+    """S7.14, S7.11.1: last month's overspent line offers Cover From…, which opens Move Money
+    for that month with the line as where the money goes; saved, the move is in that month,
+    not this one, and the line is gone from the review."""
+    from edits import edit
+
+    h = household
+    c = h.c
+    acct = made(make(c, "Acct", name="Rev checking", type="checking"))
+    b = made(make(c, "Bdgt", name="Rev budget", accountIds=[acct["id"]]))
+    made(edit(c, "Bdgt", f"/ui/api/budgets/{b['id']}", moves=True))
+    last = months_back(1)
+    lines = [{"categoryId": h.cats["Food › Groceries"], "amount": "50.00"},
+             {"categoryId": h.cats["Food › Dining out"], "amount": "100.00"}]  # fmt: skip
+    made(save_plan(c, b, f"{last}-01", lines))
+    made(make(c, "Txn", accountId=acct["id"], date=f"{last}-05", amount="-80.00",
+              payee="Kroger", categoryId=h.cats["Food › Groceries"]))  # fmt: skip
+    page, problems = signed_in(browser, h, f"/ui/budgets/{b['id']}/review", "#f-month-reviewed")
+    over = 'main .list-item:has-text("Food › Groceries was $30.00 over")'
+    wait(page, over, problems)
+    page.locator(over).get_by_role("button", name="Cover From…").click()
+    dialog = f'{DIALOG}:has-text("Move Money: {month_label(last)}")'
+    wait(page, f"{dialog} #f-to", problems)
+    assert value_of(page, f"{dialog} #f-to") == h.cats["Food › Groceries"]
+    assert page.locator(f"{dialog} #f-amount-to-move").input_value() == "30.00"
+    choose(page, f"{dialog} #f-from", h.cats["Food › Dining out"])
+    page.click(f"{dialog} footer button.primary")
+    wait(page, f'{SAVED_TOAST}:has-text("Moved")', problems)
+    wait(page, over, problems, state="detached")
+    wait(page, f'main .empty:has-text("Nothing left to do for {month_label(last)}")', problems)
+    month = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": last}).json()
+    [mv] = month["moves"]
+    assert Decimal(str(mv["amount"])) == Decimal("30")
+    assert (mv["fromLabel"], mv["toLabel"]) == ("Food › Dining out", "Food › Groceries")
+    now = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": months_back(0)}).json()
+    assert now["moves"] == []
+    gone(h, "Rev budget")
     assert problems == []
     page.close()
 
