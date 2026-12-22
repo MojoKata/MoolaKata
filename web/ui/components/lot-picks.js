@@ -73,10 +73,20 @@ const lotColumns = (qty) => [
   },
 ];
 
+/** What isn't picked goes by, as the lots say it (S2.3): the account's method, or first in. */
+const REST = /** @type {{ [k: string]: string }} */ ({
+  fifo: "What isn't picked goes by the account's method: FIFO.",
+  lifo: "What isn't picked goes by the account's method: LIFO.",
+  hifo: "What isn't picked goes by the account's method: HIFO.",
+  'first-in': "What isn't picked goes first in.",
+});
+
 /**
  * A sale's lots (S2.3): the lots held on its day, each with how many the sale takes from it;
- * typed, the sale is specific identification, and what isn't picked goes oldest first. A lot
- * a wash sale split is listed whole. A pick is a record of the sale, made once a quantity is
+ * typed, the sale is specific identification, and what isn't picked goes by the account's lot
+ * method (first in under specific identification, and for a listed share under average cost).
+ * A fund's or coin's shares sold at average cost are one pool, with no lots to pick. A lot a
+ * wash sale split is listed whole. A pick is a record of the sale, made once a quantity is
  * typed.
  * @param {{ t: import('../app/draft.js').Record, draft: any, saleId: string | null }} p
  */
@@ -94,6 +104,8 @@ export function LotPicks({ t, draft, saleId }) {
     saleId ? { date, saleId } : { date },
   );
   const lots = (/** @type {any[]} */ (res.data) || []).filter((l) => l.symbol === symbol);
+  const rest = lots[0]?.restBy;
+  const averaged = rest === 'average';
   const picks =
     /** @type {Pick[]} */ (draft.records.filter((/** @type {any} */ r) =>
       r instanceof Pick && r.get('saleId') === t.id
@@ -101,13 +113,14 @@ export function LotPicks({ t, draft, saleId }) {
   const pickOf = (/** @type {any} */ l) => picks.find((x) => x.get('lotId') === l.lotId);
   // Each lot listed has its pick, made only once a quantity is typed (an optional record).
   useEffect(() => {
+    if (averaged) return;
     for (const l of lots) {
       if (!picks.some((p) => p.get('lotId') === l.lotId)) {
         // Settled: an empty pick is no change of the person's, and isn't sent.
         draft.add(Pick, { saleId: t.id, lotId: l.lotId }, { optional: true }).settle();
       }
     }
-  }, [lots.map((l) => l.lotId).join(), t.id]);
+  }, [lots.map((l) => l.lotId).join(), t.id, averaged]);
   // A pick read with the sale and emptied is taken away; typed again, it comes back.
   const emptied = picks.map((p) => `${p.id}:${p.get('quantity') == null}`).join();
   useEffect(() => {
@@ -119,6 +132,15 @@ export function LotPicks({ t, draft, saleId }) {
     }
   }, [emptied]);
   if (!symbol || !lots.length) return null;
+  const legend = html`<legend class="small" style=${{ color: 'var(--fg-dim)' }}>Lots</legend>`;
+  if (averaged) {
+    return html`
+      <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
+        ${legend}
+        <div class="small dim">Average cost: no lots to pick</div>
+      </fieldset>
+    `;
+  }
   const taken = picks.filter((p) => !p.removed && p.get('quantity') != null).reduce(
     (x, p) => x.add(Dec.of(p.get('quantity'))),
     Dec.parse('0'),
@@ -129,7 +151,7 @@ export function LotPicks({ t, draft, saleId }) {
   const over = sold != null && taken.cmp(sold) > 0;
   return html`
     <fieldset class="field" style=${{ border: 0, padding: 0, margin: '0 0 14px' }}>
-      <legend class="small" style=${{ color: 'var(--fg-dim)' }}>Lots</legend>
+      ${legend}
       <${ListGrid} label="Lots" name="sale-lots" rows=${lots} readonly=${false}
         rowKey=${(/** @type {any} */ l) => l.lotId} sort=${[{ id: 'bought', desc: false }]}
         columns=${[
@@ -156,7 +178,7 @@ export function LotPicks({ t, draft, saleId }) {
       <div class=${'small ' + (over ? 'err' : 'dim')}>${taken.isZero()
         ? "None picked: the account's lot method chooses."
         : `${qty(taken)} of ${sold != null ? qty(sold) : '?'} picked. ` +
-          (over ? 'More than the sale.' : "What isn't picked goes oldest first.")}</div>
+          (over ? 'More than the sale.' : REST[rest] || '')}</div>
     </fieldset>
   `;
 }

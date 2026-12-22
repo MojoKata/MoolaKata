@@ -17,7 +17,7 @@ import {
 import { Payoff } from '../components/payoff.js';
 import { ACCEPT, ReceiptDialog, uploadAll } from '../components/receipt.js';
 import { Closed, Open } from './positions.js';
-import { TradeDialog } from './trade-dialog.js';
+import { kindHeld, TradeDialog } from './trade-dialog.js';
 import { Items, ItemsSummary } from '../components/items.js';
 import { WalletCard } from '../components/wallet.js';
 import { SyncCard } from '../components/connections.js';
@@ -279,7 +279,7 @@ function Holdings({ a }) {
     <div
       class="toolbar"><span class="spacer"></span><${Action} class="btn sm"
       why=${whyNotAdd('Txn', a)} onClick=${() =>
-        openDialog(TradeDialog, { accountId: a.id }).then((x) =>
+        openDialog(TradeDialog, { accountId: a.id, kind: kindHeld(a.type) }).then((x) =>
           x && res.reload()
         )}>Add Trade</${Action}></div>
   `;

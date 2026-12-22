@@ -82,13 +82,21 @@ function useShareDraft(kind, listed, accountId, start) {
 }
 
 /**
- * `accountId` an account's own **Add Trade** (its Holdings); `start` a position's **Close…**:
- * its `kind` (stock, option or crypto), its symbol naming the dialog, and what the kind's
- * draft starts with.
- * @param {{ close: (v?: any) => void, accountId?: string, start?: any }} p
+ * The kind of shares an account of this type holds, which its own **Add Trade** opens on
+ * (S12.2.5): coins in a crypto exchange or a wallet, a stock, ETF or fund in any other.
+ * @param {string} type
  */
-export function TradeDialog({ close, accountId, start }) {
-  const [kind, setKind] = useState(start?.kind || 'option');
+export const kindHeld = (type) => (BY_TYPE[type]?.group === 'crypto' ? 'crypto' : 'stock');
+
+/**
+ * `accountId` and `kind` an account's own **Add Trade** (its Holdings), opening on the kind it
+ * holds (`kindHeld`); without them on Option (S12.2.5). `start` a position's **Close…**: its
+ * `kind` (stock, option or crypto), its symbol naming the dialog, and what the kind's draft
+ * starts with.
+ * @param {{ close: (v?: any) => void, accountId?: string, start?: any, kind?: string }} p
+ */
+export function TradeDialog({ close, accountId, start, kind: opening }) {
+  const [kind, setKind] = useState(start?.kind || opening || 'option');
   useDialogGuide(kind === 'option' ? 'dialog-option-trade' : 'dialog-trade');
   const accounts = /** @type {any[]} */ (useList('/accounts').data) || [];
   // One read of the accounts for every kind's draft to start from.

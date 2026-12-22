@@ -120,9 +120,9 @@ def test_a_stock_buy_is_recorded_with_the_cash_it_comes_to(browser, household):
 
 def test_a_stock_sale_picks_its_lots_in_the_trade_dialog(browser, household):
     # S2.3: a sale lists the lots held on its day; a quantity taken from one is a pick, saved
-    # with the sale; the rest goes oldest first.
+    # with the sale; the rest goes by the account's method, named under the lots: newest first.
     h = household
-    acct = brokerage(h, "Sale desk")
+    acct = made(make(h.c, "Acct", name="Sale desk", type="brokerage", lotMethod="lifo"))["id"]
     trade(h, acct, OLDER, "buy", "ZSL", 10, 100)
     trade(h, acct, NEWER, "buy", "ZSL", 10, 300)
     page, problems = signed_in(browser, h, "/ui/positions/open", 'button:has-text("Add Trade")')
@@ -135,7 +135,8 @@ def test_a_stock_sale_picks_its_lots_in_the_trade_dialog(browser, household):
     page.fill("#f-price", "250")
     expect(lot_row(page, NEWER)).to_have_count(1)
     take_from(page, NEWER, "8")
-    wait(page, '.dialog :text("8 of 12 picked")', problems)
+    line = "8 of 12 picked. What isn't picked goes by the account's method: LIFO."
+    expect(page.locator(".dialog").get_by_text(line, exact=True)).to_be_visible()
     wait(page, '.dialog :text("Received: $3,000.00.")', problems)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
@@ -144,6 +145,47 @@ def test_a_stock_sale_picks_its_lots_in_the_trade_dialog(browser, household):
     lots = h.c.get(f"/ui/api/accounts/{acct}/lots", params={"date": NEWER}).json()["items"]
     (lot,) = [x for x in lots if x["acquiredOn"] == NEWER]
     assert [(p["lotId"], p["quantity"]) for p in sale["picks"]] == [(lot["lotId"], 8)]
+    # The other 4, newest first: the newer lot's last 2, then 2 of the older.
+    later = f"{int(months_back(0)[:4]) + 1}-01-01"
+    after = h.c.get(f"/ui/api/accounts/{acct}/lots", params={"date": later})
+    left = {x["acquiredOn"]: Decimal(str(x["quantity"])) for x in after.json()["items"]}
+    assert left == {OLDER: 8}
+    assert problems == []
+    page.close()
+
+
+def test_a_funds_shares_sold_at_average_cost_have_no_lots_to_pick(browser, household):
+    # S2.3: under average cost a fund's shares are one pool: the sale shows no lots to pick.
+    h = household
+    acct = made(make(h.c, "Acct", name="Pool desk", type="brokerage", lotMethod="average"))["id"]
+    trade(h, acct, OLDER, "buy", "ZPOLX", 10, 100)
+    page, problems = signed_in(browser, h, "/ui/positions/open", 'button:has-text("Add Trade")')
+    adding(page, problems)
+    kind(page, "Stock / ETF", problems)
+    choose(page, "#f-account", label="Pool desk")
+    choose(page, "#f-side", "sell")
+    page.fill("#f-symbol", "ZPOLX")
+    page.fill("#f-quantity", "4")
+    dialog = page.locator(".dialog")
+    expect(dialog.get_by_text("Average cost: no lots to pick", exact=True)).to_be_visible()
+    expect(grid_named(dialog, "Lots")).to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+@pytest.mark.parametrize(
+    ("type_", "chip"), [("brokerage", "Stock / ETF"), ("crypto-exchange", "Crypto")]
+)
+def test_an_accounts_own_add_trade_opens_on_the_kind_it_holds(browser, household, type_, chip):
+    # S12.2.5: from an account's Holdings the dialog opens on the kind the account holds.
+    h = household
+    acct = made(make(h.c, "Acct", name=f"Own {type_}", type=type_))["id"]
+    page, problems = signed_in(
+        browser, h, f"/ui/accounts/{acct}/holdings", 'button:has-text("Add Trade")'
+    )
+    page.click('button:has-text("Add Trade")')
+    wait(page, "#f-symbol", problems)
+    assert pressed(page) == [chip]
     assert problems == []
     page.close()
 
