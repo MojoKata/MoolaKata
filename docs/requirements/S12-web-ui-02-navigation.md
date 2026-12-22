@@ -5,7 +5,8 @@
       allocation by asset class (S5.2.4), accounts by group with balances, the active
       budget's month (S7.12), upcoming recurring transactions (those due in the next 30 days,
       at most five), occasions inside their reminder time (S7.7.3), giving against its
-      target, the **Plans** card of active projections (S6.8), and stale prices, stale
+      target, the **Plans** card of active projections (S6.8), and transactions to
+      categorise, receipts in the inbox (opening Receipts on its Inbox), stale prices, stale
       valuations, or sources and imports that need attention;
    2. **Accounts**: every account the user owns or holds a share of, grouped (Banking,
       Investing, Retirement, Education, Crypto, Giving, Liabilities, Physical assets), each with its type icon,
@@ -114,7 +115,8 @@
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then
        the panels of S8, with *Filings* and *Documents* (received and filed, S8.14–S8.17);
-   11. **Receipts**: the inbox and every receipt, with upload, searched, as **Cards** (a
+   11. **Receipts**: the inbox (`?show=inbox` opens on it) and every receipt, with upload,
+       searched, as **Cards** (a
        gallery, each receipt's picture with its payee, date, amount and what it is attached to)
        or as **Rows** (the data grid, S12.20: Picture, Date, Payee, Amount, Attached To, Tags
        and Uploaded), the switch beside the search and kept in the browser. Both are one list

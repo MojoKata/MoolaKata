@@ -1080,9 +1080,13 @@ function go(path) { location.hash = '#/' + path; }
 const NAV = [
   ['dashboard', 'Dashboard', 'dashboard'], ['accounts', 'Accounts', 'bank'], ['transactions', 'Transactions', 'tx', 3],
   ['portfolios', 'Portfolios', 'pie'], ['positions', 'Positions', 'candles'], ['budgets', 'Budgets', 'target'],
-  ['projections', 'Projections', 'trend'], ['gifts', 'Gifts', 'gift', 1], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax', 2], ['receipts', 'Receipts', 'receipt', 2],
+  ['projections', 'Projections', 'trend'], ['gifts', 'Gifts', 'gift', 1], ['giving', 'Giving', 'heart'], ['taxes', 'Taxes', 'tax', () => taxesWaiting()], ['receipts', 'Receipts', 'receipt', () => inboxCount()],
   ['watchlist', 'Watchlist', 'star'],
 ];
+// A badge counts what waits on the person (S12.1.1.1). Taxes: 2025's gains changed after its
+// return was filed, until settled, and 2026's possible wash sale left for the preparer.
+const taxesWaiting = () => (state.waived ? 0 : 1) + 1;
+const inboxCount = () => RECEIPTS.filter((r) => !r.link).length;
 // At the navigation's foot, below a space that closes before the navigation scrolls (S12.1.1).
 const FOOT_NAV = [['activity', 'Activity', 'pulse'], ['alerts', 'Alerts', 'bell', 'alerts']];
 const ADMIN_NAV = [['users', 'Users and Groups', 'users', 1], ['settings', 'Settings', 'sliders']];
@@ -1489,7 +1493,7 @@ SCREENS.dashboard = (param) => {
       <div class="card"><h3>Needs Attention</h3>
         <div class="list-item">${icon('alert', 'warn')}<div class="grow small">MSFT 16 Oct 480 P expires in 6 days <span class="dim">· out of the money</span></div><a data-go="positions">View</a></div>
         <div class="list-item">${icon('info')}<div class="grow small">3 transactions to categorise</div><a data-go="transactions">Sort</a></div>
-        <div class="list-item">${icon('receipt')}<div class="grow small">2 receipts in the inbox</div><a data-go="receipts">Attach</a></div>
+        ${inboxCount() ? `<div class="list-item">${icon('receipt')}<div class="grow small">${inboxCount()} receipt${inboxCount() === 1 ? '' : 's'} in the inbox</div><a data-act="inbox-go">Attach</a></div>` : ''}
         <div class="list-item">${icon('tax')}<div class="grow small">1 lot without a cost basis <span class="dim">(ETH transfer in)</span></div><a data-go="taxes">Fix</a></div>
         ${state.waived ? '' : `<div class="list-item">${icon('tax')}<div class="grow small">2025’s realized gains changed after the federal return was filed</div><a data-act="changed-go">Look</a></div>`}
         <div class="list-item">${icon('gift')}<div class="grow small">Lisa’s birthday in 9 days <span class="dim">· 1 planned, nothing bought</span></div><a data-go="gifts/plans/lisa-bday">Plan</a></div>
@@ -5583,7 +5587,7 @@ function render() {
   const title = { dashboard: 'Dashboard', accounts: 'Accounts', account: `<span class="crumb">Accounts ›</span> ${esc(acctById(param).name)}`, transactions: 'Transactions', portfolios: param ? `<span class="crumb">Portfolios ›</span> Portfolio` : 'Portfolios', positions: 'Positions', budgets: 'Budgets', projections: 'Projections', gifts: param === 'plans' && route().sub ? `<span class="crumb">Gifts ›</span> ${esc(planById(route().sub).name)}` : param === 'people' && route().sub ? `<span class="crumb">Gifts ›</span> ${esc((personById(route().sub) || PEOPLE[0]).name)}` : 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', watchlist: 'Watchlist', activity: 'Activity', alerts: 'Alerts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile' }[screen] || 'Not Found';
   const navActive = screen === 'account' ? 'accounts' : screen;
   const themeIcon = { dark: 'moon', light: 'bulb', system: 'palette' }[state.theme];
-  const item = ([k, l, ic, badge]) => `<a class="nav-item ${navActive === k ? 'active' : ''}" data-go="${k}" title="${l}">${icon(ic)}<span class="nav-label">${l}</span>${badge === 'alerts' ? (state.alertsUnseen[state.user] ? `<span class="nav-badge" id="alerts-badge">${state.alertsUnseen[state.user]}</span>` : '') : badge ? `<span class="nav-badge">${badge}</span>` : ''}</a>`;
+  const item = ([k, l, ic, badge]) => { const n = typeof badge === 'function' ? badge() : badge; return `<a class="nav-item ${navActive === k ? 'active' : ''}" data-go="${k}" title="${l}">${icon(ic)}<span class="nav-label">${l}</span>${badge === 'alerts' ? (state.alertsUnseen[state.user] ? `<span class="nav-badge" id="alerts-badge">${state.alertsUnseen[state.user]}</span>` : '') : n ? `<span class="nav-badge">${n}</span>` : ''}</a>`; };
   const tourTop = $('.tour')?.scrollTop;
   $('#root').innerHTML = `<div class="app ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''} ${state.tour ? 'touring' : ''}">
     <aside class="side">
@@ -6302,6 +6306,7 @@ document.addEventListener('click', (e) => {
     case 'discard': closeDialog(); break;
     case 'trapsave': closeDialog(); toast('Saved'); break;
     case 'changed-go': state.taxBook = 'tb25'; state.year = 2025; state.tabs.tax = 'Issues'; go('taxes'); break;
+    case 'inbox-go': state.filters.rc = 'Inbox'; go('receipts'); break;
     case 'waive': state.waived = true; toast('Settled: no amendment needed'); render(); break;
     case 'taxbook-go': { const b = TAX_BOOKS.find((x) => x.id === v); state.taxBook = b.id; state.year = b.year; render(); break; }
     case 'lock': state.locked = true; render(); toast('doe-parents locked for everyone'); break;

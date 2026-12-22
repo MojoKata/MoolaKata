@@ -5,7 +5,8 @@
    taken (to the users watching them), an import finished, a
    statement read, a share received or removed, the categories changed, a linked pull done, a
    background task finished (a backup, a re-encryption), a sign-up request (for admins), a new
-   alert (its count, never its title), the badges' counts (Alerts among them), a save, bulk
+   alert (its count, never its title), the badges' counts (S12.1.1.1; to each user a write
+   moved them for), a save, bulk
    categorise or rules applied (to the user who made it, so their other pages read again),
    transactions written, by anyone or anything (to everyone who can read their accounts), an
    Activity entry made (to everyone it shows to), and the server's version. A long list asks its
