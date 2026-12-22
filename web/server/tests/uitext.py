@@ -602,11 +602,48 @@ def _consts(src: str) -> dict[str, str]:
     return {m.group(1): m.group(2)[1:-1] for m in CONST.finditer(src)}
 
 
+# A choice's string with values in it (`x ? `Due ${when}.` : …`), read as its parts.
+TEMPLATE_RESULT = re.compile(r"(?:^|[?:]|\|\||\?\?)\s*(`[^`]*\$\{[^`]*`)(?=\s*(?:$|:))")
+
+
+def _line_choices(src: str, a: int, b: int) -> list | None:
+    """The texts a value chooses between, as `_choices` reads them, and each template string
+    among them as its fragments; None when it chooses no words."""
+    alts: list = list(_choices(src, a, b) or [])
+    e = src[a:b]
+    if "?" in e or "||" in e or "??" in e:
+        for m in TEMPLATE_RESULT.finditer(e):
+            frags = _string(src, a + m.start(1), a + m.end(1))
+            # A value with code of its own inside (a call, a comment) is past what this reads.
+            if frags and not any(f and re.search(r"[{}]|=>", f) for f in frags):
+                alts.append(frags)
+    return alts or None
+
+
+def _each(parts: list):
+    """Each text the parts make: each choice read one option at a time, the others as values."""
+    alts = [i for i, f in enumerate(parts) if isinstance(f, Alt)]
+    if not alts:
+        yield parts
+        return
+    for i in alts:
+        for option in parts[i]:
+            out: list = []
+            for j, f in enumerate(parts):
+                if j != i:
+                    out.append(None if isinstance(f, Alt) else f)
+                elif isinstance(option, list):
+                    out.extend(option)
+                else:
+                    out.append(option)
+            yield out
+
+
 def _words(parts: list) -> list[str]:
     """Each text the parts make, a choice of strings read one at a time and each value as `…`,
     that has MIXED_FEWEST or more fixed words."""
     out = []
-    for each in expand(parts):
+    for each in _each(parts):
         fixed = "".join(x for x in each if x is not None)
         if len(re.findall(r"[A-Za-z]{2,}", fixed)) >= MIXED_FEWEST:
             text = re.sub(r"\s+", " ", "".join(x if x is not None else " … " for x in each))
@@ -666,7 +703,7 @@ def secondary_lines(src: str):
                     continue
                 # A choice's strings are read even beside a template, which is read on its own.
                 lit = _string(src, a, b)
-                if lit is None and (alt := _choices(src, a, b)):
+                if lit is None and (alt := _line_choices(src, a, b)):
                     lit = [Alt(alt)]
                 if lit is None and DECORATION.search(inside):
                     continue

@@ -334,6 +334,7 @@ def test_a_secondary_line_is_found():
       <span class="dim">${n} items</span>
       <p class="small dim">${on ? 'Counted when it is funded, its grants not again.' : 'Short'}</p>
       <p class="small dim">${WHY}</p>
+      <p class="small dim">${due ? `Due on ${when}, and paid from the joint account.` : ''}</p>
       <${Empty}>No saved plans yet, so far, in this book</${Empty}>
       <div class="notice"><span class="small">Nothing is backed up first for this one.</span></div>
       <${Dialog} title="A" note="It works once, for twenty-four hours." />
@@ -344,6 +345,7 @@ const WHY = 'Its latest valuation is over a year old now.';"""
         "Kept until … by the retention rule of its category.",
         "Counted when it is funded, its grants not again.",
         "Its latest valuation is over a year old now.",
+        "Due on …, and paid from the joint account.",
         "It works once, for twenty-four hours.",
         "A written acknowledgement is needed for it.",
     ]
@@ -357,6 +359,7 @@ KEPT = {
     ("components/categories.js", "No budget you can see"): "the merge's consequence: none",
     ("components/items.js", "… fine oz × spot"): "a value worked out, or why it isn't yet",
     ("components/loan.js", "… · on or after the start"): "a row's state: it fits the start now",
+    ("components/loan.js", "can be dropped on request"): "PMI's state, with its date",
     ("components/receipt.js", "Read from the PDF's text layer"): "how this receipt was read",
     ("components/storage.js", "Under 7 years"): "a warning while the years are under 7",
     ("components/taxpanels.js", "… 's Form 8606 basis"): "values, each labelled",
@@ -364,6 +367,7 @@ KEPT = {
     ("components/txtable.js", "transfer · an account"): "where it is paired: unseen",
     ("components/wallet.js", "… addresses watched"): "counts, and when they were checked",
     ("screens/account.js", "The file's running balance"): "a mismatch's state, where it starts",
+    ("screens/account.js", "Up to …; no earlier balance"): "an anchor's state: none before it",
     ("screens/budgets.js", "more is assigned than"): "To Budget's label, a warning below 0",
     ("screens/budgets.js", "Moved in from the"): "a figure's label",
     ("screens/budgets.js", "Spent or refunded from"): "a figure's label",
@@ -372,6 +376,8 @@ KEPT = {
     ("screens/gift-dialogs.js", "A birth year that differs"): "a warning while it differs",
     ("screens/giving.js", "the fund · not in net"): "the fund's state",
     ("screens/import.js", "… line … below the rows"): "what the mapping read: lines left out",
+    ("screens/import.js", "The ending value becomes"): "Import's consequence, with its date",
+    ("screens/import.js", "This account is kept by snapshots"): "Import's consequence, dated",
     ("screens/portfolios.js", "Your accounts, and shared"): "what the portfolio holds",
     ("screens/projections.js", "saving … a month"): "a result worked out",
     ("screens/settings.js", "· needed by"): "a previous key's state: what still needs it",
