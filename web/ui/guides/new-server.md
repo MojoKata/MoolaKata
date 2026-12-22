@@ -17,6 +17,10 @@ Write the 12 words on paper, in order, with the fingerprint. Keep two copies in 
 them offline, and never with the backups. Nothing shows them again; **Verify Key** in Settings ›
 Key Storage checks a copy later.
 
+## I've written down the 12 words {#phrase-written}
+
+**Continue** waits for this tick, and then asks for three of the words back.
+
 ## Words back {#words-back}
 
 Three of the words, by their number, from your sheet. Four letters of each are enough. A wrong

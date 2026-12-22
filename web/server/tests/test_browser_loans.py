@@ -189,13 +189,13 @@ def test_an_empty_plan_shows_the_schedule(browser, household, new_loan):
     assert card.locator(".legend").inner_text().split() == ["Schedule", "With", "your", "plan"]
     assert flat(page.locator(SAVED).inner_text()).startswith("Saved Plans No saved plans")
     # The plan's schedule, shown and hidden again: no extra on any row.
-    page.get_by_role("button", name="Show Plan’s Schedule").click()
+    page.get_by_role("button", name="Show Schedule").click()
     wait(page, PLAN_ROWS, problems)
     shown = extras(page)
     assert len(shown) == len(r["planRows"])
     assert shown[0][0] == day(r["planRows"][0]["date"])
     assert {x for _, x in shown} == {"—"}
-    page.get_by_role("button", name="Hide Plan’s Schedule").click()
+    page.get_by_role("button", name="Hide Schedule").click()
     wait(page, PLAN_ROWS, problems, state="detached")
     assert problems == []
     page.close()
@@ -230,7 +230,7 @@ def test_a_monthly_extra_from_and_until_and_where_it_would_be_invested(
     notice = page.locator(f'{RESULTS} .notice:has-text("Investing the same")')
     assert flat(notice.inner_text()) == invested_notice(r, "US stocks")
     # Six payments carry it, from the first due on or after its start to the last before its end.
-    page.get_by_role("button", name="Show Plan’s Schedule").click()
+    page.get_by_role("button", name="Show Schedule").click()
     wait(page, PLAN_ROWS, problems)
     carried = [(d, x) for d, x in extras(page) if x != "—"]
     assert carried == [(day(ahead(n)), "$1,000.00") for n in range(2, 8)]
@@ -253,7 +253,7 @@ def test_a_yearly_extra_goes_with_the_payment_of_its_month(browser, household, n
     r = plan(h, a, yearly="5000", yearlyMonth=3)
     assert_outcome(page, r)
     assert r["plan"]["monthsSaved"] > 0
-    page.get_by_role("button", name="Show Plan’s Schedule").click()
+    page.get_by_role("button", name="Show Schedule").click()
     wait(page, PLAN_ROWS, problems)
     carried = [(d, x) for d, x in extras(page) if x != "—"]
     assert len(carried) >= 5
@@ -325,7 +325,7 @@ def test_biweekly_payments_and_rounding_each_payment_up(browser, household, new_
     worked_out(page, problems, lambda: page.click("#f-biweekly-payments"))
     rounded = plan(h, a, roundTo="100")
     assert_outcome(page, rounded)
-    page.get_by_role("button", name="Show Plan’s Schedule").click()
+    page.get_by_role("button", name="Show Schedule").click()
     wait(page, PLAN_ROWS, problems)
     assert extras(page)[0][1] == "$1.35"
     assert problems == []

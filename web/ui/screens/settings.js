@@ -1671,7 +1671,7 @@ function RotateKey({ close, copies }) {
         written && setStep('check')}
         footer=${html`
           <${Action} type="submit" class="btn primary"
-            why=${written ? null : KEPT_FIRST}>Done</${Action}>
+            why=${written ? null : KEPT_FIRST}>Continue</${Action}>
         `}>
         <${Attention}>They're shown here once.</${Attention}>
         <ol class="phrase" aria-label="The new recovery phrase">${offer.words.map((

@@ -67,7 +67,8 @@ def test_the_welcome_makes_the_key_and_the_first_admin(tmp_path, browser):
         page.locator("ol.phrase").wait_for()
         words = page.locator("ol.phrase li").all_inner_texts()
         assert len(words) == 12 and phrase.from_words(words)
-        page.get_by_role("button", name="I've written them down").click()
+        page.check("#f-phrase-written")
+        page.get_by_role("button", name="Continue", exact=True).click()
         page.get_by_role("button", name="Make Key").wait_for()
         asked = [
             int(re.search(r"\d+", label).group())
@@ -136,7 +137,8 @@ def test_rotate_restarts_the_server_and_it_opens_with_the_new_phrase(tmp_path, b
         page.locator(".dialog ol.phrase").wait_for()
         words = page.locator(".dialog ol.phrase li").all_inner_texts()
         assert len(words) == 12
-        page.get_by_role("button", name="I've written them down").click()
+        page.check("#f-phrase-written")
+        page.get_by_role("button", name="Continue", exact=True).click()
         page.get_by_role("button", name="Rotate and Restart").wait_for()
         asked = [
             int(re.search(r"\d+", label).group())

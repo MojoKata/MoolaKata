@@ -344,7 +344,7 @@ def test_sign_up_shows_once_open_with_its_domains_and_leads_back(site, browser):
     try:
         page, problems = open_page(browser, base + "/ui/")
         page.get_by_role("button", name="Sign up").click()
-        heading(page, "Ask for Account")
+        heading(page, "Request Account")
         assert page.locator(".field:has(#f-email) .hint").inner_text() == (
             "Addresses at home.lan, shaw.family."
         )
@@ -400,7 +400,8 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         page.get_by_role("button", name="Show My Recovery Phrase").click()
         heading(page, "Your Recovery Phrase")
         words = page.locator("ol.phrase li").all_inner_texts()
-        page.get_by_role("button", name="I've Written Them Down").click()
+        page.check("#f-phrase-written")
+        page.get_by_role("button", name="Continue", exact=True).click()
         heading(page, "Check What You Wrote")
         for _ in range(20):
             assert httpx.post(base + "/ui/api/welcome/phrase", headers={"Origin": base}).is_success
@@ -419,7 +420,8 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         page.get_by_role("button", name="Show New Phrase").click()
         heading(page, "Your Recovery Phrase")
         words = page.locator("ol.phrase li").all_inner_texts()
-        page.get_by_role("button", name="I've Written Them Down").click()
+        page.check("#f-phrase-written")
+        page.get_by_role("button", name="Continue", exact=True).click()
         heading(page, "Check What You Wrote")
         key = os.urandom(16)
         master.create_keyring(load(tmp_path / "moolakata.toml"), key)

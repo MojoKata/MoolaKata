@@ -69,10 +69,11 @@
        3. **A dialog that carries out an action**, rather than saving what its fields hold,
           names the action as a command (**Import**, **Copy**, **Pause**, **Rotate and
           Restart**), with **Cancel** beside it, which closes it and does nothing.
-       4. **A secret shown once** (two-step sign-in's recovery codes, a new recovery phrase, a
+       4. **A secret shown once** (two-step sign-in's recovery codes, a recovery phrase, a
           linked copy's access key) asks that it was kept with a checkbox carrying the
-          promise (*I've saved the recovery codes*) and **Done**, off until the box is
-          ticked, its tooltip saying why. An acknowledgement that is ticked is a checkbox; a
+          promise (*I've saved the recovery codes*) and its button, off until the box is
+          ticked, its tooltip saying why: **Continue** where a step follows (a phrase's words
+          typed back), **Done** where the dialog closes. An acknowledgement that is ticked is a checkbox; a
           setting that is on or off stays a switch.
        5. **A dialog that only shows something** closes with **Done**, or **Close** for a
           record shown to read (S12.18.6).

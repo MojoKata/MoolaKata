@@ -1611,7 +1611,7 @@ SCREENS.account = (id) => {
       <div class="list-item"><span class="grow dim">Institution</span>${esc(a.inst)}</div>
       <div class="list-item"><span class="grow dim">Kept current by</span>${esc(a.sync)}</div>
       ${loan ? loanDetails(a) : phys ? physDetails(a) : edu ? eduDetails() : invest ? `<div class="list-item"><span class="grow dim">Lot method</span>FIFO</div><div class="list-item"><span class="grow dim">Unrealized gain</span>${signed(a.bal * 0.21)}</div><div class="list-item"><span class="grow dim">Realized ${state.year}</span>${signed(a.id === 'sch' ? 825 : 1840.22)}</div>${a.id === 'sch' ? `<div class="list-item"><span class="grow dim">Options’ market value</span>${signed(-1005)}</div><div class="list-item"><span class="grow dim">Capital at risk</span>${money(73043)} <span class="small dim">&nbsp;at open ${money(72293)}</span></div>` : ''}` : a.type === 'cash' ? '' : `<div class="list-item"><span class="grow dim">Interest YTD</span>${money(a.id === 'sav' ? 1311.4 : 2.18)}</div>`}
-      ${a.id === 'cold' ? `<div class="notice mt">${icon('sync')}<div>A transfer in of <b>0.05000000 BTC</b> on Oct 3 looks like your transfer out of <b>Coinbase</b> on Oct 2, less a 2,140-sat fee. Match them? ${answers('Yes, match them', 'No, it isn’t a transfer', 'data-act="toast" data-v="Matched: they carry their lots"', 'data-act="toast" data-v="Not a transfer between your accounts"')}</div></div>` : ''}
+      ${a.id === 'cold' ? `<div class="notice mt">${icon('sync')}<div>A transfer in of <b>0.05000000 BTC</b> on Oct 3 looks like your transfer out of <b>Coinbase</b> on Oct 2, less a 2,140-sat fee. Pair them as one transfer? ${answers('Yes, pair them as one transfer', 'No, it isn’t a transfer', 'data-act="toast" data-v="Matched: they carry their lots"', 'data-act="toast" data-v="Not a transfer between your accounts"')}</div></div>` : ''}
       ${a.linked ? `<div class="notice mt">${icon('link')}<div>Read-only copy from <b>doe-parents</b>, shared by Candace Doe. Pulled 2 hours ago. <a data-act="lock">Lock now</a></div></div>` : ''}
     </div></div>${PROJ.filter((x) => x.active && x.onGo === 'account/' + a.id && x.type !== 'education').map((x) => `<div class="card mt"><h3>Projection</h3>${planRow(x)}</div>`).join('')}`;
   } else if (cur === 'Holdings') body = `<div class="toolbar"><span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="trade">Add Trade</button></div>${holdingsTable()}`;
@@ -2560,7 +2560,7 @@ function strategiesTab() {
     { id: 'open', h: 'At Open', kind: 'amount', num: true, hattrs: hid('At open'), v: (x) => x.open, cell: (x) => (x.open == null ? fig(x, null) : `${money(x.open, { cents: false })}<div class="small">${pct((x.pl / x.open) * 100)}</div>`) },
     { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (x) => rowTool(`${x.name} · ${x.und}`, 'data-act="dlg" data-v="strategy"') },
   ], foot: { label: 'Open strategies', cells: { pl: signed(tot('pl'), { cents: false }), now: risk('now'), open: risk('open') } } })}</div>
-  <div class="toolbar mt"><span class="spacer"></span><button class="btn sm" data-act="tab" data-k="pos" data-v="Open">Group Legs on Open Tab…</button><button class="btn sm" data-act="dlg" data-v="optionAdjust">Adjust Contracts…</button></div>`;
+  <div class="toolbar mt"><span class="spacer"></span><button class="btn sm" data-act="tab" data-k="pos" data-v="Open">Group Legs…</button><button class="btn sm" data-act="dlg" data-v="optionAdjust">Adjust Contracts…</button></div>`;
 }
 function optionTradesTab() {
   return dgrid({ key: 'opt-trades', rows: OPTION_TRADES, id: (r) => `${r.inst}|${r.open}`, name: (r) => r.inst, empty: 'No option trades', cols: [
@@ -3566,7 +3566,7 @@ SCREENS['new-server-phrase'] = () => authCard('Your Recovery Phrase', 'They’re
   `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;margin:6px 0 12px">${'harbor velvet pencil orbit lucky tribe canyon modify gallery reward almost shiver'.split(' ').map((w, i) => `<div><span class="small dim">${i + 1}.</span> <b>${w}</b></div>`).join('')}</div>
   <div class="small dim">Fingerprint <code>mk-3f9a…c21e</code> · doe-home · Oct 17, 2026</div>
   <div class="notice small mt">${icon('alert')}<div>A reload, or another browser, shows other words: only the ones you confirm next become the key.</div></div>
-  <button class="btn primary mt" style="width:100%;justify-content:center" data-go="new-server-check">I’ve Written Them Down</button>`);
+  ${ack('I’ve written down the 12 words', 'phrase-written')}<button class="btn primary mt" style="width:100%;justify-content:center" data-go="new-server-check" data-acked aria-disabled="true" title="${KEPT_FIRST}" data-why="${KEPT_FIRST}">Continue</button>`);
 SCREENS['new-server-check'] = () => authCard('Check What You Wrote', '',
   `${wordsBack([3, 7, 11])}
   <div class="row"><button class="btn" data-go="new-server-phrase">Back</button><span class="spacer"></span><button class="btn primary" data-go="setup">Make Key</button></div>`);
@@ -3587,8 +3587,8 @@ SCREENS.disabled = () => authCard('This Account Is Disabled', 'An admin switched
   `${field('Username or email', inp('bart'))}${field('Password', inp('', '', 'password'))}<button class="btn primary" style="width:100%;justify-content:center" data-act="toast" data-v="If that is a disabled account here, the admins will see your request">Ask to Be Made Active Again</button><div class="toolbar mt"><a data-go="signin">Back to sign in</a></div>`);
 SCREENS['two-step'] = () => authCard('Two-Step Sign-In', '',
   `${field('Code', inp('', 'ex: 123 456'))}<button class="btn primary" style="width:100%;justify-content:center" data-act="signin">Sign In</button><div class="toolbar mt"><a data-act="toast" data-v="Type one of your recovery codes. Each works once.">Use a recovery code</a><span class="spacer"></span><a data-go="signin">Back to sign in</a></div>`);
-SCREENS.signup = () => authCard('Ask for Account', '',
-  `${field('Your name', inp(''))}${field('Sex', `<div class="seg">${['Male', 'Female'].map((l) => `<button class="${l === 'Female' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Email address', inp(''), 'Addresses at shaw.family, doe.example.')}${field('Username', inp(''))}${field('Password', inp('', '', 'password'))}<button class="btn primary" style="width:100%;justify-content:center" data-act="toast" data-v="If erin@shaw.family can ask for an account, a link to confirm it is on its way">Ask for Account</button><div class="toolbar mt"><a data-go="signin">Back to sign in</a></div>`);
+SCREENS.signup = () => authCard('Request Account', '',
+  `${field('Your name', inp(''))}${field('Sex', `<div class="seg">${['Male', 'Female'].map((l) => `<button class="${l === 'Female' ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Email address', inp(''), 'Addresses at shaw.family, doe.example.')}${field('Username', inp(''))}${field('Password', inp('', '', 'password'))}<button class="btn primary" style="width:100%;justify-content:center" data-act="toast" data-v="If erin@shaw.family can ask for an account, a link to confirm it is on its way">Request Account</button><div class="toolbar mt"><a data-go="signin">Back to sign in</a></div>`);
 SCREENS['signup-confirm'] = () => authCard('Waiting for Approval', 'Thanks, Erin Shaw: your email is confirmed.',
   `<a class="btn" data-go="signin">Back to sign in</a>`);
 SCREENS['signup-taken'] = () => authCard('Choose Another Username', 'Your email is confirmed; the username you asked for is taken.',
@@ -4001,7 +4001,7 @@ DIALOGS.rotatePhrase = () => ({ title: 'The New Recovery Phrase', body: `<p clas
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;margin:6px 0 12px">${'meadow anchor violin crisp ladder tunnel orbit fossil wagon remind bright solar'.split(' ').map((w, i) => `<div><span class="small dim">${i + 1}.</span> <b>${w}</b></div>`).join('')}</div>
   <div class="small dim">Fingerprint <code>mk-b7ef…5f6d</code> · doe-home · Oct 30, 2026</div>
   ${attention('Keep the old phrase too, until every copy made under it is gone.', '', 'warn', 'alert')}
-  ${ack('I’ve written down the 12 words', 'phrase-written')}`, ok: 'Done', cancel: '', okWhy: KEPT_FIRST });
+  ${ack('I’ve written down the 12 words', 'phrase-written')}`, ok: 'Continue', cancel: '', okWhy: KEPT_FIRST });
 DIALOGS.rotateCheck = () => ({ title: 'Check What You Wrote', body: `<p class="small" style="margin-top:0">Type three of the words from your sheet. Four letters of each are enough.</p>${[2, 6, 10].map((n) => `<div class="field" data-help="words-back"><label for="w-${n}">Word ${n}</label><input class="in" id="w-${n}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>`).join('')}`, ok: 'Rotate and Restart' });
 DIALOGS.copiesKept = () => ({ title: 'Copies Kept', body: `${field('Days of backups kept', inp('7', '', 'spin', '3-365'))}${attention('That is fewer than the 14 days of backups kept: the next backup deletes some, which can’t be undone.')}${field('Recovery phrase', inp('', '', 'secret'))}`, ok: 'Save' });
 DIALOGS.prune = () => {
@@ -4627,19 +4627,19 @@ const GUIDES = {
     <h2 ${hid('Username or email')}>Username or email</h2><p>Either one.</p>
     <h2 ${hid('Password')}>Password</h2><p>Ten wrong passwords in 15 minutes lock the address they came from for 15 minutes, and so do ten password-reset requests (an admin may set other figures). A username that keeps failing is only slowed, never locked.</p>
     <h2>Forgot Password?</h2><p>Opens <b>Forgot Password</b>: MoolaKata emails a link to choose a new password, which works once, for an hour. <b>Send Link</b> sends it; the answer is the same whether or not the account exists. Each request counts toward the lockout like a wrong password.</p>
-    <h2>Sign Up</h2><p>Opens <b>Ask for Account</b>, where the server lets people ask for one.</p>
+    <h2>Sign Up</h2><p>Opens <b>Request Account</b>, where the server lets people ask for one.</p>
     <h2>Two-Step Sign-In</h2><p>With two-step sign-in on, a code from your authenticator app follows the password.</p>
     <h2 ${hid('Code')}>Code</h2><p>The six-digit code your authenticator app shows for MoolaKata. A new one comes every 30 seconds, and each works once. Wrong codes count like wrong passwords, and the fifth wrong one ends the sign-in: start again with your password.</p>
     <h2>Use a Recovery Code</h2><p>One of the recovery codes you saved when you turned two-step sign-in on, for when your phone is lost. Each works once. With none left, ask an admin to reset your two-step sign-in.</p>
     <h2>Account disabled</h2><p>An admin switched the account off. You can ask them to make it active again, once a week, with your username or email and your password: <b>Ask to Be Made Active Again</b>. The answer is the same whatever the account, so it tells nobody whether one exists; a wrong password counts like a wrong sign-in.</p>
     <h2>Back to Sign In</h2><p>Returns to the sign-in screen.</p>`,
-  signup: `<h1>Ask for Account</h1><p>This server lets people ask for an account. An admin approves or rejects each request, and you get an email either way. First, confirm your email from the link MoolaKata sends: the request reaches the admins only once it is confirmed.</p><div class="shot">screenshot · sign-up</div>
+  signup: `<h1>Request Account</h1><p>This server lets people ask for an account. An admin approves or rejects each request, and you get an email either way. First, confirm your email from the link MoolaKata sends: the request reaches the admins only once it is confirmed.</p><div class="shot">screenshot · sign-up</div>
     <h2 ${hid('Your name')}>Your name</h2><p>As others here will see it.</p>
     <h2 ${hid('Sex')}>Sex</h2><p>Your person’s (every user is one): it chooses the words for the family tree.</p>
     <h2 ${hid('Email address')}>Email address</h2><p>A link to confirm it is sent here first. An admin may have limited sign-up to some email domains; the field names them.</p>
     <h2 ${hid('Username')}>Username</h2><p>What you’ll sign in with: lowercase letters, digits, dots, dashes or underscores. Whether it is taken is checked once your email is confirmed, and you choose another then if it is.</p>
     <h2 ${hid('Password')}>Password</h2><p>At least the minimum length (12 characters to start with), and not a common password. You sign in with it once the request is approved.</p>
-    <h2>Ask for Account</h2><p>Sends the link to confirm your email. The answer is the same whether or not the address may ask.</p>`,
+    <h2>Request Account</h2><p>Sends the link to confirm your email. The answer is the same whether or not the address may ask.</p>`,
   'signup-confirm': `<h1>Waiting for Approval</h1><p>Your email address is confirmed. An admin of the household now approves or rejects your request; you’ll get an email either way, and can then sign in with the username and password you chose. A confirmation link works once, for a day. When it has expired, ask for an account again from the sign-in screen.</p>
     <h2>Back to Sign In</h2><p>Returns to the sign-in screen.</p>`,
   'signup-taken': `<h1>Choose Another Username</h1><p>Your email address is confirmed. The username you asked for is checked only now, and someone here has it already, or asked for it first. Your request reaches the admins once you choose one that is free.</p>
@@ -4653,7 +4653,7 @@ const GUIDES = {
   'new-server': `<h1>Welcome to MoolaKata</h1><p>This server is new. Three steps make it yours: its master key, your account, then the price sources that need no key. Everything MoolaKata keeps is encrypted under one <b>master key</b>, which is a <b>recovery phrase</b> of 12 words. You write it down; nothing keeps it for you. MoolaKata asks for it after every restart, and nobody can recover it if it’s lost.</p><div class="shot">screenshot · new server</div>
     <h2>Show My Recovery Phrase</h2><p>Have paper and a pen ready. It makes a new key and shows its 12 words.</p>
     <h2>Your Recovery Phrase</h2><p>Write the 12 words on paper, in order, with the fingerprint. Two copies in two places, one of them offline, is the rule. Nothing shows them again; <b>Verify Key</b> in Settings › Key Storage checks a copy later.</p>
-    <h2>I’ve Written Them Down</h2><p>Goes on to type three of the words back.</p>
+    <h2 id="h-phrase-written">I’ve written down the 12 words</h2><p><b>Continue</b> waits for this tick, and then asks for three of the words back.</p>
     <h2 id="h-words-back">Words back</h2><p>Three of the words, by their number, from your sheet. Four letters of each are enough. A wrong word is refused: check your sheet. <b>Back</b> shows the same words again.</p>
     <h2>Make Key</h2><p>Writes the key, opens the server, and goes on to the admin’s account. From now on the server is locked after every restart until someone enters the phrase.</p>`,
   'setup-prices': `<h1>Price Sources</h1><p>The welcome’s last step: the price sources that need no key. Each is off until you turn it on, and each one on calls the hosts under its name once a day, after the US market close. Turn them on here or later in Settings › Prices, where sources that need a free key are added too.</p><p>Until a source is on, nothing is priced: holdings are valued from the brokers’ files and their last trades, the header reads <b>No price source</b>, and the benchmark charts have no prices yet.</p>
@@ -5248,7 +5248,7 @@ const GUIDES = {
     <h2 id="h-break-glass-code">Break-glass code</h2><p>The code <code>keys break-glass</code> printed on the host, such as <code>BG-7K3Q-9XWM</code>, in any case, with or without its dashes.</p>
     <h2 id="h-words-back">Words back</h2><p>Three of the new phrase’s words, from your sheet. Four letters of each are enough. <b>Rotate and Restart</b> then rotates, and MoolaKata restarts; the page waits for it on the locked screen.</p>
     <h2 id="h-lost-phrase">Do You Have the Recovery Phrase?</h2><p><b>No</b> asks for a break-glass code in its place. While the server runs, a lost phrase is replaced by rotating, with a break-glass code from the host in its place. Once the server stops, nothing opens the data: rotate now.</p>
-    <h2 id="h-phrase-written">I’ve written down the 12 words</h2><p><b>Done</b> waits for this tick, and then asks for three of the words back.</p>
+    <h2 id="h-phrase-written">I’ve written down the 12 words</h2><p><b>Continue</b> waits for this tick, and then asks for three of the words back.</p>
     <h2 id="h-re-encrypt">Re-encrypt Now</h2><p>A new data key, the phrase unchanged. MoolaKata restarts at once, locked, and the unlock, before the server serves, re-keys the database, re-encrypts the receipt files and gives every secret a fresh key, after a verified backup. The phrase given at that unlock wraps the new key, and the locked screen shows the progress. It asks, for each copy on this host, whether to re-encrypt it (the default), delete it or leave it; a backup made since, the run’s own first one among them, is re-encrypted too. For when the data key may have been read: a memory dump or a debugging session. Your password is asked again when it was given over 10 minutes ago. A leaked phrase calls for a rotation, which re-encrypts too. It closes nothing made before it: every earlier copy still opens with the key it was made under, so a leak also means deleting those copies wherever they are.</p>
     <h2 id="h-copies-at-re-encryption">The copies on this host</h2><p>At a rotation or a re-encryption, what to do with each copy: re-encrypt it (the default), delete it, or leave it as it is. A copy that needs a previous phrase can only be left or deleted.</p>
     <h2 id="h-scheduled">Scheduled</h2><p>A re-encryption waiting for the restart: the unlock runs it before the server serves, with the phrase given there, and the locked screen shows its progress.</p>
@@ -6315,7 +6315,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act],[data-go]');
   if (!t) { if (!e.target.closest('#menu, #menu-sub, #menu-sub2')) closeMenu(); else if (e.target.closest('#menu a[href]')) setTimeout(closeMenu); return; }
   const inMenu = !!t.closest('#menu, #menu-sub, #menu-sub2');
-  if (t.dataset.act === 'ok' && t.getAttribute('aria-disabled') === 'true') return;
+  if ((t.dataset.act === 'ok' || t.hasAttribute('data-acked')) && t.getAttribute('aria-disabled') === 'true') return;
   // An item shown off does nothing, its tooltip saying why.
   if (inMenu && t.getAttribute('aria-disabled') === 'true') return;
   // A submenu opens beside its item; a column's check shows or hides it and stays open (S12.20.4).
@@ -6454,7 +6454,7 @@ document.addEventListener('change', (e) => {
   const el = e.target, num = +String(el.value).replace(/[^0-9.]/g, '') || 0;
   if (el.dataset.act === 'year') { state.year = +el.value; render(); }
   if (el.matches?.('[data-ack]')) {
-    const ok = el.closest('.dialog')?.querySelector('[data-act=ok]');
+    const ok = (el.closest('.dialog') || document).querySelector('[data-act=ok], [data-acked]');
     if (ok && el.checked) { ok.removeAttribute('aria-disabled'); ok.removeAttribute('title'); }
     else if (ok) { ok.setAttribute('aria-disabled', 'true'); ok.title = ok.dataset.why || ''; }
   }

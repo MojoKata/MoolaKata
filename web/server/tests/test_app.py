@@ -507,7 +507,7 @@ def test_sign_up_through_the_app(page):
     guest.fill("#f-email", "erin@shaw.family")
     guest.fill("#f-username", "jane")  # taken: it is asked for again once the email is confirmed
     guest.fill("#f-password", "a long passphrase for erin")
-    guest.get_by_role("button", name="Ask for Account").click()
+    guest.get_by_role("button", name="Request Account").click()
     guest.wait_for_selector("text=a link to confirm it is on its way")
     url = last_mail_link()
     assert "/ui/signup/confirm#" in url

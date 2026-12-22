@@ -114,7 +114,7 @@ export default function SignIn() {
       setForm({ ...form, [k]: v });
     const domains = signupOpen?.domains || [];
     return html`
-      <${AuthCard} title="Ask for Account" guide="signup">
+      <${AuthCard} title="Request Account" guide="signup">
         ${sent
           ? html`
             <div class="notice"
@@ -169,7 +169,7 @@ export default function SignIn() {
                           width: '100%',
                           justifyContent: 'center',
                         }}
-                          disabled=${signUp.busy}>Ask for Account</button>
+                          disabled=${signUp.busy}>Request Account</button>
                         </form>
           `}
         <div class="toolbar mt"><button type="button" class="linklike" onClick=${() => {

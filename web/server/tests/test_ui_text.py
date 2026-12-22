@@ -76,7 +76,7 @@ def test_the_texts_read_cover_each_place_title_case_goes():
           <button class="link-btn">min</button><button aria-pressed="true">Chart</button>
           <a class="btn sm" href="/ui/rules/new">Add rule</a>
           <a href="/ui/">Back to the dashboard</a>
-          <button class="linklike" aria-label="Yes, match them">Yes</button>
+          <button class="linklike" aria-label="Yes, pair them as one transfer">Yes</button>
           <th>Cost basis</th><div class="label">Net worth</div>
           <${Action} why=${w}>Make active</${Action}>
           <${DraftDialog} title="New rule" label="Add the rule" />
@@ -293,7 +293,10 @@ AROUND_VALUES = {
     ("components/tour.js", "uses you can see"),  # a tour's step (S12.17)
     ("components/tour.js", "more you can't see"),  # a tour's step
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
-    ("screens/account.js", "Match them?"),  # a question, its answers Yes and No (S12.19.4)
+    (
+        "screens/account.js",
+        "Pair them as one transfer?",
+    ),  # a question, its answers Yes and No (S12.19.4)
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
     ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
@@ -307,7 +310,7 @@ AROUND_VALUES = {
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
     ("screens/settings.js", "more in accounts you don't see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send
-    ("screens/signin.js", "can ask for an account"),  # the answer to Ask for Account
+    ("screens/signin.js", "can ask for an account"),  # the answer to Request Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
     ("screens/users.js", "This turns off two-step sign-in"),  # Turn It Off's consequence
 }

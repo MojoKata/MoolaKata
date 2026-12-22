@@ -37,7 +37,7 @@ snapshots and backups among them.
 
 ## I've written down the 12 words {#phrase-written}
 
-**Done** waits for this tick, and then asks for three of the words back.
+**Continue** waits for this tick, and then asks for three of the words back.
 
 ## Words back
 

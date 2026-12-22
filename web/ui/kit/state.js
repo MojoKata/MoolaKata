@@ -59,7 +59,7 @@ export function Attention({ children, actions, tone = 'warn', icon }) {
 
 /**
  * A notice's question answered (S12.19.4): Yes and No, drawn as links, each named for a
- * screen reader by its whole answer (`yes`: "Yes, match them"). `busy` holds both off while
+ * screen reader by its whole answer (`yes`: "Yes, pair them as one transfer"). `busy` holds both off while
  * an answer is at work.
  * @param {{ yes: string, no: string, onYes: () => void, onNo: () => void, busy?: boolean }} p
  */

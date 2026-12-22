@@ -1163,7 +1163,7 @@ function TransferPairs({ a, reload }) {
             )} and arrived in ${x
             .toAccount} on ${date(
               x.toDate,
-            )}. Match them? <${Answers} yes="Yes, match them" no="No, it isn't a transfer"
+            )}. Pair them as one transfer? <${Answers} yes="Yes, pair them as one transfer" no="No, it isn't a transfer"
               busy=${act.busy} onYes=${() => act.run(x, true).catch(() => {})}
               onNo=${() => act.run(x, false).catch(() => {})} /></div>
         </div>

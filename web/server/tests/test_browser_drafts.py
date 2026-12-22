@@ -1266,8 +1266,8 @@ def test_not_a_transfer_undoes_the_match_through_the_save(browser, household):
         browser, h, path, ':is(tr, [role=row]):has-text("From checking") .row-tool'
     )
     page.click(':is(tr, [role=row]):has-text("From checking") .row-tool')
-    wait(page, '.dialog button:has-text("Undo Match"):enabled', problems)
-    page.click('.dialog button:has-text("Undo Match")')
+    wait(page, '.dialog button:has-text("Unpair Transfer"):enabled', problems)
+    page.click('.dialog button:has-text("Unpair Transfer")')
     wait(page, ".dialog", problems, state="detached")
     assert pair() is None
     assert h.c.get(f"/ui/api/transactions/{out['id']}").json()["transferId"] is None
@@ -1277,7 +1277,7 @@ def test_not_a_transfer_undoes_the_match_through_the_save(browser, household):
 
 def test_an_actions_leg_shows_not_a_transfer_off_saying_why(browser, household):
     """S2.4.7, S12.19.1: a corporate action's two transactions are never let go of each other,
-    so Undo Match is shown off on its leg, its tooltip why its figures are kept."""
+    so Unpair Transfer is shown off on its leg, its tooltip why its figures are kept."""
     h = household
     acct = made(make(h.c, "Acct", name="Renamed", type="brokerage"))
     buy = saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(2)}-03", kind="buy",
@@ -1295,8 +1295,8 @@ def test_an_actions_leg_shows_not_a_transfer_off_saying_why(browser, household):
     row = ':is(tr, [role=row]):has-text("NEWCO") .row-tool'
     page, problems = signed_in(browser, h, path, row)
     page.click(row)
-    off = page.locator('.dialog button:has-text("Undo Match")')
-    wait(page, '.dialog button:has-text("Undo Match")[aria-disabled="true"]', problems)
+    off = page.locator('.dialog button:has-text("Unpair Transfer")')
+    wait(page, '.dialog button:has-text("Unpair Transfer")[aria-disabled="true"]', problems)
     why = "A corporate action's transaction changes only its memo, category, tags and mark."
     assert off.get_attribute("data-tip") == why
     off.click(force=True)  # a click on a button shown off does nothing
