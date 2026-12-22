@@ -987,6 +987,16 @@ def recipients(s: Session, alert: Alert) -> list[User]:
     ]
 
 
+def sweep(server) -> list[Alert]:
+    """The alerts task, every 15 minutes: the alerts evaluated, then the navigation's counts
+    of each user with a page open worked out again, since some move with the clock alone (a
+    filing falling due, an occasion entering its lead time), and sent to those whose counts
+    changed (S12.1.1.1)."""
+    opened = evaluate(server)
+    server.recount()
+    return opened
+
+
 def evaluate(server) -> list[Alert]:
     """Run every check in a read transaction, then open, update and resolve alerts, writing
     only what changed (S12.11.2). A check that fails leaves its alerts as they are. Returns the
@@ -1196,28 +1206,20 @@ def _owned(user_id: str):
     )
 
 
-def unseen(s: Session, user_id: str, admin: bool) -> int:
+def waiting(s: Session, user_id: str, admin: bool) -> int:
+    """The Alerts entry's badge (S12.11.4): the open alerts the user hasn't dismissed."""
     return sum(
         1
         for a, st in s.execute(visible(user_id, admin))
-        if a.resolvedAt is None and (st is None or (st.seenAt is None and st.dismissedAt is None))
+        if a.resolvedAt is None and (st is None or st.dismissedAt is None)
     )
-
-
-def mark_seen(s: Session, user_id: str, admin: bool) -> None:
-    """Opening the Alerts screen marks every alert it lists seen, resolved ones too, each at
-    the first opening (S12.11.3)."""
-    now = clock.now()
-    for a, st in s.execute(visible(user_id, admin)).all():
-        if st is None or st.seenAt is None:
-            _state(s, a.id, user_id).seenAt = now
 
 
 def dismiss(s: Session, user_id: str, admin: bool, alert_id: str) -> bool:
     for a, st in s.execute(visible(user_id, admin)).all():
         if a.id == alert_id and a.resolvedAt is None and (st is None or st.dismissedAt is None):
             st = _state(s, a.id, user_id)
-            st.dismissedAt = st.seenAt = clock.now()
+            st.dismissedAt = clock.now()
             return True
     return False
 

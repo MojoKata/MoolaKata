@@ -1,4 +1,4 @@
-"""Alerts (requirements S12.11): the screen's list, seen and dismissed, and the navigation's
+"""Alerts (requirements S12.11): the screen's list and dismissing, and the navigation's
 counts, which the live stream asks for again when an alert opens."""
 
 import datetime as dt
@@ -30,7 +30,6 @@ class AlertRow(Model):
     resolvedAt: dt.datetime | None
     resolution: str | None
     forAdmins: bool
-    seen: bool
 
 
 class AlertList(Model):
@@ -59,7 +58,6 @@ def list_alerts(request: Request, c: Caller = Depends(caller)):
                 resolvedAt=a.resolvedAt,
                 resolution=a.resolution,
                 forAdmins=a.userId is None,
-                seen=st is not None and st.seenAt is not None,
             )
             for a, st in s.execute(alerts.visible(c.id, c.admin)).all()
             if st is None or st.dismissedAt is None or a.resolvedAt is not None
@@ -76,16 +74,6 @@ def list_alerts(request: Request, c: Caller = Depends(caller)):
     )
 
 
-@router.post("/alerts/seen", status_code=204)
-def seen(request: Request, c: Caller = Depends(caller)):
-    """Opening the screen marks the caller's alerts as seen, which clears the badge."""
-    srv = server(request)
-    with srv.db.tx(user=c.id) as s:
-        alerts.mark_seen(s, c.id, c.admin)
-    srv.events.publish("badges", {}, users=[c.id])
-    return Response(status_code=204)
-
-
 @router.post("/alerts/{alert_id}/dismiss", status_code=204)
 def dismiss(alert_id: str, request: Request, c: Caller = Depends(caller)):
     """Dismissed for the caller alone; it stays open for anyone else it is for."""
@@ -93,7 +81,6 @@ def dismiss(alert_id: str, request: Request, c: Caller = Depends(caller)):
     with srv.db.tx(user=c.id) as s:
         if not alerts.dismiss(s, c.id, c.admin, alert_id):
             raise Problem(404, "not-found", "That alert is not open for you.")
-    srv.events.publish("badges", {}, users=[c.id])
     return Response(status_code=204)
 
 

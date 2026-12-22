@@ -10,6 +10,8 @@ from conftest import make_user, sign_in
 from edits import attach, change, detach, make, option_trade, remove, saved, share
 from test_accounts import add, new_account
 from test_receipts import png, upload
+from test_taxbooks import book as tax_book
+from test_taxbooks import couple, dependent, person  # noqa: F401 - couple, a fixture
 
 from moolakata import clock
 
@@ -187,6 +189,144 @@ def test_a_filed_federal_return_ends_the_wash_sales_count_and_a_change_after_it_
     assert badges(jane)["taxes"] == 1 and len(attention(jane, "changed-after-filing")) == 1
 
 
+def test_taxes_counts_each_issue_to_review_and_nothing_that_only_informs(monkeypatch):
+    """S12.1.1.1: of a book's Issues, those a person acts on and that clear once acted on
+    count, one each; lots without a basis, and what only informs, don't; a book whose year a
+    federal return has closed, or one the person may only read, counts none."""
+    from types import SimpleNamespace as NS
+
+    from moolakata import badges as b
+    from moolakata.store import scoping
+    from moolakata.taxes import books, closed, panels
+
+    every = ["changed-after-filing", "differs-from-filed", "carryover-share", "left-out",
+             "option-unresolved", "sale-without-lot", "acquired-unknown", "acquired-missing",
+             "basis-missing", "possible-wash-sale", "sale-acquired-missing", "sale-basis",
+             "claimed-twice", "claimed-elsewhere", "form-8615", "gift-basis"]  # fmt: skip
+    open_, filed, read = NS(id="open"), NS(id="filed"), NS(id="read")
+    store = {x.id: x for x in (open_, filed, read)}
+    monkeypatch.setattr(
+        books,
+        "visible",
+        lambda s, u: [
+            (open_, NS(writable=True)),
+            (filed, NS(writable=True)),
+            (read, NS(writable=False)),
+        ],
+    )
+    monkeypatch.setattr(closed, "closing_filing", lambda s, x: "1040" if x is filed else None)
+    monkeypatch.setattr(panels, "spouse_accounts", lambda s, x: [])
+    monkeypatch.setattr(panels, "form_8949", lambda s, x, spouses: ([], []))
+    monkeypatch.setattr(panels, "issues", lambda s, x, rows, washes: [
+        NS(kind=k) for k in every])  # fmt: skip
+    monkeypatch.setattr(scoping, "as_server", lambda s, why: _Same(NS(get=lambda _, i: store[i])))
+    assert b._to_review(None, "User_jane") == len(b.TO_REVIEW) == 7
+    assert set(every) >= b.TO_REVIEW
+
+
+class _Same:
+    def __init__(self, s):
+        self.s = s
+
+    def __enter__(self):
+        return self.s
+
+    def __exit__(self, *_):
+        return False
+
+
+def _settle_expired(c, acct, expiry):
+    [held] = c.get("/ui/api/positions", params={"kind": "options"}).json()["open"]
+    r = c.post(f"/ui/api/accounts/{acct}/options/{held['instrumentId']}/settle",
+               json={"how": "expired", "date": expiry, "contracts": "1"})  # fmt: skip
+    assert r.status_code == 201, r.text
+
+
+def test_a_sale_without_a_lot_an_options_end_and_a_moved_in_sales_day_count_until_given(two):
+    """S8.4: each counts while it is listed, and goes once acted on: the shares the sale sold
+    bought, the option's end recorded, the day the moved-in shares were bought typed."""
+    c, ids_ = two
+    jane = c["jane"]
+    book = make(jane, "TaxBk", year=2026, filers=[ids_["jane"]]).json()
+    assert book and "taxes" not in badges(jane)
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    add(jane, brk["id"], "10000.00", "2026-01-02", kind="deposit")
+    _trade(jane, brk["id"], "2026-05-01", "sell", "3", "100")
+    assert badges(jane)["taxes"] == 1
+    saved(option_trade(jane, brk["id"], "2026-10-01", "buy-to-open", "AAPL", "put", "200",
+                       "2026-11-20", "1", "3.00"))  # fmt: skip
+    assert badges(jane)["taxes"] == 2
+    moved = add(jane, brk["id"], "0.00", "2026-01-12", kind="transfer-in", symbol="VTI",
+                quantity="5", costBasis="400")  # fmt: skip
+    _trade(jane, brk["id"], "2026-03-02", "sell", "2", "120", symbol="VTI")
+    assert badges(jane)["taxes"] == 3
+    _trade(jane, brk["id"], "2026-04-01", "buy", "3", "90")
+    assert badges(jane)["taxes"] == 2
+    _settle_expired(jane, brk["id"], "2026-11-20")
+    assert badges(jane)["taxes"] == 1
+    moved = jane.get(f"/ui/api/transactions/{moved['id']}").json()
+    saved(
+        change(
+            jane,
+            "Txn",
+            moved,
+            transferLots=[{"acquiredOn": "2020-01-02", "quantity": "5", "costBasis": "400"}],
+        )
+    )
+    assert "taxes" not in badges(jane)
+
+
+def test_issues_to_review_stop_counting_once_the_years_federal_return_is_filed(two):
+    c, ids_ = two
+    jane = c["jane"]
+    book = make(jane, "TaxBk", year=2026, filers=[ids_["jane"]]).json()
+    brk = new_account(jane, name="Brokerage", type="brokerage")
+    _trade(jane, brk["id"], "2026-05-01", "sell", "3", "100")
+    assert badges(jane)["taxes"] == 1
+    filed = make(jane, "Filng", bookId=book["id"], jurisdiction="federal", form="1040",
+                 progress="filed", filedOn="2026-12-19")  # fmt: skip
+    assert filed.status_code == 200, filed.text
+    assert "taxes" not in badges(jane)
+
+
+def test_a_person_claimed_on_two_books_counts_on_each_until_one_lets_them_go(couple):  # noqa: F811
+    """S8.14.5: a child claimed on both spouses' books counts on each; a filer claimed on
+    another's book counts on their own; each goes once the claim is taken away."""
+    from edits import remove as drop_record
+
+    jane, john, a_id, b_id = couple
+    kid = person(jane, "Bart Doe", "male", birthYear=2012)
+    mine = tax_book(jane, 2026, [a_id])
+    theirs = tax_book(john, 2026, [b_id])
+    assert dependent(jane, mine["id"], kid).status_code == 200
+    assert "taxes" not in badges(jane)
+    his = dependent(john, theirs["id"], kid).json()
+    assert badges(jane)["taxes"] == 1 and badges(john)["taxes"] == 1
+    saved(drop_record(john, "TxDep", his))
+    assert "taxes" not in badges(jane) and "taxes" not in badges(john)
+    pb = john.get("/ui/api/profile").json()["personId"]
+    him = dependent(jane, mine["id"], pb, claimedAs="qualifying relative")
+    assert him.status_code == 200, him.text
+    assert badges(john)["taxes"] == 1
+    saved(drop_record(jane, "TxDep", him.json()))
+    assert "taxes" not in badges(john)
+
+
+def test_a_joint_returns_carryover_counts_until_the_filer_types_their_share(server, frozen):
+    """S8.17: their share of last year's joint carryover is theirs to type; once typed, it
+    goes."""
+    from test_last_year import Couple
+
+    w = Couple(server)
+    w.last_year("joint")
+    b = w.book(2026, "jane", ())
+    jane = w.c["jane"]
+    assert badges(jane)["taxes"] == 1
+    got = jane.get(f"/ui/api/tax-books/{b['id']}").json()
+    saved(change(jane, "TaxBk", got, carryoverShareShort="40.00", carryoverShareLong="150.00"))
+    assert "taxes" not in badges(jane)
+
+
 # ---- Sent on the live stream (S12.6) ----
 
 
@@ -275,3 +415,42 @@ def test_the_broker_names_the_users_with_a_stream_open():
     assert b.users() == {"User_a", "User_b"}
     b.unsubscribe(one)
     assert b.users() == {"User_a", "User_b"}
+
+
+def test_an_alert_raised_and_one_dismissed_send_badges(server, two, heard):
+    """S12.11.4: an alert opened for her moves her Alerts count, and dismissing it moves it
+    back; John's counts move with neither."""
+    from test_alerts import _alert
+
+    c, ids_ = two
+    heard.clear()
+    a = _alert("backups", ids_["jane"])
+    with server.db.tx(unscoped="test") as s:
+        s.add(a)
+    assert heard == [[ids_["jane"]]] and badges(c["jane"])["alerts"] == 1
+    assert c["jane"].post(f"/ui/api/alerts/{a.id}/dismiss").status_code == 204
+    assert heard == [[ids_["jane"]]] * 2 and "alerts" not in badges(c["jane"])
+
+
+def test_the_alerts_task_sends_the_counts_the_clock_alone_moved(server, two, heard):
+    """S12.1.1.1: a filing falls due with nothing written: the alerts task, every quarter of
+    an hour, sends the counts that moved, to their users only."""
+    from moolakata import alerts, settings
+    from moolakata.ids import SYSTEM
+
+    c, ids_ = two
+    jane = c["jane"]
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "sessionIdleMinutes", 10080, SYSTEM)  # her page stays open a while
+    book = make(jane, "TaxBk", year=2026, filers=[ids_["jane"]]).json()
+    due = make(jane, "Filng", bookId=book["id"], jurisdiction="state", place="Ohio",
+               form="IT 1040", dueDate="2026-12-20")  # fmt: skip
+    assert due.status_code == 200, due.text
+    alerts.sweep(server)
+    heard.clear()
+    alerts.sweep(server)
+    assert heard == []
+    clock.fix(T0 + dt.timedelta(hours=13))  # past midnight: the 20th is gone
+    alerts.sweep(server)
+    assert [ids_["jane"]] in heard and all(ids_["john"] not in x for x in heard)
+    assert badges(jane)["taxes"] == 1

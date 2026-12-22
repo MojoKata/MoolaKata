@@ -175,7 +175,7 @@ def register_tasks(server: Server) -> None:
     from . import alerts
 
     server.tasks.register(
-        "alerts", lambda ctx: alerts.evaluate(server), Every(900), last.get("alerts")
+        "alerts", lambda ctx: alerts.sweep(server), Every(900), last.get("alerts")
     )
 
     def host_events(ctx: TaskContext) -> None:

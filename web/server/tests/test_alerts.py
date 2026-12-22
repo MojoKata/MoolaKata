@@ -152,20 +152,24 @@ def test_an_overdue_statement_alerts_the_accounts_owner(server, admin_client, fr
     assert listed(c)["open"] == []
 
 
-def test_seen_and_dismissed_are_each_persons_own(server, admin_client, frozen):
+def test_dismissed_is_each_persons_own(server, admin_client, frozen):
+    """S12.11.4: an alert dismissed leaves that person's badge and list alone; another's
+    keeps it."""
     make_user(server, "root2", admin=True)
     other = sign_in(server, "root2")
     with server.db.tx(unscoped="test") as s:
         s.add(TaskRun(name="backups", startedAt=T0, finishedAt=T0, error="disk full"))
     alerts.evaluate(server)
-    assert admin_client.post("/ui/api/alerts/seen").status_code == 204
-    assert admin_client.get("/ui/api/badges").json() == {}
+    assert admin_client.get("/ui/api/badges").json() == {"alerts": 1}
     assert other.get("/ui/api/badges").json() == {"alerts": 1}
     aid = listed(other)["open"][0]["id"]
     assert other.post(f"/ui/api/alerts/{aid}/dismiss").status_code == 204
-    assert listed(other)["open"] == []
+    assert listed(other)["open"] == [] and other.get("/ui/api/badges").json() == {}
     assert len(listed(admin_client)["open"]) == 1
+    assert admin_client.get("/ui/api/badges").json() == {"alerts": 1}
     assert other.post(f"/ui/api/alerts/{aid}/dismiss").status_code == 404
+    # Nothing marks an alert seen any more (S12.1.1.1).
+    assert admin_client.post("/ui/api/alerts/seen").status_code in (404, 405)
 
 
 def test_the_phrase_check_comes_due_after_a_year(server, admin_client, frozen):
@@ -1012,10 +1016,9 @@ def test_an_alert_email_links_its_fix_or_the_alerts_screen_from_the_public_url(s
     ]
 
 
-def test_seen_and_dismissed_mark_each_persons_own_state_of_that_alert(server, frozen):
-    """S12.11.2, S12.11.3: opening the screen marks the user's alerts seen and Dismiss hides
-    one for the user alone, each on that user's own state of that alert. Read unscoped, as the
-    alerts task reads: only the code's own filters pick the state."""
+def test_dismissed_marks_each_persons_own_state_of_that_alert(server, frozen):
+    """S12.11.2: Dismiss hides one for the user alone, on that user's own state of that alert.
+    Read unscoped, as the alerts task reads: only the code's own filters pick the state."""
     from sqlalchemy import select
 
     from moolakata.store.entities.alerts import Alert, AlertState
@@ -1028,40 +1031,35 @@ def test_seen_and_dismissed_mark_each_persons_own_state_of_that_alert(server, fr
         users = {ada.id: "admin", bea.id: "bea"}
         s.add_all([older, newer])
         s.flush()
-        # As an opened alert's email leaves them (S12.11.5): emailed, not yet seen.
+        # As an opened alert's email leaves them (S12.11.5).
         s.add_all([
             AlertState(alertId=a.id, userId=u, emailedAt=T0) for a in (older, newer) for u in users
         ])  # fmt: skip
-    at(minutes=1)
-    with server.db.tx(unscoped="test") as s:
-        alerts.mark_seen(s, ada.id, True)
-        alerts.mark_seen(s, bea.id, True)
     at(minutes=2)
     with server.db.tx(unscoped="test") as s:
         assert alerts.dismiss(s, ada.id, True, older.id)
-    seen, dismissed = T0 + dt.timedelta(minutes=1), T0 + dt.timedelta(minutes=2)
+    dismissed = T0 + dt.timedelta(minutes=2)
     with server.db.read(unscoped="test") as s:
         titles = {a.id: a.title for a in s.scalars(select(Alert))}
         states = sorted(
-            (users[st.userId], titles[st.alertId], st.emailedAt, st.seenAt, st.dismissedAt)
+            (users[st.userId], titles[st.alertId], st.emailedAt, st.dismissedAt)
             for st in s.scalars(select(AlertState))
         )
         shown = {
             name: [
-                (a.title, st.seenAt, st.dismissedAt)
-                for a, st in s.execute(alerts.visible(uid, True)).all()
+                (a.title, st.dismissedAt) for a, st in s.execute(alerts.visible(uid, True)).all()
             ]
             for uid, name in users.items()
         }
     assert states == [
-        ("admin", "backups", T0, dismissed, dismissed),
-        ("admin", "prices", T0, seen, None),
-        ("bea", "backups", T0, seen, None),
-        ("bea", "prices", T0, seen, None),
+        ("admin", "backups", T0, dismissed),
+        ("admin", "prices", T0, None),
+        ("bea", "backups", T0, None),
+        ("bea", "prices", T0, None),
     ]
     assert shown == {
-        "admin": [("prices", seen, None), ("backups", dismissed, dismissed)],
-        "bea": [("prices", seen, None), ("backups", seen, None)],
+        "admin": [("prices", None), ("backups", dismissed)],
+        "bea": [("prices", None), ("backups", None)],
     }
 
 
@@ -1178,51 +1176,39 @@ def test_an_admins_alert_gives_way_only_to_the_admins_own_alert_of_that_cause_an
     ])  # fmt: skip
 
 
-def test_the_badge_counts_open_alerts_not_seen_and_opening_the_screen_marks_each_once(
-    server, frozen
-):
-    """S12.11.3, S12.11.4: the badge counts the user's open alerts they have not seen (an
-    emailed one among them) nor dismissed; opening the screen marks every alert it lists seen,
-    a resolved one too, each at the first opening, on the user's own state. Read unscoped, as
-    the alerts task reads: only the code's own filters pick the alerts."""
-    from sqlalchemy import select
+def test_the_badge_counts_the_open_alerts_the_user_has_not_dismissed(server, frozen):
+    """S12.11.4, S12.1.1.1: the badge counts the user's open alerts (an emailed one among
+    them), never one they dismissed nor one resolved, nor another user's; another's dismissal
+    of an alert they both see leaves theirs counted. Read unscoped, as the alerts task reads:
+    only the code's own filters pick the alerts."""
+    from moolakata.store.entities.alerts import AlertState
 
-    from moolakata.store.entities.alerts import Alert, AlertState
-
-    jane = make_user(server, "jane")
-    fresh, emailed, seen, dismissed = (
-        _alert(key, jane.id) for key in ("fresh", "emailed", "seen", "dismissed")
-    )
+    jane, bea = make_user(server, "jane"), make_user(server, "bea", admin=True)
+    fresh, emailed, dismissed = (_alert(key, jane.id) for key in ("fresh", "emailed", "gone"))
+    shared = _alert("prices")
     with server.db.tx(unscoped="test") as s:
-        s.add_all([fresh, emailed, seen, dismissed, _alert("resolved", jane.id, resolved=T0),
-                   _alert("prices")])  # fmt: skip
+        s.add_all([fresh, emailed, dismissed, shared, _alert("resolved", jane.id, resolved=T0),
+                   _alert("bea's", bea.id)])  # fmt: skip
         s.flush()
-        s.add_all([
-            AlertState(alertId=emailed.id, userId=jane.id, emailedAt=T0),
-            AlertState(alertId=seen.id, userId=jane.id, seenAt=T0),
-        ])  # fmt: skip
+        s.add(AlertState(alertId=emailed.id, userId=jane.id, emailedAt=T0))
     with server.db.tx(unscoped="test") as s:
         assert alerts.dismiss(s, jane.id, False, dismissed.id)
     with server.db.read(unscoped="test") as s:
-        assert alerts.unseen(s, jane.id, False) == 2
-    for minutes in (1, 2):
-        at(minutes=minutes)
-        with server.db.tx(unscoped="test") as s:
-            alerts.mark_seen(s, jane.id, False)
+        assert alerts.waiting(s, jane.id, False) == 2
+        assert alerts.waiting(s, bea.id, True) == 2  # her own and the admins'
+    with server.db.tx(unscoped="test") as s:
+        assert alerts.dismiss(s, bea.id, True, shared.id)
     with server.db.read(unscoped="test") as s:
-        assert alerts.unseen(s, jane.id, False) == 0
-        titles = {a.id: a.title for a in s.scalars(select(Alert))}
-        states = sorted(
-            (titles[st.alertId], st.userId, st.seenAt) for st in s.scalars(select(AlertState))
-        )
-    first = T0 + dt.timedelta(minutes=1)
-    assert states == [
-        ("dismissed", jane.id, T0),
-        ("emailed", jane.id, first),
-        ("fresh", jane.id, first),
-        ("resolved", jane.id, first),
-        ("seen", jane.id, T0),
-    ]
+        assert alerts.waiting(s, bea.id, True) == 1
+        assert alerts.waiting(s, _admin_id(s), True) == 1
+
+
+def _admin_id(s) -> str:
+    from sqlalchemy import select
+
+    from moolakata.store.entities.users import User
+
+    return s.scalars(select(User.id).where(User.username == "admin")).one()
 
 
 def _opened(title: str, user_id, hours_ago: float, about: str):
@@ -1256,8 +1242,8 @@ def test_a_daily_summary_lists_each_users_alerts_opened_in_one_email(server, fro
         ])  # fmt: skip
         s.flush()
         s.add_all([
-            AlertState(alertId=pledge.id, userId=jane.id, seenAt=T0),
-            AlertState(alertId=dismissed.id, userId=jane.id, seenAt=T0, dismissedAt=T0),
+            AlertState(alertId=pledge.id, userId=jane.id),
+            AlertState(alertId=dismissed.id, userId=jane.id, dismissedAt=T0),
         ])  # fmt: skip
     assert alerts.daily_summaries(server) == 2
     sent = sorted(

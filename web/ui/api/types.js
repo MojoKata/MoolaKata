@@ -226,7 +226,6 @@
  * @property {(string | null)} resolvedAt
  * @property {(string | null)} resolution
  * @property {boolean} forAdmins
- * @property {boolean} seen
  */
 
 /**

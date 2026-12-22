@@ -1387,10 +1387,6 @@
             ],
             "title": "Resolvedat"
           },
-          "seen": {
-            "title": "Seen",
-            "type": "boolean"
-          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1409,8 +1405,7 @@
           "openedAt",
           "resolvedAt",
           "resolution",
-          "forAdmins",
-          "seen"
+          "forAdmins"
         ],
         "title": "AlertRow",
         "type": "object"
@@ -35462,24 +35457,6 @@
           }
         },
         "summary": "List Alerts",
-        "tags": [
-          "alerts"
-        ]
-      }
-    },
-    "/ui/api/alerts/seen": {
-      "post": {
-        "description": "Opening the screen marks the caller's alerts as seen, which clears the badge.",
-        "operationId": "seen_ui_api_alerts_seen_post",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Seen",
         "tags": [
           "alerts"
         ]

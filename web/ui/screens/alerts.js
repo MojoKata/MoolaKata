@@ -1,10 +1,8 @@
 // Alerts (requirements S12.11): open ones first, newest first, then those resolved in the last
-// 90 days. Opening the screen marks them seen, which clears the badge.
-import { useEffect } from 'preact/hooks';
+// 90 days.
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi } from '../app/hooks.js';
-import { refreshBadges } from '../app/stream.js';
 import { useFormats } from '../kit/formats.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
@@ -25,10 +23,6 @@ export default function Alerts() {
   useGuide('alerts');
   const res = useApi('/alerts', {}, ['alert']);
   const d = /** @type {any} */ (res.data);
-  const unseen = d ? d.open.filter((/** @type {any} */ a) => !a.seen).length : 0;
-  useEffect(() => {
-    if (unseen) api.post('/alerts/seen').then(refreshBadges, () => {});
-  }, [unseen]);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!d) return html`<${Loading} lines=${5} />`;
   const dismiss = (/** @type {any} */ a) =>

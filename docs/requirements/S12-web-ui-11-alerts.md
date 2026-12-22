@@ -56,9 +56,9 @@
        shows what it is about, since when, a link to the place to fix it, a fix made from the
        alert itself where it has one (**Leave Them Out**), and **Dismiss**. A cause a person
        clears that way resolves its alert at once.
-       Opening the screen marks every alert it lists as seen, resolved ones included.
-    4. **The badge** on the Alerts entry counts the open alerts the user has not seen. A new
-       alert reaches the badge through the live stream (S12.6) without a reload, with a toast.
+    4. **The badge** on the Alerts entry counts the open alerts the user hasn't dismissed
+       (S12.1.1.1). A new alert reaches the badge through the live stream (S12.6) without a
+       reload, with a toast; one dismissed or resolved leaves it.
     5. **Emails**: each user chooses in Profile how alerts reach them by email:
        1. **each alert**: one email when an alert opens (not when it repeats or resolves);
        2. **daily summary**: one email a day at the time set in Settings › Alerts (07:00 by
