@@ -10,6 +10,7 @@ import re
 import pytest
 from browser import (
     SAVED_TOAST,
+    asked_discard,
     changed_cell,
     choose,
     grid_headers,
@@ -39,7 +40,7 @@ def escaped(page, dialog) -> None:
     """Escape closes `dialog`, through Discard when it asks first (S12.15.6): whichever comes
     is waited for, never read at once."""
     page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
+    discard = asked_discard(page)
     until(page, lambda: discard.is_visible() or dialog.count() == 0, what="closed or asked")
     if discard.is_visible():
         discard.click()

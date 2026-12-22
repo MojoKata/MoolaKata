@@ -9,7 +9,7 @@ import re
 
 import httpx
 import pytest
-from browser import PASSWORD, RESET_RETRIES, made, open_page, signed_in, wait
+from browser import PASSWORD, RESET_RETRIES, asked_discard, made, open_page, signed_in, wait
 from edits import make, remove, share
 from playwright.sync_api import expect
 
@@ -24,7 +24,7 @@ def escaped(page, dialog) -> None:
     """Escape closes `dialog`, through Discard when it asks first (S12.15.6): whichever comes
     is waited for, never read at once."""
     page.keyboard.press("Escape")
-    discard = page.get_by_role("button", name="Discard")
+    discard = asked_discard(page)
     until(page, lambda: discard.is_visible() or dialog.count() == 0, what="closed or asked")
     if discard.is_visible():
         discard.click()

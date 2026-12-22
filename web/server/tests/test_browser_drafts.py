@@ -14,6 +14,7 @@ from browser import (
     GRID_ROWS,
     SAVED_TOAST,
     Household,
+    asked_discard,
     changed_cell,
     choices,
     choose,
@@ -500,7 +501,7 @@ def test_a_form_holding_changes_asks_before_discarding_them(browser, household):
     page.mouse.click(5, 5)
     assert page.locator(".dialog").count() == 1, "a click outside doesn't close it"
     page.click(".dialog-x")
-    page.get_by_role("button", name="Discard", exact=True).click()
+    asked_discard(page).click()
     wait(page, ".dialog", problems, state="detached")
     assert plan_of(h, b) == before
     assert problems == []
@@ -557,7 +558,7 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     assert "Correct the fields marked first." in page.inner_text(".dialog")
     page.go_back()
     wait(page, "text=Save your changes?", problems)
-    page.get_by_role("button", name="Discard", exact=True).click()
+    asked_discard(page).click()
     wait(page, ".dialog", problems, state="detached")
     assert plan_of(h, b) == before
     assert problems == []
@@ -1429,7 +1430,7 @@ def test_cancel_asks_before_discarding_too(browser, household):
     page.fill("#f-memo", "not kept")
     page.click('.dialog footer button:has-text("Discard")')
     wait(page, "text=Save your changes?", problems)
-    page.get_by_role("button", name="Discard", exact=True).click()
+    asked_discard(page).click()
     wait(page, ".dialog", problems, state="detached")
     assert txn_of(h, "bill")["memo"] != "not kept"
     assert problems == []

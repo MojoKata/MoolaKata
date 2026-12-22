@@ -10,6 +10,7 @@ from decimal import Decimal
 import pytest
 from browser import (
     GRID_ROWS,
+    asked_discard,
     choices,
     choose,
     expect_choice,
@@ -731,7 +732,7 @@ def test_the_documents_tab_shows_what_came_and_what_was_filed(browser, world):
 def _close_dialog(page, problems):
     page.click(".dialog-x")
     if page.locator(".dialog-ask").count():
-        page.click('button:has-text("Discard")')
+        asked_discard(page).click()
     wait(page, ".dialog", problems, state="detached")
 
 

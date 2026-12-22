@@ -289,6 +289,12 @@ def press_in_dialog(page, key: str) -> None:
     page.keyboard.press(key)
 
 
+def asked_discard(page):
+    """Discard in the question a dialog asks before its changes are lost (S12.15.6), apart from
+    the dialog's own Discard beside its Save, which asked it (S12.15.8.1)."""
+    return page.locator(".dialog-ask").get_by_role("button", name="Discard", exact=True)
+
+
 def months_back(n: int) -> str:
     """The month `n` months before this one, as 2026-10."""
     today = dt.date.today()

@@ -6,7 +6,7 @@ uploaded and removed, a sale as recorded and undone, and what one who only reads
 import json
 
 import pytest
-from browser import choose, made, pass_on, press_in_dialog, signed_in, wait
+from browser import asked_discard, choose, made, pass_on, press_in_dialog, signed_in, wait
 from edits import edit, make
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
@@ -314,7 +314,7 @@ def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, hous
     page.click('.dialog button:has-text("Record Sale…")')
     wait(page, "#x-proceeds", problems)
     page.keyboard.press("Escape")
-    page.locator('.dialog button:has-text("Discard")').click()
+    asked_discard(page).click()
     wait(page, ".dialog", problems, state="detached")
 
     page.goto(h.base + f"/ui/accounts/{cars['id']}/items")
