@@ -123,7 +123,7 @@ def test_add_rule_is_in_the_list_until_saved_or_discarded(browser, household):
     h = household
     before = len(rules(h))
     page, problems = signed_in(browser, h, RULES, "a.btn:has-text('Add Rule')")
-    assert "Choose a rule" in page.inner_text(".rules-layout")
+    assert "No rule chosen" in page.inner_text(".rules-layout")
     page.click("a.btn:has-text('Add Rule')")
     page.wait_for_url(f"**{RULES}/new")
     wait(page, ".rule-row:has-text('not saved')", problems)
