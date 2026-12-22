@@ -1799,14 +1799,16 @@ function contribTab() {
 }
 function withdrawTab() {
   // Each year's distributions against its qualified expenses (S1.8.3), on the grid (S12.20): an
-  // example year, none withdrawn yet.
+  // example year, none withdrawn yet. The expense's Paid on and Amount take their own ids, as the
+  // account guide holds a loan payment's headings of those names too.
+  const xfield = (label, input) => field(label, input).replaceAll(`f-${slug(label)}`, `f-expense-${slug(label)}`);
   const amt = (id, h, i, warn) => ({ id, h, num: true, kind: 'amount', v: (r) => r[i], cell: (r) => (!r[i] ? '<span class="dim">—</span>' : warn ? `<span class="pill warn">${money(r[i], { cents: false })}</span>` : `<span class="dim">${money(r[i], { cents: false })}</span>`) });
   return `<div class="card" style="padding:12px"><h3>Each Year</h3>${dgrid({ key: 'edu-withdrawals', rows: [['2036 (example)', 46000, 44200, 0, 1800]], id: (r) => r[0], empty: 'No withdrawals yet', cols: [
     { id: 'year', h: 'Year', kind: 'number', v: (r) => parseInt(r[0], 10), cell: (r) => `<span class="dim">${r[0]}</span>` },
     amt('dist', 'Distributions', 1), amt('exp', 'Qualified Expenses', 2), amt('roll', 'Rolled Over', 3), amt('nc', 'Not Covered', 4, true),
   ] })}
   </div>
-  <div class="card mt"><h3>Add Qualified Expense</h3><div class="row">${field('Expense date', inp('2026-08-15', '', 'date'))}${field('Year', inp('', '2026, the year paid', 'count'))}${field('Kind', sel(['Tuition and fees', 'Room and board', 'Books and supplies', 'A computer and internet', 'K-12 tuition', 'Apprenticeship', 'Student-loan repayment'], 'Tuition and fees'))}${field('Expense amount', inp('', '', 'money'))}</div>${field('Description', inp(''))}<div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Receipt</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Expense added">Add</button></div></div>`;
+  <div class="card mt"><h3>Add Qualified Expense</h3><div class="row">${xfield('Paid on', inp('2026-08-15', '', 'date'))}${field('Year', inp('', '2026, the year paid', 'count'))}${field('Kind', sel(['Tuition and fees', 'Room and board', 'Books and supplies', 'A computer and internet', 'K-12 tuition', 'Apprenticeship', 'Student-loan repayment'], 'Tuition and fees'))}${xfield('Amount', inp('', '', 'money'))}</div>${field('Description', inp(''))}<div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Receipt</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Expense added">Add</button></div></div>`;
 }
 function itemsTab(a) {
   if (a.type === 'precious-metals') {
@@ -4795,10 +4797,10 @@ const GUIDES = {
     <h2 ${hid('Contributor')}>Contributor</h2><p>You, or a person on your list: a grandparent’s contribution is their gift to the beneficiary, counted against the annual gift exclusion.</p>
     <h2 ${hid('Paid from')}>Paid from</h2><p>The bank account it came from, to record both halves of the transfer.</p>
     <h2>Five-year election</h2><p>Superfunding: five years of exclusions given at once, counted a fifth a year, and elected on Form 709; anything above five times its year’s exclusion counts in its own year.</p>
-    <h2 ${hid('Expense date')}>Expense date</h2><p>The day a qualified expense was paid; it counts in that tax year, unless a <b>Year</b> is given.</p>
-    <h2 ${hid('Year')}>Year</h2><p>The tax year it counts in, when not the year it was paid: spring tuition paid in December counts in the year of the spring term, so it is matched with that year’s distributions. A whole year, as <code>2027</code>: the year before or after the year paid, no further, as the date stands each time it is saved. Left blank, it counts in the year paid and follows a change of the date.</p>
+    <h2 ${hid('Expense paid on')}>Paid on</h2><p>The day a qualified expense was paid. It counts in that tax year, unless a <b>Year</b> is given.</p>
+    <h2 ${hid('Year')}>Year</h2><p>The tax year it counts in, when not the year it was paid: spring tuition paid in December counts in the year of the spring term, so it is matched with that year’s distributions. A whole year, as <code>2027</code>: the year before or after the year paid, no further, as <b>Paid on</b> stands each time it is saved. Left blank, it counts in the year paid and follows a change of <b>Paid on</b>.</p>
     <h2 ${hid('Kind')}>Kind</h2><p>Which qualified expense: tuition and fees, room and board, books, a computer, K-12 tuition, an apprenticeship, or student-loan repayment.</p>
-    <h2 ${hid('Expense amount')}>Expense amount</h2><p>What it cost.</p>
+    <h2 ${hid('Expense amount')}>Amount</h2><p>What it cost.</p>
     <h2 ${hid('Description')}>Description</h2><p>What it was for, kept with its receipts.</p>
     <h2 ${hid('Beneficiary')}>Beneficiary</h2><p>A person from Gifts › People, or a user. The 529 counts in the owner’s net worth.</p>
     <h2 ${hid('Expected state deduction per year')}>Expected state deduction per year</h2><p>As your state allows, typed: MoolaKata doesn’t model state rules.</p>
