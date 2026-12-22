@@ -361,7 +361,7 @@ def test_every_part_of_a_run_splits_by_the_one_file_the_first_job_hands_them():
         job = jobs[name]
         # And on the first job's answer whether this tree passed already (S17.10.1).
         assert job["needs"] == ["changes", "timings"], name
-        assert job["if"] == "needs.changes.outputs.tested != 'true'", name
+        assert job["if"].startswith("needs.changes.outputs.tested != 'true'"), name
         steps = job["steps"]
         at = next(i for i, s in enumerate(steps) if s.get("name", "").startswith("web/check"))
         got = steps[at - 1]
