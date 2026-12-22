@@ -136,7 +136,7 @@
       whose account or category was deleted shows it as deleted; one whose account went
       matches nothing. Rules are their user's own: never shared, and never across a link
       (S11.5.2).
-   6. **From a transaction**: its dialog offers *Make a rule*, which opens **New rule** over
+   6. **From a transaction**: its dialog offers **Make Rule**, which opens **New rule** over
       it (S12.15.7): the *Rules* tab's fields, the payee and category filled in. Its **Save**
       makes the rule, and the transaction's dialog stays as it was.
    7. **The receipt reader** passes the merchant it read through the uploader's rules: a rule

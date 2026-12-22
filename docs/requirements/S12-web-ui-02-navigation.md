@@ -37,7 +37,7 @@
          **Categorise…**, the count ticked beside it. A row's category changes in its cell
          (S12.20.13): a split, a trade or a transfer has none to change. The Receipt column
          shows a clip where receipts are attached, the count its tooltip, and on a row the
-         person may change, a dim clip that attaches one. **Attach a Receipt…**, beside
+         person may change, a dim clip that attaches one. **Attach Receipt…**, beside
          **Categorise…**, attaches receipts to the rows ticked, every row included, those the
          person may change, and Activity says how many transactions they went on. These and
          a transaction's dialog attach receipts already uploaded (S9.3), and never upload one:

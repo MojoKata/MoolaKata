@@ -10,7 +10,7 @@ tables; 15 is not a section:
    which always show them as set here, S12.10), public URL (links in emails are built from
    it, never from the request), and the server's time zone, read from the host (S14.9).
 2. **Email (SMTP)**: host, port, security (STARTTLS, TLS or none), username, password (a
-   secret, set with the password again), from address, and **Send a test email**, which sends
+   secret, set with the password again), from address, and **Send Test Email**, which sends
    to the admin at once and says what failed. A sign-in needs STARTTLS or TLS: with security
    none, a username or a stored password is refused at Save (*Sign-in needs STARTTLS or TLS*),
    and MoolaKata signs in only over an encrypted connection, so none is for a relay that needs

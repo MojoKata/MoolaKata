@@ -29,7 +29,11 @@
        any value it counts; the rest goes into the tooltip.
     4. **Something needing attention**: a notice of one line naming it, with its actions as
        buttons (*Statement overdue · Import · Type today's balance*). A warning of what an
-       action will do (*No backup is made first.*) is such a notice, beside the action.
+       action will do (*No backup is made first.*) is such a notice, beside the action. A
+       notice that asks the person to confirm what MoolaKata saw (a transfer's two sides, a
+       roll, legs that look like a strategy) ends with its question, answered by **Yes** and
+       **No** drawn as links (*Possible transfer: Checking ↔ Savings. Match them? Yes No*);
+       each answer's name for a screen reader says the whole answer (*Yes, match them*).
     5. **Opening a record** from a list is a tool at the end of its row, an icon-only button,
        never a click on the row. Its name says what it does and to what (*Edit Whole Foods*,
        *View Whole Foods*), as its tooltip:
