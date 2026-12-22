@@ -283,8 +283,11 @@ export function Dialog(
             ${bar || null}
             <div class="body">${children}</div>
             ${footer !== null
-              ? html`<footer onClick=${(/** @type {any} */ e) => {
+              ? html`<footer onClickCapture=${(/** @type {any} */ e) => {
                 // Discard or Cancel (a button marked data-cancel) asks first too, as Escape does.
+                // Read as the click starts, before the button's own handler: a step it draws
+                // (Rotate's Back) may redraw this very button as the next step's Cancel, which
+                // a click read on its way back up would take as Cancel and close the dialog.
                 if (!e.target.closest?.('[data-cancel]')) return;
                 e.preventDefault();
                 leave();
