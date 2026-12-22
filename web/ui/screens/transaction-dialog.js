@@ -1,15 +1,16 @@
 // Adding or editing a transaction (requirements S2.6): payee, category, memo, tags and splits;
 // for an investing account, trades with their instrument, quantity, price and fees; for a
 // retirement account, the contribution year and who contributed.
-import { useState } from 'preact/hooks';
-import { useList } from '../app/hooks.js';
-import { ReceiptLinkRec } from '../components/receipt.js';
+import { useEffect, useState } from 'preact/hooks';
+import { useApi, useList } from '../app/hooks.js';
+import { linesIn, loadLines, ReceiptLinkRec } from '../components/receipt.js';
+import { splitParts } from '../components/receipt-lines.js';
 import { ReceiptPicker } from '../components/receipt-picker.js';
 import { html } from '../app/html.js';
 import { Amt, said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { FIELDS } from '../api/fields.js';
-import { canAdd, READ_ONLY, Record, whyRead } from '../app/draft.js';
+import { canAdd, Draft, READ_ONLY, Record, whyRead } from '../app/draft.js';
 import { transferLotsLine } from '../app/warnings.js';
 import { Dec } from '../kit/dec.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
@@ -24,7 +25,7 @@ import { CategoryField, useCategories } from '../components/categories.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { TagsField } from '../components/tags.js';
 import { confirmAction } from '../kit/confirm.js';
-import { openDialog } from '../kit/dialog.js';
+import { Dialog, openDialog } from '../kit/dialog.js';
 import { Action } from '../kit/state.js';
 import { GivenLots, isBitcoin, LotPicks, Pick } from '../components/lot-picks.js';
 
@@ -464,6 +465,12 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                     <span class="small dim">${parts.length
                       ? 'Split across categories'
                       : ''}</span><span class="spacer"></span>
+                    ${editing && draft
+                      ? html`
+                        <${SplitByLines} txn=${txn} t=${t} draft=${draft} parts=${parts}
+                          readOnly=${readOnly} />
+                      `
+                      : null}
                     <${Action} class="btn sm" why=${readOnly ? READ_ONLY : null}
                       onClick=${addPart}>${parts.length ? 'Add Part' : 'Split…'}</${Action}>
                   </div>
@@ -692,5 +699,157 @@ function TransferLots({ t, btc }) {
             costBasis: null,
           }])}>Add Lot</${Action}></div>
     </div>
+  `;
+}
+
+/**
+ * The receipt a transaction is split by (S9.8.9.4): of those attached to it, or being attached by
+ * its draft, the first whose lines add up and whose amount is the transaction's, its sign aside;
+ * else why none is.
+ * @param {any[]} receipts @param {any} amount the transaction's
+ * @returns {{ receipt: any, why: null } | { receipt: null, why: string }}
+ */
+export function receiptToSplitBy(receipts, amount) {
+  const lined = receipts.filter((r) => r.linesAddUp !== null && r.linesAddUp !== undefined);
+  if (!lined.length) return { receipt: null, why: 'No receipt with lines is attached' };
+  const adding = lined.filter((r) => r.linesAddUp);
+  if (!adding.length) {
+    return { receipt: null, why: "The receipt's lines don't add up to its total" };
+  }
+  const whole = amount == null || amount === '' ? null : Dec.of(amount).abs();
+  const r = adding.find((x) => whole && x.amount != null && Dec.of(x.amount).eq(whole));
+  return r
+    ? { receipt: r, why: null }
+    : { receipt: null, why: "The receipt's total isn't the transaction's amount" };
+}
+
+/**
+ * **Split by Lines…** (S9.8.9.4): offered when a receipt kept with the transaction, or being
+ * attached by its draft, has lines that add up to its amount and that amount is the
+ * transaction's; off otherwise, saying why.
+ * @param {{ txn: any, t: Txn, draft: any, parts: Part[], readOnly: boolean }} p
+ */
+function SplitByLines({ txn, t, draft, parts, readOnly }) {
+  const kept = useList(`/transactions/${txn.id}/receipts`, {}, ['receipt']);
+  const adding = draft.records.filter((/** @type {any} */ x) =>
+    x instanceof ReceiptLinkRec && !x.removed && x.state === 'new'
+  ).map((/** @type {any} */ x) => x.get('receiptId')).join();
+  const more = useApi(adding ? `/receipts/${adding.split(',')[0]}` : null);
+  const all = [...(kept.data || []), ...(more.data ? [more.data] : [])];
+  const { receipt, why } = receiptToSplitBy(all, t.get('amount'));
+  return html`
+    <${Action} class="btn sm" why=${readOnly ? READ_ONLY : why}
+      onClick=${() =>
+        receipt && openDialog(SplitByLinesDialog, { t, draft, parts, receipt })}>Split by
+      Lines…</${Action}>
+  `;
+}
+
+/** A line's category, as Split by Lines' dialog chooses it: a record of its own draft. */
+class LineCategory extends Record {
+  /** @override */
+  static prefix = 'Split';
+  /** @override */
+  static fields = FIELDS.SplitRecord;
+}
+
+/**
+ * Split by Lines' dialog (S9.8.9.4.1–3): each line with a category, by default the one its
+ * description last went to at this merchant, else the transaction's; a discount follows its
+ * line; the parts as they will be. **Done** fills the transaction dialog's parts, replacing any,
+ * and marks each line with its part; **Discard** changes nothing (S12.15.7).
+ * @param {{ close: (v?: any) => void, t: Txn, draft: any, parts: Part[], receipt: any }} p
+ */
+function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
+  useDialogGuide('dialog-split-by-lines');
+  const cats = useCategories();
+  const res = useList(`/receipts/${receipt.id}/lines`);
+  const [mine] = useState(() => new Draft());
+  const lines = /** @type {any[]} */ (res.data) || [];
+  useEffect(() => {
+    for (const l of lines) {
+      if (mine.get(l.id)) continue;
+      const part = parts.find((x) => x.id === l.splitId);
+      const categoryId = part ? part.get('categoryId') : l.usualCategoryId ??
+        t.get('categoryId') ?? null;
+      mine.load(LineCategory, {
+        id: l.id,
+        version: 1,
+        transactionId: t.id,
+        amount: l.amount,
+        categoryId,
+      });
+    }
+  }, [lines.length]);
+  const choices = lines.map((l) => /** @type {LineCategory | null} */ (mine.get(l.id)));
+  const ready = lines.length > 0 && choices.every(Boolean);
+  const planned = ready
+    ? splitParts(
+      lines,
+      choices.map((c) => c?.get('categoryId') ?? null),
+      receipt.tax,
+      t.get('amount'),
+    )
+    : [];
+  const done = async () => {
+    if (!ready) return false;
+    if (!linesIn(draft, receipt.id).length) await loadLines(draft, receipt.id);
+    for (const p of parts) draft.remove(p);
+    t.set('categoryId', null);
+    t.set('reimbursable', null);
+    if (t.applies('deductible')) t.set('deductible', null);
+    const recs = linesIn(draft, receipt.id);
+    for (const p of planned) {
+      const made = draft.add(Part, {
+        transactionId: t.id,
+        amount: String(p.amount),
+        categoryId: p.categoryId,
+      });
+      for (const id of p.lineIds) recs.find((r) => r.id === id)?.set('splitId', made.id);
+    }
+    close(true);
+    return true;
+  };
+  const isDiscount = (/** @type {any} */ l) => Dec.of(l.amount).isNegative();
+  return html`
+    <${Dialog} title="Split by Lines" wide close=${() => close(null)}
+      changed=${() => mine.changed} save=${done} onSubmit=${() => done()} footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button>
+        <button class="btn primary">Done</button>
+      `}>
+      <p class="small dim" style=${{ marginTop: 0 }}>${receipt.payee || receipt.fileName} ·
+        ${html`<${Amt} v=${receipt.amount} />`}${receipt.tax != null
+          ? html`
+            · tax <${Amt} v=${receipt.tax} />
+          `
+          : null}</p>
+      ${lines.map((l, i) =>
+        html`
+          <div class="row" key=${l.id} style=${{ alignItems: 'end' }}>
+            <div class="grow small" style=${{ paddingBottom: '18px' }}>${l.description}
+              · <${Amt} v=${l.amount} /></div>
+            ${isDiscount(l) && i > 0
+              ? html`<div class="small dim" style=${{ flex: '0 0 220px', paddingBottom: '18px' }}>
+                With the line above</div>`
+              : choices[i]
+              ? html`
+                <div style=${{ flex: '0 0 220px' }}>
+                  <${CategoryField} rec=${choices[i]} name="categoryId" help="split-by-lines"
+                    id=${'line-' + i + '-category'} label=${'Category of ' + l.description} />
+                </div>
+              `
+              : null}
+          </div>
+        `
+      )}
+      <h4 class="small dim" id="x-parts" data-help="parts">Parts</h4>
+      ${planned.map((p) =>
+        html`
+          <div
+            class="list-item small"><span class="grow">${cats.byId[p.categoryId || '']?.path ||
+              'Uncategorised'}</span><${Amt} v=${String(p.amount)} /></div>
+        `
+      )}
+    </${Dialog}>
   `;
 }
