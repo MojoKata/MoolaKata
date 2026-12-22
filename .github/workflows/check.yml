@@ -42,6 +42,8 @@ jobs:
           # A pull request's merge commit and its first parent, the base: their difference is
           # what the pull request changes. One more: the head's own parents, for `tested`.
           fetch-depth: 3
+          # agents/, whose pr-stack skill holds the script that answers `tested`.
+          submodules: true
       - name: whether the ui-kit changed
         id: kit
         run: |
@@ -80,7 +82,7 @@ jobs:
           tree=$(git rev-parse 'HEAD^{tree}')
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then echo "tested=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          PYTHONPATH=web/server/src python3 -m moolakata.dev.citested "$tree" "$HEAD_SHA" "$GITHUB_OUTPUT"
+          python3 agents/skills/pr-stack/same_tree.py "$tree" "$HEAD_SHA" "$GITHUB_OUTPUT"
 
   # The times the server's and the browser's parts split by (S17.10.1), one file for every part
   # of the run, so each makes the same split: the mean of what each test took in main's last

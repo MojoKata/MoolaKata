@@ -36,7 +36,8 @@
        whose tree (the pull request merged into its base) a passing run already tested passes at
        once, every other part skipped: each passing run of a pull request keeps the tree it
        tested as its `tested-tree` artifact, and the first job looks for this run's tree among
-       the passing runs of the head commit and its parents (`moolakata.dev.citested`), so main
+       the passing runs of the head commit and its parents (the `pr-stack` skill's
+       `same_tree.py`, in `agents/`), so main
        merged into a pull request stacked on one just squashed, which brings the same changes,
        costs no second run; any doubt (no such run, its artifact gone, the API refusing) runs
        every part. Each job fetches the commit before as well, for the coverage of the changed
