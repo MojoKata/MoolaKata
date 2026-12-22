@@ -181,9 +181,9 @@ def test_two_categories_added_in_one_visit_both_show(browser, household):
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     page.route("**/ui/api/events", lambda route: route.abort())
     page.goto(h.base + TAB)
-    wait(page, 'main button:has-text("Add a Category")', problems)
+    wait(page, 'main button:has-text("Add Category")', problems)
     for name in ("Cov first added", "Cov second added"):
-        page.click('main button:has-text("Add a Category")')
+        page.click('main button:has-text("Add Category")')
         wait(page, ".dialog #f-name", problems)
         page.fill(".dialog #f-name", name)
         page.click(".dialog footer button.primary")

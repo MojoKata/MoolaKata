@@ -70,7 +70,7 @@ function PersonDialog({ close }) {
   });
   const rec = /** @type {Beneficiary | undefined} */ (f.draft?.records[0]);
   return html`
-    <${DraftDialog} f=${f} title="Add a Person" close=${close} what="This person"
+    <${DraftDialog} f=${f} title="Add Person" close=${close} what="This person"
       label="Add the Person" done="Person added">
       ${rec
         ? html`
@@ -298,7 +298,7 @@ export function Contributions({ a }) {
     ${contributes ? html`<${AddContribution} a=${a} done=${again} />` : html`
       <div class="toolbar">
         <${Action} class="btn sm" why=${whyNotAdd('Txn', a)}><${Icon}
-              name="plus" /> Record a Contribution</${Action}></div>
+              name="plus" /> Add Contribution</${Action}></div>
     `}
     <div class="card mt" style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Against the Annual Gift Exclusion</h3>
@@ -365,7 +365,7 @@ function AddContribution({ a, done }) {
         f.reload();
         done();
       }}>
-      <h3>Record a Contribution</h3>
+      <h3>Add Contribution</h3>
       ${rec
         ? html`
           <div class="row">
@@ -491,7 +491,7 @@ export function Withdrawals({ a }) {
       : html`
         <div class="toolbar mt">
           <${Action} class="btn sm" why=${whyNotAdd('QExpn', a)}><${Icon}
-                name="plus" /> Add a Qualified Expense</${Action}></div>
+                name="plus" /> Add Qualified Expense</${Action}></div>
       `}
     ${v.expenses.length
       ? html`<div class="card mt"><h3>Qualified Expenses</h3>${
@@ -527,7 +527,7 @@ function AddExpense({ a, kinds, done }) {
         f.reload();
         done();
       }}>
-      <h3>Add a Qualified Expense</h3>
+      <h3>Add Qualified Expense</h3>
       ${rec
         ? html`
           <div class="row">

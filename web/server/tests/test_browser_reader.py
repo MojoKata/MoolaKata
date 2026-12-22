@@ -183,7 +183,7 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
     wait(page, ".dialog #f-kind", problems)
     dialog = page.locator(".dialog")
     assert page.locator("#dialog-title").inner_text() == "Transaction"
-    for name in ("Delete", "Save", "Add a Lot", "Attach a Receipt…"):
+    for name in ("Delete", "Save", "Add Lot", "Attach a Receipt…"):
         off(dialog, name)
     # Read, every field is its read persona: no control to type in or choose from.
     body = dialog.locator(".body")
@@ -240,7 +240,7 @@ def test_a_readers_item_shows_its_changes_off(browser, household, reader):
     page, problems = signed_in_as_reader(
         browser, h, f"/ui/accounts/{h.extra['homes']['id']}/items", "text=1428 Elm St"
     )
-    off(page, "Add an Item")
+    off(page, "Add Item")
     page.click('button[aria-label="View 1428 Elm St"]')
     wait(page, ".dialog", problems)
     dialog = page.locator(".dialog")
@@ -256,7 +256,7 @@ def test_a_readers_item_shows_its_changes_off(browser, household, reader):
     assert dialog.locator(".chips button").count() == 0
     # What belongs to it is on its Valuation tab (S1.10.6), its changes off there too.
     dialog.locator('[role=tab]:has-text("Valuation")').click()
-    for name in ("Add a Valuation", "Add Improvement", "Add", "Record the Sale…"):
+    for name in ("Add Valuation", "Add Improvement", "Add", "Record the Sale…"):
         off(dialog, name)
     off(dialog, "Remove Kitchen remodel")
     assert problems == []
@@ -296,9 +296,9 @@ def test_a_readers_529_shows_its_contribution_and_expense_off(browser, household
     h = household
     a = reader["a529"]
     page, problems = signed_in_as_reader(
-        browser, h, f"/ui/accounts/{a['id']}/contributions", "text=Record a contribution"
+        browser, h, f"/ui/accounts/{a['id']}/contributions", "text=Add contribution"
     )
-    off(page, "Record a Contribution")
+    off(page, "Add Contribution")
     # Who each came from reads as a value; its cell never opens to change it (S12.18.6).
     row = grid_rows(grid_named(page, "Contributions")).first
     expect(grid_cell(row, 1)).to_contain_text("Admin")
@@ -306,8 +306,8 @@ def test_a_readers_529_shows_its_contribution_and_expense_off(browser, household
     expect(grid_cell(row, 1)).to_have_attribute("aria-readonly", "true")
     assert page.locator('[role=grid] .picker, [aria-label^="Who the"]').count() == 0
     page.goto(h.base + f"/ui/accounts/{a['id']}/withdrawals")
-    wait(page, "text=Add a qualified expense", problems)
-    off(page, "Add a Qualified Expense")
+    wait(page, "text=Add qualified expense", problems)
+    off(page, "Add Qualified Expense")
     assert problems == []
     page.close()
 
@@ -337,12 +337,12 @@ def test_a_readers_giving_plan_shows_its_changes_off(browser, household, reader)
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
     wait(page, "text=shared by", problems)
     off(page, "Edit")
-    off(page, "Record a Donation")
+    off(page, "Add Donation")
     page.goto(h.base + "/ui/giving/organisations")
     wait(page, '.chips[aria-label="Plan"]', problems)
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
     wait(page, "[role=grid]", problems)
-    off(page, "Add an Organisation")
+    off(page, "Add Organisation")
     assert problems == []
     page.close()
 
@@ -568,7 +568,7 @@ def test_a_readers_tax_book_opens_what_holds_more_than_its_row(browser, househol
     assert dialog.locator("#f-confirmation").inner_text() == "IRS-123"
     for gone in ("#f-form", "#x-progress", "#f-filed-on"):
         assert dialog.locator(gone).count() == 0, gone
-    off(dialog, "Add a Payment")
+    off(dialog, "Add Payment")
     off(dialog, "Remove the payment")
     assert problems == []
     page.close()
@@ -630,8 +630,8 @@ def test_a_writer_of_a_shared_giving_plan_pays_from_its_owners_accounts(browser,
                 browser, h, "/ui/giving/donations", '.chips[aria-label="Plan"]'
             )
             page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
-            wait(page, 'button:has-text("Record a Donation"):not([aria-disabled="true"])', problems)
-            page.click('button:has-text("Record a Donation")')
+            wait(page, 'button:has-text("Add Donation"):not([aria-disabled="true"])', problems)
+            page.click('button:has-text("Add Donation")')
             expect_choice(page, ".dialog #f-from-account", "Giving Checking")
             assert choices(page, ".dialog #f-from-account") == [
                 "Not recorded here",
@@ -640,7 +640,7 @@ def test_a_writer_of_a_shared_giving_plan_pays_from_its_owners_accounts(browser,
             page.click(".dialog-x")
             wait(page, ".dialog", problems, state="detached")
             page.click('.chips[aria-label="Plan"] button:has-text("Mine")')
-            page.click('button:has-text("Record a Donation")')
+            page.click('button:has-text("Add Donation")')
             expect_choice(page, ".dialog #f-from-account", "Rita's Checking")
             assert problems == []
             page.close()

@@ -269,7 +269,7 @@ def test_lump_sums_shorten_the_loan_or_recast_it(browser, household, new_loan):
     a = fixed(new_loan, "Payoff lumps mortgage")
     first, second = ahead(4), ahead(16)
     page, problems = planner(browser, h, a)
-    add = page.get_by_role("button", name="Add a Lump Sum")
+    add = page.get_by_role("button", name="Add Lump Sum")
     for i, (when, amount) in enumerate([(first, "20000"), (second, "10000")]):
         add.click()
         page.fill(f"#x-lump-date-{i}", when)
@@ -369,7 +369,7 @@ def test_the_plans_refusals_show_at_their_fields(browser, household, new_loan):
     good = plan(h, a, monthly="100", monthlyFrom=ahead(6))
     worked_out(page, problems, lambda: page.fill("#f-monthly-until", ahead(3)))
     assert page.locator("#f-monthly-until-err").inner_text() == "After the start."
-    page.get_by_role("button", name="Add a Lump Sum").click()
+    page.get_by_role("button", name="Add Lump Sum").click()
     page.fill("#x-lump-date-0", ahead(2))
     worked_out(page, problems, lambda: page.fill("#x-lump-amount-0", "0"))
     assert page.locator("#x-lump-amount-0-err").inner_text() == "More than zero."
@@ -394,8 +394,8 @@ def test_a_lump_sum_half_filled_is_left_out_then_refused_at_its_row(browser, hou
     h = household
     a = fixed(new_loan, "Payoff lumps mortgage")
     page, problems = planner(browser, h, a)
-    page.get_by_role("button", name="Add a Lump Sum").click()
-    page.get_by_role("button", name="Add a Lump Sum").click()
+    page.get_by_role("button", name="Add Lump Sum").click()
+    page.get_by_role("button", name="Add Lump Sum").click()
     page.fill("#x-lump-date-0", ahead(3))  # a date only
     page.fill("#x-lump-date-1", ahead(2))
     worked_out(page, problems, lambda: page.fill("#x-lump-amount-1", "0"))
@@ -431,7 +431,7 @@ def test_a_plan_saved_followed_shown_again_and_deleted(browser, household, new_l
     a = fixed(new_loan, "Payoff saved mortgage")
     page, problems = planner(browser, h, a)
     worked_out(page, problems, lambda: page.fill("#f-extra-each-month", "200"))
-    page.get_by_role("button", name="Add a Lump Sum").click()
+    page.get_by_role("button", name="Add Lump Sum").click()
     page.fill("#x-lump-date-0", ahead(5))
     worked_out(page, problems, lambda: page.fill("#x-lump-amount-0", "15000"))
     worked_out(page, problems, lambda: page.click("#f-recast-after-the-lump-sums"))
@@ -822,10 +822,10 @@ def test_resets_and_recasts_are_typed_in_the_terms(browser, household, new_loan)
     recasts = page.locator('.mt:has(> .toolbar b:text("Recasts"))')
     assert "No rate resets" in resets.inner_text()
     assert "No recasts" in recasts.inner_text()
-    page.get_by_role("button", name="Add a reset").click()
+    page.get_by_role("button", name="Add Reset").click()
     page.fill("#x-rate-date-0", "2029-01-01")
     page.fill("#x-rate-0", "7.25%")
-    page.get_by_role("button", name="Add a recast").click()
+    page.get_by_role("button", name="Add Recast").click()
     page.fill("#x-fee-date-0", "2027-06-01")
     page.fill("#x-fee-0", "$250")
     assert "No rate resets" not in resets.inner_text()
@@ -952,8 +952,8 @@ def test_a_payments_split_is_corrected_before_it_is_recorded(browser, household,
                  startDate=f"{months_back(2)}-01", termMonths=60, rate="6")  # fmt: skip
     due = h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}",
-                               'button:has-text("Record a Payment")')  # fmt: skip
-    page.click('button:has-text("Record a Payment")')
+                               'button:has-text("Add Payment")')  # fmt: skip
+    page.click('button:has-text("Add Payment")')
     wait(page, ".dialog #f-from-account", problems)
     wait(page, '.dialog button:text("Show the Split"):enabled', problems)
     page.click('.dialog button:text("Show the Split")')

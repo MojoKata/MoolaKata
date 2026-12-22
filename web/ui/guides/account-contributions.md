@@ -5,7 +5,7 @@ exclusion.
 
 ![A 529's Contributions](shots/account-contributions.png)
 
-## Record a Contribution
+## Add Contribution
 
 A deposit, with who it came from and, when it was paid from one of your bank accounts, that half of
 the transfer too.

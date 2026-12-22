@@ -529,8 +529,8 @@ def test_a_gift_put_into_a_plan_says_who_sees_it_and_only_its_maker_takes_it_out
 
 def test_an_idea_given_a_year_is_planned_and_planned_again_as_an_idea_has_none(browser, household):
     h = household
-    page, problems = signed_in(browser, h, "/ui/gifts/gifts", 'button:has-text("Add a Gift")')
-    page.click('button:has-text("Add a Gift")')
+    page, problems = signed_in(browser, h, "/ui/gifts/gifts", 'button:has-text("Add Gift")')
+    page.click('button:has-text("Add Gift")')
     wait(page, f"{SAVE}:enabled", problems)
     status = f"{DIALOG} #x-status [aria-checked=true]"
     assert page.locator(status).inner_text() == "Idea"

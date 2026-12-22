@@ -12,7 +12,7 @@ const DIALOGS = [
   ['New portfolio', '/ui/portfolios', 'New Portfolio'],
   ['New user', '/ui/users', 'New User', true],
   ['New group', '/ui/users', 'New Group', true],
-  ['Add a price source', '/ui/settings/prices', 'Add a Source', true],
+  ['Add price source', '/ui/settings/prices', 'Add Source', true],
   ['Verify key', '/ui/settings/keys', 'Verify Key', true],
 ];
 

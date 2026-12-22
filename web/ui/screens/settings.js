@@ -469,7 +469,7 @@ function Prices() {
     onClick=${() =>
     openDialog(AddSource, { sources: v }).then((x) =>
       x && res.reload()
-    )}><${Icon} name="plus" /> Add a Source</button></h3>
+    )}><${Icon} name="plus" /> Add Source</button></h3>
     ${
     v.sources.length
       ? html`
@@ -650,8 +650,7 @@ function AddSource({ close, sources }) {
     toast(`${chosen.label} added${chosen.needsKey ? ': set its key to enable it' : ''}`);
   });
   return html`
-    <${Dialog} title="Add a Price Source" close=${close} onSubmit=${() =>
-      save.run().catch(() => {})}
+    <${Dialog} title="Add Price Source" close=${close} onSubmit=${() => save.run().catch(() => {})}
       footer=${html`<button class="btn primary" disabled=${
         save.busy || !chosen
       }>Add the Source</button>`}>

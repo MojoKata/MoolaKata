@@ -21,7 +21,7 @@ daily refresh, and none knew: a typing mistake, or a fund the sources don't list
 list once a source gives it a price, or once nobody holds or watches it. Only symbols in accounts
 you can see, on your own Watchlist, and the benchmarks, are named; the rest are counted.
 
-## Add a Source
+## Add Source
 
 Every source MoolaKata ships. A source added comes last in the order for each class it serves, and
 first for a class no other source serves. One that needs a key can't be enabled until its key is

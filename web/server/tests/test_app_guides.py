@@ -146,7 +146,7 @@ def dialogs(page) -> list[tuple[str, str, str]]:
             "Tick Off against a Statement",
             "dialog-tick-off",
         ),
-        (f"/ui/accounts/{ids['mortgage']}", "Record a Payment", "dialog-loan-payment"),
+        (f"/ui/accounts/{ids['mortgage']}", "Add Payment", "dialog-loan-payment"),
         (f"/ui/accounts/{ids['mortgage']}", "Type It", "dialog-servicer-balance"),
         ("/ui/portfolios", "New Portfolio", "dialog-portfolio"),
         ("/ui/budgets", "New Budget", "dialog-budget"),
@@ -158,27 +158,27 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ("/ui/budgets", "Move", "dialog-move"),
         ("/ui/budgets/x/list", "Copy as Scenario", "dialog-copy"),
         ("/ui/budgets/x/list", "Make Active", "dialog-make-active"),
-        ("/ui/budgets/x/categories", "Add a Category", "dialog-edit-category"),
+        ("/ui/budgets/x/categories", "Add Category", "dialog-edit-category"),
         ("/ui/budgets/x/categories", "Edit Food › Groceries", "dialog-edit-category"),
         ("/ui/budgets/x/categories", "Merge Entertainment", "dialog-merge-category"),
         ("/ui/receipts", "Receipt Blue Bottle Coffee", "dialog-receipt"),
         ("/ui/projections", "New Projection", "dialog-new-projection"),
         ("/ui/gifts/plans", "New Gift Plan", "dialog-gift-plan"),
         ("/ui/gifts/people", "Add Person", "dialog-person"),
-        ("/ui/gifts/gifts", "Add a Gift", "dialog-gift"),
-        ("/ui/giving/donations", "Record a Donation", "dialog-donation"),
+        ("/ui/gifts/gifts", "Add Gift", "dialog-gift"),
+        ("/ui/giving/donations", "Add Donation", "dialog-donation"),
         ("/ui/positions/open", "Add Trade", "dialog-option-trade"),
-        ("/ui/positions/open", "Corporate Action…", "dialog-corporate-action"),
-        ("/ui/giving/organisations", "Add an Organisation", "dialog-organisation"),
+        ("/ui/positions/open", "Add Corporate Action", "dialog-corporate-action"),
+        ("/ui/giving/organisations", "Add Organisation", "dialog-organisation"),
         ("/ui/taxes/summary", "New Tax Book", "dialog-tax-book"),
-        ("/ui/taxes/filings", "Add a Filing", "dialog-filing"),
-        ("/ui/taxes/documents", "Add a Document", "dialog-tax-document"),
+        ("/ui/taxes/filings", "Add Filing", "dialog-filing"),
+        ("/ui/taxes/documents", "Add Document", "dialog-tax-document"),
         ("/ui/profile", "Compare models", "dialog-bitcoin-models"),
         ("/ui/profile", "New Token", "dialog-new-token"),
         ("/ui/profile", "New Connection", "dialog-connection"),
         ("/ui/users", "New User", "dialog-new-user"),
         ("/ui/users", "New Group", "dialog-group"),
-        ("/ui/settings/prices", "Add a Source", "dialog-add-source"),
+        ("/ui/settings/prices", "Add Source", "dialog-add-source"),
         ("/ui/settings/links", "Enter a Link Code", "dialog-link-join"),
         ("/ui/settings/connector", "Pair a Replacement…", "dialog-connector-pair"),
     ]
@@ -239,18 +239,18 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
         check_guide(page, ".dialog", f"the {loan} form")
         close_dialog(page)
     # A payment's split names its heading; an ARM's resets add rows that do too.
-    open_dialog(page, f"/ui/accounts/{ids['mortgage']}", "Record a Payment", "dialog-loan-payment")
+    open_dialog(page, f"/ui/accounts/{ids['mortgage']}", "Add Payment", "dialog-loan-payment")
     page.get_by_role("button", name="Show the Split").click()
     page.wait_for_selector(".dialog #x-part-principal")
     check_guide(page, ".dialog", "a payment's split")
     close_dialog(page)
     visit(page, f"/ui/accounts/{ids['auto-loan']}/settings")
-    page.get_by_role("button", name="Add a reset").click()
-    page.get_by_role("button", name="Add a recast").click()
+    page.get_by_role("button", name="Add Reset").click()
+    page.get_by_role("button", name="Add Recast").click()
     check_guide(page, ".content", "a loan's resets and recasts")
     # The planner's lump sums add rows, and a recast its fee.
     visit(page, f"/ui/accounts/{ids['mortgage']}/payoff")
-    page.get_by_role("button", name="Add a Lump Sum").click()
+    page.get_by_role("button", name="Add Lump Sum").click()
     page.get_by_role("switch", name="Recast after the lump sums").click()
     page.wait_for_selector("#f-recast-fee")
     check_guide(page, ".content", "a payoff plan with a lump sum and a recast")
@@ -269,7 +269,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
             page.get_by_role("button", name="Record the Sale…").click()
         check_guide(page, ".dialog", f"a {t} item")
         close_dialog(page)
-    open_dialog(page, f"/ui/accounts/{ids['collectables']}/items", "Add an Item", "dialog-item")
+    open_dialog(page, f"/ui/accounts/{ids['collectables']}/items", "Add Item", "dialog-item")
     close_dialog(page)
     # A person with their relationships, a plan with two receivers, and a gift with its
     # purchase.
@@ -295,7 +295,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     wait_guide(page, "dialog-giving-plan")
     check_guide(page, ".dialog", "the giving plan")
     close_dialog(page)
-    open_dialog(page, "/ui/giving/donations", "Record a Donation", "dialog-donation")
+    open_dialog(page, "/ui/giving/donations", "Add Donation", "dialog-donation")
     choose(page, ".dialog #f-kind", "securities")
     choose(page, ".dialog #f-from-account", label="Taxable brokerage")
     page.wait_for_selector(".dialog #f-lot")
@@ -315,10 +315,10 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     visit(page, "/ui/taxes/filings")
     page.locator("h3 .row-tool").first.click()
     wait_guide(page, "dialog-filing")
-    page.get_by_role("button", name="Add a Payment").click()
+    page.get_by_role("button", name="Add Payment").click()
     check_guide(page, ".dialog", "a filing")
     close_dialog(page)
-    open_dialog(page, "/ui/taxes/documents", "Add a Filed Document", "dialog-tax-document")
+    open_dialog(page, "/ui/taxes/documents", "Add Filed Document", "dialog-tax-document")
     close_dialog(page)
     # An open option's end.
     visit(page, "/ui/positions/open")

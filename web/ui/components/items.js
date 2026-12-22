@@ -224,7 +224,7 @@ export function Items({ a }) {
     <div class=${'card' + (v.metals.length ? ' mt' : '')} style=${{ padding: '4px 8px' }}>
       <h3 style=${{ padding: '8px 8px 0' }}>Items<span class="spacer"></span><${Action}
         class="btn sm" why=${whyNotAdd('Item', a)} onClick=${() => open(null)}><${Icon}
-        name="plus" /> Add an Item</${Action}></h3>
+        name="plus" /> Add Item</${Action}></h3>
       <${ListGrid} label="Items" name=${metals ? 'items-metals' : 'items'} rows=${v.items}
         rowKey=${(/** @type {any} */ i) => i.id} columns=${itemColumns(
           metals,
@@ -447,7 +447,7 @@ export function ItemDialog({ close, a, id }) {
   }, [f.draft?.refusedSaves]);
   return html`
     <${DraftDialog} f=${f} wide close=${close} what="This item"
-      title=${it ? it.name : 'Add an Item'} label=${it ? 'Save' : 'Add'}
+      title=${it ? it.name : 'Add Item'} label=${it ? 'Save' : 'Add'}
       saveWhy=${canWrite ? null : READ_ONLY}
       saved=${(/** @type {any} */ o) => {
         toast(it ? 'Saved' : `${rec?.get('name')} added`);
@@ -797,7 +797,7 @@ function Valuations({ it, rec, draft }) {
       )
       : html`<${Empty}>No valuations yet</${Empty}>`}
     ${!it.access.writable
-      ? html`<${Action} class="btn sm" why=${READ_ONLY}><${Icon} name="plus" /> Add a
+      ? html`<${Action} class="btn sm" why=${READ_ONLY}><${Icon} name="plus" /> Add
         Valuation</${Action}>`
       : html`
         <div class="row">

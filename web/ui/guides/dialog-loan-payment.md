@@ -1,4 +1,4 @@
-# Record a Payment
+# Add Payment
 
 A payment on the loan, split by its schedule.
 

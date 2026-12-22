@@ -111,7 +111,8 @@ export default function Positions({ tab }) {
         options=${KIND} />
       <span class="spacer"></span>
       <button class="btn" onClick=${() =>
-        openDialog(CorporateAction, {}).then((x) => x && res.reload())}>Corporate Action…</button>
+        openDialog(CorporateAction, {}).then((x) => x && res.reload())}>Add Corporate
+        Action</button>
       <button class="btn primary" onClick=${() =>
         openDialog(TradeDialog, {}).then((x) => x && res.reload())}><${Icon} name="plus" /> Add
         Trade</button>

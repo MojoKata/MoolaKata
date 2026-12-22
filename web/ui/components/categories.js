@@ -471,7 +471,7 @@ export function CategoriesTab() {
     <div class="toolbar">
       <span class="spacer"></span>
       <button type="button" class="btn" onClick=${() => addCategory()}><${Icon}
-        name="plus" /> Add a Category</button>
+        name="plus" /> Add Category</button>
     </div>
     <${ListGrid} label="Categories" name="categories" rows=${cats.list}
       rowKey=${(/** @type {any} */ c) => c.id} sort=${[{ id: 'category', desc: false }]}

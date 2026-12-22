@@ -27,9 +27,9 @@ def typed(page, selector: str, value: str, problems: list) -> None:
 def test_a_donations_acknowledgement_is_asked_for_from_250(browser, household):
     """S8.9: Acknowledgement received says one is needed at $250, not at $249.99."""
     page, problems = signed_in(
-        browser, household, "/ui/giving/donations", 'button:has-text("Record a Donation")'
+        browser, household, "/ui/giving/donations", 'button:has-text("Add Donation")'
     )
-    page.click('button:has-text("Record a Donation")')
+    page.click('button:has-text("Add Donation")')
     amount = ".dialog #f-amount"
     hint = '.dialog .list-item:has-text("Acknowledgement received") .small.dim'
     wait(page, amount, problems)
@@ -61,7 +61,7 @@ def test_lots_moved_in_say_a_cost_is_missing_until_it_is_typed(browser, househol
     assert page.inner_text(line) == (
         "None typed: one lot whose day bought is missing, its term unknown until you add it."
     )
-    page.click('.dialog button:has-text("Add a Lot")')
+    page.click('.dialog button:has-text("Add Lot")')
     wait(page, f'{line}:text-is("Marked basis missing until you add it.")', problems)
     cost = '.dialog input[aria-label="Lot 1: cost basis"]'
     typed(page, cost, "2400.00", problems)

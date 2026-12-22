@@ -31,7 +31,7 @@ The filers' own accounts, each once even when they share them with each other. *
 that doesn't belong, and **Count It** to take it back; the panels say what was left out. Only the
 book's filers change what it counts.
 
-## Add an Account
+## Add Account
 
 An account you can see but don't own that belongs in this return, such as a custodial account in a
 child's name.

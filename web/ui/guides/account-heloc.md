@@ -9,7 +9,7 @@ the original schedule, interest paid so far and still to pay, and principal paid
 **Overpaid** is principal paid beyond the schedule. **Missed**, with payments recorded here, is how
 many payment days passed 15 days with no payment recorded, and what they were due.
 
-## Record a Payment
+## Add Payment
 
 A payment on the loan, split into principal, interest, escrow, PMI and fees by the schedule. From a
 bank account, its half of the transfer is recorded too.

@@ -105,19 +105,19 @@ DIALOGS = (
     ("/ui/projections", "New projection", "dialog-new-projection"),
     ("/ui/gifts/plans", "New gift plan", "dialog-gift-plan"),
     ("/ui/gifts/people", "Add person", "dialog-person"),
-    ("/ui/gifts/gifts", "Add a gift", "dialog-gift"),
-    ("/ui/giving/donations", "Record a donation", "dialog-donation"),
+    ("/ui/gifts/gifts", "Add gift", "dialog-gift"),
+    ("/ui/giving/donations", "Add donation", "dialog-donation"),
     ("/ui/positions/open", "Add trade", "dialog-option-trade"),
     ("/ui/positions/strategies", "An underlying was adjusted…", "dialog-option-adjust"),
-    ("/ui/giving/organisations", "Add an organisation", "dialog-organisation"),
+    ("/ui/giving/organisations", "Add organisation", "dialog-organisation"),
     ("/ui/taxes/summary", "New tax book", "dialog-tax-book"),
-    ("/ui/taxes/filings", "Add a filing", "dialog-filing"),
+    ("/ui/taxes/filings", "Add filing", "dialog-filing"),
     ("/ui/profile", "Compare models", "dialog-bitcoin-models"),
     ("/ui/profile", "New token", "dialog-new-token"),
     ("/ui/profile", "New connection", "dialog-connection"),
     ("/ui/users", "New user", "dialog-new-user"),
     ("/ui/users", "New group", "dialog-group"),
-    ("/ui/settings/prices", "Add a source", "dialog-add-source"),
+    ("/ui/settings/prices", "Add source", "dialog-add-source"),
     ("/ui/settings/links", "Enter a link code", "dialog-link-join"),
     ("/ui/settings/connector", "Pair a replacement…", "dialog-connector-pair"),
 )
@@ -548,7 +548,7 @@ class Recorder:
             if writes:
                 self.dialog(f"/ui/accounts/{account}/reconcile", "Type today's balance")
                 self.dialog(f"/ui/accounts/{account}/reconcile", "Tick off against a statement")
-                self.dialog(f"/ui/accounts/{account}", "Record a payment")
+                self.dialog(f"/ui/accounts/{account}", "Add payment")
             self.dialog("/ui/accounts", f"Share {name}")
 
     def close(self) -> None:

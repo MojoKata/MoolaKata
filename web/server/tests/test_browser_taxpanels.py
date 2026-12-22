@@ -741,7 +741,7 @@ def test_attach_opens_an_expected_document_filled_in(browser, world):
     page, problems = opened(browser, world, YEAR, "documents", 'text="tp-1040.pdf"')
     page.click('[role=row]:has([role=gridcell]:text-is("1099-DA")) button:has-text("Attach")')
     wait(page, ".dialog #f-issuer", problems)
-    assert page.locator("#dialog-title").inner_text() == "Add a Tax Document"
+    assert page.locator("#dialog-title").inner_text() == "Add Tax Document"
     assert page.locator('.dialog [role="radio"][aria-checked="true"]').inner_text() == "Received"
     assert value_of(page, "#f-form") == "1099-DA"
     assert page.input_value("#f-issuer") == "TP Coinbase"
@@ -760,9 +760,9 @@ def test_add_a_filed_document_starts_on_the_first_filing(browser, world):
     """S8.16: a filed document is the return as filed, for one of the book's filings, and like
     every document names the account it is for, none until one is chosen."""
     page, problems = opened(browser, world, YEAR, "documents", 'text="tp-1040.pdf"')
-    page.click('button:has-text("Add a Filed Document")')
+    page.click('button:has-text("Add Filed Document")')
     wait(page, ".dialog #f-filing", problems)
-    assert page.locator("#dialog-title").inner_text() == "Add a Filed Document"
+    assert page.locator("#dialog-title").inner_text() == "Add Filed Document"
     assert page.locator('.dialog [role="radio"][aria-checked="true"]').inner_text() == "Filed"
     assert value_of(page, "#f-form") == "Return as filed"
     first = world.book(YEAR)["filings"][0]["id"]
@@ -858,7 +858,7 @@ def test_no_amendment_needed_settles_an_edit_made_after_filing(browser, world):
         page, problems = opened(browser, world, year, "issues", f"text={said}")
         item = page.locator(f'.list-item:has-text("{said}")')
         assert " ".join(item.inner_text().split()) == (
-            said + "TP filed broker, 1 edit Add an Amended Return No Amendment Needed"
+            said + "TP filed broker, 1 edit Add Amended Return No Amendment Needed"
         )
         assert item.locator("a").get_attribute("href") == "/ui/taxes/filings"
         item.locator('button:has-text("No Amendment Needed")').click()

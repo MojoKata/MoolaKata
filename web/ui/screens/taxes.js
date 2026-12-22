@@ -258,7 +258,7 @@ function Summary({ b, done }) {
         ${!canAdd('TxBkA', b) && b.addable.length
           ? html`
             <div class="mt">
-              <${Action} class="btn sm" why=${whyNotAdd('TxBkA', b)}>Add an
+              <${Action} class="btn sm" why=${whyNotAdd('TxBkA', b)}>Add
                         Account</${Action}></div>
           `
           : b.addable.length
@@ -455,7 +455,7 @@ function DependentDialog({ close, b, d, fromRow }) {
     rec?.set('accountIds', on ? [...ids, id] : ids.filter((x) => x !== id));
   return html`
     <${DraftDialog} f=${f} close=${close} what="This dependent" row=${fromRow ? DEPENDENT_ROW : []}
-      title=${d ? d.name : 'Add a Dependent'}
+      title=${d ? d.name : 'Add Dependent'}
       label=${d ? 'Save' : 'Add'} done=${() =>
         rec?.removed
           ? 'Dependent removed'
@@ -542,7 +542,7 @@ function Filings({ b, done }) {
     openDialog(FilingDialog, { b, f, fromRow: !!f }).then(done);
   return html`
     <div class="toolbar"><span class="spacer"></span><${Action} class="btn sm"
-        why=${whyNotAdd('Filng', b)} onClick=${() => open(null)}><${Icon} name="plus" /> Add a
+        why=${whyNotAdd('Filng', b)} onClick=${() => open(null)}><${Icon} name="plus" /> Add
         Filing</${Action}></div>
     ${b.filings.length
       ? b.filings.map((/** @type {any} */ f) =>
@@ -742,7 +742,7 @@ function Documents({ b, done }) {
   return html`
     <div
       class="toolbar"><h3 style=${{ margin: 0 }}>Received</h3><span class="spacer"></span><${Action}
-        class="btn sm" why=${whyRead(b)} onClick=${() => add(null)}><${Icon} name="plus" /> Add a
+        class="btn sm" why=${whyRead(b)} onClick=${() => add(null)}><${Icon} name="plus" /> Add
         Document</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
       <${ListGrid} label="Documents received and expected" name="tax-documents"
@@ -774,7 +774,7 @@ function Documents({ b, done }) {
           add({
             direction: 'filed',
             filingId: b.filings[0].id,
-          })}><${Icon} name="plus" /> Add a Filed Document</${Action}></div>
+          })}><${Icon} name="plus" /> Add Filed Document</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
       <${ListGrid} label="Documents filed" name="tax-documents-filed" rows=${filed}
         columns=${filedColumns(b, open)} rowKey=${(/** @type {any} */ d) => d.id}
@@ -1063,7 +1063,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
   const carried = rec?.get('carried') || {};
   return html`
     <${DraftDialog} f=${f} wide close=${close} what="This filing" row=${fromRow ? FILING_ROW : []}
-      title=${filing ? `${filing.label} · ${b.year}` : 'Add a Filing'}
+      title=${filing ? `${filing.label} · ${b.year}` : 'Add Filing'}
       done=${() => rec?.removed ? 'Filing deleted' : 'Filing saved'} saveWhy=${whyRead(b)}
       read=${!can}
       extra=${({ save }) =>
@@ -1158,7 +1158,7 @@ function FilingDialog({ close, b, f: filing, fromRow }) {
                 draft?.add(PaymentRec, {
                   filingId: rec.id,
                   quarter: Math.min(4, payments.length + 1),
-                })}><${Icon} name="plus" /> Add a Payment</${Action}></div>
+                })}><${Icon} name="plus" /> Add Payment</${Action}></div>
           ${payments.map((p, i) =>
             html`
               <div class="row" key=${p.key}>
@@ -1273,7 +1273,7 @@ function DocumentDialog({ close, b, start, doc, fromRow }) {
   const filed = rec?.get('direction') === 'filed';
   return html`
     <${DraftDialog} f=${f} close=${close} what="This document" row=${fromRow ? DOCUMENT_ROW : []}
-      title=${doc ? doc.form : filed ? 'Add a Filed Document' : 'Add a Tax Document'}
+      title=${doc ? doc.form : filed ? 'Add Filed Document' : 'Add Tax Document'}
       label=${doc ? 'Save' : 'Add'}
       done=${() => rec?.removed ? 'Document removed' : doc ? 'Document saved' : 'Document kept'}
       read=${whyRead(b) || false}

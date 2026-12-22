@@ -19,7 +19,7 @@ Money moved to the beneficiary's Roth IRA, or to another 529, as a transfer: For
 in the distributions, and it isn't taxed as one within the rollover's limits, which your preparer
 checks.
 
-## Add a Qualified Expense
+## Add Qualified Expense
 
 Tuition and fees, room and board, books and supplies, a computer and internet, K-12 tuition,
 apprenticeships, or student-loan repayment.

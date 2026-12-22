@@ -466,7 +466,7 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
                       ? 'Split across categories'
                       : ''}</span><span class="spacer"></span>
                     <${Action} class="btn sm" why=${readOnly ? READ_ONLY : null}
-                      onClick=${addPart}>${parts.length ? 'Add a Part' : 'Split…'}</${Action}>
+                      onClick=${addPart}>${parts.length ? 'Add Part' : 'Split…'}</${Action}>
                   </div>
                   ${parts.map((r, i) =>
                     html`
@@ -691,7 +691,7 @@ function TransferLots({ t, btc }) {
             acquiredOn: null,
             quantity: null,
             costBasis: null,
-          }])}>Add a Lot</${Action}></div>
+          }])}>Add Lot</${Action}></div>
     </div>
   `;
 }

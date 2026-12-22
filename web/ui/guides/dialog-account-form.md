@@ -26,7 +26,7 @@ my529, Bright Start, and so on.
 
 ## Beneficiary
 
-Who a 529 is for: one of the household's people, or **Add a Person…**, which opens **Add a Person**
+Who a 529 is for: one of the household's people, or **Add a Person…**, which opens **Add Person**
 over this dialog: the one it adds is chosen here.
 
 ## Opened {#opened-on}

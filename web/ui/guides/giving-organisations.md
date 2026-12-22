@@ -16,7 +16,7 @@ Shown when someone shares their giving plan for the year with you: **Mine** show
 their name theirs. What you add goes into the plan shown; into one shared with you to read, you
 can't add.
 
-## Add an Organisation
+## Add Organisation
 
 A charity, church, school or cause, with its EIN, whether gifts to it are deductible, its causes and
 any pledge.

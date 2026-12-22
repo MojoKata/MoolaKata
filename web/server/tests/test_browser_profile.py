@@ -74,7 +74,7 @@ def test_a_relationship_added_refused_at_its_field_changed_and_removed(browser, 
     card = page.locator("[data-help=relationships]")
     card.get_by_role("button", name="Add", exact=True).click()
     dialog = page.locator(".dialog")
-    wait(page, '.dialog :text("Add a Relationship")', problems)
+    wait(page, '.dialog :text("Add Relationship")', problems)
     choose(page, "#f-relation", "colleague")
     choose(page, "#f-other-person", label="John Doe")
     page.fill("#f-from-date", "2020-01-01")

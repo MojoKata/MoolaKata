@@ -1,4 +1,4 @@
-"""Record a Corporate Action's holding driven in headless Chromium (requirements S3.10): with
+"""Add Corporate Action's holding driven in headless Chromium (requirements S3.10): with
 nothing held it chooses none and Record It waits; a holding of options alone, or a short one,
 says so by its name. What is held is the server's answer, changed."""
 
@@ -18,7 +18,7 @@ def test_a_corporate_actions_holdings_none_options_alone_or_short(browser, house
     acct = brokerage(h, "Cov corporate")
     trade(h, acct, OPENED, "buy", "ZCA", "10", 30)
     page, problems = signed_in(
-        browser, h, "/ui/positions/open", 'button:has-text("Corporate Action")'
+        browser, h, "/ui/positions/open", 'button:has-text("Add Corporate Action")'
     )
     page.route(
         HELD,
@@ -26,7 +26,7 @@ def test_a_corporate_actions_holdings_none_options_alone_or_short(browser, house
             status=200, content_type="application/json", body=json.dumps({"items": []})
         ),
     )
-    page.click('button:has-text("Corporate Action")')
+    page.click('button:has-text("Add Corporate Action")')
     wait(page, ".dialog footer button.primary", problems)
     assert page.locator(".dialog footer button.primary").is_disabled()
     press_in_dialog(page, "Escape")
@@ -43,7 +43,7 @@ def test_a_corporate_actions_holdings_none_options_alone_or_short(browser, house
         route.fulfill(response=got, body=json.dumps({"items": [*items, *more]}))
 
     page.route(HELD, variants)
-    page.click('button:has-text("Corporate Action")')
+    page.click('button:has-text("Add Corporate Action")')
     wait(page, ".dialog footer button.primary", problems)
     labels = choices(page.locator(".dialog .picker").first)
     assert "ZCA in Cov corporate" in labels

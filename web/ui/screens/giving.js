@@ -217,7 +217,7 @@ function Overview({ v, shown, reload }) {
     <div class="grid g-main mt">
       <div class="card">
         <h3>Given against the Target<span class="spacer"></span><${Action}
-        class="btn sm primary" why=${shown.why} onClick=${record}><${Icon} name="plus" /> Record a
+        class="btn sm primary" why=${shown.why} onClick=${record}><${Icon} name="plus" /> Add
         Donation</${Action}></h3>
         <${TimeChart} label=${`Given in ${v.year} against the target`} series=${[
           { name: 'Given', color: '--hue-giving', points: months },
@@ -276,7 +276,7 @@ function Donations({ year, shown, reload }) {
   if (!rows) return html`<${Loading} />`;
   return html`
     <div class="toolbar"><span class="spacer"></span><${Action} class="btn primary"
-      why=${shown.why} onClick=${() => record(null)}><${Icon} name="plus" /> Record a
+      why=${shown.why} onClick=${() => record(null)}><${Icon} name="plus" /> Add
       Donation</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
       <${ListGrid} label="Donations" name="donations" rows=${rows} columns=${donationColumns(open)}
@@ -415,7 +415,7 @@ function Organisations({ shown }) {
   return html`
     <div
       class="toolbar"><span class="spacer"></span><${Action} class="btn primary"
-        why=${shown.why} onClick=${() => open(null)}><${Icon} name="plus" /> Add an
+        why=${shown.why} onClick=${() => open(null)}><${Icon} name="plus" /> Add
         Organisation</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
       <${ListGrid} label="Organisations" name="organisations" rows=${rows}
@@ -739,7 +739,7 @@ function DonationDialog({ close, from, shown }) {
     ? payers.filter((a) => ['ira', '401k', '403b', '457b'].includes(a.type))
     : payers.filter((a) => a.type !== 'daf' && (a.group === 'banking' || a.investing));
   return html`
-    <${DraftDialog} f=${f} title=${from ? `Record ${from.name}` : 'Record a Donation'}
+    <${DraftDialog} f=${f} title=${from ? `Record ${from.name}` : 'Add Donation'}
       close=${close} what="This donation" done="Donation recorded" before=${() => {
         // Shares come from a lot; money and goods from no lot.
         if (!shares && rec) rec.set('lotId', null);
@@ -936,7 +936,7 @@ function OrganisationDialog({ close, o, shown }) {
   const rec = /** @type {OrganisationRec | undefined} */ (f.draft?.records[0]);
   const canWrite = !o || o.access.writable;
   return html`
-    <${DraftDialog} f=${f} title=${o ? o.name : 'Add an Organisation'} close=${close}
+    <${DraftDialog} f=${f} title=${o ? o.name : 'Add Organisation'} close=${close}
       row=${o ? ORG_ROW : []}
       what="This organisation" done="Saved" read=${!canWrite}>
       ${rec

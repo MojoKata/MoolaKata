@@ -881,7 +881,7 @@ def pledges_due(s: Session, server) -> Iterable[Cause]:
             about=f"for {period}",
             user_id=o.ownerId,
             link="/ui/giving/organisations",
-            fix="Record a Donation",
+            fix="Add Donation",
             icon="heart",
         )
 

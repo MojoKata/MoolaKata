@@ -2302,7 +2302,7 @@ function PlanDialog({ close, b, month }) {
           : null
       )}
       <button type="button" class="btn sm mt" onClick=${() => p.add()}>
-        <${Icon} name="plus" /> Add a Category</button>
+        <${Icon} name="plus" /> Add Category</button>
       </${DraftDialog}>
   `;
 }

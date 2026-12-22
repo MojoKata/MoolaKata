@@ -231,7 +231,7 @@ function Planner({ a, canWrite, plans, reload, start }) {
           <div class="toolbar"><b class="small" data-help="lump-sums">Lump sums</b><span
             class="spacer"></span><button type="button" class="btn sm" onClick=${() =>
               set('lumps', true)([...f.lumps, { date: '', amount: '' }])}>
-              <${Icon} name="plus" /> Add a Lump Sum</button></div>
+              <${Icon} name="plus" /> Add Lump Sum</button></div>
           ${f.lumps.map((l, i) =>
             html`
               <div class="row">

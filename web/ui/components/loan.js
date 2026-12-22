@@ -294,7 +294,7 @@ export function LoanSummary({ a, reload }) {
       <h3>Loan<span class="spacer"></span><${Action} class="btn sm"
       why=${whyNotAdd('Txn', a)} onClick=${() =>
         openDialog(PaymentDialog, { a, v }).then((ok) => ok && again())}><${Icon}
-        name="plus" /> Record a Payment</${Action}></h3>
+        name="plus" /> Add Payment</${Action}></h3>
       <div class="list-item"><span class="grow dim">Owed</span><${Amt} v=${v.balance} /></div>
       <div class="list-item"><span class="grow dim">Rate</span>${String(dec(v.rate))}% ${t
           .resets.length
@@ -727,7 +727,7 @@ export function PaymentDialog({ close, a, v }) {
   };
   const e = failed;
   return html`
-    <${DraftDialog} f=${f} title="Record a Payment" close=${close} what="This payment"
+    <${DraftDialog} f=${f} title="Add Payment" close=${close} what="This payment"
       label="Record" done="Payment recorded and split" before=${before}
       disabled=${!split}>
       ${loan
@@ -836,9 +836,9 @@ export function TermsCard({ a, rec }) {
           ],
           ...Object.entries(MODES),
         ]} />
-      <${Dated} rec=${rec} name="resets" label="Rate resets" what="rate" add="Add a reset"
+      <${Dated} rec=${rec} name="resets" label="Rate resets" what="rate" add="Add Reset"
         none="No rate resets" />
-      <${Dated} rec=${rec} name="recasts" label="Recasts" what="fee" add="Add a recast"
+      <${Dated} rec=${rec} name="recasts" label="Recasts" what="fee" add="Add Recast"
         none="No recasts" />
       ${v?.terms
         ? html`<p class="small dim">Computed payment <${Amt} v=${v.terms.computedPayment} />.</p>`
