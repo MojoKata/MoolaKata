@@ -269,7 +269,7 @@ def test_price_sources_in_settings(admin_client, server):
     hosts = {s["name"]: s["hosts"] for s in view["available"]}  # shown at the welcome (S12.14.1)
     assert (hosts["cboe"], hosts["coinbase"], hosts["manual"]) == (
         ["cdn-api.cboe.com"], ["api.exchange.coinbase.com"], [])  # fmt: skip
-    # Add a source shows what each declares (S4.2.1): where to get its key, its terms and
+    # Add Source shows what each declares (S4.2.1): where to get its key, its terms and
     # the day they were checked.
     [tiingo] = [s for s in view["available"] if s["name"] == "tiingo"]
     assert tiingo == {
@@ -1369,7 +1369,7 @@ def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_ke
 
 
 def test_a_dev_server_offers_its_dev_only_sources_to_add(server, monkeypatch):
-    """S4.2.3, S17.7: Add a source picks from every source MoolaKata ships; the dev stub and
+    """S4.2.3, S17.7: Add Source picks from every source MoolaKata ships; the dev stub and
     any other dev-only source are offered on a dev server alone."""
     admin = sign_in(server, "admin", ADMIN_PW)
 
@@ -1528,7 +1528,7 @@ def _refusals(r) -> list[tuple]:
 
 
 def test_add_a_source_is_refused_at_its_name_unless_shipped_and_not_already_added(server):
-    """S4.2.3: Add a source picks from every source MoolaKata ships, each once; one removed
+    """S4.2.3: Add Source picks from every source MoolaKata ships, each once; one removed
     can be added again."""
     admin = sign_in(server, "admin", ADMIN_PW)
     unknown = make(admin, "Src", name="stub")  # dev-only, on a server that isn't (S17.7)

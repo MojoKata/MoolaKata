@@ -117,7 +117,7 @@
       opens a month), **Where the money is**, the
       month's review, **Compare**, cash flow, trends, **Awaiting reimbursement**, recurring
       transactions and rules (S7.4). Beside the list, **Categories**: the household's tree,
-      each with its kind, tax tag and who added it, with **Add a category**, and for each
+      each with its kind, tax tag and who added it, with **Add category**, and for each
       **Edit** (its name, parent, kind and tax tag; what the reader may not change shown
       locked, with why), **Delete** and **Merge** as S7.2.3 and S7.2.4 allow. A category
       in use says in its dialog how many of its uses the reader can see and how many they

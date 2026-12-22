@@ -60,8 +60,8 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
     added = {s["name"] for s in v["sources"]}
     src = next(s for s in v["available"] if s["needsKey"] and s["name"] not in added)
     page, problems = signed_in(browser, h, "/ui/settings/prices", "main .card h3")
-    page.get_by_role("button", name="Add a Source").click()
-    wait(page, f'{DIALOG}:has-text("Add a Price Source") .picker', problems)
+    page.get_by_role("button", name="Add Source").click()
+    wait(page, f'{DIALOG}:has-text("Add Price Source") .picker', problems)
     choose(page, f"{DIALOG} .picker", src["name"])
     if src.get("keyUrl"):
         link = page.locator(DIALOG).get_by_role("link", name="Get a Free Key")
@@ -137,7 +137,7 @@ def test_with_every_source_added_there_is_none_to_add(browser, household):
     wait(page, "main [role=grid]", problems)
     refused = page.locator('main [role=gridcell] div:text-is("Refused: 401")')
     expect(refused).to_have_count(len(v["available"]))
-    page.get_by_role("button", name="Add a Source").click()
+    page.get_by_role("button", name="Add Source").click()
     wait(page, f'{DIALOG} .empty:has-text("Every source MoolaKata ships is added")', problems)
     expect(page.get_by_role("button", name="Add the Source")).to_be_disabled()
     page.click(".dialog-x")

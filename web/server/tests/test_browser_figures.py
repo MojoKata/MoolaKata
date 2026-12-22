@@ -105,7 +105,7 @@ def test_a_loans_screen_pairs_and_its_dialog_finds_the_bank_half(browser, househ
         later = today - dt.timedelta(days=2)
         second = made(make(h.c, "Txn", accountId=bank["id"], date=later.isoformat(),
                            amount="-1199.10", payee="ROCKET MORTGAGE"))  # fmt: skip
-        page.get_by_role("button", name="Record a Payment").click()
+        page.get_by_role("button", name="Add Payment").click()
         dialog = page.locator(".dialog")
         dialog.locator("#f-paid-on").fill(later.isoformat())
         dialog.locator("#f-amount").fill("1199.10")

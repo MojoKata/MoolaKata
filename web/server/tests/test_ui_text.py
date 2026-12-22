@@ -111,6 +111,52 @@ def test_buttons_headers_titles_and_tabs_are_in_title_case():
     assert not wrong, "not in Title Case (R3.13):\n" + "\n".join(wrong)
 
 
+# What a person presses: a button, a link drawn as one, a dialog's Save, a menu's item.
+PRESSED = {"button", "Action", "SaveButton", "save button", "link", "menu item"}
+# A button that adds a record reads Add and the record's name, no article: Add Donation.
+ADD_WITH_ARTICLE = re.compile(r"(?:Record|Add) an?\b")
+
+
+def adds_with_an_article(src: str):
+    """Each button whose words add a record with an article (Record a …, Add an …): (line,
+    words), each value in them as `…`."""
+    for line, what, frags in uitext.texts(src):
+        words = re.sub(r"\s+", " ", "".join("…" if f is None else f for f in frags)).strip()
+        if what in PRESSED and ADD_WITH_ARTICLE.match(words):
+            yield line, words
+
+
+def test_a_button_adding_with_an_article_is_found():
+    src = """html`<button class="btn"><${Icon} name="plus" /> Record a Payment</button>
+      <${Action} why=${w}>Add an
+        Item</${Action}>
+      <${DraftDialog} title="New Rule" label="Add a rule" />
+      <a class="btn sm" href="/ui/taxes/filings">Add an Amended Return</a>
+      <button class="btn">Record a ${kind}</button>
+      <button class="btn">Add Payment</button><button class="btn">Record</button>
+      <button class="btn">Add the Rule</button><button class="btn">Record the Sale…</button>
+      <button class="btn">Add Another</button><button class="btn">Record All</button>
+      <h3>Add a Lot</h3>`"""
+    assert [w for _, w in adds_with_an_article(src)] == [
+        "Record a Payment",
+        "Add an Item",
+        "Add a rule",
+        "Add an Amended Return",
+        "Record a …",
+    ]
+
+
+def test_a_button_that_adds_a_record_reads_add_and_its_name():
+    """A button that adds a record reads Add and the record's name, with no article: Add
+    Donation, Add Payment, Add Corporate Action; never Record a … or Add a …."""
+    found = [
+        f"{name}:{line} {words!r}"
+        for name, src in uitext.sources()
+        for line, words in adds_with_an_article(src)
+    ]
+    assert not found, "a button adding with an article (Add and its name):\n" + "\n".join(found)
+
+
 def test_a_fixed_hint_is_found():
     src = """html`<${Field} label="A" hint="Fixed words." />
       <${Field} label="B" hint=${'Fixed too.'} />

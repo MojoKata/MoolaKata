@@ -74,7 +74,7 @@ def test_the_plan_is_shared_from_its_target(browser, household):
 def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, household):
     h = household
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")
-    page.locator("main").get_by_role("button", name="Record a Donation").click()
+    page.locator("main").get_by_role("button", name="Add Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     choose(page, f"{DIALOG} #f-kind", "goods")
     wait(page, f'{DIALOG} label[for=f-amount]:text-is("Fair market value")', problems)
@@ -135,7 +135,7 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
 
     h = household
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")
-    page.locator("main").get_by_role("button", name="Record a Donation").click()
+    page.locator("main").get_by_role("button", name="Add Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     choose(page, f"{DIALOG} #f-kind", "qcd")
     expect_choice(page, f"{DIALOG} #f-from-account", "Choose…")
@@ -180,7 +180,7 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     assert said == "This plan counts the fund toward the target when it grants."
     page.goto(h.base + "/ui/giving/donations")
     wait(page, "main [role=grid]", problems)
-    page.locator("main").get_by_role("button", name="Record a Donation").click()
+    page.locator("main").get_by_role("button", name="Add Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     # An account picked for cash goes with it when the type becomes a grant, which has none
     # (S7.9.3, R3.11): the save would refuse it.
@@ -256,7 +256,7 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
 def test_a_fund_funded_from_an_investing_account_takes_shares_from_a_lot(browser, household):
     h = household
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")
-    page.locator("main").get_by_role("button", name="Record a Donation").click()
+    page.locator("main").get_by_role("button", name="Add Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     choose(page, f"{DIALOG} #f-kind", "daf-contribution")
     expect(page.locator(f"{DIALOG} #f-organisation")).to_have_count(0)

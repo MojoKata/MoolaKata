@@ -73,7 +73,7 @@ def test_a_dependent_added_is_suggested_how_claimed_and_removed_again(browser, h
     page.get_by_role("button", name="Add Dependent").click()
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-person", problems)
-    assert dialog.locator("#dialog-title").inner_text() == "Add a Dependent"
+    assert dialog.locator("#dialog-title").inner_text() == "Add Dependent"
     add = dialog.locator("footer button.primary")
     assert add.is_disabled()
     options = choices(dialog, "#f-person")
@@ -187,8 +187,8 @@ def test_a_filing_added_is_deleted_again_and_says_so(browser, household):
     the field; saved, it shows on Filings; Delete asks first, and the toast names what was
     done."""
     h = household
-    page, problems = on_tab(browser, h, "filings", "button:has-text('Add a Filing')")
-    page.get_by_role("button", name="Add a Filing").click()
+    page, problems = on_tab(browser, h, "filings", "button:has-text('Add Filing')")
+    page.get_by_role("button", name="Add Filing").click()
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-jurisdiction", problems)
     choose(dialog.locator("#f-jurisdiction"), None, "state")
@@ -224,8 +224,8 @@ def test_a_filings_amount_shows_only_with_a_result_that_has_one(browser, househo
     paid or received it: chosen, they show; switched to nothing due, they go, cleared, so the
     save never refuses them and keeps none."""
     h = household
-    page, problems = on_tab(browser, h, "filings", "button:has-text('Add a Filing')")
-    page.get_by_role("button", name="Add a Filing").click()
+    page, problems = on_tab(browser, h, "filings", "button:has-text('Add Filing')")
+    page.get_by_role("button", name="Add Filing").click()
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-result-kind", problems)
     expect(dialog.locator("#f-result-amount")).to_have_count(0)
@@ -263,8 +263,8 @@ def test_a_document_added_with_its_file_is_removed_again_and_says_so(browser, ho
     from test_receipts import png
 
     h = household
-    page, problems = on_tab(browser, h, "documents", "button:has-text('Add a Document')")
-    page.get_by_role("button", name="Add a Document").click()
+    page, problems = on_tab(browser, h, "documents", "button:has-text('Add Document')")
+    page.get_by_role("button", name="Add Document").click()
     dialog = page.locator(".dialog")
     wait(page, ".dialog #f-issuer", problems)
     dialog.locator("#f-issuer").fill("Cov Credit Union")

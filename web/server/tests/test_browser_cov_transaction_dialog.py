@@ -101,7 +101,7 @@ def test_shares_moved_in_take_lots_added_and_removed(browser, household):
     page, problems = opened(browser, h, brk, "Cov moved VXUS")
     lots = page.locator(".dialog #f-transfer-lots")
     lots.wait_for()
-    add = lots.get_by_role("button", name="Add a Lot")
+    add = lots.get_by_role("button", name="Add Lot")
     add.click()
     add.click()
     expect(lots.get_by_label("Lot 2: quantity")).to_have_count(1)

@@ -743,7 +743,7 @@ function GiftList() {
     <div class="toolbar"><${Chips} label="Show" value=${status} onChange=${setStatus}
       options=${[['', 'All'], ...STATUS]} /><span class="spacer"></span><button
       class="btn primary" onClick=${() =>
-        open(null)}><${Icon} name="plus" /> Add a Gift</button></div>
+        open(null)}><${Icon} name="plus" /> Add Gift</button></div>
     ${res.error ? html`<${Failed} error=${res.error} />` : !rows ? html`<${Loading} />` : html`
       <div class="card" style=${{ padding: '4px 8px' }}>
         <${ListGrid} label="Gifts" name="gifts" rows=${rows} columns=${giftColumns(open)}

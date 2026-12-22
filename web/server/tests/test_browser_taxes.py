@@ -160,7 +160,7 @@ def test_a_transfer_in_takes_its_lots_as_bought(browser, household):
         dialog.locator("#f-symbol").fill("VTI")
         dialog.locator("#f-quantity").fill("10")
         dialog.locator("#f-amount").fill("0")
-        dialog.get_by_role("button", name="Add a Lot").click()
+        dialog.get_by_role("button", name="Add Lot").click()
         dialog.get_by_label("Lot 1: bought on").fill("2019-03-04")
         dialog.get_by_label("Lot 1: quantity").fill("10")
         dialog.get_by_label("Lot 1: cost basis").fill("1500")

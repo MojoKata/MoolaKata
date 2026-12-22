@@ -1,4 +1,4 @@
-# Add a Price Source
+# Add Price Source
 
 ## Source
 

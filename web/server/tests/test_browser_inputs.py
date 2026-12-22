@@ -23,9 +23,9 @@ def test_a_mergers_cash_is_asked_and_min_fills_in_none(browser, household):
     saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(2)}-03", kind="buy",
                  symbol="TARGCO", quantity="10", price="10", amount="-100.00"))  # fmt: skip
     page, problems = signed_in(
-        browser, h, "/ui/positions/open", 'button:has-text("Corporate Action")'
+        browser, h, "/ui/positions/open", 'button:has-text("Add Corporate Action")'
     )
-    page.click('button:has-text("Corporate Action")')
+    page.click('button:has-text("Add Corporate Action")')
     wait(page, "#f-holding", problems)
     choose(page, "#f-holding", label="TARGCO in Merged")
     choose(page, "#f-action", "merger")
@@ -54,8 +54,8 @@ def test_a_gifts_link_is_marked_when_left_and_refused_at_save(browser, household
     # S7.8.1: a web address; one with a space can't be typed, one without a scheme is marked
     # when the field is left, and refused at Save under the field.
     h = household
-    page, problems = signed_in(browser, h, "/ui/gifts/gifts", 'button:has-text("Add a Gift")')
-    page.click('button:has-text("Add a Gift")')
+    page, problems = signed_in(browser, h, "/ui/gifts/gifts", 'button:has-text("Add Gift")')
+    page.click('button:has-text("Add Gift")')
     wait(page, ".dialog #f-link", problems)
     link = page.locator("#f-link")
     assert link.get_attribute("placeholder") == "ex: https://example.com/item"

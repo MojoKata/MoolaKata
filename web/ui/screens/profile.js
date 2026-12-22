@@ -386,7 +386,7 @@ function RelationshipDialog({ close, me, r }) {
   const all = /** @type {any[]} */ ((/** @type {any} */ (persons.data))?.items || []);
   const list = all.filter((/** @type {any} */ x) => x.id !== f.who);
   return html`
-    <${Dialog} title=${r ? 'A Relationship' : 'Add a Relationship'} close=${close} onSubmit=${() =>
+    <${Dialog} title=${r ? 'A Relationship' : 'Add Relationship'} close=${close} onSubmit=${() =>
       save.run().catch(
         () => {},
       )} changed=${() => JSON.stringify(f) !== was}

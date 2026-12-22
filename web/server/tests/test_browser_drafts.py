@@ -686,7 +686,7 @@ def test_an_ira_contribution_is_marked_deductible_or_not_whole_or_part_by_part(b
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click('.dialog button:has-text("Split…")')
     page.fill("#x-split-0-amount", "3000.00")
-    page.click('.dialog button:has-text("Add a Part")')
+    page.click('.dialog button:has-text("Add Part")')
     page.fill("#x-split-1-amount", "4000.00")
     assert page.locator(seg).count() == 0
     page.click('.dialog [aria-label="Part 1 deductible"] button:has-text("Deductible")')
@@ -912,8 +912,8 @@ def test_a_new_items_refusal_brings_its_tab_forward(browser, household):
     h = household
     coll = make(h.c, "Acct", name="Pens", type="collectables").json()
     path = f"/ui/accounts/{coll['id']}/items"
-    page, problems = signed_in(browser, h, path, 'button:has-text("Add an Item")')
-    page.click('button:has-text("Add an Item")')
+    page, problems = signed_in(browser, h, path, 'button:has-text("Add Item")')
+    page.click('button:has-text("Add Item")')
     wait(page, ".dialog footer button.primary:enabled", problems)
     tab = page.locator('.dialog [role=tab]:has-text("Valuation")')
     assert tab.get_attribute("aria-disabled") == "true" and tab.get_attribute("data-tip")
@@ -1455,9 +1455,9 @@ def test_a_529s_contribution_and_expense_recorded_and_tagged(browser, household)
     h = household
     a = made(make(h.c, "Acct", name="Lisa's 529", type="529"))
     path = f"/ui/accounts/{a['id']}/contributions"
-    page, problems = signed_in(browser, h, path, 'form:has-text("Record a Contribution")')
+    page, problems = signed_in(browser, h, path, 'form:has-text("Add Contribution")')
     page.fill("#f-amount", "2500")
-    page.click('form:has-text("Record a Contribution") button.primary')
+    page.click('form:has-text("Add Contribution") button.primary')
     wait(page, '.toast:has-text("Contribution recorded")', problems)
     url = f"/ui/api/accounts/{a['id']}/contributions"
     (row,) = h.c.get(url).json()["rows"]
@@ -1470,10 +1470,10 @@ def test_a_529s_contribution_and_expense_recorded_and_tagged(browser, household)
     wait(page, '.toast:has-text("Saved")', problems)
     assert h.c.get(url).json()["rows"][0]["name"] == "Lisa Doe"
     page.goto(page.url.replace("/contributions", "/withdrawals"))
-    wait(page, 'form:has-text("Add a Qualified Expense")', problems)
+    wait(page, 'form:has-text("Add Qualified Expense")', problems)
     page.fill("#f-amount", "800")
     page.fill("#f-description", "Books")
-    page.click('form:has-text("Add a Qualified Expense") button.primary')
+    page.click('form:has-text("Add Qualified Expense") button.primary')
     wait(page, '.toast:has-text("Expense added")', problems)
     (e,) = h.c.get(f"/ui/api/accounts/{a['id']}/withdrawals").json()["expenses"]
     assert (e["amount"], e["description"], e["kind"]) == (800, "Books", "tuition")
@@ -1871,9 +1871,9 @@ def test_a_loan_payment_is_recorded_split_with_its_bank_half(browser, household)
                 termMonths=60, rate="6"))  # fmt: skip
     due = h.c.get(f"/ui/api/accounts/{loan['id']}/loan").json()
     page, problems = signed_in(
-        browser, h, f"/ui/accounts/{loan['id']}", 'button:has-text("Record a Payment")'
+        browser, h, f"/ui/accounts/{loan['id']}", 'button:has-text("Add Payment")'
     )
-    page.click('button:has-text("Record a Payment")')
+    page.click('button:has-text("Add Payment")')
     wait(page, "#f-from-account", problems)
     choose(page, "#f-from-account", label=h.checking["name"])
     page.click('button:has-text("Show the Split")')
@@ -1931,9 +1931,9 @@ def test_a_corporate_action_is_a_record_its_transactions_made_from(browser, hous
     saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(2)}-03", kind="buy",
                  symbol="OLDCO", quantity="5", price="10", amount="-50.00"))  # fmt: skip
     page, problems = signed_in(
-        browser, h, "/ui/positions/open", 'button:has-text("Corporate Action")'
+        browser, h, "/ui/positions/open", 'button:has-text("Add Corporate Action")'
     )
-    page.click('button:has-text("Corporate Action")')
+    page.click('button:has-text("Add Corporate Action")')
     wait(page, "#f-holding", problems)
     choose(page, "#f-holding", label="OLDCO in Renamed")
     choose(page, "#f-action", "symbol-change")
@@ -1959,9 +1959,9 @@ def test_a_corporate_action_offers_what_was_held_on_its_date(browser, household)
         saved(create(h.c, "Txn", accountId=acct["id"], date=day, kind=kind, symbol="GONECO",
                      quantity="5", price=str(-float(amount) / 5), amount=amount))  # fmt: skip
     page, problems = signed_in(
-        browser, h, "/ui/positions/open", 'button:has-text("Corporate Action")'
+        browser, h, "/ui/positions/open", 'button:has-text("Add Corporate Action")'
     )
-    page.click('button:has-text("Corporate Action")')
+    page.click('button:has-text("Add Corporate Action")')
     wait(page, "#f-holding", problems)
     assert "GONECO in Sold Since" not in choices(page, "#f-holding"), "not held today"
     page.fill("#f-date", f"{months_back(2)}-10")
@@ -2100,7 +2100,7 @@ def test_bitcoin_is_typed_in_sats_when_the_person_counts_in_sats(browser, househ
         wait(page, '.dialog .field:has(#f-quantity) :text-is("sats")', problems)
         page.fill("#f-quantity", "25,000,000")
         page.fill("#f-amount", "0")
-        page.get_by_role("button", name="Add a Lot").click()
+        page.get_by_role("button", name="Add Lot").click()
         page.get_by_label("Lot 1: bought on").fill(bought)
         lot = page.get_by_label("Lot 1: quantity")
         wait(page, '.dialog #f-transfer-lots :text-is("sats")', problems)
@@ -2161,7 +2161,7 @@ def test_an_options_end_takes_a_count_from_1_to_those_held(browser, household):
 
 
 def test_a_529s_beneficiary_added_in_a_dialog_over_its_settings(browser, household):
-    """S12.15.7: Add a person… opens Add a person over the 529's Settings; cancelled, the
+    """S12.15.7: Add a person… opens Add Person over the 529's Settings; cancelled, the
     choice is as it was; saved, the person is made and chosen, and the plan saves with them."""
     h = household
     a = made(make(h.c, "Acct", name="Browser 529", type="529"))

@@ -1242,7 +1242,7 @@ const ALERTS = [
   { id: 'a12', for: 'admins', open: true, icon: 'lock', title: 'Reading runs without its file sandbox', about: 'this host doesn’t offer Landlock (Linux 5.13 or later, and a container that allows it), so a file that exploits a reader could reach the data directory', since: 'Oct 12, 03:00', go: 'settings', fix: 'Receipts settings', only: 'noLandlock' },
   { id: 'a10', for: 'admins', open: true, icon: 'lock', title: 'Time to rotate the master key', about: 'it is over 12 months old: Rotate, in Settings › Key Storage', since: 'Oct 2, 07:00', go: 'settings', fix: 'Key storage' },
   { id: 'a14', for: 'jane', open: false, icon: 'alert', title: 'Mortgage: the balance disagrees with the institution’s', about: 'since Sep 1, 2026', since: 'Sep 8, 07:00', resolved: 'Oct 1, 09:20 · the servicer’s balance typed matches', go: 'account/mort', fix: 'See the Balance' },
-  { id: 'a11', for: 'jane', open: false, icon: 'heart', title: 'Your pledge to the Food Bank is due', about: 'for September', since: 'Sep 25', resolved: 'Sep 27, 10:02 · the donation was recorded', go: 'giving', fix: 'Record a donation' },
+  { id: 'a11', for: 'jane', open: false, icon: 'heart', title: 'Your pledge to the Food Bank is due', about: 'for September', since: 'Sep 25', resolved: 'Sep 27, 10:02 · the donation was recorded', go: 'giving', fix: 'Add donation' },
   { id: 'a6', for: 'admins', open: false, icon: 'sync', title: 'mempool.space failing for 2 days', about: 'the public bitcoin explorer', since: 'Sep 30', resolved: 'Oct 3, 08:15 · the sync succeeded', go: 'settings' },
   { id: 'a7', for: 'admins', open: false, icon: 'alert', title: 'Backup failed', about: 'backup directory full', since: 'Sep 27', resolved: 'Sep 28, 03:15 · the next backup succeeded', go: 'settings' },
 ];
@@ -1651,7 +1651,7 @@ function loanDetails(a) {
     <div class="list-item"><span class="grow dim">Following</span>Extra $300 a month <span class="small up">· ahead by $1,240</span></div>
     ${a.id === 'mort' ? `<div class="list-item"><span class="grow dim">Equity in Home</span>${money(640000 + a.bal, { cents: false })} <span class="small dim">· LTV 48.8% · no PMI</span></div>` : a.id === 'heloc' ? `<div class="list-item"><span class="grow dim">Secured by</span>1428 Elm St <span class="small dim">· a second lien behind the mortgage</span></div>` : `<div class="list-item"><span class="grow dim">Secured by</span>2023 Subaru Outback <span class="small dim">· equity ${money(21940 + a.bal, { cents: false })}</span></div>`}
     <div class="list-item"><span class="grow dim">Statement balance</span>${money(Math.abs(a.bal))} on Oct 1 <span class="pill ok">${icon('check')} matches</span>&nbsp;<button class="btn sm" data-act="dlg" data-v="typeBalance">Type It</button></div>
-    <div class="mt"><button class="btn sm" data-act="dlg" data-v="loanPayment">${icon('plus')} Record a Payment</button></div>
+    <div class="mt"><button class="btn sm" data-act="dlg" data-v="loanPayment">${icon('plus')} Add Payment</button></div>
     ${a.id === 'mort' ? `<div class="card mt"><h3>Looks like a Payment</h3>
       <div class="list-item"><div class="grow">ROCKET MORTGAGE<div class="small dim">Joint Household · Nov 2 · pair with the payment of Nov 1</div></div>${money(2876.97)}<button class="btn sm" data-act="toast" data-v="Paired with the payment already recorded">Pair</button></div></div>` : ''}
     ${a.id === 'mort' && !state.leftOutGone ? loanLeftOut(a) : ''}
@@ -1766,7 +1766,7 @@ function goalTab() {
 const EDU_CONTRIBS = [['2024-01-15', 'Candace Doe', 'grandmother', 90000, true], ['2025-03-01', 'John Doe', 'father', 2500, false], ['2025-06-30', 'Jane Doe', 'owner', 6000, false], ['2026-06-30', 'Jane Doe', 'owner', 6000, false]];
 function contribTab() {
   const rows = [['2026', 'Jane Doe', 'owner', 6000, ''], ['2026', 'Candace Doe', 'grandmother', 0, 'Covered by her 2024 five-year election (year 3 of 5)'], ['2025', 'Jane Doe', 'owner', 6000, ''], ['2025', 'John Doe', 'father', 2500, ''], ['2024', 'Candace Doe', 'grandmother', 90000, 'Five-year election 2024–2028: $18,000 a year against the exclusion']];
-  return `<div class="card"><h3>Record a Contribution</h3><div class="row">${field('Contribution date', inp('2026-10-05', '', 'date'))}${field('Contribution amount', inp('', '', 'money'))}${field('Contributor', sel(['You', 'Candace Doe', 'John Doe'], 'You'))}${field('Paid from', sel(['Not recorded here', 'Joint Household', 'Everyday Checking'], 'Joint Household'))}</div>
+  return `<div class="card"><h3>Add Contribution</h3><div class="row">${field('Contribution date', inp('2026-10-05', '', 'date'))}${field('Contribution amount', inp('', '', 'money'))}${field('Contributor', sel(['You', 'Candace Doe', 'John Doe'], 'You'))}${field('Paid from', sel(['Not recorded here', 'Joint Household', 'Everyday Checking'], 'Joint Household'))}</div>
   <div class="list-item"><span class="grow">Five-year election</span>${sw(false)}</div><div class="toolbar mt"><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Contribution recorded">Record</button></div></div>
   <div class="card mt" style="padding:12px"><h3>Against the Annual Gift Exclusion</h3>${dgrid({ key: 'edu-exclusion', rows, id: (r) => `${r[0]}|${r[1]}`, name: (r) => `${r[1]}, ${r[0]}`, sort: ['year', 'asc'], empty: 'No contributions yet', cols: [
     // Each contributor's gifts by year against the exclusion (S1.8.2), on the grid (S12.20).
@@ -1794,7 +1794,7 @@ function withdrawTab() {
     amt('dist', 'Distributions', 1), amt('exp', 'Qualified Expenses', 2), amt('roll', 'Rolled Over', 3), amt('nc', 'Not Covered', 4, true),
   ] })}
   </div>
-  <div class="card mt"><h3>Add a Qualified Expense</h3><div class="row">${field('Expense date', inp('2026-08-15', '', 'date'))}${field('Kind', sel(['Tuition and fees', 'Room and board', 'Books and supplies', 'A computer and internet', 'K-12 tuition', 'Apprenticeship', 'Student-loan repayment'], 'Tuition and fees'))}${field('Expense amount', inp('', '', 'money'))}</div>${field('Description', inp(''))}<div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Receipt</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Expense added">Add</button></div></div>`;
+  <div class="card mt"><h3>Add Qualified Expense</h3><div class="row">${field('Expense date', inp('2026-08-15', '', 'date'))}${field('Kind', sel(['Tuition and fees', 'Room and board', 'Books and supplies', 'A computer and internet', 'K-12 tuition', 'Apprenticeship', 'Student-loan repayment'], 'Tuition and fees'))}${field('Expense amount', inp('', '', 'money'))}</div>${field('Description', inp(''))}<div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Receipt</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Expense added">Add</button></div></div>`;
 }
 function itemsTab(a) {
   if (a.type === 'precious-metals') {
@@ -2512,7 +2512,7 @@ SCREENS.positions = () => {
     <div class="card kpi"><div class="label">Realized ${state.year}</div><div class="value">${signed(-1965.0, { cents: false })}</div><div class="delta dim">short ${signed(825)} · long ${signed(-2790)}</div></div>
     <div class="card kpi"><div class="label">Option Premium ${state.year}</div><div class="value">${money(2337, { cents: false })}</div><div class="delta dim">collected, net of closes</div></div>
     <div class="card kpi"><div class="label">Expiring ≤ 7 Days</div><div class="value">1</div><div class="delta"><span class="pill warn">MSFT 480 P · OTM</span></div></div></div>
-  <div class="toolbar mt">${filterChips('pos', ['All', 'Stocks', 'Options', 'Crypto'], 'All')}<span class="spacer"></span><button class="btn" data-act="dlg" data-v="corporateAction">Corporate Action…</button><button class="btn primary" data-act="dlg" data-v="trade">${icon('plus')} Add Trade</button></div>
+  <div class="toolbar mt">${filterChips('pos', ['All', 'Stocks', 'Options', 'Crypto'], 'All')}<span class="spacer"></span><button class="btn" data-act="dlg" data-v="corporateAction">Add Corporate Action</button><button class="btn primary" data-act="dlg" data-v="trade">${icon('plus')} Add Trade</button></div>
   ${bar}${cur === 'Gains' ? gainsTab() : cur === 'Option Trades' ? optionTradesTab() : cur === 'Strategies' ? strategiesTab() : positionsTable(false)}`;
 };
 // A strategy's legs, read, in the body its row opens to (S12.20.7): "Short 1 AAPL 18 Dec 26 250 C".
@@ -2609,7 +2609,7 @@ SCREENS.budgets = (param) => {
       { id: 'by', h: 'Added By', cls: 'small dim', kind: 'choice', choices: () => ['shipped', 'you', 'John Doe'], v: (c) => c.by, cell: (c) => c.by },
       { id: 'tool', h: '', label: 'Merge and Edit', num: true, cls: 'tool', cell: (c) => `${c.merge ? `<button class="btn sm" data-act="dlg" data-v="mergeCategory">Merge…</button> ` : ''}${rowTool(c.path, `data-act="dlg" data-v="${c.name === 'Vet' ? 'editCategory' : c.name === 'Gifts' ? 'editCategoryKept' : 'editCategoryLocked'}"`)}` },
     ];
-    body = `<div class="toolbar"><span class="spacer"></span><button class="btn" data-act="dlg" data-v="newCategory">${icon('plus')} Add a Category</button></div>
+    body = `<div class="toolbar"><span class="spacer"></span><button class="btn" data-act="dlg" data-v="newCategory">${icon('plus')} Add Category</button></div>
       ${dgrid({ key: 'categories', cols, rows, id: (c) => c.path, name: (c) => c.path, sort: ['cat', 'asc'], empty: 'No categories yet' })}`;
   } else if (cur === 'Month') {
     const plan = BUDGET.reduce((s, x) => s + (x.year ? 0 : x.plan), 0), act = BUDGET.reduce((s, x) => s + (x.year ? 0 : x.act), 0);
@@ -2949,7 +2949,7 @@ SCREENS.taxes = (param) => {
       { id: 'from', h: 'From', grow: true, kind: 'text', v: (x) => x.d[1], cell: (x) => `<span class="dim small">${esc(x.d[1])}</span>` },
       { id: 'file', h: 'File', cell: (x) => `<span class="small dim">${icon('clip')} ${esc(x.d[0].toLowerCase().replace(/[^a-z0-9]+/g, '-'))}.pdf</span>` },
     ] })}</div>`;
-  else if (cur === 'Issues') body = `<div class="card">${taxBook().id === 'tb25' && !state.waived ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains changed by +$412.50 after the federal return was filed</span><div class="row-more">Options Account, 2 edits · since the 1040-X was filed on Jun 20</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Filings">Add an Amended Return</button><button class="btn sm" data-act="waive">No Amendment Needed</button></div>` : ''}${taxBook().id === 'tb25' ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains differ by −$18.40 from those when the federal return was filed, by no change made here</span><div class="row-more">Coinbase · a rule corrected since, or a backup restored: check the return</div></div></div>` : ''}<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">ETH: 1.2 transferred in without a cost basis</span><div class="row-more">Coinbase · 2024-01-22 · from an outside wallet</div></div><button class="btn sm">Enter Basis…</button></div>
+  else if (cur === 'Issues') body = `<div class="card">${taxBook().id === 'tb25' && !state.waived ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains changed by +$412.50 after the federal return was filed</span><div class="row-more">Options Account, 2 edits · since the 1040-X was filed on Jun 20</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Filings">Add Amended Return</button><button class="btn sm" data-act="waive">No Amendment Needed</button></div>` : ''}${taxBook().id === 'tb25' ? `<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Realized gains differ by −$18.40 from those when the federal return was filed, by no change made here</span><div class="row-more">Coinbase · a rule corrected since, or a backup restored: check the return</div></div></div>` : ''}<div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">ETH: 1.2 transferred in without a cost basis</span><div class="row-more">Coinbase · 2024-01-22 · from an outside wallet</div></div><button class="btn sm">Enter Basis…</button></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Fidelity · Individual: the sale of 5 NFLX on Feb 10 has no basis or day bought</span><div class="row-more">sold without a lot to match: enter the shares it sold</div></div><button class="btn sm" data-act="tab" data-k="tax" data-v="Capital Gains (8949)">Form 8949</button></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Coinbase: 0.4 BTC held on Jan 31, 2025, as a statement reported it: when it was bought, and its basis, aren’t known</span><div class="row-more">a statement’s holdings stood in for its history</div></div><a class="btn sm" style="color:inherit" href="#/account/cb">Holdings</a></div>
     <div class="list-item">${icon('alert')}<div class="grow"><span class="row-name">Options Account: AMD 15MAY26 150 P expired on May 15 with no end recorded: expired, assigned or exercised</span><div class="row-more">no gain or loss reaches Form 8949 until its end is recorded</div></div><a class="btn sm" style="color:inherit" href="#/positions">Positions</a></div>
@@ -3200,7 +3200,7 @@ SCREENS.giving = () => {
   // beside the year, and nothing is added to it (S7.9.1, S10.3.1).
   const theirs = (state.filters.givingPlan || 'Mine') !== 'Mine';
   const why = theirs ? 'Shared with you to read' : '';
-  const add = (label, cls) => act(`${icon('plus')} ${label}`, why, cls, `data-act="dlg" data-v="${label === 'Add an Organisation' ? 'organisation' : 'donation'}"`);
+  const add = (label, cls) => act(`${icon('plus')} ${label}`, why, cls, `data-act="dlg" data-v="${label === 'Add Organisation' ? 'organisation' : 'donation'}"`);
   const bar = `<div class="toolbar">${tabBar}<span class="spacer"></span><span data-help="plan">${filterChips('givingPlan', ['Mine', 'Bart Doe’s'], 'Mine')}</span>${filterChips('givingYear', [String(state.year - 1), String(state.year)], String(state.year))}</div>`;
   const G = GIVING_PACE; let body = '';
   if (cur === 'Overview') {
@@ -3213,14 +3213,14 @@ SCREENS.giving = () => {
       <div class="card kpi"><div class="label">Given</div><div class="value">${money(GIVEN, { cents: false })}</div><div class="bar mt" style="margin-top:8px"><i style="width:${G.pct}%"></i></div><div class="delta dim">${G.pct}% of the target</div></div>
       <div class="card kpi"><div class="label">Pace to Date</div><div class="value">${money(G.pace, { cents: false })}</div><div class="delta"><span class="down">${money(G.behind, { cents: false })} behind</span></div></div>
       <div class="card kpi"><div class="label">Projected Year End</div><div class="value">${money(GIVEN + 850, { cents: false })}</div><div class="delta dim">with ${money(850, { cents: false })} of pledges due</div></div></div>
-    <div class="grid g-main mt"><div class="card"><h3>Given against the Target<span class="spacer"></span>${add('Record Donation', 'btn sm primary')}</h3>
+    <div class="grid g-main mt"><div class="card"><h3>Given against the Target<span class="spacer"></span>${add('Add Donation', 'btn sm primary')}</h3>
       ${lineChart({ labels: months, series: [{ name: 'Given', color: 'var(--hue-giving)', values: cum }, { name: 'Target pace', color: 'var(--fg-muted)', values: pace, dash: true, width: 1.5 }], h: 240 })}
       <div class="legend mt"><span><i style="background:var(--hue-giving)"></i>Given (DAF counted when funded)</span><span><i style="background:var(--fg-muted)"></i>Even pace to the target</span></div></div>
       <div class="grid"><div class="card"><h3>By Cause</h3><div class="split">${donut(causes.map((c) => ({ name: c[0], v: c[1], color: c[2] })), 140)}${legend(causes.map((c) => ({ name: c[0], v: c[1], color: c[2] })))}</div></div>
       <div class="card"><h3>Percent of Income</h3>${[['2022', 7.1], ['2023', 8.4], ['2024', 9.2], ['2025', 10.3], ['2026 so far', +((GIVEN / GIVING.income) * 100).toFixed(1)]].map((r) => `<div class="list-item"><span style="width:84px" class="small">${r[0]}</span><div class="grow"><div class="bar"><i style="width:${r[1] * 8}%;background:var(--hue-giving)"></i></div></div><span class="num small" style="width:44px">${r[1]}%</span></div>`).join('')}</div></div></div>`;
-  } else if (cur === 'Donations') body = `<div class="toolbar"><span class="spacer"></span>${add('Record Donation', 'btn primary')}</div>
+  } else if (cur === 'Donations') body = `<div class="toolbar"><span class="spacer"></span>${add('Add Donation', 'btn primary')}</div>
     <div class="card" style="padding:4px 8px">${dgrid({ key: 'donations', cols: DONATION_COLS, rows: DONATIONS, id: (x) => `${x.d}|${x.org}|${x.amt}`, name: (x) => `${x.org}, ${x.d}`, sort: ['date', 'desc'], empty: `No donations in ${state.year} yet` })}</div>`;
-  else if (cur === 'Organisations') body = `<div class="toolbar"><span class="spacer"></span>${add('Add an Organisation', 'btn primary')}</div><div class="card" style="padding:4px 8px">${dgrid({ key: 'organisations', cols: orgCols(), rows: ORGANISATIONS, id: (r) => r[0], name: (r) => r[0], sort: ['org', 'asc'], empty: 'No organisations yet' })}</div>`;
+  else if (cur === 'Organisations') body = `<div class="toolbar"><span class="spacer"></span>${add('Add Organisation', 'btn primary')}</div><div class="card" style="padding:4px 8px">${dgrid({ key: 'organisations', cols: orgCols(), rows: ORGANISATIONS, id: (r) => r[0], name: (r) => r[0], sort: ['org', 'asc'], empty: 'No organisations yet' })}</div>`;
   else body = `<div class="grid g4"><div class="card kpi"><div class="label">Balance</div><div class="value">${money(8400, { cents: false })}</div><div class="delta dim">Fidelity Charitable · not in net worth</div></div><div class="card kpi"><div class="label">Contributed ${state.year}</div><div class="value">${money(7480, { cents: false })}</div><div class="delta dim">25 VTI · deducted this year</div></div><div class="card kpi"><div class="label">Granted ${state.year}</div><div class="value">${money(1000, { cents: false })}</div><div class="delta dim">not deducted again</div></div><div class="card kpi"><div class="label">Recommended, Pending</div><div class="value">${money(500, { cents: false })}</div><div class="delta dim">Food Depository · Oct 8</div></div></div>
     <div class="card mt"><h3>Grants</h3>${[['2026-10-08', 'Greater Chicago Food Depository', 500, 'pending'], ['2026-06-01', 'Chicago Public Library Foundation', 1000, 'paid'], ['2025-12-10', 'St. Mark’s Parish', 1200, 'paid']].map((r) => `<div class="list-item"><div class="grow">${r[1]}<div class="small dim">${r[0]}</div></div>${statePill(r[3], r[3] === 'paid' ? 'The fund paid the grant.' : 'Recommended to the fund, not paid yet.', r[3] === 'paid' ? 'ok' : 'info')} ${money(r[2], { cents: false })}</div>`).join('')}</div>`;
   return `${bar}${body}`;
@@ -3358,7 +3358,7 @@ SCREENS.settings = () => {
   const secs = SETTINGS_SECS;
   const s = state.settings;
   let body = '';
-  if (s === 'prices') body = `<div class="card"><h3>Price Sources<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="addSource">${icon('plus')} Add a Source</button></h3>
+  if (s === 'prices') body = `<div class="card"><h3>Price Sources<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="addSource">${icon('plus')} Add Source</button></h3>
     ${state.noSource ? '<div class="empty">No sources yet</div>' : `${dgrid({ key: 'price-sources', cols: SRC_COLS, rows: PRICE_SOURCES, id: (r) => r[0], name: (r) => r[0], empty: 'No sources yet' })}`}
     ${state.unknownSymbol || state.unknownElsewhere ? `<h3 class="mt" data-help="symbols-no-source-knows">Symbols No Source Knows</h3>${state.unknownSymbol ? dgrid({ key: 'unknown-symbols', cols: UNKNOWN_COLS, rows: [['VTIX', 'equity', 'Oct 2, 6:15 PM', '2026-10-02']], id: (r) => r[0], empty: 'No symbols' }) : ''}<p class="small dim">${state.unknownSymbol ? 'and 2 more' : '2'} in accounts you don’t see</p>` : ''}
     <div class="row mt">${field('Daily refresh at', inp('6:00 PM Eastern'))}${field('Watchlist quotes every', withWords(inp('2h', 'ex: 2h', 'duration'), [['min', '15m', 'Min: 15m'], ['default', '2h', 'Use the default: 2h'], ['max', '1d', 'Max: 1d']]))}</div>
@@ -3865,7 +3865,7 @@ DIALOGS.transferIn = () => {
   <div class="row">${field('Symbol', inp('VTI'))}${field('Quantity', inp('100', '', 'quantity', 'shares'))}${field('Price', inp('', '', 'money'))}</div>
   <div class="field" id="f-transfer-lots"><label>Lots, as bought</label>
     ${lots.map(([d, q, c]) => `<div class="row lot-row">${inp(d, '', 'date')}${inp(q, '', 'quantity', 'shares')}${inp(c, '', 'money')}<button class="btn sm">Remove</button></div>`).join('')}
-    ${lotsHint ? `<div class="hint">${lotsHint}</div>` : ''}<div class="toolbar"><span class="spacer"></span><button class="btn sm">Add a Lot</button></div></div>`, ok: 'Add' };
+    ${lotsHint ? `<div class="hint">${lotsHint}</div>` : ''}<div class="toolbar"><span class="spacer"></span><button class="btn sm">Add Lot</button></div></div>`, ok: 'Add' };
 };
 DIALOGS.linkPause = () => ({ title: 'Pause doe-parents', body: `${field('Pause for', withWords(inp('', 'ex: 1d 4h', 'duration'), [['default', '1d', 'Use the default: 1 day'], ['max', '52w', 'Max: 52w']]))}
   <div class="notice">${icon('info')}<div>Resumes Oct 15, 21:52</div></div>`, ok: 'Pause' });
@@ -3929,7 +3929,7 @@ DIALOGS.receipt = (d) => {
     <div style="flex:0 1 260px">${side}</div></div>`, ok: 'Save' };
 };
 DIALOGS.householdColour = () => ({ title: 'Colour for Jeremy & Candace', body: `<div class="field"><label for="f-colour">Colour</label><div class="swatches">${Object.entries(PEER_HUES).map(([k, v], i) => `<button class="swatch ${state.peerHue[state.user] === k ? 'on' : ''}" ${i ? '' : 'id="f-colour"'} style="background:${v}" data-act="hue" data-v="${k}" title="${k}" aria-label="${k}"></button>`).join('')}</div></div>`, ok: null });
-DIALOGS.loanPayment = () => ({ title: 'Record a Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
+DIALOGS.loanPayment = () => ({ title: 'Add Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
   <div class="row">${field('Principal', inp('1,059.52'))}${field('Interest', inp('1,351.25'))}</div><div class="row">${field('Escrow', inp('466.20'))}${field('PMI', inp('0.00'))}</div>`, ok: 'Record' });
 DIALOGS.typeBalance = () => ({ title: 'Type Today’s Balance', body: `<div class="row">${field('Balance', inp('', '', 'money'))}${field('As of', inp('2026-10-12', '', 'date'))}</div>`, ok: 'Check' });
 // The transactions to tick off against a statement (S1.11.6): Cleared is the row's switch, the
@@ -3961,7 +3961,7 @@ DIALOGS.btcModels = (d, noPrice = !!state.noBtcPrice) => {
     { id: 'note', h: 'Source and Record', grow: true, w: 260, cls: 'small dim', cell: (m) => m.note },
   ] })}</div>`, ok: null };
 };
-DIALOGS.addSource = () => ({ title: 'Add a Price Source', body: `${field('Source', sel(['Tiingo · stocks, ETFs, mutual funds · free key', 'Massive · options · free key', 'Coinbase · crypto · no key', 'CBOE delayed quotes · stocks, ETFs, options · no key · unofficial'], 'Tiingo · stocks, ETFs, mutual funds · free key'))}
+DIALOGS.addSource = () => ({ title: 'Add Price Source', body: `${field('Source', sel(['Tiingo · stocks, ETFs, mutual funds · free key', 'Massive · options · free key', 'Coinbase · crypto · no key', 'CBOE delayed quotes · stocks, ETFs, options · no key · unofficial'], 'Tiingo · stocks, ETFs, mutual funds · free key'))}
   ${field('API key', inp('', '', 'secret'))}<div style="margin:-6px 0 12px"><a>Get a Free Key</a></div>
   <p class="small dim">Terms checked Oct 2026: 500 symbols a month and 50 requests an hour on the free plan.</p>`, ok: 'Add Source' });
 DIALOGS.newProjection = () => ({ title: 'New Projection', body: `<div class="field"><label>Goal type</label><div class="seg"><button class="on" data-act="seg">Retirement</button><button data-act="seg">Education</button><button data-act="seg">Savings target</button></div></div>
@@ -4054,7 +4054,7 @@ DIALOGS.editPlan = () => ({ title: 'Plan from October 2026', wide: true, note: '
   { id: 'target', h: 'Target', num: true, kind: 'amount', v: (r) => r[4] ?? null, cell: (r) => (r[4] ? money(r[4], { cents: false }) : '<span class="dim">none</span>') },
   { id: 'held', h: 'Held In', kind: 'text', v: (r) => r[5] || '', cell: (r) => r[5] || '<span class="dim">—</span>' },
   { id: 'x', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => `<button class="icon-btn row-tool" aria-label="Remove ${r[0]}">${icon('x')}</button>` },
-] })}<div class="toolbar mt"><button class="btn sm">${icon('plus')} Add a Category</button><button class="btn sm" data-act="dlg" data-v="estimatePlan">Estimate from History…</button></div>`, ok: 'Save' });
+] })}<div class="toolbar mt"><button class="btn sm">${icon('plus')} Add Category</button><button class="btn sm" data-act="dlg" data-v="estimatePlan">Estimate from History…</button></div>`, ok: 'Save' });
 // A list whose options name amounts (S12.3): in privacy mode their names alone, and the chosen
 // one's amount beside it, blurred as any amount. Each option is [its words, its name, amount].
 function pricedSel(opts, cur) {
@@ -4088,14 +4088,14 @@ DIALOGS.person = (d) => {
   return { title: x.name || 'New Person', body: `${state.joinable && x.id === 'parents' ? `<div style="margin-bottom:12px">${attention('Candace Doe on doe-parents may be Candace Doe', '<button class="btn sm" data-act="mjoined">Join Them</button>', '', 'link')}</div>` : ''}
     <div class="row">${field('Name', inp(x.name))}${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (male ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birthday', inp(x.bday || '', 'ex: 2018-10-20'))}</div>
     <div class="row">${field('Died on', inp('', 'living'))}${x.user ? '' : `<div class="field"><label>Private</label><div class="list-item"><span class="grow"></span>${sw(!!x.private)}</div></div>`}</div>
-    <div class="small">${x.rel ? `<b>${x.rel.split(' ·')[0]}</b> to you. ` : ''}<a data-act="dlg" data-v="relationship">Add a Relationship</a></div>${fam ? `<div class="small dim" style="margin-top:6px">${x.first}’s family and friends: ${fam}</div>` : ''}`,
+    <div class="small">${x.rel ? `<b>${x.rel.split(' ·')[0]}</b> to you. ` : ''}<a data-act="dlg" data-v="relationship">Add Relationship</a></div>${fam ? `<div class="small dim" style="margin-top:6px">${x.first}’s family and friends: ${fam}</div>` : ''}`,
   ok: 'Save', note: x.name ? `<button class="btn danger" data-act="confirm" data-v="Delete ${x.name} for everyone?||${x.name} deleted (mock)">Delete Person</button>` : '' };
 };
 DIALOGS.personDuplicate = () => ({ title: 'New Person', body: `${field('Name', inp('Dana Whitfield'))}
   <div class="notice">${icon('info')}<div><b>Dana Whitfield is already here</b>, kept private by ${state.user === 'john' ? 'Jane' : 'John'} Doe.</div></div>
   <div class="row mt">${field('Birth year', inp(''))}</div>`,
   ok: 'Ask to Share', note: '<a data-act="toast" data-v="Added as a different person (mock)">A Different Person</a>' });
-DIALOGS.relationship = () => ({ title: 'Add a Relationship', body: `<div class="row">${field('Person', sel(['Jane Doe (you)'], 'Jane Doe (you)'))}${field('Is the', sel(['Spouse of', 'Couple with', 'Parent of', 'Child of', 'Friend of', 'Colleague of', 'Family of'], 'Spouse of'))}${field('Other person', sel(['John Doe', 'Lisa Doe', 'Bart Doe', 'Candace Doe', 'Jeremy Doe', 'John Smith'], 'John Doe'))}</div>
+DIALOGS.relationship = () => ({ title: 'Add Relationship', body: `<div class="row">${field('Person', sel(['Jane Doe (you)'], 'Jane Doe (you)'))}${field('Is the', sel(['Spouse of', 'Couple with', 'Parent of', 'Child of', 'Friend of', 'Colleague of', 'Family of'], 'Spouse of'))}${field('Other person', sel(['John Doe', 'Lisa Doe', 'Bart Doe', 'Candace Doe', 'Jeremy Doe', 'John Smith'], 'John Doe'))}</div>
   <div class="row">${field('From', inp('2009-06-14', '', 'date'))}${field('To', inp('', 'still holds'))}${field('Label', inp(''))}</div>`, ok: 'Add' });
 // A gift plan (S7.7): one occasion and its date, its receivers and givers, its budget per year and
 // per receiver, its lead time and notes, and the people on linked servers who may read it.
@@ -4176,14 +4176,14 @@ DIALOGS.giftReceived = () => {
     ${field('Notes', '<textarea class="in" rows="2">Candace’s apricot jam, two jars.</textarea>')}`, ok: 'Save',
   note: `<button class="btn danger" data-act="confirm" data-v="Delete “${esc(g.what)}”?||Gift deleted (mock)">Delete</button>` };
 };
-DIALOGS.donation = () => { const amount = 5980; return { title: 'Record Donation', body: `<div class="row">${field('Organisation', sel(['American Red Cross', 'Greater Chicago Food Depository', 'St. Mark’s Parish', 'Doe Giving Fund (DAF)', 'Add an organisation…'], 'Doe Giving Fund (DAF)'))}${field('Date', inp('2026-10-11', '', 'date'))}</div>
+DIALOGS.donation = () => { const amount = 5980; return { title: 'Add Donation', body: `<div class="row">${field('Organisation', sel(['American Red Cross', 'Greater Chicago Food Depository', 'St. Mark’s Parish', 'Doe Giving Fund (DAF)', 'Add an organisation…'], 'Doe Giving Fund (DAF)'))}${field('Date', inp('2026-10-11', '', 'date'))}</div>
     ${field('Type', sel(['Cash (card, cheque, transfer)', 'Goods (fair value)', 'Appreciated shares', 'QCD from an IRA', 'Contribution to a donor-advised fund', 'Grant from a donor-advised fund'], 'Appreciated shares'))}
     ${field('From account', sel(['Choose…', 'Individual Brokerage'], 'Individual Brokerage'))}
     ${field('From lot', sel(['VTI · 40 sh · bought 2019-02-11 · basis $5,820 · value $11,960', 'AAPL · 60 sh · bought 2023-05-02 · basis $10,104 · value $14,310'], 'VTI · 40 sh · bought 2019-02-11 · basis $5,820 · value $11,960'))}
     <div class="row">${field('Shares', inp('20'))}${field('Amount', inp(nf.format(amount)))}</div>
     <div class="notice" style="margin-bottom:12px">${icon('info')}<div>Held over a year: the deduction is the market value.</div></div>
     ${field('Acknowledgement', sel(['Attach now', 'Not received yet', 'Not needed (under $250)'], 'Not received yet'), amount >= 250 ? 'A written acknowledgement is needed.' : '')}`, ok: 'Save' }; };
-DIALOGS.organisation = () => ({ title: 'Add an Organisation', body: `${field('Organisation name', inp(''))}${field('EIN', inp('', 'ex: 36-3136294'))}
+DIALOGS.organisation = () => ({ title: 'Add Organisation', body: `${field('Organisation name', inp(''))}${field('EIN', inp('', 'ex: 36-3136294'))}
     <div class="list-item"><span class="grow">Deductible</span>${sw(true)}</div>
     ${field('Causes', inp('', 'ex: Hunger, Local'))}<div class="row">${field('Pledge', inp('', 'none', 'money'))}${field('Every', sel(['Month', 'Year'], 'Month'))}</div>`, ok: 'Save' });
 DIALOGS.givingPlan = () => ({ title: `Giving Plan ${state.year}`, body: `<div class="field"><label>Target</label><div class="seg"><button class="on" data-act="seg">Percent of income</button><button data-act="seg">Fixed amount</button></div></div>
@@ -4227,7 +4227,7 @@ DIALOGS.assetItem = (d) => {
     <div class="row">${field('Where it’s kept', inp(metal ? 'Bank box, Chase Elm St' : 'Home safe'))}${field('Serial or certificate', inp(c && c.cat.startsWith('Coin') ? 'PCGS 05764321' : ''))}</div>
     <div class="row">${field('Condition or grade', inp(c && c.cat === 'Watch' ? 'Excellent, box and papers' : ''))}${field('Insurance policy', inp(''))}</div>
     ${metal ? '' : `<div class="list-item"><span class="grow">Used personally</span>${sw(!!(c && c.cat === 'Watch'))}</div>`}`;
-  return { title: d.name || (metal ? 'Add a Metal Item' : 'Add an Item'), wide: true, body: bar + body, ok: added ? 'Save' : 'Add' };
+  return { title: d.name || (metal ? 'Add Metal Item' : 'Add Item'), wide: true, body: bar + body, ok: added ? 'Save' : 'Add' };
 };
 DIALOGS.itemValuation = () => DIALOGS.assetItem({ kind: 'collectable', name: COLLECT[0].name, tab: 'Valuation' });
 DIALOGS.itemNotes = () => DIALOGS.assetItem({ kind: 'collectable', name: COLLECT[0].name, tab: 'Notes' });
@@ -4257,18 +4257,18 @@ DIALOGS.filing = (d) => {
     <div class="row">${field('Due date', f && f.j === 'Federal' ? withReset(inp(f.due, '', 'date'), `Apr 15, ${+taxBook().year + 1}`, `Apr 15, ${+taxBook().year + 1}`) : inp(f ? f.due : '', '', 'date'))}${field('Extension filed', inp('', '', 'date'))}${field('Extended to', f && f.j === 'Federal' ? withReset(inp('', '', 'date'), `Oct 15, ${+taxBook().year + 1}`, `Oct 15, ${+taxBook().year + 1}`) : inp('', '', 'date'))}${field('Date filed', inp(f && f.filed ? f.filed : '', '', 'text'))}</div>
     ${field('Confirmation number', inp(f && f.conf ? f.conf : ''))}
     <div class="row">${field('Result', sel(['Not known yet', 'Refund', 'Amount owed', 'Nothing due'], f && f.result ? f.result[0].replace('Owed', 'Amount owed') : 'Not known yet'))}${f && f.result ? `${field('Amount', inp(nf.format(f.result[1])))}${field('Paid or received in', sel(['Not yet', 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00', 'Everyday Checking · Mar 2 · UT STATE TAX −$310.00'], cf ? 'Everyday Checking · Mar 18 · IRS TREAS 310 +$1,240.00' : 'Not yet'))}` : ''}</div>
-    <div class="toolbar"><b class="small" data-help="estimated-payments">Estimated payments</b><span class="spacer"></span><button class="btn sm">${icon('plus')} Add a Payment</button></div>
+    <div class="toolbar"><b class="small" data-help="estimated-payments">Estimated payments</b><span class="spacer"></span><button class="btn sm">${icon('plus')} Add Payment</button></div>
     ${(f && f.j === 'Federal' ? [['1', 'Apr 15', '2,500.00', 'Apr 14', 'Apr 14 · IRS USATAXPYMT −$2,500.00'], ['2', 'Jun 15', '2,500.00', '', 'Not matched yet']] : []).map((r) => { const pf = (label, input) => `<div class="field" data-help="estimated-payments"${label === 'Paid in' ? ' style="flex:2.5;min-width:0"' : ''}><label>${label}</label>${input.replace(/<(input|select)/, `<$1 aria-label="${label}"`)}</div>`; return `<div class="row">${pf('Quarter', sel(['1', '2', '3', '4'], r[0]))}${pf('Due', inp(r[1]))}${pf('Amount', inp(r[2]))}${pf('Paid on', inp(r[3]))}${pf('Paid in', sel(['Not matched yet', 'Apr 14 · IRS USATAXPYMT −$2,500.00'], r[4]))}<button class="icon-btn" aria-label="Remove the payment">${icon('x')}</button></div>`; }).join('')}
     <h4 style="margin:6px 0 2px">Carried Forward to Next Year</h4>
     <div class="row">${field('Adjusted gross income', inp(cf ? '214,380' : ''))}${field('Total tax', inp(cf ? '31,920' : ''))}${field('Overpayment applied', inp(cf ? '0' : ''))}</div>
     <div class="row">${field('Capital-loss carryover', inp(cf ? '0 short · 2,100 long' : '', 'ex: 0 short · 2,100 long'))}${['Jane', 'John'].map((n) => `<div class="field" data-help="form-8606-basis"><label for="x-basis-${n.toLowerCase()}">Form 8606 basis, ${n}</label>${inp(cf ? (n === 'John' ? '6,500' : '0') : '').replace('<input', `<input id="x-basis-${n.toLowerCase()}"`)}</div>`).join('')}${field('Charitable carryover', inp(cf ? '0' : ''))}</div>`, ok: 'Save' };
 };
-DIALOGS.dependent = () => ({ title: 'Add a Dependent', body: `<div class="row">${field('Person', sel(['Lisa Doe · daughter', 'Bart Doe · son', 'Meg Doe · daughter', 'Candace Doe · mother-in-law', 'Someone else…'], 'Lisa Doe · daughter'))}${field('Claimed as', sel(['Qualifying child', 'Qualifying relative'], 'Qualifying child'))}</div>
+DIALOGS.dependent = () => ({ title: 'Add Dependent', body: `<div class="row">${field('Person', sel(['Lisa Doe · daughter', 'Bart Doe · son', 'Meg Doe · daughter', 'Candace Doe · mother-in-law', 'Someone else…'], 'Lisa Doe · daughter'))}${field('Claimed as', sel(['Qualifying child', 'Qualifying relative'], 'Qualifying child'))}</div>
   <div class="row">${field('Months lived with you', inp('12', '', 'spin', '0-12'))}<div class="field"><label>Student</label><div class="list-item"><span class="grow">Full-time student this year</span>${sw(false).replace('<button', '<button aria-label="Full-time student"')}</div></div></div>
   <div class="field"><label>Accounts in their name</label>${[['Bart’s UTMA', 'Jane Doe', false], ['Joint Brokerage', 'Jane Doe', false]].map((r) => `<div class="list-item"><span class="grow">${r[0]}<div class="small dim">${r[1]}</div></span>${sw(r[2])}</div>`).join('')}</div>`, ok: 'Add' });
 DIALOGS.taxDoc = (d) => {
   const filed = !!d.filed, fl = FILINGS[taxBook().id] || [], f = fl[+(d.i || 0)];
-  return { title: filed ? 'Add a Filed Document' : 'Add a Tax Document', body: `<div class="field"><label>Kind</label><div class="seg"><button class="${filed ? '' : 'on'}" data-act="seg">Received</button><button class="${filed ? 'on' : ''}" data-act="seg">Filed</button></div></div>
+  return { title: filed ? 'Add Filed Document' : 'Add Tax Document', body: `<div class="field"><label>Kind</label><div class="seg"><button class="${filed ? '' : 'on'}" data-act="seg">Received</button><button class="${filed ? 'on' : ''}" data-act="seg">Filed</button></div></div>
     <div class="row">${field('Document', sel(filed ? ['Return as filed', 'E-file acknowledgement', 'Extension', 'Notice or letter', 'Reply', 'Transcript', 'Preparer’s worksheets', 'Other'] : ['W-2', '1099-B', '1099-DIV', '1099-INT', '1099-R', '1099-Q', '1098', '1098-E', '1095', 'K-1', '5498', 'Property-tax bill', 'Other'], filed ? 'Return as filed' : 'W-2'))}${field('Issued by', inp(filed ? (f && f.j === 'Federal' ? 'IRS' : 'Utah State Tax Commission') : 'Acme Corp', ''))}</div>
     ${filed ? field('Filing', sel(fl.map((x) => `${x.j} · ${x.form}`), f ? `${f.j} · ${f.form}` : '')) : ''}${field('Account', sel(['None', ...visibleAccounts().filter((a) => !a.linked).slice(0, 8).map((a) => a.name)], 'None'))}
     <div class="field"><label>File</label><div class="drop" data-act="dlg" data-v="upload" style="padding:14px">${icon('upload')} <b>Drop the PDF</b> or a photo</div></div>
@@ -4408,10 +4408,10 @@ function ruleSave() {
   return pick === 'new' ? `transactions/rules/${RULES.length}` : `transactions/rules/${pick}`;
 }
 // A corporate action on a holding (S2.4): shown as a spin-off, with its basis share.
-DIALOGS.corporateAction = () => ({ title: 'Record a Corporate Action', body: `${field('Holding', sel(['GE in Individual Brokerage', 'AAPL in Individual Brokerage', 'VTI in Roth IRA', 'MSFT in Individual Brokerage (its options)'], 'GE in Individual Brokerage'))}<div class="row">${field('Action', sel(['Split or reverse split', 'Symbol change', 'Spin-off', 'Merger'], 'Spin-off'))}${field('Date', inp('2026-01-03', '', 'date'))}</div>${field('New symbol', inp('GEHC'))}${field('New shares for each held', inp('0.3333', '', 'quantity'))}${field('Basis to the new shares', inp('13.65', '', 'quantity'))}<p class="small dim" style="margin:0">33.33 GEHC with $1,365.00 of the $10,000.00 basis; GE keeps $8,635.00.</p>`, ok: 'Record It' });
+DIALOGS.corporateAction = () => ({ title: 'Add Corporate Action', body: `${field('Holding', sel(['GE in Individual Brokerage', 'AAPL in Individual Brokerage', 'VTI in Roth IRA', 'MSFT in Individual Brokerage (its options)'], 'GE in Individual Brokerage'))}<div class="row">${field('Action', sel(['Split or reverse split', 'Symbol change', 'Spin-off', 'Merger'], 'Spin-off'))}${field('Date', inp('2026-01-03', '', 'date'))}</div>${field('New symbol', inp('GEHC'))}${field('New shares for each held', inp('0.3333', '', 'quantity'))}${field('Basis to the new shares', inp('13.65', '', 'quantity'))}<p class="small dim" style="margin:0">33.33 GEHC with $1,365.00 of the $10,000.00 basis; GE keeps $8,635.00.</p>`, ok: 'Record It' });
 // A merger (S2.4.5): its cash for each share is asked of every merger; Min fills in $0.00 for one
 // paid all in shares, and a price that day is asked only with cash.
-DIALOGS.corporateActionMerger = () => ({ title: 'Record a Corporate Action', body: `${field('Holding', sel(['ATVI in Individual Brokerage', 'AAPL in Individual Brokerage'], 'ATVI in Individual Brokerage'))}<div class="row">${field('Action', sel(['Split or reverse split', 'Symbol change', 'Spin-off', 'Merger'], 'Merger'))}${field('Date', inp('2026-10-13', '', 'date'))}</div>${field('New symbol', inp('MSFT', 'none: paid all in cash'))}${field('New shares for each held', inp('0.2', '', 'quantity'))}${field('Cash for each share held', withMin(inp('', '', 'money'), '0.00', '$0.00'))}`, ok: 'Record It' });
+DIALOGS.corporateActionMerger = () => ({ title: 'Add Corporate Action', body: `${field('Holding', sel(['ATVI in Individual Brokerage', 'AAPL in Individual Brokerage'], 'ATVI in Individual Brokerage'))}<div class="row">${field('Action', sel(['Split or reverse split', 'Symbol change', 'Spin-off', 'Merger'], 'Merger'))}${field('Date', inp('2026-10-13', '', 'date'))}</div>${field('New symbol', inp('MSFT', 'none: paid all in cash'))}${field('New shares for each held', inp('0.2', '', 'quantity'))}${field('Cash for each share held', withMin(inp('', '', 'money'), '0.00', '$0.00'))}`, ok: 'Record It' });
 // A route outside a dialog's save (a statement's review, Both real, accepting a book) that would
 // move a filed year: asked by the same question (S2.8.2), sent again once confirmed.
 DIALOGS.statementClosed = () => ({ title: 'Change a Filed Year?', body: `<p style="margin-top:0">This changes the realized gains of 2025, a year whose return is filed. Change it anyway? The return may need amending, and the tax book will list the change.</p><p class="small dim">Importing the December statement of Schwab · Individual adds a sale of 12 AAPL on Dec 12, 2025.</p>`, ok: 'Import Anyway' });
@@ -4749,7 +4749,7 @@ const GUIDES = {
     <h2 ${hid('Points paid')}>Points paid</h2><p>Points (discount points, origination points) paid at closing to lower the rate. Blank: none. Their day and what they paid for are then asked.</p>
     <h2 ${hid('Points paid on')}>Points paid on</h2><p>The closing day: by the first payment at the latest.</p>
     <h2 ${hid('Points for')}>Points for</h2><p><b>Buying the home</b>: the points show in Taxes in the year paid, as on Form 1098. <b>A refinance</b>: they are deducted over the loan, so Taxes shows each year’s share, spread evenly over its payments, and what’s left in the year it’s paid off.</p>
-    <h2>Record a Payment</h2><p>A payment on the loan, split into principal, interest, escrow, PMI and fees by the schedule. Bank transactions that look like the payment are offered to link instead. When the From account already holds the payment, it is paired with it, not recorded again.</p>
+    <h2>Add Payment</h2><p>A payment on the loan, split into principal, interest, escrow, PMI and fees by the schedule. Bank transactions that look like the payment are offered to link instead. When the From account already holds the payment, it is paired with it, not recorded again.</p>
     <h2>Looks like a Payment</h2><p>Bank transactions of the last 90 days within 2% of the payment that aren’t a transfer yet or filed under another category. <b>Link</b> makes one the transfer into this loan; <b>Pair</b> joins one to a payment already recorded here with <i>From account: None</i>, recording nothing new. A transaction a few days from a payment of another amount isn’t offered: it is most likely that payment.</p>
     <h2>Left Out of Imports</h2><p>A payment or draw an import brought dated before the loan’s start date is left out, since a loan has none before it starts, and kept here with the file it came in. <b>Move the Start</b> opens the terms: once the start date is on or before the rows, <b>Add Them</b> adds them, each checked again against the start. <b>Leave Them Out</b> lets them go for good. Both need write on the loan; the alert for them ends once they are added or left out.</p>
     <h2 ${hid('Paid on')}>Paid on</h2><p>The day the servicer received it, on or after the day the loan started: an earlier one is refused. A payment dated ahead counts on its day.</p>
@@ -4877,7 +4877,7 @@ const GUIDES = {
     <h2 id="h-amount">Amount</h2><p>For shares, their market value that day; otherwise what was given.</p>
     <h2 id="h-gross-income">Gross income</h2><p>From your W-2 or pay stubs, for a target set as a percentage.</p>
     <h2 id="h-shared-with">Shared with</h2><p>Who can see or edit the plan.</p><h2 ${hid('Organisation name')}>Organisation name</h2><p>What it’s called.</p><h2 ${hid('EIN')}>EIN</h2><p>Its employer identification number, from its receipts or the IRS’s list of charities. Optional.</p><h2>Deductible</h2><p>Gifts to a 501(c)(3) charity are deductible; to a political campaign or a person they aren’t.</p><h2 ${hid('Causes')}>Causes</h2><p>Tags for giving by cause, separated by commas.</p><h2 ${hid('Pledge')}>Pledge</h2><p>An amount promised, shown as expected donations until the year’s end. It is due from the 25th of each month (December 1 for a yearly one), counted from the month or year you set it in: a month missed stays due, and a later gift pays the oldest first. Changing the amount or how often starts the count again; clearing it ends the pledge.</p><h2 ${hid('Every')}>Every</h2><p>A month or a year.</p>`,
-  corporateAction: `<h1>Record a Corporate Action</h1><p>What a company did to the shares you hold: their lots are reshaped or moved to the new shares with the days they were held, never sold and bought again. Delete either side of one on its transactions and both go.</p>
+  corporateAction: `<h1>Add Corporate Action</h1><p>What a company did to the shares you hold: their lots are reshaped or moved to the new shares with the days they were held, never sold and bought again. Delete either side of one on its transactions and both go.</p>
     <h2 ${hid('Holding')}>Holding</h2><p>The shares it happened to, in one account, held or sold short: a short follows the action as shares held do. For a split, also a stock whose options alone you hold: the split adjusts them. The list is what was held at the end of the Date below, so an action recorded late reaches shares sold since.</p>
     <h2 ${hid('Action')}>Action</h2><p><b>Split or reverse split</b>: more or fewer shares, the same basis. <b>Symbol change</b>: the same shares under a new symbol. <b>Spin-off</b>: new shares of another company, with part of the basis. <b>Merger</b>: the acquirer’s shares, cash, or both, in place of yours.</p>
     <h2 ${hid('Date')}>Date</h2><p>The day it took effect.</p>
@@ -5127,7 +5127,7 @@ const GUIDES = {
     <h2>Giving</h2><p>Deductible donations by type, with acknowledgements flagged where the rules need them: $250 or more in one gift, Form 8283 for goods over $500, an appraisal over $5,000. DAF grants and gifts to people are listed as not deductible.</p>
     <h2>Education and Gifts</h2><p>529 contributions and distributions against qualified expenses, and anyone who received more than the annual exclusion from you, as a prompt for Form 709. <b>Form 709 Check</b> counts the money you gave each person this year, cash gifts and 529 contributions, against the year’s annual exclusion (Settings › Tax Tables).</p>
     <h2>Loans and Property</h2><p>Mortgage interest, points (a purchase’s in the year paid, a refinance’s share of the year: a refinance’s aren’t on the 1098), PMI and escrowed property tax (Form 1098), student-loan interest (1098-E), and physical assets sold, with collectables marked for their rate. A sold home with residence periods shows its gain, the years owned and each person’s years lived in within the five before the sale; the exclusion is the preparer’s. The escrowed property tax is worked out from the loan’s schedule: compare it with the 1098 when it arrives.</p>
-    <h2 id="h-issues">Issues</h2><p>Missing or doubtful data to look at before the return is prepared. An edit made anyway to a year whose federal return is filed is listed first, with how far it moved the realized gains and in which accounts. <b>Add an Amended Return</b> goes to Filings: one that amends the federal return settles the edits, and opens the year for edits until it is filed. <b>No Amendment Needed</b> settles them instead. Within 30 days either side, a stock’s loss with an option on it bought or written, or its shares bought back through an option; an option’s loss with another on the same stock opened, or the stock bought; a short sale’s loss with another short sale of the stock; or a loss sale with shares of the stock bought to close a short sale, is a possible wash sale, listed here and on Capital Gains’ Wash Sales for the preparer to decide: MoolaKata doesn’t decide it. Lots a statement’s holdings stood in for, whose day bought isn’t known, are listed too, crypto first, and options whose expiry fell in the year with no end recorded.</p>
+    <h2 id="h-issues">Issues</h2><p>Missing or doubtful data to look at before the return is prepared. An edit made anyway to a year whose federal return is filed is listed first, with how far it moved the realized gains and in which accounts. <b>Add Amended Return</b> goes to Filings: one that amends the federal return settles the edits, and opens the year for edits until it is filed. <b>No Amendment Needed</b> settles them instead. Within 30 days either side, a stock’s loss with an option on it bought or written, or its shares bought back through an option; an option’s loss with another on the same stock opened, or the stock bought; a short sale’s loss with another short sale of the stock; or a loss sale with shares of the stock bought to close a short sale, is a possible wash sale, listed here and on Capital Gains’ Wash Sales for the preparer to decide: MoolaKata doesn’t decide it. Lots a statement’s holdings stood in for, whose day bought isn’t known, are listed too, crypto first, and options whose expiry fell in the year with no end recorded.</p>
     <blockquote>MoolaKata doesn’t compute the tax owed and isn’t tax advice.</blockquote>`,
   receipts: `<h1>Receipts</h1><p>PDFs and photos of receipts, attached to transactions and tax items.</p><div class="shot">screenshot · receipts</div><h2 id="h-view">Cards and Rows</h2><p><b>Cards</b> shows each receipt’s picture; <b>Rows</b> lists them on a grid, its columns sorted, moved, hidden and filtered from each column’s <b>⋮</b>. The list is the same in both: a filter set in Rows holds in Cards too, said beside the switch, where <b>×</b> clears it. This browser remembers which you chose.</p>
     <h2>Adding receipts</h2><p>PDF, JPEG, PNG, WebP or HEIC (iPhone photos), up to 25 MB each, read on this server and never sent anywhere.</p>
@@ -5178,7 +5178,7 @@ const GUIDES = {
     <h2>Sign-up</h2><p>Lets people ask for an account from the sign-in screen; an admin approves or rejects each request. It needs email (SMTP) and the public URL.</p>
     <h2 id="h-idle-timeout">Idle timeout</h2><p>How long a session lasts without use before you’re signed out: a duration such as <code>8h</code>, <code>30d</code> or <code>2w 3d</code>, largest unit first, shown back that way. <code>1h</code> to <code>1w</code>, <code>8h</code> by default; <b>min</b>, <b>default</b> and <b>max</b> fill those in, and a blank, or one outside the range, is refused at Save.</p><h2 id="h-minimum-length">Minimum length</h2><p>12 by default, 8 to 128. The other rules are fixed: at most 1,024 characters, and none of the most common passwords; no character classes and no expiry.</p>
     <h2 id="h-allowed-email-domains">Allowed email domains</h2><p>Limits sign-up requests to these domains, separated by commas; requests from other domains are refused.</p>
-    <h2 id="h-price-sources">Price Sources</h2><p>Where daily prices come from: free sources, each serving some classes of instrument. Free, daily closes. The order is the preference for each class: the first enabled source for a class is used, the next if it fails. Every price shows its source and date. Sources are listed in the order they were added. <b>Add a Source</b> picks from those MoolaKata ships; a source added comes last for each class it serves, first for a class no other serves.</p><p>A new server has none: until one is enabled, nothing is priced, the header reads <b>No Price Source</b>, and the benchmark charts have no prices yet.</p>
+    <h2 id="h-price-sources">Price Sources</h2><p>Where daily prices come from: free sources, each serving some classes of instrument. Free, daily closes. The order is the preference for each class: the first enabled source for a class is used, the next if it fails. Every price shows its source and date. Sources are listed in the order they were added. <b>Add Source</b> picks from those MoolaKata ships; a source added comes last for each class it serves, first for a class no other serves.</p><p>A new server has none: until one is enabled, nothing is priced, the header reads <b>No Price Source</b>, and the benchmark charts have no prices yet.</p>
     <h2 id="h-symbols-no-source-knows">Symbols No Source Knows</h2><p>Held symbols that every enabled source serving their kind was asked for at the last daily refresh, and none knew: a typing mistake, or a fund the sources don’t list. Each leaves the list once a source gives it a price, or once nobody holds it. Only symbols in accounts you can see, and the benchmarks, are named; the rest are counted.</p>
     <h2 id="h-daily-refresh-at">Daily refresh at</h2><p>When the day’s closes are fetched, after the US market close.</p>
     <h2 id="h-watchlist-quotes-every">Watchlist quotes every</h2><p>How often the instruments on Watchlists are quoted through the day, by the enabled sources that need no key: stocks and ETFs while the US market is open and once after it closes, coins at any hour. A duration such as <code>2h</code> or <code>45m</code>, in steps of 15 minutes, from <code>15m</code> to <code>1d</code>; <code>2h</code> by default. Nothing else is quoted: holdings and charts stay on daily closes.</p>
@@ -6009,13 +6009,13 @@ const MOCK_DIALOGS= [
   ['newProjection', 'New projection'],
   ['btcModels', 'Bitcoin models'],
   ['btcModelsNoPrice', 'Bitcoin models: no bitcoin price yet'],
-  ['addSource', 'Add a price source'],
+  ['addSource', 'Add price source'],
   ['statementImport', 'Import a statement (PDF)'],
   ['statementLoan', 'Import a loan’s statement (a line before the loan starts)'],
   ['statementShort', 'Import a statement that comes up short (Import anyway)'],
   ['statementRefused', 'Import a statement the reader refuses (offered to be kept)'],
   ['typeBalance', 'Type today’s balance'],
-  ['loanPayment', 'Record a loan payment'],
+  ['loanPayment', 'Add loan payment'],
   ['tickOff', 'Tick off against a statement'],
   ['makeActive', 'Make a projection active'],
   ['makeActiveSavings', 'Make a savings target active (one on the same account)'],
@@ -6035,21 +6035,21 @@ const MOCK_DIALOGS= [
   ['giftPlanLeave', 'A giver leaving a plan with a gift of theirs in it (asks first)'],
   ['personInPlan', 'New person over the plan dialog (saved with the plan)'],
   ['giftPlanDelete', 'Delete a gift plan (its gifts go with it)'],
-  ['relationship', 'Add a relationship'],
+  ['relationship', 'Add relationship'],
   ['gift', 'Gift (direct: any people, any occasion)'],
   ['giftInPlan', 'Gift put into a plan (its givers will see it)'],
   ['giftNotMaker', 'Gift in a plan, made by another giver (Plan off)'],
   ['giftReceived', 'Gift received (its receivers, thank-you sent)'],
-  ['donation', 'Record donation (shares)'],
+  ['donation', 'Add donation (shares)'],
   ['givingPlan', 'Giving plan'],
-  ['organisation', 'Add an organisation'],
+  ['organisation', 'Add organisation'],
   ['assetItem', 'Physical-asset item'],
   ['assetItemRefused', 'Physical-asset item: its save refused whole (shared to read only)'],
   ['assetItemTabsRefused', 'Physical-asset item: a save refused on two tabs (each marked, the first forward)'],
   ['taxBook', 'New tax book'],
-  ['dependent', 'Add a tax-book dependent'],
+  ['dependent', 'Add tax-book dependent'],
   ['filing', 'Filing (federal, in progress)'],
-  ['taxDoc', 'Add a tax document'],
+  ['taxDoc', 'Add tax document'],
   ['taxDocEdit', 'A tax document kept: change or remove it'],
   ['editTx', 'Edit a transaction (Make a rule)'],
   ['ownTx', 'A transaction shared to read, in a budget of your own (its leave-outs)'],
@@ -6068,8 +6068,8 @@ const MOCK_DIALOGS= [
   ['editTxRefused', 'A save refused for reasons no field shows (a long message: it scrolls, Copy)'],
   ['editTxDiscard', 'Save your changes? (leaving a dialog)'],
   ['settingsDiscard', 'Leaving a Settings form with changes'],
-  ['corporateAction', 'Record a corporate action (spin-off)'],
-  ['corporateActionMerger', 'Record a corporate action (merger: its cash asked)'],
+  ['corporateAction', 'Add corporate action (spin-off)'],
+  ['corporateActionMerger', 'Add corporate action (merger: its cash asked)'],
   ['mortgagePoints', 'New account: a mortgage’s points (their day and purpose)'],
   ['itemValuation', 'An item’s Valuation tab (its value over time)'],
   ['itemNotes', 'An item’s Notes tab'],

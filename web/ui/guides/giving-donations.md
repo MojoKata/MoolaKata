@@ -14,7 +14,7 @@ Shown when someone shares their giving plan for the year with you: **Mine** show
 their name theirs. What you add goes into the plan shown; into one shared with you to read, you
 can't add.
 
-## Record a Donation
+## Add Donation
 
 Cash, goods, appreciated shares, a qualified charitable distribution from an IRA, a contribution
 into a donor-advised fund, or a grant from one.

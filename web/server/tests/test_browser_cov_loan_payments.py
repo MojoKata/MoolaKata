@@ -29,7 +29,7 @@ def mortgage(new_loan, name: str) -> dict:  # noqa: F811
 
 
 def paying(page, problems) -> None:
-    page.get_by_role("button", name="Record a Payment").click()
+    page.get_by_role("button", name="Add Payment").click()
     wait(page, ".dialog #f-paid-on", problems)
 
 
@@ -163,10 +163,10 @@ def test_a_second_reset_typed_leaves_the_first_as_it_was(browser, household, new
     a = mortgage(new_loan, "Cov two resets")
     form = 'form.draft-form:has-text("Loan Terms")'
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/settings", form)
-    page.get_by_role("button", name="Add a reset").click()
+    page.get_by_role("button", name="Add Reset").click()
     page.fill("#x-rate-date-0", "2029-01-01")
     page.fill("#x-rate-0", "7.25%")
-    page.get_by_role("button", name="Add a reset").click()
+    page.get_by_role("button", name="Add Reset").click()
     page.fill("#x-rate-date-1", "2030-01-01")
     page.fill("#x-rate-1", "8%")
     page.click(f"{form} button.primary:enabled")

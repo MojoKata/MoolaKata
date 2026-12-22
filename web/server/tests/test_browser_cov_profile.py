@@ -83,7 +83,7 @@ def test_a_marriage_is_confirmed_and_relationships_are_made_and_changed(browser,
     wait(page, f'{RELS} .list-item:has-text("Rue Rel") .pill.ok', problems)
     # Child of John: from the other side, John is the first person.
     page.locator(RELS).get_by_role("button", name="Add", exact=True).click()
-    wait(page, f'{DIALOG}:has-text("Add a Relationship")', problems)
+    wait(page, f'{DIALOG}:has-text("Add Relationship")', problems)
     assert page.locator(f"{DIALOG} label[for=f-relation]").inner_text() == "I am the"
     # Only family has a label (S10.10.4): it shows once chosen, and goes, cleared, when
     # another relation is (R3.11).
@@ -134,7 +134,7 @@ def test_an_admin_relates_two_others(browser, household):
     rows = page.locator(f"{RELS} .list-item")
     before = rows.count()
     page.locator(RELS).get_by_role("button", name="Add", exact=True).click()
-    wait(page, f'{DIALOG}:has-text("Add a Relationship") #f-person', problems)
+    wait(page, f'{DIALOG}:has-text("Add Relationship") #f-person', problems)
     choose(page, "#f-person", label="John Doe")
     assert page.locator(f"{DIALOG} label[for=f-relation]").inner_text() == "They are the"
     choose(page, "#f-relation", "friend")

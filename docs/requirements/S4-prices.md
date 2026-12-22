@@ -29,7 +29,7 @@
       option's underlying or deliverable parts, a spot metal's spot) or as a benchmark, its
       class and since when, and how many more there are, counted and never named (R1.6). A
       symbol on the admin's own Watchlist is named too; another user's is counted.
-      **Add a source** picks from every source MoolaKata ships. A source added comes last in
+      **Add source** picks from every source MoolaKata ships. A source added comes last in
       the order of preference of each class it serves, and first for a class no other source
       serves. A source that needs a key can't be enabled without one. A new server enables no
       source (R3.5): the welcome offers the ones that need no key, each off until the admin

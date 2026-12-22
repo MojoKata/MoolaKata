@@ -48,7 +48,7 @@
    allocation), mergers (cash and/or stock) and return of capital adjust lots, never history.
    Return of capital is spread over every lot of the holding by quantity, a lot without a basis
    keeping its share until its basis is entered; what exceeds a lot's basis is a capital gain.
-   1. **Recorded** on Positions with **Corporate action…** (or read from a broker's file, for a
+   1. **Recorded** on Positions with **Add corporate action** (or read from a broker's file, for a
       split), and nowhere else: the holding (for a split, also a stock only whose options
       are held, S3.10.1), the date, and what the action needs. The holdings offered, and the
       shares and options it reaches, are those held at the end of its date, so an action

@@ -20,7 +20,7 @@ def test_a_lump_sum_saved_without_its_date_is_refused_at_its_row(browser, househ
     h = household
     a = fixed(new_loan, "Cov payoff dateless")
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/payoff", f"{RESULTS} .kv")
-    page.get_by_role("button", name="Add a Lump Sum").click()
+    page.get_by_role("button", name="Add Lump Sum").click()
     page.fill("#x-lump-amount-0", "5000")
     page.fill("#f-plan-name", "Cov half a lump")
     page.get_by_role("button", name="Save Plan").click()

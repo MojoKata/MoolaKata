@@ -59,8 +59,8 @@ def test_a_new_item_starts_as_its_accounts_type_has_one(
     depreciating 12% a year, a home on its valuations; each named by its own field."""
     h = household
     a = made(make(h.c, "Acct", name=f"New {kind}", type=kind))
-    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/items", "text=Add an Item")
-    page.click('button:has-text("Add an Item")')
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/items", "text=Add Item")
+    page.click('button:has-text("Add Item")')
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-name", f"A new {kind}")
     page.fill("#f-acquired-on", "2024-02-01")
@@ -83,8 +83,8 @@ def test_a_vehicle_valued_otherwise_drops_its_depreciation(browser, household):
     leaves none behind, so the save refuses none and keeps none."""
     h = household
     a = made(make(h.c, "Acct", name="Cov valued otherwise", type="vehicle"))
-    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/items", "text=Add an Item")
-    page.click('button:has-text("Add an Item")')
+    page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}/items", "text=Add Item")
+    page.click('button:has-text("Add Item")')
     wait(page, ".dialog #f-depreciation-rate", problems)
     page.fill("#f-name", "Cov wagon")
     page.fill("#f-acquired-on", "2024-02-01")
@@ -346,7 +346,7 @@ def test_one_who_only_reads_sees_the_valuation_tabs_adds_off(browser, household)
     wait(page, ".dialog [role=tab]", problems)
     tab(page, problems, "Valuation")
     wait(page, ".dialog .chart-box", problems)
-    for name in ("Add a Valuation", "Add Improvement", "Add", "Record the Sale…"):
+    for name in ("Add Valuation", "Add Improvement", "Add", "Record the Sale…"):
         b = page.locator(f'.dialog button:text-is("{name}"), .dialog button:has-text("{name}")')
         assert b.first.get_attribute("aria-disabled") == "true", name
         assert b.first.get_attribute("data-tip"), name
