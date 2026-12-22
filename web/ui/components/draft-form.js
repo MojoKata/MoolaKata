@@ -537,10 +537,11 @@ const KIND = /** @type {{ [type: string]: string }} */ ({
  * amount's `$`, a percent's `%`, `unit` for a quantity's own). `spin` steps a small whole number
  * between `min` and `max` with chevrons and ↑ ↓. `bitcoin` makes a quantity held in BTC a
  * bitcoin amount, shown and typed in the person's unit (S1.6.4), with **BTC** or **sats** after
- * it; sats are whole.
+ * it; sats are whole. `tip` is its label's tooltip: why its value is so, here (R3.12).
  * @param {{ rec: import('../app/draft.js').Record, name: string, label: string, id?: string,
  *   'data-help'?: string, 'aria-invalid'?: string, 'aria-describedby'?: string,
- *   options?: ([string, string] | string | any)[], hint?: any, help?: string, bare?: boolean,
+ *   options?: ([string, string] | string | any)[], hint?: any, tip?: string | null,
+ *   help?: string, bare?: boolean,
  *   server?: import("../kit/picker.js").Server,
  *   type?: string, placeholder?: string, disabled?: boolean, why?: string | null,
  *   onEdit?: () => void,
@@ -654,7 +655,7 @@ export function RecField(p) {
   }
   if (p.bare) return control;
   return html`
-    <${Field} label=${p.label} id=${p.id} hint=${p.hint} error=${error}
+    <${Field} label=${p.label} id=${p.id} hint=${p.hint} tip=${p.tip} error=${error}
       help=${p.help}>${control}</${Field}>
   `;
 }
