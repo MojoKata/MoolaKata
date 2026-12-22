@@ -7,11 +7,12 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import make_user, sign_in
-from edits import remove
+from edits import make, remove
 from sqlalchemy import select
 from test_accounts import add, new_account
 from test_people import me, relate
 from test_positions import trade
+from test_taxpanels import lots_on
 
 from moolakata import clock, ids, washes
 from moolakata.ids import SYSTEM
@@ -444,3 +445,50 @@ def test_a_deferred_loss_follows_its_shares_through_two_moves_in_kind(server, fr
     assert rows(server, user_id(jane)) == sorted(
         [(first, bought, D(10), D("500.00")), (second, back, D(10), D("650.00"))]
     )
+
+
+def test_a_wash_sale_rests_on_what_a_partial_pick_left_to_the_accounts_method(server, frozen):
+    """S2.3, S3.8: in a LIFO account a sale of 15 picks 5 of the oldest lot (a gain); its other
+    10 go newest first, the lot bought at $300, a $1,500 loss, which the 10 bought back nine
+    days later replace whole. Taken oldest first instead, the loss would be $250 on 5."""
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    a = new_account(jane, name="Brokerage", type="brokerage", lotMethod="lifo")["id"]
+    _trade(jane, a, "2025-01-02", "buy", "10", "100")
+    _trade(jane, a, "2026-01-02", "buy", "10", "200")
+    _trade(jane, a, "2026-04-01", "buy", "10", "300")
+    oldest = lots_on(jane, a, "2026-06-01")[("AAPL", "2025-01-02")]["lotId"]
+    r = make(jane, "Txn", accountId=a, date="2026-06-01", kind="sell", symbol="AAPL",
+             quantity="15", price="150", amount="2250.00",
+             picks=[{"lotId": oldest, "quantity": "5"}])  # fmt: skip
+    assert r.status_code == 200, r.text
+    back = _trade(jane, a, "2026-06-10", "buy", "10", "155")
+    assert rows(server, user_id(jane)) == [(r.json()["id"], back, D(10), D("1500.00"))]
+
+
+def test_a_share_transfers_pairing_let_go_works_the_wash_sales_out_again(server, frozen):
+    """S3.8.4 (#952): shares moved in kind carry their lots, and a wash sale resting on them,
+    across the pair; the pairing let go, the moved-in shares have no basis, and the household's
+    wash sales are worked out again at once, as a fresh round would: B's sale washes nothing."""
+    from edits import change
+
+    make_user(server, "jane")
+    jane = sign_in(server, "jane")
+    a = new_account(jane, name="A", type="brokerage")["id"]
+    b = new_account(jane, name="B", type="brokerage")["id"]
+    loss_sale(jane, a)
+    trade(jane, a, "2026-06-10", "buy", "10", "155", "AAPL")
+    [first] = txn_ids(server, a, "sell")
+    _, bought = txn_ids(server, a, "buy")
+    _moved(server, a, b, bought, dt.date(2026, 7, 1))
+    trade(jane, b, "2026-08-01", "sell", "10", "140", "AAPL")
+    trade(jane, b, "2026-08-10", "buy", "10", "145", "AAPL")
+    assert len(rows(server, user_id(jane))) == 2
+    [into] = txn_ids(server, b, "transfer-in")
+    r = change(jane, "Txn", jane.get(f"/ui/api/transactions/{into}").json(), transferWithId=None)
+    assert r.status_code == 200, r.text
+    stored = rows(server, user_id(jane))
+    with server.db.tx(unscoped="test: a fresh round") as s:
+        washes.recompute(s, user_id(jane))
+    assert stored == rows(server, user_id(jane))
+    assert [(s_, q, d) for s_, _, q, d in stored] == [(first, D(10), D("500.00"))]

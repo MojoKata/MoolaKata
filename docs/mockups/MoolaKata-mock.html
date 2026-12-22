@@ -2461,8 +2461,9 @@ function portfolioPage(id) {
   return `<div class="toolbar"><div class="tile t-${id === 'mom' ? 'linked' : 'investing'}">${icon(id === 'mom' ? 'link' : 'pie')}</div><b style="font-size:16px">${esc(name)}</b>${id === 'mom' ? statePill('linked · read', 'Shared from doe-parents, read only, as of 2 h ago.', 'info') : ''}<span class="spacer"></span>${id === 'mom' ? '' : `<button class="btn" data-act="dlg" data-v="share" data-name="${esc(name)}" data-kind="portfolio">${icon('share')} Share</button><button class="btn" data-act="dlg" data-v="newPortfolio">Edit Accounts</button>`}</div>${bar}${body}`;
 }
 
-// What an open position opens to (S12.20.7): its lots, read, and its actions; an option's when it expires.
-const posBody = (p) => `${lotsGrid(POS_LOTS[p.inst] || [])}<div class="toolbar">${p.exp ? `<span class="small dim">Expires ${p.exp}</span>` : ''}<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="trade" data-close="${esc(p.inst)}">Close…</button>${p.kind === 'option' ? `<button class="btn sm" data-act="dlg" data-v="optionSettle">Expired, Assigned or Exercised…</button><button class="btn sm" data-act="dlg" data-v="optionMark">Type a Mark…</button>` : ''}</div>`;
+// What an open position opens to (S12.20.7): its lots, read, and its actions: Close…, the trade
+// that closes it, of its kind (S12.2.5); an option's when it expires, and its end and mark.
+const posBody = (p) => `${lotsGrid(POS_LOTS[p.inst] || [])}<div class="toolbar">${p.exp ? `<span class="small dim">Expires ${p.exp}</span>` : ''}<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="trade" data-kind="${p.kind}" data-close="${esc(p.inst)}" data-acct="${esc(p.acct)}" data-side="${p.side}" data-qty="${esc(String(p.qty).replace('−', ''))}">Close…</button>${p.kind === 'option' ? `<button class="btn sm" data-act="dlg" data-v="optionSettle">Expired, Assigned or Exercised…</button><button class="btn sm" data-act="dlg" data-v="optionMark">Type a Mark…</button>` : ''}</div>`;
 const posQty = (q) => +String(q).replace('−', '-');
 // A term not known is one word, why in its tooltip.
 const termCell = (t) => (t.startsWith('Unknown') ? `<span title="${esc(t)}">Unknown</span>` : t);
@@ -3646,43 +3647,94 @@ DIALOGS.acctForm = (d) => {
     ${t === 'daf' ? `<div class="list-item"><span class="grow">Count in net worth</span>${sw(false)}</div>` : ''}
     ${loan || phys ? '' : field('Opening balance date', inp('2026-01-01', '', 'date'))}`, ok: 'Create' };
 };
-DIALOGS.trade = (d) => ({ title: d.close ? `Close ${d.close}` : 'Add Trade', body: `<div class="toolbar"><div class="chips"><button class="chip" data-act="seg">Stock / ETF</button><button class="chip on" data-act="seg">Option</button><button class="chip" data-act="seg">Crypto</button></div></div>
-  ${field('Account', sel(['Schwab · Options', 'Fidelity · Individual', 'Vanguard · Roth IRA'], 'Schwab · Options'))}
-  <div class="row">${field('Underlying', inp(d.close ? d.close.split(' ')[0] : 'AAPL'))}${field('Expiry', inp('2026-12-18', '', 'date'))}${field('Strike', inp('250'))}</div>
-  <div class="row">${field('Right', sel(['Call', 'Put'], 'Call'))}${field('Action', sel(['Sell to open', 'Buy to open', 'Buy to close', 'Sell to close', 'Expired', 'Assigned', 'Exercised'], d.close ? 'Buy to close' : 'Sell to open'))}</div>
-  <div class="row">${field('Contracts', inp('1'))}${field('Price per share', inp('4.12'))}${field('Fees', withReset(inp('0.66', '', 'money'), '0.65', '$0.65'))}</div>
-  ${field('Trade date', inp('2026-10-10', '', 'date'))}
-  <div class="notice">${icon('info')}<div>Sell to open 1 × AAPL 18 Dec 26 250 C at 4.12 → credit <b class="amt">$411.34</b>. Covered by 100 AAPL in Fidelity · Individual? <a>Link as Covered Call</a></div></div>`, ok: 'Record' });
+// The trade dialog (S12.2.5): its kind chosen by its chips, never by Positions' Show filter (a
+// filter isn't a choice); a chip opens it on that kind. A position's Close… opens it on that
+// holding, of its kind, named for it: shares or coins sold whole, an option bought or sold to
+// close. The accounts offered are those that hold the kind.
+const TRADE_KINDS = [['stock', 'Stock / ETF'], ['option', 'Option'], ['crypto', 'Crypto']];
+const TRADE_ACCOUNTS = { stock: ['Fidelity · Individual', 'Schwab · Options', 'Vanguard · Roth IRA'], option: ['Schwab · Options', 'Fidelity · Individual', 'Vanguard · Roth IRA'], crypto: ['Coinbase', 'Cold storage'] };
+const tradeChips = (on) => `<div class="toolbar" data-help="kind"><div class="chips" role="group" aria-label="Kind">${TRADE_KINDS.map(([k, l]) => `<button type="button" class="chip ${k === on ? 'on' : ''}" aria-pressed="${k === on}" data-act="dlg" data-v="trade" data-kind="${k}">${l}</button>`).join('')}</div></div>`;
+// What a trade of shares or coins comes to, fees included, once its quantity and price are given.
+const tradeCash = (n) => `<p class="small dim">${n < 0 ? 'Paid' : 'Received'}: ${money(Math.abs(n))}.</p>`;
+// A position's lots as a sale lists them to pick: bought, held, cost, term on the trade date.
+const saleLotsOf = (inst) => (POS_LOTS[inst] || []).map((l) => [l[0] || '—', l[1], l[2], !l[0] ? 'unknown' : l[0] < '2025-10-10' ? 'long' : 'short', '']);
+// A sale's lots, Take changed in its cell, and how many are picked of the sale.
+const lotPicks = (key, lots, line, unit = '') => `<div class="field" data-help="lots"><label>Lots</label>
+  ${saleLots(key, lots, 'Take', unit)}
+  <div class="small dim" role="status">${line}</div></div>`;
+// Shares or coins: account, symbol, buy or sell, quantity, price, fees and day; a sale its lots.
+const shareTrade = (d, kind) => {
+  const accts = TRADE_ACCOUNTS[kind], coin = kind === 'crypto';
+  // Bitcoin in the person's unit (S1.6.4); another coin, or shares, in its own.
+  const btc = d.close ? d.close === 'BTC' : coin;
+  if (d.close) {
+    return `${field('Account', sel(accts, d.acct || accts[0]))}
+  <div class="row">${field('Symbol', inp(d.close))}${field('Action', sel(['Buy', 'Sell'], 'Sell'))}</div>
+  <div class="row">${field('Quantity', inp(d.qty || '', '', 'quantity', btc ? 'BTC' : ''))}${field('Price', inp('', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
+  ${field('Date', inp('2026-10-10', '', 'date'))}
+  ${lotPicks('sale-lots-close', saleLotsOf(d.close), 'None picked: the account’s lot method chooses.', btc ? ' BTC' : '')}`;
+  }
+  return `${field('Account', sel(accts, accts[0]))}
+  <div class="row">${field('Symbol', inp(coin ? 'BTC' : 'VTI'))}${field('Action', sel(['Buy', 'Sell'], 'Buy'))}</div>
+  <div class="row">${field('Quantity', inp(coin ? '0.05' : '10', '', 'quantity', btc ? 'BTC' : ''))}${field('Price', inp(coin ? '98,000.00' : '301.50', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
+  ${field('Date', inp('2026-10-10', '', 'date'))}
+  ${tradeCash(coin ? -4900 : -3015)}`;
+};
+DIALOGS.trade = (d) => {
+  const kind = d.kind || 'option';
+  const title = d.close ? `Close ${d.close}` : 'Add Trade';
+  if (kind !== 'option') return { title, body: `${tradeChips(kind)}${shareTrade(d, kind)}`, ok: 'Record' };
+  // The four trades (an option's end is its open position's, optionSettle); a Close… trades
+  // that contract itself, its terms not asked, closing all its contracts (S3.2).
+  const action = d.close ? (d.side === 'Long' ? 'Sell to close' : 'Buy to close') : 'Sell to open';
+  const trades = `<div class="seg" role="radiogroup" aria-label="Trade">${['Buy to open', 'Sell to open', 'Buy to close', 'Sell to close'].map((l) => `<button class="${l === action ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`;
+  return { title, body: `${tradeChips('option')}
+  ${field('Trade', trades)}
+  <div class="row">${field('Account', sel(TRADE_ACCOUNTS.option, d.acct || 'Schwab · Options'))}${field('Date', inp('2026-10-10', '', 'date'))}</div>
+  ${d.close ? '' : `<div class="row">${field('Underlying', inp('AAPL'))}${field('Call or put', sel(['Call', 'Put'], 'Call'))}${field('Strike', inp('250'))}${field('Expiry', inp('2026-12-18', '', 'date'))}</div>`}
+  <div class="row">${field('Contracts', inp(d.close ? d.qty || '1' : '1'))}${field('Premium', inp(d.close ? '' : '4.12'))}${field('Fees and commission', withReset(inp('0.65', '', 'money'), '0.65', '$0.65'))}</div>
+  ${d.close ? '' : tradeCash(411.35)}`, ok: 'Record' };
+};
 // A sale's lots, or a gift's (S3.5), on the grid (S12.20): each one's day bought, how many were
 // held, their cost and term, and how many it takes or gave; Take is changed in its cell, its field
 // drawn only then (S12.20.13).
 const saleLots = (key, lots, last, unit = '') => dgrid({ key, auto: true, rows: lots, id: (l) => l[0], name: (l) => l[0], cols: [
   { id: 'bought', h: 'Bought', kind: 'date', v: (l) => l[0], cell: (l) => `<span style="white-space:nowrap">${l[0]}</span>` },
   { id: 'held', h: 'Held', num: true, cell: (l) => `${l[1]}${unit}` },
-  { id: 'cost', h: 'Cost', num: true, kind: 'amount', v: (l) => l[2], cell: (l) => money(l[2]) },
+  { id: 'cost', h: 'Cost', num: true, kind: 'amount', v: (l) => l[2], cell: (l) => (l[2] == null ? 'missing' : money(l[2])) },
   { id: 'term', h: 'Term', kind: 'choice', choices: () => ['long', 'short'], v: (l) => l[3], cell: (l) => l[3] },
   { id: 'take', h: last, num: true, cell: (l) => (l[4] ? `${l[4]}${unit}` : '') },
 ] });
 // A sale's lots picked (S2.3, specific identification): the open lots on the trade date, how
 // many each gives; what isn't picked goes oldest first.
-DIALOGS.tradeSell = () => { const lots = [['2021-03-15', 40, 7684.0, 'long', '20'], ['2024-08-02', 25, 6721.25, 'long', ''], ['2026-06-10', 15, 4512.6, 'short', '']]; return { title: 'Add Trade', body: `<div class="toolbar"><div class="chips"><button class="chip on" data-act="seg">Stock / ETF</button><button class="chip" data-act="seg">Option</button><button class="chip" data-act="seg">Crypto</button></div></div>
-  ${field('Account', sel(['Fidelity · Individual', 'Schwab · Options', 'Vanguard · Roth IRA'], 'Fidelity · Individual'))}
+DIALOGS.tradeSell = () => { const lots = [['2021-03-15', 40, 7684.0, 'long', '20'], ['2024-08-02', 25, 6721.25, 'long', ''], ['2026-06-10', 15, 4512.6, 'short', '']]; return { title: 'Add Trade', body: `${tradeChips('stock')}
+  ${field('Account', sel(TRADE_ACCOUNTS.stock, 'Fidelity · Individual'))}
   <div class="row">${field('Symbol', inp('VTI'))}${field('Action', sel(['Buy', 'Sell'], 'Sell'))}</div>
-  <div class="row">${field('Quantity', inp('20', '', 'quantity', 'shares'))}${field('Price', inp('301.50', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
-  ${field('Trade date', inp('2026-10-10', '', 'date'))}
-  <div class="field"><label>Lots <span class="small dim" style="font-weight:400">the account sells oldest first</span></label>
-  ${saleLots('sale-lots', lots, 'Take')}
-  <div class="small dim">20 of 20 picked</div></div>`, ok: 'Record' }; };
+  <div class="row">${field('Quantity', inp('20', '', 'quantity'))}${field('Price', inp('301.50', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
+  ${field('Date', inp('2026-10-10', '', 'date'))}
+  ${lotPicks('sale-lots', lots, '20 of 20 picked. What isn’t picked goes by the account’s method: FIFO.')}
+  ${tradeCash(6030)}`, ok: 'Record' }; };
 // A bitcoin sale for one who counts in sats (S1.6.4): the quantity, the lots held and the picks
 // shown and typed in sats, whole; held in BTC.
-DIALOGS.tradeSellSats = () => { const lots = [['2024-03-11', '50,000,000', 21400.0, 'long', '40,000,000'], ['2025-12-02', '50,000,000', 46100.0, 'short', '']]; return { title: 'Add Trade', body: `<div class="toolbar"><div class="chips"><button class="chip" data-act="seg">Stock / ETF</button><button class="chip" data-act="seg">Option</button><button class="chip on" data-act="seg">Crypto</button></div></div>
-  ${field('Account', sel(['Coinbase', 'Cold storage'], 'Coinbase'))}
+DIALOGS.tradeSellSats = () => { const lots = [['2024-03-11', '50,000,000', 21400.0, 'long', '40,000,000'], ['2025-12-02', '50,000,000', 46100.0, 'short', '']]; return { title: 'Add Trade', body: `${tradeChips('crypto')}
+  ${field('Account', sel(TRADE_ACCOUNTS.crypto, 'Coinbase'))}
   <div class="row">${field('Symbol', inp('BTC'))}${field('Action', sel(['Buy', 'Sell'], 'Sell'))}</div>
   <div class="row">${field('Quantity', inp('60,000,000', '', 'quantity', 'sats'))}${field('Price', inp('98,000.00', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
-  ${field('Trade date', inp('2026-10-10', '', 'date'))}
-  <div class="field"><label>Lots <span class="small dim" style="font-weight:400">the account sells oldest first</span></label>
-  ${saleLots('sale-lots-sats', lots, 'Take', ' sats')}
-  <div class="small dim">40,000,000 sats of 60,000,000 sats picked. What isn't picked goes oldest first.</div></div>`, ok: 'Record' }; };
+  ${field('Date', inp('2026-10-10', '', 'date'))}
+  ${lotPicks('sale-lots-sats', lots, '40,000,000 sats of 60,000,000 sats picked. What isn’t picked goes by the account’s method: FIFO.', ' sats')}
+  ${tradeCash(58800)}`, ok: 'Record' }; };
+// A fund's shares sold at average cost (S2.3): one pool, no lots to pick.
+DIALOGS.tradeSellAveraged = () => ({ title: 'Add Trade', body: `${tradeChips('stock')}
+  ${field('Account', sel(TRADE_ACCOUNTS.stock, 'Vanguard · Roth IRA'))}
+  <div class="row">${field('Symbol', inp('VFIAX'))}${field('Action', sel(['Buy', 'Sell'], 'Sell'))}</div>
+  <div class="row">${field('Quantity', inp('4', '', 'quantity'))}${field('Price', inp('612.40', '', 'money'))}${field('Fees', inp('0', '', 'money'))}</div>
+  ${field('Date', inp('2026-10-10', '', 'date'))}
+  <div class="field" data-help="lots"><label>Lots</label><div class="small dim" role="status">Average cost: no lots to pick</div></div>
+  ${tradeCash(2449.6)}`, ok: 'Record' });
+// The trade dialog on each kind, as its chips open it, and on a stock position's Close….
+DIALOGS.tradeStock = () => DIALOGS.trade({ kind: 'stock' });
+DIALOGS.tradeCrypto = () => DIALOGS.trade({ kind: 'crypto' });
+DIALOGS.tradeClose = () => DIALOGS.trade({ kind: 'stock', close: 'NVDA', acct: 'Fidelity · Individual', qty: '60' });
 DIALOGS.import = () => ({ title: 'Import Transactions', wide: true, body: `<div class="drop">${icon('upload')}<div><b>fidelity-history-2026-10.csv</b> · 41 KB</div></div>
   <div class="row mt">${field('Into account', sel(['Fidelity · Individual Brokerage', 'Chase · Everyday Checking'], 'Fidelity · Individual Brokerage'))}${field('Format', sel(['Fidelity history CSV (saved mapping)', 'OFX / QFX', 'Generic CSV…'], 'Fidelity history CSV (saved mapping)'))}</div>
   ${dgrid({ key: 'import-rows', auto: true, rows: [['2026-10-08', 'DIVIDEND', 'VTI', '', 286.9, 'new'], ['2026-10-01', 'BUY', 'VXUS', '20', -1323.6, 'new'], ['2026-09-30', 'BUY', 'VTI', '5', -1496.1, 'already present'], ['2026-09-15', 'INTEREST', 'SPAXX', '', 9.81, 'already present']], id: (r) => r.slice(0, 3).join('|'), name: (r) => `${r[1]} ${r[2]}`, cols: [
@@ -4471,7 +4523,9 @@ function showDialog(name, data = {}, over = false) {
   s.addEventListener('mousedown', (e) => { if (e.target === s && !s.dataset.changed) closeDialog(); });
   s.addEventListener('input', () => (s.dataset.changed = '1'));
   s.addEventListener('change', () => (s.dataset.changed = '1'));
-  const f = s.querySelector(d.focusCancel ? 'footer button[data-act=close]' : 'input,select,textarea,button:not([data-act=close]):not([data-act^=bar])'); if (f) f.focus();
+  // The first field takes the focus, as the app's do (S12.1.3): an input or a list, never a
+  // chip or a choice's button.
+  const f = s.querySelector(d.focusCancel ? 'footer button[data-act=close]' : 'input,select,textarea,button:not([data-act=close]):not([data-act^=bar]):not(.chip):not([data-act=seg])'); if (f) f.focus();
   helpFor(name);
   if (d.after) d.after(s);
 }
@@ -4927,15 +4981,15 @@ const GUIDES = {
     <h2 id="h-at-open">At Open</h2><p>The same, for the legs it opened with at the prices of that day, whatever was rolled or closed since, with the return worked on it below.</p>
     <h2>Adjusted contracts</h2><p>After a split that isn’t a whole number, a merger, a spin-off or a large special dividend, the OCC gives open options a new root (XYZ1) and a new deliverable. Type them from its memo; the lots carry over. A whole-number split takes the contracts with it, except one already delivering cash or another company’s shares, typed from the memo too. A strategy’s shares follow a symbol change or a merger to the new shares, at its ratio; a spin-off leaves them where they are.</p>
     <h2 id="h-new-root">New Root</h2><p>The adjusted contract’s symbol root, such as <i>XYZ1</i>.</p><h2 id="h-strike">Strike</h2><p>Usually unchanged by the adjustment.</p><h2 id="h-deliverable">Deliverable</h2><p>What one contract delivers: 150 XYZ, or 100 XYZ and 25 ABC.</p><h2 id="h-cash">Cash</h2><p>Any cash one contract delivers too.</p>
-    <h2 id="h-add-trade">Add Trade</h2><p>Stocks, options and crypto. For options: <b>Sell to open</b> writes a contract (credit), <b>Buy to close</b> ends it.</p>
-    <h2 id="h-lots">Lots</h2><p>A sale of shares or coins lists the lots held on its trade date, and says beside it which go first in the account: when each was bought, how many are held, their cost and whether a sale that day is long or short term. Type how many to take from each to pick them (specific identification): the sale takes those, and what isn't picked goes oldest first. Leave them empty and the account's lot method chooses. A lot a wash sale split is shown whole, and a pick takes from both parts.</p><h2 id="h-take">Take</h2><p>How many shares of that lot the sale takes; no more than the lot holds. Bitcoin is typed in your unit (Profile › Bitcoin in): BTC to 8 places, or whole sats.</p><h2 id="h-symbol">Symbol</h2><p>The stock, fund or coin traded, such as <i>VTI</i>.</p><h2 id="h-quantity">Quantity</h2><p>How many shares or units. Bitcoin is typed in your unit (Profile › Bitcoin in): BTC to 8 places, or whole sats; it is kept to the sat either way. An option’s contracts move whole, and no more move out than the account holds of them, long, at the end of that day.</p><h2 id="h-price">Price</h2><p>Per share or unit.</p>
-    <h2 id="h-underlying">Underlying</h2><p>The stock or ETF the option is on.</p><h2 id="h-strike">Strike</h2><p>The contract’s price per share.</p><h2 id="h-action">Action</h2><p><b>Expired</b>, <b>Assigned</b> and <b>Exercised</b> close the option. Assignment and exercise create stock lots at the strike, with the premium folded into their basis.</p><p>A contract is held one way at a time: a buy to open while the account is short it, or a sell to open while it’s long, is refused, naming the close to record instead. So is a trade dated before another trade to open that it would leave opening against it.</p>
-    <h2 id="h-contracts">Contracts</h2><p>Each is 100 shares unless the contract says otherwise. A whole number; a close takes no more than the account holds on its side at the end of the trade’s day.</p><h2 id="h-price-per-share">Price per share</h2><p>The premium as quoted: 4.12 means $412 per contract.</p><h2 id="h-fees">Fees</h2><p>Commission and regulatory fees; part of the cost or proceeds. They start at $0.65, and <b>default</b> under the field puts that back; type 0 for none. Left blank, they’re refused.</p>
+    <h2 id="h-add-trade">Add Trade</h2><p>Records a buy or sale of a stock, ETF or fund, an option trade, or a buy or sale of coins. For options: <b>Sell to open</b> writes a contract (credit), <b>Buy to close</b> ends it.</p><h2 id="h-kind">Kind</h2><p><b>Stock / ETF</b>, <b>Option</b> or <b>Crypto</b>, chosen here whatever Positions shows: <b>Add Trade</b> on Positions opens on <b>Option</b>, and an account’s own on the kind it holds (<b>Crypto</b> for a crypto exchange or a wallet, <b>Stock / ETF</b> for any other). Each kind keeps what you typed in it while you look at another; <b>Record</b> records the one shown. The accounts offered hold the kind: for a stock, ETF or fund an investing account that holds securities; for coins a crypto exchange or a wallet.</p>
+    <h2 id="h-lots">Lots</h2><p>A sale of shares or coins lists the lots held on its trade date: when each was bought, how many are held, their cost and whether a sale that day is long or short term. Type how many to take from each to pick them (specific identification): the sale takes those, and what isn't picked goes by the account's lot method, named under the lots: FIFO, LIFO or HIFO; first in when the account uses specific identification, or average cost for a listed share. Leave them empty and the account's lot method chooses. A lot a wash sale split is shown whole, and a pick takes from both parts. A fund’s or coin’s shares in an account that uses average cost are one pool: there are no lots to pick.</p><h2 id="h-take">Take</h2><p>How many shares of that lot the sale takes; no more than the lot holds. Bitcoin is typed in your unit (Profile › Bitcoin in): BTC to 8 places, or whole sats.</p><h2 id="h-symbol">Symbol</h2><p>The stock, fund or coin traded, such as <i>VTI</i>.</p><h2 id="h-quantity">Quantity</h2><p>How many shares or units. Bitcoin is typed in your unit (Profile › Bitcoin in): BTC to 8 places, or whole sats; it is kept to the sat either way. An option’s contracts move whole, and no more move out than the account holds of them, long, at the end of that day.</p><h2 id="h-price">Price</h2><p>Per share or unit. Once it and the quantity are typed, the dialog shows the cash paid or received, fees included.</p>
+    <h2 id="h-underlying">Underlying</h2><p>The stock or ETF the option is on.</p><h2 id="h-strike">Strike</h2><p>The contract’s price per share.</p><h2 id="h-action">Action</h2><p><b>Buy</b> or <b>Sell</b> the shares or coins.</p><h2 id="h-trade">Trade</h2><p><b>Buy to open</b> a long call or put; <b>Sell to open</b> writes one (a credit); <b>Buy to close</b> and <b>Sell to close</b> end them. Expiry, assignment and exercise are recorded on the open position, with <b>Expired, Assigned or Exercised…</b>.</p><p>A contract is held one way at a time: a buy to open while the account is short it, or a sell to open while it’s long, is refused, naming the close to record instead. So is a trade dated before another trade to open that it would leave opening against it.</p>
+    <h2 id="h-contracts">Contracts</h2><p>Each is 100 shares unless the contract says otherwise. A whole number; a close takes no more than the account holds on its side at the end of the trade’s day.</p><h2 id="h-premium">Premium</h2><p>The price per share, as quoted: 4.12 means $412 per contract. Once it and the contracts are typed, the dialog shows the cash paid or received, fees included.</p><h2 id="h-fees">Fees</h2><p>Commission and regulatory fees; part of the cost or proceeds. A trade of shares or coins starts at 0. Type 0 for none. Left blank, they’re refused.</p><h2 id="h-fees-and-commission">Fees and commission</h2><p>What the broker charged for an option trade. They start at $0.65, and <b>default</b> under the field puts that back; type 0 for none. Left blank, they’re refused.</p>
     <h2 id="h-wash-sale">Wash sale</h2><p>A loss sale with a purchase of the same security within 30 days either side. The loss is disallowed now and added to the new lot’s basis.</p>
     <h2 id="h-account">Account</h2><p>The account the trade was made in.</p>
     <h2 id="h-expiry">Expiry</h2><p>The option’s expiration date.</p>
-    <h2 id="h-right">Right</h2><p>Call or put.</p>
-    <h2 id="h-trade-date">Trade date</h2><p>The day the trade was made.</p><h2>Expiry, assignment and exercise</h2><p>An option that expires out of the money is closed the day after; one in the money asks what happened.</p><h2 ${hid('Settled on')}>Settled on</h2><p>The day it expired, or was assigned or exercised.</p><h2 ${hid('Contracts settled')}>Contracts settled</h2><p>How many, from 1 to the contracts held: <b>All</b> fills in every one. A blank or 0 is refused, never taken for all.</p>
+    <h2 id="h-call-or-put">Call or put</h2><p>A call is the right to buy at the strike; a put, the right to sell.</p>
+    <h2 id="h-date">Date</h2><p>The day the trade was made.</p><h2>Expiry, assignment and exercise</h2><p>An option that expires out of the money is closed the day after; one in the money asks what happened.</p><h2 ${hid('Settled on')}>Settled on</h2><p>The day it expired, or was assigned or exercised.</p><h2 ${hid('Contracts settled')}>Contracts settled</h2><p>How many, from 1 to the contracts held: <b>All</b> fills in every one. A blank or 0 is refused, never taken for all.</p>
     <h2>Option marks</h2><p>An option is valued at the price source’s daily close; without one, at a mark you type (<b>Type a Mark…</b>); without that, at its intrinsic value. The market value says which.</p><h2 ${hid('Marked on')}>Marked on</h2><p>The day the mark is for.</p><h2 ${hid('Mark')}>Mark</h2><p>A share, as quoted: 0.22 for a contract worth $22. It is used until the price source has a close for it.</p>
     <h2>Gains</h2><p>Realized gains and losses grouped by year, month, account, instrument or term, and unrealized ones now, each lot’s under its own term.</p><h2>Unknown Term</h2><p>The gain of lots whose day bought is missing, shares moved in without it, shown only when there are some. Type each lot’s day bought on the shares moved in to give it its term. A lot without its cost basis has no gain to count: it is left out, and the line under the table names it.</p><h2>Option Trades</h2><p>Each option trade from its first contract opened to its last closed: the premium in and out, fees included, and the P/L. One still open shows the P/L if closed now.</p><h2 ${hid('Capital required')}>Capital Required</h2><p>What a trade tied up: a long option its premium; a short one the strike on every share its contracts cover. The return is the P/L over it. A leg of a strategy takes its strategy’s capital at risk at open, where that is finite. Capital at risk is what a position can lose: an option on its own counts as a strategy of its shape, an uncovered call <i>unlimited</i>.</p>
     <h2 ${hid('Name')}>Name</h2><p>A strategy’s own name; empty, its shape names it.</p>
@@ -4943,7 +4997,7 @@ const GUIDES = {
     <h2 ${hid('Effective')}>Effective</h2><p>The day the adjustment took effect.</p>
     <h2 ${hid('Margin requirement')}>Margin requirement</h2><p>Your broker’s, for a strategy whose loss has no limit (a naked call, a short straddle or strangle): it is then its capital at risk.</p>
     <h2>Grouping legs</h2><p>Tick legs on the Open tab, in one account and on one underlying, and group them with <b>Group Legs</b>, the count ticked beside it. Ungrouping leaves each leg as it is.</p>
-    <h2>Opening a position</h2><p><b>▸</b> at an open position opens it: its lots, each with the day it was acquired, how many, the days held, its term and its cost basis, and what can be done to it: <b>Close…</b>, and for an option the day it expires, <b>Expired, Assigned or Exercised…</b> and <b>Type a Mark…</b>. A strategy opens to its legs.</p>
+    <h2>Opening a position</h2><p><b>▸</b> at an open position opens it: its lots, each with the day it was acquired, how many, the days held, its term and its cost basis, and what can be done to it: <b>Close…</b>, which opens the trade that closes it, of its kind, in its account (shares or coins sold whole, an option bought or sold to close), and for an option the day it expires, <b>Expired, Assigned or Exercised…</b> and <b>Type a Mark…</b>. A strategy opens to its legs.</p>
     ${gridGuide({ tick: true, open: true })}`,
   budgets: `<h1>Budgets</h1><p>Plan the month by category and see where the money actually went.</p><div class="shot">screenshot · budgets</div>
     <h2 id="h-budgets">Active and scenarios</h2><p>You follow one <b>active</b> budget: the Dashboard, budget alerts and what to move come from it. The others are <b>scenarios</b>, to try another method or plan beside it; <b>Make Active</b> swaps them and rewrites nothing. <b>Copy as Scenario</b> starts one from the same accounts and plan; the active budget doesn’t change. Your first budget is the active one; making another active rewrites nothing: each keeps its months, moves and leave-outs.</p>
@@ -5376,8 +5430,12 @@ const HELP_ALIAS = {
   account: 'account',
   portfolios: 'portfolios',
   trade: 'positions',
+  tradeStock: 'positions',
   tradeSell: 'positions',
+  tradeCrypto: 'positions',
   tradeSellSats: 'positions',
+  tradeSellAveraged: 'positions',
+  tradeClose: 'positions',
   statementClosed: 'taxes',
   optionSettle: 'positions',
   optionMark: 'positions',
@@ -5927,8 +5985,12 @@ const MOCK_DIALOGS= [
   ['share', 'Share'],
   ['newAccount', 'New account'],
   ['trade', 'Record trade (option)'],
+  ['tradeStock', 'Record trade (a stock bought)'],
   ['tradeSell', 'Record trade (a sale, lots picked)'],
+  ['tradeCrypto', 'Record trade (coins bought)'],
   ['tradeSellSats', 'Record trade (bitcoin in sats, lots picked)'],
+  ['tradeSellAveraged', 'Record trade (a fund at average cost, no lots)'],
+  ['tradeClose', 'Close a stock position'],
   ['statementClosed', 'Import a statement that changes a filed year'],
   ['optionSettle', 'An option expired, assigned or exercised'],
   ['optionMark', 'Type an option’s mark'],

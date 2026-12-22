@@ -11,7 +11,8 @@ import { Amt } from '../kit/amount.js';
 import { Chips, Failed, Loading, Tabs } from '../kit/bits.js';
 import { openDialog } from '../kit/dialog.js';
 import { Icon } from '../kit/icon.js';
-import { Mark, OptionTrade, Settle } from '../components/optiontrade.js';
+import { Mark, Settle } from '../components/optiontrade.js';
+import { TradeDialog } from './trade-dialog.js';
 import { CorporateAction } from '../components/corporate.js';
 import { Dec, dec, num } from '../kit/dec.js';
 import { GroupButton, Strategies } from '../components/strategies.js';
@@ -112,7 +113,7 @@ export default function Positions({ tab }) {
       <button class="btn" onClick=${() =>
         openDialog(CorporateAction, {}).then((x) => x && res.reload())}>Corporate Action…</button>
       <button class="btn primary" onClick=${() =>
-        openDialog(OptionTrade, {}).then((x) => x && res.reload())}><${Icon} name="plus" /> Add
+        openDialog(TradeDialog, {}).then((x) => x && res.reload())}><${Icon} name="plus" /> Add
         Trade</button>
     </div>
     <${Tabs} tabs=${TABS} current=${current} base="/ui/positions" />
@@ -236,7 +237,7 @@ const POSITION_LOTS = [
 /**
  * The open positions; `compact` for one account's page (S12.2.2): no account column, and no
  * ticking legs to group, which the Positions screen does (S3.5.1). A position opens to its lots,
- * what it has realized so far, and an option's actions (S12.20.7).
+ * what it has realized so far, its **Close…** and an option's other actions (S12.20.7).
  * @param {{ rows: any[], reload: () => void, compact?: boolean }} p
  */
 export function Open({ rows, reload, compact = false }) {
@@ -367,19 +368,22 @@ export function Open({ rows, reload, compact = false }) {
         height="auto" readonly=${true} />
       ${num(r.realized)
         ? html`<div class="small dim mt">Realized so far: <${Amt} v=${r.realized} signed /></div>`
-        : null}${r.expiry
-        ? html`
-          <div class="toolbar mt"><span class="small dim">Expires ${date(r.expiry)}</span><span
-            class="spacer"></span><button type="button" class="btn sm" onClick=${() =>
-              openDialog(OptionTrade, { accountId: r.accountId, start: closing(r) }).then((x) =>
-                x && reload()
-              )}>Close…</button><button type="button" class="btn sm" onClick=${() =>
+        : null}
+      <div
+        class="toolbar mt">${r.expiry
+          ? html`<span class="small dim">Expires ${date(r.expiry)}</span>`
+          : null}<span class="spacer"></span><button type="button" class="btn sm" onClick=${() =>
+          openDialog(TradeDialog, { accountId: r.accountId, start: closing(r) }).then((x) =>
+            x && reload()
+          )}>Close…</button>${r.expiry
+          ? html`
+            <button type="button" class="btn sm" onClick=${() =>
               openDialog(Settle, { row: r }).then((x) => x && reload())}
             >Expired, Assigned or Exercised…</button><button type="button" class="btn sm"
               onClick=${() =>
-                openDialog(Mark, { row: r }).then((x) => x && reload())}>Type a Mark…</button></div>
-        `
-        : null}
+                openDialog(Mark, { row: r }).then((x) => x && reload())}>Type a Mark…</button>
+          `
+          : null}</div>
     `;
   return html`
     ${compact ? null : html`
@@ -649,18 +653,30 @@ const UNKNOWN_TERM =
 const NO_BASIS = 'Their gain isn’t known: add each lot’s cost basis on the shares moved in.';
 
 /**
- * The trade that closes an open option (S3.2): its contract itself, which an adjusted one
- * (its own root, S3.10.2) needs; buy to close a short one, sell to close a long one; all its
- * contracts.
+ * The trade that closes an open position, of its kind (S3.2, S12.2.5). An option's is its
+ * contract itself, which an adjusted one (its own root, S3.10.2) needs: buy to close a short
+ * one, sell to close a long one, all its contracts. Shares' or coins' is their symbol: a sale of
+ * all held, or a buy of all owed for a short position.
  * @param {any} r
  */
 function closing(r) {
+  // As a person types it: "2", not the API's "2.0".
+  const all = String(dec(r.quantity).abs()).replace(/\.0*$|(\.\d*?)0+$/, '$1');
+  const short = r.side === 'short';
+  if (r.instrumentClass === 'option') {
+    return {
+      kind: 'option',
+      symbol: r.symbol,
+      instrumentId: r.instrumentId,
+      action: short ? 'buy-to-close' : 'sell-to-close',
+      contracts: all,
+    };
+  }
   return {
+    kind: r.instrumentClass === 'crypto' ? 'crypto' : 'stock',
     symbol: r.symbol,
-    instrumentId: r.instrumentId,
-    action: r.side === 'short' ? 'buy-to-close' : 'sell-to-close',
-    // As a person types it: "2", not the API's "2.0".
-    contracts: String(dec(r.quantity).abs()).replace(/\.0*$|(\.\d*?)0+$/, '$1'),
+    action: short ? 'buy' : 'sell',
+    quantity: all,
   };
 }
 

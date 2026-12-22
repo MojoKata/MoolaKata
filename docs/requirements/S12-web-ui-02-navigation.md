@@ -14,8 +14,10 @@
       that added nothing, or transaction), and sharing marks. **New account** offers a
       type picker, then the account form. An **account page** has the tabs *Overview*
       (balance chart), *Holdings* (investing only; a data grid, S12.20, each holding opening to
-      its lots and its 👁 to the holding's dialog, Cash and Total at its foot, S5.2.3), *Positions* (investing, but not a 529 or
-      a DAF: the Positions screen's open and closed positions, of this account alone),
+      its lots and its 👁 to the holding's dialog, Cash and Total at its foot, S5.2.3, and
+      **Add trade**, the trade dialog of S12.2.5 on that account), *Positions* (investing, but
+      not a 529 or a DAF: the Positions screen's open and closed positions, of this account
+      alone),
       *Transactions*, *Reconcile* (banking, card, brokerage and loan accounts, S1.11),
       *Receipts* (those kept with the account, its statements among them, or with its
       transactions or what it holds, newest first, with upload as on the Receipts screen),
@@ -81,12 +83,34 @@
       *Projections*;
    5. **Positions**: open and closed positions across accounts, with stocks, options and
       crypto as filters, and P/L per S3.9. Its tabs are data grids (S12.20): an open position
-      opens to its lots, what it has realized so far and an option's actions, and legs ticked
-      are grouped as a strategy; a strategy opens to its legs, a closed one dim, the open ones'
-      P/L and capital at risk at the foot; the Closed tab totals what its trades realized at its
-      foot. **Add trade** opens the trade dialog, which has
-      an option leg builder; an open option's **Close…** opens it on that contract, named
-      for it, with the trade that closes it (S3.2);
+      opens to its lots, what it has realized so far, its **Close…** and an option's other
+      actions, and legs ticked are grouped as a strategy; a strategy opens to its legs, a closed
+      one dim, the open ones' P/L and capital at risk at the foot; the Closed tab totals what its
+      trades realized at its foot. **Add trade** opens the trade dialog, which records every
+      kind of trade:
+      1. **Its kind** is chosen in the dialog by its chips, *Stock / ETF*, *Option* and
+         *Crypto*, never taken from the screen's filters (a filter isn't a choice). Positions'
+         **Add trade** opens on *Option*; an account's own (its *Holdings*) on the kind the
+         account holds, *Crypto* for a crypto exchange or a self-custody wallet and *Stock / ETF*
+         for any other. Each kind keeps a draft of its own, so what was typed under one is still
+         there when it is chosen again; **Record** records the kind shown.
+      2. **A stock, ETF or fund, or coins**: its account, symbol, action (*Buy* or *Sell*),
+         quantity (bitcoin in the person's unit, S1.6.4), price, fees (0 to start, S3.2) and
+         date, and the cash paid or received once the quantity and price are given, fees
+         included. A sale lists the lots held on its date to pick (S2.3), as the transaction
+         dialog's does, naming under them what isn't picked goes by (*What isn't picked goes by
+         the account's method: HIFO*); a fund's or coin's shares sold at average cost show
+         *Average cost: no lots to pick* in its place. The accounts offered are those that hold
+         the kind: for a stock, ETF or fund an investing account that holds securities, for
+         coins a crypto exchange or a self-custody wallet.
+      3. **An option**: its contract (underlying, call or put, strike and expiry), the trade
+         (buy or sell, to open or to close), contracts, premium and fees (S3.2), and the cash
+         paid or received, in any investing account.
+      4. **Close…** on an open position opens the dialog on that holding, of its kind, named
+         for it (*Close VTI*), in its account, with the trade that closes it: for shares or
+         coins a sale of all held (a buy of all a short position owes); for an option its
+         contract itself, buying to close a short one and selling to close a long one, all its
+         contracts (S3.2);
    6. **Budgets**: the list of budgets, the active one first and then the scenarios, with
       **New budget** (its method and options, and **Estimate from history**, S7.1); for one
       budget, the month view with its reserves and moves (`?month=YYYY-MM` in its address

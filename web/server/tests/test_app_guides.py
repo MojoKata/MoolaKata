@@ -333,6 +333,13 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     wait_guide(page, "dialog-option-mark")
     check_guide(page, ".dialog", "an option's mark")
     close_dialog(page)
+    # Add Trade's Stock / ETF chip: a trade of shares or coins has a guide of its own (S12.2.5).
+    page.get_by_role("button", name="Add Trade").click()
+    wait_guide(page, "dialog-option-trade")
+    page.locator(".dialog").get_by_role("button", name="Stock / ETF").click()
+    wait_guide(page, "dialog-trade")
+    check_guide(page, ".dialog", "a trade of shares")
+    close_dialog(page)
     # A 529's form, with a person added in it.
     open_dialog(page, "/ui/accounts", "New Account", "dialog-new-account")
     page.get_by_role("button", name=re.compile("^529 plan")).click()

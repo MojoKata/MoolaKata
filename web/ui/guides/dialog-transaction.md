@@ -58,9 +58,11 @@ Commission and fees, 0 for none: a trade starts at 0, and left blank they're ref
 
 A sale lists the lots held on its date: when each was bought, how many are held, their cost, and
 whether a sale that day is long or short term. Type how many to take from each to pick them
-(specific identification): the sale takes those, and what isn't picked goes oldest first. Leave
-them empty and the account's lot method chooses. A lot a wash sale split is shown whole, and a pick
-takes from both parts.
+(specific identification): the sale takes those, and what isn't picked goes by the account's lot
+method, named under the lots: FIFO, LIFO or HIFO; first in when the account uses specific
+identification, or average cost for a listed share. Leave them empty and the account's lot method
+chooses. A lot a wash sale split is shown whole, and a pick takes from both parts. A fund's or
+coin's shares in an account that uses average cost are one pool: there are no lots to pick.
 
 ## Take {#take}
 

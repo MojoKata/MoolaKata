@@ -114,6 +114,32 @@ def test_picked_lots_make_a_sale_specific_whatever_the_method():
                        ("L1", D(2), D(60), D(20), "specific")]  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    ("method", "pick", "rest", "left"),
+    [
+        # Newest first: L3's two, L1 and L2 left whole.
+        ("lifo", "L1", [("L3", D(2), D(60), D(40))], {"L1": D(1), "L2": D(2)}),
+        # Highest cost a share first: L2's two at $30, L1 and L3 left.
+        ("hifo", "L3", [("L2", D(2), D(60), D(60))], {"L1": D(2), "L3": D(1)}),
+        # Oldest first, as before.
+        ("fifo", "L3", [("L1", D(2), D(60), D(20))], {"L2": D(2), "L3": D(1)}),
+        # Specific identification with one lot picked: the rest oldest first.
+        ("specific", "L3", [("L1", D(2), D(60), D(20))], {"L2": D(2), "L3": D(1)}),
+        # A listed share under average cost keeps its pick, the rest first in.
+        ("average", "L3", [("L1", D(2), D(60), D(20))], {"L2": D(2), "L3": D(1)}),
+    ],
+)
+def test_what_isnt_picked_goes_by_the_method_recorded_on_the_sale(method, pick, rest, left):
+    """S2.3: one share of three picked, the other two are taken in the order of the sale's lot
+    method, gains and what is left following it."""
+    sale = Txn(d(2025, 3, 1), "sell", D(90), "VTI", D(-3))
+    picked = {x.id: x for x in three_lots()}[pick]
+    r = replay(method, [sale], three_lots(), [Pick(sale.id, pick, D(1))], [])
+    first = (pick, D(1), D(30), picked.costBasis / 2)
+    assert sold(r) == [(*x, "specific") for x in (first, *rest)]
+    assert {x.lotId: x.quantity for x in r.open if x.quantity} == left
+
+
 def test_proceeds_split_by_quantity_the_last_lot_taking_what_rounding_leaves():
     made = [
         Lot("A", "VTI", d(2024, 1, 1), D(1), D(10)),

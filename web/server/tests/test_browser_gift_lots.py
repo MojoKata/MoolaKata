@@ -34,8 +34,8 @@ def test_a_gift_of_shares_shows_the_lot_it_gave_in_its_dialog(browser, household
     rows = grid_rows(grid_named(page.locator(".dialog"), "Lots given"))
     expect(rows).to_have_count(1)
     cells = [rows.nth(i).get_by_role("gridcell").all_inner_texts() for i in range(rows.count())]
-    # Quantities as a sale's lots show them, as the API writes them.
-    assert cells == [[older, "10.0", "$1,000.00", "long", "4.0"]], cells
+    # Quantities as a sale's lots show them, as people write them (no trailing ".0").
+    assert cells == [[older, "10", "$1,000.00", "long", "4"]], cells
     assert page.locator('.dialog [aria-label^="Take from the lot"]').count() == 0
     assert problems == []
     page.close()

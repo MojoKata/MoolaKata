@@ -8,7 +8,8 @@ The rules, each as the requirements state it:
 1. **Lots** (S2.2, S2.3): each buy is a lot. A sale takes its shares by the account's lot method
    (first in, last in, highest cost, or the average cost of all shares held: for funds and
    coins only, a share in such an account going first in), or from the lots picked, the rest
-   first in. Proceeds and basis are shared by quantity, to the cent, the last
+   by that same method; a fund's or coin's shares at average cost take no picks. Proceeds and
+   basis are shared by quantity, to the cent, the last
    part taking what is left of the proceeds.
 2. **Term** (S3.1): long-term when sold after the anniversary of the day acquired (the 28th for
    a lot bought on 29 February), counted from the day a wash sale's replacement takes on.
@@ -233,11 +234,13 @@ def _replay(w: tw.World, account: str, replacements: list[Replacement]) -> list[
                 if take > 0:
                     plan.append((x, take))
                     left -= take
-        order = "fifo" if t.picks else method
+        # What isn't picked goes by the account's method, as all of an unpicked sale does.
+        order = method
         crypto = _type(account) in ("crypto-exchange", "crypto-wallet")
         if order == "average" and not crypto and class_of(t.symbol) != "mutual-fund":
             order = "fifo"  # average cost is for funds and coins (S2.3); a share goes first in
         if order == "average":
+            assert not t.picks, ("a holding at average cost takes no picks (S2.3)", t)
             pool = sum((x.quantity for x in held), Decimal(0))
             whole = sum((x.basis for x in held), Decimal(0))
             given = Decimal(0)

@@ -4,6 +4,7 @@ filtered and paged; manual entry and edits; bulk categorise; splits, tags and tr
 import datetime as dt
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
@@ -1628,7 +1629,16 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
         if body.transferWithId:
             _transfer_with(ctx, t, body.transferWithId)
         else:
+            # Sent as none, it was paired: `sent` holds only what differs from the stored pair.
+            halves = (t, ctx.s.get(Transaction, t.transferId))
             repo.unlink_transfer(ctx.s, t)
+            if t.instrumentId:
+                # Shares moved in kind carry their lots, and the wash sales resting on them,
+                # across the pair (S3.8.4): let go, each half's household works its wash sales
+                # out again, as deleting a half does (#952).
+                ctx.s.flush()
+                for owner in dict.fromkeys(ctx.s.get(Account, h.accountId).ownerId for h in halves):
+                    washes.recompute(ctx.s, owner)
     if sent - {"leftOutOf", "transferWithId"}:
         a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         _reconciled(ctx, t)
@@ -1866,6 +1876,9 @@ def _picks_fit(ctx, t: Transaction, a: Account) -> None:
                 )
             )
         )
+        if picks and _rest_by(t.lotMethod, ctx.s.get(Instrument, t.instrumentId)) == "average":
+            # A fund's or coin's shares sold at average cost are one pool: none to pick (S2.3).
+            raise refuse("lotId", "picks-averaged", "Sold at average cost: no lots to pick.")
         if sum((p.quantity for p in picks), Decimal(0)) > abs(t.quantity or 0):
             raise refuse("quantity", "picks-over", "The lots picked come to more than the sale.")
         held = {c.lotId: c.quantity for c in lot_choices(ctx.s, a, t.date, t.id)}
@@ -1929,6 +1942,21 @@ class LotChoice(Model):
     quantity: Quantity
     basis: Money | None
     longTerm: bool  # if sold that day
+    # How what isn't picked is taken (S2.3): the account's FIFO, LIFO or HIFO (the sale's
+    # own method, edited); `first-in` under specific identification and for a listed share
+    # under average cost; `average` for a fund's or coin's shares under average cost, which
+    # take no picks.
+    restBy: Literal["fifo", "lifo", "hifo", "first-in", "average"]
+
+
+def _rest_by(method: str, inst: Instrument) -> str:
+    """How a sale under `method` takes what isn't picked of `inst` (S2.3): average cost only
+    for funds and coins, a listed share first in, as is specific identification's rest."""
+    if method in ("fifo", "lifo", "hifo"):
+        return method
+    return (
+        "average" if method == "average" and inst.instrumentClass in lots.AVERAGED else "first-in"
+    )
 
 
 def lot_choices(
@@ -1937,6 +1965,8 @@ def lot_choices(
     """The account's open lots at a sale on `day`, before it: what it held from trades up to
     the day, the sale itself left out; a lot a wash sale split shown whole, as a pick takes
     every part of it."""
+    sale = s.get(Transaction, sale_id) if sale_id else None
+    method = (sale.lotMethod if sale is not None else None) or a.lotMethod
     led = repo.load(s, a)
     led.transactions = [t for t in led.transactions if t.date <= day and t.id != sale_id]
     kept = {t.id for t in led.transactions}
@@ -1953,8 +1983,8 @@ def lot_choices(
     for lot in led.replay().open:
         if lot.lotId and lot.quantity > 0:
             whole.setdefault(lot.lotId, []).append(lot)
-    symbols = {
-        i.id: i.symbol
+    instruments = {
+        i.id: i
         for i in s.scalars(
             ordered(
                 select(Instrument).where(
@@ -1972,11 +2002,12 @@ def lot_choices(
             LotChoice(
                 lotId=lot_id,
                 instrumentId=first.instrumentId,
-                symbol=symbols[first.instrumentId],
+                symbol=instruments[first.instrumentId].symbol,
                 acquiredOn=first.acquiredOn,
                 quantity=sum(p.quantity for p in parts),
                 basis=basis,
                 longTerm=all(lots.long_term(p.heldFrom or p.acquiredOn, day) for p in parts),
+                restBy=_rest_by(method, instruments[first.instrumentId]),
             )
         )
     return sorted(out, key=lambda c: (c.symbol, c.acquiredOn, c.lotId))

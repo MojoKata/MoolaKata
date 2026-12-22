@@ -1906,6 +1906,9 @@ def test_an_option_trade_is_saved_as_a_transaction_with_its_contract(browser, ho
         browser, h, f"/ui/accounts/{acct}/holdings", 'button:has-text("Add Trade")'
     )
     page.click('button:has-text("Add Trade")')
+    # A brokerage's own Add Trade opens on the shares it holds (S12.2.5): Option is chosen.
+    wait(page, "#f-symbol", problems)
+    page.locator(".dialog").get_by_role("button", name="Option", exact=True).click()
     wait(page, "#f-underlying", problems)
     page.fill("#f-underlying", "MSFT")
     page.fill("#f-strike", "480")

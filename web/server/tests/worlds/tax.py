@@ -561,6 +561,10 @@ def _story(w: World, story: Story, rnd: random.Random, used: set[dt.date]) -> No
     if a["action"] == "merger":
         sale_cents //= 2  # two new shares a share
     sale = Trade(account, sale_on, "sell", sold_as, qty, _dollars(sale_cents))
+    if a["method"] == "average" and (a["class"] == "fund" or account in ("Exchange", "Wallet")):
+        # A fund's or coin's shares sold at average cost are one pool: no lots to pick (S2.3).
+        # A coin's symbol in a brokerage is a listed share's, which keeps its picks.
+        a["picks"] = "account"
     if a["picks"] != "account":
         # Lots picked: the latest first, then the first; short of the quantity, the rest goes
         # by the account's method.
