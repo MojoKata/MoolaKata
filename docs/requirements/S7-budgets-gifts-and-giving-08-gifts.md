@@ -61,3 +61,19 @@
       became, its amounts never named (R3.8). A plan's entries, its gifts' among them, are
       seen by its givers at the time it is read; a direct gift's entries are its maker's.
       Receivers never see any.
+   9. **Cost from lines**: a gift's dialog offers **Cost from Lines…** when a receipt kept
+      with the gift, or being attached by its draft, has lines that add up (S9.8.9.3);
+      otherwise it is shown off, its tooltip saying why (*No receipt with lines is attached*,
+      *The receipt's lines don't add up to its total*, *Every line is another gift's*).
+      1. **Its dialog** lists the receipt's lines that are left: each line less what other
+         gifts use of it. The person ticks the line or lines the gift is, and gives a
+         quantity on a line of several of the same item (1 of a line of 3); a discount line
+         goes with the line above it, in the same share.
+      2. **The cost** is those lines' amounts, the quantity's share of a line (its amount
+         times the quantity over the line's), and their share of the receipt's tax in
+         proportion to the lines' amounts, rounded to the cent.
+      3. **Done** puts the cost in the gift dialog's draft, and records which lines it used,
+         and how many of each, with the gift; nothing is saved until that dialog's **Save**,
+         and its **Discard** puts the cost back (S12.15.7). Another gift from the same
+         receipt is offered only what is left, and a line a gift uses stays through a
+         re-reading (S9.8.6). Deleting the gift frees its lines.

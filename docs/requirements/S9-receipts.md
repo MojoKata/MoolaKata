@@ -8,7 +8,7 @@
 2. **Stored on disk**, not in the database, under the data directory as
    `receipts/<random-id>.mkr`, **encrypted** (S15.3) and written once, rewritten only by a
    re-encryption. The database holds the metadata: owner, original name, type, size, hash,
-   upload time, date, amount, payee, notes, tags and links. Identical files are stored once,
+   upload time, date, amount, tax, payee, notes, tags and links. Identical files are stored once,
    found by the hash in the database, never by the file's name: the same file uploaded again by
    the same person gives back the receipt they have, and someone else's upload of it is their
    own receipt over the one stored file. Files use the streaming format of S11.9.6 under the
@@ -60,14 +60,15 @@
    named only to someone who can see what sets it (*Kept for something not shared with you*,
    else). A warning pill by Keep shows only while the file expires within 90 days or has
    expired. Keep holds the file for ever (S14.10).
-8. **Reading receipts (OCR)**: MoolaKata reads the date, total and merchant from each receipt
-   **on the server, with RapidOCR**, and suggests the transaction it belongs to. Nothing
+8. **Reading receipts (OCR)**: MoolaKata reads the date, total, merchant and lines from each
+   receipt **on the server, with RapidOCR**, and suggests the transaction it belongs to. Nothing
    leaves the server, and no external service, model download or GPU is involved.
    1. **What it produces**: the receipt's full text, and **suggested fields**: date, total,
-      merchant, and where printed, tax and the card's last four digits. Each field carries a
-      confidence. These are **suggestions**: they fill the receipt's empty fields, marked
-      *read from the receipt*, and the user confirms or corrects them. OCR never overwrites a
-      value a person entered, and never attaches a receipt by itself.
+      merchant, and where printed, tax and the card's last four digits, and its **lines**
+      (S9.8.9). Each field carries a confidence. These are **suggestions**: they fill the
+      receipt's empty fields (its date, amount, payee and tax), marked *read from the
+      receipt*, and the user confirms or corrects them. OCR never overwrites a value a person
+      entered, and never attaches a receipt by itself.
    2. **The pipeline**, per receipt:
       1. **A PDF is read page by page.** A page with a text layer (an emailed invoice, a
          downloaded statement) is read from it with pypdfium2, with no OCR: a text layer is
@@ -105,7 +106,16 @@
             two or more, store numbers and words of two letters left out (*Blue Bottle Coffee
             #042* is *Blue Bottle Coffee Hayes Valley*; *Kroger* is never *Kroger Fuel*), the closest,
             then the most used, taking its place;
-         4. **card**: `XXXX1234`, `****1234`, `ending in 1234`.
+         4. **card**: `XXXX1234`, `****1234`, `ending in 1234`;
+         5. **tax**: the amount on a line labelled TAX, SALES TAX, HST, GST or VAT, not a
+            total's;
+         6. **lines**: each line above the first subtotal, total or tax line that ends in an
+            amount: its description, its quantity and unit price where printed (`2 @ 3.49`,
+            `2 x 3.49`, `1.32 lb @ 2.99 /lb`, on its own line or the next), else a quantity
+            of 1, and its amount. A discount or a coupon is a negative line: an amount with a
+            minus before or after it (`-1.00`, `1.00-`), or a line saying COUPON, DISCOUNT or
+            SAVINGS. Tax stays the receipt's own field, never a line. A line the parser can't
+            make sense of is left out, and stays in the full text.
       6. **Matching**: the user's transactions (in accounts they can write to) with the same
          amount, within 5 days of the date, ranked by date distance and payee similarity. A
          transaction up to 25% larger also matches, to allow for a tip added after the
@@ -170,15 +180,57 @@
       log.
    6. **Re-reading**: a receipt's **Read again** button, and in Settings › Receipts **Re-read
       all receipts** (after a model update), queue the jobs again. Only empty or
-      OCR-suggested fields are replaced.
+      OCR-suggested fields are replaced. Lines likewise: a line still *read from the receipt*
+      and used by nothing (a part of a split, S9.8.9.4; a gift's cost, S7.8.9) is replaced
+      by the new reading's; one a person changed or added, or one in use, stays as it is, and
+      the new reading's line at its place on the receipt is left out.
    7. **Settings › Receipts**: **Read receipts** on or off (on by default; off for a host too
       small to run it), the number of jobs at a time, and the queue's state (waiting,
       failed, last run). Both apply from the save that changes them: turned on, reading
       queues every receipt uploaded while it was off, but those deleted or whose file was
       pruned; a new number of jobs starts more, or lets the extra ones go once the receipt in
       hand is read.
-   8. **Not read**: line items ([#628](https://github.com/MojoKata/MoolaKata/issues/628));
-      handwriting, several receipts in one photo and fields from receipts in other languages
+   8. **Not read**: handwriting, several receipts in one photo and fields from receipts in other languages
       ([NO#629](https://github.com/MojoKata/MoolaKata/issues/629)); currencies other than USD
       are out of scope (R1.23). A receipt that the parser can't make sense of still has its
       searchable text.
+   9. **Lines**: what a receipt lists, line by line, from which a transaction is split by
+      category (S2.6) and a gift's cost is filled (S7.8.9).
+      1. **Each line is a record of its own** (`ReceiptLine`): its place on the receipt, a
+         description, a quantity, a unit price (none where none is printed), an amount
+         (negative for a discount), whether it is still *read from the receipt* or *changed
+         by a person*, and what uses it: the part of a split it went into, and the gifts
+         whose cost it is part of, each with how many of it.
+      2. **The receipt's dialog** shows them on a **Lines** grid (S12.20): Description, Qty,
+         Unit Price and Amount, values at rest, a cell edited by its own editor. A line read
+         from the receipt is marked *read from the receipt* until a person changes it, and
+         is then theirs. **Add Line** adds one, typed; **Remove** takes a line away, shown off
+         while something uses it, its tooltip saying what (*Part of the split of Whole Foods,
+         Oct 3*, *Part of the gift Watercolour set*). Lines are saved with the receipt's one
+         **Save** (S12.15.4), with its other fields.
+      3. **Adding up.** The lines and the receipt's tax add up to its amount, or the receipt
+         is flagged *The lines don't add up to the total*, showing the lines' sum, the tax
+         and the amount, as the text-versus-scan check is (S9.8.2.1.1). The flag follows the
+         lines as they stand, in the dialog as they are edited; a receipt with no lines has
+         none.
+      4. **Split by Lines…**, on the transaction's dialog (S2.6), splits the transaction by
+         its receipt's lines. It is offered when a receipt attached to the transaction, or
+         being attached by its draft, has lines that add up (S9.8.9.3) and an amount equal to
+         the transaction's, its sign aside; otherwise it is shown off, its tooltip saying why
+         (*No receipt with lines is attached*, *The receipt's lines don't add up to its
+         total*, *The receipt's total isn't the transaction's amount*). With several that
+         qualify, the first attached is used.
+         1. **Its dialog** lists the lines, each with a category: by default the one that
+            description last went to at this merchant (a line of the same description, case
+            aside, on a receipt with the same payee, by the category of the part it went
+            into, the latest first), else the transaction's own. A discount line takes the
+            category of the line above it, and follows it when that changes.
+         2. **The parts**: the lines sharing a category are one part, in the order of their
+            first line; the receipt's tax is spread over the parts in proportion to their
+            amounts, each rounded to the cent, the cent left over by rounding going to the
+            largest part (the first of equals), so the parts add up to the transaction
+            exactly. The parts take the transaction's sign: a purchase's are spending, a
+            refund's money in.
+         3. **Done** fills the transaction dialog's parts, replacing any it had, and marks
+            each line as used by its part; nothing is saved until that dialog's **Save**, and
+            its **Discard** puts the parts back as they were (S12.15.7).
