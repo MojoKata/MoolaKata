@@ -310,6 +310,29 @@ def test_a_copy_without_a_months_totals_counts_nothing_in_it(unscoped):
     assert copy.elsewhere(2020) == {} and copy.contribution("Proj_x") is None
 
 
+def test_a_transfer_to_sort_the_copy_doesnt_hold_yet_isnt_listed(unscoped):
+    """S11.3: a transfer of an account shared with the viewer is listed from the transaction
+    their copy holds; one that hasn't arrived isn't listed, and a sum stands as it crossed. A
+    budget counting no account has no first day, and crosses from a year back."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget()
+    w.history(b)
+    src = bt.Source(s, b)
+    shared = frozenset({w.acct["Checking"]})
+    sep = exactjson.loads(exactjson.dumps(bt.crossing(src.month(SEP), shared)))
+    assert bt.listed_transactions({"month:2026-09": sep})
+    got = bt.arrived(sep, {})
+    assert [x.transactionId for x in got.moved()] == []
+    sums = {"month": SEP.isoformat(), "accounts": [], "moved": [{"account": "a", "amount": "5"}]}
+    assert [(x.accountId, x.amount) for x in bt.arrived(sums).moved()] == [("a", Decimal(5))]
+    bare = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Bare", startMonth=AUG)
+    s.add(bare)
+    s.flush()
+    assert bt.Source(s, bare).first_day() is None
+    assert bt.months_of(bt.Source(s, bare), TODAY)[0] == dt.date(2025, 11, 1)
+
+
 def test_a_savings_lines_projection_crosses_only_when_the_viewer_may_read_it(unscoped):
     """S7.2.1, S11.3.1.2: a savings line's projection crosses with its name and what it puts in
     a month when the viewer may read it, and the copy's line shows it as the source's does; one
