@@ -69,8 +69,8 @@
             first*;
       3. *Tags* (`/ui/transactions/tags`): the user's private tags and the household's public
          ones (S2.6.1), by name, each as its chip (S2.6.1.5) with its kind (*public* or
-         *private*), its colour, and how many transactions and receipts it is on, and what may
-         be done with it:
+         *private*), its colour, and how many of the transactions and receipts the user sees
+         it is on, and what may be done with it:
          1. **Make Public**, on a private tag, asks first and says it can't be undone; when a
             public tag has its name, it says the private tag's transactions and receipts take
             that one and the private tag goes.

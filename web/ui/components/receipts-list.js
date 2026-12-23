@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
+import { TagChips, tagChoices, tagsById } from './tags.js';
 import { useResult } from './result.js';
 import { ApiImg, KIND, ReceiptCard } from './receipt.js';
 import { date } from '../kit/format.js';
@@ -81,6 +82,7 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
   const [, redraw] = useState(0);
   useEffect(() => source.listen(() => redraw((n) => n + 1)), [source]);
   const tags = useList('/tags');
+  const tagMap = tagsById(tags.data);
   useEffect(() => {
     if (fresh) reload();
   }, [fresh]);
@@ -155,11 +157,10 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
       width: 140,
       filter: {
         ...FILTERS.tags,
-        choices: () =>
-          (/** @type {any[]} */ (tags.data) || []).map((g) => ({ value: g.id, label: g.name })),
+        choices: () => tagChoices(tags.data),
       },
       cell: (/** @type {any} */ r) =>
-        r.tags.map((/** @type {string} */ g) => html`<span class="pill">${g}</span>${' '}`),
+        html`<${TagChips} ids=${r.tagIds} names=${r.tags} byId=${tagMap} />`,
     },
     {
       id: 'uploaded',

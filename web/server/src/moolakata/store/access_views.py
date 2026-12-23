@@ -558,6 +558,30 @@ def _alert() -> str:
     return f"{own}\nUNION ALL\n{admins}"
 
 
+def _tag() -> str:
+    """S2.6.1: a private tag is its user's alone, to read, rename, recolour and delete. A
+    public one is the household's: every user reads it, a linked server's among them, as it
+    shows with what carries it (S11.5.1); its maker and the admins rename, recolour and delete
+    it."""
+    own = (
+        f"SELECT {_cols('t.id', 't."ownerId"', '1', '1', '0', '0', '1')}\n"
+        'FROM "TagEffective" AS t\n'
+        'JOIN "AccessUser" AS u ON u."userId" = t."ownerId" AND u.local\n'
+        'WHERE NOT t."effectiveDeleted"'
+    )
+    readers = (
+        f"SELECT {_cols('t.id', 'u."userId"', '0', '0', '0', '0', '0')}\n"
+        'FROM "TagEffective" AS t\nJOIN "AccessUser" AS u\n'
+        'WHERE NOT t."effectiveDeleted" AND t.public'
+    )
+    admins = (
+        f"SELECT {_cols('t.id', 'm."userId"', '1', '1', '0', '0', '0')}\n"
+        'FROM "TagEffective" AS t\nCROSS JOIN "AccessAdmin" AS m\n'
+        'WHERE NOT t."effectiveDeleted" AND t.public'
+    )
+    return _collapse("\nUNION ALL\n".join((own, readers, admins)))
+
+
 def _learned(table: str) -> str:
     """What imports learn of an institution, the account owner's: the owner's alone to delete;
     read and taught by whoever may write one of the owner's accounts, as an import into it uses
@@ -803,6 +827,7 @@ WRITTEN: dict[str, Callable[[], str]] = {
     "Organisation": _organisation,
     "Receipt": _receipt,
     "ReceiptLink": _receipt_link,
+    "Tag": _tag,
     "Reimbursement": _reimbursement,
     "TransferMatch": _transfer_match,
     "Relationship": _relationship,

@@ -118,8 +118,10 @@
         spelling chosen first is kept; an item already chosen is not added again.
         1. **New items**: a name that is none's stays in the box as typed, and is refused at
            Save. Where the list may grow (a record's tags, never a filter), the list then
-           ends in a bar with **New Tag** on its right, which makes the tag as a chip, made
-           with the record when it is saved; until then the box's text is refused as *Not a
+           ends in a bar with **New Tag** on its right, which makes a tag of each name the box
+           holds (a paste may leave several, at commas: each trimmed, a blank left out, one
+           that is a tag's name already that tag), each a chip, made with the record when it is
+           saved; until then the box's text is refused as *Not a
            tag yet: New Tag makes it*. For a transaction's tags, a receipt's and a rule's, the
            bar's left has a **Private** switch, on to start, saying which the new tag is
            (S2.6.1). Where

@@ -279,7 +279,7 @@
   .page-body.list::after {
     content: none;
   }
-  .page-body.list :has(.fill):not(.grid) {
+  .page-body.list :has(.fill):not(.data-grid) {
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -560,6 +560,59 @@
   }
   .card h3 .spacer {
     flex: 1;
+  }
+  /* A screen's form (S12.15.9) scrolls with its page, but while some of it is on screen its
+     heading and info bar are held at the top of what scrolls, and its buttons at the bottom of
+     the window while they have something to do. Held, each is drawn as a dialog's header and
+     footer are, on the form's background, the line toward the fields only then; above a grid's
+     header, under the menus. */
+  .card {
+    --frame-bg: var(--bg-2);
+  }
+  .form-head {
+    position: sticky;
+    top: 0;
+    z-index: 7;
+    display: flow-root;
+    margin-top: -8px;
+    padding-top: 8px;
+    background: var(--frame-bg, var(--bg));
+  }
+  /* Held at the content's edge, over its padding, so nothing shows above it; a page's body,
+     under its tabs, has none (S12.1.5). */
+  .content .form-head {
+    top: -18px;
+  }
+  .page-body .form-head {
+    top: 0;
+  }
+  form.card > .form-head {
+    margin: -16px -18px 0;
+    padding: 16px 18px 0;
+    border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0;
+  }
+  .form-foot {
+    z-index: 7;
+    margin: 6px 0 4px;
+    padding: 10px 0;
+    background: var(--frame-bg, var(--bg));
+  }
+  form.card > .form-foot {
+    margin: 6px -18px -16px;
+    padding: 10px 18px 16px;
+    border-radius: 0 0 calc(var(--r) - 1px) calc(var(--r) - 1px);
+  }
+  .form-foot.stick {
+    position: sticky;
+    bottom: 0;
+  }
+  .form-head.stuck {
+    box-shadow: 0 1px 0 var(--border);
+    border-radius: 0;
+  }
+  .form-foot.stuck {
+    box-shadow: 0 -1px 0 var(--border);
+    border-radius: 0;
   }
   .grid {
     display: grid;
