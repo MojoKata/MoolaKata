@@ -7,7 +7,7 @@ or deleted, asked first. The shapes a receipt takes are the server's answers, ch
 import json
 
 import pytest
-from browser import pass_on, signed_in, wait
+from browser import drawn_row, pass_on, signed_in, wait
 from test_browser_cov_receipts import uploaded  # noqa: F401 (a fixture)
 from test_receipts import png
 
@@ -43,7 +43,9 @@ def opened(browser, h, change):
     page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     answered(page, f"**/ui/api/receipts/{rid}", change)
     payee = h.c.get(f"/ui/api/receipts/{rid}").json()["payee"]
-    page.get_by_role("button", name=f"Receipt {payee}").click()
+    # The household's first receipt: those its tests upload since come before it.
+    card = drawn_row(page, '[role=list][aria-label="Receipts"]', payee)
+    card.get_by_role("button", name=f"Receipt {payee}").click()
     wait(page, f"{DIALOG} footer", problems)
     return page, problems
 

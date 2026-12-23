@@ -21,7 +21,9 @@ from browser import (
 from edits import create, saved
 from test_browser_positions import (
     FOOT,
+    OPEN,
     OPENED,
+    STRATEGIES,
     brokerage,
     legs_of,
     open_rows,
@@ -100,7 +102,6 @@ def test_a_strategy_with_no_known_expiry_shows_its_pl_only(browser, household, s
     answered(page, "**/ui/api/positions/strategies", unknown)
     page.goto(h.base + PATH)
     r = row(page, "Cov strategies")
-    wait(page, 'main .grid-row:has-text("Cov strategies")', problems)
     cells = r.locator("[role=gridcell]").all_inner_texts()
     assert [c.strip() for c in cells[3:6]] == ["—", "—", "P/L only: it rests on volatility"]
     assert "closed" in sides(r)
@@ -136,8 +137,8 @@ def test_an_unnamed_strategys_dialog_and_its_ungroup(browser, household, spread)
     """S3.5.3: going by its shape, its name is blank and offers the shape; a short put asks
     whether it is cash-secured; Ungroup asks first, No keeps it, a save that fails keeps it."""
     h = household
-    page, problems = signed_in(browser, h, PATH, 'main .grid-row:has-text("Cov strategies")')
-    page.locator('main .grid-row:has-text("Cov strategies") .row-tool').click()
+    page, problems = signed_in(browser, h, PATH, STRATEGIES)
+    row(page, "Cov strategies").locator(".row-tool").click()
     wait(page, ".dialog #f-strategy-name", problems)
     assert page.input_value(".dialog #f-strategy-name") == ""
     assert "its shape" in page.get_attribute(".dialog #f-strategy-name", "placeholder")
@@ -171,7 +172,7 @@ def test_a_stock_and_an_option_are_grouped_and_two_accounts_legs_are_not(browser
     option(h, acct, OPENED, "sell-to-open", "ZCC", "call", "25", premium="1.00")
     other = brokerage(h, "Cov elsewhere")
     option(h, other, OPENED, "buy-to-open", "ZEL", "call", "30", premium="1.00")
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZCC")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     for r in open_rows(h, acct):
         tick(page, shown(r["symbol"]))
     page.get_by_role("button", name="Group 2 legs").click()
@@ -259,9 +260,9 @@ def test_a_named_strategy_with_no_short_put_and_none_open(browser, household, sp
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     answered(page, "**/ui/api/positions/strategies", shaped)
     page.goto(h.base + PATH)
-    wait(page, 'main .grid-row:has-text("Cov income")', problems)
+    income = row(page, "Cov income")
     assert page.locator(FOOT).count() == 0
-    page.locator('main .grid-row:has-text("Cov income") .row-tool').click()
+    income.locator(".row-tool").click()
     wait(page, ".dialog #f-strategy-name", problems)
     assert page.input_value(".dialog #f-strategy-name") == "Cov income"
     assert page.locator(".dialog").get_by_role("switch", name="Cash-secured").count() == 0

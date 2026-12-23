@@ -8,7 +8,17 @@ import datetime as dt
 import re
 
 import pytest
-from browser import SAVED_TOAST, choices, choose, expect_choice, grid_cell, made, signed_in, wait
+from browser import (
+    SAVED_TOAST,
+    choices,
+    choose,
+    drawn_row,
+    expect_choice,
+    grid_cell,
+    made,
+    signed_in,
+    wait,
+)
 from edits import make, remove, share
 from joined import join, signed_in_as
 from playwright.sync_api import expect
@@ -17,6 +27,9 @@ pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-giving")]
 
 DIALOG = ".dialog"
 YEAR = dt.date.today().year
+# The household's donations and organisations, which its tests add to: a row is scrolled to.
+DONATIONS = '[role=grid][aria-label="Donations"]'
+ORGANISATIONS = '[role=grid][aria-label="Organisations"]'
 
 
 def donations(h) -> list[dict]:
@@ -91,9 +104,9 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     assert any("Upright piano to St. Mark's Parish is over $5,000" in x for x in said), said
     # Its row opens what changes after the fact; deleted, asked first.
     page.goto(h.base + "/ui/giving/donations")
-    row = 'main [role=row]:has-text("Goods")'
-    wait(page, row, problems)
-    page.locator(f"{row} .row-tool").click()
+    # Its row by its kind and value: the household's tests give other goods.
+    piano = re.compile(r"(?=.*Goods)(?=.*\$6,000\.00)")
+    drawn_row(page, DONATIONS, piano).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
     assert "Upright piano" in page.locator(DIALOG).inner_text()
     page.locator(DIALOG).get_by_role("button", name="Delete").click()
@@ -101,7 +114,7 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     page.locator(DIALOG).get_by_role("button", name="Delete").click()
     page.get_by_role("button", name="Yes", exact=True).click()
     wait(page, f'{SAVED_TOAST}:has-text("Donation deleted")', problems)
-    wait(page, row, problems, state="detached")
+    expect(page.locator(f"{DONATIONS} [role=row]", has_text=piano)).to_have_count(0)
     assert not [d for d in donations(h) if d["kind"] == "goods"]
     assert problems == []
     page.close()
@@ -112,8 +125,8 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
     made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{YEAR}-01-20", amount="-75.00",
               payee="Red Cross", categoryId=h.cats["Giving"]))  # fmt: skip
     row = 'main [role=row]:has-text("from a transaction")'
-    page, problems = signed_in(browser, h, "/ui/giving/donations", row)
-    page.locator(f"{row} .row-tool").click()
+    page, problems = signed_in(browser, h, "/ui/giving/donations", DONATIONS)
+    drawn_row(page, DONATIONS, "from a transaction").locator(".row-tool").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     # Cash alone, from the transaction: no account to choose.
     kinds = choices(page, f"{DIALOG} #f-kind", values=True)
@@ -151,9 +164,9 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
     page.fill(f"{DIALOG} #f-amount", "560")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
-    row = 'main [role=row]:has-text("VTI")'
-    wait(page, row, problems)
-    page.locator(f"{row} .row-tool").click()
+    # Its row by the shares given: another of the household's donations may name VTI.
+    given = re.compile(r"(?<!\d)2 VTI")
+    drawn_row(page, DONATIONS, given).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
     shares = page.locator(f'{DIALOG} .list-item:has-text("Shares")').inner_text()
     assert re.sub(r"\s+", " ", shares).startswith("Shares 2 VTI · basis $")
@@ -194,9 +207,9 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
     # A grant recorded is a grant made; its row's pill says it isn't deducted again.
-    row = 'main [role=row]:has-text("Grant")'
-    wait(page, f"{row} .pill:text-is('grant')", problems)
-    page.locator(f"{row} .row-tool").click()
+    row = drawn_row(page, DONATIONS, "Grant")
+    expect(row.locator(".pill:text-is('grant')")).to_be_visible()
+    row.locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
     paid = page.locator(DIALOG).get_by_role("switch", name="Paid by the fund")
     expect(paid).to_have_attribute("aria-checked", "true")
@@ -214,9 +227,8 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
 def test_an_organisation_without_causes_shows_none_and_a_failed_list_says_so(browser, household):
     h = household
     made(make(h.c, "Orgzn", name="Food Bank", causes=[]))
-    row = 'main [role=row]:has-text("Food Bank")'
-    page, problems = signed_in(browser, h, "/ui/giving/organisations", row)
-    assert grid_cell(page.locator(row), 3).inner_text() == "—"
+    page, problems = signed_in(browser, h, "/ui/giving/organisations", ORGANISATIONS)
+    assert grid_cell(drawn_row(page, ORGANISATIONS, "Food Bank"), 3).inner_text() == "—"
     page.route("**/ui/api/giving/organisations*", lambda r: r.fulfill(status=500, json={}))
     page.reload()
     wait(page, "main .notice.bad", problems)
@@ -234,11 +246,11 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
     church = h.extra["church"]["id"]
     made(make(h.c, "Dnatn", date=f"{YEAR}-02-03", kind="goods", organisationId=church,
               amount="120", description="Winter coats"))  # fmt: skip
-    row = 'main [role=row]:has-text("Goods")'
     page, problems = signed_in_as(browser, h, "gail", "/ui/giving/donations", "main .chips")
     page.get_by_role("button", name="Admin’s", exact=True).click()
-    wait(page, row, problems)
-    page.locator(f"{row} .row-tool").click()
+    # Its row by its kind and value: the household's tests give other goods.
+    coats = re.compile(r"(?=.*Goods)(?=.*\$120\.00)")
+    drawn_row(page, DONATIONS, coats).locator(".row-tool").click()
     wait(page, f'{DIALOG}:has-text("Winter coats")', problems)
     text = page.locator(DIALOG).inner_text()
     assert "Date" not in text and "Deductible" not in text

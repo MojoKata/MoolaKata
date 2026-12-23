@@ -6,7 +6,7 @@ two part marked; a reserve held in no account reads *in the budget's accounts*."
 from decimal import Decimal
 
 import pytest
-from browser import GRID_ROWS, Household, choose, months_back, signed_in
+from browser import Household, choose, drawn_row, months_back, signed_in
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
@@ -47,18 +47,26 @@ def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_p
     choose(page, "#f-compared-with", h.envelope["id"])
     # Settled on the envelope budget's answer: the one first compared may have a To Budget too.
     expect(page.locator(TO_BUDGET).last).to_contain_text("$")
-    every = page.locator(f"{TABLE} :is({GRID_ROWS}, .grid-foot [role=row])").all()
-    shown = {cells(page, r)[0]: cells(page, r) for r in every}
+
+    def shown(category: str, first: str) -> list[str]:
+        """A line's cells, by its category and its first cell's words: its row scrolled to, as
+        the lines are each category the household's checking spends in, which its tests add
+        to."""
+        rows = drawn_row(page, TABLE, category).all()
+        return next(c for c in (cells(page, r) for r in rows) if c[0] == first)
+
     # The reserve: its Left is its balance, unsigned, with its pill; the other budget plans
     # nothing there, so the two part.
     repair = rows["Transportation › Car maintenance"]
     assert repair["balance"] is not None and repair["otherBalance"] is None
-    line = shown["Transportation › Car maintenance reserve differs"]
+    line = shown(
+        "Transportation › Car maintenance", "Transportation › Car maintenance reserve differs"
+    )
     assert line[3] == dollars(Decimal(repair["balance"]))
     assert line[4:] == ["—", "—", "—"]
     # A line both plan, differently, is marked; its Left is available less spent, signed.
     fun = rows["Entertainment"]
-    line = shown["Entertainment differs"]
+    line = shown("Entertainment", "Entertainment differs")
     left = Decimal(fun["available"]) - Decimal(fun["spent"])
     assert line[1:4] == [
         dollars(Decimal(fun["available"])),
@@ -79,7 +87,8 @@ def test_compare_shows_reserves_by_balance_the_totals_to_budget_and_where_they_p
         return out
 
     ta, tb = total("a"), total("b")
-    assert shown["Total"][1:] == [
+    foot = page.locator(f"{TABLE} .grid-foot [role=row]", has_text="Total")
+    assert cells(page, foot)[1:] == [
         dollars(ta[0]), dollars(ta[1]), dollars(ta[2], signed=True),
         dollars(tb[0]), dollars(tb[1]), dollars(tb[2], signed=True),
     ]  # fmt: skip

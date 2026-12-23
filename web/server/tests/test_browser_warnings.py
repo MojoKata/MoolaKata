@@ -5,7 +5,7 @@ already here (S10.10.3). Each dialog is left unsaved. Each condition's every dat
 the unit tests (`web/ui/tests/warnings.test.js`); these see each warning come and go."""
 
 import pytest
-from browser import choose, signed_in, wait
+from browser import choose, drawn_row, signed_in, wait
 
 pytestmark = pytest.mark.browser
 
@@ -51,11 +51,12 @@ def test_lots_moved_in_say_a_cost_is_missing_until_it_is_typed(browser, househol
     """S2.2: none typed, the line says they arrive as one lot; a lot added without a cost is
     marked basis missing; its cost typed, the line goes."""
     h = household
-    row = ':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool'
+    # The household's brokerage's transactions, which its tests add to: scrolled to the row.
+    grid = '[role=grid][aria-label="Transactions of Brokerage"]'
     page, problems = signed_in(
-        browser, h, f"/ui/accounts/{h.extra['brokerage']['id']}/transactions", row
+        browser, h, f"/ui/accounts/{h.extra['brokerage']['id']}/transactions", grid
     )
-    page.click(row)
+    drawn_row(page, grid, "transfer-in VTI").locator(".row-tool").click()
     line = ".dialog #f-transfer-lots .toolbar .small.dim"
     wait(page, f'{line}:has-text("None typed")', problems)
     assert page.inner_text(line) == (

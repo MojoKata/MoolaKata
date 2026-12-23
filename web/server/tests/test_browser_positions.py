@@ -12,6 +12,7 @@ from browser import (
     changed_cell,
     choose,
     column_of,
+    drawn_row,
     every_row,
     grid_cell,
     grid_named,
@@ -85,8 +86,27 @@ def shown(symbol: str) -> str:
 FOOT = "main :is(tfoot tr, .grid-foot [role=row])"
 
 
-def row(page, text: str):
-    """A row of a table, or of a data grid (S12.20), with this text."""
+# Each Positions tab's list, which holds every account's (S3): the household's, which its tests
+# all add to, so a row is scrolled to before it is read (`drawn_row`).
+OPEN = '[role=grid][aria-label="Open positions"]'
+STRATEGIES = '[role=grid][aria-label="Strategies"]'
+TABS = {
+    "open": OPEN,
+    "closed": '[role=grid][aria-label="Closing trades"]',
+    "trades": '[role=grid][aria-label="Option trades"]',
+    "strategies": STRATEGIES,
+}
+REALIZED = '[role=grid][aria-label="Realized"]'
+BY_ACCOUNT = '[role=grid][aria-label="Unrealized, by account"]'
+
+
+def row(page, text: str | re.Pattern):
+    """A row of a table, or of a data grid (S12.20), with this text; on a Positions tab's
+    list, scrolled to first."""
+    tab = re.fullmatch(r"[^?]*/ui/positions(?:/(\w+))?(?:\?.*)?", page.url)
+    grid = TABS.get(tab[1] or "open") if tab else None
+    if grid:
+        return drawn_row(page, grid, text).first
     return page.locator(
         "main :is(tbody tr, .grid-item > .grid-row:not(.loading))", has_text=text
     ).first
@@ -137,7 +157,7 @@ def test_a_link_to_lots_missing_a_basis_filters_the_cost_column(browser, househo
     trade(h, acct, OPENED, "buy", "ZBK", 10, 100)
     moved_in(h, acct, OPENED, "ZBN", 5)
     page, problems = signed_in(browser, h, "/ui/positions?basis=none", ".grid-hcell")
-    wait(page, f'{ROWS}:has-text("ZBN")', problems)
+    row(page, "ZBN")
     assert urlparse(page.url).query == "basis=none"
     grid = grid_named(page, "Open positions")
     funnel = grid.locator(".grid-hcell", has_text="Cost").locator(".grid-funnel")
@@ -161,7 +181,7 @@ def test_an_open_holdings_lots_show_their_terms_one_moved_in_unknown(browser, ho
     trade(h, acct, OPENED, "buy", "ZLT", 10, 120)
     trade(h, acct, CLOSED, "sell", "ZLT", 5, 130)
     moved_in(h, acct, CLOSED, "ZLT", 5)
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZLT")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     r = row(page, "ZLT")
     assert "Unknown: when bought is missing" in r.inner_text()
     assert "missing" in cell(r, 5).inner_text()
@@ -192,7 +212,7 @@ def test_a_wash_sales_replacement_lot_is_held_from_the_sold_shares_day(browser, 
     trade(h, acct, f"{months_back(1)}-10", "buy", "ZWO", 4, 155)
     (held,) = open_rows(h, acct)
     assert held["lots"][0]["heldFrom"] is not None
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZWO")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     row(page, "ZWO").locator(".grid-toggle").click()
     lots = page.get_by_role("grid", name="Lots of ZWO")
     lots.wait_for()
@@ -211,7 +231,7 @@ def test_an_open_option_shows_its_days_and_whether_it_is_in_the_money(browser, h
     option(h, acct, OPENED, "sell-to-open", "ZOR", "put", "120")  # in the money
     option(h, acct, OPENED, "buy-to-open", "ZOR", "call", "150")  # out of it
     option(h, acct, OPENED, "buy-to-open", "ZOR", "call", "90", expiry=f"{months_back(1)}-15")
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZOR")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     put = row(page, re.compile(r"ZOR \d\d [A-Z][a-z]{2} \d\d 120 P"))
     assert "ITM" in put.inner_text() and "Short" in put.inner_text()
     assert re.search(r"\d+d", cell(put, 1).inner_text())
@@ -228,7 +248,7 @@ def test_an_options_mark_typed_is_its_value_until_a_close(browser, household):
     h = household
     acct = brokerage(h, "Marked")
     option(h, acct, OPENED, "buy-to-open", "ZMK", "call", "75", premium="2.00")
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZMK")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     row(page, "ZMK").locator(".grid-toggle").click()
     page.get_by_role("button", name="Type Mark…").click()
     wait(page, "#f-mark-price", problems)
@@ -237,7 +257,7 @@ def test_an_options_mark_typed_is_its_value_until_a_close(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     toast(page, "marked", problems)
-    wait(page, 'main .grid-row:has-text("ZMK"):has-text("typed mark")', problems)
+    expect(row(page, "ZMK")).to_contain_text("typed mark")
     (held,) = open_rows(h, acct)
     assert (Decimal(str(held["value"])), held["priceSource"]) == (Decimal("325"), "manual")
     assert "$325.00" in row(page, "ZMK").inner_text()
@@ -251,11 +271,11 @@ def test_a_mark_typed_today_opens_to_be_changed(browser, household):
     acct = brokerage(h, "Marked again")
     option(h, acct, OPENED, "buy-to-open", "ZMA", "call", "75", premium="2.00")
     (held,) = open_rows(h, acct)
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZMA")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     today = page.evaluate("new Date().toLocaleDateString('en-CA')")
     saved(create(h.c, "TyPrc", instrumentId=held["instrumentId"], date=today, close="3.25"))
     page.reload()
-    wait(page, 'main .grid-row:has-text("ZMA"):has-text("typed mark")', problems)
+    expect(row(page, "ZMA")).to_contain_text("typed mark")
     row(page, "ZMA").locator(".grid-toggle").click()
     page.get_by_role("button", name="Type Mark…").click()
     wait(page, "#f-mark-price", problems)
@@ -264,7 +284,7 @@ def test_a_mark_typed_today_opens_to_be_changed(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     toast(page, "marked", problems)
-    wait(page, 'main .grid-row:has-text("ZMA"):has-text("$400.00")', problems)
+    expect(row(page, "ZMA")).to_contain_text("$400.00")
     prices = h.c.get(f"/ui/api/instruments/{held['instrumentId']}/prices",
                      params={"from": today, "to": today}).json()["items"]  # fmt: skip
     assert [Decimal(str(x["close"])) for x in prices if x.get("id")] == [Decimal(4)]
@@ -277,7 +297,7 @@ def test_a_bitcoin_holding_shows_under_crypto_to_the_satoshi(browser, household)
     h = household
     acct = made(make(h.c, "Acct", name="Coin desk", type="crypto-exchange"))["id"]
     trade(h, acct, OPENED, "buy", "BTC", "0.12345678", 60000)
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=Coin desk")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     page.locator('.chips[aria-label="Show"]').get_by_role("button", name="Crypto").click()
     wait(page, '.chips[aria-label="Show"] button[aria-pressed="true"]:has-text("Crypto")',
          problems)  # fmt: skip
@@ -294,7 +314,7 @@ def test_legs_selected_on_the_open_tab_are_grouped_as_a_strategy(browser, househ
     acct = brokerage(h, "Hand grouped")
     option(h, acct, OPENED, "sell-to-open", "ZHG", "call", "60", premium="2.00")
     option(h, acct, OPENED, "buy-to-open", "ZHG", "call", "70", premium="0.80")
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZHG")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     # Nothing ticked yet: shown off, its tooltip saying why.
     none = page.get_by_role("button", name="Group Legs")
     assert none.is_disabled() and none.get_attribute("title") == "Tick the legs to group"
@@ -366,7 +386,7 @@ def test_an_open_options_close_trades_that_contract_itself(browser, household, a
              "deliverable": [{"symbol": sym, "shares": "150"}]}]})  # fmt: skip
         assert r.status_code == 200, r.text
     shown_as = rf"{sym}{'1' if adjusted else ''} \d\d [A-Z][a-z]{{2}} \d\d 40 P"
-    page, problems = signed_in(browser, h, "/ui/positions/open", f"text={sym}")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     row(page, re.compile(shown_as)).locator(".grid-toggle").click()
     page.get_by_role("button", name="Close…").click()
     wait(page, "#f-premium", problems)
@@ -406,7 +426,7 @@ def test_an_options_end_is_recorded_as_it_happened(
     trade(h, acct, f"{months_back(3)}-03", "buy", sym, 100, 100)
     option(h, acct, OPENED, action, sym, right, strike, expiry=f"{months_back(1)}-15",
            contracts="2")  # fmt: skip
-    page, problems = signed_in(browser, h, "/ui/positions/open", f"text={sym}")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     row(page, re.compile(rf"{sym} \d\d [A-Z][a-z]{{2}} \d\d {strike} [PC]")).locator(
         ".grid-toggle"
     ).click()
@@ -504,17 +524,16 @@ def test_gains_are_grouped_as_chosen(browser, household, by, label, unrealized):
     page.locator('.chips[aria-label="Year"]').get_by_role("button", name=year).click()
     wait(page, f'.chips[aria-label="Year"] button[aria-pressed="true"]:has-text("{year}")',
          problems)  # fmt: skip
-    realized = page.locator("main .card", has=page.locator('h3:text-is("Realized")'))
     if label is None:
         import datetime as dt
 
         label = dt.date.fromisoformat(CLOSED).strftime("%B %Y")
-    wait(page, f'main .card [role=gridcell]:text-is("{label}")', problems)
-    labels = realized.locator(f"{ROWS} [role=gridcell]:first-child").all_inner_texts()
-    assert label in labels, labels
+    # Every account's and instrument's gains: the row is scrolled to.
+    firsts = drawn_row(page, REALIZED, label).locator("[role=gridcell]:first-child")
+    assert label in [x.strip() for x in firsts.all_inner_texts()], firsts.all_inner_texts()
     if by == "Instrument":
-        assert "ZGS" in labels
-        assert cell(row(page, "ZGL"), 2).inner_text().startswith("+")
+        drawn_row(page, REALIZED, "ZGS")
+        assert cell(drawn_row(page, REALIZED, "ZGL").first, 2).inner_text().startswith("+")
     assert problems == []
     page.close()
 
@@ -534,7 +553,7 @@ def test_an_unrealized_gain_without_its_term_has_its_own_column_and_why(browser,
     head = unrealized.locator("[role=columnheader]", has_text="Unknown Term")
     wait(page, 'main .card [role=columnheader]:has-text("Unknown Term")', problems)
     assert "day bought is missing" in head.locator(".grid-tool.passive").get_attribute("data-tip")
-    cells = unrealized.locator(ROWS, has_text="Term unknown").locator("[role=gridcell]")
+    cells = drawn_row(page, BY_ACCOUNT, "Term unknown").locator("[role=gridcell]")
     assert [x.strip() for x in cells.all_inner_texts()[1:]] == [
         "$0.00", "$0.00", "+$100.00", "+$100.00"]  # fmt: skip
     assert problems == []
@@ -563,8 +582,7 @@ def test_a_lot_without_its_basis_is_named_under_the_unrealized_gains(browser, ho
     assert "Basis missing:" not in line.inner_text()
     page.locator('.chips[aria-label="By"]').get_by_role("button", name="Account").click()
     wait(page, 'main p:has-text("Basis missing: ZNB (1 lot)")', problems)
-    unrealized = page.locator("main .card", has=page.locator('h3:has-text("Unrealized")'))
-    cells = unrealized.locator(ROWS, has_text="Basis missing").locator("[role=gridcell]")
+    cells = drawn_row(page, BY_ACCOUNT, "Basis missing").locator("[role=gridcell]")
     assert cells.last.inner_text().strip() == "+$20.00", "2 bought at $50, now $60"
     assert problems == []
     page.close()
@@ -588,7 +606,7 @@ def test_a_strategys_figures_open_and_closed(browser, household):
     saved(create(h.c, "Strat", accountId=other, legs=legs_of(h, other)))
     option(h, other, CLOSED, "buy-to-close", "ZSC", "put", "100", premium="0.50")
     option(h, other, CLOSED, "sell-to-close", "ZSC", "put", "90", premium="0.10")
-    page, problems = signed_in(browser, h, "/ui/positions/strategies", "text=Income spread")
+    page, problems = signed_in(browser, h, "/ui/positions/strategies", STRATEGIES)
     r = row(page, "Income spread")
     cells = r.locator("[role=gridcell]").all_inner_texts()
     assert "(Bull put spread)" in cells[0] and "Spread figures" in cells[0]
@@ -620,7 +638,7 @@ def test_a_strategy_without_a_limit_risks_an_unlimited_amount(browser, household
     option(h, acct, OPENED, "sell-to-open", "ZST", "call", "50", premium="3.00")
     option(h, acct, OPENED, "sell-to-open", "ZST", "put", "50", premium="2.50")
     saved(create(h.c, "Strat", accountId=acct, legs=legs_of(h, acct)))
-    page, problems = signed_in(browser, h, "/ui/positions/strategies", "text=Straddled")
+    page, problems = signed_in(browser, h, "/ui/positions/strategies", STRATEGIES)
     cells = row(page, "Straddled").locator("[role=gridcell]").all_inner_texts()
     assert "Short straddle" in cells[0]
     assert cells[4].strip() == "unlimited" and cells[6].strip() == "unlimited"
@@ -696,7 +714,7 @@ def test_a_strategy_named_cash_secured_and_given_a_margin(browser, household):
     # put, the margin typed.
     h = household
     acct = short_put_strategy(h, "Wheel desk", "ZWH")
-    page, problems = signed_in(browser, h, "/ui/positions/strategies", "text=Wheel desk")
+    page, problems = signed_in(browser, h, "/ui/positions/strategies", STRATEGIES)
     row(page, "Wheel desk").locator(".row-tool").click()
     wait(page, "#f-strategy-name", problems)
     assert page.get_attribute("#f-strategy-name", "placeholder") == "its shape, short put"
@@ -706,7 +724,6 @@ def test_a_strategy_named_cash_secured_and_given_a_margin(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     toast(page, "Saved", problems)
-    wait(page, 'main .grid-row:has-text("The wheel")', problems)
     assert "(Cash-secured put)" in row(page, "The wheel").inner_text()
     (st,) = strategies_of(h, acct)
     assert (st["name"], st["cashSecured"]) == ("The wheel", True)
@@ -719,7 +736,7 @@ def test_a_strategy_ungrouped_leaves_its_legs(browser, household):
     # S3.5.6: Ungroup asks first, then the legs stand on their own.
     h = household
     acct = short_put_strategy(h, "Ungrouped desk", "ZUG")
-    page, problems = signed_in(browser, h, "/ui/positions/strategies", "text=Ungrouped desk")
+    page, problems = signed_in(browser, h, "/ui/positions/strategies", STRATEGIES)
     row(page, "Ungrouped desk").locator(".row-tool").click()
     wait(page, "#f-strategy-name", problems)
     page.get_by_role("button", name="Ungroup").click()
@@ -771,7 +788,6 @@ def test_an_adjusted_underlying_gives_its_contracts_a_new_root(browser, househol
     assert held["symbol"].startswith("ZAJ1 "), held["symbol"]
     (st,) = strategies_of(h, acct)
     assert st["legs"][0]["symbol"].startswith("ZAJ1 ")
-    wait(page, 'main .grid-row:has-text("Adjusted desk")', problems)
     assert "ZAJ1 " in legs(row(page, "Adjusted desk")).inner_text()
     assert problems == []
     page.close()

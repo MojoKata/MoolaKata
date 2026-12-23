@@ -2,12 +2,14 @@
 afresh once Import or Add closes, a transaction added showing at once."""
 
 import pytest
-from browser import choose, made, press_in_dialog, signed_in, wait
+from browser import choose, drawn_row, made, press_in_dialog, signed_in, wait
 from edits import make
 
 from moolakata.dev.waits import idle
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_transactions")]
+# Every account's transactions, which the household's tests add to: a row is scrolled to.
+TXNS = '[role=grid][aria-label="Transactions"]'
 
 
 def test_import_and_add_read_the_list_afresh_once_closed(browser, household):
@@ -36,11 +38,7 @@ def test_import_and_add_read_the_list_afresh_once_closed(browser, household):
     dialog.locator("#f-payee").fill("Cov corner shop")
     dialog.locator("footer button.primary").click()
     wait(page, ".dialog", problems, state="detached")
-    wait(
-        page,
-        ':is(table tbody tr, .grid-item > .grid-row:not(.loading)):has-text("Cov corner shop")',
-        problems,
-    )
+    drawn_row(page, TXNS, "Cov corner shop")
     assert problems == []
     page.close()
 
@@ -62,9 +60,7 @@ def test_a_transaction_made_meanwhile_shows_the_reload_tool_which_brings_it_in(b
     assert reload.count() == 0
     # The filter cleared is a new result, read afresh: Shop in it.
     page.locator("#f-search").fill("")
-    wait(
-        page, ':is(table tbody tr, .grid-item > .grid-row:not(.loading)):has-text("Shop")', problems
-    )
+    drawn_row(page, TXNS, "Shop")
     first = page.locator(
         ":is(table tbody tr, .grid-item > .grid-row:not(.loading))"
     ).first.inner_text()
@@ -76,11 +72,7 @@ def test_a_transaction_made_meanwhile_shows_the_reload_tool_which_brings_it_in(b
         == first
     )
     reload.click()
-    wait(
-        page,
-        ':is(table tbody tr, .grid-item > .grid-row:not(.loading)):has-text("Cov elsewhere")',
-        problems,
-    )
+    drawn_row(page, TXNS, "Cov elsewhere")
     assert reload.count() == 0
     assert problems == []
     page.close()

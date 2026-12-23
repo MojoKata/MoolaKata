@@ -2,8 +2,10 @@
 S3.4): the Settle dialog's record moves the filed year's gains, so it asks *Change a Filed
 Year?* first; No leaves the option open, Yes records it confirmed."""
 
+import re
+
 import pytest
-from browser import made, months_back, signed_in, wait
+from browser import drawn_row, made, months_back, signed_in, wait
 from edits import make, option_trade, saved
 from playwright.sync_api import expect
 
@@ -24,8 +26,11 @@ def test_an_options_end_in_a_filed_year_asks_first_and_is_recorded_confirmed(bro
                 if r["accountId"] == acct and r["instrumentClass"] == "option"]  # fmt: skip
 
     assert len(held()) == 1
-    page, problems = signed_in(browser, h, "/ui/positions/open", "text=ZSF")
-    page.locator("main .grid-row", has_text="ZSF").first.locator(".grid-toggle").click()
+    # Every account's open positions, which the household's tests add to: scrolled to its row.
+    grid = '[role=grid][aria-label="Open positions"]'
+    page, problems = signed_in(browser, h, "/ui/positions/open", grid)
+    put = re.compile(r"ZSF \d\d [A-Z][a-z]{2} \d\d 480 P")
+    drawn_row(page, grid, put).first.locator(".grid-toggle").click()
     page.get_by_role("button", name="Expired, Assigned or Exercised…").click()
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_contain_text("What Happened?")

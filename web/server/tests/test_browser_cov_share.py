@@ -6,10 +6,17 @@ reads, Include receipts sends the account's files too."""
 import json
 
 import pytest
-from browser import made, pass_on, signed_in, wait
+from browser import drawn_row, made, pass_on, signed_in, wait
 from edits import make
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_share")]
+BANKING = '[role=grid][aria-label="Banking accounts"]'
+
+
+def share(page, name: str) -> None:
+    """An account's Share pressed on its row: the household's accounts grow with every test a
+    worker runs, so its row is scrolled to first."""
+    drawn_row(page, BANKING, name).get_by_role("button", name=f"Share {name}", exact=True).click()
 
 
 def seg(page, who: str, allow: str):
@@ -68,11 +75,9 @@ def test_a_linked_servers_people_read_and_include_receipts(browser, household):
         ]  # fmt: skip
         route.fulfill(response=got, body=json.dumps(body))
 
-    page, problems = signed_in(
-        browser, h, "/ui/accounts", f'button[aria-label="Share {a["name"]}"]'
-    )
+    page, problems = signed_in(browser, h, "/ui/accounts", BANKING)
     page.route(f"**/ui/api/shares/account/{a['id']}", linked)
-    page.click(f'button[aria-label="Share {a["name"]}"]')
+    share(page, a["name"])
     wait(page, '[aria-label="Access for Lee Lake"]', problems)
     d = page.locator(".dialog")
     assert d.locator(".share-list", has_text="No one else uses this server yet").count() == 1
@@ -111,11 +116,9 @@ def test_with_no_groups_to_show_the_share_dialog_has_no_groups_heading(browser, 
         body["groups"] = []
         route.fulfill(response=got, body=json.dumps(body))
 
-    page, problems = signed_in(
-        browser, h, "/ui/accounts", f'button[aria-label="Share {a["name"]}"]'
-    )
+    page, problems = signed_in(browser, h, "/ui/accounts", BANKING)
     page.route(f"**/ui/api/shares/account/{a['id']}", groupless)
-    page.click(f'button[aria-label="Share {a["name"]}"]')
+    share(page, a["name"])
     wait(page, '[aria-label="Access for John Doe"]', problems)
     heads = page.locator(".dialog .share-list h4").all_inner_texts()
     assert "Groups" not in heads and heads[0] == "People"

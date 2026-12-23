@@ -877,6 +877,8 @@ def value_of(where, selector=None) -> str:
 
 # A grid's rows drawn and read: neither a header nor a row whose block is on its way.
 GRID_ROWS = ".grid-item > .grid-row:not(.loading)"
+# The household's checking account's transactions, which many tests add to (`drawn_row`).
+CHECKING_TXNS = '[role=grid][aria-label="Transactions of Checking"]'
 
 
 def grid_named(where, label: str):
@@ -906,11 +908,18 @@ def grid_cell(row, n: int):
     return row.locator("[role=gridcell]").nth(n)
 
 
-# Reads a grid whole: its scrolling parent scrolled through, each row's cells read as drawn.
-_EVERY_ROW = """async (grid) => {
-  let page = grid.parentElement;
+# What scrolls a grid's rows: its own box, for a grid of a set height (a list page's, a
+# dialog's); else, for one as tall as its rows (S12.20.16.2), the page's nearest part that does.
+_SCROLLER = """
+  let page = grid.querySelector(':scope > .grid-scroll') || grid.parentElement;
   while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
-  page = page || document.scrollingElement;
+  page = page || document.scrollingElement;"""
+
+# Reads a grid whole: its scrolling part scrolled through, each row's cells read as drawn.
+_EVERY_ROW = (
+    """async (grid) => {"""
+    + _SCROLLER
+    + """
   const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const met = new Map();
   const read = () => {
@@ -932,6 +941,7 @@ _EVERY_ROW = """async (grid) => {
   await frame();
   return [...met.entries()].sort((a, b) => a[0] - b[0]).map(([, cells]) => cells);
 }"""
+)
 
 
 def every_row(page, grid: str) -> list[list[str]]:
@@ -940,15 +950,24 @@ def every_row(page, grid: str) -> list[list[str]]:
     return page.locator(grid).evaluate(_EVERY_ROW)
 
 
-# Scrolls a flowing grid's scrolling part until a row holding `text` is drawn, then that row
-# into view; the page is left where it is when none is found.
-_SCROLL_TO = """async (grid, text) => {
-  let page = grid.parentElement;
-  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
-  page = page || document.scrollingElement;
+# A grid's rows drawn and read, or a gallery's cards (S12.2.11), which it draws as it does.
+DRAWN_ROWS = f":is({GRID_ROWS}, .gallery-row > [role=listitem])"
+
+# Scrolls a grid's (or a gallery's) scrolling part until a row holding `text` is drawn, then
+# that row into view; the page is left where it is when none is found.
+_SCROLL_TO = (
+    """async (grid, [text, pattern, rows]) => {"""
+    + _SCROLLER
+    + """
   const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const found = () => [...grid.querySelectorAll('.grid-item > .grid-row:not(.loading)')]
-    .find((row) => row.innerText.includes(text));
+  // A row's words read as has_text reads them: its text content, cells run together, each run
+  // of white space one space.
+  const words = pattern === null ? null : new RegExp(pattern);
+  const holds = (row) => {
+    const said = row.textContent.replace(/\\s+/g, ' ');
+    return words ? words.test(said) : said.includes(text);
+  };
+  const found = () => [...grid.querySelectorAll(rows)].find(holds);
   page.scrollTop = 0;
   await frame();
   for (let last = -1; !found() && page.scrollTop !== last;) {
@@ -959,21 +978,25 @@ _SCROLL_TO = """async (grid, text) => {
   found()?.scrollIntoView({ block: 'center' });
   await frame();
 }"""
+)
 
 
-def scrolled_to(page, grid: str, text: str):
-    """A flowing grid's row holding `text`, drawn and in view: a grid draws only the rows in
-    view (S12.20.16), so one further down the page isn't there until scrolled to."""
-    page.locator(grid).evaluate(_SCROLL_TO, text)
-    return page.locator(f"{grid} {GRID_ROWS}", has_text=text)
+def scrolled_to(page, grid: str, text: str | re.Pattern):
+    """A grid's row holding `text` (or words `text` matches), drawn and in view: a grid draws
+    only the rows in view (S12.20.16), so one further down its list isn't there until scrolled
+    to. A gallery's card the same way."""
+    pattern = text.pattern if isinstance(text, re.Pattern) else None
+    page.locator(grid).evaluate(_SCROLL_TO, [text if pattern is None else "", pattern, DRAWN_ROWS])
+    return page.locator(f"{grid} {DRAWN_ROWS}", has_text=text)
 
 
-def drawn_row(page, grid: str, text: str):
+def drawn_row(page, grid: str, text: str | re.Pattern):
     """`scrolled_to`, once the grid holds the row (a list read again after a save may come
-    later). A list the household's tests all add to (its users, its categories) grows with every
-    test a worker runs before, so a row a test looks for may be past the window."""
+    later). A list the household's tests all add to (its users, its categories, its accounts'
+    transactions) grows with every test a worker runs before, so a row a test looks for may be
+    past the window."""
     until(page, lambda: scrolled_to(page, grid, text).count() > 0, what=f"{grid}: {text}")
-    return page.locator(f"{grid} {GRID_ROWS}", has_text=text)
+    return page.locator(f"{grid} {DRAWN_ROWS}", has_text=text)
 
 
 def column_of(grid, header: str) -> int:
@@ -1002,6 +1025,10 @@ def changed_cell(grid, row, header: str, text: str) -> None:
     field.press("Enter")
 
 
+# The receipt picker's list, in its dialog.
+PICKER = '[role=grid][aria-label="Receipts to attach"]'
+
+
 def pick_receipts(page, names: list[str], every: bool = False) -> None:
     """The receipt picker (S12.2.3): the receipts named ticked, from All when `every`, and
     attached; the picker gone."""
@@ -1009,7 +1036,8 @@ def pick_receipts(page, names: list[str], every: bool = False) -> None:
     picker.wait_for()
     if every:
         picker.get_by_role("radio", name="All", exact=True).click()
+    # The household's receipts, which its tests add to: each row is scrolled to in the picker.
     for name in names:
-        picker.locator(f'{GRID_ROWS}:has-text("{name}") .grid-tick').click()
+        drawn_row(page, PICKER, name).locator(".grid-tick").click()
     picker.get_by_role("button", name="Attach", exact=True).click()
     picker.wait_for(state="detached")

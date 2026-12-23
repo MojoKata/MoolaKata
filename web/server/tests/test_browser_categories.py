@@ -8,6 +8,7 @@ files by category and the deleted receipts' files apart."""
 
 import pytest
 from browser import (
+    CHECKING_TXNS,
     GRID_ROWS,
     Household,
     choose,
@@ -22,6 +23,7 @@ from browser import (
     wait,
 )
 from edits import make
+from playwright.sync_api import expect
 
 from moolakata.dev.waits import until
 
@@ -166,16 +168,16 @@ def test_a_new_category_from_a_rows_list_opens_its_own_dialog(browser, household
         )
     )
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    row = '[role=row]:has-text("Browser florist")'
-    page, problems = signed_in(browser, h, path, row)
+    page, problems = signed_in(browser, h, path, CHECKING_TXNS)
+    row = drawn_row(page, CHECKING_TXNS, "Browser florist")
     # The row's category changed in its cell (S12.20.13), made there with New category….
-    page.locator(row).locator("[role=gridcell]", has_text="Uncategorised").dblclick()
+    row.locator("[role=gridcell]", has_text="Uncategorised").dblclick()
     choose(page.get_by_label("Category of Browser florist"), None, "new-category")
     wait(page, ".dialog #f-name", problems)
     page.fill(".dialog #f-name", "Browser flowers")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
-    wait(page, f'{row} .pill:has-text("Browser flowers")', problems)
+    expect(row.locator(".pill", has_text="Browser flowers")).to_be_visible()
     page.get_by_role("button", name="Save", exact=True).click()
     wait(page, ".toast:has-text('Saved')", problems)
     assert (
