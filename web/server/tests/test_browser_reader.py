@@ -8,11 +8,13 @@ import re
 import httpx
 import pytest
 from browser import (
+    CHECKING_TXNS,
     PASSWORD,
     RESET_RETRIES,
     SAVED_TOAST,
     choices,
     client,
+    drawn_row,
     expect_choice,
     grid_cell,
     grid_named,
@@ -36,6 +38,13 @@ from moolakata.dev.waits import idle
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("reader")]
 
 READER_PW = "a long reader passphrase"
+# Lists of the household every test adds to: a row is scrolled to before it is used (`drawn_row`).
+BROKERAGE_TXNS = '[role=grid][aria-label="Transactions of Brokerage"]'
+GIFTS = '[role=grid][aria-label="Gifts"]'
+ORGANISATIONS = '[role=grid][aria-label="Organisations"]'
+CATEGORIES = "[role=grid][aria-label=Categories]"
+DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
+GROUPS = '[role=grid][aria-label="Groups"]'
 
 
 @pytest.fixture(scope="module")
@@ -135,10 +144,10 @@ def test_a_reader_with_a_budget_of_their_own_leaves_a_transaction_out_of_it(
         browser,
         h,
         f"/ui/accounts/{h.checking['id']}/transactions",
-        ":is(table tbody tr, .grid-item > .grid-row:not(.loading)) .row-tool",
+        CHECKING_TXNS,
     )
     # The hotel bill, split in two: what it holds beyond its row is one line.
-    tool = page.locator(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
+    tool = drawn_row(page, CHECKING_TXNS, "Grand Hotel").locator(".row-tool")
     assert tool.get_attribute("aria-label") == "Leave Grand Hotel out of your budgets"
     tool.click()
     wait(page, ".dialog [role=switch]", problems)
@@ -175,9 +184,9 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
         browser,
         h,
         f"/ui/accounts/{h.extra['brokerage']['id']}/transactions",
-        ':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool',
+        BROKERAGE_TXNS,
     )
-    tool = page.locator(':is(tr, [role=row]):has-text("transfer-in VTI") .row-tool')
+    tool = drawn_row(page, BROKERAGE_TXNS, "transfer-in VTI").locator(".row-tool")
     assert tool.get_attribute("aria-label") == "View transfer-in VTI"
     tool.click()
     wait(page, ".dialog #f-kind", problems)
@@ -272,9 +281,8 @@ def test_a_received_gifts_other_receiver_reads_it_but_its_thank_you(browser, hou
     made(make(h.c, "Gift", description="Fruit basket", people=[tom["id"]], status="received",
               occasion="birthday", occasionYear=int(months_back(0)[:4]),
               receivers=[me, reader["id"]]))  # fmt: skip
-    row = ':is(tr, [role=row]):has-text("Fruit basket") .row-tool'
-    page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", row)
-    page.click(row)
+    page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", GIFTS)
+    drawn_row(page, GIFTS, "Fruit basket").locator(".row-tool").click()
     wait(page, ".dialog #f-thank-you-sent", problems)
     dialog = page.locator(".dialog")
     why = "Only Admin, who recorded it, changes it."
@@ -385,9 +393,8 @@ def test_a_gift_names_someone_she_cant_see_and_is_hers_to_change(browser, househ
         made(make(rita, "GfPln", receivers=[ann["id"]]))
         made(make(rita, "Gift", description="Board game", people=[ann["id"], max_["id"]]))
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), private=True))
-        row = ':is(tr, [role=row]):has-text("Board game") .row-tool'
-        page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", row)
-        page.click(row)
+        page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", GIFTS)
+        drawn_row(page, GIFTS, "Board game").locator(".row-tool").click()
         wait(page, '.dialog .tag[aria-label="Max Smith"]', problems)
         page.fill("#f-description", "Chess set")
         page.click(".dialog footer button.primary")
@@ -450,9 +457,8 @@ def test_a_category_another_may_delete_shows_delete_off_with_why(browser, househ
     h = household
     items = h.c.get("/ui/api/categories").json()["items"]
     cat = next(c for c in items if c["shipped"] and not c["inUse"] and not c["serverNamed"])
-    page, problems = signed_in_as_reader(
-        browser, h, "/ui/budgets/none/categories", "[role=grid][aria-label=Categories]"
-    )
+    page, problems = signed_in_as_reader(browser, h, "/ui/budgets/none/categories", CATEGORIES)
+    drawn_row(page, CATEGORIES, cat["name"])
     page.click(f'button[aria-label="Edit {cat["path"]}"]')
     wait(page, ".dialog #f-name", problems)
     off(page.locator(".dialog"), "Delete", "Only admins delete a shipped category")
@@ -547,8 +553,7 @@ def test_a_readers_tax_book_opens_what_holds_more_than_its_row(browser, househol
     page, problems = signed_in_as_reader(browser, h, "/ui/taxes/summary", "text=Lisa Doe")
     assert page.locator('button[aria-label="View Lisa Doe"]').count() == 0
     page.goto(h.base + "/ui/taxes/documents")
-    wait(page, 'button[aria-label="View W-2"]', problems)
-    page.click('button[aria-label="View W-2"]')
+    drawn_row(page, DOCUMENTS, "W-2").get_by_role("button", name="View W-2").click()
     wait(page, ".dialog #f-notes", problems)
     dialog = page.locator(".dialog")
     assert dialog.locator("#f-notes").inner_text() == "the corrected copy"
@@ -606,8 +611,7 @@ def test_a_readers_giving_rows_that_show_all_have_no_tool(browser, household, re
         browser, h, "/ui/giving/organisations", '.chips[aria-label="Plan"]'
     )
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
-    wait(page, ':is(tr, [role=row]):has-text("St. Mark")', problems)
-    assert page.locator(':is(tr, [role=row]):has-text("St. Mark") .row-tool').count() == 0
+    assert drawn_row(page, ORGANISATIONS, "St. Mark").locator(".row-tool").count() == 0
     assert problems == []
     page.close()
 
@@ -655,8 +659,8 @@ def test_a_writer_of_a_shared_giving_plan_pays_from_its_owners_accounts(browser,
 def test_a_group_and_a_written_email_open_from_their_tools(browser, household, reader):
     """S12.19.5: Users › Groups and Settings › Email open from the pencil and the eye."""
     h = household
-    page, problems = signed_in(browser, h, "/ui/users", 'button[aria-label="Edit Household"]')
-    page.click('button[aria-label="Edit Household"]')
+    page, problems = signed_in(browser, h, "/ui/users", GROUPS)
+    drawn_row(page, GROUPS, "Household").get_by_role("button", name="Edit Household").click()
     wait(page, ".dialog", problems)
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
