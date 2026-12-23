@@ -48,9 +48,11 @@ class CopyState(Model):
     unlockedBy: str | None
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
-    # The source's release, and what's missing while no worker can run it (S12.10.6).
+    # The source's release, what's missing while no worker can run it (S12.10.6), and the
+    # notice for one more than 12 months old, which is still shown (S11.10.5).
     release: str | None = None
     releaseMissing: str | None = None
+    releaseNotice: str | None = None
 
 
 class Unlock(Model):
@@ -162,6 +164,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
     return CopyState(
         release=r.version,
         releaseMissing=r.missing(),
+        releaseNotice=r.notice(link.peerName),
         household=_household(
             srv,
             link,
@@ -344,7 +347,9 @@ def doc(link_id: str, path: str, request: Request, c: Caller = Depends(caller)):
 def _window(request: Request, c: Caller, link_id: str) -> Response:
     """A read of the linked window, reverse-proxied to the worker of its source's release
     once the person and the unlock are checked here (S11.10.1, S12.10.3): its path and query
-    as they came, the person named to it."""
+    as they came, the person named to it. Its reads alone for now: the window's pages
+    (`/ui/linked/<id>/`) are still this server's own, and are to come from the worker's release
+    too, from the `ui/` its bundle carries (See GH #634)."""
     from ..links import workers
 
     srv = server(request)

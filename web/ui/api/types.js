@@ -937,6 +937,7 @@
  * @property {(number | null)} locksInSeconds
  * @property {(string | null)} [release]
  * @property {(string | null)} [releaseMissing]
+ * @property {(string | null)} [releaseNotice]
  */
 
 /**
@@ -6577,6 +6578,7 @@
  * @property {(string | null)} [release]
  * @property {string} [releaseState]
  * @property {(string | null)} [releaseMissing]
+ * @property {(string | null)} [releaseNotice]
  * @property {boolean} [downloadsAllowed]
  * @property {boolean} [waitingForUnlock]
  */

@@ -155,9 +155,10 @@ preparer.
    both directions, never a removal, a narrowing or an end: a paused link still pulls both
    ways, but brings only its removals and narrowings, the shares taken back and the people
    taken off a share still shared, who then no longer see it in the copy. The pulls of a copy
-   that can't take data (no release to draw it, S11.10.4, or its inbox at its cap, S11.9.5.4)
-   bring only what is shared and removed. Either way a removal or an end still takes effect,
-   and the first full pull after it catches up from what the copy holds.
+   that can't take data (its inbox at its cap, S11.9.5.4) bring only what is shared and
+   removed; a copy with no worker yet for its source's release still takes everything
+   (S11.10.4). Either way a removal or an end still takes effect, and the first full pull
+   after it catches up from what the copy holds.
 5. **What crosses a link, and what never does**:
    1. **Receipts** cross only when the owner ticks **Include receipts** on the share to that
       link, or a gift plan's giver ticks it for its linked readers (off by default). Receipts
@@ -221,7 +222,8 @@ preparer.
    3. **The linked copy**: the changes waiting to be applied (*waiting for an unlock* at the
       inbox's cap, S11.9.5.4), when its access key was made and by whom, whether it is
       unlocked (by whom, and when it will lock), and the source's release with whether this
-      server can draw it (*MoolaKata 1.6 · ready*, or what's missing, S11.10.4), with *Create
+      server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and the notice for a
+      release more than 12 months old, S11.10.4, S11.10.5), with *Create
       the access key* (S11.9.2), **Allow downloads** (S11.10.2), *Lock now* and *Reset copy*
       (S11.9.8). The section also sets **Release linked keys after** (S11.9.4), one hour
       unused by default.
@@ -423,13 +425,16 @@ preparer.
        its transparency log; its date is GitHub's for the release. Its worker runs that
        release's own packages alone, not this server's.
     4. **When no worker can run**: the source runs a release that wasn't published (a
-       development build) or was published more than 12 months before today, or its release
-       isn't yet allowed or downloaded. The 12 months are counted back from the day this
-       server checks, whatever release it runs itself, so a source that stays on one release
-       is shown until that release turns 12 months old. The copy keeps what it has, its pulls
-       bring only what is shared and removed (S11.4), and its window says what's missing
-       (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server can't show yet: allow
-       downloads in Settings › Linked Servers*, *…: downloading it*, or *…: a release more than
-       12 months old isn't shown*. The first pull once a worker can run catches up from what the copy holds.
+       development build), or its release isn't yet allowed, downloaded or checked (a download
+       that failed). Its pulls still bring everything (S11.4), so the copy's data stays current,
+       and its window says what's missing (S12.10.6): *doe-parents runs MoolaKata 1.6, which
+       this server can't show yet: allow downloads in Settings › Linked Servers*, *…:
+       downloading it*, *…: it isn't a published release*, or *…: it couldn't be fetched*,
+       with why. It shows as soon as a worker can run.
+    5. **An old release**: any published, attested release is drawn in its sandbox, however
+       old. One that GitHub dates more than 12 months before today, counted back from the day
+       this server checks, whatever release it runs itself, is still shown, with a notice in
+       the window and on the copy's row in Settings › Linked Servers: *doe-parents runs
+       MoolaKata 1.2 from March 2025: ask them to update*.
        A source running this server's own release, published or not, needs none of this: its
        worker runs this server's own code, which this server runs anyway, with nothing fetched.

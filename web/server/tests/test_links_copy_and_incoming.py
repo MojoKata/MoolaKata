@@ -23,6 +23,7 @@ NO_RELEASE = {
     "release": None,
     "releaseState": "ready",
     "releaseMissing": None,
+    "releaseNotice": None,
     "downloadsAllowed": False,
     "waitingForUnlock": False,
 }

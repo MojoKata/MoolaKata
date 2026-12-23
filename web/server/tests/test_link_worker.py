@@ -178,6 +178,10 @@ def test_migrating_waits_for_a_release_and_an_unlock(server, setup):  # noqa: F8
     assert workers.migrate(server, _link(server, link_id)) == {"error": "locked"}
     _set(server, link_id, peerVersion="1.6.0")
     assert workers.migrate(server, _link(server, link_id)) == {"error": workers.NO_CONSENT}
+    # A change's own release names the worker, whatever the source last said (S11.9.11).
+    _set(server, link_id, peerVersion=server.version)
+    later = {"version": "1.7.0", "revision": 9}
+    assert workers.migrate(server, _link(server, link_id), later) == {"error": workers.NO_CONSENT}
 
 
 # --- which release can run, and taking data --------------------------------------------------
@@ -212,9 +216,13 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     catalog.fetches(dated).failed.clear()
     _date(dated, "1.6.0", None)
     assert look().state == workers.UNPUBLISHED, "GitHub has no such release"
-    _date(dated, "1.6.0", dt.datetime(2025, 12, 1, tzinfo=dt.UTC))
-    assert look().state == workers.TOO_OLD
-    assert look().missing() == "a release more than 12 months old isn't shown"
+    _date(dated, "1.6.0", dt.datetime(2025, 3, 1, tzinfo=dt.UTC))
+    assert look().state == workers.DOWNLOADING, "however old, a published release is fetched"
+    assert look().notice("doe-parents") == (
+        "doe-parents runs MoolaKata 1.6.0 from March 2025: ask them to update"
+    )
+    _date(dated, "1.6.0", dt.datetime(2025, 12, 23, tzinfo=dt.UTC))
+    assert look().notice("doe-parents") is None, "twelve months to the day"
 
 
 def _admin(server) -> str:
@@ -232,16 +240,30 @@ def _install(data_dir, version, published: str) -> None:
     (d / "installed.json").write_text(json.dumps({"version": version, "publishedAt": published}))
 
 
-def test_an_installed_release_runs_until_it_turns_twelve_months_old(server, setup, dated):  # noqa: F811
+def test_an_old_release_is_still_drawn_with_its_notice(server, setup, dated):  # noqa: F811
     link_id, *_ = setup
     _set(server, link_id, peerVersion="1.6.0")
     _install(dated, "1.6.0", "2026-01-10T00:00:00+00:00")
     look = lambda: workers.release(server, _link(server, link_id))  # noqa: E731
     assert look().state == workers.READY, "no consent needed for what is here"
+    assert look().notice("doe-parents") is None
     assert workers.command(server, "1.6.0")[1:3] == ["-I", "-S"], "its own packages alone"
     clock.fix(dt.datetime(2027, 1, 11, 9, 0, tzinfo=dt.UTC))
-    assert look().state == workers.TOO_OLD, "counted back from today, whatever this server runs"
+    assert look().state == workers.READY, "counted back from today, and still drawn"
+    notice = "doe-parents runs MoolaKata 1.6.0 from January 2026: ask them to update"
+    assert look().notice("doe-parents") == notice
     assert workers.command(server, "1.7.0") is None
+
+
+def test_an_old_releases_notice_shows_in_settings_and_its_window(server, setup):  # noqa: F811
+    link_id, admin, jane, _ = setup
+    _set(server, link_id, peerVersion="1.6.0")
+    _install(server.config.data_dir, "1.6.0", "2024-03-10T00:00:00+00:00")
+    notice = "doe-parents runs MoolaKata 1.6.0 from March 2024: ask them to update"
+    copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
+    assert (copy["releaseState"], copy["releaseNotice"]) == ("ready", notice)
+    st = jane.get(f"/ui/api/linked/{link_id}").json()
+    assert (st["releaseMissing"], st["releaseNotice"]) == (None, notice)
 
 
 def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # noqa: F811
@@ -252,7 +274,7 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     r = admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
     assert r.status_code == 200, r.text
     words = " ".join(r.json()["words"])
-    assert workers.blocked(server, link()) == workers.NO_CONSENT
+    assert workers.blocked(server, link()) is None, "no worker yet: it still takes everything"
     _set(server, link_id, peerVersion=server.version)
     assert workers.blocked(server, link()) is None
     inbox = folder(server.config.data_dir, link_id) / "inbox"
@@ -266,7 +288,11 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     assert workers.blocked(server, link()) is None, "unlocked, its inbox is applied"
 
 
-def test_a_blocked_copys_exchange_asks_for_the_registry_alone(server, setup, monkeypatch):  # noqa: F811
+def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everything(
+    server,
+    setup,  # noqa: F811
+    monkeypatch,
+):
     from moolakata.links import manage
 
     link_id, admin, _, _ = setup
@@ -281,11 +307,14 @@ def test_a_blocked_copys_exchange_asks_for_the_registry_alone(server, setup, mon
     monkeypatch.setattr(manage, "call", call)
     with pytest.raises(manage.LinkError):
         manage._exchange(server, link_id)
-    assert sent["/link/v1/exchange"]["registryOnly"] is True
-    _set(server, link_id, peerVersion=server.version)
+    assert "registryOnly" not in sent["/link/v1/exchange"], "no worker yet: everything (S11.10.4)"
+    inbox = folder(server.config.data_dir, link_id) / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    for n in range(workers.MAX_CHANGES):
+        (inbox / f"{n:010d}.mks").write_bytes(b"")
     with pytest.raises(manage.LinkError):
         manage._exchange(server, link_id)
-    assert "registryOnly" not in sent["/link/v1/exchange"]
+    assert sent["/link/v1/exchange"]["registryOnly"] is True, "waiting for an unlock"
 
 
 # --- consent, and fetching ahead -----------------------------------------------------------------

@@ -495,7 +495,6 @@ def test_a_release_is_fetched_checked_and_installed(tmp_path, github, signer):
     "setup,why",
     [
         (lambda gh: setattr(gh, "published", None), "isn't a published release"),
-        (lambda gh: setattr(gh, "published", "2025-12-01T10:00:00Z"), "12 months"),
         (lambda gh: setattr(gh, "proof", False), "missing"),
         (lambda gh: setattr(gh, "data", gh.data + b"tampered"), "another file"),
     ],
@@ -507,6 +506,13 @@ def test_a_release_that_cant_be_trusted_or_run_isnt_installed(tmp_path, github, 
         catalog.fetch(srv, VERSION, signer.trust)
     assert not catalog.installed(srv.config.data_dir, VERSION)
     assert not list(catalog.root(srv.config.data_dir).glob(".fetch-*")), "nothing left behind"
+
+
+def test_a_release_however_old_is_fetched_and_installed(tmp_path, github, signer):
+    github.published = "2023-02-01T10:00:00Z"
+    srv = _srv(tmp_path)
+    catalog.fetch(srv, VERSION, signer.trust)
+    assert catalog.installed(srv.config.data_dir, VERSION), "no floor: drawn with its notice"
 
 
 def test_a_download_sent_anywhere_but_githubs_hosts_is_refused(tmp_path, github, signer):

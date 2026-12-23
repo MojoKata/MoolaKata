@@ -46,11 +46,13 @@ class CopyOut(Model):
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
     # The source's release, which draws the copy (S11.7.3, S11.10): whether it runs here
-    # (ready, no-consent, downloading, too-old, unpublished, failed), what's missing if not,
-    # and whether downloads are allowed for the link (S11.10.2).
+    # (ready, no-consent, downloading, unpublished, failed), what's missing if not, whether
+    # downloads are allowed for the link (S11.10.2), and, for a release more than 12 months
+    # old, the notice asking its source to update (S11.10.5).
     release: str | None = None
     releaseState: str = "ready"
     releaseMissing: str | None = None
+    releaseNotice: str | None = None
     downloadsAllowed: bool = False
     # The inbox at its cap while locked: no data until an unlock (S11.9.5.4).
     waitingForUnlock: bool = False
@@ -154,6 +156,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         release=r.version,
         releaseState=r.state,
         releaseMissing=r.missing(),
+        releaseNotice=r.notice(link.peerName),
         downloadsAllowed=link.downloadsAllowedAt is not None,
         waitingForUnlock=o is None and workers.at_cap(srv.config.data_dir, link.id),
     )

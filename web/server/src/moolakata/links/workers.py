@@ -5,12 +5,14 @@ reverse-proxied to them.
 1. **Its release** is the source's, as its exchanges name it (`Link.peerVersion`). This
    server's own release needs nothing fetched: its worker runs this server's own code. Any
    other runs from its bundle (`releases.catalog`), once the admin has allowed downloads for
-   the link (S11.10.2), and only while it is published and not more than 12 months old
-   (S11.10.4).
-2. **Taking data**: a copy whose release can't run, or whose inbox is at its cap (*waiting for
-   an unlock*, S11.9.5.4), takes no data: its exchanges send `registryOnly`, so only what is
-   shared and removed arrives (S11.4, link-protocol.md §4.4.6), and the first exchange once it
-   can catches up from what the copy holds. `blocked` is what the exchange asks.
+   the link (S11.10.2), however old, if it was published. One published more than 12 months
+   ago is still drawn, with a notice asking its source to update (S11.10.5).
+2. **Taking data**: a copy takes everything its pulls bring whether or not a worker can run
+   its release yet, so its data stays current (S11.10.4); only a locked copy's inbox at its
+   cap (*waiting for an unlock*, S11.9.5.4) takes no data: its exchanges send `registryOnly`,
+   so only what is shared and removed arrives (S11.4, link-protocol.md §4.4.6), and the first
+   exchange after the unlock carries on from the last change it took. `blocked` is what the
+   exchange asks.
 3. **A worker** serves every link whose source runs its release, sandboxed (`worker.py`); it
    starts when one of those copies is first viewed while unlocked, is handed the copy's
    database key then, and stops once none of its copies is open (S11.10.1).
@@ -19,6 +21,7 @@ reverse-proxied to them.
    copy's shares name them and the copy is unlocked."""
 
 import contextlib
+import datetime as dt
 import json
 import subprocess
 import sys
@@ -41,7 +44,6 @@ START_LIMIT = 120
 READY = "ready"
 NO_CONSENT = "no-consent"
 DOWNLOADING = "downloading"
-TOO_OLD = "too-old"
 UNPUBLISHED = "unpublished"
 FAILED = "failed"
 
@@ -53,6 +55,7 @@ class Release:
     version: str | None
     state: str
     why: str | None = None  # for a failed fetch, its reason
+    published: dt.datetime | None = None  # GitHub's date for it, when this server knows it
 
     @property
     def ready(self) -> bool:
@@ -65,15 +68,23 @@ class Release:
             READY: None,
             NO_CONSENT: "allow downloads in Settings › Linked Servers",
             DOWNLOADING: "downloading it",
-            TOO_OLD: "a release more than 12 months old isn't shown",
             UNPUBLISHED: "it isn't a published release",
             FAILED: f"it couldn't be fetched: {self.why}" if self.why else "it couldn't be fetched",
         }[self.state]
 
+    def notice(self, peer_name: str | None) -> str | None:
+        """A source on a release published more than 12 months ago, counted back from today:
+        still drawn, its window and Settings asking it to update (S11.10.5); None otherwise."""
+        if self.published is None or not catalog.too_old(self.published, clock.today()):
+            return None
+        when = self.published.strftime("%B %Y")
+        return f"{peer_name or 'It'} runs MoolaKata {self.version} from {when}: ask them to update"
 
-def release(srv, link) -> Release:
-    """The release drawing this link's copy, and whether a worker can run it (S11.10.4)."""
-    version = link.peerVersion
+
+def release_of(srv, link, version: str | None = None) -> Release:
+    """The release drawing this link's copy (`version`, else the one its source last named),
+    and whether a worker can run it (S11.10.4)."""
+    version = version or link.peerVersion
     if not version or version == srv.version:
         # This server's own: its own code draws it, with nothing to fetch.
         return Release(version, READY)
@@ -85,26 +96,23 @@ def release(srv, link) -> Release:
         at = catalog.known_date(data_dir, version)[0] or _when(
             (_installed(data_dir, version) or {}).get("publishedAt")
         )
-        if at is not None and catalog.too_old(at, clock.today()):
-            return Release(version, TOO_OLD)
-        return Release(version, READY)
+        return Release(version, READY, published=at)
     at, asked = catalog.known_date(data_dir, version)
     if asked and at is None:
         return Release(version, UNPUBLISHED)
-    if at is not None and catalog.too_old(at, clock.today()):
-        return Release(version, TOO_OLD)
     if link.downloadsAllowedAt is None:
-        return Release(version, NO_CONSENT)
+        return Release(version, NO_CONSENT, published=at)
     state = catalog.fetches(data_dir)
     if version in state.failed:
-        return Release(version, FAILED, state.failed[version])
+        return Release(version, FAILED, state.failed[version], published=at)
     # Allowed and not yet here: on its way, fetched at once (S11.10.3).
-    return Release(version, DOWNLOADING)
+    return Release(version, DOWNLOADING, published=at)
+
+
+release = release_of
 
 
 def _when(text):
-    import datetime as dt
-
     try:
         return dt.datetime.fromisoformat(text)
     except TypeError, ValueError:
@@ -130,14 +138,15 @@ def at_cap(data_dir: Path, link_id: str) -> bool:
 
 def blocked(srv, link) -> str | None:
     """Why this link's copy takes no data now, or None when it does: its exchanges then send
-    `registryOnly` (link-protocol.md §4.3.2). A link with no copy yet is never blocked: a pull
-    without a copy key keeps the registry alone anyway (§4.4.4)."""
+    `registryOnly` (link-protocol.md §4.3.2). Only a locked copy's inbox at its cap does
+    (S11.9.5.4): a copy whose release can't run yet still takes everything (S11.10.4). A link
+    with no copy yet is never blocked: a pull without a copy key keeps the registry alone
+    anyway (§4.4.4)."""
     if not link.copyPublicKey:
         return None
     if srv.copies.get(link.id, for_person=False) is None and at_cap(srv.config.data_dir, link.id):
         return "waiting for an unlock"
-    r = release(srv, link)
-    return None if r.ready else r.state
+    return None
 
 
 def ahead(srv, link) -> bool:
@@ -343,10 +352,13 @@ def forward(srv, link, viewer: str, method: str, path: str, query: str, body: by
     raise WindowError(503, "worker", "Its window answered in no shape this server reads.")
 
 
-def migrate(srv, link) -> dict:
+def migrate(srv, link, release: dict | None = None) -> dict:
     """Bring the copy to its release's revision with that release's own (S11.9.11): the worker
-    opens it, which migrates it forward. For the apply of a change from a later release."""
-    r = release(srv, link)
+    of `release` (a change's `{version, revision}`, link-protocol.md §4.4; else the release its
+    source last named) opens it, which migrates it forward. Called at the apply of a change
+    whose revision is later than the copy's, which goes by the copy's revision afterwards and
+    not by this answer; the answer says what was done, or why not."""
+    r = release_of(srv, link, (release or {}).get("version") if isinstance(release, dict) else None)
     o = srv.copies.get(link.id, for_person=False)
     if not r.ready or o is None or o.db_key is None:
         return {"error": r.state if not r.ready else "locked"}

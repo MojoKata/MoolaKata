@@ -45,4 +45,6 @@
     6. **Can't show yet**: while no worker can run the source's release (S11.10.4), the
        window shows only the household's name and avatar, its sync line and what's missing:
        *doe-parents runs MoolaKata 1.6, which this server can't show yet: allow downloads in
-       Settings › Linked Servers*.
+       Settings › Linked Servers*. A source on a release more than 12 months old is shown, with
+       a notice under the header strip: *doe-parents runs MoolaKata 1.2 from March 2025: ask
+       them to update* (S11.10.5).

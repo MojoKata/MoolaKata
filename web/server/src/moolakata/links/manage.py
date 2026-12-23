@@ -662,8 +662,8 @@ def _exchange(srv, link_id: str) -> None:
         link = _get(s, link_id)
         pending = link.state == "pending"
         paused = link.state == "paused"
-        # A copy that can't take data (no worker for the peer's release, or its inbox at its
-        # cap) asks for the registry alone (link-protocol.md §4.3.2, S11.10.4, S11.9.5.4).
+        # A locked copy whose inbox is at its cap takes no data: it asks for the registry alone
+        # (link-protocol.md §4.3.2, S11.9.5.4). One with no worker yet still takes it all.
         from . import workers
 
         blocked = workers.blocked(srv, link) is not None
@@ -894,7 +894,7 @@ def answer_exchange(
             "protocol": protocol or PROTOCOL,
             "have": row.gotSeq,
             "wantFull": row.needsFull,
-            # Also when this side's copy can't take data (§4.3.3, S11.10.4, S11.9.5.4).
+            # Also when this side's copy can't take data (§4.3.3, S11.9.5.4).
             **({"registryOnly": True} if removals or workers.blocked(srv, row) else {}),
             **({"copyKey": row.copyPublicKey} if row.copyPublicKey else {}),
         }

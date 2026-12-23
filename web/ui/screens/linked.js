@@ -174,6 +174,9 @@ function Frame({ id, st, reload, sub, subId, tab }) {
           )} min unused</span><span class="spacer"></span><button type="button" class="btn sm"
             disabled=${lock.busy} onClick=${() => lock.run().catch(() => {})}><${Icon}
               name="lock" /> Lock Now</button></div>
+        ${st.releaseNotice
+          ? html`<${Attention} tone="warn" icon=${html`<${Icon} name="info" />`}>${st.releaseNotice}</${Attention}>`
+          : null}
         ${items.error
           ? html`<${Failed} error=${items.error} />`
           : !items.data

@@ -233,7 +233,8 @@ const WAITING_WHY = 'The inbox is full: no more data is pulled until someone unl
 
 /**
  * The source's release, which draws its copy here (S11.7.3, S11.10): *ready*, or *can't show
- * yet* with why in its tooltip, and Allow Downloads while downloads aren't allowed (S11.10.2).
+ * yet* with why in its tooltip, Allow Downloads while downloads aren't allowed (S11.10.2), and
+ * the notice asking the source to update a release more than 12 months old (S11.10.5).
  * @param {any} l @param {any} act
  */
 function releaseLine(l, act) {
@@ -242,17 +243,17 @@ function releaseLine(l, act) {
   const ready = c.releaseState === 'ready';
   const why = ready
     ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
-    : c.releaseState === 'too-old'
-    ? `Published more than 12 months ago: an older release isn’t run here. It shows again once ${l.peerName} updates.`
     : c.releaseState === 'no-consent'
     ? `This server needs the release ${l.peerName} runs to show its copy. Allow downloads to fetch it from GitHub; it covers their later releases too.`
     : `${c.releaseMissing[0].toUpperCase()}${
       c.releaseMissing.slice(1)
-    }: the copy keeps what it has, and what is shared and removed still arrives.`;
+    }: the copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
   return html`<div class="small" style="margin-top:4px" data-help="its-release">MoolaKata ${c.release}${' '}
     <${StatePill} tone=${ready ? 'ok' : 'warn'} why=${why}>${
     ready ? 'ready' : 'can’t show yet'
   }</${StatePill}>${
+    c.releaseNotice ? html`<div data-help="old-release">${c.releaseNotice}</div>` : ''
+  }${
     c.releaseState === 'no-consent'
       ? html`<div><button class="btn sm mt" onClick=${() =>
         act.run(l, 'downloads').catch(() => {})}>Allow Downloads</button></div>`
@@ -434,7 +435,7 @@ export function LinksSection() {
       return;
     }
     if (what === 'downloads') {
-      toast(`Downloads allowed: fetching the release ${l.peerName} runs`);
+      toast(`Downloads allowed for ${l.peerName}: fetching MoolaKata ${l.linkedCopy.release}`);
       res.reload();
       return;
     }

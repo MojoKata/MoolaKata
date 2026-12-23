@@ -4,9 +4,9 @@ installed, when each was published, and fetching one from GitHub.
 1. **Published** is GitHub's own date for the release (its `published_at`); a version with no
    published release there (a development build, or one never released) has none, and no
    worker runs it (S11.10.4).
-2. **The floor**: a release published more than 12 months before the day this server checks
-   isn't run, whatever release this server runs itself, so a source that stays on one release
-   is shown until that release turns 12 months old.
+2. **Its age**: any published, attested release is fetched and run, however old. One
+   published more than 12 months before the day this server checks, whatever release this
+   server runs itself, is drawn with a notice asking its source to update (S11.10.5).
 3. **Fetching** is the one call this server makes to GitHub, made only for a link whose admin
    allowed downloads (S11.10.2): the release's date, then its bundle for this architecture and
    the bundle's attestation, checked (`attest.py`) before anything is unpacked (`bundle.py`).
@@ -39,7 +39,6 @@ HOSTS = (
     "release-assets.githubusercontent.com",
     "objects.githubusercontent.com",
 )
-FLOOR_MONTHS = 12
 MAX_BUNDLE = 1024 * 1024 * 1024
 MAX_ATTESTATION = 1024 * 1024
 REDIRECTS = 3
@@ -51,8 +50,8 @@ class FetchError(Exception):
 
 
 def floor(today: dt.date) -> dt.date:
-    """The oldest day a release run here may have been published on: 12 months back from
-    `today` (29 February going back to the 28th)."""
+    """The oldest day a release may have been published on before its copy's window asks its
+    source to update: 12 months back from `today` (29 February going back to the 28th)."""
     try:
         return today.replace(year=today.year - 1)
     except ValueError:
@@ -198,8 +197,6 @@ def fetch(srv, version: str, trust: attest.Trust | None = None) -> Path:
     at = published(srv, version)
     if at is None:
         raise FetchError("it isn't a published release")
-    if too_old(at, clock.today()):
-        raise FetchError("it was published more than 12 months ago")
     work = root(data_dir) / f".fetch-{version}-{arch}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)

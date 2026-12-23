@@ -5421,6 +5421,17 @@
             ],
             "title": "Releasemissing"
           },
+          "releaseNotice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasenotice"
+          },
           "unlockedAt": {
             "anyOf": [
               {
@@ -32310,6 +32321,17 @@
               }
             ],
             "title": "Releasemissing"
+          },
+          "releaseNotice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasenotice"
           },
           "releaseState": {
             "default": "ready",
