@@ -59,7 +59,8 @@ Fills the cost from the lines of a receipt kept with the gift: tick the line or 
 and say how many of a line of several (1 of a line of 3). The cost is those lines' amounts, a
 quantity's share of a line, with any discount under a line in the same share, and their share of
 the receipt's tax in proportion to the lines' amounts. The gift keeps which lines it used, so
-another gift from the same receipt is offered only what is left.
+another gift from the same receipt is offered only what is left. Deleting the gift, or detaching
+the receipt from it, leaves its lines for other gifts; the cost stays as it is.
 
 It is off, saying why, until a receipt kept with the gift has lines that add up to its total, and
 while every line is another gift's. Attach the receipt first, and correct its lines in the

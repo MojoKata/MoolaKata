@@ -391,3 +391,60 @@ def test_a_gifts_line_is_of_a_receipt_kept_with_it_and_stays_with_it(server, jan
     bob = sign_in(server, "bob")
     assert bob.get(f"/ui/api/gifts/{g}/lines").status_code == 404
     assert change(bob, "GfLin", gl, quantity="1").status_code == 404
+
+
+def _gift_row(c, gift_id):
+    return next(x for x in c.get("/ui/api/gifts").json()["items"] if x["id"] == gift_id)
+
+
+@pytest.mark.parametrize("how", ["from the gift", "from the receipt"])
+def test_a_receipt_detached_from_a_gift_frees_its_lines_and_leaves_the_cost(server, jane, how):
+    """S7.8.9.3: detached, by the gift's dialog or the receipt's, the gift's lines of it go, left
+    for another gift and for a re-reading; the cost stays as it was entered."""
+    rid = _receipt(server, jane, ["TOY SHOP", "CRAYONS", "2 @ 3.00 6.00", "TOTAL 6.00"])
+    crayons = _lines(jane, rid)[0]
+    g = _gift(jane, rid)
+    made = create(jane, "GfLin", giftId=g, lineId=crayons["id"], quantity="2")
+    assert made.status_code == 200, made.text
+    assert change(jane, "Gift", _gift_row(jane, g), cost="6.00").status_code == 200
+    other = _gift(jane, rid, "Crayons for Bart")
+    refused = create(jane, "GfLin", giftId=other, lineId=crayons["id"], quantity="1")
+    assert refused.status_code == 422
+    if how == "from the gift":
+        r = change(jane, "Gift", _gift_row(jane, g), receiptIds=[])
+    else:
+        link = next(
+            x
+            for x in jane.get(f"/ui/api/receipts/{rid}").json()["links"]
+            if x["kind"] == "gift" and x["itemId"] == g
+        )
+        r = remove(jane, "RcLnk", link)
+    assert r.status_code == 200, r.text
+    assert _items(jane, f"/ui/api/gifts/{g}/lines") == []
+    assert _lines(jane, rid)[0]["given"] == "0"
+    assert str(_gift_row(jane, g)["cost"]) == "6.00", "the cost stays as it was entered"
+    # Another gift is offered them now, and a re-reading may replace them.
+    assert (
+        create(jane, "GfLin", giftId=other, lineId=crayons["id"], quantity="2").status_code == 200
+    )
+    third = _receipt(server, jane, ["SHOP", "PEN 1.00", "TOTAL 1.00"])
+    pen = _lines(jane, third)[0]
+    g3 = _gift(jane, third, "Pen")
+    assert create(jane, "GfLin", giftId=g3, lineId=pen["id"], quantity="1").status_code == 200
+    assert change(jane, "Gift", _gift_row(jane, g3), receiptIds=[]).status_code == 200
+    _read(server, third, ["SHOP", "INK 2.00", "TOTAL 2.00"])
+    assert [x["description"] for x in _lines(jane, third)] == ["INK"]
+
+
+def test_a_gift_keeps_its_lines_of_a_receipt_it_still_keeps(server, jane):
+    """Detaching one receipt takes only the gift's lines of that one."""
+    one = _receipt(server, jane, ["SHOP", "BOOK 9.00", "TOTAL 9.00"])
+    two = _receipt(server, jane, ["SHOP", "PEN 1.00", "TOTAL 1.00"])
+    g = _gift(jane)
+    assert change(jane, "Gift", _gift_row(jane, g), receiptIds=[one, two]).status_code == 200
+    for rid in (one, two):
+        line = _lines(jane, rid)[0]["id"]
+        assert create(jane, "GfLin", giftId=g, lineId=line, quantity="1").status_code == 200
+    assert change(jane, "Gift", _gift_row(jane, g), receiptIds=[one]).status_code == 200
+    kept = _items(jane, f"/ui/api/gifts/{g}/lines")
+    assert [x["lineId"] for x in kept] == [_lines(jane, one)[0]["id"]]

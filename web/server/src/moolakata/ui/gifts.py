@@ -1587,6 +1587,8 @@ def _gift_update(ctx, g: Gift, body: GiftRecord) -> None:
     _set_pairs(s, GiftPerson, "giftId", g, "personId", body.people, c.id)
     _set_pairs(s, GiftReceiver, "giftId", g, "userId", body.receivers, c.id)
     receipts.keep_set(s, c.id, "gift", g.id, was["receiptIds"], body.receiptIds)
+    if set(was["receiptIds"]) - set(body.receiptIds):
+        _free_detached(ctx, g.id)
     _linked(s, c, before, g.transactionId)
     s.flush()
     now = _gift_current(ctx, g)
@@ -1722,6 +1724,17 @@ def _gift_line_fits(ctx, gift_id: str, line_id: str) -> None:
                 "quantity-over",
                 f"At most {ln.quantity.normalize():f} of it, less what other gifts are.",
             )
+
+
+def _free_detached(ctx, gift_id: str) -> None:
+    """A receipt detached from the gift takes the gift's lines of it away, once the save's ops
+    are in, so a line the same save took away is never taken twice (S7.8.9.3)."""
+    from ..receipts import lines as receipt_lines
+
+    ctx.verify(
+        f"gift-lines-detached:{gift_id}",
+        lambda: receipt_lines.free_detached(ctx.s, ctx.caller.id, gift_id),
+    )
 
 
 def _gift_line_create(ctx, record_id: str, body: GiftLineRecord) -> None:

@@ -76,4 +76,6 @@
          and how many of each, with the gift; nothing is saved until that dialog's **Save**,
          and its **Discard** puts the cost back (S12.15.7). Another gift from the same
          receipt is offered only what is left, and a line a gift uses stays through a
-         re-reading (S9.8.6). Deleting the gift frees its lines.
+         re-reading (S9.8.6). Deleting the gift frees its lines, and so does detaching the
+         receipt from it: the gift's lines of that receipt go, left for other gifts and for a
+         re-reading, and its cost stays as it was entered.

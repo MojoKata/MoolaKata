@@ -97,6 +97,27 @@ def uses(s: Session, lines: list[ReceiptLine]) -> dict[str, Use]:
     return out
 
 
+def free_detached(s: Session, user_id: str, gift_id: str) -> None:
+    """A gift's lines of a receipt no longer kept with it are taken away with the receipt, so
+    other gifts are offered them and a re-reading may replace them; the gift's cost stays as it
+    was entered (S7.8.9.3)."""
+    from ..store.entities.receipts import ReceiptLink
+
+    kept = select(ReceiptLink.receiptId).where(
+        ReceiptLink.kind == "gift", ReceiptLink.itemId == gift_id, ReceiptLink.deleted == false()
+    )
+    for gl in s.scalars(
+        select(GiftLine)
+        .join(ReceiptLine, ReceiptLine.id == GiftLine.lineId)
+        .where(
+            GiftLine.giftId == gift_id,
+            GiftLine.deleted == false(),
+            ReceiptLine.receiptId.not_in(kept),
+        )
+    ):
+        gl.mark_deleted(user_id, clock.now())
+
+
 def usual_category(s: Session, receipt: Receipt, description: str) -> str | None:
     """The category a line of this description last went to at this merchant (S9.8.9.4.1):
     a line of the same description, case aside, on another receipt of the same payee, by the

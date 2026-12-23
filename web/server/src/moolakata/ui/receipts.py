@@ -666,6 +666,15 @@ def _link_read(ctx, record_id: str) -> ReceiptLinkOut:
     )
 
 
+def _link_delete(ctx, ln: ReceiptLink) -> None:
+    """Detached from a gift, the gift's lines of it go too (S7.8.9.3)."""
+    receipts.unlink(ctx.s, ctx.caller.id, ln)
+    if ln.kind == "gift":
+        from .gifts import _free_detached
+
+        _free_detached(ctx, ln.itemId)
+
+
 save.register(
     save.Kind(
         prefix="RcLnk",
@@ -675,7 +684,7 @@ save.register(
         editable=_link,
         current=lambda ctx, ln: {"receiptId": ln.receiptId, "kind": ln.kind, "itemId": ln.itemId},
         update=_link_update,
-        delete=lambda ctx, ln: receipts.unlink(ctx.s, ctx.caller.id, ln),
+        delete=_link_delete,
         read=_link_read,
     )
 )
