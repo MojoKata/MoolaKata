@@ -8,7 +8,7 @@ above the buttons."""
 import json
 
 import pytest
-from browser import made, signed_in, wait
+from browser import CHECKING_TXNS, drawn_row, made, signed_in, wait
 from edits import edit, make
 from playwright.sync_api import expect
 from test_browser_cov_items import opened
@@ -187,10 +187,8 @@ def test_a_transactions_dialog_has_the_bar_too(browser, household):
     """Every draft dialog draws it, not only the item's."""
     h = household
     path = f"/ui/accounts/{h.checking['id']}/transactions"
-    page, problems = signed_in(
-        browser, h, path, ':is(tr, [role=row]):has-text("Grand Hotel") .row-tool'
-    )
-    page.click(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
+    page, problems = signed_in(browser, h, path, CHECKING_TXNS)
+    drawn_row(page, CHECKING_TXNS, "Grand Hotel").locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-memo", "Two nights")
     refusing(page, whole(READ_ONLY))
