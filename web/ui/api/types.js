@@ -4107,6 +4107,10 @@
  *   | "symbol-watched"
  *   | "sync-account-missing"
  *   | "tag-invalid"
+ *   | "tag-kind-fixed"
+ *   | "tag-not-yours"
+ *   | "tag-public"
+ *   | "tag-public-already"
  *   | "tag-taken"
  *   | "tag-unknown"
  *   | "tagged"
@@ -4665,6 +4669,10 @@
  *       | "symbol-watched"
  *       | "sync-account-missing"
  *       | "tag-invalid"
+ *       | "tag-kind-fixed"
+ *       | "tag-not-yours"
+ *       | "tag-public"
+ *       | "tag-public-already"
  *       | "tag-taken"
  *       | "tag-unknown"
  *       | "tagged"
@@ -5799,9 +5807,12 @@
  */
 
 /**
- * A tag as a draft saves it: its name, lower case, once its owner's.
+ * A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
+ * made; and its colour, the next in turn when it is made (S2.6.1.5.1), changed after.
  * @typedef {Object} TagRecord
  * @property {string} name
+ * @property {boolean} [public]
+ * @property {(number | null)} [colour]
  */
 
 /**
@@ -6720,7 +6731,14 @@
  * @property {string} id
  * @property {string} name
  * @property {number} version
+ * @property {boolean} public
+ * @property {number} colour
+ * @property {string} ownerId
+ * @property {string} ownerName
+ * @property {Access} access
  * @property {number} [uses]
+ * @property {number} [transactions]
+ * @property {number} [receipts]
  */
 
 /**

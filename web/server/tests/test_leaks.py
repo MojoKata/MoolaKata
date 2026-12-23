@@ -246,16 +246,16 @@ def test_a_per_user_record_is_its_users_to_change_and_delete_alone(household):  
 def test_a_per_user_view_declared_configurable_gives_its_user_configurable(household):  # noqa: F811
     """schema.md §7.1 (per-user): one declared configurable gives its user `configurable`, one
     not, not. No table declares it so today: Connection's owner part is written by hand
-    (`_per_user_body`), so both are read here, on Tag's rows declared each way."""
+    (`_per_user_body`), so both are read here, on Rule's rows declared each way."""
     srv, _ = household
-    tag = metadata.tables["Tag"]
+    rule = metadata.tables["Rule"]
     with srv.db.read(unscoped="test") as s:
         for configurable, want in ((True, 1), (False, 0)):
-            how = dataclasses.replace(access_views.seen(tag), configurable=configurable)
-            declared = Table(tag.name, MetaData(), info={**tag.info, "seen": how})
+            how = dataclasses.replace(access_views.seen(rule), configurable=configurable)
+            declared = Table(rule.name, MetaData(), info={**rule.info, "seen": how})
             for sql in (
                 access_views.select_sql(declared),
-                access_views._per_user_body(tag.name, how.key, configurable),
+                access_views._per_user_body(rule.name, how.key, configurable),
             ):
                 got = {int(r[0]) for r in s.execute(text(f"SELECT configurable FROM ({sql})"))}
                 assert got == {want}, (configurable, sql)

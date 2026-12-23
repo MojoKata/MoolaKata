@@ -543,6 +543,8 @@ export const FIELDS = {
   },
   TagRecord: {
     name: {"type": "text"},
+    public: {"type": "bool"},
+    colour: {"type": "int", "nullable": true},
   },
   TaxBookShareRecord: {
     targetId: {"type": "ref", "prefix": "TaxBk"},
@@ -692,7 +694,7 @@ export const CREATES = {
   Split: {"via": "transactionId", "needs": "writable"},
   Src: {"who": "admin"},
   Strat: {"via": "accountId", "needs": "writable"},
-  Tag: {"who": "own"},
+  Tag: {"who": "anyone"},
   TaxBk: {"who": "anyone"},
   TaxFg: {"who": "admin"},
   TbShr: {"via": "targetId", "needs": "shareable"},

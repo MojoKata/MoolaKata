@@ -1,0 +1,278 @@
+"""Public and private tags through the API (requirements S2.6.1, S9.6.1, S12.2.3.3): who sees a
+tag, who renames, recolours, deletes and makes it public, and what each does to the transactions
+and receipts carrying it. Jane makes the tags; John reads and writes her account through a share
+(the other user); the admin is the third."""
+
+import pytest
+from conftest import make_user, sign_in
+from edits import attach, change, new_id, remove, saved, share
+from test_accounts import add, new_account
+from test_receipts import png, upload
+
+
+@pytest.fixture
+def hh(server, admin_client):
+    """Jane's account, shared with John to write, holding a transaction with a receipt."""
+    u = {n: make_user(server, n) for n in ("jane", "john")}
+    c = {**{n: sign_in(server, n) for n in u}, "admin": admin_client}
+    acct = new_account(c["jane"])
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "write"}).status_code == 200
+    t = add(c["jane"], acct["id"], "-4.00", "2026-09-01", payee="Lunch")
+    rid = upload(c["jane"], png()).json()["id"]
+    assert saved(attach(c["jane"], rid, t["id"]))["itemId"] == t["id"]
+    return u, c, acct, t["id"], rid
+
+
+def new_tag(c, name: str, public: bool = False):
+    op = {
+        "op": "create",
+        "entity": "Tag",
+        "id": new_id("Tag"),
+        "fields": {"name": name, "public": public},
+    }
+    return c.post("/ui/api/save", json={"ops": [op]})
+
+
+def listed(c) -> dict[str, dict]:
+    return {
+        f"{t['name']}:{'public' if t['public'] else 'private'}": t
+        for t in c.get("/ui/api/tags").json()["items"]
+    }
+
+
+def _item(c, kind: str, item_id: str) -> dict:
+    if kind == "transaction":
+        return c.get(f"/ui/api/transactions/{item_id}").json()
+    return c.get(f"/ui/api/receipts/{item_id}").json()
+
+
+def tag_item(c, kind: str, item_id: str, tag_ids: list[str]):
+    """The tags the caller sees on the item made `tag_ids`, as its dialog's draft sets them."""
+    rec = _item(c, kind, item_id)
+    entity = "Txn" if kind == "transaction" else "Rcpt"
+    return change(c, entity, rec, tagIds=tag_ids)
+
+
+def names_on(c, kind: str, item_id: str) -> list[str]:
+    return sorted(_item(c, kind, item_id)["tags"])
+
+
+def test_the_list_is_the_users_private_tags_and_the_households_public_ones(hh):
+    """S2.6.1.4: each with its kind, its colour, its maker and what the reader may do."""
+    u, c, *_ = hh
+    saved(new_tag(c["jane"], "mine"))
+    saved(new_tag(c["jane"], "home", public=True))
+    saved(new_tag(c["john"], "his"))
+    jane, john, admin = (listed(c[n]) for n in ("jane", "john", "admin"))
+    assert set(jane) == {"home:public", "mine:private"}
+    assert set(john) == {"home:public", "his:private"}
+    assert set(admin) == {"home:public"}, "an admin sees no one's private tags"
+    home = john["home:public"]
+    assert (home["ownerId"], home["ownerName"]) == (u["jane"].id, "Jane")
+    assert not home["access"]["writable"] and not home["access"]["mine"]
+    assert jane["home:public"]["access"]["writable"] and jane["home:public"]["access"]["mine"]
+    assert admin["home:public"]["access"]["writable"]
+    assert jane["mine:private"]["access"]["deletable"]
+    # In turn: Jane's first two are 0 and 1; John's his sees home, so it is 1 too.
+    assert (jane["mine:private"]["colour"], jane["home:public"]["colour"]) == (0, 1)
+    assert john["his:private"]["colour"] == 1
+
+
+# Who changes a tag (S2.6.1.3): a private one its user alone, whom no one else even reads; a
+# public one its maker and an admin, another reading it without changing it.
+WHO = [
+    (False, "jane", 200),
+    (False, "admin", 404),
+    (False, "john", 404),
+    (True, "jane", 200),
+    (True, "admin", 200),
+    (True, "john", 403),
+]
+
+
+@pytest.mark.parametrize("what", ["rename", "colour", "delete"])
+@pytest.mark.parametrize(("public", "who", "status"), WHO)
+def test_who_renames_recolours_and_deletes_a_tag(hh, public, who, status, what):
+    _, c, *_ = hh
+    t = saved(new_tag(c["jane"], "work", public=public))
+    if what == "rename":
+        r = change(c[who], "Tag", t, name="office")
+    elif what == "colour":
+        r = change(c[who], "Tag", t, colour=4)
+    else:
+        r = remove(c[who], "Tag", t)
+    assert r.status_code == status, r.text
+    mine = listed(c["jane"])
+    key = f"work:{'public' if public else 'private'}"
+    if status != 200:
+        code = "tag-not-yours" if status == 403 else "not-found"
+        assert [e["code"] for e in r.json()["errors"]] == [code]
+        assert mine[key]["colour"] == t["colour"]
+    elif what == "rename":
+        assert key not in mine and f"office:{key.split(':')[1]}" in mine
+    elif what == "colour":
+        assert mine[key]["colour"] == 4
+    else:
+        assert key not in mine
+
+
+@pytest.mark.parametrize("kind", ["transaction", "receipt"])
+def test_a_public_tag_on_an_item_is_seen_by_all_who_see_it_and_a_private_one_by_its_user(hh, kind):
+    """S2.6.1, S9.6.1: Jane's public tag on the item shows to John, who reads it; her private
+    one doesn't. John's tags leave her private one on it, and his taking the public one off
+    takes it off for her too, as tagging is an edit."""
+    _, c, _, txn, rid = hh
+    item = txn if kind == "transaction" else rid
+    home = saved(new_tag(c["jane"], "home", public=True))
+    mine = saved(new_tag(c["jane"], "mine"))
+    his = saved(new_tag(c["john"], "his"))
+    assert tag_item(c["jane"], kind, item, [home["id"], mine["id"]]).status_code == 200
+    assert names_on(c["jane"], kind, item) == ["home", "mine"]
+    assert names_on(c["john"], kind, item) == ["home"]
+    r = tag_item(c["john"], kind, item, [home["id"], his["id"]])
+    assert r.status_code == 200, r.text
+    assert names_on(c["jane"], kind, item) == ["home", "mine"]
+    assert names_on(c["john"], kind, item) == ["his", "home"]
+    assert tag_item(c["john"], kind, item, [his["id"]]).status_code == 200
+    assert names_on(c["jane"], kind, item) == ["mine"]
+    # Another's private tag is no tag of John's to set.
+    r = tag_item(c["john"], kind, item, [mine["id"]])
+    assert r.status_code == 422
+    assert [e["code"] for e in r.json()["errors"]] == ["tag-unknown"]
+
+
+@pytest.mark.parametrize("kind", ["transaction", "receipt"])
+def test_only_who_can_change_the_item_sets_its_tags(hh, kind):
+    """S2.6.1: tagging is an edit. Read only, John sets no tag on the item, public or his own."""
+    u, c, acct, txn, rid = hh
+    item = txn if kind == "transaction" else rid
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
+    home = saved(new_tag(c["jane"], "home", public=True))
+    his = saved(new_tag(c["john"], "his"))
+    for tag in (home, his):
+        r = tag_item(c["john"], kind, item, [tag["id"]])
+        assert r.status_code == 403, r.text
+    assert names_on(c["jane"], kind, item) == []
+
+
+def test_the_tags_page_counts_transactions_and_receipts_apart(hh):
+    """S12.2.3.3: how many transactions and receipts each is on, rules in its uses alone."""
+    _, c, _, txn, rid = hh
+    work = saved(new_tag(c["jane"], "work", public=True))
+    for kind, item in (("transaction", txn), ("receipt", rid)):
+        assert tag_item(c["jane"], kind, item, [work["id"]]).status_code == 200
+    for who in ("jane", "john"):
+        t = listed(c[who])["work:public"]
+        assert (t["transactions"], t["receipts"], t["uses"]) == (1, 1, 2), who
+    assert listed(c["admin"])["work:public"]["transactions"] == 0, "counts what its reader sees"
+
+
+def make_public(c, t: dict):
+    return c.post(f"/ui/api/tags/{t['id']}/public", headers={"If-Match": str(t["version"])})
+
+
+def test_a_private_tag_made_public_is_the_households_with_its_colour(hh):
+    """S2.6.1.1: John then sees it with what carries it; it is never made private again."""
+    _, c, _, txn, rid = hh
+    work = saved(new_tag(c["jane"], "work"))
+    work = saved(change(c["jane"], "Tag", work, colour=6))
+    for kind, item in (("transaction", txn), ("receipt", rid)):
+        assert tag_item(c["jane"], kind, item, [work["id"]]).status_code == 200
+    r = make_public(c["jane"], work)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert (out["id"], out["public"], out["colour"]) == (work["id"], True, 6)
+    assert names_on(c["john"], "transaction", txn) == ["work"]
+    assert names_on(c["john"], "receipt", rid) == ["work"]
+    again = make_public(c["jane"], out)
+    assert again.status_code == 409 and again.json()["errors"][0]["code"] == "tag-public-already"
+    back = change(c["jane"], "Tag", out, public=False)
+    assert [e["code"] for e in back.json()["errors"]] == ["tag-kind-fixed"]
+    activity = [x["kind"] for x in c["jane"].get("/ui/api/activity").json()["items"]]
+    assert "tag.made-public" in activity
+
+
+def test_a_private_tag_made_public_where_a_public_one_has_its_name_takes_that_one(hh):
+    """S2.6.1.1, S2.6.1.5.2: its transactions and receipts take John's public dining, and its
+    colour, and the private one goes."""
+    _, c, _, txn, rid = hh
+    saved(new_tag(c["john"], "dining", public=True))
+    # A private one isn't made while the public one has the name: made before it.
+    assert new_tag(c["jane"], "dining").json()["errors"][0]["code"] == "tag-public"
+    public = listed(c["jane"])["dining:public"]
+    saved(change(c["john"], "Tag", public, name="eating"))
+    mine = saved(new_tag(c["jane"], "dining"))
+    saved(change(c["john"], "Tag", listed(c["john"])["eating:public"], name="dining"))
+    for kind, item in (("transaction", txn), ("receipt", rid)):
+        assert tag_item(c["jane"], kind, item, [mine["id"]]).status_code == 200
+    r = make_public(c["jane"], mine)
+    assert r.status_code == 200, r.text
+    assert r.json()["id"] == public["id"]
+    have = listed(c["jane"])
+    assert set(have) == {"dining:public"}
+    assert (have["dining:public"]["transactions"], have["dining:public"]["receipts"]) == (1, 1)
+    assert have["dining:public"]["colour"] == public["colour"]
+
+
+def test_make_public_is_its_users_alone_at_the_version_they_read(hh):
+    _, c, *_ = hh
+    work = saved(new_tag(c["jane"], "work"))
+    for who in ("john", "admin"):
+        assert make_public(c[who], work).status_code == 404
+    stale = make_public(c["jane"], {**work, "version": work["version"] + 1})
+    assert stale.status_code == 412
+    r = c["jane"].post(f"/ui/api/tags/{work['id']}/public")
+    assert r.status_code == 428
+
+
+def test_a_public_tag_deleted_comes_off_everyones_transactions_and_receipts(hh):
+    """S2.6.1.3, S12.2.3.3: an admin deletes Jane's public tag: it comes off what John tagged
+    with it as well."""
+    _, c, _, txn, rid = hh
+    home = saved(new_tag(c["jane"], "home", public=True))
+    assert tag_item(c["john"], "transaction", txn, [home["id"]]).status_code == 200
+    assert tag_item(c["john"], "receipt", rid, [home["id"]]).status_code == 200
+    assert remove(c["admin"], "Tag", listed(c["admin"])["home:public"]).status_code == 200
+    for who in ("jane", "john"):
+        assert names_on(c[who], "transaction", txn) == []
+        assert names_on(c[who], "receipt", rid) == []
+
+
+def test_a_colour_off_the_palette_is_refused(hh):
+    _, c, *_ = hh
+    t = saved(new_tag(c["jane"], "work"))
+    for colour in (-1, 8):
+        r = change(c["jane"], "Tag", t, colour=colour)
+        assert r.status_code == 422, r.text
+        assert r.json()["errors"][0]["field"] == "colour"
+
+
+def test_a_rename_onto_a_public_tags_name_is_refused_and_a_public_one_onto_a_private_one_isnt(hh):
+    """S2.6.1.2: a private tag isn't named as a public one is; a public tag may share its name
+    with private tags."""
+    _, c, *_ = hh
+    saved(new_tag(c["john"], "home", public=True))
+    mine = saved(new_tag(c["jane"], "mine"))
+    r = change(c["jane"], "Tag", mine, name="Home")
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("tag-public", "There is a public tag home.")
+    ]
+    work = saved(new_tag(c["jane"], "work", public=True))
+    assert saved(change(c["jane"], "Tag", work, name="mine"))["name"] == "mine"
+    assert set(listed(c["jane"])) == {"home:public", "mine:public", "mine:private"}
+    other = saved(new_tag(c["jane"], "other", public=True))
+    r = change(c["jane"], "Tag", other, name="home")
+    assert r.json()["errors"][0]["code"] == "tag-public"
+
+
+def test_a_removed_receivers_private_tags_go_and_public_ones_stay(hh):
+    """S10.4: taken off the share, John loses his private tags on Jane's transactions; a public
+    tag he set is the household's, and stays."""
+    u, c, acct, txn, _ = hh
+    home = saved(new_tag(c["john"], "home", public=True))
+    his = saved(new_tag(c["john"], "his"))
+    assert tag_item(c["john"], "transaction", txn, [home["id"], his["id"]]).status_code == 200
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "none"}).status_code == 200
+    assert names_on(c["jane"], "transaction", txn) == ["home"]
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
+    assert names_on(c["john"], "transaction", txn) == ["home"]

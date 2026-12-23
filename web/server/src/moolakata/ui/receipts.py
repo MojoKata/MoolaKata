@@ -78,7 +78,7 @@ class ReceiptRow(Model):
     amount: Money | None
     payee: str | None
     notes: str | None
-    tags: list[str]  # the reader's own, by name (S2.6)
+    tags: list[str]  # those the reader sees, by name (S9.6.1)
     tagIds: list[str]
     links: list[LinkOut]
     # What else it is kept with that this reader can't read: counted, never named (S9.3).
@@ -512,7 +512,7 @@ class ReceiptRecord(Model):
     amount: Money | None = None
     payee: str | None = None
     notes: str | None = None
-    tagIds: list[IdOf("Tag")] = Field(  # type: ignore[valid-type]  # the saver's own
+    tagIds: list[IdOf("Tag")] = Field(  # type: ignore[valid-type]  # those the saver sees
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
     keep: bool = False
@@ -571,7 +571,7 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
             filled.discard("amount")
             r.totalChecked = True
     r.filled = exactjson.dumps(sorted(filled))
-    tags.owned(ctx.s, ctx.caller.id, body.tagIds)
+    tags.usable(ctx.s, ctx.caller.id, body.tagIds)
     tags.set_on(ctx.s, "receipt", r.id, ctx.caller.id, body.tagIds, ctx.caller.id)
     r.keep = body.keep
 

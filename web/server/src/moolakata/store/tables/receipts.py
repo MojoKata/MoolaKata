@@ -77,7 +77,7 @@ Receipt = record(
     sortings={"default": ("-createdAt", "-id"), "oldest first": ("createdAt", "id")},
 )
 
-# A receipt's tags (S9.1), each its tagger's own (Tag).
+# A receipt's tags (S9.6.1): public ones the household's, private ones their user's (Tag).
 ReceiptTags = pairs(
     "ReceiptTags",
     Column("receiptId", Text, ForeignKey("Receipt.id", ondelete="CASCADE"), nullable=False),

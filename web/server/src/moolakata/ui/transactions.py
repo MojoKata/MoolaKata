@@ -156,7 +156,7 @@ class TxnOut(Model):
     splits: list[SplitOut]
     # A sale's lots, picked (S2.3), or a gift of shares' lots, given (S7.9.3).
     picks: list[PickOut] = Field(default_factory=list)
-    tags: list[str]  # the reader's own, by name
+    tags: list[str]  # those the reader sees, by name (S2.6.1)
     tagIds: list[str]
     receipts: int
     access: Access
@@ -214,7 +214,7 @@ SOURCES = ("employee", "employer", "rollover", "conversion")
 
 
 def _tags(s: Session, user_id: str, txn_ids: list[str]) -> dict[str, list]:
-    """A user's own tags on transactions (S10.4: annotations are the user's own)."""
+    """The tags a user sees on transactions: the public ones and their private ones (S2.6.1)."""
     return tags.of(s, "transaction", user_id, txn_ids)
 
 
@@ -425,11 +425,11 @@ class TxnFilters:
 def _fields(c: Caller) -> dict[str, listfilter.Field]:
     """The columns Transactions' grid filters by (S12.2.3): a category holds its
     subcategories' rows and those split to it, and no category is one still needing one, as
-    the budget's uncategorised count reads it (S7.3.1); tags are the caller's own (S10.4)."""
+    the budget's uncategorised count reads it (S7.3.1); tags are those the caller sees (S2.6.1)."""
     live_tags = (
         select(TransactionTag.transactionId)
         .join(Tag, Tag.id == TransactionTag.tagId)
-        .where(Tag.ownerId == c.id, Tag.deleted == false(), TransactionTag.deleted == false())
+        .where(tags.visible(c.id), Tag.deleted == false(), TransactionTag.deleted == false())
     )
 
     def in_categories(vs: list) -> ColumnElement:
@@ -853,7 +853,7 @@ def _make(ctx, body: TxnRecord, txn_id: str):
     _write_lots(ctx, t, _made_rows(s, t, a, typed))
     _reinvested(ctx, t)
     if body.tagIds:
-        tags.owned(s, c.id, body.tagIds)
+        tags.usable(s, c.id, body.tagIds)
         tags.set_on(s, "transaction", t.id, c.id, body.tagIds, c.id)
     _match(s, t, a.ownerId)
     s.flush()
@@ -1016,7 +1016,7 @@ def _change(ctx, t: Transaction, a: Account, body: TxnRecord, sent: set[str]) ->
     if {"kind", "amount", "date", "dividendType"} & set(changed):
         _reinvested(ctx, t)
     if "tagIds" in sent:
-        tags.owned(s, c.id, body.tagIds)
+        tags.usable(s, c.id, body.tagIds)
         tags.set_on(s, "transaction", t.id, c.id, body.tagIds, c.id)
     return changed
 
@@ -1299,7 +1299,7 @@ class TxnRecord(Model):
     # splits, each part's instead.
     deductible: bool | None = None
     cleared: bool = False
-    tagIds: list[IdOf("Tag")] = _set_of()  # type: ignore[valid-type]  # the saver's own (S2.6)
+    tagIds: list[IdOf("Tag")] = _set_of()  # type: ignore[valid-type]  # those the saver sees (S2.6.1)
     leftOutOf: list[IdOf("Bdgt")] = _set_of()  # type: ignore[valid-type]
     splitRatio: Quantity | None = None  # a split's new shares for each one held (S2.4)
     # An option trade's contract (S3.2), `symbol` its underlying: made with the trade.
