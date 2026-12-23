@@ -467,6 +467,26 @@ def test_a_shared_tax_book_crosses_with_its_row(server, jane):
     assert (got[t["id"]][""]["id"], got[t["id"]][""]["year"]) == (t["id"], 2025)
 
 
+def test_documents_are_for_the_links_people_here_and_its_items_as_they_are_now(server, jane):
+    """S11.3: a link's documents are worked out for its people here, as the items are when
+    they are worked out: none for a person who has left the link since its items were read,
+    and no monthly totals for a budget deleted since."""
+    from moolakata.links import serve
+    from moolakata.store.entities.budgets import Budget
+
+    a = _made(make(jane, "Acct", name="Checking", type="checking"))["id"]
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"]
+    link_id = _to_bart(server, ("account", a), ("budget", b))
+    items, _ = serve.shared_items(server, link_id)
+    assert any(p.startswith(serve.TOTALS) for i, p, _ in serve.doc_keys(server, link_id, items))
+    items[a].viewers.add("lisa")  # a person of the link's who has left it since
+    with server.db.tx(unscoped="test") as s:
+        s.get(Budget, b).mark_deleted(SYSTEM)
+    keyed = serve.doc_keys(server, link_id, items)
+    assert {v for _, _, v in keyed} == {"bart"}
+    assert {(i, p) for i, p, _ in keyed if p.startswith(serve.TOTALS)} == set()
+
+
 def test_a_gifts_documents_cross_only_with_include_receipts(server, jane):
     """S11.3.1.1.3, S11.5.1: a gift plan's gifts cross with their documents when it includes
     receipts for its linked readers, and with none when it doesn't."""

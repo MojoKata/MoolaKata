@@ -899,6 +899,35 @@ def test_a_copy_records_each_schema_revision_it_ran_numbered_from_one(monkeypatc
     assert revisions(engine) == [(n,) for n in range(1, first + 2)]
 
 
+@pytest.mark.parametrize("had", [1, 2])
+def test_a_copy_from_an_earlier_revision_records_its_changes_by_how_far_they_reach(had):
+    # link-protocol.md §4.4, S11.9.11: a copy that recorded its changes by the source's sequence
+    # (revision 1) starts that record again by `upTo`; one recorded by `upTo` (revision 2) keeps
+    # its record and gains the revision each change was read at. Both gain the budget's totals.
+    from sqlalchemy import create_engine, inspect
+
+    from moolakata.links import copydb
+
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.exec_driver_sql('CREATE TABLE "Revision" (n INTEGER PRIMARY KEY)')
+        for n in range(1, had + 1):
+            conn.exec_driver_sql(f'INSERT INTO "Revision" VALUES ({n})')
+        reach = "seq" if had == 1 else '"upTo"'
+        conn.exec_driver_sql(
+            f'CREATE TABLE "Applied" (n INTEGER PRIMARY KEY, {reach} INTEGER NOT NULL,'
+            ' since INTEGER, more INTEGER NOT NULL, "appliedAt" TEXT NOT NULL)'
+        )
+        conn.exec_driver_sql("INSERT INTO \"Applied\" VALUES (1, 7, NULL, 0, '2030-01-01')")
+    assert copydb.upgrade(engine) == len(copydb.REVISIONS)
+    cols = {c["name"] for c in inspect(engine).get_columns("Applied")}
+    assert {"upTo", "revision"} <= cols and "seq" not in cols
+    assert inspect(engine).has_table("Totals")
+    with engine.connect() as conn:
+        kept = conn.execute(select(copydb.Applied.c.upTo, copydb.Applied.c.revision)).all()
+    assert kept == ([] if had == 1 else [(7, None)])
+
+
 def test_each_copy_has_its_own_apply_lock_held_by_every_apply_of_it():
     # S11.9.5.3: one apply of a copy at a time, every apply of it taking the same lock; another
     # copy's applies never wait on it.

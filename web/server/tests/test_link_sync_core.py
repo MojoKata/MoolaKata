@@ -215,6 +215,54 @@ def test_a_large_change_comes_in_parts_oldest_to_newest_each_within_its_size(ser
             assert all(r["row"].get("date") != last for r in later) or not p.get("cursor")
 
 
+def test_a_days_records_go_whole_into_the_next_part_when_they_dont_fit(server, jane, monkeypatch):  # noqa: F811
+    """S11.4: parts hold whole days: a day whose records don't all fit after others goes whole
+    into the next part, each record once, oldest first, read from the store a chunk at a time."""
+    days = [f"2025-02-{d:02}" for d in range(1, 13)]
+    a = _account(jane, days=days * 3)
+    link_id = _to_bart(server, ("account", a))
+    peer = _paired(server, link_id)
+    monkeypatch.setattr(serve, "PART_BYTES", 5000)
+    monkeypatch.setattr(records, "CHUNK", 4)
+    opened = _whole_change(server, link_id, peer, 0)
+    assert len(opened) > 3, "the change travels in parts"
+    txns = [(i, r["row"]["date"]) for i, p in enumerate(opened) for r in _rows([p], "Transaction")]
+    assert len(txns) == len({r["key"] for r in _rows(opened, "Transaction")}) == 36
+    assert [d for _, d in txns] == sorted(d for _, d in txns), "oldest to newest"
+    for day in days:
+        assert len({i for i, d in txns if d == day}) == 1, f"{day} is in one part"
+
+
+def test_receipts_files_come_in_parts_each_once_oldest_first(server, jane, monkeypatch):  # noqa: F811
+    """S11.4, S11.5.1: a change's files come after its records, as many to a part as fit, read
+    a chunk at a time, each once and oldest first, the next part carrying on after the last."""
+    from edits import attach
+    from test_link_serve import _receipt
+
+    from moolakata.links import files
+
+    days = [f"2025-03-{d:02}" for d in range(1, 6)]
+    a = _account(jane)
+    sent = []
+    for n, day in enumerate(days):
+        t = _made(make(jane, "Txn", accountId=a, date=day, amount="-1.00", payee="Shop"))["id"]
+        sent.append(_receipt(jane, 40 + n))
+        attach(jane, sent[-1], t)
+    link_id = _to_bart(server, ("account", a), receipts=(a,))
+    peer = _paired(server, link_id)
+    whole = [f["id"] for p in _whole_change(server, link_id, peer, 0) for f in p["files"]]
+    assert sorted(whole) == sorted(sent)
+    one = max(
+        len(exactjson.dumps(f)) for f in (_whole_change(server, link_id, peer, 0)[0]["files"])
+    )
+    monkeypatch.setattr(serve, "PART_BYTES", 3 * one)
+    monkeypatch.setattr(files, "CHUNK", 2)
+    opened = _whole_change(server, link_id, peer, 0)
+    got = [f["id"] for p in opened for f in p["files"]]
+    assert got == whole, "each once, in the same order"
+    assert max(len(p["files"]) for p in opened) < len(sent), "the files span parts"
+
+
 def test_a_restart_mid_change_carries_on_from_the_cursor_and_loses_nothing(server, long_history):
     """S11.4: this server holds nothing between parts. A peer that stopped part-way sends its
     `have` and the cursor of the last part it took at its next exchange; the change carries on
@@ -287,6 +335,72 @@ def test_a_part_for_another_have_is_none(server, long_history):
     first = parts.change_for(server, link_id, 0, False)
     cursor = {**first["cursor"], "full": False, "from": 5}
     assert parts.next_part(server, link_id, 6, cursor) is None
+
+
+def _first_keys(server, link_id, peer, cursor=None) -> list[tuple[str, str]]:
+    part = parts.change_for(server, link_id, 0, False, cursor)
+    return [(r["table"], r["key"]) for r in _open(peer, part)["rows"]]
+
+
+@pytest.mark.parametrize("cursor", ["cursor", {"phase": "elsewhere"}, "another have"])
+def test_an_exchange_with_a_cursor_it_cant_carry_on_starts_its_change_again(
+    server, long_history, cursor
+):
+    """link-protocol.md §4.4.3, §4.4.5: a cursor not in the shape parts carry, or one of a
+    change from another `have`, is given up: the exchange's change starts again from its first
+    part, as one with no cursor does."""
+    link_id, peer, _ = long_history
+    fresh = _first_keys(server, link_id, peer)
+    if cursor == "another have":
+        cursor = {**parts.change_for(server, link_id, 0, False)["cursor"], "full": False, "from": 5}
+    assert _first_keys(server, link_id, peer, cursor) == fresh
+
+
+def test_a_change_under_way_stops_when_the_peers_copy_has_no_key_any_more(server, long_history):
+    """link-protocol.md §4.4.4: a peer whose copy no longer sends its access key (its copy made
+    again) gets no more parts of the change under way: its next exchange starts again."""
+    link_id, _, _ = long_history
+    first = parts.change_for(server, link_id, 0, False)
+    with server.db.tx(unscoped="test") as s:
+        s.get(Link, link_id).peerCopyKey = None
+    assert parts.next_part(server, link_id, 0, first["cursor"]) is None
+
+
+def test_a_document_its_person_cant_read_isnt_sent_and_one_sent_is_taken_back(
+    server,
+    jane,  # noqa: F811
+    monkeypatch,
+):
+    """S11.3, link-protocol.md §4.4.2: a document crosses as its person sees it here, only when
+    they can read it: one they can't isn't sent, its item's other documents still are, and one
+    sent before is taken out of the copy. Kept as a second guard behind the shares: the
+    stand-in is a list of the kind the person can't read."""
+    from moolakata.errors import Problem
+
+    a = _account(jane, days=("2026-03-01",))
+    link_id = _to_bart(server, ("account", a))
+    peer = _paired(server, link_id)
+    listed = serve._rows
+
+    def unreadable(srv, kind, c):
+        raise Problem(403, "forbidden", "Not this person's to read.")
+
+    def docs(opened):
+        return {(d["itemId"], d["path"]) for p in opened for d in p["docs"]}
+
+    monkeypatch.setattr(serve, "_rows", unreadable)
+    first = _whole_change(server, link_id, peer, 0)
+    assert (a, "") not in docs(first) and {i for i, _ in docs(first)} == {a}
+    _, worked_out = serve.work_out(server, link_id)
+    assert (a, "", "bart") not in worked_out and (a, "", "") not in worked_out
+    monkeypatch.setattr(serve, "_rows", listed)
+    second = _whole_change(server, link_id, peer, first[0]["upTo"])
+    assert (a, "") in docs(second)
+    _made(make(jane, "Txn", accountId=a, date="2026-03-02", amount="-1.00", payee="Shop"))
+    monkeypatch.setattr(serve, "_rows", unreadable)
+    third = _whole_change(server, link_id, peer, second[0]["upTo"])
+    gone = [d for p in third for d in p["docsRemoved"]]
+    assert gone == [{"itemId": a, "path": "", "viewer": "bart"}]
 
 
 # ---------- the receiving side ----------
@@ -364,6 +478,32 @@ def test_progress_keeps_only_the_counts_the_peer_sent_as_counts(progress, want):
         link.syncFileBytes,
         link.syncFileBytesTotal,
     ) == want
+
+
+def test_progress_keeps_only_the_dates_the_peer_sent_as_dates():
+    """S11.7.1: how far a change has come by date, from its oldest record to the newest so far;
+    a value that isn't a day is left out."""
+    from moolakata.links import receive
+
+    link = Link(id="Link_x", state="active", role="inviter", createdById="User_x")
+    receive.progress_of(link, {"from": "2025-01-02", "through": "2025-02-30"})
+    assert (link.syncFrom, link.syncThrough) == (dt.date(2025, 1, 2), None)
+    receive.progress_of(link, {"from": 20250102, "through": "2025-03-04"})
+    assert (link.syncFrom, link.syncThrough) == (None, dt.date(2025, 3, 4))
+
+
+@pytest.mark.parametrize(
+    ("kept", "want"), [(None, None), ('{"upTo": 7}', {"upTo": 7}), ("[7]", None), ("{7", None)]
+)
+def test_a_change_is_under_way_only_by_a_cursor_kept_whole(kept, want):
+    """S11.7.1, link-protocol.md §4.4.3: the change under way from the peer is the cursor its
+    last part carried, kept as it came; a cursor kept that doesn't read as one names none, and
+    the next exchange reads the change again from the same `have`."""
+    from moolakata.links import receive
+
+    link = Link(id="Link_x", state="active", role="inviter", createdById="User_x")
+    link.pullCursor = kept
+    assert receive.under_way_of(link) == want
 
 
 # ---------- the copy's order (S11.9.5.3) ----------

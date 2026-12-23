@@ -7,7 +7,7 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
-from edits import make, tag
+from edits import make, new_id, saved, tag
 from test_link_serve import _giving, _made, _paired, _receipt, _to_bart, jane  # noqa: F401 - fixture
 from test_link_sync_core import _rows, _whole_change
 
@@ -608,16 +608,25 @@ def test_a_receipts_meta_carries_its_public_tags_and_no_type(server, jane):  # n
     rid = _receipt(jane, 12)
     attach(jane, rid, t)
     secret = tag(jane, "secret")
+
+    def public_tag(name):
+        op = {"op": "create", "entity": "Tag", "id": new_id("Tag"),
+              "fields": {"name": name, "public": True}}  # fmt: skip
+        return saved(jane.post("/ui/api/save", json={"ops": [op]}))["id"]
+
+    public = [public_tag(name) for name in ("zoo", "home")]
     with server.db.tx(unscoped="test") as s:
         s.get(Receipt, rid).payee = "Corner Shop"
-        s.execute(
-            metadata.tables["ReceiptTags"]
-            .insert()
-            .values(receiptId=rid, tagId=secret, createdAt=dt.datetime.now(dt.UTC))
-        )
+        for t_id in (secret, *public):
+            s.execute(
+                metadata.tables["ReceiptTags"]
+                .insert()
+                .values(receiptId=rid, tagId=t_id, createdAt=dt.datetime.now(dt.UTC))
+            )
     (f,) = _files(_change(server, ("account", a), receipts=(a,))).values()
     assert f["meta"]["payee"] == "Corner Shop" and f["meta"]["transactionId"] == t
-    assert f["meta"]["tags"] == []  # a private tag stays home
+    # Its public tags by name; a private tag stays home.
+    assert f["meta"]["tags"] == ["home", "zoo"]
     assert not {"type", "contentType", "mediaType"} & (set(f) | set(f["meta"]))
     assert f["thumbnail"] is None or f["thumbnail"].startswith("data:image/webp;base64,")
 
@@ -767,6 +776,24 @@ def test_a_budget_goes_whole_when_an_account_it_counts_is_shared_or_unshared(ser
     (third,) = copy.pull()
     assert third["removed"] == [a] and b in third["whole"]
     assert copy.rows("BudgetLeaveOuts") == set()
+
+
+def test_an_items_files_leave_with_it_when_it_is_unshared(server, jane):  # noqa: F811
+    """S11.5.1, link-protocol.md §4.4.1: an item taken off the link is removed, and its files
+    with it: they aren't named one by one as files taken back."""
+    from edits import attach
+
+    a, other = _account(jane), _account(jane, "Savings")
+    rid = _receipt(jane, 13)
+    attach(jane, rid, _txn(jane, a))
+    copy = _Copy(server)
+    copy.share("account", a, "Bart", receipts=True)
+    copy.share("account", other, "Bart", receipts=True)
+    (first,) = copy.pull()
+    assert [f["id"] for f in first["files"]] == [rid]
+    copy.unshare("account", a, "Bart")
+    (second,) = copy.pull()
+    assert second["removed"] == [a] and second["filesRemoved"] == []
 
 
 def test_an_item_reticked_holds_its_documents_only_while_ticked(server, jane):  # noqa: F811

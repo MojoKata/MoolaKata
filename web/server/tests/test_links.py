@@ -1705,6 +1705,36 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
     assert links_of(ca)["links"][0]["refusal"] == "change 4 fails its signature check"
 
 
+def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(admins, monkeypatch):
+    """S11.7, link-protocol.md §4.3.5: the peer is told of a change refused here in a call of
+    its own; when that call fails, the link still shows refusing, with its reason, and the peer
+    shows nothing refused until it is told at a later exchange."""
+    from moolakata.links import changes, manage, serve
+
+    a, _b, ca, cb, _ = admins
+    a_id, b_id = linked(ca, cb)
+    assert ca.post(f"/ui/api/settings/links/{a_id}/pause", json={"for": "1d"}).is_success
+    with a.db.read(unscoped="test") as s:
+        own_a = keys.private_key(s, a.keys.secrets)
+    beyond = {"upTo": 0, "asOf": "2026-01-01T00:00:00", "removed": [], "items": []}
+    monkeypatch.setattr(
+        serve, "removals_for", lambda srv, link_id: (changes.sign(own_a, beyond), [])
+    )
+    real = manage.call
+
+    def call(srv, link_id, path, data=None):
+        if path == "/link/v1/deliver" and "refused" in (data or {}):
+            raise client.LinkError("unreachable", "the linked server couldn't be reached")
+        return real(srv, link_id, path, data)
+
+    monkeypatch.setattr(manage, "call", call)
+    out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
+    why = "change 0 comes over a paused link but holds more than removals and narrowings"
+    assert out["refusal"] == why and out["state"] == "active"
+    with a.db.read(unscoped="test") as s:
+        assert s.get(Link, a_id).peerRefusal is None, "not told"
+
+
 def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
     """S11.7, S13.7.9: a value the peer chose, quoted in this server's reason for refusing a
     change it delivered, reaches the *refusing* alert with its tags stripped, as one line of
