@@ -293,7 +293,10 @@ gh run watch -R MojoKata/MoolaKata "$(gh run list -R MojoKata/MoolaKata --workfl
   --branch v0.2.0 --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
-Five jobs. The first three took about two minutes in all at 0.1.0:
+Five jobs, after **changes**, which on a tag only reads the commit's tree and lets the builds
+run (a pull request's run skips its builds when a passing run built the same tree,
+S17.10.2; a tag's never does). One more, **the tree it built, kept**, runs on a pull
+request only, so it shows as skipped. The first three took about two minutes in all at 0.1.0:
 
 1. **build and smoke (amd64)** and **build and smoke (arm64)**, side by side, on runners
    of their own architecture. Each first checks that the tag names `web/VERSION`, then runs
