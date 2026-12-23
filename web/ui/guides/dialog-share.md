@@ -3,6 +3,11 @@
 Who else has this item, and at which level. Nothing changes until **Save**. When someone loses
 access, it ends on their next request.
 
+Sharing a budget shows the names of the accounts it counts; a tax book, a gift plan or a
+projection shows the names of what it is built from the same way, to everyone you share it with,
+here and on a linked server. Nothing more of them shows: no transactions, no balances beyond the
+item's own figures. If an account's name shouldn't be seen, don't share what counts it.
+
 ## People
 
 Every active user. **Read** sees everything and changes nothing; **Write** also changes what it
