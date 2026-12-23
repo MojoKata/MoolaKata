@@ -322,56 +322,52 @@ def _note_viewed(srv, user_id: str, link_id: str) -> None:
 
 @router.get("/linked/{link_id}/items", response_model=list[LinkedRow])
 def items(link_id: str, request: Request, c: Caller = Depends(caller)):
-    """What this household shares with you, each with its row (S12.10.3.4)."""
-    from ..links import copydb
-
-    srv = server(request)
-    with srv.db.read(user=c.id) as s:
-        o = _open(srv, s, c, link_id)
-    out = []
-    with o.engine.connect() as conn:
-        rows = {
-            r.itemId: exactjson.marked(exactjson.loads(r.body))
-            for r in conn.execute(
-                ordered(
-                    select(copydb.Doc).where(copydb.Doc.c.path == "", copydb.Doc.c.viewer == c.id),
-                    "default",
-                    model=copydb.Doc,
-                )
-            )
-        }
-        for it in conn.execute(ordered(select(copydb.Item), "default", model=copydb.Item)):
-            if c.id not in json.loads(it.viewers or "[]"):
-                continue
-            out.append(
-                LinkedRow(
-                    id=it.id,
-                    kind=it.kind,
-                    name=it.name,
-                    ownerName=it.ownerName,
-                    asOf=it.asOf,
-                    row=rows.get(it.id),
-                )
-            )
-    return out
+    """What this household shares with you, each with its row (S12.10.3.4), drawn by its
+    source's release in the copy's worker (S11.10.1)."""
+    return _listed(_window(request, c, link_id))
 
 
 @router.get("/linked/{link_id}/doc")
 def doc(link_id: str, path: str, request: Request, c: Caller = Depends(caller)):
     """One document of an item shared with you, as its source answered it for you."""
-    from ..links import copydb
+    return _window(request, c, link_id)
+
+
+def _window(request: Request, c: Caller, link_id: str) -> Response:
+    """A read of the linked window, reverse-proxied to the worker of its source's release
+    once the person and the unlock are checked here (S11.10.1, S12.10.3): its path and query
+    as they came, the person named to it."""
+    from ..links import workers
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
-        o = _open(srv, s, c, link_id)
-    with o.engine.connect() as conn:
-        body = conn.execute(
-            select(copydb.Doc.c.body).where(copydb.Doc.c.path == path, copydb.Doc.c.viewer == c.id)
-        ).scalar()
-    if body is None:
-        raise Problem(404, "not-shared", "That isn't shared with you, or hasn't arrived yet.")
-    # Kept as its source wrote it, exact numbers and all (S13.8.2).
-    return Response(content=body, media_type="application/json")
+        _open(srv, s, c, link_id)
+        link = s.get(Link, link_id)
+    try:
+        status, headers, body = workers.forward(
+            srv, link, c.id, request.method, request.url.path, request.url.query
+        )
+    except workers.WindowError as e:
+        raise Problem(e.status, e.code, e.message) from None
+    return Response(body, status_code=status, headers=dict(headers))
+
+
+def _listed(answer: Response) -> list:
+    """A list the worker answered, whole, for the route to page (S13.8.5) and to check row by
+    row against its model, as this server checks what any worker answers."""
+    try:
+        got = exactjson.loads(answer.body)
+    except ValueError:
+        got = None
+    if answer.status_code != 200 or not isinstance(got, list):
+        detail = got.get("detail") if isinstance(got, dict) else None
+        code = got.get("code") if isinstance(got, dict) else None
+        raise Problem(
+            answer.status_code if answer.status_code != 200 else 503,
+            str(code or "worker"),
+            str(detail or "Its window answered in no shape this server reads."),
+        )
+    return exactjson.marked(got)
 
 
 class LinkedFile(Model):
@@ -400,26 +396,7 @@ def _mine_items(conn, user_id: str) -> set[str]:
 @router.get("/linked/{link_id}/files", response_model=list[LinkedFile])
 def files(link_id: str, request: Request, c: Caller = Depends(caller)):
     """The receipts that crossed with items shared with you (S11.5.1)."""
-    from ..links import copydb
-
-    srv = server(request)
-    with srv.db.read(user=c.id) as s:
-        o = _open(srv, s, c, link_id)
-    with o.engine.connect() as conn:
-        mine = _mine_items(conn, c.id)
-        return [
-            LinkedFile(
-                id=r.id,
-                itemId=r.itemId,
-                contentType=r.contentType,
-                length=r.length,
-                thumbnail=r.thumbnail,
-                meta=json.loads(r.meta or "{}"),
-                arrived=bool(r.fileName),
-            )
-            for r in conn.execute(ordered(select(copydb.File), "default", model=copydb.File))
-            if r.itemId in mine
-        ]
+    return _listed(_window(request, c, link_id))
 
 
 @router.get("/linked/{link_id}/files/{file_id}")

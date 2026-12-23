@@ -46,6 +46,8 @@ class Link(Record):
     brokenAt: dt.datetime | None = None
     refusal: str | None = None
     peerRefusal: str | None = None
+    downloadsAllowedAt: dt.datetime | None = None
+    downloadsAllowedById: str | None = None
 
 
 @dataclass(kw_only=True, eq=False)

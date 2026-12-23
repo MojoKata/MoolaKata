@@ -1,0 +1,330 @@
+"""A linked copy's worker (requirements S11.10): its sandbox's refusals, the window
+reverse-proxied to it, the copy migrated forward by the release's own revisions, which release
+can run and why not, consent once per link, fetching ahead, and the registry-only pulls of a
+copy that can't take data (S11.10.4, S11.9.5.4)."""
+
+import datetime as dt
+import json
+
+import pytest
+from sqlalchemy import insert
+from test_copies import setup  # noqa: F401 - the fixture
+
+from moolakata import clock
+from moolakata.links import copydb, workers
+from moolakata.links.copy import folder
+from moolakata.releases import catalog, this_arch
+from moolakata.sandbox import landlock_abi
+from moolakata.store.entities.links import Link
+
+
+def _words(admin, link_id) -> str:
+    return " ".join(admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"])
+
+
+def _unlocked(server, setup):  # noqa: F811
+    link_id, admin, jane, john = setup
+    r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": _words(admin, link_id)})
+    assert r.status_code == 200, r.text
+    return link_id, admin, jane, john
+
+
+def _jane_id(jane) -> str:
+    return jane.get("/ui/api/session").json()["user"]["id"]
+
+
+def _set(server, link_id, **values) -> None:
+    with server.db.tx(unscoped="test") as s:
+        row = s.get(Link, link_id)
+        for k, v in values.items():
+            setattr(row, k, v)
+
+
+def _link(server, link_id) -> Link:
+    with server.db.read(unscoped="test") as s:
+        return s.get(Link, link_id)
+
+
+# --- the sandbox ---------------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(this_arch() is None, reason="no release is built for this machine")
+def test_the_worker_has_no_socket_no_signal_and_no_folder_but_its_copys(server, tmp_path):
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+    w = workers.Worker(workers.command(server, server.version), {"L": copy})
+    try:
+        out = w.job("selftest", path=str(other))
+        assert w.state["seccomp"] is True
+        assert out["network"] is False, "no network socket"
+        assert out["local"] is False and out["pair"] is False, "no local socket either"
+        assert out["signal"] is False, "no signal to the server"
+        if landlock_abi() >= 1:
+            assert w.state["landlock"] is True
+            assert out["readable"] is False, "nothing on disk but its copy folders"
+        assert w.job("no-such")["error"].startswith("no such job")
+    finally:
+        w.stop()
+
+
+def test_a_worker_that_wont_start_says_so(server, tmp_path):
+    w = workers.Worker(["/nonexistent/python"], {})
+    assert w.job("selftest") == {"error": "the worker couldn't start"}
+
+
+# --- the window, reverse-proxied ---------------------------------------------------------------
+
+
+def _shared(server, link_id, viewer: str) -> None:
+    """An item and its row in the copy, as an applied change leaves them."""
+    o = server.copies.get(link_id, for_person=False)
+    with o.engine.begin() as conn:
+        conn.execute(
+            insert(copydb.Item).values(
+                id="Acct_x",
+                kind="account",
+                name="Joint checking",
+                ownerName="Candace Doe",
+                viewers=json.dumps([viewer]),
+                version=1,
+                asOf="2026-12-22T10:00:00+00:00",
+            )
+        )
+        conn.execute(
+            insert(copydb.Doc).values(
+                itemId="Acct_x", path="", viewer=viewer, body='{"balance": 1234.50}'
+            )
+        )
+        conn.execute(
+            insert(copydb.Doc).values(
+                itemId="Acct_x", path="/accounts/Acct_x", viewer=viewer, body='{"n": 1.10}'
+            )
+        )
+
+
+def test_the_window_is_drawn_by_the_worker_for_the_person_it_names(server, setup):  # noqa: F811
+    link_id, _, jane, john = _unlocked(server, setup)
+    _shared(server, link_id, _jane_id(jane))
+    r = jane.get(f"/ui/api/linked/{link_id}/items")
+    assert r.status_code == 200, r.text
+    (item,) = r.json()["items"]
+    assert item["name"] == "Joint checking"
+    assert '"balance":1234.50' in r.text.replace(" ", ""), "exact numbers kept through it"
+    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/accounts/Acct_x"})
+    assert doc.status_code == 200 and doc.text == '{"n": 1.10}', "the path and query as sent"
+    assert jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/x"}).status_code == 404
+    assert jane.get(f"/ui/api/linked/{link_id}/files").json()["items"] == []
+    w = workers.workers(server).by_release[server.version]
+    assert link_id in w.opened and w.proc.poll() is None, "its worker, running"
+    assert john.get(f"/ui/api/linked/{link_id}/items").status_code == 404, "named people only"
+
+
+def test_locking_the_copy_closes_it_in_its_worker_and_stops_the_worker(server, setup):  # noqa: F811
+    link_id, _, jane, _ = _unlocked(server, setup)
+    assert jane.get(f"/ui/api/linked/{link_id}/items").status_code == 200
+    w = workers.workers(server).by_release[server.version]
+    proc = w.proc
+    jane.post(f"/ui/api/linked/{link_id}/lock")
+    assert server.version not in workers.workers(server).by_release
+    assert proc.wait(10) is not None, "it stops once none of its copies is open"
+    assert jane.get(f"/ui/api/linked/{link_id}/items").status_code == 423
+
+
+def test_a_copy_whose_release_cant_run_says_whats_missing(server, setup):  # noqa: F811
+    link_id, _, jane, _ = _unlocked(server, setup)
+    _set(server, link_id, peerVersion="1.6.0")
+    r = jane.get(f"/ui/api/linked/{link_id}/items")
+    assert r.status_code == 409, r.text
+    assert r.json()["code"] == "cant-show"
+    assert "allow downloads in Settings › Linked Servers" in r.text
+
+
+def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # noqa: F811
+    link_id, _, jane, _ = _unlocked(server, setup)
+    monkeypatch.setattr(workers, "forward", lambda *a, **k: (200, [], b'{"not": "a list"}'))
+    r = jane.get(f"/ui/api/linked/{link_id}/items")
+    assert r.status_code == 503 and r.json()["code"] == "worker"
+    monkeypatch.setattr(
+        workers, "forward", lambda *a, **k: (423, [], b'{"code": "copy-locked", "detail": "x"}')
+    )
+    assert jane.get(f"/ui/api/linked/{link_id}/files").json()["code"] == "copy-locked"
+
+
+# --- migrating the copy forward ------------------------------------------------------------------
+
+
+def test_a_worker_migrates_the_copy_forward_and_refuses_a_later_one(server, setup):  # noqa: F811
+    link_id, *_ = _unlocked(server, setup)
+    o = server.copies.get(link_id, for_person=False)
+    with o.engine.begin() as conn:
+        conn.exec_driver_sql('DELETE FROM "Revision"')  # as an earlier release left it
+    out = workers.migrate(server, _link(server, link_id))
+    assert out == {"revision": len(copydb.REVISIONS), "from": 0, "id": out["id"]}
+    with o.engine.begin() as conn:
+        n = conn.exec_driver_sql('SELECT max(n) FROM "Revision"').scalar()
+        assert n == len(copydb.REVISIONS), "the release's own revisions applied"
+        conn.exec_driver_sql('INSERT INTO "Revision" (n) VALUES (99)')  # a later release's
+    out = workers.migrate(server, _link(server, link_id))
+    assert out["error"] == "later" and out["revision"] == 99
+
+
+def test_migrating_waits_for_a_release_and_an_unlock(server, setup):  # noqa: F811
+    link_id, *_ = setup
+    assert workers.migrate(server, _link(server, link_id)) == {"error": "locked"}
+    _set(server, link_id, peerVersion="1.6.0")
+    assert workers.migrate(server, _link(server, link_id)) == {"error": workers.NO_CONSENT}
+
+
+# --- which release can run, and taking data --------------------------------------------------
+
+
+@pytest.fixture
+def dated(server):
+    clock.fix(dt.datetime(2026, 12, 23, 9, 0, tzinfo=dt.UTC))
+    yield server.config.data_dir
+    clock.fix(None)
+
+
+def _date(data_dir, version, published):
+    catalog._keep_date(data_dir, version, published)
+
+
+def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F811
+    link_id, *_ = setup
+    look = lambda: workers.release(server, _link(server, link_id))  # noqa: E731
+    assert look().state == workers.READY, "no release named yet: nothing to draw"
+    _set(server, link_id, peerVersion=server.version)
+    assert look().state == workers.READY, "this server's own"
+    _set(server, link_id, peerVersion="0.1.5-dev")
+    assert look().state == workers.UNPUBLISHED
+    _set(server, link_id, peerVersion="1.6.0")
+    assert look().state == workers.NO_CONSENT
+    assert look().missing() == "allow downloads in Settings › Linked Servers"
+    _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
+    assert look().state == workers.DOWNLOADING
+    catalog.fetches(dated).failed["1.6.0"] = "its attestation is missing"
+    assert look().missing() == "it couldn't be fetched: its attestation is missing"
+    catalog.fetches(dated).failed.clear()
+    _date(dated, "1.6.0", None)
+    assert look().state == workers.UNPUBLISHED, "GitHub has no such release"
+    _date(dated, "1.6.0", dt.datetime(2025, 12, 1, tzinfo=dt.UTC))
+    assert look().state == workers.TOO_OLD
+    assert look().missing() == "a release more than 12 months old isn't shown"
+
+
+def _admin(server) -> str:
+    from sqlalchemy import select
+
+    from moolakata.store.entities.users import User
+
+    with server.db.read(unscoped="test") as s:
+        return s.scalars(select(User.id).where(User.username == "admin")).first()
+
+
+def _install(data_dir, version, published: str) -> None:
+    d = catalog.folder(data_dir, version, this_arch() or "amd64")
+    d.mkdir(parents=True)
+    (d / "installed.json").write_text(json.dumps({"version": version, "publishedAt": published}))
+
+
+def test_an_installed_release_runs_until_it_turns_twelve_months_old(server, setup, dated):  # noqa: F811
+    link_id, *_ = setup
+    _set(server, link_id, peerVersion="1.6.0")
+    _install(dated, "1.6.0", "2026-01-10T00:00:00+00:00")
+    look = lambda: workers.release(server, _link(server, link_id))  # noqa: E731
+    assert look().state == workers.READY, "no consent needed for what is here"
+    assert workers.command(server, "1.6.0")[1:3] == ["-I", "-S"], "its own packages alone"
+    clock.fix(dt.datetime(2027, 1, 11, 9, 0, tzinfo=dt.UTC))
+    assert look().state == workers.TOO_OLD, "counted back from today, whatever this server runs"
+    assert workers.command(server, "1.7.0") is None
+
+
+def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # noqa: F811
+    link_id, admin, jane, _ = setup
+    link = lambda: _link(server, link_id)  # noqa: E731
+    _set(server, link_id, peerVersion="1.6.0")
+    assert workers.blocked(server, link()) is None, "no copy yet: the registry alone anyway"
+    r = admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
+    assert r.status_code == 200, r.text
+    words = " ".join(r.json()["words"])
+    assert workers.blocked(server, link()) == workers.NO_CONSENT
+    _set(server, link_id, peerVersion=server.version)
+    assert workers.blocked(server, link()) is None
+    inbox = folder(server.config.data_dir, link_id) / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    for n in range(workers.MAX_CHANGES):
+        (inbox / f"{n:010d}.mks").write_bytes(b"")
+    assert workers.blocked(server, link()) == "waiting for an unlock"
+    settings = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
+    assert settings["waitingForUnlock"] is True
+    jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
+    assert workers.blocked(server, link()) is None, "unlocked, its inbox is applied"
+
+
+def test_a_blocked_copys_exchange_asks_for_the_registry_alone(server, setup, monkeypatch):  # noqa: F811
+    from moolakata.links import manage
+
+    link_id, admin, _, _ = setup
+    _words(admin, link_id)
+    _set(server, link_id, peerVersion="1.6.0")
+    sent = {}
+
+    def call(srv, lid, path, body, **kw):
+        sent[path] = body
+        raise manage.LinkError("unreachable", "no answer")
+
+    monkeypatch.setattr(manage, "call", call)
+    with pytest.raises(manage.LinkError):
+        manage._exchange(server, link_id)
+    assert sent["/link/v1/exchange"]["registryOnly"] is True
+    _set(server, link_id, peerVersion=server.version)
+    with pytest.raises(manage.LinkError):
+        manage._exchange(server, link_id)
+    assert "registryOnly" not in sent["/link/v1/exchange"]
+
+
+# --- consent, and fetching ahead -----------------------------------------------------------------
+
+
+def test_allow_downloads_is_given_once_per_link_and_fetches_at_once(server, setup, monkeypatch):  # noqa: F811
+    link_id, admin, jane, _ = setup
+    asked = []
+    monkeypatch.setattr(catalog, "fetch_soon", lambda srv, v, done=None: asked.append(v) or True)
+    _set(server, link_id, peerVersion="1.6.0")
+    assert jane.post(f"/ui/api/settings/links/{link_id}/downloads").status_code == 403
+    r = admin.post(f"/ui/api/settings/links/{link_id}/downloads")
+    assert r.status_code == 200, r.text
+    assert r.json()["linkedCopy"]["downloadsAllowed"] is True
+    assert r.json()["linkedCopy"]["releaseState"] == workers.DOWNLOADING
+    assert asked == ["1.6.0"]
+    first = _link(server, link_id).downloadsAllowedAt
+    admin.post(f"/ui/api/settings/links/{link_id}/downloads")
+    assert _link(server, link_id).downloadsAllowedAt == first, "given once"
+    feed = [x["text"] for x in admin.get("/ui/api/activity").json()["items"]]
+    assert feed.count("Ada Admin allowed downloads of the releases doe-parents runs") == 1, feed
+    assert "github.com" in server.guard.snapshot()[0], "GitHub may be reached now"
+    assert admin.post("/ui/api/settings/links/Link_nope/downloads").status_code == 404
+
+
+def test_allow_downloads_is_for_a_live_link(server, setup):  # noqa: F811
+    link_id, admin, _, _ = setup
+    _set(server, link_id, state="ended")
+    assert admin.post(f"/ui/api/settings/links/{link_id}/downloads").status_code == 409
+
+
+def test_a_release_is_fetched_ahead_only_when_it_may_be(server, setup, monkeypatch):  # noqa: F811
+    link_id, *_ = setup
+    asked = []
+    monkeypatch.setattr(catalog, "fetch_soon", lambda srv, v, done=None: asked.append(v) or True)
+    ahead = lambda: workers.ahead(server, _link(server, link_id))  # noqa: E731
+    _set(server, link_id, peerVersion="1.6.0")
+    assert ahead() is False, "not allowed"
+    _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
+    assert ahead() is True and asked == ["1.6.0"]
+    for version in (server.version, "0.3.0-dev", None):
+        _set(server, link_id, peerVersion=version)
+        assert ahead() is False
+    _set(server, link_id, peerVersion="1.6.0", state="ended")
+    assert ahead() is False

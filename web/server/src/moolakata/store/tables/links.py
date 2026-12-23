@@ -83,6 +83,10 @@ Link = record(
     # The other way round: the peer refused what this server sent, with its reason (S11.7),
     # so the link shows refused by it until the peer takes a change this server sends.
     Column("peerRefusal", Text),
+    # Allow downloads (S11.10.2): when and by whom this server may fetch the peer's releases
+    # from GitHub, for this link until it ends.
+    Column("downloadsAllowedAt", UtcTimestamp),
+    Column("downloadsAllowedById", Text, ForeignKey("User.id")),
     CheckConstraint(
         "state IN ('invited', 'requested', 'pending', 'active', 'paused', 'ended')", name="state"
     ),
@@ -99,6 +103,7 @@ Link = record(
     CheckConstraint("state != 'invited' OR \"deletedAt\" IS NULL", name="invited_kept"),
     done_by("approvedAt", "approvedById", "approved_by"),
     done_by("copyKeyAt", "copyKeyById", "copy_key_by"),
+    done_by("downloadsAllowedAt", "downloadsAllowedById", "downloads_allowed_by"),
     seen=Seen.rule(),
     sortings={"default": (folded("peerName"), "id"), "newest first": ("-createdAt", "-id")},
 )

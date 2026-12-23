@@ -2,7 +2,6 @@
 once the copy has a key and only when there is something to keep, up to the inbox's cap, and
 applied as it arrives while the copy is open, which is no person's use of it."""
 
-import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
@@ -81,11 +80,6 @@ def test_an_inbox_at_exactly_its_cap_keeps_every_change(server, setup, monkeypat
     assert needs_full is False and as_of is not None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="mutation bug: an inbox past its cap is discarded and everything asked for again; "
-    "S11.9.5.4 keeps what it has (#188)",
-)
 def test_an_inbox_past_its_cap_keeps_what_it_has(server, setup, monkeypatch):  # noqa: F811
     # S11.9.5.4: at its cap the server takes no more data for the link and keeps what it has,
     # so nothing is discarded or sent twice: the link never asks for everything again.

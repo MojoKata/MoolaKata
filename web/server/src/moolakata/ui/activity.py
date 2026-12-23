@@ -142,6 +142,7 @@ TEXT = {
     "link.served": "This server sent {subject} {count} changed items{shares}",
     "link.pull-asked": "{actor} asked {subject} for its changes now",
     "link.copy-key-made": "{actor} created the access key of the linked copy from {subject}",
+    "link.downloads-allowed": "{actor} allowed downloads of the releases {subject} runs",
     "link.copy-unlocked": "{actor} unlocked the linked copy from {subject}",
     "link.viewed": "{actor} viewed what {subject} shares",
     "link.copy-unlock-failed": "{actor} gave wrong words for the linked copy from {subject}",

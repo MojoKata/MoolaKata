@@ -662,13 +662,18 @@ def _exchange(srv, link_id: str) -> None:
         link = _get(s, link_id)
         pending = link.state == "pending"
         paused = link.state == "paused"
+        # A copy that can't take data (no worker for the peer's release, or its inbox at its
+        # cap) asks for the registry alone (link-protocol.md §4.3.2, S11.10.4, S11.9.5.4).
+        from . import workers
+
+        blocked = workers.blocked(srv, link) is not None
         # A link not yet approved over there gets no directory (link-protocol.md §4.1), and
         # a paused one sends none (§4.3.6).
         mine = {
             **({} if pending or paused else directory(s)),
             "have": link.gotSeq,
             "wantFull": link.needsFull,
-            **({"registryOnly": True} if paused else {}),
+            **({"registryOnly": True} if paused or blocked else {}),
             **({"copyKey": link.copyPublicKey} if link.copyPublicKey else {}),
         }
     try:
@@ -709,6 +714,8 @@ def _exchange(srv, link_id: str) -> None:
         if not removals:
             _take_directory(s, link, out)
         live = link.state in ("active", "paused")
+        # The peer's release fetched at once when it is new here (S11.10.3).
+        workers.ahead(srv, link)
     if not live:
         return
     if pending:
@@ -862,7 +869,7 @@ def answer_exchange(
 ) -> dict:
     """The peer's exchange (link-protocol.md §4.3): its directory and copy key kept, and its
     MoolaKata version and the protocol it spoke; answered with this side's, and its change."""
-    from . import PROTOCOL, serve
+    from . import PROTOCOL, serve, workers
 
     with srv.db.tx(unscoped="links.manage: answer exchange") as s:
         row = _get(s, link.id)
@@ -887,10 +894,12 @@ def answer_exchange(
             "protocol": protocol or PROTOCOL,
             "have": row.gotSeq,
             "wantFull": row.needsFull,
-            **({"registryOnly": True} if removals else {}),
+            # Also when this side's copy can't take data (§4.3.3, S11.10.4, S11.9.5.4).
+            **({"registryOnly": True} if removals or workers.blocked(srv, row) else {}),
             **({"copyKey": row.copyPublicKey} if row.copyPublicKey else {}),
         }
         active = row.state == "active"
+        workers.ahead(srv, row)  # the peer's release fetched at once (S11.10.3)
     if removals:
         PENDING.pop(link.id, None)
         change, newly = serve.removals_for(srv, link.id)

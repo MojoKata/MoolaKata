@@ -1,0 +1,539 @@
+"""A release's bundle for linked copies' workers (requirements S11.10, S17.10.2): made, checked
+against its attestation (good, tampered, for another architecture, missing, not the release
+workflow's), installed whole or not at all, the 12-month floor counted back from today, and
+fetching from GitHub, which these tests stand in for: nothing here reaches it."""
+
+import base64
+import datetime as dt
+import hashlib
+import io
+import json
+import tarfile
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+from moolakata import clock
+from moolakata.releases import (
+    attest,
+    attestation_name,
+    bundle,
+    bundle_name,
+    catalog,
+    published_kind,
+    this_arch,
+)
+
+VERSION = "1.6.0"
+ARCH = this_arch() or "amd64"
+LOGGED = dt.datetime(2026, 6, 1, 12, 0, tzinfo=dt.UTC)
+
+
+def _name(cn: str) -> x509.Name:
+    return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+
+
+def _utf8(text: str) -> bytes:
+    raw = text.encode()
+    assert len(raw) < 128
+    return bytes([0x0C, len(raw)]) + raw
+
+
+class Signer:
+    """A stand-in for Sigstore: its own authority and log, and an attestation made as the
+    release workflow makes one."""
+
+    def __init__(self, identity: dict | None = None, *, at: dt.datetime = LOGGED):
+        self.ca_key = ec.generate_private_key(ec.SECP384R1())
+        self.ca = (
+            x509.CertificateBuilder()
+            .subject_name(_name("sigstore"))
+            .issuer_name(_name("sigstore"))
+            .public_key(self.ca_key.public_key())
+            .serial_number(1)
+            .not_valid_before(dt.datetime(2021, 1, 1, tzinfo=dt.UTC))
+            .not_valid_after(dt.datetime(2031, 1, 1, tzinfo=dt.UTC))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .sign(self.ca_key, hashes.SHA384())
+        )
+        self.log_key = ec.generate_private_key(ec.SECP256R1())
+        log_der = self.log_key.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        self.log_id = hashlib.sha256(log_der).digest()
+        self.identity = identity or {
+            oid.dotted_string: value for oid, value in attest.identity(VERSION).items()
+        }
+        self.at = at
+        self.trust_doc = {
+            "certificateAuthorities": [
+                {
+                    "certChain": {
+                        "certificates": [
+                            {
+                                "rawBytes": base64.b64encode(
+                                    self.ca.public_bytes(serialization.Encoding.DER)
+                                ).decode()
+                            }
+                        ]
+                    },
+                    "validFor": {"start": "2021-01-01T00:00:00Z"},
+                }
+            ],
+            "tlogs": [
+                {
+                    "publicKey": {"rawBytes": base64.b64encode(log_der).decode()},
+                    "logId": {"keyId": base64.b64encode(self.log_id).decode()},
+                }
+            ],
+        }
+        self.trust = attest.Trust.from_json(self.trust_doc)
+
+    def leaf(self, key) -> x509.Certificate:
+        b = (
+            x509.CertificateBuilder()
+            .subject_name(x509.Name([]))
+            .issuer_name(self.ca.subject)
+            .public_key(key.public_key())
+            .serial_number(2)
+            .not_valid_before(self.at - dt.timedelta(minutes=1))
+            .not_valid_after(self.at + dt.timedelta(minutes=9))
+        )
+        for dotted, value in self.identity.items():
+            b = b.add_extension(
+                x509.UnrecognizedExtension(x509.ObjectIdentifier(dotted), _utf8(value)),
+                critical=False,
+            )
+        return b.sign(self.ca_key, hashes.SHA384())
+
+    def attest(self, name: str, digest: str, *, logged: dt.datetime | None = None) -> dict:
+        key = ec.generate_private_key(ec.SECP256R1())
+        cert = self.leaf(key)
+        statement = {
+            "_type": attest.STATEMENT,
+            "predicateType": attest.SLSA,
+            "subject": [{"name": name, "digest": {"sha256": digest}}],
+            "predicate": {},
+        }
+        payload = json.dumps(statement).encode()
+        sig = key.sign(attest._pae(attest.IN_TOTO, payload), ec.ECDSA(hashes.SHA256()))
+        pem = base64.b64encode(cert.public_bytes(serialization.Encoding.PEM)).decode()
+        body = base64.b64encode(
+            json.dumps(
+                {
+                    "apiVersion": "0.0.1",
+                    "kind": "dsse",
+                    "spec": {
+                        "payloadHash": {
+                            "algorithm": "sha256",
+                            "value": hashlib.sha256(payload).hexdigest(),
+                        },
+                        "signatures": [
+                            {"signature": base64.b64encode(sig).decode(), "verifier": pem}
+                        ],
+                    },
+                }
+            ).encode()
+        ).decode()
+        when = int((logged or self.at).timestamp())
+        promise = self.log_key.sign(
+            attest._canonical(
+                {"body": body, "integratedTime": when, "logID": self.log_id.hex(), "logIndex": 7}
+            ),
+            ec.ECDSA(hashes.SHA256()),
+        )
+        return {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {
+                "certificate": {
+                    "rawBytes": base64.b64encode(
+                        cert.public_bytes(serialization.Encoding.DER)
+                    ).decode()
+                },
+                "tlogEntries": [
+                    {
+                        "logIndex": "7",
+                        "logId": {"keyId": base64.b64encode(self.log_id).decode()},
+                        "kindVersion": {"kind": "dsse", "version": "0.0.1"},
+                        "integratedTime": str(when),
+                        "inclusionPromise": {
+                            "signedEntryTimestamp": base64.b64encode(promise).decode()
+                        },
+                        "canonicalizedBody": body,
+                    }
+                ],
+            },
+            "dsseEnvelope": {
+                "payload": base64.b64encode(payload).decode(),
+                "payloadType": attest.IN_TOTO,
+                "signatures": [{"sig": base64.b64encode(sig).decode(), "keyid": ""}],
+            },
+        }
+
+
+@pytest.fixture(scope="module")
+def signer():
+    return Signer()
+
+
+# --- the attestation ---------------------------------------------------------------------------
+
+NAME = bundle_name(VERSION, ARCH)
+DIGEST = hashlib.sha256(b"a bundle").hexdigest()
+
+
+def test_a_bundle_its_release_workflow_attested_checks(signer):
+    got = attest.verify(signer.attest(NAME, DIGEST), DIGEST, NAME, VERSION, signer.trust)
+    assert got["subject"][0]["name"] == NAME
+
+
+def test_a_tampered_bundle_fails_its_attestation(signer):
+    other = hashlib.sha256(b"a bundle, changed").hexdigest()
+    with pytest.raises(attest.AttestError, match="another file"):
+        attest.verify(signer.attest(NAME, DIGEST), other, NAME, VERSION, signer.trust)
+
+
+def test_another_architectures_bundle_fails_under_this_ones_name(signer):
+    theirs = bundle_name(VERSION, "arm64" if ARCH == "amd64" else "amd64")
+    with pytest.raises(attest.AttestError, match="another file"):
+        attest.verify(signer.attest(theirs, DIGEST), DIGEST, NAME, VERSION, signer.trust)
+
+
+@pytest.mark.parametrize("missing", [None, {}, [], "x"])
+def test_a_missing_attestation_is_refused(signer, missing):
+    with pytest.raises(attest.AttestError):
+        attest.verify(missing, DIGEST, NAME, VERSION, signer.trust)
+
+
+def test_a_statement_altered_after_signing_fails_its_signature(signer):
+    b = signer.attest(NAME, DIGEST)
+    statement = json.loads(base64.b64decode(b["dsseEnvelope"]["payload"]))
+    statement["predicate"] = {"changed": True}
+    b["dsseEnvelope"]["payload"] = base64.b64encode(json.dumps(statement).encode()).decode()
+    with pytest.raises(attest.AttestError, match="signature"):
+        attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        (
+            "1.3.6.1.4.1.57264.1.9",
+            "https://github.com/someone/MoolaKata/.github/workflows/release.yml@refs/tags/v1.6.0",
+        ),
+        ("1.3.6.1.4.1.57264.1.14", "refs/tags/v1.5.0"),
+        ("1.3.6.1.4.1.57264.1.11", "self-hosted"),
+        ("1.3.6.1.4.1.57264.1.8", "https://accounts.example"),
+    ],
+)
+def test_an_attestation_not_made_by_the_release_workflow_for_the_release_is_refused(field, value):
+    s = Signer()
+    s.identity = {**s.identity, field: value}
+    with pytest.raises(attest.AttestError, match="release workflow"):
+        attest.verify(s.attest(NAME, DIGEST), DIGEST, NAME, VERSION, s.trust)
+
+
+def test_an_attestation_from_another_authority_or_log_is_refused(signer):
+    stranger = Signer()
+    with pytest.raises(attest.AttestError, match="transparency log this server"):
+        attest.verify(stranger.attest(NAME, DIGEST), DIGEST, NAME, VERSION, signer.trust)
+    # The log trusted, the certificate not: issued by another authority.
+    mixed = attest.Trust(signer.trust.authorities, {**stranger.trust.logs})
+    with pytest.raises(attest.AttestError, match="issued by Sigstore"):
+        attest.verify(stranger.attest(NAME, DIGEST), DIGEST, NAME, VERSION, mixed)
+
+
+def test_a_log_entry_outside_the_certificates_time_or_altered_is_refused(signer):
+    late = signer.attest(NAME, DIGEST, logged=LOGGED + dt.timedelta(hours=1))
+    with pytest.raises(attest.AttestError, match="outside"):
+        attest.verify(late, DIGEST, NAME, VERSION, signer.trust)
+    b = signer.attest(NAME, DIGEST)
+    b["verificationMaterial"]["tlogEntries"][0]["logIndex"] = "8"
+    with pytest.raises(attest.AttestError, match="doesn't check"):
+        attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+
+
+def test_sigstores_own_trust_root_ships_with_the_server():
+    trust = attest.sigstore()
+    assert trust.authorities and trust.logs
+
+
+# --- the bundle --------------------------------------------------------------------------------
+
+
+def _wheel(path: Path, files: dict[str, bytes]) -> Path:
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return path
+
+
+def _inputs(tmp: Path) -> tuple[Path, Path, Path]:
+    wheels, ui = tmp / "wheels", tmp / "ui"
+    wheels.mkdir()
+    (ui / "screens").mkdir(parents=True)
+    (ui / "index.html").write_text("<!doctype html>")
+    (ui / "screens" / "linked.js").write_text("export {}")
+    _wheel(
+        wheels / f"moolakata-{VERSION}-py3-none-any.whl",
+        {"moolakata/__init__.py": b"", "moolakata/links/worker.py": b"print('hi')"},
+    )
+    _wheel(
+        wheels / "lib-1.0-cp314-cp314-linux.whl",
+        {
+            "lib/__init__.py": b"",
+            "lib-1.0.data/purelib/extra.py": b"",
+            "lib-1.0.data/scripts/x": b"",
+        },
+    )
+    lock = tmp / "requirements.txt"
+    lock.write_text("lib==1.0 --hash=sha256:00\n")
+    return wheels, lock, ui
+
+
+def test_a_bundle_is_made_and_installed_whole(tmp_path):
+    wheels, lock, ui = _inputs(tmp_path)
+    path = bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+    assert path.name == NAME
+    again = bundle.make(tmp_path / "again", VERSION, ARCH, wheels, lock, ui)
+    assert path.read_bytes() == again.read_bytes(), "the same inputs, the same bytes"
+    dest = bundle.install(path, tmp_path / "rel" / f"{VERSION}-{ARCH}", VERSION, ARCH)
+    assert (dest / "site" / "moolakata" / "links" / "worker.py").is_file()
+    assert (dest / "site" / "extra.py").is_file(), "a wheel's purelib data"
+    assert not (dest / "site" / "x").exists(), "its scripts aren't installed"
+    assert (dest / "ui" / "screens" / "linked.js").read_text() == "export {}"
+    assert json.loads((dest / "installed.json").read_text())["version"] == VERSION
+
+
+def test_a_bundle_needs_moolakatas_own_wheel(tmp_path):
+    wheels, lock, ui = _inputs(tmp_path)
+    for p in wheels.glob("moolakata-*"):
+        p.unlink()
+    with pytest.raises(bundle.BundleError, match="own wheel"):
+        bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+
+
+def _retar(src: Path, dst: Path, change) -> Path:
+    with tarfile.open(src) as t:
+        members = [(m, t.extractfile(m).read() if m.isfile() else b"") for m in t.getmembers()]
+    members = change(members)
+    with tarfile.open(dst, "w") as out:
+        for m, data in members:
+            m.size = len(data)
+            out.addfile(m, io.BytesIO(data))
+    return dst
+
+
+def _manifest_edit(**changes):
+    def change(members):
+        out = []
+        for m, data in members:
+            if m.name == bundle.MANIFEST:
+                data = json.dumps({**json.loads(data), **changes}).encode()
+            out.append((m, data))
+        return out
+
+    return change
+
+
+@pytest.mark.parametrize(
+    "change,why",
+    [
+        (_manifest_edit(arch="riscv64"), "another architecture"),
+        (_manifest_edit(version="1.5.0"), "another release"),
+        (_manifest_edit(python="cp312"), "Python"),
+        (_manifest_edit(format=9), "isn't a MoolaKata release bundle"),
+        (
+            lambda ms: [(m, b"PK" + d if m.name.startswith("wheels/lib") else d) for m, d in ms],
+            "isn't the one its manifest lists",
+        ),
+        (
+            lambda ms: [*ms, (tarfile.TarInfo("ui/../../escape"), b"x")],
+            "outside its folder",
+        ),
+        (lambda ms: [*ms, (tarfile.TarInfo("extra/thing"), b"x")], "doesn't list"),
+        (
+            lambda ms: [(m, d) for m, d in ms if not m.name.startswith("wheels/lib")],
+            "is missing",
+        ),
+    ],
+)
+def test_a_bundle_that_isnt_its_releases_own_installs_nothing(tmp_path, change, why):
+    wheels, lock, ui = _inputs(tmp_path)
+    good = bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+    bad = _retar(good, tmp_path / "bad.tar", change)
+    dest = tmp_path / "rel" / f"{VERSION}-{ARCH}"
+    with pytest.raises(bundle.BundleError, match=why):
+        bundle.install(bad, dest, VERSION, ARCH)
+    assert not dest.exists() and not dest.with_name(dest.name + ".part").exists()
+
+
+def test_a_file_that_isnt_a_tar_is_no_bundle(tmp_path):
+    (tmp_path / "x.tar").write_bytes(b"not a tar at all")
+    with pytest.raises(bundle.BundleError):
+        bundle.install(tmp_path / "x.tar", tmp_path / "d", VERSION, ARCH)
+
+
+def test_the_release_workflow_makes_a_bundle_from_its_command_line(tmp_path, capsys):
+    wheels, lock, ui = _inputs(tmp_path)
+    args = [str(tmp_path / "out"), VERSION, ARCH, str(wheels), str(lock), str(ui)]
+    assert bundle.main(["make", *args]) == 0
+    assert capsys.readouterr().out.strip().endswith(NAME)
+
+
+# --- the floor ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "today,floor",
+    [
+        (dt.date(2026, 12, 23), dt.date(2025, 12, 23)),
+        (dt.date(2028, 2, 29), dt.date(2027, 2, 28)),
+        (dt.date(2026, 1, 1), dt.date(2025, 1, 1)),
+    ],
+)
+def test_the_floor_is_twelve_months_back_from_today(today, floor):
+    assert catalog.floor(today) == floor
+
+
+def test_a_release_is_too_old_from_the_day_after_its_twelve_months():
+    today = dt.date(2026, 12, 23)
+    at = lambda d: dt.datetime.combine(d, dt.time(23, 59), dt.UTC)  # noqa: E731
+    assert not catalog.too_old(at(dt.date(2025, 12, 23)), today), "twelve months to the day"
+    assert catalog.too_old(at(dt.date(2025, 12, 22)), today)
+    assert not catalog.too_old(at(today), today)
+
+
+@pytest.mark.parametrize(
+    "version,ok",
+    [("1.6.0", True), ("0.2.0-dev", False), ("1.6", False), ("1.6.0.1", False), ("v1.6.0", False)],
+)
+def test_only_a_released_versions_shape_can_be_published(version, ok):
+    assert published_kind(version) is ok
+
+
+# --- fetching from GitHub, stood in for --------------------------------------------------------
+
+
+class GitHub:
+    """GitHub's answers for one release: its date, then its bundle and attestation, each
+    download sent on to the file's own host as GitHub does."""
+
+    def __init__(self, signer, data: bytes, *, published="2026-11-02T10:00:00Z", proof=True):
+        self.signer, self.data, self.published, self.proof = signer, data, published, proof
+        self.attested = data  # what the release workflow attested
+        self.asked: list[str] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        self.asked.append(url)
+        if url.startswith("https://api.github.com/"):
+            if self.published is None:
+                return httpx.Response(404, json={"message": "Not Found"})
+            return httpx.Response(200, json={"published_at": self.published, "draft": False})
+        if url.startswith("https://github.com/"):
+            name = url.rsplit("/", 1)[1]
+            return httpx.Response(
+                302, headers={"location": f"https://release-assets.githubusercontent.com/{name}"}
+            )
+        name = url.rsplit("/", 1)[1]
+        if name == NAME:
+            return httpx.Response(200, content=self.data)
+        if name == attestation_name(VERSION, ARCH) and self.proof:
+            digest = hashlib.sha256(self.attested).hexdigest()
+            return httpx.Response(200, json=self.signer.attest(NAME, digest))
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def made(tmp_path):
+    wheels, lock, ui = _inputs(tmp_path)
+    return bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui).read_bytes()
+
+
+@pytest.fixture
+def github(monkeypatch, signer, made):
+    gh = GitHub(signer, made)
+    monkeypatch.setattr(
+        catalog, "http", lambda srv: httpx.Client(transport=httpx.MockTransport(gh.handler))
+    )
+    clock.fix(dt.datetime(2026, 12, 23, 9, 0, tzinfo=dt.UTC))
+    yield gh
+    clock.fix(None)
+
+
+def _srv(tmp_path):
+    return SimpleNamespace(config=SimpleNamespace(data_dir=tmp_path / "data"))
+
+
+def test_a_release_is_fetched_checked_and_installed(tmp_path, github, signer):
+    srv = _srv(tmp_path)
+    dest = catalog.fetch(srv, VERSION, signer.trust)
+    assert catalog.installed(srv.config.data_dir, VERSION)
+    assert json.loads((dest / "installed.json").read_text())["publishedAt"].startswith("2026-11-02")
+    assert [u.split("/")[2] for u in github.asked] == [
+        "api.github.com",
+        "github.com",
+        "release-assets.githubusercontent.com",
+        "github.com",
+        "release-assets.githubusercontent.com",
+    ]
+    assert catalog.known_date(srv.config.data_dir, VERSION)[1]
+    github.asked.clear()
+    catalog.fetch(srv, VERSION, signer.trust)
+    assert github.asked == [], "installed once"
+
+
+@pytest.mark.parametrize(
+    "setup,why",
+    [
+        (lambda gh: setattr(gh, "published", None), "isn't a published release"),
+        (lambda gh: setattr(gh, "published", "2025-12-01T10:00:00Z"), "12 months"),
+        (lambda gh: setattr(gh, "proof", False), "missing"),
+        (lambda gh: setattr(gh, "data", gh.data + b"tampered"), "another file"),
+    ],
+)
+def test_a_release_that_cant_be_trusted_or_run_isnt_installed(tmp_path, github, signer, setup, why):
+    setup(github)
+    srv = _srv(tmp_path)
+    with pytest.raises((catalog.FetchError, attest.AttestError, bundle.BundleError), match=why):
+        catalog.fetch(srv, VERSION, signer.trust)
+    assert not catalog.installed(srv.config.data_dir, VERSION)
+    assert not list(catalog.root(srv.config.data_dir).glob(".fetch-*")), "nothing left behind"
+
+
+def test_a_download_sent_anywhere_but_githubs_hosts_is_refused(tmp_path, github, signer):
+    github.handler = lambda r: httpx.Response(302, headers={"location": "https://evil.example/x"})
+    srv = _srv(tmp_path)
+    with pytest.raises(catalog.FetchError, match="somewhere else"):
+        catalog.fetch(srv, VERSION, signer.trust)
+
+
+def test_githubs_date_is_kept_a_day_before_asking_again(tmp_path, github):
+    srv = _srv(tmp_path)
+    assert catalog.published(srv, VERSION).date() == dt.date(2026, 11, 2)
+    assert catalog.published(srv, VERSION).date() == dt.date(2026, 11, 2)
+    assert len(github.asked) == 1
+    clock.fix(dt.datetime(2026, 12, 24, 10, 0, tzinfo=dt.UTC))
+    catalog.published(srv, VERSION)
+    assert len(github.asked) == 2
+    assert catalog.published(srv, "0.2.0-dev") is None, "a dev build is never asked about"
+    assert len(github.asked) == 2
+
+
+def test_a_background_fetch_runs_once_and_keeps_why_it_failed(tmp_path, github, signer):
+    import threading
+
+    github.published = None
+    srv = _srv(tmp_path)
+    done = threading.Event()
+    assert catalog.fetch_soon(srv, VERSION, done.set)
+    assert done.wait(30)
+    assert "published" in catalog.fetches(srv.config.data_dir).failed[VERSION]
