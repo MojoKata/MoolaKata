@@ -1348,6 +1348,8 @@ function linkMissing() {
   if (state.linkNoConsent) return 'allow downloads in Settings › Linked Servers';
   return null;
 }
+// The release a linked copy's source runs (S11.10).
+function linkRel() { return state.linkTooOld ? '1.2' : '0.1.0'; }
 // The source's release in Settings › Linked Servers › Linked Copies (S11.7.3, S11.10).
 function linkRelease() {
   if (state.linkNoConsent) return `MoolaKata 0.1.0 ${statePill('can’t show yet', 'This server needs the release doe-parents runs to show its copy. Allow downloads to fetch it from GitHub.', 'warn')}<div><button class="btn sm mt" data-act="mlinkconsent">Allow Downloads</button></div>`;
@@ -6074,11 +6076,15 @@ function renderLinked() {
   const navActive = sub === 'account' ? 'accounts' : sub;
   const item = ([k, l, ic]) => `<a class="nav-item ${navActive === k ? 'active' : ''}" data-go="linked/${P.id}/${k}" title="${l}">${icon(ic)}<span class="nav-label">${l}</span></a>`;
   // No worker for its source's release (S12.10.6): only its name, avatar, sync line and why.
-  const missing = linkMissing(), closed = state.locked || !!missing;
+  const missing = linkMissing();
+  // A page of another release given again when its source's was asked for (S11.10.1): it says
+  // so and reads nothing of the copy, so no screen is listed.
+  const undrawn = !!state.linkUndrawn && !state.locked && !missing;
+  const closed = state.locked || !!missing || undrawn;
   const title = missing ? 'Can’t Show Yet' : state.locked ? 'Locked' : ({ dashboard: 'Dashboard', accounts: 'Accounts', account: 'Account', portfolios: 'Portfolios', positions: 'Positions', transactions: 'Transactions', projections: 'Projections', budgets: 'Budgets', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts' }[sub] || 'Not found');
   const body = missing ? `<div class="card locked-card" data-help="cant-show">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p><p>${P.id} runs MoolaKata 0.1.0, which this server can’t show yet: ${missing}.</p></div>`
     : state.locked ? `<div class="card locked-card">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p>${field('Access key', '<textarea class="in" rows="3" autocomplete="off" spellcheck="false"></textarea>')}<button class="btn primary" data-act="unlock">${icon('lock')} Open</button></div>`
-    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span><span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${(PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
+    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span><span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${undrawn ? `<div class="notice bad" role="alert">${icon('alert')}<div>MoolaKata ${linkRel()} couldn’t draw this window: reload the page.</div></div>` : (PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
   $('#root').innerHTML = `<div class="app peer ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''}" style="--peer:${peerHue()}">
     <aside class="side">
       <div class="brand">${hhAv(P)}<div class="brand-text"><div class="brand-name">${P.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">${P.id} · read only</div></div></div>
@@ -6437,6 +6443,7 @@ const MOCK_STATES = [
   ['link-no-consent', 'A linked server’s release not allowed yet: can’t show yet', 'Linked Households', () => !!state.linkNoConsent, (v) => { state.linkNoConsent = v; }],
   ['household-colour-menu', 'A linked household’s colour menu open (its user tile)', 'Linked Households', () => !!state.hhColourMenu, (v) => { state.hhColourMenu = v; }],
   ['link-too-old', 'A linked server’s release over 12 months old: shown, with a notice', 'Linked Households', () => !!state.linkTooOld, (v) => { state.linkTooOld = v; }],
+  ['link-undrawn', 'A linked household’s window its release’s page couldn’t draw', 'Linked Households', () => !!state.linkUndrawn, (v) => { state.linkUndrawn = v; }],
   ['connector-moved', 'The connector reports from a new address', 'Settings', () => !!state.connectorMoved, (v) => { state.connectorMoved = v; }],
   ['connector-code-out', 'A replacement pairing code out beside the paired connector', 'Settings', () => !!state.connectorCodeOut, (v) => { state.connectorCodeOut = v; }],
   ['no-landlock', 'A host without Landlock', 'Settings', () => !!state.noLandlock, (v) => { state.noLandlock = v; }],
