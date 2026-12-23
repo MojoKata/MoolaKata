@@ -578,31 +578,34 @@ def month_view(
 def _month_view(
     s: Session, budget: Budget, month: dt.date, today: dt.date, viewer: str | None = None
 ) -> Month:
-    from . import plan, reserves
+    from .totals import Source
 
-    tr = tree(s, budget, viewer)
-    mem = members(s, budget, viewer)
-    accts = mem.at(month)
-    every = lines(s, budget)
+    return figures(Source(s, budget, viewer), month, today)
+
+
+def figures(basis, month: dt.date, today: dt.date) -> Month:
+    """A month's figures from its budget's rows and monthly totals (`totals.Basis`), the second
+    step of S7.3.10, the same at the source and in a linked copy (S11.3.1.2)."""
+    from . import reserves
+
+    budget, tr, every, move_rows = basis.budget, basis.tree, basis.lines, basis.moves
     now = in_force(every, month)
-    move_rows = reserves.moves(s, budget)
     moved_by = reserves.net_moves(move_rows)
     env = None
     # An envelope budget has no To Budget before the month it starts in (S7.13.1).
     if budget.method == "envelope" and month >= budget.startMonth:
         from . import envelope
 
-        env = envelope.month(s, budget, mem, tr, every, move_rows, month)
-    moved: list[Moved] = []
-    totals = amounts(s, accts, month, month_end(month), moved, tr=tr)
+        env = envelope.month(basis, month)
+    this = basis.month(month)
+    totals = this.summed()
+    moved = this.moved()
     year_start = month.replace(month=1)
-    ytd = _summed(_monthly(s, mem, year_start, month, tr))
+    ytd = _summed(basis.monthly(year_start, month))
     rows: list[Row] = []
     # Gifts and Giving are planned by the owner's gift and giving plans, a year at a time.
     elsewhere = {
-        k: v
-        for k, v in plan.planned_elsewhere(s, budget, tr, month.year).items()
-        if k not in now and k in tr.by_id
+        k: v for k, v in basis.elsewhere(month.year).items() if k not in now and k in tr.by_id
     }
     # The lines that hold this month, each category's money counted against one (S7.1.2).
     lines_now = set(now) | set(elsewhere)
@@ -636,14 +639,12 @@ def _month_view(
                     putIn=e.assigned,
                     unbacked=e.unbacked,
                     projectionId=ln.projectionId,
-                    projection=plan.monthly_contribution(s, ln.projectionId)
-                    if ln.projectionId
-                    else None,
+                    projection=basis.contribution(ln.projectionId) if ln.projectionId else None,
                 )
             )
             continue
         if ln.target is not None and ln.cadence == "month":
-            r = reserves.reserve(s, tr, mem, every, moved_by, cat_id, month)
+            r = reserves.reserve(basis, moved_by, cat_id, month)
             if r is not None:
                 rows.append(
                     Row(
@@ -674,7 +675,7 @@ def _month_view(
             planned, carried = ln.amount + mv, ZERO
             actual = _actual(tr, ytd, cat_id, lines_now)
         else:
-            carried = _carry(s, tr, mem, every, cat_id, month, moved_by) if ln.rollover else ZERO
+            carried = _carry(basis, cat_id, month, moved_by) if ln.rollover else ZERO
             planned = ln.amount + carried + mv
             actual = _actual(tr, totals, cat_id, lines_now)
         rows.append(
@@ -693,9 +694,7 @@ def _month_view(
                 moved=mv,
                 putIn=ln.amount,
                 projectionId=ln.projectionId,
-                projection=plan.monthly_contribution(s, ln.projectionId)
-                if ln.projectionId
-                else None,
+                projection=basis.contribution(ln.projectionId) if ln.projectionId else None,
             )
         )
     for cat_id, amount in elsewhere.items():
@@ -778,7 +777,7 @@ def _month_view(
             ),
             ZERO,
         ),
-        uncategorised=uncategorised(s, accts, month, end, tr.skip),
+        uncategorised=this.uncategorised(),
         toBudget=env.toBudget if env else None,
         assigned=env.assigned if env else None,
         assignedByMoves=env.movedIn if env else None,
@@ -792,17 +791,10 @@ def _kind(tr: Tree, cat_id: str) -> str | None:
     return c.kind if c else None
 
 
-def _carry(
-    s: Session,
-    tr: Tree,
-    mem: Members,
-    every: list[BudgetLine],
-    cat_id: str,
-    month: dt.date,
-    moved: dict | None = None,
-) -> Decimal:
+def _carry(basis, cat_id: str, month: dt.date, moved: dict | None = None) -> Decimal:
     """What rolls into a month: each earlier month's plan and moves less its actual, carried on
     while the category's plan rolls over."""
+    tr, every = basis.tree, basis.lines
     moved = moved or {}
     mine = [ln for ln in every if ln.categoryId == cat_id]
     if not mine:
@@ -810,7 +802,7 @@ def _carry(
     start = mine[0].fromMonth
     if start >= month:
         return ZERO
-    totals = _monthly(s, mem, start, add_months(month, -1), tr)
+    totals = basis.monthly(start, add_months(month, -1))
     carry = ZERO
     m = start
     while m < month:
@@ -830,18 +822,6 @@ def _carry(
     return carry
 
 
-def _monthly(
-    s: Session, mem: Members, first: dt.date, last: dt.date, tr: Tree
-) -> dict[dt.date, dict[str, Decimal]]:
-    """Each month's totals over the accounts the budget counted that month."""
-    out: dict[dt.date, dict[str, Decimal]] = {}
-    m = first
-    while m <= last:
-        out[m] = amounts(s, mem.at(m), m, month_end(m), tr=tr)
-        m = add_months(m, 1)
-    return out
-
-
 def _summed(by_month: dict[dt.date, dict[str, Decimal]]) -> dict[str, Decimal]:
     out: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for totals in by_month.values():
@@ -854,11 +834,17 @@ def _summed(by_month: dict[dt.date, dict[str, Decimal]]) -> dict[str, Decimal]:
 
 
 def cash_flow(s: Session, budget: Budget, month: dt.date, viewer: str | None = None) -> dict:
+    from .totals import Source
+
+    return cash_flow_of(Source(s, budget, viewer), month)
+
+
+def cash_flow_of(basis, month: dt.date) -> dict:
     """Income by category into spending by top-level category, and what was left: the
     month's Sankey. Each is a category, never a name: one named like another is shown by its
     place in the tree (*Income › Interest* beside a top-level *Interest*)."""
-    tr = tree(s, budget, viewer)
-    totals = amounts(s, account_ids(s, budget, viewer, month), month, month_end(month), tr=tr)
+    tr = basis.tree
+    totals = basis.month(month_of(month)).summed()
     sources: dict[str, Decimal] = {}
     uses: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for cid, amt in totals.items():
@@ -896,14 +882,20 @@ def trends(
     months: int,
     viewer: str | None = None,
 ) -> list[tuple[dt.date, Decimal, Decimal]]:
+    from .totals import Source
+
+    return trends_of(Source(s, budget, viewer), last_month, category, months)
+
+
+def trends_of(
+    basis, last_month: dt.date, category: str | None, months: int
+) -> list[tuple[dt.date, Decimal, Decimal]]:
     """For each of the last months: planned and actual spending, for one category (with its
     children) or every expense category."""
-    tr = tree(s, budget, viewer)
-    mem = members(s, budget, viewer)
-    every = lines(s, budget)
+    tr, every = basis.tree, basis.lines
     out = []
     first = add_months(last_month, -(months - 1))
-    totals = _monthly(s, mem, first, last_month, tr)
+    totals = basis.monthly(first, last_month)
     for i in range(months):
         m = add_months(first, i)
         plan = in_force(every, m)

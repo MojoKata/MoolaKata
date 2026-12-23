@@ -34,7 +34,7 @@ def set_cookie(request: Request, token: str | None) -> None:
     request.state.set_cookie = token if token is not None else ""
 
 
-def _resolve(request: Request, touch: bool) -> Caller:
+def _resolve(request: Request, touch: bool, limited: bool = True) -> Caller:
     """Most requests only read: a write (and its lock) is taken only to remove an ended
     session, to rotate the token, or to note the session's use once a minute."""
     srv = server(request)
@@ -70,7 +70,8 @@ def _resolve(request: Request, touch: bool) -> Caller:
         raise Problem(401, "session-expired", "Your session ended. Sign in again.")
     if gone:
         raise Problem(401, "account-disabled", "This account is disabled.")
-    srv.api_limit.check(row.tokenHash, "requests")
+    if limited:
+        srv.api_limit.check(row.tokenHash, "requests")
     request.state.user_id = user.id
     return Caller(user, row, admin)
 
@@ -82,6 +83,12 @@ def caller(request: Request) -> Caller:
 def caller_quiet(request: Request) -> Caller:
     """For the live stream: it never extends the session (S12.6)."""
     return _resolve(request, touch=False)
+
+
+def caller_of_files(request: Request) -> Caller:
+    """For a linked window's files, drawn by its source's release (S11.10.1): a page's
+    modules are not requests of the API, so they count toward none of its limit (S13.7.5.3)."""
+    return _resolve(request, touch=False, limited=False)
 
 
 def admin(c: Caller = Depends(caller)) -> Caller:

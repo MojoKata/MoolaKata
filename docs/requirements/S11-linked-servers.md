@@ -91,13 +91,20 @@ preparer.
          5. **prices**: the source's daily closes for what its shared accounts hold or watch,
             and for each shared portfolio's benchmark (S5.2.1) from the earliest day of its
             accounts, so a holding is valued at the source's prices.
-      2. **A budget** as its own rows (the budget, the accounts it counts by month, its plan
-         lines, moves and reviews) and **monthly totals** of the accounts it counts, which may
-         not be shared themselves: for each month and category, the signed total, what moved
-         out and how many are uncategorised; for each month and account, its month-end
-         balance and a card's amount owed; and for each recurring series, its payee, amount
-         and schedule. The source's own screens are worked out from the same totals (S7.3.10),
-         so both sides show the same figures.
+      2. **A budget** as its own rows (the budget, the accounts it counts by month, the
+         transactions it leaves out, its plan lines, moves and reviews, and the categories they
+         name) and **monthly totals** of the accounts it counts, which may not be shared
+         themselves (S7.3.10): for each month, account and category, the signed total and the
+         first day it was counted; for each month and account, what moved out to or in from
+         accounts the budget doesn't count, how many of its transactions are uncategorised,
+         and in an envelope budget its month-end balance and what was paid to it as a card;
+         the categories they name, with their parents; each year's Gifts and Giving amounts
+         (S7.3.6) and its savings lines' projections, named only when the viewer may read
+         them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5).
+         An account not shared with the same people is named in the totals by a stand-in of
+         its own, never by its id. The source's own screens are worked out from the same
+         totals, so both sides show the same figures. A plan from history (S7.1.5) is
+         proposed at the source alone, and a linked copy shows none.
       3. **A tax book** as its own rows (the book, its filers, the accounts it counts, its
          dependents, filings, changes, estimated payments and documents) and **each panel as
          the source works it out** (S8).
@@ -108,8 +115,13 @@ preparer.
 
       A row or figure names an account, by name or id, only when that account is shared with
       the same people, and otherwise says *an account not shared*: an entry's account, a
-      transfer's other half, a gift's transaction. An account shared as well arrives as its
-      own item. The receiving server shows what arrived, drawn by the source's release, with
+      transfer's other half, a gift's transaction. A budget's or tax book's own rows name
+      such an account, or a transaction of one, by a stand-in of their own, and a row that only
+      pairs the item with one (a transaction a budget leaves out, a dependent's account)
+      doesn't cross. A tax book's panels are the exception: those it sends its readers on a
+      linked server (a preparer, S8.14.3) name every account the book counts, shared or not,
+      since a return needs them; the book's own rows still name such an account by its
+      stand-in. An account shared as well arrives as its own item. The receiving server shows what arrived, drawn by the source's release, with
       its age.
 4. **How data moves**: the receiving server **pulls what changed** in each linked share every
    hour, and on demand (*Pull now*), **one pull of a link at a time**: a second
@@ -123,7 +135,11 @@ preparer.
       reaches, and the receiver sends back the last one it took, so the next change holds
       each shared row written after it: one new transaction sends that transaction, not its
       account's history. A deletion crosses as the change to its row. An item newly shared,
-      or naming someone new, sends its rows whole. A budget's monthly totals and the
+      naming other people than it did, or whose share's Include receipts changed, sends its
+      rows whole, and the copy drops the rows it held of it first, so it keeps only what is
+      shared; so does every shared person, gift plan, budget and tax book when any of that
+      changes, since what they send hangs on the other items (a relationship, an account named
+      only when it is shared). A budget's monthly totals and the
       documents the source works out are worked out again only when something has been
       written since they were, or the day has turned, and cross only when they differ.
    2. **Nothing counts as sent** until the receiver says it has it, in its next pull. A pull
@@ -155,9 +171,10 @@ preparer.
    both directions, never a removal, a narrowing or an end: a paused link still pulls both
    ways, but brings only its removals and narrowings, the shares taken back and the people
    taken off a share still shared, who then no longer see it in the copy. The pulls of a copy
-   that can't take data (no release to draw it, S11.10.4, or its inbox at its cap, S11.9.5.4)
-   bring only what is shared and removed. Either way a removal or an end still takes effect,
-   and the first full pull after it catches up from what the copy holds.
+   that can't take data (its inbox at its cap, S11.9.5.4) bring only what is shared and
+   removed; a copy with no worker yet for its source's release still takes everything
+   (S11.10.4). Either way a removal or an end still takes effect, and the first full pull
+   after it catches up from what the copy holds.
 5. **What crosses a link, and what never does**:
    1. **Receipts** cross only when the owner ticks **Include receipts** on the share to that
       link, or a gift plan's giver ticks it for its linked readers (off by default). Receipts
@@ -194,12 +211,12 @@ preparer.
    a directory that doesn't fit (`docs/link-protocol.md` §4.2), a change that doesn't check,
    a paused link's change holding more than removals and narrowings, or an exchange failing
    here on something unexpected. It lasts until an exchange takes all the peer sends.
-   **Refused by** the peer is the other way round: it answered a change this server sent
-   with `change-refused`, its reason in the tooltip and alert (its HTML tags stripped, one
-   printable line of up to 200 characters; any other reason isn't shown, and *it gave no
-   reason this server shows* is said instead), and it lasts until the peer takes a change this
-   server sends, or has all of it. *Pull now* says each the same way its alert does
-   (S12.11.1.1).
+   **Refused by** the peer is the other way round: it refused a change this server sent,
+   whichever side called (`change-refused`, `docs/link-protocol.md` §4.3.5), its reason in the
+   tooltip and alert (its HTML tags stripped, one printable line of up to 200 characters; any
+   other reason isn't shown, and *it gave no reason this server shows* is said instead), and
+   it lasts until the peer takes a change this server sends, or has all of it. *Pull now*
+   says each the same way its alert does (S12.11.1.1).
    1. **Progress**: while a pull is under way, how far it has come, in **three thin bars**
       under a line that says the same: *Up to Jul 1, 2024 · 412,300 of 1,904,112 records ·
       47 MB of 1.2 GB of files*.
@@ -218,11 +235,12 @@ preparer.
       for its removals and narrowings alone, so a share taken back, or someone taken off one,
       still crosses, as an end does (S11.4). The field starts empty, its **default** fills in
       `1d` and its **max** `52w` (R3.11); a blank is refused. *Resume now* ends it early. A paused link shows when it resumes, and isn't alerted as unreachable.
-   3. **The linked copy**: the changes waiting to be applied (*waiting for an unlock* at the
-      inbox's cap, S11.9.5.4), when its access key was made and by whom, whether it is
-      unlocked (by whom, and when it will lock), and the source's release with whether this
-      server can draw it (*MoolaKata 1.6 · ready*, or what's missing, S11.10.4), with *Create
-      the access key* (S11.9.2), **Allow downloads** (S11.10.2), *Lock now* and *Reset copy*
+   3. **The linked copy**: the changes waiting to be applied (*inbox full* at the inbox's
+      cap, waiting for an unlock, S11.9.5.4), when its access key was made and by whom,
+      whether it is unlocked (by whom, and when it will lock), and the source's release with
+      whether this server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and the
+      notice for a release more than 12 months old, S11.10.4, S11.10.5), with *Create the
+      access key* (S11.9.2), **Allow downloads** (S11.10.2), *Lock now* and *Reset copy*
       (S11.9.8). The section also sets **Release linked keys after** (S11.9.4), one hour
       unused by default.
 8. **Audit**: a link's records go to this household's Activity, where admins see them, a link
@@ -247,7 +265,9 @@ preparer.
         shared.db                 SQLCipher: the shared items' rows in the source's own
                                   schema (S11.3.1), budgets' monthly totals, the documents
                                   worked out at the source, receipt records, the text read
-                                  from receipts, thumbnails, and what has been applied
+                                  from receipts, thumbnails, and what has been applied;
+                                  only what is shared now: an item sent whole drops the
+                                  rows it held before (S11.4.1)
         receipts/<random-id>.mkr  one encrypted file per receipt (S11.9.6)
         inbox/<sequence>.mks      sealed changes waiting to be applied (S11.9.5)
       ```
@@ -330,9 +350,9 @@ preparer.
          While a copy stays unlocked, new pulls are applied as they arrive.
       4. When the inbox reaches 1,000 changes or 500 MB, the server takes no more data for
          that link and keeps what it has: its pulls bring only what is shared and removed
-         (S11.4), and the link shows *waiting for an unlock*. Once the copy is unlocked and
-         its inbox applied, the next pull carries on from the last change it received, so
-         nothing is discarded or sent twice.
+         (S11.4), and the link shows *inbox full*, waiting for an unlock. Once the copy is
+         unlocked and its inbox applied, the next pull carries on from the last change it
+         received, so nothing is discarded or sent twice.
       5. A locked copy still shows its sync state from the main database: *synced 5 minutes
          ago · 12 changes waiting · locked*, or *synced 2 days ago · waiting for an unlock*
          at the cap.
@@ -411,18 +431,41 @@ preparer.
        this server, to the people the copy's shares name, and holds the copy's database key only
        while the copy is unlocked (S11.9.3). One worker serves every link whose source runs
        that release, and it stops when none of its windows is open.
+       1. **Its pages**: while the copy is unlocked, the window's page and every file it loads
+          come from the worker too, from the release's own pages, under a path of that release
+          (`/ui/linked/<link-id>/v/<version>/`) and a policy that loads no script, style or font
+          from anywhere else (S17.3.3), so a browser never mixes this server's files with the
+          release's. The page asks this server only for what is this server's: who is signed
+          in, the copy's lock and unlock, and the colour chosen for the window; those answers
+          keep their shape from release to release, gaining fields only, as the link protocol's
+          messages do (link-protocol.md §5.2).
+       2. **This server's own pages** draw the rest: signing in, the request for the access key
+          (S12.10.4), what's missing (S12.10.6), and every window of a source on this server's
+          own release (S11.10.5). Once the copy opens, the window asks for its page again and
+          gets the release's; if this server's own comes back again, the window says so, *MoolaKata
+          1.6 couldn't draw this window: reload the page*, and reads nothing of the copy.
     2. **Consent**: fetching a release from GitHub is a call out (R3.1), which the receiving
        admin allows once per link with **Allow downloads** (Settings › Linked Servers,
        S11.7.3). It covers that server's later releases until the link ends.
     3. **Across time**: each change names the source's release and schema revision (S11.4).
        When the source runs a release this server doesn't have, it is fetched at once, so its
-       worker is ready before the first change in the new schema is applied.
+       worker is ready before the first change in the new schema is applied. The bundle comes
+       from the release on GitHub with its attestation beside it, and is installed only once
+       the attestation names it, by its file's name and SHA-256, as built by MoolaKata's release
+       workflow from that release's tag on GitHub's own runners, signed through Sigstore and in
+       its transparency log; its date is GitHub's for the release. Its worker runs that
+       release's own packages alone, not this server's.
     4. **When no worker can run**: the source runs a release that wasn't published (a
-       development build) or was published more than 12 months before today, or its release
-       isn't yet allowed or downloaded. The 12 months are counted back from the day this
-       server checks, whatever release it runs itself, so a source that stays on one release
-       is shown until that release turns 12 months old. The copy keeps what it has, its pulls
-       bring only what is shared and removed (S11.4), and its window says what's missing
-       (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server can't show yet: allow
-       downloads in Settings › Linked Servers*, *…: downloading it*, or *…: a release more than
-       12 months old isn't shown*. The first pull once a worker can run catches up from what the copy holds.
+       development build), or its release isn't yet allowed, downloaded or checked (a download
+       that failed). Its pulls still bring everything (S11.4), so the copy's data stays current,
+       and its window says what's missing (S12.10.6): *doe-parents runs MoolaKata 1.6, which
+       this server can't show yet: allow downloads in Settings › Linked Servers*, *…:
+       downloading it*, *…: it isn't a published release*, or *…: it couldn't be fetched*,
+       with why. It shows as soon as a worker can run.
+    5. **An old release**: any published, attested release is drawn in its sandbox, however
+       old. One that GitHub dates more than 12 months before today, counted back from the day
+       this server checks, whatever release it runs itself, is still shown, with a notice in
+       the window and on the copy's row in Settings › Linked Servers: *doe-parents runs
+       MoolaKata 1.2 from March 2025: ask them to update*.
+       A source running this server's own release, published or not, needs none of this: its
+       worker runs this server's own code, which this server runs anyway, with nothing fetched.

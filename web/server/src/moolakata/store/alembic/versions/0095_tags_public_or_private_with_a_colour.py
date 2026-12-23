@@ -9,13 +9,13 @@
    alone), and a public one's once the household's (`ux_Tag_name`).
 
 Revision: 0095
-Follows: 0093
+Follows: 0094
 """
 
 from alembic import op
 
 revision = "0095"
-down_revision = "0093"
+down_revision = "0094"
 branch_labels = None
 depends_on = None
 

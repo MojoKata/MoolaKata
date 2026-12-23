@@ -935,6 +935,9 @@
  * @property {(string | null)} unlockedBy
  * @property {(string | null)} unlockedAt
  * @property {(number | null)} locksInSeconds
+ * @property {(string | null)} [release]
+ * @property {(string | null)} [releaseMissing]
+ * @property {(string | null)} [releaseNotice]
  */
 
 /**
@@ -1378,6 +1381,23 @@
  * @property {(string | null)} [personId]
  * @property {number} year
  * @property {(import('../kit/dec.js').Dec | null)} [amount]
+ */
+
+/**
+ * @typedef {Object} GiftLineOut
+ * @property {string} giftId
+ * @property {string} lineId
+ * @property {string} quantity
+ * @property {string} id
+ * @property {number} version
+ */
+
+/**
+ * A line of a receipt kept with the gift, and how many of it the gift is (S7.8.9.3).
+ * @typedef {Object} GiftLineRecord
+ * @property {string} giftId
+ * @property {string} lineId
+ * @property {(number | string)} quantity
  */
 
 /**
@@ -2808,6 +2828,15 @@
  */
 
 /**
+ * @typedef {Object} Page_GiftLineOut_
+ * @property {Array<GiftLineOut>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
  * @typedef {Object} Page_GiftOut_
  * @property {Array<GiftOut>} items
  * @property {number} total
@@ -3008,6 +3037,15 @@
 /**
  * @typedef {Object} Page_Purchase_
  * @property {Array<Purchase>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
+ * @typedef {Object} Page_ReceiptLineOut_
+ * @property {Array<ReceiptLineOut>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
@@ -3732,6 +3770,7 @@
  *   | "dependent-fixed"
  *   | "dependent-twice"
  *   | "description-missing"
+ *   | "description-too-long"
  *   | "descriptor-checksum"
  *   | "descriptor-ending"
  *   | "descriptor-invalid"
@@ -3783,6 +3822,7 @@
  *   | "form-missing"
  *   | "fund-missing"
  *   | "gap-invalid"
+ *   | "gift-line-fixed"
  *   | "giver-invalid"
  *   | "giver-receives"
  *   | "giver-self"
@@ -3837,7 +3877,9 @@
  *   | "limit"
  *   | "limit-invalid"
  *   | "line-fixed"
+ *   | "line-not-kept-with"
  *   | "line-unknown"
+ *   | "line-used"
  *   | "link-active"
  *   | "link-ended"
  *   | "link-invalid"
@@ -4009,6 +4051,7 @@
  *   | "public-url-needed"
  *   | "purity-invalid"
  *   | "quantity-invalid"
+ *   | "quantity-over"
  *   | "quarter-invalid"
  *   | "range-invalid"
  *   | "rate-invalid"
@@ -4087,6 +4130,7 @@
  *   | "source-invalid"
  *   | "source-unknown"
  *   | "split-fixed"
+ *   | "split-not-kept-with"
  *   | "split-trade"
  *   | "splits-unbalanced"
  *   | "stale"
@@ -4295,6 +4339,7 @@
  *       | "dependent-fixed"
  *       | "dependent-twice"
  *       | "description-missing"
+ *       | "description-too-long"
  *       | "descriptor-checksum"
  *       | "descriptor-ending"
  *       | "descriptor-invalid"
@@ -4346,6 +4391,7 @@
  *       | "form-missing"
  *       | "fund-missing"
  *       | "gap-invalid"
+ *       | "gift-line-fixed"
  *       | "giver-invalid"
  *       | "giver-receives"
  *       | "giver-self"
@@ -4400,7 +4446,9 @@
  *       | "limit"
  *       | "limit-invalid"
  *       | "line-fixed"
+ *       | "line-not-kept-with"
  *       | "line-unknown"
+ *       | "line-used"
  *       | "link-active"
  *       | "link-ended"
  *       | "link-invalid"
@@ -4572,6 +4620,7 @@
  *       | "public-url-needed"
  *       | "purity-invalid"
  *       | "quantity-invalid"
+ *       | "quantity-over"
  *       | "quarter-invalid"
  *       | "range-invalid"
  *       | "rate-invalid"
@@ -4650,6 +4699,7 @@
  *       | "source-invalid"
  *       | "source-unknown"
  *       | "split-fixed"
+ *       | "split-not-kept-with"
  *       | "split-trade"
  *       | "splits-unbalanced"
  *       | "stale"
@@ -4932,8 +4982,10 @@
  * @property {Access} access
  * @property {(string | null)} date
  * @property {(import('../kit/dec.js').Dec | null)} amount
+ * @property {(import('../kit/dec.js').Dec | null)} tax
  * @property {(string | null)} payee
  * @property {(string | null)} notes
+ * @property {(boolean | null)} linesAddUp
  * @property {Array<string>} tags
  * @property {Array<string>} tagIds
  * @property {Array<moolakata__ui__receipts__LinkOut>} links
@@ -4963,6 +5015,38 @@
  */
 
 /**
+ * @typedef {Object} ReceiptLineOut
+ * @property {string} receiptId
+ * @property {number} position
+ * @property {string} description
+ * @property {string} [quantity]
+ * @property {(import('../kit/dec.js').Dec | null)} [unitPrice]
+ * @property {import('../kit/dec.js').Dec} amount
+ * @property {(string | null)} [splitId]
+ * @property {string} id
+ * @property {number} version
+ * @property {Access} access
+ * @property {boolean} fromReading
+ * @property {(string | null)} usedBy
+ * @property {string} given
+ * @property {(string | null)} usualCategoryId
+ */
+
+/**
+ * One line of a receipt (S9.8.9.1), as a draft saves it: typed or corrected in the
+ * receipt's dialog, or the part of a split it goes into, set by Split by Lines…
+ * (S9.8.9.4).
+ * @typedef {Object} ReceiptLineRecord
+ * @property {string} receiptId
+ * @property {number} position
+ * @property {string} description
+ * @property {(number | string)} [quantity]
+ * @property {(import('../kit/dec.js').Dec | null)} [unitPrice]
+ * @property {import('../kit/dec.js').Dec} amount
+ * @property {(string | null)} [splitId]
+ */
+
+/**
  * What a receipt is attached to, as a draft makes or takes it away (S9.3): a record of
  * its own, never changed. `itemId` names a record of the kind's table.
  * @typedef {Object} ReceiptLinkRecord
@@ -4978,6 +5062,7 @@
  * @typedef {Object} ReceiptRecord
  * @property {(string | null)} [date]
  * @property {(import('../kit/dec.js').Dec | null)} [amount]
+ * @property {(import('../kit/dec.js').Dec | null)} [tax]
  * @property {(string | null)} [payee]
  * @property {(string | null)} [notes]
  * @property {Array<string>} [tagIds]
@@ -4997,8 +5082,10 @@
  * @property {Access} access
  * @property {(string | null)} date
  * @property {(import('../kit/dec.js').Dec | null)} amount
+ * @property {(import('../kit/dec.js').Dec | null)} tax
  * @property {(string | null)} payee
  * @property {(string | null)} notes
+ * @property {(boolean | null)} linesAddUp
  * @property {Array<string>} tags
  * @property {Array<string>} tagIds
  * @property {Array<moolakata__ui__receipts__LinkOut>} links
@@ -6585,6 +6672,12 @@
  * @property {(string | null)} unlockedBy
  * @property {(string | null)} unlockedAt
  * @property {(number | null)} locksInSeconds
+ * @property {(string | null)} [release]
+ * @property {string} [releaseState]
+ * @property {(string | null)} [releaseMissing]
+ * @property {(string | null)} [releaseNotice]
+ * @property {boolean} [downloadsAllowed]
+ * @property {boolean} [waitingForUnlock]
  */
 
 /**
@@ -6613,9 +6706,12 @@
  * @property {string} createdAt
  * @property {(string | null)} endedAt
  * @property {(string | null)} pausedUntil
+ * @property {(string | null)} [syncFrom]
  * @property {(string | null)} syncThrough
- * @property {(number | null)} syncBytes
- * @property {(number | null)} syncTotal
+ * @property {(number | null)} syncRecords
+ * @property {(number | null)} syncRecordsTotal
+ * @property {(number | null)} [syncFileBytes]
+ * @property {(number | null)} [syncFileBytesTotal]
  * @property {Array<moolakata__ui__links__RemoteUser>} users
  * @property {(string | null)} [certificate]
  * @property {(string | null)} [certificateOffered]

@@ -86,10 +86,12 @@ export function ReadValue({ text, href, external, select, rows, id, style, ...re
 }
 
 /**
+ * A field: its label, the control, a hint and the server's refusal. `tip` is the situational
+ * words about its value (why it is so, here), its label's tooltip, never a line (R3.12).
  * @param {{ label: string, id?: string, hint?: any, error?: string | null, help?: string,
- *   children: any }} p
+ *   tip?: string | null, children: any }} p
  */
-export function Field({ label, id, hint, error, help, children }) {
+export function Field({ label, id, hint, error, help, tip, children }) {
   // A control that repeats (a split's parts) keeps a unique id and names its heading with
   // data-help instead (S12.7.3).
   // A control that names its heading itself keeps it: the help pane follows it there.
@@ -108,7 +110,9 @@ export function Field({ label, id, hint, error, help, children }) {
       : c
   );
   return html`<div class="field">
-    <label for=${fid} id=${'lbl-' + fid}>${label}</label>
+    <label for=${fid} id=${'lbl-' + fid}>${
+    tip ? html`<span tabindex="0" data-tip=${tip} aria-description=${tip}>${label}</span>` : label
+  }</label>
     ${control}
     ${hint ? html`<div class="hint">${hint}</div>` : null}
     ${error ? html`<div class="err" id=${fid + '-err'} role="alert">${said(error)}</div>` : null}

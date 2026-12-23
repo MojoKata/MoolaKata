@@ -214,19 +214,38 @@ class Pipe(io.BytesIO):
 
 def run_main(monkeypatch, sent: bytes, argv: list[str], nice=None):
     """The worker's loop over `sent` as its stdin: its exit code, what it answered, and the
-    data directory it locked down."""
+    data directory it locked down. Its error output is sent nowhere once it is locked down,
+    before it says it is ready (S9.8.4.2), stood in for: it would be the test run's own."""
     import os
 
     inp, out = Pipe(sent), Pipe()
-    locked = []
+    locked, quieted = [], []
     monkeypatch.setenv("OMP_NUM_THREADS", "8")
     monkeypatch.setattr(worker, "_preload", lambda: None)
     monkeypatch.setattr(worker, "_lock_down", lambda d: locked.append(d) or {"seccomp": True})
+    monkeypatch.setattr(worker, "_quiet", lambda: quieted.append((list(locked), out.getvalue())))
     monkeypatch.setattr(os, "fdopen", lambda fd, mode: {0: inp, 1: out}[fd])
     monkeypatch.setattr(os, "nice", nice or (lambda n: n))
     code = worker.main(argv)
     assert os.environ["OMP_NUM_THREADS"] == "2"
+    assert quieted == [(locked, b"")], "once, after the lock down and before it is ready"
     return code, answers(out.kept), locked
+
+
+def test_its_error_output_goes_nowhere_once_quiet():
+    """S9.8.4.2: what it writes there after it is ready, as a job's file sets it off, reaches
+    no file (See GH #703)."""
+    import os
+
+    kept = os.dup(2)
+    try:
+        held = sorted(os.listdir("/proc/self/fd"))
+        worker._quiet()
+        assert os.path.samestat(os.fstat(2), os.stat(os.devnull))
+        assert sorted(os.listdir("/proc/self/fd")) == held, "no descriptor left open"
+    finally:
+        os.dup2(kept, 2)
+        os.close(kept)
 
 
 def test_the_loop_answers_ready_then_each_job_until_its_input_ends(monkeypatch, tmp_path):

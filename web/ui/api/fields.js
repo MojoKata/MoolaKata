@@ -208,6 +208,11 @@ export const FIELDS = {
     year: {"type": "int"},
     amount: {"type": "money", "nullable": true},
   },
+  GiftLineRecord: {
+    giftId: {"type": "ref", "prefix": "Gift"},
+    lineId: {"type": "ref", "prefix": "RcLin"},
+    quantity: {"type": "json"},
+  },
   GiftRecord: {
     planId: {"type": "ref", "prefix": "GfPln", "nullable": true},
     people: {"type": "list", "items": {"type": "ref", "prefix": "Persn"}, "set": true},
@@ -471,6 +476,15 @@ export const FIELDS = {
     date: {"type": "date"},
     fee: {"type": "money"},
   },
+  ReceiptLineRecord: {
+    receiptId: {"type": "ref", "prefix": "Rcpt"},
+    position: {"type": "int"},
+    description: {"type": "text"},
+    quantity: {"type": "json"},
+    unitPrice: {"type": "money", "nullable": true},
+    amount: {"type": "money"},
+    splitId: {"type": "ref", "prefix": "Split", "nullable": true},
+  },
   ReceiptLinkRecord: {
     receiptId: {"type": "ref", "prefix": "Rcpt"},
     kind: {"type": "choice", "choices": ["transaction", "account", "item", "expense", "gift", "donation"]},
@@ -479,6 +493,7 @@ export const FIELDS = {
   ReceiptRecord: {
     date: {"type": "date", "nullable": true},
     amount: {"type": "money", "nullable": true},
+    tax: {"type": "money", "nullable": true},
     payee: {"type": "text", "nullable": true},
     notes: {"type": "text", "nullable": true},
     tagIds: {"type": "list", "items": {"type": "ref", "prefix": "Tag"}, "set": true},
@@ -662,6 +677,7 @@ export const CREATES = {
   EstPy: {"via": "filingId", "needs": "writable"},
   Filng: {"via": "bookId", "needs": "writable"},
   GfBdg: {"via": "planId", "needs": "writable"},
+  GfLin: {"via": "giftId", "needs": "writable"},
   GfPln: {"who": "anyone"},
   Gift: {"who": "code"},
   Group: {"who": "code"},
@@ -683,6 +699,7 @@ export const CREATES = {
   Prjct: {"who": "anyone"},
   Pyoff: {"via": "accountId", "needs": "writable"},
   QExpn: {"via": "accountId", "needs": "writable"},
+  RcLin: {"via": "receiptId", "needs": "writable"},
   RcLnk: {"allOf": [{"via": "receiptId", "needs": "writable"}, {"via": "itemId", "byKind": "kind", "needs": "writable"}]},
   Rcpt: {"who": "anyone"},
   Recon: {"via": "accountId", "needs": "writable"},

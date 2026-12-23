@@ -507,7 +507,7 @@ def test_a_persons_page_shows_their_plans_ideas_and_what_was_given(browser, hous
     wait(page, f"{DIALOG} [data-help=their-relationships]", problems)
     assert page.input_value(f"{DIALOG} #f-name") == "Max Gifts"
     said = re.sub(r"\s+", " ", page.locator(f"{DIALOG} .small:has(b)").first.inner_text())
-    assert said == "Friend to you, worked out from relationships."
+    assert said == "Friend to you"  # how it is worked out is the guide's (R3.12)
     family = page.locator(f"{DIALOG} [data-help=their-relationships]").inner_text()
     assert "Mia Gifts (wife)" in family and "Admin (friend)" in family, family
     expect(page.locator(f"{DIALOG} #f-budget")).to_have_count(0)

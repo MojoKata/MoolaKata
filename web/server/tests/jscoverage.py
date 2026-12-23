@@ -10,6 +10,7 @@ document it leaves takes its scripts' coverage with it."""
 import contextlib
 import json
 import os
+import re
 import uuid
 from pathlib import Path
 
@@ -19,6 +20,9 @@ from moolakata.dev.settled import SETTLED
 UI = paths.UI
 
 _started: set = set()
+# The app's own files, under /ui/v/<version>/, or a linked window's release's under
+# /ui/linked/<id>/v/<version>/ (S11.10.1): a test's fixture release serves this checkout's.
+SERVED = re.compile(r"/ui/(?:linked/[^/]+/)?v/[^/]+/([^?#]*)")
 
 
 def _start(page) -> None:
@@ -30,8 +34,8 @@ def _start(page) -> None:
 
 
 def _take(page, out: Path, leaving: bool = True) -> None:
-    """The page's coverage so far, of the app's own files (served under /ui/v/<version>/); a
-    page staying open (navigating on) keeps being measured."""
+    """The page's coverage so far, of the app's own files (`SERVED`); a page staying open
+    (navigating on) keeps being measured."""
     if page not in _started or page.is_closed():
         return
     if leaving:
@@ -45,8 +49,8 @@ def _take(page, out: Path, leaving: bool = True) -> None:
     except Exception:  # a page that crashed has nothing to give
         return
     for sc in scripts:
-        _, _, rest = sc["url"].partition("/ui/v/")
-        rel = rest.partition("/")[2].split("?")[0]
+        m = SERVED.search(sc["url"])
+        rel = m[1] if m else ""
         if not rel or rel.startswith("vendor/") or not (UI / rel).is_file():
             continue
         sc["url"] = (UI / rel).as_uri()

@@ -65,8 +65,9 @@ UNDRAWN = {
     *(
         f"linked-{k}"
         for k in (
-            "account", "accounts", "budgets", "dashboard", "gifts", "giving", "locked",
-            "portfolios", "positions", "projections", "receipts", "taxes", "transactions",
+            "account", "accounts", "budgets", "cant-show", "dashboard", "gifts", "giving",
+            "locked", "portfolios", "positions", "projections", "receipts", "taxes",
+            "transactions",
         )
     ),
     *("confirm-email", "locked", "new-server", "reset", "setup", "signin", "signup"),

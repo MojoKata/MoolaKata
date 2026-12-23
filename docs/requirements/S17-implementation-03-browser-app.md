@@ -27,13 +27,20 @@
       so a stack trace names a file in the repository.
    3. **Strict Content Security Policy**: `script-src 'self' 'nonce-…'` (the nonce covers only
       the import map), `style-src 'self'`, no inline scripts or styles, no `eval`. No
-      third-party requests: no CDN, no web fonts, no analytics.
+      third-party requests: no CDN, no web fonts, no analytics. A linked window drawn by its
+      source's release (S11.10.1.1) takes its scripts, styles and fonts from that release's
+      path alone, its requests to this server's API and those files, and its pictures from
+      them and the copy's receipts, with `default-src 'none'`.
    4. **Size budget**: under 150 KB compressed for the first screen; every other screen is a
       module loaded by a native `import()` on first visit.
    5. **Cache-busting**: the app is served under `/ui/v/<version>/`, with a one-year cache
       in a release. A build between releases (a `-dev` version, S17.10.2.2) and the dev server
       serve the same paths with `no-cache`, since their files change under one version.
-      `index.html`, templated with the version and the nonce, is `no-store`.
+      `index.html`, templated with the version, where its files are and the nonce, is
+      `no-store`. A linked window drawn by its source's release has that release's files
+      under `/ui/linked/<link-id>/v/<version>/`, served by its worker by the release's own
+      rules (S11.10.1.1); a page of a release its source no longer runs is told to reload, as
+      a page from before an upgrade is.
    6. **Plain CSS** with custom properties and `@layer`: the ui-kit's theme (S17.3.10:
       `tokens.css`, colours and sizes, dark first; `kit.css`, its controls), then the app's
       `base.css` and `components.css`, which draw their colours and sizes from the tokens.

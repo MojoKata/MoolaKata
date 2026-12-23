@@ -183,6 +183,16 @@ DELIVERED = Delivered()
 FILE_ID = re.compile(r"[A-Za-z]{2,8}_[0-9a-z]{26}")
 
 
+def _paused_takes(body: dict) -> bool:
+    """What a paused link's `deliver` takes (link-protocol.md §4.3.6): a change of removals and
+    narrowings alone, or, with no change, word that the caller refused this side's (§4.3.5)."""
+    from .receive import removals_only
+
+    if "change" in body:
+        return removals_only(body.get("change"))
+    return isinstance(body.get("refused"), dict)
+
+
 @router.post("/deliver")
 @gate.route(link_in("deliver"), files=True)
 def deliver(call: Call):
@@ -190,13 +200,11 @@ def deliver(call: Call):
     one of the receipts that change sends, sealed by the caller to this side's copy key, as
     `application/octet-stream` with the path's `file` naming it (link-protocol.md §4.3), inside
     what the caller signed: read as it arrives, never whole in memory, and kept as it came.
-    A paused link takes a change of removals alone, and no receipt (§4.3.6)."""
-    from .receive import removals_only
+    A paused link takes a change of removals alone, or word that the caller refused this
+    side's, and no receipt (§4.3.5, §4.3.6)."""
 
     srv, link = call.srv, call.found
-    if link.state == "paused" and (
-        call.file is not None or not removals_only(call.json().get("change"))
-    ):
+    if link.state == "paused" and (call.file is not None or not _paused_takes(call.json())):
         raise in_state(link)
     if call.file is not None:
         named = call.request.query_params.getlist("file")

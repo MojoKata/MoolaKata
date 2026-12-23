@@ -111,6 +111,7 @@ def run_main(monkeypatch, tmp_path, sent: bytes) -> tuple[int, list[dict], list[
     monkeypatch.setenv("OMP_NUM_THREADS", "8")
     monkeypatch.setattr(worker, "_preload", lambda: None)
     monkeypatch.setattr(worker, "_lock_down", lambda d: {"seccomp": True})
+    monkeypatch.setattr(worker, "_quiet", lambda: None)  # the test run's own error output
     monkeypatch.setattr(os, "fdopen", lambda fd, mode: real(fds[fd], mode))
     monkeypatch.setattr(os, "nice", niced.append)
     code = worker.main(["worker"])

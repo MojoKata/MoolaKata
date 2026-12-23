@@ -134,12 +134,17 @@ def casefold(value: str | None) -> str | None:
     return None if value is None else value.casefold()
 
 
-def order_of(model, sorting: str) -> list:
-    """The ORDER BY of a declared sorting, on the model's columns."""
+def order_of(model, sorting: str, on=None) -> list:
+    """The ORDER BY of a declared sorting, on the model's columns, or on the columns of the same
+    names of `on`, a subquery of the model's rows (a union of several tables' rows of one shape,
+    docs/schema.md §9)."""
     t = _table(model)
     out = []
     for b in sorting_of(model, sorting).keys:
-        col = t.c[b.column] if model is t else getattr(model, b.column)
+        if on is not None:
+            col = on.c[b.column]
+        else:
+            col = t.c[b.column] if model is t else getattr(model, b.column)
         expr: Any = col
         if b.ranks:
             expr = case({v: i for i, v in enumerate(b.ranks)}, value=col, else_=len(b.ranks))
@@ -152,15 +157,16 @@ def order_of(model, sorting: str) -> list:
     return out
 
 
-def ordered(q, sorting: str, model=None):
+def ordered(q, sorting: str, model=None, on=None):
     """A SELECT listed by one of its model's declared sortings; the model is the first one
-    the query selects unless it names another."""
+    the query selects unless it names another, and its columns are those `on` names (a
+    subquery of the model's rows) when it is given."""
     if model is None:
         first = q.column_descriptions[0]
         if first["entity"] is None or first["expr"] is not first["entity"]:
             raise ValueError("a query that selects columns first names the model it is sorted by")
         model = first["entity"]
-    return q.order_by(*order_of(model, sorting))
+    return q.order_by(*order_of(model, sorting, on))
 
 
 @functools.total_ordering

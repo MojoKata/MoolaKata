@@ -97,6 +97,13 @@ is chosen here when you add it, and everyone sees it: the household has one tree
 
 One transaction across several categories; the parts must add up to its amount.
 
+## Split by Lines… {#split-by-lines}
+
+Splits the transaction by the lines of its receipt: each line gets a category, and the lines of a
+category make one part, with their share of the receipt's tax. It is offered when a receipt
+attached to the transaction has lines that add up to its total, and that total is the
+transaction's amount; otherwise its tooltip says what is missing.
+
 ## Contribution year
 
 For a retirement account: the tax year a contribution counts for. One made before the April deadline

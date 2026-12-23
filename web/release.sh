@@ -9,6 +9,8 @@ source "$WEB/uv-path"
 REPO=MojoKata/MoolaKata
 OWNER=mojokata
 IMAGES=(moolakata moolakata-connector)
+# Each architecture's bundle, which a linked server's worker installs (S17.10.2, S11.10.1).
+ARCHS=(amd64 arm64)
 SIGNER="$REPO/.github/workflows/release.yml"
 # gh reads docker.io as index.docker.io; registry-1.docker.io is the registry itself, which
 # serves the same images and is the one some networks let through.
@@ -32,7 +34,8 @@ can first, and asks before anything that can't be taken back.
                §6: follow the tag's release.yml run, then list the draft's files
   check VERSION
                §7: both images on both registries: both platforms, the same digests,
-               the strict attestation check, and a pull without signing in
+               the strict attestation check, each architecture's bundle against its
+               attestation, and a pull without signing in
   publish VERSION NOTES [--households]
                §8: once the draft's files are the tag's, by name and SHA-256, publish
                it with the notes file, as a pre-release unless --households; then
@@ -100,6 +103,15 @@ fetch_tag() {
 install_files() {
   git -C "$ROOT" ls-tree -r --name-only "v$1" -- web/install |
     grep -E '^web/install/(compose[^/]*\.yaml|moolakata\.toml|proxy/[^/]+)$'
+}
+
+# The bundles a release's draft holds: each architecture's, and its attestation beside it.
+bundle_files() {
+  local arch
+  for arch in "${ARCHS[@]}"; do
+    echo "moolakata-$1-$arch.bundle.tar"
+    echo "moolakata-$1-$arch.bundle.tar.sigstore.json"
+  done
 }
 
 digest() {
@@ -205,8 +217,27 @@ cmd_check() {
       fi
     done
   done
-  # An empty Docker config signs in nowhere, so these pulls are what anyone gets.
+  # Each bundle as a linked server checks it before installing it (S11.10.1): attested by
+  # release.yml from the tag, on GitHub's runners, and by the attestation beside it.
   TMP=$(mktemp -d)
+  echo "== the workers' bundles"
+  local arch name
+  for arch in "${ARCHS[@]}"; do
+    name="moolakata-$version-$arch.bundle.tar"
+    if ! gh release download "v$version" -R "$REPO" -p "$name" -p "$name.sigstore.json" \
+        -D "$TMP" --clobber >/dev/null 2>&1; then
+      echo "FAIL  $name: not on the release"
+      failed=1
+    elif gh attestation verify "$TMP/$name" -R "$REPO" --bundle "$TMP/$name.sigstore.json" \
+        --signer-workflow "$SIGNER" --source-ref "refs/tags/v$version" \
+        --deny-self-hosted-runners >/dev/null; then
+      echo "ok    $name: built by release.yml from v$version on GitHub's runners"
+    else
+      echo "FAIL  $name: the strict attestation check failed"
+      failed=1
+    fi
+  done
+  # An empty Docker config signs in nowhere, so these pulls are what anyone gets.
   echo "== pulls without signing in"
   for ref in "ghcr.io/$OWNER/moolakata:$version" "docker.io/$OWNER/moolakata:$version"; do
     if DOCKER_CONFIG="$TMP" docker pull -q "$ref" >/dev/null; then
@@ -239,10 +270,18 @@ cmd_publish() {
   wanted=$(install_files "$version" | while read -r name; do
     echo "$(basename "$name") sha256:$(git -C "$ROOT" show "v$version:$name" | sha256sum | cut -d' ' -f1)"
   done | sort)
-  got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[] | "\(.name) \(.digest)"' | sort)
+  got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[] | "\(.name) \(.digest)"' |
+    grep -v '\.bundle\.tar' | sort || true)
   [[ $got == "$wanted" ]] || die "the draft's files aren't the tag's install files, by name and SHA-256:
 $(diff <(echo "$wanted") <(echo "$got") || true)
 web/release.sh attach $version puts the tag's files on the draft"
+  # The bundles were made by the run, not from the tag's files: each is there, and §7's check
+  # verified it against its attestation.
+  wanted=$(bundle_files "$version" | sort)
+  got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[].name' |
+    grep '\.bundle\.tar' | sort || true)
+  [[ $got == "$wanted" ]] || die "the draft's bundles aren't one per architecture with its attestation:
+$(diff <(echo "$wanted") <(echo "$got") || true)"
   if [[ -n $households ]]; then
     echo "v$version will be published for households: not a pre-release."
   else
@@ -259,7 +298,7 @@ web/release.sh attach $version puts the tag's files on the draft"
   gh release verify "v$version" -R "$REPO"
   TMP=$(mktemp -d)
   gh release download "v$version" -R "$REPO" -D "$TMP"
-  for name in $names; do
+  for name in $names $(bundle_files "$version"); do
     gh release verify-asset "v$version" "$TMP/$name" -R "$REPO"
   done
   local major minor

@@ -1,11 +1,11 @@
 """The field parser (requirements S9.8.2.4–5): from a receipt's lines of text, in reading order,
 the total, the date, the merchant, the tax and the card's last four digits, each with a
-confidence. Rules, not a model, and tested on their own.
+confidence, and the lines it lists (S9.8.2.5.6). Rules, not a model, and tested on their own.
 """
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 MONTHS = {
@@ -72,18 +72,31 @@ class Field:
 
 
 @dataclass
+class Line:
+    """One line a receipt lists (S9.8.9.1): a quantity of 1 and no unit price where none is
+    printed; a discount's amount is negative."""
+
+    description: str
+    quantity: Decimal
+    unitPrice: Decimal | None
+    amount: Decimal
+
+
+@dataclass
 class Fields:
     total: Field | None = None
     date: Field | None = None
     merchant: Field | None = None
     tax: Field | None = None
     card: Field | None = None
+    lines: list[Line] = field(default_factory=list)
 
     def as_dict(self) -> dict:
+        """The suggested fields with their confidences; the lines are records of their own."""
         return {
             k: {"value": str(v.value), "confidence": v.confidence}
             for k, v in self.__dict__.items()
-            if v is not None
+            if isinstance(v, Field)
         }
 
 
@@ -208,6 +221,91 @@ def known_payee(read: str, payees: list[str]) -> str | None:
     return best
 
 
+# The amount that ends a line: a minus before or after it is a discount's (`-1.00`, `1.00-`),
+# and a tax flag may follow it (`3.49 F`, `6.98 TX`).
+LINE_AMOUNT = re.compile(
+    r"(?:^|(?<=\s))(?P<before>-)?\$?\s?(?P<whole>\d{1,3}(?:,\d{3})+|\d+)[.,](?P<cents>\d{2})"
+    r"(?P<after>-)?(?:\s+[A-Z*]{1,2})?\s*$"
+)
+# How many at what price: `2 @ 3.49`, `2 x 3.49`, `1.32 lb @ 2.99 /lb`.
+QUANTITY = re.compile(
+    r"(?P<q>\d+(?:[.,]\d+)?)\s*(?:lbs?|kg|oz|ea)?\s*(?:@|x|×)\s*\$?(?P<p>\d+[.,]\d{2})"
+    r"(?:\s*/\s*[a-z]+)?",
+    re.I,
+)
+# The lines that end the items: a subtotal, a total or the tax.
+ITEMS_END = re.compile(
+    r"\b(sub\s*-?\s*total|total|amount\s*due|balance\s*due|sales\s*tax|tax|hst|gst|vat)\b", re.I
+)
+DISCOUNT = re.compile(r"\b(coupon|discount|savings|promo)\b", re.I)
+
+
+def _number(text: str) -> Decimal:
+    return Decimal(text.replace(",", "."))
+
+
+def _quantity_only(text: str) -> re.Match | None:
+    """A line that is only how many at what price (`3 @ 0.99`), its item on the line after:
+    its price ends it, and it has no amount of its own."""
+    m = QUANTITY.search(text)
+    alone = m is not None and m.end() == len(text) and not text[: m.start()].strip()
+    return m if alone else None
+
+
+def find_lines(lines: list[str]) -> list[Line]:
+    """The lines a receipt lists (S9.8.2.5.6): each line above the first subtotal, total or
+    tax line that ends in an amount, with its quantity and unit price where printed, on its
+    line or the one before; a discount negative. A line with an amount and nothing to call it
+    is left out, as it stays in the full text."""
+    out: list[Line] = []
+    named: str | None = None  # a line of words alone: the item a quantity line under it prices
+    priced: re.Match | None = None  # a quantity line alone: the price of the item under it
+    for i, line in enumerate(lines):
+        text = line.strip()
+        m = LINE_AMOUNT.search(text)
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        only = _quantity_only(text)
+        if only:
+            priced = only
+            continue
+        if ITEMS_END.search(text) and not DISCOUNT.search(text):
+            # A label whose amount is on the next line ends them too; a name that has the word
+            # (TOTAL WINE & MORE) doesn't.
+            if m or (amounts(nxt) and not re.search(r"[A-Za-z]{2}", nxt)):
+                break
+            named = priced = None
+            continue
+        if m is None:
+            if re.search(r"[A-Za-z]{2}", text):
+                named, priced = text, None
+            continue
+        amount = Decimal(m["whole"].replace(",", "") + "." + m["cents"])
+        head = text[: m.start()].strip()
+        q = QUANTITY.search(head)
+        if q:
+            head = (head[: q.start()] + head[q.end() :]).strip()
+        elif priced is not None:
+            q = priced
+        description = re.sub(r"\s{2,}", " ", head).strip(" -*:")
+        if not re.search(r"[A-Za-z]{2}", description):
+            if named is None or q is None:
+                named = priced = None
+                continue  # nothing to call it
+            description = named
+        named = priced = None
+        if m["before"] or m["after"] or DISCOUNT.search(description):
+            amount = -amount
+        out.append(
+            Line(
+                description=description[:200],
+                quantity=_number(q["q"]) if q else Decimal(1),
+                unitPrice=_number(q["p"]) if q else None,
+                amount=amount,
+            )
+        )
+    return out
+
+
 def parse(lines: list[str], today: dt.date, not_before: dt.date | None = None) -> Fields:
     lines = [join_split_amounts(x) for x in lines if x.strip()]
     return Fields(
@@ -216,4 +314,5 @@ def parse(lines: list[str], today: dt.date, not_before: dt.date | None = None) -
         merchant=find_merchant(lines),
         tax=find_tax(lines),
         card=find_card(lines),
+        lines=find_lines(lines),
     )

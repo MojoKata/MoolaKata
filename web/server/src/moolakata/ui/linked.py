@@ -3,6 +3,7 @@ households share something with you, and unlocking and locking a household's cop
 
 import datetime as dt
 import json
+import re
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import false, select
@@ -18,7 +19,7 @@ from ..store.rows import by_key
 from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, IdOf, Model
-from .deps import Caller, caller, server
+from .deps import Caller, caller, caller_of_files, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["linked"])
 
@@ -49,6 +50,11 @@ class CopyState(Model):
     unlockedBy: str | None
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
+    # The source's release, what's missing while no worker can run it (S12.10.6), and the
+    # notice for one more than 12 months old, which is still shown (S11.10.5).
+    release: str | None = None
+    releaseMissing: str | None = None
+    releaseNotice: str | None = None
 
 
 class Unlock(Model):
@@ -151,10 +157,16 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         or link.state not in ("active", "paused")
     ):
         raise Problem(404, "not-found", "Nothing from this household is shared with you.")
+    from ..links import workers
+
     o = srv.copies.get(link_id, for_person=False)
     who = s.get(User, o.by) if o else None
     left = srv.copies.locks_in(link_id, settings.get(s, "linkReleaseMinutes"))
+    r = workers.release(srv, link)
     return CopyState(
+        release=r.version,
+        releaseMissing=r.missing(),
+        releaseNotice=r.notice(link.peerName),
         household=_household(
             srv,
             link,
@@ -323,56 +335,148 @@ def _note_viewed(srv, user_id: str, link_id: str) -> None:
 
 @router.get("/linked/{link_id}/items", response_model=list[LinkedRow])
 def items(link_id: str, request: Request, c: Caller = Depends(caller)):
-    """What this household shares with you, each with its row (S12.10.3.4)."""
-    from ..links import copydb
-
-    srv = server(request)
-    with srv.db.read(user=c.id) as s:
-        o = _open(srv, s, c, link_id)
-    out = []
-    with o.engine.connect() as conn:
-        rows = {
-            r.itemId: exactjson.marked(exactjson.loads(r.body))
-            for r in conn.execute(
-                ordered(
-                    select(copydb.Doc).where(copydb.Doc.c.path == "", copydb.Doc.c.viewer == c.id),
-                    "default",
-                    model=copydb.Doc,
-                )
-            )
-        }
-        for it in conn.execute(ordered(select(copydb.Item), "default", model=copydb.Item)):
-            if c.id not in json.loads(it.viewers or "[]"):
-                continue
-            out.append(
-                LinkedRow(
-                    id=it.id,
-                    kind=it.kind,
-                    name=it.name,
-                    ownerName=it.ownerName,
-                    asOf=it.asOf,
-                    row=rows.get(it.id),
-                )
-            )
-    return out
+    """What this household shares with you, each with its row (S12.10.3.4), drawn by its
+    source's release in the copy's worker (S11.10.1)."""
+    return _listed(_window(request, c, link_id))
 
 
 @router.get("/linked/{link_id}/doc")
 def doc(link_id: str, path: str, request: Request, c: Caller = Depends(caller)):
     """One document of an item shared with you, as its source answered it for you."""
-    from ..links import copydb
+    return _window(request, c, link_id)
+
+
+def _window(request: Request, c: Caller, link_id: str) -> Response:
+    """A read of the linked window, reverse-proxied to the worker of its source's release
+    once the person and the unlock are checked here (S11.10.1, S12.10.3): its path and query
+    as they came, the person named to it. Its page and files come the same way
+    (`release_page`)."""
+    from ..links import workers
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
-        o = _open(srv, s, c, link_id)
-    with o.engine.connect() as conn:
-        body = conn.execute(
-            select(copydb.Doc.c.body).where(copydb.Doc.c.path == path, copydb.Doc.c.viewer == c.id)
-        ).scalar()
-    if body is None:
-        raise Problem(404, "not-shared", "That isn't shared with you, or hasn't arrived yet.")
-    # Kept as its source wrote it, exact numbers and all (S13.8.2).
-    return Response(content=body, media_type="application/json")
+        _open(srv, s, c, link_id)
+        link = s.get(Link, link_id)
+    try:
+        status, headers, body = workers.forward(
+            srv, link, c.id, request.method, request.url.path, request.url.query
+        )
+    except workers.WindowError as e:
+        raise Problem(e.status, e.code, e.message) from None
+    return Response(body, status_code=status, headers=dict(headers))
+
+
+# A Host this server names in a page's policy: a name or an address, and a port.
+HOST = re.compile(r"(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?")
+
+
+def _drawn(request: Request, link_id: str, c: Caller):
+    """The link and its release when the window's page and files come from that release's
+    worker (S11.10.1): a source on another release than this server's, which can run here,
+    its copy unlocked. None when this server's own page draws it: its own release, the request
+    for the access key (S12.10.4), what's missing (S12.10.6), and anything refused."""
+    from ..links import workers
+
+    srv = server(request)
+    with srv.db.read(user=c.id) as s:
+        _open(srv, s, c, link_id)
+        link = s.get(Link, link_id)
+    r = workers.release(srv, link)
+    if not r.ready or r.version in (None, srv.version):
+        return None
+    return link, r.version
+
+
+def release_page(request: Request, link_id: str) -> Response | None:
+    """The linked window's page from its source's release, under this server's policy for it
+    (`static.release_csp`); None for this server's own page, which draws the rest: signing in,
+    a household not shared with you, locked, can't show yet, or a page its worker couldn't
+    give."""
+    import secrets
+
+    from ..links import workers
+    from ..static import release_csp
+
+    host = request.headers.get("host", "")
+    if request.url.scheme not in ("http", "https") or not HOST.fullmatch(host):
+        return None
+    try:
+        c = caller(request)
+        drawn = _drawn(request, link_id, c)
+    except Problem:
+        return None
+    if drawn is None:
+        return None
+    link, version = drawn
+    base = f"/ui/linked/{link_id}/v/{version}"
+    # 18 random bytes, as this server's own page's nonce (S17.3.3).
+    nonce = secrets.token_urlsafe(18)  # pragma: no mutate
+    try:
+        status, _, body = workers.forward(
+            server(request),
+            link,
+            c.id,
+            "GET",
+            request.url.path,
+            request.url.query,
+            accept="text/html",
+            page=(("mk-base", base), ("mk-nonce", nonce)),
+        )
+    except workers.WindowError:
+        return None
+    if status != 200:
+        return None
+    origin = f"{request.url.scheme}://{host}"
+    return Response(
+        body,
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": release_csp(origin, base, link_id, nonce),
+        },
+    )
+
+
+def release_file(request: Request, link_id: str, version: str, rel: str) -> Response:
+    """One of the window's files from its source's release, as its worker serves it, kept a
+    year under its release's own path; a page of another release (its source updated since)
+    is told to reload, as this server's own is after an upgrade (S17.3.5)."""
+    from ..links import workers
+
+    c = caller_of_files(request)
+    drawn = _drawn(request, link_id, c)
+    if drawn is None or drawn[1] != version:
+        raise Problem(
+            404,
+            "old-version",
+            "Its household updated MoolaKata; reload the page.",
+            headers={"Cache-Control": "no-store"},
+        )
+    try:
+        status, headers, body = workers.forward(
+            server(request), drawn[0], c.id, "GET", request.url.path, "", accept="*/*"
+        )
+    except workers.WindowError as e:
+        raise Problem(e.status, e.code, e.message) from None
+    return Response(body, status_code=status, headers=dict(headers))
+
+
+def _listed(answer: Response) -> list:
+    """A list the worker answered, whole, for the route to page (S13.8.5) and to check row by
+    row against its model, as this server checks what any worker answers."""
+    try:
+        got = exactjson.loads(answer.body)
+    except ValueError:
+        got = None
+    if answer.status_code != 200 or not isinstance(got, list):
+        detail = got.get("detail") if isinstance(got, dict) else None
+        code = got.get("code") if isinstance(got, dict) else None
+        raise Problem(
+            answer.status_code if answer.status_code != 200 else 503,
+            str(code or "worker"),
+            str(detail or "Its window answered in no shape this server reads."),
+        )
+    return exactjson.marked(got)
 
 
 class LinkedFile(Model):
@@ -401,26 +505,7 @@ def _mine_items(conn, user_id: str) -> set[str]:
 @router.get("/linked/{link_id}/files", response_model=list[LinkedFile])
 def files(link_id: str, request: Request, c: Caller = Depends(caller)):
     """The receipts that crossed with items shared with you (S11.5.1)."""
-    from ..links import copydb
-
-    srv = server(request)
-    with srv.db.read(user=c.id) as s:
-        o = _open(srv, s, c, link_id)
-    with o.engine.connect() as conn:
-        mine = _mine_items(conn, c.id)
-        return [
-            LinkedFile(
-                id=r.id,
-                itemId=r.itemId,
-                contentType=r.contentType,
-                length=r.length,
-                thumbnail=r.thumbnail,
-                meta=json.loads(r.meta or "{}"),
-                arrived=bool(r.fileName),
-            )
-            for r in conn.execute(ordered(select(copydb.File), "default", model=copydb.File))
-            if r.itemId in mine
-        ]
+    return _listed(_window(request, c, link_id))
 
 
 @router.get("/linked/{link_id}/files/{file_id}")
