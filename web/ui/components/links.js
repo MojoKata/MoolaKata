@@ -244,7 +244,7 @@ function releaseLine(l, act) {
   const why = ready
     ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
     : c.releaseState === 'no-consent'
-    ? `This server needs the release ${l.peerName} runs to show its copy. Allow downloads to fetch it from GitHub; it covers their later releases too.`
+    ? `This server needs the release ${l.peerName} runs to show its copy. Allow downloads to fetch it from GitHub.`
     : `${c.releaseMissing[0].toUpperCase()}${
       c.releaseMissing.slice(1)
     }: the copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;

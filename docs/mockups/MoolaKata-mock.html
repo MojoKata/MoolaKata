@@ -1335,7 +1335,7 @@ function linkMissing() {
 }
 // The source's release in Settings › Linked Servers › Linked Copies (S11.7.3, S11.10).
 function linkRelease() {
-  if (state.linkNoConsent) return `MoolaKata 0.1.0 ${statePill('can’t show yet', 'This server needs the release doe-parents runs to show its copy. Allow downloads to fetch it from GitHub; it covers their later releases too.', 'warn')}<div><button class="btn sm mt" data-act="mlinkconsent">Allow Downloads</button></div>`;
+  if (state.linkNoConsent) return `MoolaKata 0.1.0 ${statePill('can’t show yet', 'This server needs the release doe-parents runs to show its copy. Allow downloads to fetch it from GitHub.', 'warn')}<div><button class="btn sm mt" data-act="mlinkconsent">Allow Downloads</button></div>`;
   if (state.linkTooOld) return `MoolaKata 1.2 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}<div data-help="old-release">${LINK_OLD}</div>`;
   return `MoolaKata 0.1.0 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}`;
 }
