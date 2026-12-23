@@ -953,10 +953,11 @@ def every_row(page, grid: str) -> list[list[str]]:
 # A grid's rows drawn and read, or a gallery's cards (S12.2.11), which it draws as it does.
 DRAWN_ROWS = f":is({GRID_ROWS}, .gallery-row > [role=listitem])"
 
-# Scrolls a grid's (or a gallery's) scrolling part until a row holding `text` is drawn, then
-# that row into view; the page is left where it is when none is found.
+# Scrolls a grid's (or a gallery's) scrolling part until a row holding `text` (or, given `id`,
+# the row of that record, S17.3.10.6) is drawn, then that row into view; the page is left where
+# it is when none is found.
 _SCROLL_TO = (
-    """async (grid, [text, pattern, rows]) => {"""
+    """async (grid, [text, pattern, rows, id]) => {"""
     + _SCROLLER
     + """
   const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -964,6 +965,7 @@ _SCROLL_TO = (
   // of white space one space.
   const words = pattern === null ? null : new RegExp(pattern);
   const holds = (row) => {
+    if (id !== null) return row.dataset.id === id;
     const said = row.textContent.replace(/\\s+/g, ' ');
     return words ? words.test(said) : said.includes(text);
   };
@@ -986,7 +988,9 @@ def scrolled_to(page, grid: str, text: str | re.Pattern):
     only the rows in view (S12.20.16), so one further down its list isn't there until scrolled
     to. A gallery's card the same way."""
     pattern = text.pattern if isinstance(text, re.Pattern) else None
-    page.locator(grid).evaluate(_SCROLL_TO, [text if pattern is None else "", pattern, DRAWN_ROWS])
+    page.locator(grid).evaluate(
+        _SCROLL_TO, [text if pattern is None else "", pattern, DRAWN_ROWS, None]
+    )
     return page.locator(f"{grid} {DRAWN_ROWS}", has_text=text)
 
 
@@ -997,6 +1001,21 @@ def drawn_row(page, grid: str, text: str | re.Pattern):
     past the window."""
     until(page, lambda: scrolled_to(page, grid, text).count() > 0, what=f"{grid}: {text}")
     return page.locator(f"{grid} {DRAWN_ROWS}", has_text=text)
+
+
+def row_by_id(page, grid: str, id: str):
+    """The grid's row (or a gallery's card) of the record with this id, as the API gave it
+    (S17.3.10.6): scrolled to as `drawn_row` scrolls, once the grid holds it. A row found by its
+    id holds still while its words change, and two rows with the same words are never mistaken
+    for each other."""
+    row = page.locator(f'{grid} {DRAWN_ROWS}[data-id="{id}"]')
+
+    def drawn() -> bool:
+        page.locator(grid).evaluate(_SCROLL_TO, ["", None, DRAWN_ROWS, id])
+        return row.count() > 0
+
+    until(page, drawn, what=f"{grid}: row {id}")
+    return row
 
 
 def column_of(grid, header: str) -> int:
