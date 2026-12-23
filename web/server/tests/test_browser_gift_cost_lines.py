@@ -158,3 +158,53 @@ def test_a_gifts_saved_lines_come_ticked_and_lines_that_dont_add_up_are_offered_
     expect(button).to_have_attribute("data-tip", "The receipt's lines don't add up to its total")
     assert problems == []
     page.close()
+
+
+def test_a_gifts_lines_ticked_again_are_changed_taken_away_and_put_back(browser, household):
+    """S7.8.9.3: Done makes the gift's lines match what is ticked: a quantity changed, a line
+    unticked taken away, and ticked again in a second visit, put back; a Qty cell left without
+    typing keeps what it had."""
+    h = household
+    rid = _receipt(h.c, (81, 20, 140), [("BEADS", "3", "6.00"), ("STRING", "1", "1.00")],
+                   "7.00", None)  # fmt: skip
+    g = _gift(h.c, "Beads", rid)
+    lines = {
+        x["description"]: x["id"] for x in h.c.get(f"/ui/api/receipts/{rid}/lines").json()["items"]
+    }
+    for what in ("BEADS", "STRING"):
+        made(create(h.c, "GfLin", giftId=g["id"], lineId=lines[what], quantity="1"))
+    page, problems = _open(browser, h, "Beads")
+    button = page.locator(DIALOG).get_by_role("button", name="Cost from Lines…")
+    button.click()
+    wait(page, f'{TOP} h2:has-text("Cost from Lines")', problems)
+    top = page.locator(TOP)
+    beads = top.locator("[role=row]", has_text="BEADS")
+    qty = beads.locator("[role=gridcell]", has_text="1").last
+    qty.dblclick()
+    top.get_by_role("textbox", name="How many of BEADS").press("Enter")  # nothing typed
+    expect(top.locator("#x-cost")).to_contain_text("$3.00")
+    qty.dblclick()
+    field = top.get_by_role("textbox", name="How many of BEADS")
+    field.fill("2")
+    field.press("Enter")
+    top.locator("[role=row]", has_text="STRING").get_by_role("checkbox", name="Select row").click()
+    expect(top.locator("#x-cost")).to_contain_text("$4.00")
+    top.get_by_role("button", name="Done").click()
+    wait(page, f'{TOP} h2:has-text("Cost from Lines")', problems, state="detached")
+    button.click()
+    wait(page, f'{TOP} h2:has-text("Cost from Lines")', problems)
+    top = page.locator(TOP)
+    top.locator("[role=row]", has_text="STRING").get_by_role("checkbox", name="Select row").click()
+    expect(top.locator("#x-cost")).to_contain_text("$5.00")
+    top.get_by_role("button", name="Done").click()
+    wait(page, f'{TOP} h2:has-text("Cost from Lines")', problems, state="detached")
+    page.click(SAVE)
+    wait(page, f'{SAVED_TOAST}:has-text("Gift saved")', problems)
+    by_id = {v: k for k, v in lines.items()}
+    used = h.c.get(f"/ui/api/gifts/{g['id']}/lines").json()["items"]
+    assert sorted((by_id[x["lineId"]], str(x["quantity"])) for x in used) == [
+        ("BEADS", "2"),
+        ("STRING", "1"),
+    ]
+    assert problems == []
+    page.close()

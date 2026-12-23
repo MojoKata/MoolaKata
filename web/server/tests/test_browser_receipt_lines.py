@@ -147,3 +147,49 @@ def test_the_flag_counts_no_tax_as_none_and_says_when_there_is_no_amount(browser
     expect(flag).to_contain_text("amount none")
     assert problems == []
     page.close()
+
+
+def test_split_by_lines_waits_for_its_lines_and_replaces_the_parts_there_were(browser, household):
+    """S9.8.9.4.3: Done does nothing until the lines have come; then the parts a transaction had
+    give way to the lines' parts, and a contribution's deductible mark goes with its category,
+    as Split… takes it (S8.6): here an IRA's deposit of money back, its parts money in."""
+    from test_accounts import new_account
+
+    h = household
+    ira = new_account(h.c, name="Lines IRA", type="ira")["id"]
+    t = made(make(h.c, "Txn", accountId=ira, date="2026-10-05", kind="deposit", amount="6.00",
+                  payee="Lines Return", splits=[{"amount": "6.00"}]))  # fmt: skip
+    rid = receipt(h, "Lines Return", "6.00", "0.00", [("MUG", "2.00"), ("BOWL", "4.00")])
+    assert attach(h.c, rid, t["id"]).status_code == 200
+    page, problems = signed_in(
+        browser,
+        h,
+        f"/ui/accounts/{ira}/transactions",
+        ':is(tr, [role=row]):has-text("Lines Return")',
+    )
+    page.click(':is(tr, [role=row]):has-text("Lines Return") .row-tool')
+    wait(page, f"{TOP} footer button.primary:enabled", problems)
+    held = []
+    page.route("**/ui/api/receipts/*/lines", lambda route: held.append(route))
+    page.locator(TOP).get_by_role("button", name="Split by Lines…").click()
+    split = page.locator(TOP)
+    # Its lines held back, the page never settles: waited for by the dialog alone. Done keeps
+    # it open until they come.
+    expect(split.locator("[data-help=parts]")).to_be_visible()
+    split.locator("footer button.primary").click()
+    expect(split.locator("[data-help=parts]")).to_be_visible()
+    for route in held:
+        route.continue_()
+    page.unroute("**/ui/api/receipts/*/lines")
+    expect(split.locator("[id$=x-line-1-category]:not(label)")).to_have_count(1)
+    split.locator("footer button.primary").click()
+    dialog = page.locator(TOP)
+    expect(dialog.get_by_text("The parts add up.")).to_be_visible()
+    dialog.locator("footer button.primary").click()
+    wait(page, '.toast:has-text("Saved")', problems)
+    parts = h.c.get(f"/ui/api/transactions/{t['id']}").json()["splits"]
+    assert [D(str(p["amount"])) for p in parts] == [D("6.00")]
+    items = h.c.get(f"/ui/api/receipts/{rid}/lines").json()["items"]
+    assert {x["splitId"] for x in items} == {parts[0]["id"]}
+    assert problems == []
+    page.close()
