@@ -44,7 +44,7 @@ def locked(server, setup):  # noqa: F811
 def _removals(peer, seq, removed: list[str], **more) -> dict:
     """A paused link's change: its registry alone, signed (link-protocol.md §4.3.6)."""
     return changes.sign(
-        peer, {"seq": seq, "asOf": clock.now().isoformat(), "removed": removed, **more}
+        peer, {"upTo": seq, "asOf": clock.now().isoformat(), "removed": removed, **more}
     )
 
 
@@ -55,7 +55,7 @@ def _items(o) -> list[str]:
 
 def _applied(o) -> list[tuple]:
     with o.engine.connect() as conn:
-        q = select(copydb.Applied.c.seq, copydb.Applied.c.appliedAt).order_by(copydb.Applied.c.seq)
+        q = select(copydb.Applied.c.upTo, copydb.Applied.c.appliedAt).order_by(copydb.Applied.c.n)
         return [tuple(r) for r in conn.execute(q).all()]
 
 
@@ -147,8 +147,10 @@ def test_a_sequence_too_long_to_show_is_named_as_not_shown(server, locked):
     # sent twice, is refused the second time as "(not shown)", the one applied before it too.
     link_id, peer, open_copy = locked
     seq = 10**250
-    for _ in range(2):
-        changes.enqueue(server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM]))
+    for full in (True, False):
+        changes.enqueue(
+            server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM], full=full)
+        )
     open_copy()
     assert _refused(server, link_id) == (
         "change (not shown) doesn't follow the last one applied ((not shown)); if the other "
@@ -170,7 +172,15 @@ def _long_seq(server, link_id, peer) -> None:
 
 
 @pytest.mark.parametrize(
-    ("make", "why"), [(_bad_entry, "not a sealed file"), (_long_seq, "ValueError")]
+    ("make", "why"),
+    [
+        (_bad_entry, "not a sealed file"),
+        (
+            _long_seq,
+            "change (not shown) doesn't follow the last one applied (0); if the other server "
+            "was restored from a backup, reset the copy",
+        ),
+    ],
 )
 def test_another_errors_words_are_recorded_only_as_shown(server, locked, make, why):
     # S13.7.9: an error other than this server's refusals may quote what the peer sent, so
@@ -273,10 +283,12 @@ def test_a_change_after_a_paused_links_removals_is_applied_with_them(server, loc
 
 
 def test_the_sequence_recorded_is_the_sources(server, locked):
-    # S11.9.5.3: the sequence is the source's, whatever it starts at, so a change numbered
-    # below it is refused next.
+    # S11.9.5.3: how far a change reaches is the source's, whatever it starts at: one that
+    # replaces everything starts the copy there, so a change from below it is refused next.
     link_id, peer, open_copy = locked
-    changes.enqueue(server, link_id, signed_change(peer, 7, server, link_id, items=[ITEM]))
+    changes.enqueue(
+        server, link_id, signed_change(peer, 7, server, link_id, items=[ITEM], full=True)
+    )
     o = open_copy()
     assert changes.apply(server, link_id) == 1
     assert [seq for seq, _ in _applied(o)] == [7]
@@ -367,7 +379,8 @@ def test_an_inbox_file_already_gone_when_the_apply_ends_is_no_fault(server, lock
 
 # Every part a change can carry, each in its shape: what `_shape` lets through.
 WELL_FORMED = {
-    "seq": 7,
+    "upTo": 7,
+    "from": 6,
     "asOf": "2026-03-02T09:00:00+00:00",
     "removed": ["Acct_0"],
     "narrowed": [{"id": "Acct_1", "viewers": ["Per_1"]}],
@@ -379,15 +392,20 @@ WELL_FORMED = {
     ],
     "filesRemoved": ["File_0"],
     "files": [{"id": "File_1", "itemId": "Acct_1", "sha256": "ab", "length": 5}],
+    "rows": [{"table": "Transaction", "itemId": "Acct_1", "key": "Txn_1", "row": {"changeSeq": 7}}],
+    "totals": [],
 }
+ROW = {"table": "Transaction", "itemId": "Acct_1", "key": "Txn_1", "row": {"changeSeq": 7}}
 DOC = {"itemId": "Acct_1", "path": "plan", "viewer": "Per_1", "body": {}}
 FILE = {"id": "File_1", "itemId": "Acct_1", "sha256": "ab"}
 
 
 def test_a_change_with_every_part_in_its_shape_is_let_through():
     assert changes._shape(WELL_FORMED) is None
-    every_but_its_time = {"seq": None, "asOf": WELL_FORMED["asOf"]}
-    assert changes._shape(every_but_its_time) is None, "every part but its time may be left out"
+    every_but_its_time = {"upTo": 7, "asOf": WELL_FORMED["asOf"]}
+    assert changes._shape(every_but_its_time) is None, (
+        "every part but its time and how far it reaches may be left out"
+    )
 
 
 @pytest.mark.parametrize(
@@ -413,6 +431,11 @@ def test_a_change_with_every_part_in_its_shape_is_let_through():
         {"files": [{k: v for k, v in FILE.items() if k != "itemId"}]},
         {"files": [{k: v for k, v in FILE.items() if k != "sha256"}]},
         {"files": [{**FILE, "length": "5"}]},
+        {"from": "6"},
+        {"rows": [{k: v for k, v in ROW.items() if k != "key"}]},
+        {"rows": [{**ROW, "row": {"changeSeq": "7"}}]},
+        {"rows": [{**ROW, "row": None}]},
+        {"totals": {}},
     ],
     ids=lambda p: repr(p)[:60],
 )
@@ -547,7 +570,7 @@ def test_a_change_missing_its_time_or_an_items_owner_or_version_is_refused_by_th
     # link-protocol.md §4.4, R3.11: the copy checks again what the receiver checked: none of
     # them is filled in (GH #890).
     with pytest.raises(changes.ChangeError, match=r"without when it was read|version or owner"):
-        changes._shape({"seq": 7, **c})
+        changes._shape({"upTo": 7, **c})
 
 
 def test_a_removed_doc_is_the_one_named_by_item_path_and_viewer():

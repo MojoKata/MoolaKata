@@ -564,14 +564,16 @@ def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(adm
     ca.post(f"/ui/api/settings/links/{a_id}/pull")  # either side can make the exchange
     items, docs = docs_in(b, b_id)
     assert docs[(acct["id"], f"/accounts/{acct['id']}", bart_id)]["balance"] == "1160.00"
-    nothing = a  # the next exchange with nothing new sends no change
+    # The next exchange says it has that change, which then counts as sent, and with nothing
+    # new no change goes.
     from moolakata.store.entities.links import Link
 
-    with nothing.db.read(unscoped="test") as s:
-        seq = s.get(Link, a_id).sentSeq
+    with a.db.read(unscoped="test") as s:
+        sent = s.get(Link, a_id).pendingUpTo
+    assert sent
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     with a.db.read(unscoped="test") as s:
-        assert s.get(Link, a_id).sentSeq == seq
+        assert (s.get(Link, a_id).sentUpTo, s.get(Link, a_id).pendingUpTo) == (sent, None)
     # A share removed: the item goes.
     share(jane, "account", acct["id"], users={bart_here["id"]: "none"})
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
@@ -773,23 +775,27 @@ def test_a_large_change_arrives_in_parts_oldest_first(admins, monkeypatch):
         share(jane, "account", acct["id"], users={bart_here["id"]: "read"})
         ids_.append(acct["id"])
     words = cb.post(f"/ui/api/settings/links/{b_id}/copy-key").json()["words"]
-    seen: list[dict] = []
-    real = serve.split
+    from moolakata.links import changes
 
-    def small(change):
-        parts = real(change)
-        seen.extend(parts)
-        return parts
+    seen: list[dict] = []
+    real = changes.seal_part
+
+    def watched(part, copy_key, way):
+        seen.append(part)  # each part as it is sealed, A's alone holding records
+        return real(part, copy_key, way)
 
     monkeypatch.setattr(serve, "PART_BYTES", 2000)
-    monkeypatch.setattr(serve, "split", small)
+    monkeypatch.setattr(changes, "seal_part", watched)
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
+    seen = [p for p in seen if p.get("progress")]
     assert len(seen) > 2, "a large change travels in parts"
-    throughs = [p["progress"]["through"] for p in seen]
+    throughs = [p["progress"]["through"] for p in seen if p["progress"]["through"]]
     assert throughs == sorted(throughs), "oldest to newest"
-    assert seen[-1]["progress"]["bytes"] == seen[-1]["progress"]["total"]
+    assert seen[-1]["progress"]["records"] == seen[-1]["progress"]["recordsTotal"]
+    dates = [r["row"].get("date") or "" for p in seen for r in p["rows"]]
+    assert dates == sorted(dates), "each record oldest to newest across the accounts"
     side = links_of(cb)["links"][0]
-    assert side["syncTotal"] is None, "all of it arrived"
+    assert side["syncRecordsTotal"] is None, "all of it arrived"
     bart = sign_in(b, "bart")
     bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)})
     items, docs = docs_in(b, b_id)
@@ -1069,6 +1075,8 @@ def test_a_change_put_back_in_the_inbox_is_refused_and_everything_asked_for(admi
     bart = sign_in(b, "bart")
     assert bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": words}).status_code == 200
     assert [r["name"] for r in bart.get(f"/ui/api/linked/{b_id}/items").json()["items"]]
+    add(jane, acct["id"], amount="-1.00", payee="Later")  # a later change, applied
+    cb.post(f"/ui/api/settings/links/{b_id}/pull")
     bart.post(f"/ui/api/linked/{b_id}/lock")
     for f in kept.iterdir():
         sh.copy(f, inbox / f.name)
@@ -1576,17 +1584,17 @@ def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
     with b.db.read(unscoped="test") as s:
         own_b = keys.private_key(s, b.keys.secrets)
         row = s.get(Link, b_id)
-        url_a, key_a, got = row.address, keys.unb64(row.peerKey), row.gotSeq
+        url_a, key_a, got = row.address, keys.unb64(row.peerKey), row.gotUpTo
     when = "2026-01-01T00:00:00"
     beyond = (
-        {"seq": 1, "asOf": when, "removed": [], "items": [{"id": "x", "kind": "account"}]},
-        {"seq": 1, "asOf": when, "removed": [], "sealed": "AAAA"},
-        {"seq": 1, "asOf": when, "removed": [], "full": True},
-        {"seq": 1, "asOf": when, "removed": [], "fetch": ["Rcpt_x"]},
-        {"seq": 1, "asOf": when, "removed": [7]},
-        {"seq": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x"}]},
-        {"seq": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x", "viewers": [7]}]},
-        {"seq": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x", "viewers": [], "a": 1}]},
+        {"upTo": 1, "asOf": when, "removed": [], "items": [{"id": "x", "kind": "account"}]},
+        {"upTo": 1, "asOf": when, "removed": [], "sealed": "AAAA"},
+        {"upTo": 1, "asOf": when, "removed": [], "full": True},
+        {"upTo": 1, "asOf": when, "removed": [], "fetch": ["Rcpt_x"]},
+        {"upTo": 1, "asOf": when, "removed": [7]},
+        {"upTo": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x"}]},
+        {"upTo": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x", "viewers": [7]}]},
+        {"upTo": 1, "asOf": when, "removed": [], "narrowed": [{"id": "x", "viewers": [], "a": 1}]},
     )
     for path, body in (
         ("/link/v1/next", {"have": 0}),
@@ -1607,14 +1615,14 @@ def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
         with pytest.raises(changes.ChangeError):
             receive.take(b, b_id, changes.sign(own_a, c), registry_only=True)
     notice = {
-        "seq": 0,
+        "upTo": 0,
         "asOf": when,
         "removed": ["Acct_gone"],
         "narrowed": [{"id": "Acct_kept", "viewers": ["User_gone"]}],
     }
     assert receive.take(b, b_id, changes.sign(own_a, notice), registry_only=True) == set()
     with b.db.read(unscoped="test") as s:
-        assert s.get(Link, b_id).gotSeq == got, "a removal alone moves no sequence"
+        assert s.get(Link, b_id).gotUpTo == got, "a removal alone moves no sequence"
 
 
 def test_a_person_taken_off_a_share_while_paused_stops_seeing_it_and_nothing_else_crosses(
@@ -1680,7 +1688,7 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
     assert ca.post(f"/ui/api/settings/links/{a_id}/pause", json={"for": "1d"}).is_success
     with a.db.read(unscoped="test") as s:
         own_a = keys.private_key(s, a.keys.secrets)
-    beyond = {"seq": 0, "asOf": "2026-01-01T00:00:00", "removed": [], "items": []}
+    beyond = {"upTo": 0, "asOf": "2026-01-01T00:00:00", "removed": [], "items": []}
     monkeypatch.setattr(
         serve, "removals_for", lambda srv, link_id: (changes.sign(own_a, beyond), [])
     )
@@ -1690,7 +1698,7 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
     assert out["failingSince"] is None and out["state"] == "active"
     # The side that answers refuses a delivered change that doesn't check, and says so too.
     with pytest.raises(client.LinkError) as e:
-        manage.call(b, b_id, "/link/v1/deliver", {"change": {"seq": 4, "removed": []}})
+        manage.call(b, b_id, "/link/v1/deliver", {"change": {"upTo": 4, "removed": []}})
     assert e.value.code == "change-refused"
     with a.db.read(unscoped="test") as s:
         assert s.get(Link, a_id).refusal == "change 4 fails its signature check"
@@ -1710,7 +1718,7 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
         with server.db.read(unscoped="test") as s:
             row = s.get(Link, link_id)
         with pytest.raises(changes.ChangeError, match=r"^change"):
-            manage.answer_deliver(server, row, {"change": {"seq": seq, "removed": []}})
+            manage.answer_deliver(server, row, {"change": {"upTo": seq, "removed": []}})
         with server.db.read(unscoped="test") as s:
             assert s.get(Link, link_id).refusal == why
         alerts.evaluate(server)
@@ -1768,14 +1776,14 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
     *refused by* the peer, its reason kept, apart from *refusing* and *unreachable*; it is
     alerted at once in those words, paused or not, Pull now says the same, and it clears once
     the peer has taken what this server sends."""
-    from moolakata.links import serve
+    from moolakata.links import parts
 
     _a, b, ca, cb, _ = admins
     _a_id, b_id = linked(ca, cb)
-    own = serve.change_for
-    bad = {"seq": 7, "removed": []}  # unsigned: the peer refuses it
+    own = parts.change_for
+    bad = {"upTo": 7, "removed": []}  # unsigned: the peer refuses it
     monkeypatch.setattr(
-        serve, "change_for", lambda srv, *args: [bad] if srv is b else own(srv, *args)
+        parts, "change_for", lambda srv, *a, **k: bad if srv is b else own(srv, *a, **k)
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
     why = "change 7 fails its signature check"
@@ -1794,7 +1802,7 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
         assert [c.kind for c in alerts.linked_servers(s, b)] == ["link-refused"]
     with b.db.tx(unscoped="test") as s:
         s.get(Link, b_id).state = "active"
-    monkeypatch.setattr(serve, "change_for", own)
+    monkeypatch.setattr(parts, "change_for", own)
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
     assert out["peerRefusal"] is None, "nothing it hasn't taken is left to send"
     alerts.evaluate(b)

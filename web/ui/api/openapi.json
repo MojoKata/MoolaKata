@@ -33053,7 +33053,7 @@
             "title": "State",
             "type": "string"
           },
-          "syncBytes": {
+          "syncFileBytes": {
             "anyOf": [
               {
                 "type": "integer"
@@ -33062,7 +33062,52 @@
                 "type": "null"
               }
             ],
-            "title": "Syncbytes"
+            "title": "Syncfilebytes"
+          },
+          "syncFileBytesTotal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncfilebytestotal"
+          },
+          "syncFrom": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncfrom"
+          },
+          "syncRecords": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncrecords"
+          },
+          "syncRecordsTotal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncrecordstotal"
           },
           "syncThrough": {
             "anyOf": [
@@ -33075,17 +33120,6 @@
               }
             ],
             "title": "Syncthrough"
-          },
-          "syncTotal": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Synctotal"
           },
           "users": {
             "items": {
@@ -33113,8 +33147,8 @@
           "endedAt",
           "pausedUntil",
           "syncThrough",
-          "syncBytes",
-          "syncTotal",
+          "syncRecords",
+          "syncRecordsTotal",
           "users"
         ],
         "title": "LinkOut",

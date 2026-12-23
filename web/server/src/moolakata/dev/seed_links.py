@@ -67,7 +67,7 @@ def seed_links(server, s, people: dict) -> None:
         copyPublicKey=public_of(DEV_COPY_KEY),
         copyKeyAt=clock.now(),
         copyKeyById=people["admin"].id,
-        gotSeq=1,
+        gotUpTo=1,
     )
     s.add(link)
     s.flush()
@@ -115,7 +115,7 @@ def seed_links(server, s, people: dict) -> None:
         keys.fingerprint(keys.raw_public(peer.public_key())),
         keys.fingerprint(keys.raw_public(own.public_key())),
     )
-    part = changes.seal_part({"seq": 1, **change}, keys.unb64(public_of(DEV_COPY_KEY)), way)
+    part = changes.seal_part({"upTo": 1, **change}, keys.unb64(public_of(DEV_COPY_KEY)), way)
     _keep(server, link.id, changes.sign(peer, part))
 
 
@@ -518,7 +518,8 @@ def _change(jane: str, john: str) -> dict:
         {"itemId": prj, "path": f"/projections/{prj}", "viewer": jane, "body": prj_detail},
     ]
     return {
-        "seq": 1,
+        "upTo": 1,
+        "from": None,
         "asOf": clock.now().isoformat(),
         "full": True,
         "items": [

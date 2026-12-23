@@ -43,11 +43,12 @@ Link = record(
     Column("endedAt", UtcTimestamp),
     # Paused for a duration: it resumes on its own then (S11.7.2).
     Column("pausedUntil", UtcTimestamp),
-    # A large change arriving in parts, oldest first (S11.7.1): the newest record's date so far,
-    # and what has arrived of what the source said it would send.
+    # A large change arriving in parts, oldest first (S11.7.1): its oldest record's date and the
+    # newest so far, the records taken of its whole, and, while files are due, their bytes
+    # arrived of all it sends.
     Column("syncThrough", Day),
-    Column("syncBytes", Integer),
-    Column("syncTotal", Integer),
+    Column("syncRecords", Integer),
+    Column("syncRecordsTotal", Integer),
     # The linked copy's access key (S11.9.2): its public key only, and who made it when. The
     # copy key itself is never stored.
     Column("copyFolder", Text),  # the copy's folder under links/, a random name (schema.md §2)
@@ -59,9 +60,18 @@ Link = record(
     Column("pulledAt", UtcTimestamp),
     Column("inboxAsOf", UtcTimestamp),
     Column("needsFull", Boolean, nullable=False, server_default=text("0")),
-    # The last change this side sent the peer, and the last one it took from the peer.
-    Column("sentSeq", Integer, nullable=False, server_default=text("0")),
-    Column("gotSeq", Integer, nullable=False, server_default=text("0")),
+    # Changes by `upTo` (link-protocol.md §4.4): as the sender, the last one the peer has said
+    # it has, and the one sent whole waiting for it to say so (nothing counts as sent until
+    # then, §4.4.5); as the receiver, the last one taken whole (its `have`). Zero: none yet.
+    Column("sentUpTo", Integer, nullable=False, server_default=text("0")),
+    Column("gotUpTo", Integer, nullable=False, server_default=text("0")),
+    # A change under way here, as the receiver: the cursor of the next part, JSON, so a restart
+    # carries on from it (§4.4.3).
+    Column("syncFrom", Day),
+    Column("syncFileBytes", Integer),
+    Column("syncFileBytesTotal", Integer),
+    Column("pendingUpTo", Integer),
+    Column("pullCursor", Text),
     # The peer's copy key for this link (S11.9.2.2), which this side seals its changes and
     # receipts to; none until the peer's copy has an access key.
     Column("peerCopyKey", Text),
@@ -103,6 +113,9 @@ Link = record(
     sortings={"default": (folded("peerName"), "id"), "newest first": ("-createdAt", "-id")},
 )
 unique_live(Link, "peerKey")
+# Each exchange writes its link: were it an input, every exchange would move the data version,
+# and what a link works out would be worked out again at each one (schema.md §8.3).
+Link.info["notFigures"] = "a link's own state"
 
 # What a link brings in, as the main database knows it while the copy is locked (S11.9.1): each
 # shared item's id there, kind, owner's display name, when it was shared and the people here it
@@ -120,6 +133,7 @@ LinkedItem = exception(
     Column("createdAt", UtcTimestamp, nullable=False),
     prefix="LItem",
     seen=Seen.rule(),
+    not_figures="what a link brought in, kept apart from this household's figures",
     sortings={"default": ("sharedAt", "id")},
 )
 Index("ux_LinkedItem_link_remote", LinkedItem.c.linkId, LinkedItem.c.remoteId, unique=True)
@@ -134,7 +148,17 @@ LinkSent = exception(
     Column("itemId", Text, nullable=False),
     Column("path", Text, nullable=False),  # the item's own row is "", its documents their path
     Column("viewer", Text, nullable=False),  # the peer's user id
+    # What the peer has: its hash ("" when nothing has been confirmed yet) and the stamp it was
+    # worked out at, the data version and the day (link-protocol.md §4.4.2).
     Column("hash", Text, nullable=False),
+    Column("stamp", Integer),
+    Column("day", Day),
+    # Sent and not yet confirmed (§4.4.5), in the change up to `pendingUpTo`: made the peer's
+    # once its `have` reaches that `upTo`, else dropped and worked out again.
+    Column("pendingHash", Text),
+    Column("pendingStamp", Integer),
+    Column("pendingDay", Day),
+    Column("pendingUpTo", Integer),
     UniqueConstraint("linkId", "itemId", "path", "viewer"),
     prefix="LkSnt",
     seen=Seen.admin(),

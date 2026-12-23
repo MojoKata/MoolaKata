@@ -316,8 +316,9 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 lastOkAt=T0 - 2 * hour, lastError="parents.test didn't answer",
                 failingSince=T0 - hour, refusal="a change from the future",
                 peerRefusal="a directory too long", createdAt=T0 - 30 * day,
-                syncThrough=dt.date(2026, 5, 1), syncBytes=1200, syncTotal=5000,
-                brokenAt=T0 - hour / 2)  # fmt: skip
+                syncFrom=dt.date(2020, 1, 2), syncThrough=dt.date(2026, 5, 1),
+                syncRecords=1200, syncRecordsTotal=5000, syncFileBytes=10,
+                syncFileBytesTotal=40, brokenAt=T0 - hour / 2)  # fmt: skip
     ended = Link(createdById=SYSTEM,
                  id=ids.new_id("Link"), state="ended", role="joiner", createdAt=T0 - 9 * day,
                  address="https://peer.test",
@@ -346,8 +347,9 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
     nothing = dict.fromkeys(
         ("peerName", "householdName", "householdAvatar", "address", "fingerprint", "peerVersion",
          "peerProtocol", "codeExpiresAt", "lastOkAt", "lastError", "failingSince", "refusal",
-         "peerRefusal", "endedAt", "pausedUntil", "syncThrough", "syncBytes", "syncTotal",
-         "certificate", "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
+         "peerRefusal", "endedAt", "pausedUntil", "syncFrom", "syncThrough", "syncRecords",
+         "syncRecordsTotal", "syncFileBytes", "syncFileBytesTotal", "certificate",
+         "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
     want = {
         live.id: {
             "id": live.id, "state": "active", "role": "inviter", "peerName": "doe-parents",
@@ -358,7 +360,8 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
             "lastError": "parents.test didn't answer", "failingSince": _iso(T0 - hour),
             "refusal": "a change from the future", "peerRefusal": "a directory too long",
             "createdAt": _iso(T0 - 30 * day), "endedAt": None, "pausedUntil": None,
-            "syncThrough": "2026-05-01", "syncBytes": 1200, "syncTotal": 5000,
+            "syncFrom": "2020-01-02", "syncThrough": "2026-05-01", "syncRecords": 1200,
+            "syncRecordsTotal": 5000, "syncFileBytes": 10, "syncFileBytesTotal": 40,
             "users": [
                 {"id": user_id["Bart"], "username": "bart", "displayName": "Bart",
                  "email": None},

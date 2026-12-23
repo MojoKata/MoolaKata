@@ -14,7 +14,7 @@ from conftest import make_user, sign_in
 from edits import attach, make, saved, share
 from sqlalchemy import select
 
-from moolakata import certs, clock, ids, people, settings
+from moolakata import certs, clock, exactjson, ids, people, settings
 from moolakata.ids import SYSTEM
 from moolakata.links import PROTOCOL, changes, client, keys, manage, serve, signing
 from moolakata.store.entities.core import Activity, Secret
@@ -917,9 +917,9 @@ def _exchanges(*answers):
 
     def answer(path, data):
         if path == "/link/v1/deliver":
-            return {"have": data["change"].get("seq")}
+            return {"have": data["change"].get("upTo")}
         if path == "/link/v1/next":
-            return {"change": None, "more": 0}
+            return {"change": None}
         got = left.pop(0)
         if isinstance(got, Exception):
             raise got
@@ -953,7 +953,7 @@ def test_a_link_waiting_for_the_other_servers_admin_sends_no_directory_and_waits
 ):
     """§4.1, S11.1.2: a link joined here and not yet approved there sends no directory; the
     peer's `link-requested` is no failure, so the link shows none, and nothing is raised."""
-    link_id = _link(server, state="pending", gotSeq=4)
+    link_id = _link(server, state="pending", gotUpTo=4)
     peer.answer = _exchanges(
         client.LinkError("link-requested", client.refusal("link-requested", 403))
     )
@@ -992,8 +992,8 @@ def test_a_link_paused_here_sends_its_removals_alone_and_its_copy_key_only_once_
 ):
     """§4.3.6: a link paused here sends no directory, and asks for removals alone; §4.3.2: the
     copy key goes only once the copy has one, and is absent before."""
-    paused = _link(server, state="paused", gotSeq=2, copyPublicKey="Y29weQ")
-    active = _link(server, gotSeq=3)
+    paused = _link(server, state="paused", gotUpTo=2, copyPublicKey="Y29weQ")
+    active = _link(server, gotUpTo=3)
     peer.answer = _exchanges(_answer("active", registryOnly=True), _answer("active"))
     manage.exchange(server, paused)
     manage.exchange(server, active)
@@ -1095,7 +1095,7 @@ def test_a_change_the_peer_sent_that_fails_here_shows_the_link_refusing_it(serve
     peer answered, so the link shows refusing with why, never unreachable, and the exchange
     raises `change-failed` with the same words."""
     link_id = _link(server)
-    peer.answer = _exchanges(_answer(change={"seq": 1, "signature": "AAAA"}))
+    peer.answer = _exchanges(_answer(change={"upTo": 1, "signature": "AAAA"}))
     with pytest.raises(client.LinkError) as e:
         manage.exchange(server, link_id)
     said = "change 1 fails its signature check"
@@ -1115,40 +1115,67 @@ class Source:
         self.key = signing.Ed25519PrivateKey.generate()
         self.public = keys.b64(keys.raw_public(self.key.public_key()))
 
-    def change(self, seq: int, **more) -> dict:
-        body = {"seq": seq, "asOf": NOW.isoformat(), "full": False, "items": [], "removed": []}
-        return changes.sign(self.key, {**body, **more})
+    def change(self, up_to: int, since: int | None = None, more: bool = False, **rest) -> dict:
+        """A part of the change from `since` (none: everything) up to `up_to`; `more`: parts
+        follow it, from its cursor."""
+        n = rest.pop("n", 0)
+        body = {
+            "upTo": up_to,
+            "from": since,
+            "asOf": NOW.isoformat(),
+            "full": since is None,
+            "items": [],
+            "removed": [],
+            **({"cursor": {"upTo": up_to, "from": since, "n": n}} if more else {}),
+        }
+        return changes.sign(self.key, {**body, **rest})
 
 
-def _pulled(answer: dict, parts: list[tuple[dict, int]], took=lambda seq: seq):
+# The peer's copy's key: its changes are sealed to it.
+COPY_KEY = keys.b64(
+    __import__("cryptography.hazmat.primitives.asymmetric.x25519", fromlist=["x"])
+    .X25519PrivateKey.generate()
+    .public_key()
+    .public_bytes_raw()
+)
+
+
+def _taken(change: dict) -> int:
+    """The `have` a peer answers a delivered part with: its `upTo` once it has the last one."""
+    return change.get("upTo") if not change.get("cursor") else (change.get("from") or 0)
+
+
+def _pulled(answer: dict, parts: list, took=_taken):
     """The peer answering the exchange with `answer`, then each `next` with the next of
-    `parts` (a change, and how many parts are still to come after it), and with none once they
-    have run out; each part this side delivers answered with `took(its seq)` as the new
-    `have`."""
+    `parts` (a part, or a refusal it raises), and with none once they have run out; each part
+    this side delivers answered with `took(it)` as the new `have`."""
     left = list(parts)
 
     def answer_(path, data):
         if path == "/link/v1/exchange":
             return answer
         if path == "/link/v1/next":
-            if not left:
-                return {"change": None, "more": 0}
-            change, more = left.pop(0)
-            return {"change": change, "more": more}
+            got = left.pop(0) if left else None
+            if isinstance(got, Exception):
+                raise got
+            return {"change": got}
         if path == "/link/v1/deliver":
-            return {"have": took(data["change"]["seq"])}
+            return {"have": took(data["change"])}
         raise AssertionError(path)
 
     return answer_
 
 
 def _after_exchange(peer: Peer) -> list[tuple[str, dict | None]]:
-    """The calls made after the exchange call: each path, and what it sent (a delivered
-    part: its seq and whether it is everything)."""
+    """The calls made after the exchange call: each path, and what it sent (a delivered part:
+    whether it is everything and whether more follow it; a `next`: its `have` and whether it
+    sent a cursor)."""
     out = []
     for _, path, data in peer.calls:
         if path == "/link/v1/deliver":
-            data = {"seq": data["change"]["seq"], "full": data["change"]["full"]}
+            data = {"full": data["change"]["full"], "more": bool(data["change"].get("cursor"))}
+        elif path == "/link/v1/next":
+            data = {"have": data["have"], "cursor": data.get("cursor") is not None}
         if path != "/link/v1/exchange":
             out.append((path, data))
     return out
@@ -1166,40 +1193,62 @@ def _served(srv, before: set[str]) -> list[tuple]:
 
 
 def test_the_peers_change_is_pulled_part_by_part_until_it_says_none_is_left(server, peer):
-    """§4.3.3, S11.4: the peer's change comes whole in the exchange's answer when it says no
-    part is left, and nothing more is asked for; a large one is asked for a part at a time,
-    each by the `have` it has reached, until a part says none is left."""
+    """§4.3.3, S11.4: the peer's change comes whole in the exchange's answer when it carries no
+    cursor, and nothing more is asked for; a large one is asked for a part at a time, each by
+    the cursor the last carried and the `have` it starts from, until a part comes without
+    one; only then does the `have` reach the change's `upTo`."""
     src = Source()
     whole = _link(server, peerKey=src.public)
-    peer.answer = _pulled(_answer(change=src.change(1), more=0), [])
+    peer.answer = _pulled(_answer(change=src.change(7)), [])
     manage.exchange(server, whole)
     assert _after_exchange(peer) == []
-    assert _row(server, whole).gotSeq == 1
+    assert _row(server, whole).gotUpTo == 7
 
     peer.calls.clear()
     src = Source()  # a link per peer key
     large = _link(server, peerKey=src.public)
-    parts = [(src.change(2), 1), (src.change(3), 0)]
-    peer.answer = _pulled(_answer(change=src.change(1), more=2), parts)
+    parts = [src.change(9, more=True, n=1), src.change(9)]
+    peer.answer = _pulled(_answer(change=src.change(9, more=True)), parts)
     manage.exchange(server, large)
-    assert _after_exchange(peer) == [("/link/v1/next", {"have": 1}), ("/link/v1/next", {"have": 2})]
-    assert _row(server, large).gotSeq == 3
+    asked = ("/link/v1/next", {"have": 0, "cursor": True})
+    assert _after_exchange(peer) == [asked, asked]
+    assert (_row(server, large).gotUpTo, _row(server, large).pullCursor) == (9, None)
 
 
 def test_a_part_the_peer_no_longer_has_ends_the_pull_and_this_sides_change_still_goes(server, peer):
-    """§4.3.3 to §4.3.4: a `next` that brings no part (the peer restarted, say) ends the pull
-    where it reached, and the exchange goes on: this side's change is delivered, and the
-    peer's refusal ends once it takes it (§4.3.5)."""
+    """§4.3.3 to §4.3.4: a `next` that brings no part ends the pull where it reached, giving
+    the change under way up, and the exchange goes on: this side's change is delivered, and
+    the peer's refusal ends once it takes it (§4.3.5)."""
     src = Source()
     link_id = _link(server, peerKey=src.public, peerRefusal="it refused")
-    peer.answer = _pulled(_answer(change=src.change(1), more=1, wantFull=True), [])
+    peer.answer = _pulled(_answer(change=src.change(5, more=True), wantFull=True), [])
     manage.exchange(server, link_id)
     assert _after_exchange(peer) == [
-        ("/link/v1/next", {"have": 1}),
-        ("/link/v1/deliver", {"seq": 1, "full": True}),
+        ("/link/v1/next", {"have": 0, "cursor": True}),
+        ("/link/v1/deliver", {"full": True, "more": False}),
     ]
     row = _row(server, link_id)
-    assert (row.gotSeq, row.sentSeq, row.peerRefusal) == (1, 1, None)
+    assert (row.gotUpTo, row.pullCursor, row.peerRefusal) == (0, None, None)
+    assert row.pendingUpTo is not None, "sent whole: counted once the peer says it has it"
+
+
+def test_a_pull_cut_short_carries_on_from_its_cursor_at_the_next_exchange(server, peer):
+    """S11.4: a restart carries on from the last part taken: the next exchange sends that
+    part's cursor and the `have` the change starts from, and takes the part the peer answers
+    with as the next of that change."""
+    src = Source()
+    link_id = _link(server, peerKey=src.public)
+    peer.answer = _pulled(_answer(change=src.change(5, more=True)), [UNREACHABLE])
+    with pytest.raises(client.LinkError):
+        manage.exchange(server, link_id)
+    kept = _row(server, link_id).pullCursor
+    assert kept is not None, "the cursor of the last part taken"
+    peer.calls.clear()
+    peer.answer = _pulled(_answer(change=src.change(5, n=1)), [])
+    manage.exchange(server, link_id)
+    (sent,) = _sent(peer)
+    assert sent["cursor"] == exactjson.loads(kept) and sent["have"] == 0
+    assert (_row(server, link_id).gotUpTo, _row(server, link_id).pullCursor) == (5, None)
 
 
 def test_a_receipt_that_cant_be_fetched_is_asked_for_once_in_an_exchange(server, peer, monkeypatch):
@@ -1216,14 +1265,14 @@ def test_a_receipt_that_cant_be_fetched_is_asked_for_once_in_an_exchange(server,
         raise UNREACHABLE
 
     monkeypatch.setattr(client, "iter_file", iter_file)
-    parts = [(src.change(2), 0)]
-    peer.answer = _pulled(_answer(change=src.change(1, fetch=["r1"]), more=1), parts)
+    parts = [src.change(2)]
+    peer.answer = _pulled(_answer(change=src.change(2, more=True, fetch=["r1"])), parts)
     manage.exchange(server, link_id)
     assert asked == ["r1"]
     with server.db.read(unscoped="test") as s:
         f = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id)).one()
         assert (f.fileId, f.fileName, f.tries, f.error) == ("r1", None, 1, UNREACHABLE.message)
-    assert _row(server, link_id).gotSeq == 2
+    assert _row(server, link_id).gotUpTo == 2
 
     peer.answer = _pulled(_answer(have=0), [])
     manage.exchange(server, link_id)
@@ -1234,31 +1283,30 @@ def test_the_peer_gets_everything_when_it_asks_and_nothing_when_it_has_all_this_
     server, peer
 ):
     """§4.3.4, S11.4: this side's change starts from the `have` in the peer's answer:
-    everything when the peer asks for it, nothing when its `have` is the last part sent and
+    everything when the peer asks for it, nothing when its `have` is the change last sent and
     nothing has changed since. Either way the peer's refusal is over (§4.3.5), and what went
     is in the admins' activity, nothing when nothing went."""
     asks = _link(server, peerRefusal="it refused")
-    has_all = _link(server, sentSeq=3, peerRefusal="it refused")
     before = _activity_ids(server)
     peer.answer = _pulled(_answer(wantFull=True), [])
     manage.exchange(server, asks)
-    assert _after_exchange(peer) == [("/link/v1/deliver", {"seq": 1, "full": True})]
+    assert _after_exchange(peer) == [("/link/v1/deliver", {"full": True, "more": False})]
+    sent = _row(server, asks).pendingUpTo
     peer.calls.clear()
-    peer.answer = _pulled(_answer(have=3), [])
-    manage.exchange(server, has_all)
+    peer.answer = _pulled(_answer(have=sent), [])
+    manage.exchange(server, asks)
     assert _after_exchange(peer) == []
-    assert [(_row(server, i).sentSeq, _row(server, i).peerRefusal) for i in (asks, has_all)] == [
-        (1, None),
-        (3, None),
-    ]
+    row = _row(server, asks)
+    assert (row.sentUpTo, row.pendingUpTo, row.peerRefusal) == (sent, None, None)
     assert _served(server, before) == [(SYSTEM, "link", asks, True, 0)]
 
 
 def test_a_part_the_peer_missed_stops_this_sides_change_there(server, peer, monkeypatch):
-    """§4.3.4, S11.4: this side's change goes a part at a time, oldest first, each once the
-    peer has taken the one before; a part it missed stops the sending there, and its next
-    exchange asks again. A part taken ends the peer's refusal (§4.3.5), and the admins'
-    activity says what went: the first part's items."""
+    """§4.3.4, S11.4: this side's change goes a part at a time, oldest first, each read from
+    the cursor of the one before; one the peer didn't take leaves its `have` short of the
+    change's `upTo`, so nothing counts as sent and its refusal stands. A change taken ends the
+    peer's refusal (§4.3.5), and the admins' activity says what went: the first part's
+    items."""
     link_id = _link(server, peerRefusal="it refused")
     _apply(server, link_id, [KIM])
     make_user(server, "jane")
@@ -1266,38 +1314,26 @@ def test_a_part_the_peer_missed_stops_this_sides_change_there(server, peer, monk
     acct = make(jane, "Acct", name="Brokerage", type="brokerage").json()
     kim = _remote_users(server, link_id)["u1"]["id"]
     assert share(jane, "account", acct["id"], users={kim: "read"}).status_code == 200
-    # A part size no requirement names, made tiny: each document is a part of its own.
+    # A part size no requirement names, made tiny: each record is a part of its own.
     monkeypatch.setattr(serve, "PART_BYTES", 1)
     before = _activity_ids(server)
-    peer.answer = _pulled(_answer(), [], took=lambda seq: 1)  # it took the first part only
+    peer.answer = _pulled(_answer(copyKey=COPY_KEY), [], took=lambda c: 0)  # none whole
     manage.exchange(server, link_id)
-    assert _after_exchange(peer) == [
-        ("/link/v1/deliver", {"seq": 1, "full": False}),
-        ("/link/v1/deliver", {"seq": 2, "full": False}),
-    ]
+    sent = _after_exchange(peer)
+    # The first part replaces everything; the parts after it follow it, the last with no
+    # cursor.
+    assert len(sent) > 1 and sent[0] == ("/link/v1/deliver", {"full": True, "more": True})
+    assert sent[-1] == ("/link/v1/deliver", {"full": False, "more": False})
+    assert all(d["more"] for _, d in sent[:-1])
     row = _row(server, link_id)
-    assert row.sentSeq > 2, "the parts after the one missed were made, and wait"
-    assert row.peerRefusal is None
-    assert _served(server, before) == [(SYSTEM, "link", link_id, True, 1)]
-
-
-def test_a_first_part_the_peer_missed_is_never_recorded_as_sent(server, peer, monkeypatch):
-    """S11.4, S11.8: nothing counts as sent until the peer has it: a first part it missed
-    stops the sending there, says nothing went, and leaves its refusal standing."""
-    link_id = _link(server, peerRefusal="it refused")
-    _apply(server, link_id, [KIM])
-    make_user(server, "jane")
-    jane = sign_in(server, "jane")
-    acct = make(jane, "Acct", name="Brokerage", type="brokerage").json()
-    kim = _remote_users(server, link_id)["u1"]["id"]
-    assert share(jane, "account", acct["id"], users={kim: "read"}).status_code == 200
-    monkeypatch.setattr(serve, "PART_BYTES", 1)
-    before = _activity_ids(server)
-    peer.answer = _pulled(_answer(), [], took=lambda seq: 0)  # it took none
-    manage.exchange(server, link_id)
-    assert _after_exchange(peer) == [("/link/v1/deliver", {"seq": 1, "full": False})]
-    assert _row(server, link_id).peerRefusal == "it refused"
+    assert (row.peerRefusal, row.sentUpTo) == ("it refused", 0)
     assert _served(server, before) == []
+
+    peer.calls.clear()
+    peer.answer = _pulled(_answer(copyKey=COPY_KEY), [])
+    manage.exchange(server, link_id)
+    assert _row(server, link_id).peerRefusal is None
+    assert _served(server, before) == [(SYSTEM, "link", link_id, True, 1)]
 
 
 # ---------- what an exchange sends, and says it sent (S11.4, S11.8, link-protocol.md §4.3)
@@ -1429,13 +1465,6 @@ def test_a_receipt_goes_sealed_to_the_peers_copy_over_the_pinned_certificate_the
 # ---------- an exchange answered here, and the parts pulled after it (S11.4, link-protocol.md §4.3)
 
 
-@pytest.fixture
-def pending(monkeypatch) -> dict:
-    """The parts of large changes kept for peers to pull, empty for the test alone."""
-    monkeypatch.setattr(manage, "PENDING", {})
-    return manage.PENDING
-
-
 def _answered(
     srv, link_id: str, body: dict, version: str | None = None, protocol: int | None = None
 ) -> dict:
@@ -1446,11 +1475,11 @@ def _next(srv, link_id: str, **body) -> dict:
     return manage.answer_next(srv, _row(srv, link_id), body)
 
 
-NOTHING = {"change": None, "more": 0}
+NOTHING = {"change": None}
 
 
 def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_version(
-    server, peer, pending
+    server, peer
 ):
     """§4.3.3: an active link's answer carries this side's directory, its state, version,
     `have`, and whether it wants everything; its copy key only once it has one (§4.3.2). A
@@ -1460,7 +1489,7 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
     none (§5.4); the answer names the protocol it answers in, this server's own by default."""
     link_id = _link(
         server,
-        gotSeq=5,
+        gotUpTo=5,
         needsFull=True,
         lastError="it failed",
         failingSince=EARLIER,
@@ -1488,19 +1517,17 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
     ) == (NOW, None, None, None, "1.2.0", 3)
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).copyPublicKey = "Y29weQ"
+        s.get(Link, link_id).pullCursor = '{"upTo":9}'
     out = _answered(server, link_id, {**PEERS, "have": 0})
     assert (out["copyKey"], out["protocol"]) == ("Y29weQ", PROTOCOL)
+    assert out["cursor"] == {"upTo": 9}, "the change under way from the peer carries on"
     assert (_row(server, link_id).peerVersion, _row(server, link_id).peerProtocol) == ("1.2.0", 3)
 
 
-def test_a_peer_paused_there_is_answered_with_removals_alone_and_its_pull_dropped(
-    server, peer, pending
-):
-    """§4.3.6, S11.7.2: a peer paused there asks for removals alone; the answer carries no
-    directory and says so, the link shows the peer paused, and a large change it was pulling
-    is dropped: its next part is no longer there to ask for."""
-    link_id = _link(server, gotSeq=2)
-    pending[link_id] = [{"seq": 3}]
+def test_a_peer_paused_there_is_answered_with_removals_alone(server, peer):
+    """§4.3.6, S11.7.2: a peer paused there asks for removals alone, sending no directory; the
+    answer carries none and says so, and the link shows the peer paused."""
+    link_id = _link(server, gotUpTo=2)
     out = _answered(server, link_id, {"have": 2, "registryOnly": True})
     assert out == {
         "state": "active",
@@ -1511,12 +1538,23 @@ def test_a_peer_paused_there_is_answered_with_removals_alone_and_its_pull_droppe
         "registryOnly": True,
     }
     assert _row(server, link_id).lastError == manage.PEER_PAUSED
-    assert _next(server, link_id, have=2) == NOTHING
 
 
-def test_an_exchange_answered_while_paused_here_carries_what_is_no_longer_shared(
-    server, peer, pending
-):
+def test_a_peer_whose_copy_cant_take_data_gets_the_registry_alone(server, peer):
+    """§4.4.6: `registryOnly` with the peer's directory is no pause: the answer carries this
+    side's directory and a change of the registry alone, every item shared, no data, and
+    nothing counted as sent."""
+    link_id = _link(server)
+    _shared_with_kim(server, link_id)
+    out = _answered(server, link_id, {**PEERS, "have": 0, "registryOnly": True})
+    assert "users" in out and "registryOnly" not in out
+    assert _row(server, link_id).lastError is None
+    change = out["change"]
+    assert change["items"] and "sealed" not in change and "cursor" not in change
+    assert _row(server, link_id).pendingUpTo is None
+
+
+def test_an_exchange_answered_while_paused_here_carries_what_is_no_longer_shared(server, peer):
     """§4.3.6, S11.4: answered while active, the change goes whole with no part left, and
     the admins' activity names the link (S11.8); answered while paused here, the answer
     carries the items no longer shared, whole, and the activity says how many it removed."""
@@ -1524,7 +1562,7 @@ def test_an_exchange_answered_while_paused_here_carries_what_is_no_longer_shared
     jane, acct, kim = _shared_with_kim(server, link_id)
     before = _activity_ids(server)
     out = _answered(server, link_id, {**PEERS, "have": 0})
-    assert (out["change"]["seq"], out["more"]) == (1, 0)
+    assert out["change"]["full"] and "cursor" not in out["change"]
     assert _served_details(server, before) == [
         (link_id, {"count": 1, "shares": ["Jane's account for Kim Lee"]})
     ]
@@ -1533,56 +1571,34 @@ def test_an_exchange_answered_while_paused_here_carries_what_is_no_longer_shared
         s.get(Link, link_id).state = "paused"
     before = _activity_ids(server)
     out = _answered(server, link_id, {"have": 1})
-    assert (out["change"]["removed"], out["more"], out["registryOnly"]) == ([acct["id"]], 0, True)
+    assert (out["change"]["removed"], out["registryOnly"]) == ([acct["id"]], True)
+    assert "cursor" not in out["change"]
     assert _served_details(server, before) == [(link_id, {"count": 1, "shares": []})]
 
 
-def test_a_large_change_is_pulled_a_part_at_a_time_each_by_the_part_before(
-    server, peer, pending, monkeypatch
+def test_a_large_change_is_pulled_a_part_at_a_time_from_the_cursor_each_carries(
+    server, peer, monkeypatch
 ):
-    """§4.3.3, S11.4: a large change's first part goes in the answer, saying how many are
-    left; each next part goes only to a peer whose `have` is the part before (none named: it
-    has nothing), anything else dropping the pull until its next exchange; once the last part
-    went nothing is kept, and nothing is left to ask for."""
+    """§4.3.3, S11.4: a large change's first part goes in the answer with its cursor; each next
+    part is read when a peer asks with the cursor the last carried and the `have` the change
+    starts from, nothing held between; a `have` it doesn't start from, or no cursor, gets
+    none; the last part carries no cursor."""
     link_id = _link(server)
     _shared_with_kim(server, link_id)
-    # A part size no requirement names, made tiny: each document is a part of its own.
+    # A part size no requirement names, made tiny: each record is a part of its own.
     monkeypatch.setattr(serve, "PART_BYTES", 1)
-    out = _answered(server, link_id, {**PEERS, "have": 0})
-    n = _row(server, link_id).sentSeq
-    assert n > 2, "the change is in several parts"
-    assert (out["change"]["seq"], out["more"]) == (1, n - 1)
-    assert _next(server, link_id) == NOTHING  # a peer naming no `have` has none of the parts
-    assert _next(server, link_id, have=1) == NOTHING  # the pull was dropped
-
-    out = _answered(server, link_id, {**PEERS, "have": 0})  # it starts again
-    assert (out["change"]["seq"], out["more"]) == (n + 1, n - 1)
-    pulled = [
-        (got["change"]["seq"], got["more"])
-        for got in (_next(server, link_id, have=seq) for seq in range(n + 1, 2 * n))
-    ]
-    assert pulled == [(seq + 1, 2 * n - seq - 1) for seq in range(n + 1, 2 * n)]
-    assert link_id not in pending
-    assert _next(server, link_id, have=2 * n) == NOTHING
-
-
-def test_the_last_part_goes_though_another_thread_dropped_the_pull_meanwhile(server, peer, pending):
-    """S11.4: a peer's exchange drops its pull (§4.3.6) on another thread, at any moment; one
-    landing after the last part was taken, before it went, takes nothing from it: the part
-    still goes, and nothing is held for the link after."""
-    link_id = _link(server)
-
-    class Dropped(list):
-        """The parts left, the other thread's exchange dropping the pull as the last is taken."""
-
-        def pop(self, i=-1):
-            part = super().pop(i)
-            pending.pop(link_id, None)
-            return part
-
-    pending[link_id] = Dropped([{"seq": 3}])
-    assert _next(server, link_id, have=2) == {"change": {"seq": 3}, "more": 0}
-    assert link_id not in pending
+    out = _answered(server, link_id, {**PEERS, "have": 0, "copyKey": COPY_KEY})
+    cursor = out["change"]["cursor"]
+    assert _next(server, link_id) == NOTHING  # no cursor
+    assert _next(server, link_id, have=0, cursor="elsewhere") == NOTHING
+    part, n = out["change"], 1
+    while part.get("cursor") and n < 100:
+        part = _next(server, link_id, have=0, cursor=part["cursor"])["change"]
+        n += 1
+    assert 2 < n < 100 and "cursor" not in part, "the change is in several parts, and ends"
+    assert part["upTo"] == out["change"]["upTo"]
+    again = _next(server, link_id, have=0, cursor=cursor)["change"]
+    assert again["upTo"] == out["change"]["upTo"], "read again from the same cursor"
 
 
 # ---------- a change the peer delivers, its end, and the hourly run (S11.4, S11.6, S11.7.2)
@@ -1616,12 +1632,12 @@ def test_a_change_delivered_to_a_link_paused_here_is_taken_for_its_removals_alon
     though the peer didn't say it is paused there too; its sequence stays where the last full
     exchange left it, and the answer says so."""
     src = Source()
-    link_id = _link(server, state="paused", gotSeq=3, peerKey=src.public)
+    link_id = _link(server, state="paused", gotUpTo=3, peerKey=src.public)
     _items(server, link_id, "r1", "r2")
-    change = changes.sign(src.key, {"seq": 4, "asOf": NOW.isoformat(), "removed": ["r1"]})
+    change = changes.sign(src.key, {"upTo": 4, "asOf": NOW.isoformat(), "removed": ["r1"]})
     assert _delivered(server, link_id, {"change": change}) == {"have": 3}
     assert _items(server, link_id) == ["r2"]
-    assert (_row(server, link_id).gotSeq, _row(server, link_id).needsFull) == (3, False)
+    assert (_row(server, link_id).gotUpTo, _row(server, link_id).needsFull) == (3, False)
 
 
 def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetched(

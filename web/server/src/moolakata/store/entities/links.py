@@ -28,16 +28,21 @@ class Link(Record):
     endedAt: dt.datetime | None = None
     pausedUntil: dt.datetime | None = None
     syncThrough: dt.date | None = None
-    syncBytes: int | None = None
-    syncTotal: int | None = None
+    syncRecords: int | None = None
+    syncRecordsTotal: int | None = None
+    syncFrom: dt.date | None = None
+    syncFileBytes: int | None = None
+    syncFileBytesTotal: int | None = None
     copyPublicKey: str | None = None
     copyKeyAt: dt.datetime | None = None
     copyKeyById: str | None = None
     pulledAt: dt.datetime | None = None
     inboxAsOf: dt.datetime | None = None
     needsFull: bool = False
-    sentSeq: int = 0
-    gotSeq: int = 0
+    sentUpTo: int = 0
+    gotUpTo: int = 0
+    pendingUpTo: int | None = None
+    pullCursor: str | None = None
     peerCopyKey: str | None = None
     peerCert: str | None = None
     peerCertNext: str | None = None
@@ -68,7 +73,13 @@ class LinkSent(Kept):
     itemId: str
     path: str
     viewer: str
-    hash: str
+    hash: str = ""
+    stamp: int | None = None
+    day: dt.date | None = None
+    pendingHash: str | None = None
+    pendingStamp: int | None = None
+    pendingDay: dt.date | None = None
+    pendingUpTo: int | None = None
 
 
 @dataclass(kw_only=True, eq=False)

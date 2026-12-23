@@ -650,6 +650,7 @@ def exchange(srv, link_id: str) -> None:
 
 def _exchange(srv, link_id: str) -> None:
     from ..ui.prices import apply_egress
+    from . import receive
 
     with srv.db.read(unscoped="links.manage: exchange") as s:
         link = _get(s, link_id)
@@ -666,10 +667,16 @@ def _exchange(srv, link_id: str) -> None:
         # a paused one sends none (§4.3.6).
         mine = {
             **({} if pending or paused else directory(s)),
-            "have": link.gotSeq,
+            "have": link.gotUpTo,
             "wantFull": link.needsFull,
             **({"registryOnly": True} if paused else {}),
             **({"copyKey": link.copyPublicKey} if link.copyPublicKey else {}),
+            # The change under way from the peer, carried on where it stopped (§4.4.3).
+            **(
+                {"cursor": going}
+                if not paused and (going := receive.under_way_of(link)) is not None
+                else {}
+            ),
         }
     try:
         out = call(srv, link_id, "/link/v1/exchange", mine)
@@ -695,8 +702,9 @@ def _exchange(srv, link_id: str) -> None:
         raise
     with srv.db.tx(unscoped="links.manage: exchange") as s:
         link = _get(s, link_id)
-        # Paused here or there: removals alone, and no directory either way (§4.3.6).
-        removals = link.state == "paused" or out.get("registryOnly") is True
+        # Paused here or there: removals alone, and no directory either way (§4.3.6); a peer
+        # whose copy can't take data sends its directory and gets the registry alone (§4.4.6).
+        removals = link.state == "paused" or paused_there(out)
         if out.get("state") in ("active", "paused") and link.state != "paused":
             lifecycle.apply(link, "peer-active")  # a paused peer has approved the link too
         lifecycle.apply(link, "good-call")
@@ -742,31 +750,52 @@ def _exchange(srv, link_id: str) -> None:
 
 
 def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
-    """After the exchange call: the peer's change taken, the receipts not yet arrived asked
-    for again, then this side's change sent, each of its receipts ahead of it."""
-    from . import receive, serve
+    """After the exchange call: the peer's change taken, part by part, each read when `next`
+    asks for it from the cursor the last carried; the receipts not yet arrived asked for
+    again; then this side's change sent, a part at a time, each of its receipts ahead of it."""
+    from . import parts, receive
     from .copies import receipt_files
 
     tried: set[str] = set()
     # The pull's receipts are named only in what it holds until its rows are written: the
     # copy's sweep waits for it (filestore.py).
     with receipt_files(srv, link_id).busy():
-        if out.get("change"):
-            tried |= receive.take(srv, link_id, out["change"])
+        change = out.get("change")
+        with srv.db.read(unscoped="links.manage: rest of exchange") as s:
+            going = receive.under_way_of(_get(s, link_id))
+        # The part the cursor this side sent named: the change under way carries on.
+        continuing = bool(
+            change
+            and going is not None
+            and not change.get("full")
+            and (change.get("upTo"), change.get("from")) == (going.get("upTo"), going.get("from"))
+        )
+        while change:
+            tried |= receive.take(srv, link_id, change, continuing=continuing)
             # The rest of a large change, part by part, oldest first (S11.4).
-            more = int(out.get("more") or 0)
-            while more > 0:
-                with srv.db.read(unscoped="links.manage: rest of exchange") as s:
-                    got = _get(s, link_id).gotSeq
-                nxt = call(srv, link_id, "/link/v1/next", {"have": got})
-                if not nxt.get("change"):
-                    break
-                tried |= receive.take(srv, link_id, nxt["change"])
-                more = int(nxt.get("more") or 0)
+            with srv.db.read(unscoped="links.manage: rest of exchange") as s:
+                link = _get(s, link_id)
+                got, going = link.gotUpTo, receive.under_way_of(link)
+            if going is None:
+                break
+            change = call(srv, link_id, "/link/v1/next", {"have": got, "cursor": going}).get(
+                "change"
+            )
+            continuing = True
+            if not change:
+                with srv.db.tx(unscoped="links.manage: rest of exchange") as s:
+                    receive._given_up(_get(s, link_id))
         receive.fetch_missing(srv, link_id, tried)
-    mine = serve.change_for(srv, link_id, int(out.get("have") or 0), bool(out.get("wantFull")))
-    took = 0  # the parts the peer took, oldest first
-    for part in mine:
+    part = parts.change_for(
+        srv,
+        link_id,
+        out.get("have"),
+        bool(out.get("wantFull")),
+        out.get("cursor"),
+        registry_only=out.get("registryOnly") is True,
+    )
+    first, taken = part, part is None
+    while part is not None:
         for fid in part.get("fetch") or []:
             try:
                 _deliver_file(srv, link_id, fid)
@@ -775,15 +804,16 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
                 # receipt never holds the change back (S11.4).
                 log.info("delivering a receipt to link %s failed: %s", link_id, e.code)
         answer = call(srv, link_id, "/link/v1/deliver", {"change": part})
-        if answer.get("have") != part.get("seq"):
-            break  # the peer missed one: its next exchange asks again
-        took += 1
-    if took or not mine:  # it took some, or has all this side has
+        if not part.get("cursor"):
+            # The last part: the peer has the change once its `have` reaches it.
+            taken = answer.get("have") == part.get("upTo")
+            break
+        part = parts.next_part(srv, link_id, out.get("have"), part["cursor"])
+    if taken:  # it took the change, or has all this side has
         _taken(srv, link_id)
-    if took:
-        # Nothing counts as sent until the peer has it (S11.4): its first part names the
-        # change's items (S11.8).
-        _served(srv, link_id, mine[0])
+    if first is not None and taken:
+        # Its first part names the change's items (S11.8).
+        _served(srv, link_id, first)
 
 
 def _taken(srv, link_id: str) -> None:
@@ -808,6 +838,13 @@ def _removals_exchanged(srv, link_id: str, out: dict) -> None:
     _taken(srv, link_id)  # sent and not refused, or nothing to send
     if newly:
         _served(srv, link_id, {"removed": newly})
+
+
+def paused_there(body: dict) -> bool:
+    """Whether the other side's exchange, or its answer, is a paused link's: `registryOnly` and
+    no directory (link-protocol.md §4.3.6). `registryOnly` with its directory is a side whose
+    copy can't take data, which gets the registry alone (§4.4.6)."""
+    return body.get("registryOnly") is True and not ({"users", "household"} & set(body))
 
 
 def _spoken(value) -> int | None:
@@ -862,13 +899,15 @@ def answer_exchange(
 ) -> dict:
     """The peer's exchange (link-protocol.md §4.3): its directory and copy key kept, and its
     MoolaKata version and the protocol it spoke; answered with this side's, and its change."""
-    from . import PROTOCOL, serve
+    from . import PROTOCOL, parts, receive, serve
 
     with srv.db.tx(unscoped="links.manage: answer exchange") as s:
         row = _get(s, link.id)
-        asked = body.get("registryOnly") is True
-        # Paused here or there: removals alone, and no directory either way (§4.3.6).
+        # Paused here or there: removals alone, and no directory either way (§4.3.6); a caller
+        # whose copy can't take data sends its directory and gets the registry alone (§4.4.6).
+        asked = paused_there(body)
         removals = row.state == "paused" or asked
+        blocked = body.get("registryOnly") is True and not removals
         if row.state != "paused":
             lifecycle.apply(row, "peer-active")  # only an approved link calls this way
         lifecycle.apply(row, "good-call")
@@ -885,46 +924,52 @@ def answer_exchange(
             "state": row.state,
             "version": srv.version,
             "protocol": protocol or PROTOCOL,
-            "have": row.gotSeq,
+            "have": row.gotUpTo,
             "wantFull": row.needsFull,
             **({"registryOnly": True} if removals else {}),
             **({"copyKey": row.copyPublicKey} if row.copyPublicKey else {}),
+            # The change under way from the caller, which it carries on delivering (§4.4.3).
+            **(
+                {"cursor": going}
+                if not removals and (going := receive.under_way_of(row)) is not None
+                else {}
+            ),
         }
         active = row.state == "active"
     if removals:
-        PENDING.pop(link.id, None)
         change, newly = serve.removals_for(srv, link.id)
         if change is not None:
-            out["change"], out["more"] = change, 0
+            out["change"] = change
         if newly:
             _served(srv, link.id, {"removed": newly})
     elif active:
-        parts = serve.change_for(
-            srv, link.id, int(body.get("have") or 0), bool(body.get("wantFull"))
+        part = parts.change_for(
+            srv,
+            link.id,
+            body.get("have"),
+            bool(body.get("wantFull")),
+            body.get("cursor"),
+            registry_only=blocked,
         )
-        if parts:
-            out["change"] = parts[0]
-            out["more"] = len(parts) - 1
-            # Kept for the peer to ask for, one at a time, while it is pulling.
-            PENDING[link.id] = parts[1:]
-            _served(srv, link.id, parts[0])
+        if part is not None:
+            out["change"] = part
+            if part.get("items") or part.get("removed"):
+                _served(srv, link.id, part)
     return out
 
 
-PENDING: dict[str, list[dict]] = {}  # the parts of a large change still to send, by link
-
-
 def answer_next(srv, link: Link, body: dict) -> dict:
-    """The next part of a large change the peer is pulling, when its `have` is the part
-    before; nothing when it isn't, and its next exchange starts again."""
-    rest = PENDING.get(link.id) or []
-    if not rest or int(body.get("have") or 0) + 1 != rest[0].get("seq"):
-        PENDING.pop(link.id, None)
-        return {"change": None, "more": 0}
-    part = rest.pop(0)
-    if not rest:
-        PENDING.pop(link.id, None)
-    return {"change": part, "more": len(rest)}
+    """The part of a large change the peer is pulling that its cursor names, read now, in a
+    read transaction of its own (link-protocol.md §4.4.3); none when its `have` isn't the one
+    the change starts from, or the cursor isn't one this server's parts carry, and its next
+    exchange starts again."""
+    from . import parts
+
+    try:
+        part = parts.next_part(srv, link.id, body.get("have"), body.get("cursor"))
+    except parts.CursorError:
+        part = None
+    return {"change": part}
 
 
 def answer_deliver(srv, link: Link, body: dict) -> dict:
@@ -945,7 +990,7 @@ def answer_deliver(srv, link: Link, body: dict) -> dict:
         refused(srv, link.id, str(e))  # the peer called: refused here all the same (S11.7)
         raise
     with srv.db.read(unscoped="links.manage: answer deliver") as s:
-        return {"have": _get(s, link.id).gotSeq}
+        return {"have": _get(s, link.id).gotUpTo}
 
 
 def answer_end(srv, link: Link) -> None:

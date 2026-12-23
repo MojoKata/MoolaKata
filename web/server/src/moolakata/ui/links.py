@@ -80,9 +80,14 @@ class LinkOut(Model):
     createdAt: dt.datetime
     endedAt: dt.datetime | None
     pausedUntil: dt.datetime | None  # a pause resumes on its own then (S11.7.2)
-    syncThrough: dt.date | None  # a large change arriving: the newest record so far
-    syncBytes: int | None  # and what has arrived
-    syncTotal: int | None  # of what the source said it would send
+    # A large change arriving in parts (S11.7.1): by date, from its oldest record to the newest
+    # so far; by records, those taken of its exact whole; by file bytes, while files are due.
+    syncFrom: dt.date | None = None
+    syncThrough: dt.date | None
+    syncRecords: int | None
+    syncRecordsTotal: int | None
+    syncFileBytes: int | None = None
+    syncFileBytesTotal: int | None = None
     users: list[RemoteUser]
     # The peer's own TLS certificate (S11.1.3), pinned by its key: four groups of four; None
     # for a public certificate. One it presented unannounced waits to be accepted, shown whole
@@ -213,9 +218,12 @@ def _out(s, link: Link, srv) -> LinkOut:
         createdAt=link.createdAt,
         endedAt=link.endedAt,
         pausedUntil=link.pausedUntil,
+        syncFrom=link.syncFrom,
         syncThrough=link.syncThrough,
-        syncBytes=link.syncBytes,
-        syncTotal=link.syncTotal,
+        syncRecords=link.syncRecords,
+        syncRecordsTotal=link.syncRecordsTotal,
+        syncFileBytes=link.syncFileBytes,
+        syncFileBytesTotal=link.syncFileBytesTotal,
         users=[
             RemoteUser(id=u.id, username=u.username, displayName=u.displayName, email=u.email)
             for u in users

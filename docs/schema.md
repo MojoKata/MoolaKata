@@ -500,9 +500,10 @@ requirements S7.3.10) are kept under it, and a write makes them unreachable.
    that hasn't committed has moved it for no one else. Only a read's figures are kept; a
    write's could still be rolled back.
 3. **Every table is an input** unless it says why it isn't (`not_figures` on `exception()`:
-   sign-ins, Activity, alerts, the email queue, secrets, the background tasks' runs, what a
-   link sent or still has to send). A table added later is watched without anyone remembering
-   to; leaving one out costs only speed.
+   sign-ins, Activity, alerts, the email queue, secrets, the background tasks' runs, a link's
+   own state and what it brought in, what a link sent or still has to send, so an exchange
+   moves the version only by the data it writes). A table added later is watched without
+   anyone remembering to; leaving one out costs only speed.
 4. **Kept current** as the views are (§7.5): the triggers are generated from the declarations,
    dropped before a migration and made again after it and at every start; the row is made the
    first time.
@@ -541,7 +542,10 @@ database happens to read them.
    (`WalletAddress`, `by key`).
 5. **Named by every listing.** A query that lists rows names its sorting:
    `ordered(select(Account), "default")`, and the access helper's
-   `listing(..., sorting="default")`. No query passes columns to `order_by` itself. A query
+   `listing(..., sorting="default")`. No query passes columns to `order_by` itself. Rows of
+   several tables read as one shape, such as the records and files a link's change streams
+   (link-protocol.md §4.4), list by a sorting that shape declares, on the subquery's own
+   columns: `ordered(q, "default", model=STREAM, on=sub)`, oldest first, then key. A query
    reading one row, or totalling rows (`max`, `count`), needs none. A sort of rows in Python
    sorts by the same: `sorted(rows, key=sort_key(Person, "oldest first"))`. A test reads the
    code for any ordering that goes another way and any listing that names none (rows

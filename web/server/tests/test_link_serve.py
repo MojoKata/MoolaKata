@@ -762,12 +762,13 @@ def test_a_file_is_the_links_only_when_its_account_or_tax_book_is_shared_with_re
 def test_a_document_hashes_as_its_content_whatever_order_its_keys_were_made_in():
     """link-protocol.md §4.4: a document worked out again is sent only when its hash differs, so
     the same content hashes the same however its dicts were built, and other content doesn't."""
-    from moolakata.links import serve
+
+    from moolakata.links import parts
 
     body = {"id": "a", "rows": [{"x": 1, "y": [2, 3]}], "total": exactjson.loads("70.00")}
     turned = {"total": exactjson.loads("70.00"), "rows": [{"y": [2, 3], "x": 1}], "id": "a"}
-    assert serve._hash(body) == serve._hash(turned)
-    assert serve._hash(body) != serve._hash({**body, "total": exactjson.loads("70.01")})
+    assert parts._hash(body) == parts._hash(turned)
+    assert parts._hash(body) != parts._hash({**body, "total": exactjson.loads("70.01")})
 
 
 def _paired(server, link_id: str, copy_key: bool = True):
@@ -794,14 +795,19 @@ def _paired(server, link_id: str, copy_key: bool = True):
 
 
 def _opened(server, link_id: str, peer, have: int, full: bool = False) -> list[dict]:
-    """The changes the link sends a peer that holds `have`, opened as its copy opens them."""
-    from moolakata.links import changes, keys, serve
+    """The parts of the change the link sends a peer that holds `have`, opened as its copy
+    opens them; none when nothing changed."""
+    from moolakata.links import changes, keys, parts
 
     copy, way = peer
-    return [
-        changes.open_part(copy, part, way, keys.unb64(part["sealed"]))
-        for part in serve.change_for(server, link_id, have, full)
-    ]
+    out = []
+    part = parts.change_for(server, link_id, have, full)
+    while part is not None:
+        out.append(changes.open_part(copy, part, way, keys.unb64(part["sealed"])))
+        if not part.get("cursor"):
+            break
+        part = parts.next_part(server, link_id, have, part["cursor"])
+    return out
 
 
 def _bart_and_lisa(server, jane) -> dict[str, str]:
@@ -835,10 +841,11 @@ def _unshare(server, kind: str, item_id: str, remote_id: str) -> None:
 def test_a_link_sends_each_change_once_naming_the_items_it_touches(server, jane):
     """S11.4, link-protocol.md §4.4: the first change carries every shared item, each with
     its kind, name, owner, when it was shared, its people, whether it includes receipts and
-    the link's version it reaches, and every document and file; then nothing until something
-    changes, and a change carries only what did: a person taken off an item sends that item's
-    row again and those of its documents worked out for them as removed, and a file taken off
-    sends its id as removed, never as a document."""
+    the data version it reaches (its `upTo`), and every document and file; then, once the
+    peer says it has it, nothing until something changes, and a change carries only what did:
+    a person taken off an item sends that item's row again and those of its documents worked
+    out for them as removed, and a file taken off sends its id as removed, never as a
+    document."""
     from edits import detach
 
     from moolakata.links import serve
@@ -849,33 +856,36 @@ def test_a_link_sends_each_change_once_naming_the_items_it_touches(server, jane)
     _, docs = serve.work_out(server, link)
 
     (first,) = _opened(server, link, peer, 0, full=True)
-    assert (first["seq"], first["full"], first["removed"]) == (1, True, [])
+    assert (first["from"], first["full"], first["removed"]) == (None, True, [])
+    up_to = first["upTo"]
     row = {"kind": "account", "name": "Checking", "ownerName": "Jane",
            "sharedAt": _at(9).isoformat(), "includeReceipts": True}  # fmt: skip
     assert {it["id"]: it for it in first["items"]} == {
-        a: {"id": a, **row, "viewers": ["bart", "lisa"], "version": 1},
+        a: {"id": a, **row, "viewers": ["bart", "lisa"], "version": up_to},
         p: {"id": p, "kind": "portfolio", "name": "Mine", "ownerName": "Jane",
             "sharedAt": _at(11).isoformat(), "viewers": ["bart"], "includeReceipts": False,
-            "version": 1},
+            "version": up_to},
     }  # fmt: skip
     sent = {(d["itemId"], d["path"], d["viewer"]) for d in first["docs"]}
     assert sent == {k for k in docs if not k[1].startswith("file:")}
     assert [f["id"] for f in first["files"]] == [receipt]
     assert (first["docsRemoved"], first["filesRemoved"]) == ([], [])
 
-    assert _opened(server, link, peer, 1) == []
+    assert _opened(server, link, peer, up_to) == []
 
     _unshare(server, "account", a, "lisa")
-    (taken_off,) = _opened(server, link, peer, 1)
-    assert (taken_off["seq"], taken_off["full"], taken_off["removed"]) == (2, False, [])
-    assert taken_off["items"] == [{"id": a, **row, "viewers": ["bart"], "version": 2}]
+    (taken_off,) = _opened(server, link, peer, up_to)
+    assert (taken_off["from"], taken_off["full"], taken_off["removed"]) == (up_to, False, [])
+    assert taken_off["items"] == [
+        {"id": a, **row, "viewers": ["bart"], "version": taken_off["upTo"]}
+    ]
     assert (taken_off["docs"], taken_off["files"], taken_off["filesRemoved"]) == ([], [], [])
     lisas = sorted(k[1] for k in docs if k[2] == "lisa")
     assert lisas
     assert taken_off["docsRemoved"] == [{"itemId": a, "path": x, "viewer": "lisa"} for x in lisas]
 
     saved(detach(jane, receipt, a))
-    (detached,) = _opened(server, link, peer, 2)
+    (detached,) = _opened(server, link, peer, taken_off["upTo"])
     assert (detached["files"], detached["filesRemoved"]) == ([], [receipt])
     assert detached["docsRemoved"] == []
 
@@ -889,12 +899,13 @@ def test_a_paused_link_sends_what_was_taken_off_and_counts_each_once(server, jan
     made = _bart_and_lisa(server, jane)
     link, a, p = made["link"], made["account"], made["portfolio"]
     peer = _paired(server, link)
-    assert len(_opened(server, link, peer, 0, full=True)) == 1
+    (sent,) = _opened(server, link, peer, 0, full=True)
     assert serve.removals_for(server, link) == (None, [])
 
     _unshare(server, "account", a, "lisa")
     _unshare(server, "portfolio", p, "bart")
-    want = {"seq": 1, "asOf": T0.isoformat(), "removed": [p],
+    # The last change sent, which it doesn't move.
+    want = {"upTo": sent["upTo"], "asOf": T0.isoformat(), "removed": [p],
             "narrowed": [{"id": a, "viewers": ["lisa"]}]}  # fmt: skip
     first, newly = serve.removals_for(server, link)
     changes.verify(keys.own_public(server)[0], first)
@@ -1046,7 +1057,7 @@ def test_a_long_list_comes_in_pieces_of_whole_days_oldest_first_none_larger_than
     doc, rows = _list_doc(days, per_day=[1, 3, 2])
     assert serve._size(doc) > serve.PART_BYTES, "longer than a part"
 
-    pieces = serve._records(doc)
+    pieces = serve.pieces(doc)
     assert len(pieces) > 2
     # Compared whole but reported in brief: a failing diff of thousands of records is slow.
     whole = _reassembled(pieces) == rows
@@ -1074,30 +1085,10 @@ def test_a_long_list_all_of_one_day_is_one_piece():
     for n in range(1500, 1504):
         doc, _rows = _list_doc(["2026-03-02"], per_day=[n])
         assert serve._size(doc) > serve.PART_BYTES // 4, "long enough to be cut"
-        pieces = serve._records(doc)
+        pieces = serve.pieces(doc)
         assert [len(p["body"]["items"]) for p in pieces] == [n]
         same = pieces == [doc]
         assert same, "the document as it is"
-
-
-def test_a_day_larger_than_a_part_is_split_into_parts_of_whole_records_by_date_then_id():
-    """S11.4 (the owner's walk, #839 item 8): a day whose records are larger than a part is
-    cut between records, by date then id, so no part is larger than a part; together the parts
-    are the list."""
-    from moolakata.links import serve
-
-    # Two days, the newer over a part: the list newest first, by date then id.
-    doc, rows = _list_doc(["2026-03-02", "2026-03-01"], per_day=[6000, 3])
-    rows.sort(key=lambda r: (r["date"], r["id"]), reverse=True)  # the document's own list
-    assert serve._size(rows[:6000]) > serve.PART_BYTES, "the day is larger than a part"
-
-    change = {"seq": 2, "asOf": "2026-11-30T12:00:00+00:00", "full": True, "items": [],
-              "removed": [], "docsRemoved": [], "filesRemoved": [], "docs": [doc],
-              "files": []}  # fmt: skip
-    parts = serve.split(change)
-    assert max(sum(serve._size(d) for d in p["docs"]) for p in parts) <= serve.PART_BYTES
-    whole = _reassembled([d for p in parts for d in p["docs"]]) == rows
-    assert whole, "together, the parts are the list"
 
 
 def test_a_day_that_fits_a_part_but_not_with_the_days_before_starts_the_next_piece():
@@ -1111,7 +1102,7 @@ def test_a_day_that_fits_a_part_but_not_with_the_days_before_starts_the_next_pie
     new, old = rows[:3600], rows[3600:]
     assert serve._size(old) < serve.PART_BYTES // 4 < serve._size(new) < serve.PART_BYTES
     assert serve._size(rows) > serve.PART_BYTES
-    pieces = serve._records(doc)
+    pieces = serve.pieces(doc)
     assert [p["body"]["items"] for p in pieces] == [old, new]
 
 
@@ -1123,35 +1114,7 @@ def test_a_document_that_isnt_a_list_of_records_is_one_piece():
     long = "x" * serve.PART_BYTES
     for body in ([long], long, None, {"items": long}, {"text": long}):
         doc = {"itemId": "Acct_1", "path": "/accounts/Acct_1", "viewer": "", "body": body}
-        assert serve._records(doc) == [doc]
-
-
-def test_an_entry_holding_no_date_travels_first_and_moves_no_parts_date():
-    """S11.4: a large change's documents and files travel oldest to newest, each by the
-    newest date it holds; a file nothing was read from holds none, so it goes first, and a
-    part's `through` is the newest date it has reached."""
-    from moolakata.links import serve
-
-    def doc(path: str, day: str, size: int) -> dict:
-        return {"itemId": "Acct_1", "path": path, "viewer": "",
-                "body": {"id": "Acct_1", "asOf": day, "note": "x" * size}}  # fmt: skip
-
-    unread = {"id": "Rcpt_1", "itemId": "Acct_1", "length": 9, "sha256": "ab" * 32,
-              "thumbnail": None, "meta": {"date": None, "amount": None, "payee": None,
-                                          "text": None, "transactionId": None}}  # fmt: skip
-    newer = doc("/accounts/Acct_1/series", "2025-01-01", 2_000_000)
-    older = doc("/accounts/Acct_1", "2024-05-01", 3_000_000)
-    change = {"seq": 2, "asOf": "2026-11-30T12:00:00+00:00", "full": True, "items": [],
-              "removed": [], "docsRemoved": [], "filesRemoved": [],
-              "docs": [newer, older], "files": [unread]}  # fmt: skip
-    parts = serve.split(change)
-    assert [p["files"] for p in parts] == [[unread], []]
-    got = [([d["path"] for d in p["docs"]], p["progress"]["through"]) for p in parts]
-    assert got == [
-        (["/accounts/Acct_1"], "2024-05-01"),
-        (["/accounts/Acct_1/series"], "2025-01-01"),
-    ]
-    assert [p["docs"] for p in parts] == [[older], [newer]]
+        assert serve.pieces(doc) == [doc]
 
 
 def _sized(entry: dict, pad: dict, key: str, size: int) -> dict:
@@ -1184,48 +1147,6 @@ def _change(docs: list[dict], files: list[dict]) -> dict:
             "removed": ["Port_9"], "docsRemoved": [{"itemId": "Bud_3", "path": "/budgets/Bud_3",
                                                     "viewer": "Usr_2"}],
             "filesRemoved": ["Rcpt_8"], "docs": docs, "files": files}  # fmt: skip
-
-
-def test_a_change_of_at_most_a_part_travels_whole():
-    """S11.4: only a change over a part (4 MB of documents and files) comes in parts; one of
-    exactly a part travels as it is, one byte more in two parts."""
-    from moolakata.links import serve
-
-    half = serve.PART_BYTES // 2
-    change = _change([_doc_of("/accounts/Acct_1", "2024-01-01", half)],
-                     [_file_of("Rcpt_1", "2024-02-01", half)])  # fmt: skip
-    parts = serve.split(change)
-    assert len(parts) == 1 and parts[0] is change, "the change as it is"
-
-    over = _change([_doc_of("/accounts/Acct_1", "2024-01-01", half)],
-                   [_file_of("Rcpt_1", "2024-02-01", half + 1)])  # fmt: skip
-    assert [len(p["docs"]) + len(p["files"]) for p in serve.split(over)] == [1, 1]
-
-
-def test_a_large_change_fills_each_part_up_to_a_part_oldest_first_its_first_carrying_the_rest():
-    """S11.4: a large change's documents and files travel oldest to newest, each part filled
-    until the next would take it over a part (a part of exactly 4 MB is whole); the first
-    part carries the change's items and what was removed, each after it only its documents
-    and files, at the change's time and never full; each says how far it reaches and how
-    much of the whole has come (S11.7.1)."""
-    from moolakata.links import serve
-
-    p = serve.PART_BYTES
-    jan = _doc_of("/accounts/Acct_1", "2024-01-01", p // 2)
-    feb = _file_of("Rcpt_2", "2024-02-01", p // 2)
-    mar = _doc_of("/accounts/Acct_1/series", "2024-03-01", p // 4)
-    apr = _file_of("Rcpt_4", "2024-04-01", p - p // 4)
-    change = _change([mar, jan], [apr, feb])
-
-    parts = serve.split(change)
-    first = {k: v for k, v in change.items() if k not in ("docs", "files")}
-    assert parts == [
-        {**first, "docs": [jan], "files": [feb],
-         "progress": {"through": "2024-02-01", "bytes": p, "total": 2 * p}},
-        {"asOf": "2026-11-30T12:00:00+00:00", "full": False, "items": [], "removed": [],
-         "docsRemoved": [], "filesRemoved": [], "docs": [mar], "files": [apr],
-         "progress": {"through": "2024-04-01", "bytes": 2 * p, "total": 2 * p}},
-    ]  # fmt: skip
 
 
 def _record_of(day: str, n: int, size: int) -> dict:
@@ -1266,7 +1187,7 @@ def test_a_day_larger_than_a_part_is_cut_into_pieces_each_as_full_as_a_part_allo
 
     rows = [_record_of("2026-03-02", n, 20_000) for n in range(700)]
     doc, fit = _filled(rows, 20_000, left)
-    pieces = serve._records(doc)
+    pieces = serve.pieces(doc)
     whole = _reassembled(pieces) == rows
     assert whole, "together, the pieces are the list"
     assert [len(p["body"]["items"]) for p in pieces] == [*[fit] * (700 // fit), 700 % fit]
@@ -1285,7 +1206,7 @@ def test_a_record_too_large_for_the_piece_its_day_is_cut_into_starts_the_next():
     rows = [_record_of(day, n, 20_000) for n in range(10)]
     rows += [_record_of(day, 10, 2_500_000)]
     rows += [_record_of(day, n, 20_000) for n in range(11, 121)]
-    pieces = serve._records(_list_of(rows))
+    pieces = serve.pieces(_list_of(rows))
     assert [p["body"]["items"] for p in pieces] == [rows[11:], rows[:11]]
     assert max(serve._size(p) for p in pieces) <= serve.PART_BYTES
 
@@ -1303,7 +1224,7 @@ def test_a_day_that_fills_a_part_exactly_with_the_days_before_it_goes_in_their_p
     big = _record_of("2026-03-02", 0, room - serve._size(o) - 4)
     rows = [y, big, o]
     assert serve._size([big, o]) == room
-    pieces = serve._records(_list_of(rows))
+    pieces = serve.pieces(_list_of(rows))
     assert [p["body"]["items"] for p in pieces] == [[big, o], [y]]
     assert serve._size({**pieces[0], "append": True}) == serve.PART_BYTES
 
@@ -1317,7 +1238,7 @@ def test_a_day_larger_than_a_part_with_days_on_both_sides_ends_the_older_days_pi
     day = [_record_of("2026-03-02", n, 20_000) for n in range(300)]
     older = [_record_of("2026-03-01", n, 1_000) for n in range(3)]
     rows = newer + day + older
-    pieces = serve._records(_list_of(rows))
+    pieces = serve.pieces(_list_of(rows))
     assert pieces[0]["body"]["items"] == older
     whole = _reassembled(pieces) == rows
     assert whole, "together, the pieces are the list"
@@ -1336,6 +1257,6 @@ def test_a_piece_is_made_to_a_quarter_of_a_part_then_to_its_last_days_end():
     days = [f"2026-03-{d:02d}" for d in range(2, 12)]  # ten days of 300 KB after it
     later = [_record_of(d, n, 30_000) for d in days for n in range(10)][::-1]
     rows = later + oldest
-    pieces = serve._records(_list_of(rows))
+    pieces = serve.pieces(_list_of(rows))
     by_piece = [sorted({r["date"] for r in p["body"]["items"]}) for p in pieces]
     assert by_piece == [["2026-03-01"], days[:4], days[4:8], days[8:]]
