@@ -90,8 +90,10 @@ def test_a_transaction_is_split_by_its_receipts_lines(browser, household):
     page, problems = signed_in(browser, h, "/ui/transactions", ".grid-row")
     dialog = _open_transaction(page, problems, "Lines Market")
     dialog.get_by_role("button", name="Split by Lines…").click()
-    wait(page, f'{TOP}:has-text("Split by Lines")', problems)
+    # Its own dialog, over the transaction's (whose button has the same words).
+    wait(page, f"{TOP} [data-help=parts]", problems)
     split = page.locator(TOP)
+    expect(split.locator("[id$=x-line-2-category]:not(label)")).to_have_count(1)
     choose(split, "[id$=x-line-2-category]:not(label)", label="Lines Home")
     split.locator("footer button.primary").click()
     dialog = page.locator(TOP)

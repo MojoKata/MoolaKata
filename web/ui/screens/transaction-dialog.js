@@ -1,7 +1,7 @@
 // Adding or editing a transaction (requirements S2.6): payee, category, memo, tags and splits;
 // for an investing account, trades with their instrument, quantity, price and fees; for a
 // retirement account, the contribution year and who contributed.
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { useApi, useList } from '../app/hooks.js';
 import { linesIn, loadLines, ReceiptLinkRec } from '../components/receipt.js';
 import { followed, splitParts } from '../components/receipt-lines.js';
@@ -766,22 +766,25 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
   const res = useList(`/receipts/${receipt.id}/lines`);
   const [mine] = useState(() => new Draft());
   const lines = /** @type {any[]} */ (res.data) || [];
-  useEffect(() => {
-    for (const l of lines) {
-      if (mine.get(l.id)) continue;
-      const part = parts.find((x) => x.id === l.splitId);
-      const categoryId = part ? part.get('categoryId') : l.usualCategoryId ??
-        t.get('categoryId') ?? null;
-      mine.load(LineCategory, {
-        id: l.id,
-        version: 1,
-        transactionId: t.id,
-        amount: l.amount,
-        categoryId,
-      });
-    }
-  }, [lines.length]);
-  const choices = lines.map((l) => /** @type {LineCategory | null} */ (mine.get(l.id)));
+  // Each line's category is a record of this dialog's own draft, made as its line is first
+  // drawn: made in an effect, the draw that follows the lines' arrival would show none, and
+  // nothing the draft does draws the dialog again (Draft.get reads no signal).
+  /** @param {any} l */
+  const choiceOf = (l) => {
+    const had = /** @type {LineCategory | null} */ (mine.get(l.id));
+    if (had) return had;
+    const part = parts.find((x) => x.id === l.splitId);
+    const categoryId = part ? part.get('categoryId') : l.usualCategoryId ??
+      t.get('categoryId') ?? null;
+    return /** @type {LineCategory} */ (mine.load(LineCategory, {
+      id: l.id,
+      version: 1,
+      transactionId: t.id,
+      amount: l.amount,
+      categoryId,
+    }));
+  };
+  const choices = lines.map(choiceOf);
   const ready = lines.length > 0 && choices.every(Boolean);
   const planned = ready
     ? splitParts(
