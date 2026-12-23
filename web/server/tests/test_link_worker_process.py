@@ -318,11 +318,14 @@ def test_a_worker_that_starts_but_isnt_ready_is_stopped(tmp_path):
     said = json.dumps({"ready": False}).encode()
     script = (
         "import sys; sys.stdin.buffer.read(4); "
-        f"sys.stdout.buffer.write({len(said)!r}.to_bytes(4, 'big') + {said!r}); "
+        f"sys.stdout.buffer.write(({len(said)}).to_bytes(4, 'big') + {said!r}); "
         "sys.stdout.buffer.flush()"
     )
     w = workers.Worker([sys.executable, "-I", "-c", script], {})
     try:
+        with pytest.raises(OSError, match="the worker didn't start"):
+            w._start()  # its answer came, and it wasn't ready
+        w.stop()
         assert w.job("selftest") == {"error": "the worker couldn't start"}
         assert w.proc is None or w.proc.poll() is not None
     finally:
