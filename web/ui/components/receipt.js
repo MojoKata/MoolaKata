@@ -267,7 +267,7 @@ export function ReceiptDialog({ close, id, account }) {
           ${r.text
             ? html`
               <details class="mt">
-                <summary class="small">Text read from the receipt (searchable)</summary>
+                <summary class="small">Text read from the receipt</summary>
                 <div class="ocr-text mt">${r.text}</div>
               </details>
             `

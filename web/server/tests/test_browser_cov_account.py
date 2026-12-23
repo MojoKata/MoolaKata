@@ -96,7 +96,10 @@ def test_the_reconcile_tab_names_gaps_and_overlaps_between_imports(browser, hous
         "Gap: nothing imported between Aug 6, 2026 and Sep 9, 2026."
     )
     overlap = page.locator(".list-item", has_text="two imports both cover")
-    assert "Rows they share were matched, not doubled." in overlap.first.inner_text()
+    # That shared rows are matched once is the guide's (R3.12).
+    assert " ".join(overlap.first.inner_text().split()).startswith(
+        "Overlap: two imports both cover"
+    )
     gap.first.get_by_role("button", name="Import File").click()
     wait(page, ".dialog input[type=file]", problems)
     page.locator(".dialog").get_by_role("button", name="Close").click()
