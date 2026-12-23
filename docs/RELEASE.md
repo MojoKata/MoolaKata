@@ -3,9 +3,11 @@
 How a new version of MoolaKata reaches testers and households. A release is a `v<version>` tag
 on `main` and a GitHub release that names it. The tag starts `.github/workflows/release.yml`
 (requirements S17.10.2). It builds both images on an amd64 and an arm64 runner and runs
-`web/install/smoke.sh` on each, which is the release gate (S17.8.1). It then pushes the images
-to `ghcr.io/mojokata`, joins each image's two architectures under the version's tag, and
-attests both images (S17.8.2). Everything before the tag happens in an ordinary pull request.
+`web/install/smoke.sh` on each, which is the release gate (S17.8.1), and builds each
+architecture's **bundle**, what a linked server's worker installs to show a copy from a server
+on this release (S11.10.1). It then pushes the images to `ghcr.io/mojokata`, joins each image's
+two architectures under the version's tag, and attests both images and both bundles (S17.8.2,
+S17.10.2). Everything before the tag happens in an ordinary pull request.
 Everything after it is checking what was published.
 
 The steps were written from 0.1.0's release. Every release from then on has a tag its
@@ -295,10 +297,16 @@ Five jobs. The first three took about two minutes in all at 0.1.0:
 
 1. **build and smoke (amd64)** and **build and smoke (arm64)**, side by side, on runners
    of their own architecture. Each first checks that the tag names `web/VERSION`, then runs
-   `smoke.sh`, then pushes its images as `0.2.0-amd64` or `0.2.0-arm64`. It refuses to push
-   once `0.2.0` exists on ghcr.io, since a rebuild would move it to new digests.
+   `smoke.sh`, then builds its architecture's bundle, then pushes its images as `0.2.0-amd64`
+   or `0.2.0-arm64`. It refuses to push once `0.2.0` exists on ghcr.io, since a rebuild would
+   move it to new digests. The bundle, `moolakata-0.2.0-<arch>.bundle.tar`, is the Dockerfile's
+   `bundle` stage: the server's wheel, every dependency's wheel for that architecture, fetched
+   by the lock's hashes, the lock itself (`requirements.txt`), the pages as the image serves
+   them, and a `manifest.json` naming the version, architecture, Python and each wheel's
+   SHA-256. It is kept as the run's artifact for a day, for the next two jobs.
 2. **one tag per image, attested**, once both have passed. It joins each image's two
-   architectures under `0.2.0` and attests each joined image. It refuses when `0.2.0` already
+   architectures under `0.2.0` and attests each joined image, then makes one attestation that
+   names both bundles, each by its file's name and SHA-256. It refuses when `0.2.0` already
    names another index than the one the two builds make.
 3. **the images copied to Docker Hub**, after that. It copies both joined images to
    `docker.io/mojokata/…:0.2.0` as they are, and checks that each copy's digest is the
@@ -310,7 +318,11 @@ Five jobs. The first three took about two minutes in all at 0.1.0:
    release *MoolaKata 0.2.0* and attaches, from the tagged commit:
    1. the four `compose*.yaml` files;
    2. the example `moolakata.toml`;
-   3. the proxy examples (`Caddyfile`, `nginx.conf`, `haproxy.cfg`).
+   3. the proxy examples (`Caddyfile`, `nginx.conf`, `haproxy.cfg`);
+   4. each architecture's bundle, with the bundles' attestation beside it as
+      `moolakata-0.2.0-<arch>.bundle.tar.sigstore.json`. A linked server fetches both from the
+      release and checks the one against the other before it installs anything (S11.10.1),
+      so a worker is installed from GitHub alone.
 
    This is the only job whose token can write to the repository. The ruleset (GENESIS.md §3
    step 2) still keeps it from creating or moving a release tag. The draft shows under
@@ -357,6 +369,19 @@ docker logout docker.io && docker pull docker.io/mojokata/moolakata:0.2.0
    Content Trust, isn't used: Docker is
    [retiring it](https://www.docker.com/blog/docker-content-trust-retirement-and-migration-guidance/).
 3. The anonymous pulls prove both registries serve the images to anyone.
+4. Each bundle on the draft verifies against the attestation beside it, as built by
+   `release.yml` from the tag on GitHub's own runners, which is what a linked server checks
+   before it installs one:
+
+   ```sh
+   gh release download v0.2.0 -R MojoKata/MoolaKata -p 'moolakata-0.2.0-*.bundle.tar*' -D /tmp/v0.2.0
+   for arch in amd64 arm64; do
+     f=/tmp/v0.2.0/moolakata-0.2.0-$arch.bundle.tar
+     gh attestation verify "$f" --bundle "$f.sigstore.json" -R MojoKata/MoolaKata \
+       --signer-workflow MojoKata/MoolaKata/.github/workflows/release.yml \
+       --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
+   done
+   ```
 
 ## 8. Publish the release
 
@@ -364,7 +389,8 @@ Once §7's checks pass, publish the draft that §6 made, with the notes from §4
 `notes-0.2.0.md`. Then check what GitHub attested. `web/release.sh publish 0.2.0
 notes-0.2.0.md` does all of it: it first checks that the draft holds exactly the tag's
 install files, each by its name and its SHA-256, so a file replaced on the draft under the
-same name is caught before publishing locks it. It then asks for the tag to be typed back
+same name is caught before publishing locks it, and each architecture's bundle with its
+attestation (made by the run, so checked against the attestation in §7 rather than the tag). It then asks for the tag to be typed back
 before publishing, and verifies the release and each of its files afterwards. By hand:
 
 ```sh
@@ -384,7 +410,8 @@ This is 0.1.0, published through GitHub's web form before releases were drafted 
 files; its eight install files were attached afterwards (`web/release.sh attach`). It shows
 the pre-release badge, the tag and the commit, the notes, and under **Assets** the eight
 files, each with its SHA-256, beside the two source archives GitHub adds to every release.
-Before publishing, check that the draft's **Assets** list all eight install files.
+Before publishing, check that the draft's **Assets** list all eight install files, and
+from 0.2.0 on the two bundles and their attestations.
 
 Publishing makes the release immutable. From then on its tag can't be moved or deleted,
 nothing can be attached to it or removed from it, and deleting the release would retire its
