@@ -110,7 +110,9 @@
         dragged by its handle (⋮⋮) at its start: a copy of it follows just below the pointer and
         a little to the right, so the line showing where it lands stays in sight, and the row
         is faded where it was; Alt+↑ and Alt+↓ move the row the
-        keyboard is on. Such a list is never sorted.
+        keyboard is on, and at the list's first or last row leave it there, the page as it
+        was (not scrolled a screenful, as the browser's own Alt+↑ and Alt+↓ would). Such a
+        list is never sorted.
     13. **A cell edited in place.** A grid shows no field (no text box, no list to choose
         from) until a cell is changed: at rest a cell shows its value, a choice its words, its
         picker (S12.18.16) drawn only while the cell is changed. A **switch** is the one field

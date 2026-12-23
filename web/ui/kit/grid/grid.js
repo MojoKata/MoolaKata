@@ -804,9 +804,11 @@ export function Grid(p) {
     }
     if (isData(at.row) && e.altKey && arrowV) {
       if (!drags) return;
+      // The grid's key at the list's ends too, where the row stays: let through, the browser
+      // takes Alt+↑ and Alt+↓ for a page up or down, and the page scrolls away.
+      handled();
       const to = at.row + (e.key === 'ArrowUp' ? -1 : 1);
       if (to < 0 || to >= source.count) return;
-      handled();
       moveRow(at.row, to);
       // The focus follows once the caller's new order is drawn, not before: else it lands on
       // the row that was at that place.
