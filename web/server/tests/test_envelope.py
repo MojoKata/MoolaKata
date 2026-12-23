@@ -784,5 +784,15 @@ def test_a_cards_payments_are_its_transfers_in_from_the_budgets_accounts_that_mo
     e.txn(amex, day, "0", to=chk)  # a transfer of nothing counts nowhere
     e.s.flush()
     inside = {chk.id, sav.id, visa.id, amex.id}
-    assert envelope._payments(e.s, [visa.id, amex.id], inside, OCT) == {visa.id: 101}
-    assert envelope._payments(e.s, [], inside, OCT) == {}
+    cards = [visa.id, amex.id]
+    assert envelope._payments(e.s, cards, {OCT: inside}) == {(visa.id, OCT): 101}
+    assert envelope._payments(e.s, [], {OCT: inside}) == {}
+    assert envelope._payments(e.s, cards, {}) == {}
+    # Months asked together, each by the accounts counted in it.
+    assert envelope._payments(e.s, cards, {OCT: inside, NOV: inside}) == {
+        (visa.id, OCT): 101,
+        (visa.id, NOV): 60,
+    }
+    assert envelope._payments(e.s, cards, {OCT: inside, NOV: inside - {chk.id}}) == {
+        (visa.id, OCT): 101
+    }

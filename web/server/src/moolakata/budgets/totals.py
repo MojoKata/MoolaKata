@@ -10,8 +10,9 @@ the figures out from them, its own screens or a linked copy's (S11.3.1).
 
 Each account is counted with every other the budget counts that month, so a transfer between
 two of them moves no money (S7.3.2), and a month's figure for a category is the sum over its
-accounts. A month's totals are kept as `cache.py` keeps a month's figures, under the data
-version they were worked out from.
+accounts. The months a read needs are worked out in one pass, their transactions read together
+and split by month and account. A month's totals are kept as `cache.py` keeps a month's
+figures, under the data version they were worked out from.
 
 `Basis` is what the second step reads: the budget's own rows and these totals. `Source` reads
 them here; `Copy` from what a link brought (S11.3.1.2), where an account not shared with the
@@ -29,14 +30,16 @@ from sqlalchemy.orm import Session
 
 from . import (
     ZERO,
+    Counted,
     Members,
     Moved,
     Tree,
     add_months,
-    amounts,
+    amounts_by,
     lines,
     members,
     month_end,
+    month_of,
     tree,
     uncategorised,
 )
@@ -102,41 +105,53 @@ class MonthTotals:
 
 
 def work_out(
-    s: Session, tr: Tree, mem: Members, accounts: list, month: dt.date, envelope: bool
-) -> MonthTotals:
-    """The month's totals over the accounts the budget counts in it (`accounts`: every one it
-    ever counts, in their order by name)."""
+    s: Session, tr: Tree, mem: Members, accounts: list, months: list[dt.date], envelope: bool
+) -> dict[dt.date, MonthTotals]:
+    """Each month's totals over the accounts the budget counts in it (`accounts`: every one it
+    ever counts, in their order by name): the months' transactions read together, then split
+    by month and account."""
     from ..store.repos import ledger
     from .envelope import _payments
 
-    now = set(mem.at(month))
-    end = month_end(month)
-    out = []
-    for n, a in enumerate(accounts):
-        if a.id not in now:
-            continue
-        moved: list[Moved] = []
-        first: dict[str, dt.date] = {}
-        got = amounts(s, [a.id], month, end, moved, tr=tr, inside=now, first=first)
-        card = a.type == CARD
-        out.append(
-            AccountMonth(
-                accountId=a.id,
-                card=card,
-                order=n,
-                totals=got,
-                first=first,
-                movedOut=sum((x.amount for x in moved if x.amount < 0), ZERO),
-                movedIn=sum((x.amount for x in moved if x.amount > 0), ZERO),
-                uncategorised=uncategorised(s, [a.id], month, end, tr.skip),
-                balance=ledger.load(s, a).balance(end) if envelope else None,
-                paid=_payments(s, [a.id], now, month).get(a.id, ZERO)
-                if envelope and card
-                else ZERO,
-                moved=tuple(moved),
+    now = {m: set(mem.at(m)) for m in months}
+    counted = [a for a in accounts if any(a.id in inside for inside in now.values())]
+    ids = [a.id for a in counted]
+    start, end = min(months), month_end(max(months))
+
+    def part(t):
+        # Only a month asked for, in an account the budget counts then (S7.1.7).
+        inside = now.get(month_of(t.date), ())
+        return ((month_of(t.date), t.accountId), inside) if t.accountId in inside else None
+
+    got = amounts_by(s, ids, start, end, part, tr=tr)
+    unsorted = uncategorised(s, ids, start, end, tr.skip)
+    paid = _payments(s, [a.id for a in counted if a.type == CARD], now) if envelope else {}
+    # Each ledger loaded once for every month's balance: a session that may write keeps none.
+    ledgers = {a.id: ledger.load(s, a) for a in counted} if envelope else {}
+    out = {}
+    for m in months:
+        rows = []
+        for n, a in enumerate(accounts):
+            if a.id not in now[m]:
+                continue
+            c = got.get((m, a.id)) or Counted()
+            rows.append(
+                AccountMonth(
+                    accountId=a.id,
+                    card=a.type == CARD,
+                    order=n,
+                    totals=c.totals,
+                    first=c.first,
+                    movedOut=sum((x.amount for x in c.moved if x.amount < 0), ZERO),
+                    movedIn=sum((x.amount for x in c.moved if x.amount > 0), ZERO),
+                    uncategorised=unsorted.get((a.id, m), 0),
+                    balance=ledgers[a.id].balance(month_end(m)) if envelope else None,
+                    paid=paid.get((a.id, m), ZERO),
+                    moved=tuple(c.moved),
+                )
             )
-        )
-    return MonthTotals(month, tuple(out))
+        out[m] = MonthTotals(m, tuple(rows))
+    return out
 
 
 class Basis(ABC):
@@ -160,14 +175,21 @@ class Basis(ABC):
     def contribution(self, projection_id: str) -> tuple[str, Decimal] | None:
         """A savings line's projection: its name and what it puts in a month (S7.2.1)."""
 
+    def span(self, first: dt.date, last: dt.date) -> dict[dt.date, MonthTotals]:
+        """The totals of each month from the first to the last."""
+        return {m: self.month(m) for m in _months(first, last)}
+
     def monthly(self, first: dt.date, last: dt.date) -> dict[dt.date, dict[str, Decimal]]:
         """Each month's totals per category, over the accounts counted that month."""
-        out = {}
-        m = first
-        while m <= last:
-            out[m] = self.month(m).summed()
-            m = add_months(m, 1)
-        return out
+        return {m: mt.summed() for m, mt in self.span(first, last).items()}
+
+
+def _months(first: dt.date, last: dt.date) -> list[dt.date]:
+    out, m = [], first
+    while m <= last:
+        out.append(m)
+        m = add_months(m, 1)
+    return out
 
 
 class Source(Basis):
@@ -192,16 +214,26 @@ class Source(Basis):
         self._elsewhere: dict[int, dict[str, Decimal]] = {}
 
     def month(self, month: dt.date) -> MonthTotals:
+        return self.span(month, month)[month]
+
+    def span(self, first: dt.date, last: dt.date) -> dict[dt.date, MonthTotals]:
+        """The totals of each month from the first to the last: those not read here yet nor
+        kept are worked out together, in one pass (S7.3.10)."""
         from . import cache
 
-        if month not in self._months:
+        months = _months(first, last)
+        missing = [m for m in months if m not in self._months]
+        if missing:
             envelope = self.budget.method == "envelope"
-            self._months[month] = cache.totals(
-                self.s,
-                (self.budget.id, self.viewer, month),
-                lambda: work_out(self.s, self.tree, self.mem, self.accounts, month, envelope),
-            )
-        return self._months[month]
+
+            def work(keys: list[tuple]) -> list[MonthTotals]:
+                asked = [k[-1] for k in keys]
+                got = work_out(self.s, self.tree, self.mem, self.accounts, asked, envelope)
+                return [got[m] for m in asked]
+
+            keys = [(self.budget.id, self.viewer, m) for m in missing]
+            self._months.update(zip(missing, cache.totals(self.s, keys, work), strict=True))
+        return {m: self._months[m] for m in months}
 
     def elsewhere(self, year: int) -> dict[str, Decimal]:
         from .plan import planned_elsewhere
@@ -286,8 +318,8 @@ def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dic
     named: set[str] = set()
     years = sorted({m.year for m in months})
     elsewhere = {str(y): {k: str(v) for k, v in src.elsewhere(y).items()} for y in years}
-    for m in months:
-        named |= set(src.month(m).summed())
+    for mt in src.span(months[0], months[-1]).values():
+        named |= set(mt.summed())
     for y in years:
         named |= set(src.elsewhere(y))
     by_id = src.tree.by_id
@@ -319,19 +351,13 @@ def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dic
 def months_of(src: Basis, today: dt.date) -> list[dt.date]:
     """The months a budget's totals cross for: from its first line, move or start, and the
     year before this month at the latest, to this month."""
-    from . import month_of
-
     this = month_of(today)
     starts = [add_months(this, -11)]
     starts += [ln.fromMonth for ln in src.lines]
     starts += [mv.month for mv in src.moves]
     if src.budget.method == "envelope" and src.budget.startMonth:
         starts.append(src.budget.startMonth)
-    m, out = min(starts), []
-    while m <= this:
-        out.append(m)
-        m = add_months(m, 1)
-    return out
+    return _months(min(starts), this)
 
 
 def typed(table: str, body: dict) -> SimpleNamespace:
