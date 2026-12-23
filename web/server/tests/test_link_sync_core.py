@@ -9,7 +9,7 @@ from edits import make
 from test_link_serve import _made, _paired, _to_bart, jane  # noqa: F401 - fixture
 
 from moolakata import clock, exactjson
-from moolakata.links import changes, keys, parts, records
+from moolakata.links import changes, keys, parts, records, serve
 from moolakata.store import data_version
 from moolakata.store.entities.links import Link, LinkSent
 
@@ -114,7 +114,6 @@ def test_a_document_is_sent_only_when_its_hash_moves(server, jane, monkeypatch):
     """link-protocol.md §4.4.2: a write that leaves a document as it was sends nothing; one
     that changes it sends it, stamped with the data version and day it was worked out at; with
     nothing written and the same day, it isn't worked out again at all."""
-    from moolakata.links import serve
 
     a = _account(jane, days=("2026-03-01",))
     link_id = _to_bart(server, ("account", a))
@@ -152,7 +151,7 @@ def long_history(server, jane, monkeypatch):  # noqa: F811
     a = _account(jane, days=(*days, days[5]))
     link_id = _to_bart(server, ("account", a))
     peer = _paired(server, link_id)
-    monkeypatch.setattr(parts, "PART_BYTES", 6000)
+    monkeypatch.setattr(serve, "PART_BYTES", 6000)
     return link_id, peer, a
 
 
@@ -176,7 +175,7 @@ def test_a_large_change_comes_in_parts_oldest_to_newest_each_within_its_size(ser
     assert [bool(p.get("cursor")) for p in opened] == [True] * (len(opened) - 1) + [False]
     for p in opened:
         held = sum(len(exactjson.dumps(e, separators=(",", ":"))) for e in p["rows"] + p["docs"])
-        assert held <= parts.PART_BYTES or len(p["rows"]) + len(p["docs"]) == 1
+        assert held <= serve.PART_BYTES or len(p["rows"]) + len(p["docs"]) == 1
     # A day's records stay in one part when they fit one.
     for p in opened:
         if p["rows"]:

@@ -574,6 +574,7 @@ def stream_file(path):
         path.unlink(missing_ok=True)
 
 
+PART_BYTES = 4 * 1024 * 1024  # a part of a change: about 4 MB of it (S11.4)
 ALL = 10**9  # every record of a list document
 DAY = re.compile(r"\b(\d{4}-\d{2}-\d{2})")
 
@@ -588,7 +589,7 @@ def _size(entry) -> int:
     return len(exactjson.dumps(entry))
 
 
-def pieces(doc: dict, most: int) -> list[dict]:
+def pieces(doc: dict, most: int | None = None) -> list[dict]:
     """A long list document (an account's transactions, newest first by date then id) as
     pieces of whole records up to a date, oldest first: the first replaces the document, each
     after it adds its records ahead of those before (`append`). A day's records stay in one
@@ -598,6 +599,7 @@ def pieces(doc: dict, most: int) -> list[dict]:
     rows = body.get("items") if isinstance(body, dict) else None
     # A quarter of a part: the size a list is cut at, and its pieces are made to, a tuning
     # value no requirement names (S11.4 names the part's alone).
+    most = most or PART_BYTES
     piece = most // 4  # pragma: no mutate
     if not isinstance(rows, list) or _size(doc) <= piece:
         return [doc]

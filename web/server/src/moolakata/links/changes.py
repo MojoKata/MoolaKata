@@ -412,7 +412,7 @@ def _shape(c: dict) -> None:
             isinstance(r.get("row"), dict) and whole(r["row"].get("changeSeq"))
             for r in c.get("rows") or []
         )
-        and isinstance(c.get("totals") or [], list)
+        and isinstance(c.get("totals", []), list)
         and texts(c.get("filesRemoved") or [])
         and rows(c.get("files") or [], "id", "itemId", "sha256")
         and all(whole(f.get("length")) for f in c.get("files") or [])

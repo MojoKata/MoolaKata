@@ -23,7 +23,6 @@ from ..store.entities.links import Link, LinkSent
 from ..store.sortings import ordered
 from . import changes, keys, records, serve
 
-PART_BYTES = 4 * 1024 * 1024  # a part's records, files and documents, about 4 MB (S11.4)
 ITEM = "#item"  # what was sent of an item to one of the peer's people: its registry entry
 FILE = "file:"  # a receipt's file, by its id
 SENT = "sent"  # an item's entry the peer has
@@ -284,7 +283,7 @@ def first_part(srv, link_id: str, full: bool, since: int | None) -> dict | None:
         part = _Part(head=head, budget=0)
         _record(srv, link_id, plan, part, items, removed, last=True, docs={})
         return _signed(srv, link_id, part, None)
-    part = _Part(head=head, budget=PART_BYTES - _size(head))
+    part = _Part(head=head, budget=serve.PART_BYTES - _size(head))
     part.filesRemoved = files_removed
     return _fill(srv, link_id, plan, part, items, copy_key, first=True)
 
@@ -304,7 +303,7 @@ def next_part(srv, link_id: str, have: int, cursor) -> dict | None:
         return None
     head = _head(srv, plan, False)
     head["items"], head["removed"] = [], []
-    part = _Part(head=head, budget=PART_BYTES - _size(head))
+    part = _Part(head=head, budget=serve.PART_BYTES - _size(head))
     return _fill(srv, link_id, plan, part, items, copy_key, first=False)
 
 
