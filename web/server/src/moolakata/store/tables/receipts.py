@@ -14,7 +14,7 @@ from sqlalchemy import (
     text,
 )
 
-from ..types import Cents, Day, UtcTimestamp
+from ..types import Cents, Day, Dec, UtcTimestamp
 from ._base import AllOf, ByKind, Seen, Via, done_by, pairs, record, unique_live, versioned
 
 BACK_END = versioned("versionBackEnd")
@@ -33,6 +33,8 @@ Receipt = record(
     Column("thumbnail", LargeBinary, info=BACK_END),
     Column("date", Day),
     Column("amount", Cents),
+    # The tax it shows, which its lines and tax add up to its amount with (S9.8.9.3).
+    Column("tax", Cents),
     Column("payee", Text),
     Column("notes", Text),
     # Reading it (S9.8): where it stands, how and with what it was read, the full text (also
@@ -139,6 +141,31 @@ ReceiptLink = record(
     sortings={"default": ("createdAt", "id")},
 )
 unique_live(ReceiptLink, "receiptId", "kind", "itemId")
+
+# A receipt's lines (S9.8.9): what it lists, one record each, read from it or a person's, and
+# the part of a split each went into, which a re-reading leaves as it is (S9.8.6). The reader
+# writes them in the background: counted (schema.md §2).
+ReceiptLine = record(
+    "ReceiptLine",
+    "RcLin",
+    Column("receiptId", Text, ForeignKey("Receipt.id", ondelete="CASCADE"), nullable=False),
+    # Its place on the receipt, in reading order: a re-reading's line at the place of one kept
+    # is left out (S9.8.6).
+    Column("position", Integer, nullable=False),
+    Column("description", Text, nullable=False),
+    Column("quantity", Dec, nullable=False, server_default=text("'1'")),
+    Column("unitPrice", Cents),  # none where none is printed
+    Column("amount", Cents, nullable=False),  # negative for a discount
+    # Still as read from the receipt, rather than changed or added by a person.
+    Column("fromReading", Boolean, nullable=False, server_default=text("0")),
+    # The part of a split it went into (S9.8.9.4); a deleted part leaves it free again.
+    Column("splitId", Text, ForeignKey("Split.id", ondelete="SET NULL")),
+    CheckConstraint("position >= 0", name="position"),
+    Index("ix_ReceiptLine_receiptId", "receiptId", "position"),
+    Index("ix_ReceiptLine_splitId", "splitId"),
+    seen=Seen.child("receiptId"),
+    sortings={"default": ("position", "createdAt", "id")},
+)
 
 # The full-text index of what was read (SQLite FTS5), kept by the reader, searched by the
 # Receipts screen. A virtual table, made by revision 0001 rather than declared here.

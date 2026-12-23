@@ -93,8 +93,9 @@
       changes them, the income is never paired as a transfer, and deleting either deletes
       both. One read from a broker's file is its transactions as the file gives them.
 6. **Bank transactions** have a payee (normalised by **payee rules**), a category (S7.2), an
-   optional split across categories (its parts listed in the order they were added), a memo,
-   tags, receipts, and a reimbursable mark (S2.9).
+   optional split across categories (its parts listed in the order they were added, typed
+   or made by **Split by Lines…** from a receipt's lines, S9.8.9.4), a memo, tags, receipts,
+   and a reimbursable mark (S2.9).
    1. **Tags** are **public** or **private**: a new tag is private unless its maker turns
       **Private** off as they make it (S12.18.12.1).
       A public tag is the household's: it shows with the transaction as one of its fields to

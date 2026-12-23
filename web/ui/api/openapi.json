@@ -8148,6 +8148,85 @@
         },
         "x-entity": "GfBdg"
       },
+      "GiftLineOut": {
+        "additionalProperties": false,
+        "properties": {
+          "giftId": {
+            "pattern": "^Gift_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Giftid",
+            "type": "string",
+            "x-prefix": "Gift"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lineId": {
+            "pattern": "^RcLin_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Lineid",
+            "type": "string",
+            "x-prefix": "RcLin"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "giftId",
+          "lineId",
+          "quantity",
+          "id",
+          "version"
+        ],
+        "title": "GiftLineOut",
+        "type": "object"
+      },
+      "GiftLineRecord": {
+        "additionalProperties": false,
+        "description": "A line of a receipt kept with the gift, and how many of it the gift is (S7.8.9.3).",
+        "properties": {
+          "giftId": {
+            "pattern": "^Gift_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Giftid",
+            "type": "string",
+            "x-prefix": "Gift"
+          },
+          "lineId": {
+            "pattern": "^RcLin_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Lineid",
+            "type": "string",
+            "x-prefix": "RcLin"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "giftId",
+          "lineId",
+          "quantity"
+        ],
+        "title": "GiftLineRecord",
+        "type": "object",
+        "x-creates": {
+          "needs": "writable",
+          "via": "giftId"
+        },
+        "x-entity": "GfLin"
+      },
       "GiftOut": {
         "additionalProperties": false,
         "properties": {
@@ -16951,6 +17030,48 @@
         "title": "Page[DonationOut]",
         "type": "object"
       },
+      "Page_GiftLineOut_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GiftLineOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[GiftLineOut]",
+        "type": "object"
+      },
       "Page_GiftOut_": {
         "properties": {
           "cursorToken": {
@@ -17915,6 +18036,48 @@
           "limit"
         ],
         "title": "Page[Purchase]",
+        "type": "object"
+      },
+      "Page_ReceiptLineOut_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[ReceiptLineOut]",
         "type": "object"
       },
       "Page_ReceiptRow_": {
@@ -21275,6 +21438,7 @@
               "dependent-fixed",
               "dependent-twice",
               "description-missing",
+              "description-too-long",
               "descriptor-checksum",
               "descriptor-ending",
               "descriptor-invalid",
@@ -21326,6 +21490,7 @@
               "form-missing",
               "fund-missing",
               "gap-invalid",
+              "gift-line-fixed",
               "giver-invalid",
               "giver-receives",
               "giver-self",
@@ -21380,7 +21545,9 @@
               "limit",
               "limit-invalid",
               "line-fixed",
+              "line-not-kept-with",
               "line-unknown",
+              "line-used",
               "link-active",
               "link-ended",
               "link-invalid",
@@ -21552,6 +21719,7 @@
               "public-url-needed",
               "purity-invalid",
               "quantity-invalid",
+              "quantity-over",
               "quarter-invalid",
               "range-invalid",
               "rate-invalid",
@@ -21630,6 +21798,7 @@
               "source-invalid",
               "source-unknown",
               "split-fixed",
+              "split-not-kept-with",
               "split-trade",
               "splits-unbalanced",
               "stale",
@@ -21872,6 +22041,7 @@
                   "dependent-fixed",
                   "dependent-twice",
                   "description-missing",
+                  "description-too-long",
                   "descriptor-checksum",
                   "descriptor-ending",
                   "descriptor-invalid",
@@ -21923,6 +22093,7 @@
                   "form-missing",
                   "fund-missing",
                   "gap-invalid",
+                  "gift-line-fixed",
                   "giver-invalid",
                   "giver-receives",
                   "giver-self",
@@ -21977,7 +22148,9 @@
                   "limit",
                   "limit-invalid",
                   "line-fixed",
+                  "line-not-kept-with",
                   "line-unknown",
+                  "line-used",
                   "link-active",
                   "link-ended",
                   "link-invalid",
@@ -22149,6 +22322,7 @@
                   "public-url-needed",
                   "purity-invalid",
                   "quantity-invalid",
+                  "quantity-over",
                   "quarter-invalid",
                   "range-invalid",
                   "rate-invalid",
@@ -22227,6 +22401,7 @@
                   "source-invalid",
                   "source-unknown",
                   "split-fixed",
+                  "split-not-kept-with",
                   "split-trade",
                   "splits-unbalanced",
                   "stale",
@@ -23362,6 +23537,17 @@
             ],
             "title": "Keptwhy"
           },
+          "linesAddUp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linesaddup"
+          },
           "links": {
             "items": {
               "$ref": "#/components/schemas/moolakata__ui__receipts__LinkOut"
@@ -23499,6 +23685,21 @@
             "title": "Tags",
             "type": "array"
           },
+          "tax": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax"
+          },
           "text": {
             "anyOf": [
               {
@@ -23546,8 +23747,10 @@
           "access",
           "date",
           "amount",
+          "tax",
           "payee",
           "notes",
+          "linesAddUp",
           "tags",
           "tagIds",
           "links",
@@ -23577,6 +23780,207 @@
         ],
         "title": "ReceiptDetail",
         "type": "object"
+      },
+      "ReceiptLineOut": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "amount": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Amount",
+            "type": "number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "fromReading": {
+            "title": "Fromreading",
+            "type": "boolean"
+          },
+          "given": {
+            "title": "Given",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "position": {
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "quantity": {
+            "default": "1",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "receiptId": {
+            "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Receiptid",
+            "type": "string",
+            "x-prefix": "Rcpt"
+          },
+          "splitId": {
+            "anyOf": [
+              {
+                "pattern": "^Split_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Split"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Splitid"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitprice"
+          },
+          "usedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usedby"
+          },
+          "usualCategoryId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usualcategoryid"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "receiptId",
+          "position",
+          "description",
+          "amount",
+          "id",
+          "version",
+          "access",
+          "fromReading",
+          "usedBy",
+          "given",
+          "usualCategoryId"
+        ],
+        "title": "ReceiptLineOut",
+        "type": "object"
+      },
+      "ReceiptLineRecord": {
+        "additionalProperties": false,
+        "description": "One line of a receipt (S9.8.9.1), as a draft saves it: typed or corrected in the\nreceipt's dialog, or the part of a split it goes into, set by Split by Lines…\n(S9.8.9.4).",
+        "properties": {
+          "amount": {
+            "examples": [
+              1234.5
+            ],
+            "format": "money",
+            "title": "Amount",
+            "type": "number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "position": {
+            "minimum": 0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "1",
+            "title": "Quantity"
+          },
+          "receiptId": {
+            "pattern": "^Rcpt_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+            "title": "Receiptid",
+            "type": "string",
+            "x-prefix": "Rcpt"
+          },
+          "splitId": {
+            "anyOf": [
+              {
+                "pattern": "^Split_[0-7][0123456789abcdefghjkmnpqrstvwxyz]{25}$",
+                "type": "string",
+                "x-prefix": "Split"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Splitid"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unitprice"
+          }
+        },
+        "required": [
+          "receiptId",
+          "position",
+          "description",
+          "amount"
+        ],
+        "title": "ReceiptLineRecord",
+        "type": "object",
+        "x-creates": {
+          "needs": "writable",
+          "via": "receiptId"
+        },
+        "x-entity": "RcLin"
       },
       "ReceiptLinkRecord": {
         "additionalProperties": false,
@@ -23699,6 +24103,22 @@
             "type": "array",
             "uniqueItems": true
           },
+          "tax": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tax"
+          },
           "totalChecked": {
             "anyOf": [
               {
@@ -23791,6 +24211,17 @@
             "title": "Keep",
             "type": "boolean"
           },
+          "linesAddUp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linesaddup"
+          },
           "links": {
             "items": {
               "$ref": "#/components/schemas/moolakata__ui__receipts__LinkOut"
@@ -23865,6 +24296,21 @@
             "title": "Tags",
             "type": "array"
           },
+          "tax": {
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax"
+          },
           "uploadedAt": {
             "format": "date-time",
             "title": "Uploadedat",
@@ -23890,8 +24336,10 @@
           "access",
           "date",
           "amount",
+          "tax",
           "payee",
           "notes",
+          "linesAddUp",
           "tags",
           "tagIds",
           "links",
@@ -37767,6 +38215,87 @@
         ]
       }
     },
+    "/ui/api/gifts/{gift_id}/lines": {
+      "get": {
+        "description": "The receipt lines its cost is made of (S7.8.9), each a record of its own.",
+        "operationId": "gift_lines_ui_api_gifts__gift_id__lines_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "gift_id",
+            "required": true,
+            "schema": {
+              "title": "Gift Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_GiftLineOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Gift Lines",
+        "tags": [
+          "gifts"
+        ]
+      }
+    },
     "/ui/api/giving": {
       "get": {
         "operationId": "get_giving_ui_api_giving_get",
@@ -41608,6 +42137,87 @@
           }
         },
         "summary": "Receipt File",
+        "tags": [
+          "receipts"
+        ]
+      }
+    },
+    "/ui/api/receipts/{receipt_id}/lines": {
+      "get": {
+        "description": "Its lines, in their places on it (S9.8.9), each a record of its own.",
+        "operationId": "receipt_lines_of_ui_api_receipts__receipt_id__lines_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "title": "Receipt Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReceiptLineOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Receipt Lines Of",
         "tags": [
           "receipts"
         ]
