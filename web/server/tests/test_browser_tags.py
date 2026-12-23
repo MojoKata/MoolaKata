@@ -51,10 +51,10 @@ def tess(household):
     """Tess, invited by the admin, who has joined: no admin."""
     h = household
     made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
-    user = made(make(h.c, "User", displayName="Tess Ray", username="tess",
-                     email="tess@home.lan", sex="female"))  # fmt: skip
+    user = made(make(h.c, "User", displayName="Tess Ray", username="tesstags",
+                     email="tesstags@home.lan", sex="female"))  # fmt: skip
     written = h.c.get("/ui/api/settings/email/written").json()["items"]
-    [mail] = [m for m in written if "tess@home.lan" in m["to"]]
+    [mail] = [m for m in written if "tesstags@home.lan" in m["to"]]
     text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
     token = re.search(r"https?://\S+#(\S+)", text).group(1)
     with httpx.Client(base_url=h.base, headers={"Origin": h.base}) as anon:
@@ -179,7 +179,7 @@ def test_rename_saves_a_new_name_and_delete_asks_naming_what_it_comes_off(
 def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, household, tagged, tess):
     """S2.6.1.3: Tess reads the admin's public tag; its Rename, Delete and colour are off, each
     naming who may. The admin's private tag isn't hers to see."""
-    page, problems = tags_page(browser, household, "tess", TESS_PW)
+    page, problems = tags_page(browser, household, "tesstags", TESS_PW)
     trip = row(page, "cov-trip")
     rename = trip.get_by_role("button", name="Rename…")
     expect(rename).to_have_attribute("aria-disabled", "true")
@@ -305,12 +305,12 @@ def test_on_a_record_read_only_the_tag_box_takes_off_only_ones_own_private_tags(
     made(share(h.c, "account", acct["id"], users={tess["id"]: "write"}))
     trip = tagged["trip"]
     with client(h.base) as c:
-        made(c.post("/ui/api/session", json={"login": "tess", "password": TESS_PW}))
+        made(c.post("/ui/api/session", json={"login": "tesstags", "password": TESS_PW}))
         hers = new_tag(c, "cov-hers")
         t = made(make(c, "Txn", accountId=acct["id"], date="2026-11-04", amount="-2.00",
                       payee="Cov lent kiosk", tagIds=[hers["id"], trip["id"]]))  # fmt: skip
         made(share(h.c, "account", acct["id"], users={tess["id"]: "read"}))
-        page, problems = tags_page(browser, h, "tess", TESS_PW, path="")
+        page, problems = tags_page(browser, h, "tesstags", TESS_PW, path="")
         page.locator("#f-search").fill("Cov lent kiosk")
         line = page.locator(ROWS, has_text="Cov lent kiosk")
         line.wait_for()
