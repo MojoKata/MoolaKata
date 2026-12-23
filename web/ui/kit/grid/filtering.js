@@ -15,8 +15,9 @@ import { readKept, writeKept } from './kept.js';
  * @typedef {{ kind: import('./filter.js').FilterKind, field?: string,
  *   value?: (row: any) => any, choices?: () => Choice[] }} FilterDef
  */
-/** A choice's value and words; a category's subcategories under it. */
-/** @typedef {{ value: string, label: string, children?: Choice[] }} Choice */
+/** A choice's value and words; a category's subcategories under it; a private tag's padlock, its
+ * tooltip (S2.6.1.5). */
+/** @typedef {{ value: string, label: string, children?: Choice[], padlock?: string }} Choice */
 /** @typedef {Record<string, import('./filter.js').ColumnFilter>} Filters */
 /** @typedef {{ name: string, filters: Filters }} Saved */
 
@@ -297,6 +298,7 @@ function form(def, f, set, header, applyNow) {
   /** @returns {import('../menu.js').Item} */
   const item = (/** @type {Choice} */ c, /** @type {Choice | undefined} */ group) => ({
     label: c.label,
+    padlock: c.padlock,
     check: f.vals.includes(c.value),
     onToggle: () => toggle(c, group),
     ...(c.children?.length ? { sub: () => c.children?.map((k) => item(k, c)) ?? [] } : {}),

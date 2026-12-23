@@ -102,11 +102,17 @@
       fields to everyone who can see it, people on a linked server among them (S11.3.1,
       S11.5.1), and anyone who can change the transaction or receipt adds or removes it, as
       tagging is an edit. A private tag is its user's own: seen and set by them alone, and it
-      never crosses a link (S11.5.2).
+      never crosses a link (S11.5.2). Either kind is put on only what its user can change: one
+      who only reads a transaction or receipt adds neither to it, as a private tag may be made
+      public onto it (S2.6.1.1), and takes no public tag off it; they may take their own
+      private tags off it. Its tag box then shows their private chips with their × live and
+      the rest off (S12.18.12).
       1. **Made public, never private.** A private tag can be made public, never the other
          way. When a public tag of its name is there already, every transaction and receipt it
          is on, and every rule that sets it, takes that public tag instead and the private one
-         goes.
+         goes. Made public, the tag is set publicly on everything it is on, so it is refused
+         while it is on any transaction or receipt its user can no longer change, the refusal
+         naming how many: *On 3 transactions you can only read: take it off them first*.
       2. **Names.** A public tag may share its name with users' private tags; a private tag
          isn't made while a public one has its name, case aside.
       3. **Renamed, given another colour or deleted** by whoever made it, and by an admin,

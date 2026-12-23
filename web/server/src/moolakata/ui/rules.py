@@ -228,7 +228,7 @@ class RuleRecord(RuleFields):
 def _rule_create(ctx, record_id: str, body: RuleRecord) -> None:
     s, c = ctx.s, ctx.caller
     refuse_all(_check(s, c, body, len(body.tagIds)))
-    tags.owned(s, c.id, body.tagIds)
+    tags.usable(s, c.id, body.tagIds)
     rules = repo.of_user(s, c.id)
     if len(rules) >= 500:
         raise refuse(None, "too-many-rules", "At most 500 rules.")
@@ -258,7 +258,7 @@ def _rule_update(ctx, r: Rule, body: RuleRecord) -> None:
         _record(s, "rule.moved", c)
     if any(getattr(body, f) != current[f] for f in (*RuleFields.model_fields, "tagIds")):
         refuse_all(_check(s, c, body, len(body.tagIds)))
-        tags.owned(s, c.id, body.tagIds)
+        tags.usable(s, c.id, body.tagIds)
         _fill(r, body)
         tags.set_on(s, "rule", r.id, c.id, body.tagIds, c.id)
         _record(s, "rule.updated", c)

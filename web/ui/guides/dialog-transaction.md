@@ -128,7 +128,16 @@ A note.
 
 ## Tags
 
-Your own; others who share the account don't see them. Type one and press Enter or a comma; your tags are listed as you type, the most used first. A name you haven't used makes a new tag when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off.
+A private tag is yours alone, its padlock saying so; a public one is the household's, seen by
+everyone who can see the transaction and set by anyone who can change it. Each shows in its
+colour, set on **Transactions › Tags**. Type and the tags holding what you typed are listed, the
+most used first; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is
+what you typed. Only a tag's whole name adds it: part of one stays in the box. A name no tag
+has: **New Tag** at the list's foot makes it, private while **Private** is on, public when you
+turn it off; until then the name is refused when you save. Backspace in the empty box takes off
+the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete
+takes the one there off. On a transaction shared with you to read, nothing is added and only
+your own private tags come off.
 
 ## Reimbursable
 

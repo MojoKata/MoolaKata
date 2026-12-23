@@ -1441,6 +1441,13 @@ function tagLook(x) {
   const lock = `<span class="tag-lock" role="img" aria-label="Private: only you see it" data-tip="Private: only you see it">${icon('lock')}</span>`;
   return t ? { attrs: ` data-hue style="--tc:var(--c${t.c})"`, lock: t.kind === 'private' ? lock : '' } : { attrs: '', lock: '' };
 }
+// A Tags column's filter chooses tags, not names (S12.20.17.5): a public and a private tag of one
+// name are two choices, the private one's with its padlock, as its chip has (S2.6.1.5).
+function tagKey(t) { return `${t.kind}:${t.name}`; }
+function tagKeyOf(name) { const t = tagOf(name); return t ? tagKey(t) : name; }
+function tagChoices() { return TAGS.filter((t) => t.kind === 'public' || t.by === state.user).sort((a, b) => a.name.localeCompare(b.name) || (a.kind === 'private' ? -1 : 1)).map(tagKey); }
+function tagChoiceLook(v) { const t = TAGS.find((x) => tagKey(x) === v); return t ? `${tagLook(t).lock}${esc(t.name)}` : esc(v); }
+function tagChoiceWords(v) { const t = TAGS.find((x) => tagKey(x) === v); return t ? `${t.name}${t.kind === 'private' ? ' (private)' : ''}` : v; }
 function tagPill(x) { const l = tagLook(x); return `<span class="pill tagp"${l.attrs}>${l.lock}${esc(typeof x === 'string' ? x : x.name)}</span>`; }
 // A record's tags (S12.18.12, confirmed-add): only a tag's exact name becomes a chip, and a name
 // no tag has waits for New Tag. `o.what` names the record New Tag saves the tag with.
@@ -2262,7 +2269,7 @@ function gfWords(c, f) {
   const words = { contains: 'contains', equals: 'is', startsWith: 'starts with', endsWith: 'ends with', atLeast: 'at least', atMost: 'at most', between: 'between', on: 'on', onOrAfter: 'on or after', onOrBefore: 'on or before' };
   let said;
   if (f.period) said = GF_PERIODS.find((x) => x[0] === f.period)[1].toLowerCase();
-  else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.join(', ')}`;
+  else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.map(c.words || ((x) => x)).join(', ')}`;
   else if (f.a === '') said = 'no value';
   else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}${f.exact ? ', exact case' : ''}`;
   return `${name}: ${f.neg ? 'not ' : ''}${said}`;
@@ -2281,7 +2288,7 @@ function gfForm(g, c, key, id) {
   if (c.kind === 'date') return fieldIn('a', 'date', '') + (f.match === 'between' && !f.period ? fieldIn('b', 'date', '') : '') + sep + [['on', 'On'], ['onOrAfter', 'On or after'], ['onOrBefore', 'On or before'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + GF_PERIODS.map(([v, l]) => radio('period', v, l)).join('') + sep + check('neg', 'Negate');
   // Choices: a check a value; a category's subcategories in a submenu of its own (S12.20.17.5).
   const values = c.choices();
-  const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
+  const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${c.look ? c.look(v) : esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
   const list = c.kind === 'cats' ? Object.keys(values).map((p0) => val(p0, values[p0].length)).join('') : values.map((v) => val(v)).join('');
   // A long list is typed down, as every menu is (S12.20.17.5).
   return list + sep + (c.kind === 'tags' ? check('all', 'All of these') : '') + (c.kind === 'bool' ? '' : check('neg', 'Negate'));
@@ -2471,7 +2478,7 @@ const TX_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
   { id: 'cat', h: 'Category', kind: 'cats', choices: () => TX.reduce((o, t) => { if (t.cat) { const p0 = t.cat.split(' › ')[0]; o[p0] = o[p0] || []; if (t.cat.includes(' › ') && !o[p0].includes(t.cat)) o[p0].push(t.cat); } return o; }, {}), fv: (t) => (t.cat ? [t.cat, t.cat.split(' › ')[0]] : []), v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
   { id: 'acct', h: 'Account', cls: 'small dim', kind: 'choice', choices: () => [...new Set(TX.map((t) => t.acct))].sort(), v: (t) => t.acct, cell: (t) => esc(t.acct) },
-  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(TX.flatMap((t) => t.tags || []))].sort(), v: (t) => (t.tags || []).join(' '), fv: (t) => t.tags || [], cell: (t) => (t.tags || []).map(tagPill).join(' ') },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (t) => (t.tags || []).join(' '), fv: (t) => (t.tags || []).map(tagKeyOf), cell: (t) => (t.tags || []).map(tagPill).join(' ') },
   { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="receiptPicker" data-n="1" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (t) => t.amt, cell: (t) => signed(t.amt) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
@@ -3086,7 +3093,7 @@ const RC_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (r) => r.payee || r.name, cell: (r) => esc(r.payee || r.name) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r.amt, cell: (r) => (r.amt == null ? '' : money(r.amt)) },
   { id: 'att', h: 'Attached To', kind: 'choice', choices: () => ['Transaction', 'Tax document', 'Inbox'], fv: (r) => (r.link ? (r.link.startsWith('Tax') ? 'Tax document' : 'Transaction') : 'Inbox'), v: (r) => r.link || '', cell: (r) => (r.link ? `<span class="pill ok">${esc(r.link)}</span>` : '<span class="pill warn">inbox</span>') },
-  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(RECEIPTS.flatMap((r) => r.tags || []))].sort(), v: (r) => (r.tags || []).join(' '), fv: (r) => r.tags || [], cell: (r) => (r.tags || []).map(tagPill).join(' ') },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (r) => (r.tags || []).join(' '), fv: (r) => (r.tags || []).map(tagKeyOf), cell: (r) => (r.tags || []).map(tagPill).join(' ') },
   { id: 'up', h: 'Uploaded', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? 'just now' : r.d) },
 ];
 SCREENS.receipts = () => {
@@ -4485,11 +4492,20 @@ function tagsTab() {
     { id: 'colour', h: 'Colour', v: (t) => TAG_HUES[t.c - 1], cell: (t) => `<button type="button" class="swatch sm" style="background:var(--c${t.c})" aria-label="Colour for ${esc(t.name)}: ${TAG_HUES[t.c - 1]}" ${may(t) ? `title="Colour: ${TAG_HUES[t.c - 1]}" aria-haspopup="menu" aria-expanded="false" data-help="colour" data-act="colourmenu" data-for="tag" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
     { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
     { id: 'rc', h: 'Receipts', num: true, kind: 'number', v: (t) => t.rc, cell: (t) => t.rc },
-    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="dlg" data-v="tagMakePublic">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="toast" data-v="Renamed (mock)"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', 'data-act="dlg" data-v="tagDelete"')}</span>` },
+    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="confirm" data-v="${esc(makePublicAsk(t))}">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="dlg" data-v="tagRename"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', `data-act="confirm" data-v="${esc(deleteAsk(t))}"`)}</span>` },
   ] })}</div>`;
 }
-DIALOGS.tagMakePublic = () => ({ title: 'Make “dining” Public?', body: `<p style="margin-top:0">A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.</p><div class="notice">${icon('info')}<div>A public <b>dining</b> is there already: your 23 transactions and your receipt take that one, and its colour, and your private tag goes.</div></div>`, ok: 'Make Public' });
-DIALOGS.tagDelete = () => ({ title: 'Delete “work”?', body: `<p style="margin:0">It comes off 41 transactions and 6 receipts, everyone’s, and can’t be put back.</p>`, ok: 'Delete' });
+const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+// Make Public and Delete ask first (S12.16): the question, Yes and No, and what it does.
+function makePublicAsk(t) {
+  const twin = TAGS.find((x) => x.kind === 'public' && x.name === t.name);
+  const detail = twin ? `A public ${t.name} is there already: your ${counted(t.uses, 'transaction')} and ${counted(t.rc, 'receipt')} take that one, and its colour, and your private tag goes. It can’t be undone.` : 'A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.';
+  return `Make “${t.name}” Public?||“${t.name}” is public (mock)|${detail}`;
+}
+function deleteAsk(t) {
+  return `Delete “${t.name}”?||“${t.name}” deleted (mock)|It comes off ${counted(t.uses, 'transaction')} and ${counted(t.rc, 'receipt')}${t.kind === 'public' ? ', everyone’s,' : ''} and can’t be put back.`;
+}
+DIALOGS.tagRename = () => ({ title: 'Rename “work”', body: field('Name', inp('work')), ok: 'Save' });
 function rulesTab() {
   const [, , pick = '', how = ''] = hashNow().split('/');
   const isNew = pick === 'new', i = isNew ? RULES.length : +pick - 1;
@@ -4564,9 +4580,11 @@ DIALOGS.ownTx = () => {
 };
 // The same with no budget of the reader's own: the eye opens it read, leaving out what its row
 // shows and what is blank (S12.18.6).
+// Read only (S2.6.1): your own private chips come off, their × live; the rest is off.
+const readTags = (why) => field('Tags', tagsBox(['dining', 'household']).replace('aria-label="Remove household" title="Remove household"', `aria-label="Remove household" aria-disabled="true" title="${why}"`).replace('<input type="text"', `<input type="text" disabled title="${why}"`));
 DIALOGS.viewTx = () => {
   const why = 'Shared with you to read';
-  return { title: 'Transaction', body: `${field('Kind', readVal('Money in', { select: true }))}<div class="row">${field('Contribution year', readVal('2026'))}${field('Contributed by', readVal('Me', { select: true }))}</div><div class="toolbar">${act('Split…', why)}</div>`, more: `${act('Delete', why, 'btn danger')}${act('Save', why, 'btn primary')}` };
+  return { title: 'Transaction', body: `${field('Kind', readVal('Money in', { select: true }))}<div class="row">${field('Contribution year', readVal('2026'))}${field('Contributed by', readVal('Me', { select: true }))}</div>${readTags(why)}<div class="toolbar">${act('Split…', why)}</div>`, more: `${act('Delete', why, 'btn danger')}${act('Save', why, 'btn primary')}` };
 };
 // Split by Lines… (S9.8.9.4): offered while its receipt's lines add up to a total equal to the
 // transaction's amount; off otherwise, saying why.
@@ -5067,7 +5085,7 @@ const GUIDES = {
     <h2>Attach Receipt</h2><p>Lists the receipts you have uploaded on <b>Receipts</b>, the inbox first; those you tick are attached when you save the transaction. Upload a new one on Receipts first.</p>
     <h2 id="h-split-by-lines">Split by Lines…</h2><p>Splits the transaction by category from its receipt’s lines: <b>Split by Lines</b> opens over this dialog with each line’s category filled in, and its <b>Done</b> puts the parts here, replacing any it had, to be saved with the transaction. It needs a receipt attached (or being attached) whose lines and tax add up to its total, and that total the transaction’s amount, its sign aside; until then it is off, its tooltip saying why. With several such receipts, the first attached is used.</p>
     <h2 ${hid('Memo')}>Memo</h2><p>A note of your own.</p>
-    <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone, its padlock saying so; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Each shows in its colour, set on Transactions › Tags. Type and the tags holding what you typed are listed, the most used first; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is what you typed. Only a tag’s whole name adds it: part of one stays in the box. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them.</p>
+    <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone, its padlock saying so; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Each shows in its colour, set on Transactions › Tags. Type and the tags holding what you typed are listed, the most used first; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is what you typed. Only a tag’s whole name adds it: part of one stays in the box. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them. On a transaction shared with you to read, nothing is added and only your own private tags come off.</p>
     <h2 ${hid('Contribution year')}>Contribution year</h2><p>For a retirement account: the tax year a contribution counts for. One made before the April deadline may be for the year before.</p>
     <h2 ${hid('Contributed by')}>Contributed by</h2><p>You, your employer (a match), a rollover, or a Roth conversion. A transfer matched from another retirement account says it by itself.</p>
     <h2 ${hid('Deductible')}>Deductible</h2><p>For your own contribution to a traditional IRA: whether you deduct it on your return. <b>Not deductible</b> contributions make your Form 8606 basis, so a later Roth conversion is taxed only on the rest. Until you choose it is <b>Not decided</b>, and a conversion that year waits for it. Deducted only in part? Split it: each part is marked. Whether you can deduct it depends on your income and a workplace plan; your preparer decides.</p>
@@ -5100,8 +5118,9 @@ const GUIDES = {
     <h2 id="h-spending-is-positive">Spending is positive</h2><p>Card exports often show purchases as positive amounts: this flips them.</p>`,
   tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, each in its colour, with how many transactions and receipts each is on. A private tag is yours alone, and shows a padlock; a public one is the household’s, seen with the transaction or receipt by everyone who can see it, linked households among them, and set by anyone who can change it. Tags are made where you type them, in a transaction’s, receipt’s or rule’s <b>Tags</b>.</p>
     <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn. Its swatch here opens the eight in a menu, its own marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it, and Escape leaves it as it was. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
-    <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s, keeping its colour. It can’t be made private again. When a public tag has its name already, your transactions and receipts take that one, with its colour, and your private tag goes.</p>
-    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s.</p>`,
+    <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s, keeping its colour. It can’t be made private again. When a public tag has its name already, your transactions and receipts take that one, with its colour, and your private tag goes. While it is on transactions or receipts you can now only read, it isn’t made public, as it would show on them: take it off them first.</p>
+    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s. Make Public and Delete ask first.</p>
+    <h2 ${hid('Name')}>Name</h2><p>A tag of up to 40 characters, without a comma, kept in lower case. A private tag isn’t named as a public one is; a public one may share its name with private tags.</p>`,
   rules: `<h1>Rules</h1><p>Your rules for the transactions you import: each says what a payee looks like and what to set when one matches. They are yours alone, never shared, and never sent to a linked server. The list is on the left; choose a rule to see and change it on the right.</p>
     <h2 id="h-first-match">First match wins</h2><p>Rules apply to what you import, and to the uncategorised when you choose. A transaction takes the first rule, top to bottom, that it matches, so a narrow rule goes above a broad one: <code>re:^KROGER FUEL</code> above <code>kroger</code>. Move a rule with <b>↑</b> and <b>↓</b>. While the rule you’re changing has changes, they and <b>Apply</b> are off: save changes first.</p><p>Rules set a category only where there is none, and never touch a split, a transfer between your accounts or a trade. They run on every file, statement and connector fetch you import, and on the receipts you add: a rule that renames a payee renames the merchant a receipt names.</p>
     <h2>Add Rule</h2><p>Adds a rule at the end of the list and shows it on the right; <b>Discard</b> takes it away again. A transaction’s own dialog offers <b>Make Rule</b>, which opens <b>New Rule</b> over it with its payee and category filled in.</p>
@@ -5130,7 +5149,7 @@ const GUIDES = {
     <h2 id="h-search">Search</h2><p>Matches payee, memo and amount (<code>142.18</code> or <code>&gt;100</code>).</p>
     <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type, ignoring case and accents (<i>cafe</i> finds <i>Café</i>) unless you check <b>Exact case</b>; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
     <h2 id="h-filters">Filters</h2><p><b>Save…</b> keeps the filters in force under a name, in this browser; choose one to put it back in force, its box to turn it off and on, its × to remove it. <b>Reset › Filters</b> clears those in force; the saved ones stay.</p>
-    <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change.</p>
+    <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change. In the Tags column’s Filter a private tag shows its padlock, as its chip does, apart from a public one of its name.</p>
     <h2 id="h-rules">Rules</h2><p>The <b>Rules</b> tab holds your categorisation rules: what a payee looks like, and the category, payee and tags to set. They run on what you import, and on the uncategorised when you choose. A transaction’s own dialog offers <b>Make Rule</b> from it.</p><p>Example: <code>re:^AMZN</code> → <i>Personal › Subscriptions</i>, renamed <i>Amazon</i>.</p>
     <h2 id="h-import">Import</h2><p>OFX, QFX or CSV. Rows already present are skipped, by the file’s transaction id, or by date, amount and payee. A PDF statement or a photo of one goes through <b>Import a Statement</b>, or <b>Keep a Statement</b> keeps one without reading it. A statement whose lines can’t be read, none found or one refused, says why and offers <b>Keep It without Reading</b>. A CSV from an institution for the first time asks which columns are which.</p>
     <h2 id="h-into-account">Into account</h2><p>The account the file belongs to.</p>
@@ -5313,7 +5332,7 @@ const GUIDES = {
     <h2 id="h-read-again">Read Again</h2><p>Reads the receipt again. Only empty fields and ones filled by an earlier reading change; what you typed stays. A receipt whose file was pruned has none: it keeps its record and the text read from it.</p>
     <h2 id="h-text-scan-disagree">The text and the scan disagree</h2><p>A total read from a PDF’s text is checked against the picture of that page. When they differ (a scanner’s own text can misread a digit), both readings are shown and no transaction is offered until you confirm the amount: <b>Use</b> one of them, or type it, and save. It is then yours, as a typed amount is.</p>
     <h2 id="h-search">Search</h2><p>Searches the text read from every receipt, so <code>blue bottle</code> or <code>142.18</code> finds it.</p>
-    <h2 id="h-notes">Notes</h2><p>Anything worth keeping with it.</p><h2 id="h-tags">Tags</h2><p>Labels for finding receipts later, the same tags transactions take. A private tag is yours alone, its padlock saying so; a public one is seen by everyone who can see the receipt, and set by anyone who can change it. Type and the tags holding what you typed are listed; Enter or a comma adds the one you move to, or the tag whose name is what you typed. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on.</p>
+    <h2 id="h-notes">Notes</h2><p>Anything worth keeping with it.</p><h2 id="h-tags">Tags</h2><p>Labels for finding receipts later, the same tags transactions take. A private tag is yours alone, its padlock saying so; a public one is seen by everyone who can see the receipt, and set by anyone who can change it. Type and the tags holding what you typed are listed; Enter or a comma adds the one you move to, or the tag whose name is what you typed. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on. On a receipt shared with you to read, nothing is added and only your own private tags come off.</p>
     <h2 id="h-keep">Keep</h2><p>Keeps the file for ever, whatever its retention: for a warranty, or a medical bill an HSA may repay later. Its tooltip says how long the file is kept otherwise, and what sets it.</p><p>A file is kept for as long as what it is attached to needs it, then the period its category sets (<b>Keep receipts for</b>, Settings › Storage; a subcategory without one takes its parent’s), counted from when that ended: a transaction’s date, a lot’s last sale, a gift’s occasion. Over everything it is kept with, the latest end and the longest period win. Where several share the longest period, the tooltip names the one that ends latest, then the first category by name; while some are still open, the first open one by category name. A transfer, an uncategorised transaction or a category with no period keeps it for ever, as does being attached to nothing. A statement is kept for the statements’ period after its own last day; a loan’s other documents are kept while the loan is open, then the statements’ period from the day it is paid off. The category is named only when what sets it is shared with you, else <i>Kept for something not shared with you</i>.</p><p>A warning shows by Keep only while it applies: <i>Expires Dec 2026</i> within 90 days, <i>Expired, prunable</i> once past, when an admin may prune the file in Settings › Storage. The <b>Kept until</b> column of the list shows the same date for every receipt.</p>`,
   watchlist: `<h1>Watchlist</h1><p>Instruments you follow without holding them: stocks, ETFs, funds, coins and metals. Your Watchlist is yours alone: nobody else sees it, and it never goes to a linked household.</p><div class="shot">screenshot · watchlist</div>
     <h2 id="h-symbol">Symbol</h2><p>The ticker to add, such as <code>AAPL</code>, <code>VTSAX</code> or <code>BRK.B</code>: one to five letters or digits, starting with a letter, and a class letter after a dot or a dash. A symbol MoolaKata already knows is that instrument; a new one is a fund when it is five letters ending in X, a stock otherwise.</p>
@@ -5508,8 +5527,7 @@ const HELP_ALIAS = {
   newTxCalendar: 'editTx',
   newTxTags: 'editTx',
   newTxTagUnmade: 'editTx',
-  tagMakePublic: 'tags',
-  tagDelete: 'tags',
+  tagRename: 'tags',
   editTxNewRule: 'editTx',
   viewTx: 'editTx',
   ownTx: 'editTx',
@@ -6185,8 +6203,7 @@ const MOCK_DIALOGS= [
   ['alertTimes', 'A time of day’s list open (Settings › Alerts)'],
   ['newTxTags', 'Add transaction: a tag typed, its matches listed (New Tag)'],
   ['newTxTagUnmade', 'Add transaction: a tag typed but not made (refused)'],
-  ['tagDelete', 'Delete a public tag'],
-  ['tagMakePublic', 'Make a tag public (one of its name there already)'],
+  ['tagRename', 'Rename a tag'],
   ['editTxNewRule', 'Edit a transaction: Make a rule (New rule over it)'],
   ['newConnection', 'New connection (connector)'],
   ['connectionCreds', 'Change credentials (an OFX connection)'],

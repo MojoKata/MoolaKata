@@ -1610,6 +1610,102 @@
   .time-more.down {
     bottom: 9px;
   }
+  /* The colour picker button (S17.3.10.9): a small swatch of its colour, or the palette icon;
+     its menu, the colours as swatches in a column, the one held outlined. */
+  .colour-btn.swatch-look {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .colour-btn.swatch-look i {
+    display: block;
+    width: 26px;
+    height: 16px;
+    border-radius: 5px;
+  }
+  .colour-btn[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .menu.colour-menu {
+    min-width: 0;
+    width: auto;
+    padding: 6px;
+  }
+  .menu.colour-menu .swatch-item {
+    display: block;
+    width: auto;
+    padding: 3px;
+    border-radius: 9px;
+    border: 2px solid transparent;
+  }
+  .menu.colour-menu .swatch-item::before,
+  .menu.colour-menu .swatch-item.on::after {
+    content: none;
+  }
+  .menu.colour-menu .swatch-item i {
+    display: block;
+    width: 40px;
+    height: 22px;
+    border-radius: 6px;
+  }
+  .menu.colour-menu .swatch-item.on {
+    border-color: var(--fg);
+  }
+  .menu.colour-menu .swatch-item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .tag-list .tag-options {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* A confirmed-add field's slot at the list's foot (S17.3.10.8): a tag's Private and New Tag. */
+  .tag-list .tag-slot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    padding: 6px 6px 2px;
+  }
+  .tag-list .tag-slot .spacer {
+    flex: 1;
+  }
+  .tag-list .tag-slot label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  /* A chip in its item's colour (S2.6.1.5), its name always beside it, and a padlock. */
+  .tag[data-hue],
+  .pill.chip[data-hue] {
+    background: color-mix(in srgb, var(--tc) 22%, var(--bg-3));
+    border-color: color-mix(in srgb, var(--tc) 60%, transparent);
+    color: var(--fg);
+  }
+  .pill.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .tag-lock {
+    display: inline-flex;
+    align-items: center;
+    color: var(--fg-muted);
+    margin-right: 2px;
+  }
+  .tag-lock svg.i {
+    width: 11px;
+    height: 11px;
+  }
   .tag-list .new {
     color: var(--accent);
   }

@@ -21819,6 +21819,11 @@
               "symbol-watched",
               "sync-account-missing",
               "tag-invalid",
+              "tag-kind-fixed",
+              "tag-not-yours",
+              "tag-on-read-only",
+              "tag-public",
+              "tag-public-already",
               "tag-taken",
               "tag-unknown",
               "tagged",
@@ -22422,6 +22427,11 @@
                   "symbol-watched",
                   "sync-account-missing",
                   "tag-invalid",
+                  "tag-kind-fixed",
+                  "tag-not-yours",
+                  "tag-on-read-only",
+                  "tag-public",
+                  "tag-public-already",
                   "tag-taken",
                   "tag-unknown",
                   "tagged",
@@ -28427,11 +28437,30 @@
       },
       "TagRecord": {
         "additionalProperties": false,
-        "description": "A tag as a draft saves it: its name, lower case, once its owner's.",
+        "description": "A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is\nmade; and its colour, the next in turn when it is made (S2.6.1.5.1), changed after.",
         "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 8,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Colour"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "public": {
+            "default": false,
+            "title": "Public",
+            "type": "boolean"
           }
         },
         "required": [
@@ -28440,7 +28469,7 @@
         "title": "TagRecord",
         "type": "object",
         "x-creates": {
-          "who": "own"
+          "who": "anyone"
         },
         "x-entity": "Tag"
       },
@@ -33606,6 +33635,13 @@
       "moolakata__ui__tags__TagOut": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "colour": {
+            "title": "Colour",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -33613,6 +33649,28 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "ownerId": {
+            "title": "Ownerid",
+            "type": "string"
+          },
+          "ownerName": {
+            "title": "Ownername",
+            "type": "string"
+          },
+          "public": {
+            "title": "Public",
+            "type": "boolean"
+          },
+          "receipts": {
+            "default": 0,
+            "title": "Receipts",
+            "type": "integer"
+          },
+          "transactions": {
+            "default": 0,
+            "title": "Transactions",
+            "type": "integer"
           },
           "uses": {
             "default": 0,
@@ -33627,7 +33685,12 @@
         "required": [
           "id",
           "name",
-          "version"
+          "version",
+          "public",
+          "colour",
+          "ownerId",
+          "ownerName",
+          "access"
         ],
         "title": "TagOut",
         "type": "object"
@@ -44665,7 +44728,7 @@
     },
     "/ui/api/tags": {
       "get": {
-        "description": "The caller's own tags, by name, each with how many records carry it.",
+        "description": "The caller's private tags and the household's public ones, by name, each with how many\nrecords carry it.",
         "operationId": "list_tags_ui_api_tags_get",
         "parameters": [
           {
@@ -44730,6 +44793,45 @@
           }
         },
         "summary": "List Tags",
+        "tags": [
+          "tags"
+        ]
+      }
+    },
+    "/ui/api/tags/{tag_id}/public": {
+      "post": {
+        "description": "Make Public (S2.6.1.1): one of the caller's private tags made the household's, or, when\na public tag has its name, merged into that one. The public tag it is now.",
+        "operationId": "make_public_ui_api_tags__tag_id__public_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "title": "Tag Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/moolakata__ui__tags__TagOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Make Public",
         "tags": [
           "tags"
         ]

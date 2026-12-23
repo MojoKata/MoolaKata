@@ -263,7 +263,7 @@ Rule = record(
     sortings={"default": ("position", "createdAt", "id")},
 )
 
-# The tags a rule sets on what it matches, its owner's (Tag).
+# The tags a rule sets on what it matches: its owner's private ones and public ones (Tag).
 RuleTags = pairs(
     "RuleTags",
     Column("ruleId", Text, ForeignKey("Rule.id", ondelete="CASCADE"), nullable=False),
@@ -488,19 +488,31 @@ Reimbursement = record(
     sortings={"default": ("createdAt", "id")},
 )
 
-# A user's own tag (S2.6): its name, lower case, once a user; transactions, receipts and the
-# tags a rule sets refer to it, so a rename reaches them all.
+# A tag (S2.6.1): public, the household's, or private, its user's alone. `ownerId` is a public
+# tag's maker and a private one's user; transactions, receipts and the tags a rule sets refer to
+# it, so a rename reaches them all. Its colour is its place in the theme's categorical palette
+# (S2.6.1.5.1). A private tag's name is once its user's, a public one's once the household's.
 Tag = record(
     "Tag",
     "Tag",
     Column("ownerId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("name", Text, nullable=False),
-    seen=Seen.per_user("ownerId"),
+    Column("public", Boolean, nullable=False, server_default=text("0")),
+    Column("colour", Integer, nullable=False, server_default=text("0")),
+    CheckConstraint("colour BETWEEN 0 AND 7", name="colour"),
+    seen=Seen.rule(creates="anyone"),
     sortings={"default": ("name", "id")},
 )
-unique_live(Tag, "ownerId", "name")
+Index(
+    "ux_Tag_ownerId_name",
+    Tag.c.ownerId,
+    Tag.c.name,
+    unique=True,
+    sqlite_where=text("NOT deleted AND NOT public"),
+)
+Index("ux_Tag_name", Tag.c.name, unique=True, sqlite_where=text("NOT deleted AND public"))
 
-# A transaction tagged: each tag its owner's, so each person sees only their own (S2.6).
+# A transaction tagged: a public tag seen by all who see it, a private one by its user (S2.6.1).
 TransactionTags = pairs(
     "TransactionTags",
     Column("transactionId", Text, ForeignKey("Transaction.id", ondelete="CASCADE"), nullable=False),

@@ -535,7 +535,11 @@ export function TransactionDialog({ close, txn, start, accounts, accountId, from
               ? html`<${Deductible} rec=${t} label="Deductible" id="deductible" />`
               : null}
             <${RecField} rec=${t} name="memo" label="Memo" />
-            ${draft ? html`<${TagsField} rec=${t} draft=${draft} />` : null}
+            ${draft
+              ? html`<${TagsField} rec=${t} draft=${draft} readOnly=${
+                readOnly ? READ_ONLY : null
+              } />`
+              : null}
             ${!type.investing && !parts.length
               ? html`
                 <${SwitchRow} label="Reimbursable"

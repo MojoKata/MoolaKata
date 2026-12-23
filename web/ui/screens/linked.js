@@ -10,12 +10,12 @@ import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { ago, date, initials, quantity, symbol } from '../kit/format.js';
 import { session } from '../store/session.js';
 import { collapsed, helpOpen, privacy } from '../store/prefs.js';
-import { HelpCorner, HelpPane, useDialogGuide, useGuide } from '../components/help.js';
+import { HelpCorner, HelpPane, useGuide } from '../components/help.js';
 import { Icon } from '../kit/icon.js';
 import { Avatar, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Amt, said } from '../kit/amount.js';
-import { Dialog, openDialog } from '../kit/dialog.js';
-import { errAt, Field, FormError, Select } from '../kit/fields.js';
+import { ColourButton } from '../kit/colour.js';
+import { errAt, Field, Select } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { TimeChart } from '../charts/chart.js';
 import { Panel, PANEL_TABS } from '../components/taxpanels.js';
@@ -141,10 +141,9 @@ function Frame({ id, st, reload, sub, subId, tab }) {
       <div class="user-tile">
         <${Avatar} name=${me.displayName} image=${me.avatar} id=${me.id} />
         <div class="user-text"><b>${me.displayName}</b><span>viewing ${h.serverName}</span></div>
-        <button type="button" class="icon-btn" aria-label=${`Colour for ${h.name}`}
-          data-tip=${`Colour for ${h.name}`} onClick=${() =>
-    openDialog(ColourDialog, { id, h }).then((x) => x && reload())}><${Icon}
-            name="palette" /></button>
+        <${ColourButton} value=${h.colour || 'teal'} colours=${PEER_COLOURS}
+          label=${`Colour for ${h.name}`} onChange=${(/** @type {string} */ k) =>
+    chooseColour(id, h, k).then(reload)} />
       </div>
     </aside>
     <main id="main">
@@ -237,33 +236,19 @@ class ColourRec extends Rec {
   static fields = FIELDS.ColourRecord;
 }
 
-/** @param {{ close: (v?: any) => void, id: string, h: any }} p */
-function ColourDialog({ close, id, h }) {
-  useDialogGuide('dialog-link-colour');
-  // The colour chosen is a record of the chooser's (S12.10.3.2).
-  const save = useSubmit(async (/** @type {string} */ colour) => {
-    const row = h.colourId
-      ? { id: h.colourId, version: h.colourVersion, linkId: id, colour: h.colour }
-      : null;
-    await saveOne(ColourRec, row, { linkId: id, colour });
-    close(true);
-  });
-  return html`
-    <${Dialog} title=${`Colour for ${h.name}`} close=${close} onSubmit=${() => close()}>
-      <div class="field"><label>Colour</label><div class="swatches">${Object.entries(HUES).map((
-        [k, v],
-      ) =>
-        html`
-          <button type="button" class=${'swatch' + (h.colour === k ? ' on' : '')} style=${{
-            background: v,
-          }} aria-label=${k}
-            aria-pressed=${h.colour === k ? 'true' : 'false'} onClick=${() =>
-              save.run(k).catch(() => {})}></button>
-        `
-      )}</div></div>
-      <${FormError} error=${save.error} />
-      </${Dialog}>
-  `;
+/** A linked household's palette (S12.10.3.2), as the colour picker button takes it. */
+const PEER_COLOURS = Object.entries(HUES).map(([k, css]) => ({ key: k, name: k, css }));
+
+/**
+ * The colour a person chose for a linked household's window, saved at once: a record of the
+ * chooser's (S12.10.3.2). A refusal is said in a toast.
+ * @param {string} id @param {any} h @param {string} colour
+ */
+function chooseColour(id, h, colour) {
+  const row = h.colourId
+    ? { id: h.colourId, version: h.colourVersion, linkId: id, colour: h.colour }
+    : null;
+  return saveOne(ColourRec, row, { linkId: id, colour }).catch((e) => toast(e.message));
 }
 
 /**

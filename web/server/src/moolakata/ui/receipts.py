@@ -82,7 +82,7 @@ class ReceiptRow(Model):
     notes: str | None
     # Whether its lines and tax add up to its amount (S9.8.9.3): none without lines.
     linesAddUp: bool | None
-    tags: list[str]  # the reader's own, by name (S2.6)
+    tags: list[str]  # those the reader sees, by name (S9.6.1)
     tagIds: list[str]
     links: list[LinkOut]
     # What else it is kept with that this reader can't read: counted, never named (S9.3).
@@ -521,7 +521,7 @@ class ReceiptRecord(Model):
     tax: Money | None = None
     payee: str | None = None
     notes: str | None = None
-    tagIds: list[IdOf("Tag")] = Field(  # type: ignore[valid-type]  # the saver's own
+    tagIds: list[IdOf("Tag")] = Field(  # type: ignore[valid-type]  # those the saver sees
         default_factory=list, json_schema_extra={"uniqueItems": True}
     )
     keep: bool = False
@@ -548,7 +548,18 @@ def _receipt_current(ctx, r: Receipt) -> dict:
 
 def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
     """Its date, amount, payee, notes and tags: by its owner, or by anyone who can write to
-    an account it is attached in."""
+    an account it is attached in. One who only reads it may take their own private tags off it,
+    and nothing else (S9.6.1)."""
+    _, held = receipts.get(ctx.s, ctx.caller.id, r.id)
+    if not held.writable:
+        current = _receipt_current(ctx, r)
+        changed = {f for f, v in current.items() if getattr(body, f) != v}
+        if changed == {"tagIds"} and tags.own_taken_off(
+            ctx.s, ctx.caller.id, current["tagIds"], body.tagIds
+        ):
+            tags.set_on(ctx.s, "receipt", r.id, ctx.caller.id, body.tagIds, ctx.caller.id)
+            return
+        receipts.get(ctx.s, ctx.caller.id, r.id, "write")
     if body.payee is not None and len(body.payee) > 200:
         raise refuse("payee", "payee-too-long", "At most 200 characters.")
     if body.notes is not None and len(body.notes) > 2000:
@@ -580,7 +591,7 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
             filled.discard("amount")
             r.totalChecked = True
     r.filled = exactjson.dumps(sorted(filled))
-    tags.owned(ctx.s, ctx.caller.id, body.tagIds)
+    tags.usable(ctx.s, ctx.caller.id, body.tagIds)
     tags.set_on(ctx.s, "receipt", r.id, ctx.caller.id, body.tagIds, ctx.caller.id)
     r.keep = body.keep
 
@@ -603,7 +614,7 @@ save.register(
         entity=Receipt,
         fields=ReceiptRecord,
         create=_receipt_create,
-        editable=lambda ctx, record_id: receipts.get(ctx.s, ctx.caller.id, record_id, "write")[0],
+        editable=lambda ctx, record_id: receipts.get(ctx.s, ctx.caller.id, record_id)[0],
         current=_receipt_current,
         update=_receipt_update,
         delete=_receipt_delete,
