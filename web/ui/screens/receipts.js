@@ -47,8 +47,6 @@ export default function Receipts() {
       <div style=${{ marginTop: '6px' }}><b>${busy
         ? 'Uploading…'
         : 'Drop PDFs or photos here'}</b>, or click to choose.</div>
-      <div
-        class="small">PDF, JPEG, PNG, WebP, HEIC (iPhone photos) · kept encrypted on this server</div>
       <input id="f-receipt-files" class="sr-only" type="file" multiple accept=${ACCEPT}
         onChange=${(/** @type {any} */ e) => {
           send(e.currentTarget.files);

@@ -22,6 +22,7 @@ import re
 import select
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from decimal import Decimal
@@ -41,6 +42,8 @@ log = logging.getLogger("moolakata.receipts")
 TIME_LIMIT = 60
 STATEMENT_TIME_LIMIT = 300  # a scanned statement's every page, at about 10 s a page
 MEMORY_CAP = 1536 * 1024 * 1024
+START_LIMIT = 120  # seconds for a worker to say it is ready
+ERROR_TAIL = 4096  # bytes of a failed start's error output that go into the log
 FIELDS = ("date", "amount", "payee", "tax")
 
 
@@ -78,10 +81,11 @@ def _a_check(found) -> bool:
 
 class Worker:
     """One worker process (worker.py), started when first needed and again after a crash or a
-    timeout: no environment, no file descriptor but its pipes, and length-prefixed JSON both
-    ways, never pickles (S9.8.4.2). `state` is what its sandbox holds, as it said at start.
-    It is started again whenever the next file is another user's than the last, so a file
-    that takes it over sees only its own user's files after it (S9.8.4.2)."""
+    timeout: no environment, no file descriptor but its pipes and its error output, and
+    length-prefixed JSON both ways, never pickles (S9.8.4.2). `state` is what its sandbox
+    holds, as it said at start. It is started again whenever the next file is another user's
+    than the last, so a file that takes it over sees only its own user's files after it
+    (S9.8.4.2)."""
 
     def __init__(self, data_dir=None) -> None:
         self.proc = None
@@ -89,23 +93,59 @@ class Worker:
         self.state: dict | None = None
         self.user: str | None = None  # whose files it has read
         self._buf = b""
+        self._began = 0.0  # when its last start began
+        self._err = None  # its error output, while it starts
 
     def _start(self) -> None:
+        self._began = time.monotonic()
+        self.proc = None  # a dead one's exit code is not this start's
+        # Its error output goes to a file of its own, read only if the start fails, so the log
+        # can say why (S9.8.4.2): never a pipe, which nobody drains once it runs and which
+        # would wedge it when full. The worker sends it nowhere once it is ready, so the file
+        # holds nothing of anyone's file. (See GH #703)
+        self._err = tempfile.TemporaryFile()  # noqa: SIM115
         # This Python, the worker's module, and the data directory its sandbox refuses: no
         # input from anyone reaches the command line.
         self.proc = subprocess.Popen(  # noqa: S603
             [sys.executable, "-I", "-m", "moolakata.receipts.worker", str(self.data_dir or "")],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=self._err,
             env={},
             close_fds=True,
         )
         self._buf = b""
-        hello = self._recv(time.monotonic() + 120)
+        hello = self._recv(self._began + START_LIMIT)
         if not isinstance(hello, dict) or hello.get("ready") is not True:
             raise OSError("the reader didn't start")
         self.state = {k: bool(hello.get(k)) for k in ("seccomp", "landlock", "core")}
+        self._err.close()
+        self._err = None
+
+    def _not_started(self, e: Exception) -> None:
+        """A worker that couldn't start: stopped, and why logged for the admin, as the person
+        is told only that it couldn't (S9.8.4.2): the error, its exit code, the end of its
+        error output and how long the start took. (See GH #703)"""
+        took = time.monotonic() - self._began
+        proc, err = self.proc, self._err
+        self.stop()
+        code = proc.poll() if proc is not None else None
+        tail = b""
+        if err is not None:
+            # Read once it has stopped, so its last words are in; the server's own stop, on
+            # another thread, may have closed it meanwhile.
+            with contextlib.suppress(OSError, ValueError):
+                err.seek(max(0, err.seek(0, os.SEEK_END) - ERROR_TAIL))
+                tail = err.read()
+            err.close()
+        self._err = None
+        log.warning(
+            "the reader couldn't start: %r, exit code %s, after %.1f s; its error output ends:\n%s",
+            e,
+            code,
+            took,
+            tail.decode(errors="replace").strip() or "(nothing)",
+        )
 
     def _exactly(self, n: int, deadline: float) -> bytes:
         fd = self.proc.stdout.fileno()
@@ -171,8 +211,8 @@ class Worker:
         if self.proc is None or self.proc.poll() is not None:
             try:
                 self._start()
-            except OSError, ValueError, EOFError, TimeoutError, MemoryError:
-                self.stop()
+            except (OSError, ValueError, EOFError, TimeoutError, MemoryError) as e:
+                self._not_started(e)
                 return {"error": "the reader couldn't start"}
         head = json.dumps({"op": op, **params, "length": len(data)}).encode()
         # The limit counts from the job's start, its sending included.

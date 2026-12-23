@@ -270,11 +270,11 @@ export function PersonDialog({ close, person: p }) {
                   ? html`<${RecField} rec=${who} name="private" label="Private" />`
                   : null}
               </div>
-              <div class="small">${p?.relation
-                ? html`<b>${
+              ${p?.relation
+                ? html`<div class="small"><b>${
                   p.relation[0].toUpperCase() + p.relation.slice(1)
-                }</b> to you, worked out from relationships.`
-                : 'How they’re related to you is worked out from relationships.'}</div>
+                }</b> to you</div>`
+                : null}
               ${relations.length
                 ? html`
                   <div class="small dim" data-help="their-relationships"
