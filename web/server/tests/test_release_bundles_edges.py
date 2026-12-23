@@ -15,6 +15,7 @@ from test_release_bundles import (  # noqa: F401 - the fixtures
     DIGEST,
     NAME,
     VERSION,
+    Signer,
     _srv,
     github,
     made,
@@ -38,6 +39,9 @@ def test_an_attestation_naming_its_certificate_in_a_chain_checks(signer):  # noq
         (lambda b: b["dsseEnvelope"].update(payloadType="text/plain"), "shape"),
         (lambda b: b["dsseEnvelope"].update(payload="not base64!"), "shape"),
         (lambda b: b.update(mediaType="application/json"), "shape"),
+        (lambda b: b["dsseEnvelope"].update(payload=7), "shape"),
+        (lambda b: b["dsseEnvelope"].update(payload=base64.b64encode(b"[]").decode()), "shape"),
+        (lambda b: b["dsseEnvelope"].update(payload=base64.b64encode(b"{x").decode()), "shape"),
         (
             lambda b: b["verificationMaterial"]["tlogEntries"][0].pop("inclusionPromise"),
             "isn't in a transparency log",
@@ -48,6 +52,29 @@ def test_an_attestation_out_of_shape_is_refused(signer, spoil, why):  # noqa: F8
     b = signer.attest(NAME, DIGEST)
     spoil(b)
     with pytest.raises(attest.AttestError, match=why):
+        attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+
+
+def test_a_certificate_that_doesnt_name_its_runner_is_refused():
+    """S17.10.2: the certificate must say every part of who made the bundle; one that leaves
+    out the runner it ran on wasn't made by the release workflow as it must be."""
+    s = Signer()
+    s.identity = {k: v for k, v in s.identity.items() if k != attest.OID_RUNNER.dotted_string}
+    with pytest.raises(attest.AttestError, match="release workflow"):
+        attest.verify(s.attest(NAME, DIGEST), DIGEST, NAME, VERSION, s.trust)
+
+
+def test_an_attestation_whose_certificate_holds_another_kind_of_key_is_refused(signer):  # noqa: F811
+    """S17.10.2: Sigstore issues certificates for elliptic-curve keys alone; a certificate
+    for another kind of key, even one its authority signed, checks nothing."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    b = signer.attest(NAME, DIGEST)
+    other = signer.leaf(ed25519.Ed25519PrivateKey.generate())
+    der = other.public_bytes(serialization.Encoding.DER)
+    b["verificationMaterial"]["certificate"]["rawBytes"] = base64.b64encode(der).decode()
+    with pytest.raises(attest.AttestError, match="isn't signed by a key Sigstore issues"):
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
 
 
@@ -222,3 +249,16 @@ def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(tmp_path, mon
     d.mkdir(parents=True)
     (d / "installed.json").write_text("{}")
     assert catalog.fetch_soon(srv, "1.7.0") is False, "installed already"
+
+
+def test_a_release_is_fetched_behind_the_servers_egress_guard():
+    """S11.10.2, S13.5: releases are fetched by a client behind the server's own egress guard,
+    so GitHub's hosts are reached only while the guard allows them, refused before any
+    connection otherwise."""
+    from types import SimpleNamespace
+
+    from moolakata import net
+
+    refused = pytest.raises(net.EgressRefused, match=r"^api\.github\.com is not a host")
+    with catalog.http(SimpleNamespace(guard=net.Guard())) as client, refused:
+        client.get("https://api.github.com/repos/MojoKata/MoolaKata/releases/tags/v1.6.0")

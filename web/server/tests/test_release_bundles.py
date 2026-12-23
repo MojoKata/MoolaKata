@@ -343,6 +343,22 @@ def _manifest_edit(**changes):
     return change
 
 
+def _without_moolakata(members):
+    """The bundle with MoolaKata's own wheel taken out, its manifest listing the rest alone."""
+    out = []
+    for m, data in members:
+        if m.name.startswith("wheels/moolakata-"):
+            continue
+        if m.name == bundle.MANIFEST:
+            manifest = json.loads(data)
+            manifest["wheels"] = [
+                w for w in manifest["wheels"] if not w["name"].startswith("moolakata-")
+            ]
+            data = json.dumps(manifest).encode()
+        out.append((m, data))
+    return out
+
+
 @pytest.mark.parametrize(
     "change,why",
     [
@@ -363,6 +379,16 @@ def _manifest_edit(**changes):
             lambda ms: [(m, d) for m, d in ms if not m.name.startswith("wheels/lib")],
             "is missing",
         ),
+        (_manifest_edit(wheels=[]), "isn't a MoolaKata release bundle"),
+        (
+            lambda ms: [(m, b"{" if m.name == bundle.MANIFEST else d) for m, d in ms],
+            "isn't a MoolaKata release bundle",
+        ),
+        (
+            lambda ms: [(m, d) for m, d in ms if m.name != bundle.MANIFEST],
+            "isn't a MoolaKata release bundle",
+        ),
+        (_without_moolakata, "own wheel is missing"),
     ],
 )
 def test_a_bundle_that_isnt_its_releases_own_installs_nothing(tmp_path, change, why):
@@ -373,6 +399,19 @@ def test_a_bundle_that_isnt_its_releases_own_installs_nothing(tmp_path, change, 
     with pytest.raises(bundle.BundleError, match=why):
         bundle.install(bad, dest, VERSION, ARCH)
     assert not dest.exists() and not dest.with_name(dest.name + ".part").exists()
+
+
+@pytest.mark.parametrize("limit", ["MAX_MEMBERS", "MAX_BYTES"])
+def test_a_bundle_larger_than_one_can_be_installs_nothing(tmp_path, monkeypatch, limit):
+    """S11.10.2: a bundle of more files, or more bytes, than a release's can be is refused
+    before any of it is unpacked."""
+    wheels, lock, ui = _inputs(tmp_path)
+    path = bundle.make(tmp_path / "out", VERSION, ARCH, wheels, lock, ui)
+    monkeypatch.setattr(bundle, limit, 1)
+    dest = tmp_path / "rel" / f"{VERSION}-{ARCH}"
+    with pytest.raises(bundle.BundleError, match="larger than a release bundle can be"):
+        bundle.install(path, dest, VERSION, ARCH)
+    assert not dest.exists()
 
 
 def test_a_file_that_isnt_a_tar_is_no_bundle(tmp_path):
