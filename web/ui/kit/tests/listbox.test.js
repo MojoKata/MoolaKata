@@ -7,7 +7,7 @@ import { equal } from './assert.js';
 // No DOM: the modules that read the page at load see an empty one.
 const g = /** @type {any} */ (globalThis);
 g.document ??= { querySelector: () => null, getElementById: () => null };
-const { addNames, boxKey, splitNames, suggestions } = await import('../tags.js');
+const { addNames, boxKey, pendingNames, splitNames, suggestions } = await import('../tags.js');
 
 const closed = { open: false, active: -1 };
 /** @param {number} active */
@@ -109,6 +109,17 @@ Deno.test('names added: an item there by its name, case aside; new ones; refused
   });
   // A key with no item (a new one this draft made) counts as its own name.
   equal(addNames(['road'], items, ['Road'], true), { keys: ['road'], made: [], refused: [] });
+});
+
+Deno.test('a confirmed box’s names for its slot: in the order typed, each once, none chosen', () => {
+  const items = [{ key: 'T1', label: 'work' }, { key: 'T2', label: 'Coffee' }];
+  equal(pendingNames(['T1'], items, 'ash, , WORK, coffee, Ash, elm'), [
+    { name: 'ash', key: null },
+    { name: 'coffee', key: 'T2' },
+    { name: 'elm', key: null },
+  ]);
+  // A key with no item (a new one this draft made) counts as its own name.
+  equal(pendingNames(['road'], items, 'Road, gym'), [{ name: 'gym', key: null }]);
 });
 
 Deno.test('suggestions leave out the chosen, most used first while nothing is typed', () => {

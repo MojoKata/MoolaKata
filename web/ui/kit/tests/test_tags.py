@@ -281,6 +281,30 @@ def test_confirmed_add_draws_the_callers_slot_while_the_text_is_no_items_name(pa
     )
 
 
+def test_confirmed_add_keeps_the_list_while_the_keys_go_through_its_slot(page, kit):
+    """S12.18.12.1: Tab from the box goes into the slot, its switch and then its button, the
+    list staying for them; out of the slot and the field both, the list closes, the name
+    typed left in the box."""
+    open_page(page, kit, "tags")
+    d = "[data-demo='confirmed']"
+    b = box(page, "confirmed")
+    b.click()
+    page.keyboard.type("wood")
+    slot = page.locator(f"{d} .tag-slot")
+    expect(slot).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(slot.get_by_role("switch", name="Private")).to_be_focused()
+    expect(b).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Tab")
+    expect(slot.get_by_role("button", name="New Tag")).to_be_focused()
+    expect(slot).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(slot).to_have_count(0)
+    expect(b).to_have_attribute("aria-expanded", "false")
+    expect(b).to_have_value("wood")
+    assert chips(page, "confirmed") == ["work"]
+
+
 def test_confirmed_add_a_paste_of_new_names_is_each_made_by_the_slot_in_the_order_typed(page, kit):
     """S12.18.12.1: a paste leaves the names that are none in the box; the slot makes each, a
     blank left out and a name that is an item's that item, the chips in the order typed."""
