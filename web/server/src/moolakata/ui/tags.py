@@ -90,13 +90,14 @@ def uses(s) -> dict[str, Counts]:
 def _names(s, user_ids: set[str]) -> dict[str, str]:
     """Each maker's name, whether or not the reader still reads that user: a public tag keeps
     naming a maker since made inactive (R3.14)."""
-    return dict(
-        s.execute(
+    return {
+        user_id: name
+        for user_id, name in s.execute(
             scoping.unscoped(
                 select(User.id, User.displayName).where(User.id.in_(user_ids)), "a tag's maker"
             )
-        ).all()
-    )
+        )
+    }
 
 
 def tag_out(t: Tag, held, n: Counts, names: dict[str, str]) -> TagOut:

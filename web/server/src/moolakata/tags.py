@@ -174,8 +174,10 @@ def own_taken_off(s: Session, user_id: str, before: list[str], after: list[str])
     gone = set(before) - set(after)
     if set(after) - set(before) or not gone:
         return False
-    rows = list(s.scalars(select(Tag).where(Tag.id.in_(gone))))
-    return len(rows) == len(gone) and all(not t.public and t.ownerId == user_id for t in rows)
+    rows = {t.id: t for t in s.scalars(select(Tag).where(Tag.id.in_(gone)))}
+    return len(rows) == len(gone) and all(
+        not t.public and t.ownerId == user_id for t in rows.values()
+    )
 
 
 def add_on(s: Session, kind: str, item_id: str, tag_id: str) -> bool:
