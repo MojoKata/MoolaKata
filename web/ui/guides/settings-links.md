@@ -72,7 +72,7 @@ locks it at once. **Reset Copy** (if the words are lost) deletes the copy and ma
 key, showing its words once as **Create Access Key** does; once they are saved, everything is
 pulled again from the other server, where nothing was lost.
 
-## Waiting for an unlock {#waiting-for-an-unlock}
+## Inbox full {#inbox-full}
 
 A locked copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data
 until someone unlocks it: what is shared and removed still arrives, and the next pull after the

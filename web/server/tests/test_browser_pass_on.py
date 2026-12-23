@@ -137,9 +137,27 @@ def _from_request(node) -> bool:
     return isinstance(v, ast.Attribute) and v.attr == "request"
 
 
+def _imported(path: Path) -> set[str]:
+    """The names a file binds by importing them (`from moolakata.releases import catalog`)."""
+    return {
+        (a.asname or a.name).split(".")[0]
+        for node in ast.walk(ast.parse(path.read_text(), str(path)))
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for a in node.names
+    }
+
+
 def fetches(path: Path) -> list[int]:
-    """Where a route's request is fetched (`route.fetch`)."""
-    return [n.lineno for name, n in calls(path) if name == "fetch" and not _from_request(n)]
+    """Where a route's request is fetched (`route.fetch`), not a module's own `fetch`
+    (`catalog.fetch`), which is no route's."""
+    modules = _imported(path)
+    return [
+        n.lineno
+        for name, n in calls(path)
+        if name == "fetch"
+        and not _from_request(n)
+        and not (isinstance(n.func.value, ast.Name) and n.func.value.id in modules)
+    ]
 
 
 def bare_requests(path: Path) -> list[int]:
@@ -186,7 +204,8 @@ def test_the_scan_finds_each_way_to_send(tmp_path):
     src.write_text(
         "route.fetch()\nr.fetch(url)\npage.request.post(u)\npage.context.request.get(u)\n"
         "page.request.fetch(u)\npage.request.post(u, max_retries=RESET_RETRIES)\n"
-        "pass_on(route)\nhttpx.post(u)\n"
+        "pass_on(route)\nhttpx.post(u)\nfrom moolakata.releases import catalog\n"
+        "catalog.fetch(srv, v)\n"
     )
     assert fetches(src) == [1, 2]
     assert bare_requests(src) == [3, 4, 5]
