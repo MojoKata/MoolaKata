@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-from moolakata import exactjson, ids
+from moolakata import clock, exactjson, ids
 from moolakata.budgets import cash_flow_of, figures, trends_of
 from moolakata.budgets import totals as bt
 from moolakata.ids import SYSTEM
@@ -22,6 +22,7 @@ from moolakata.store.entities.budgets import (
     BudgetLine,
     BudgetMove,
 )
+from moolakata.store.entities.projections import Projection
 
 AUG, SEP, OCT = (dt.date(2026, m, 1) for m in (8, 9, 10))
 TODAY = dt.date(2026, 10, 20)
@@ -116,10 +117,13 @@ class _World:
         self.s.flush()
 
 
-def _crossed(s, b, src: bt.Source, shared: set[str], alone: bool = False) -> bt.Copy:
+def _crossed(
+    s, b, src: bt.Source, shared: set[str], alone: bool = False, readable: frozenset = frozenset()
+) -> bt.Copy:
     """The budget as a linked copy holds it for a viewer the accounts `shared` are shared with
-    (`alone`: with them alone of the budget's two people): its rows as records cross
-    (records.py), its totals as the source works them out for the viewer, through JSON."""
+    (`alone`: with them alone of the budget's two people), who may read the projections
+    `readable`: its rows as records cross (records.py), its totals as the source works them out
+    for the viewer, through JSON."""
     from moolakata.links.serve import Item
 
     def item(i: str, kind: str, viewers: set[str]) -> Item:
@@ -133,7 +137,7 @@ def _crossed(s, b, src: bt.Source, shared: set[str], alone: bool = False) -> bt.
             rows.setdefault(r.table, []).append(exactjson.loads(exactjson.dumps(r.row)))
     months = bt.months_of(src, TODAY)
     totals = {f"month:{m.isoformat()[:7]}": bt.crossing(src.month(m), b.id, shared) for m in months}
-    totals["plan"] = bt.plan_crossing(src, months, set())
+    totals["plan"] = bt.plan_crossing(src, months, set(readable))
     totals = exactjson.loads(exactjson.dumps(totals))
     return bt.Copy.of(rows, totals, frozenset(shared))
 
@@ -290,3 +294,37 @@ def test_a_copy_without_a_months_totals_counts_nothing_in_it(unscoped):
     empty = copy.month(dt.date(2020, 1, 1))
     assert empty.accounts == () and empty.summed() == {} and empty.uncategorised() == 0
     assert copy.elsewhere(2020) == {} and copy.contribution("Proj_x") is None
+
+
+def test_a_savings_lines_projection_crosses_only_when_the_viewer_may_read_it(unscoped):
+    """S7.2.1, S11.3.1.2: a savings line's projection crosses with its name and what it puts in
+    a month when the viewer may read it, and the copy's line shows it as the source's does; one
+    the viewer may not read, or one no longer active, crosses nothing and its line shows none."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget()
+
+    def projection(name, monthly, active=True):
+        base = {"baseline": "{}", "baselineAt": clock.now()} if active else {}
+        p = Projection(id=ids.new_id("Prjct"), ownerId=owner, name=name, goal="savings",
+                       inputs=f'{{"monthly": {monthly}}}', active=active, **base)  # fmt: skip
+        s.add(p)
+        s.flush()
+        return p.id
+
+    read, hidden = projection("House", 250), projection("Boat", 90)
+    idle = projection("Car", 40, active=False)
+    for cat, pid in (("Groceries", read), ("Dining", hidden), ("Rent", idle)):
+        s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=w.cat[cat],
+                         fromMonth=AUG, amount=Decimal(100), projectionId=pid))  # fmt: skip
+    s.flush()
+    src = bt.Source(s, b)
+    readable = frozenset({read, idle})
+    got = bt.plan_crossing(src, bt.months_of(src, TODAY), set(readable))
+    assert got["projections"] == {read: ["House", "250"]}
+    copy = _crossed(s, b, src, set(w.acct.values()), readable=readable)
+    assert copy.contribution(read) == src.contribution(read) == ("House", Decimal(250))
+    assert copy.contribution(hidden) is None and copy.contribution(idle) is None
+    shown = {r.categoryId: r.projection for r in figures(copy, SEP, TODAY).rows}
+    assert shown[w.cat["Groceries"]] == ("House", Decimal(250))
+    assert shown[w.cat["Dining"]] is None and shown[w.cat["Rent"]] is None

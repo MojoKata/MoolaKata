@@ -295,3 +295,156 @@ def test_an_inbox_at_its_cap_by_size(tmp_path, monkeypatch):
 
 def test_a_date_that_isnt_one_is_none():
     assert workers._when(None) is None and workers._when("x") is None
+
+
+@pytest.mark.skipif(workers.this_arch() is None, reason="no release is built for this machine")
+def test_an_installed_release_whose_record_doesnt_read_is_drawn_with_no_date(tmp_path):
+    """S11.10.4, S11.10.5: a release here runs whatever its install record says; one that
+    doesn't read gives no date, so no notice that it is old."""
+    from moolakata.releases import catalog
+
+    srv = _server(tmp_path)
+    d = catalog.folder(tmp_path, "1.6.0", workers.this_arch())
+    d.mkdir(parents=True)
+    (d / "installed.json").write_text("{not json")
+    link = SimpleNamespace(peerVersion="1.6.0", downloadsAllowedAt=None)
+    got = workers.release_of(srv, link)
+    assert (got.state, got.published, got.notice("doe-parents")) == (workers.READY, None, None)
+
+
+def test_a_worker_that_starts_but_isnt_ready_is_stopped(tmp_path):
+    """S11.10.1: a worker is used only once it says it is ready; one that answers otherwise is
+    stopped, and its job says it couldn't start."""
+    said = json.dumps({"ready": False}).encode()
+    script = (
+        "import sys; sys.stdin.buffer.read(4); "
+        f"sys.stdout.buffer.write(({len(said)}).to_bytes(4, 'big') + {said!r}); "
+        "sys.stdout.buffer.flush()"
+    )
+    w = workers.Worker([sys.executable, "-I", "-c", script], {})
+    try:
+        with pytest.raises(OSError, match="the worker didn't start"):
+            w._start()  # its answer came, and it wasn't ready
+        w.stop()
+        assert w.job("selftest") == {"error": "the worker couldn't start"}
+        assert w.proc is None or w.proc.poll() is not None
+    finally:
+        w.stop()
+
+
+def test_migrating_waits_for_a_worker_of_its_release(tmp_path, monkeypatch):
+    """S11.9.11: a copy is migrated by its release's own worker; with none to be had for it,
+    nothing is done, and the answer says its release is on its way."""
+    srv = _server(tmp_path)
+    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: None)
+    assert workers.migrate(srv, LINK) == {"error": workers.DOWNLOADING}
+
+
+# --- the window's routes, in the worker ---------------------------------------------------------
+
+
+def test_the_windows_routes_wait_for_the_copy_and_answer_for_the_person_named(tmp_path):
+    """S11.10.1, S12.10.3: before its copy is opened the window is locked; then its documents
+    are as the source wrote them for the person named, and its files are those of the items
+    shared with them, each saying whether it has arrived."""
+    from fastapi.testclient import TestClient
+
+    from moolakata.links import window
+
+    api = window.app()
+    c = TestClient(api)
+    jane = {"mk-viewer": "User_jane"}
+    paths = ("items", "doc?path=/accounts/Acct_x", "files")
+    for p in paths:
+        r = c.get(f"/ui/api/linked/L/{p}", headers=jane)
+        assert (r.status_code, r.json()["code"]) == (423, "copy-locked")
+    copy = tmp_path / "copy"
+    _copy(copy)
+    engine = make_engine(copy / "shared.db", HeldKey(KEY))
+    file = {"contentType": "image/png", "length": 3, "sha256": "x", "thumbnail": None}
+    with engine.begin() as conn:
+        conn.execute(
+            insert(copydb.Doc).values(
+                itemId="Acct_x", path="/accounts/Acct_x", viewer="User_jane", body='{"n": 1.10}'
+            )
+        )
+        conn.execute(
+            insert(copydb.File),
+            [
+                {"id": "Rcpt_a", "itemId": "Acct_x", "fileName": "", "meta": '{"payee": "Shop"}',
+                 **file},
+                {"id": "Rcpt_b", "itemId": "Acct_y", "fileName": "f.mkr", "meta": "{}", **file},
+            ],
+        )  # fmt: skip
+    api.state.copies["L"] = engine
+    try:
+        r = c.get("/ui/api/linked/L/doc", params={"path": "/accounts/Acct_x"}, headers=jane)
+        assert (r.status_code, r.text) == (200, '{"n": 1.10}'), "exact, as its source wrote it"
+        r = c.get("/ui/api/linked/L/doc", params={"path": "/budgets/Bdgt_x/month"}, headers=jane)
+        assert (r.status_code, r.json()["code"]) == (404, "not-shared")
+        (f,) = c.get("/ui/api/linked/L/files", headers=jane).json()
+        assert (f["id"], f["arrived"], f["meta"]) == ("Rcpt_a", False, {"payee": "Shop"})
+        john = c.get("/ui/api/linked/L/files", headers={"mk-viewer": "User_john"}).json()
+        assert john == [], "only what is shared with the person named"
+    finally:
+        engine.dispose()
+
+
+# --- the worker's own edges ----------------------------------------------------------------------
+
+
+def test_a_folder_the_worker_cant_read_is_said_so(tmp_path):
+    """S9.8.4.2: its self-test says whether it read the folder it was asked to."""
+    assert worker.selftest({"path": str(tmp_path)})["readable"] is True
+    assert worker.selftest({"path": str(tmp_path / "missing")})["readable"] is False
+    assert worker.selftest({})["readable"] is False
+
+
+def test_a_request_hands_its_body_to_the_route_once(monkeypatch):
+    """S11.10.1: a request reaches the window's routes whole: its body once, then the end of
+    the request."""
+    import asyncio
+    import base64
+
+    async def echo(scope, receive, send):
+        first, then = await receive(), await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": first["body"] + then["type"].encode()})
+
+    job = {"method": "POST", "path": "/x", "body": base64.b64encode(b"hello ").decode()}
+    out = asyncio.run(worker._asgi(echo, job))
+    assert base64.b64decode(out["body"]) == b"hello http.disconnect"
+
+
+def test_a_copy_still_open_when_the_pipe_ends_is_closed(monkeypatch, tmp_path):
+    """S11.9.4.2: the worker's end closes every copy it has open, overwriting its key."""
+    copy = tmp_path / "copy"
+    _copy(copy)
+    closed = []
+    real = worker.Copies.close
+
+    def close(self, link_id):
+        out = real(self, link_id)
+        closed.append((link_id, out["closed"]))
+        return out
+
+    monkeypatch.setattr(worker.Copies, "close", close)
+    got, _ = _run(
+        monkeypatch,
+        {"folders": {"L": str(copy)}},
+        {"id": 1, "op": "open", "link": "L", "key": f"x'{KEY.hex()}'"},
+    )
+    assert got[1]["revision"] == len(copydb.REVISIONS)
+    assert closed[-1] == ("L", True), "the copy it had open, closed at the end"
+
+
+def test_the_worker_runs_as_its_own_program(monkeypatch):
+    """S11.10.1: started as a program, the worker's loop runs and its end is the program's."""
+    import runpy
+
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO()))
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=io.BytesIO()))
+    monkeypatch.delitem(sys.modules, "moolakata.links.worker")  # run afresh, as a program is
+    with pytest.raises(SystemExit) as e:
+        runpy.run_module("moolakata.links.worker", run_name="__main__")
+    assert e.value.code == 0

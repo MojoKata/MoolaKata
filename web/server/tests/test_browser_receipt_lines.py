@@ -112,6 +112,30 @@ def test_a_transaction_is_split_by_its_receipts_lines(browser, household):
     page.close()
 
 
+def test_a_discount_shows_the_category_of_the_line_it_follows(browser, household):
+    """S9.8.9.4.1: a discount has no category of its own to choose: it shows its line's,
+    Uncategorised while that line has none, and the one chosen for the line once chosen."""
+    h = household
+    made(make(h.c, "Cat", name="Lines Office", kind="expense"))
+    t = made(make(h.c, "Txn", accountId=h.checking["id"], date="2026-10-06", amount="-2.00",
+                  payee="Lines Stationer"))  # fmt: skip
+    rid = receipt(h, "Lines Stationer", "2.00", "0.00", [("PEN", "3.00"), ("OFF", "-1.00")])
+    assert attach(h.c, rid, t["id"]).status_code == 200
+    page, problems = signed_in(browser, h, "/ui/transactions", ".grid-row")
+    dialog = _open_transaction(page, problems, "Lines Stationer")
+    dialog.get_by_role("button", name="Split by Lines…").click()
+    wait(page, f"{TOP} [data-help=parts]", problems)
+    split = page.locator(TOP)
+    expect(split.locator("[id$=x-line-0-category]:not(label)")).to_have_count(1)
+    expect(split.locator("[id$=x-line-1-category]")).to_have_count(0)
+    follows = split.locator(".row", has_text="OFF").locator(".small.dim")
+    expect(follows).to_have_text("Uncategorised")
+    choose(split, "[id$=x-line-0-category]:not(label)", label="Lines Office")
+    expect(follows).to_have_text("Lines Office")
+    assert problems == []
+    page.close()
+
+
 def test_split_by_lines_is_off_saying_why_while_the_lines_dont_add_up(browser, household):
     h = household
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date="2026-10-04", amount="-9.00",

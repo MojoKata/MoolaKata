@@ -179,6 +179,9 @@ def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # 
     monkeypatch.setattr(workers, "forward", lambda *a, **k: (200, [], b'{"not": "a list"}'))
     r = jane.get(f"/ui/api/linked/{link_id}/items")
     assert r.status_code == 503 and r.json()["code"] == "worker"
+    monkeypatch.setattr(workers, "forward", lambda *a, **k: (200, [], b"[not json"))
+    r = jane.get(f"/ui/api/linked/{link_id}/files")
+    assert r.status_code == 503 and r.json()["code"] == "worker", "nor one that isn't JSON"
     monkeypatch.setattr(
         workers, "forward", lambda *a, **k: (423, [], b'{"code": "copy-locked", "detail": "x"}')
     )

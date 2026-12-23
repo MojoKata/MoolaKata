@@ -205,10 +205,9 @@ def due(
 
 
 def public_tags(s, receipt_ids: list[str]) -> dict[str, list[str]]:
-    """Each receipt's public tags by name (S9.6.1): never a private one. Tags carry `public`
-    once they may be (S2.6.1); until then every tag is its user's own, and none crosses."""
+    """Each receipt's public tags by name (S9.6.1): never a private one."""
     tag, rt = T("Tag"), T("ReceiptTags")
-    if not receipt_ids or "public" not in tag.c:
+    if not receipt_ids:
         return {}
     out: dict[str, list[str]] = {}
     rows = s.execute(

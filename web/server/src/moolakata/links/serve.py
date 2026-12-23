@@ -416,12 +416,9 @@ def _thumbnail(r) -> str | None:
     )
 
 
-def receipt_files(
-    srv, account_id: str, thumbnails: bool = True, only: str | None = None
-) -> list[dict]:
+def receipt_files(srv, account_id: str) -> list[dict]:
     """An account's receipts as they cross (S11.5.1): their dates, amounts, payees and the text
-    read from them, with the length and hash of the file, which is fetched on its own. Without
-    `thumbnails`, each without its thumbnail; with `only`, that receipt alone."""
+    read from them, with the length and hash of the file, which is fetched on its own."""
 
     from sqlalchemy import or_
 
@@ -460,14 +457,12 @@ def receipt_files(
             # A file the source prunes leaves the copy at its next pull (S14.10.6).
             if r is None or r.deleted or r.filePrunedAt is not None or r.id in out:
                 continue
-            if only is not None and r.id != only:
-                continue
             out[r.id] = {
                 "id": r.id,
                 "itemId": account_id,
                 "length": r.size,
                 "sha256": r.sha256,
-                "thumbnail": _thumbnail(r) if thumbnails else None,
+                "thumbnail": _thumbnail(r),
                 "meta": {
                     "date": r.date.isoformat() if r.date else None,
                     "amount": str(r.amount) if r.amount is not None else None,
@@ -479,12 +474,9 @@ def receipt_files(
         return list(out.values())
 
 
-def document_files(
-    srv, book_id: str, thumbnails: bool = True, only: str | None = None
-) -> list[dict]:
+def document_files(srv, book_id: str) -> list[dict]:
     """A tax book's document files as they cross with Include receipts (S11.5.1): each
-    named by its form and issuer, with the length and hash of the file, fetched on its own.
-    `thumbnails` and `only` as for `receipt_files`."""
+    named by its form and issuer, with the length and hash of the file, fetched on its own."""
 
     from ..store.entities.receipts import Receipt
     from ..store.entities.taxes import TaxDocument
@@ -504,14 +496,12 @@ def document_files(
             r = s.get(Receipt, d.receiptId)
             if r is None or r.deleted or r.filePrunedAt is not None or r.id in out:
                 continue
-            if only is not None and r.id != only:
-                continue
             out[r.id] = {
                 "id": r.id,
                 "itemId": book_id,
                 "length": r.size,
                 "sha256": r.sha256,
-                "thumbnail": _thumbnail(r) if thumbnails else None,
+                "thumbnail": _thumbnail(r),
                 # The date, the name (its form and issuer) and the text read from it: a
                 # document has no amount or transaction, and its own row crosses apart.
                 "meta": {
