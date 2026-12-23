@@ -51,35 +51,40 @@ HUE = {"teal": "#4fc6d6", "violet": "#a98bff"}
 
 
 def test_the_colour_chosen_for_the_window_is_kept(page, link):
-    """S12.10.3.2: a swatch chosen is saved as the chooser's own record, and the window reads
-    its state again and takes it; the dialog opened again shows it chosen. The window's
-    colour is what it reads, so each step waits for it there, never for the dialog alone."""
+    """S12.10.3.2, S17.3.10.9: the palette button's menu holds the colours, the household's
+    marked; a swatch chosen is saved as the chooser's own record, and the window reads its
+    state again and takes it. The window's colour is what it reads, so each step waits for it
+    there, never for the menu alone."""
     opened(page, link)
     tile = page.locator(".user-tile").get_by_role("button", name="Colour for Jeremy & Candace")
     window = page.locator(".app.peer")
-    dialog = page.locator(".dialog")
+    menu = page.get_by_role("menu", name="Colour for Jeremy & Candace")
 
     def chosen(colour: str) -> None:
         tile.click()
-        expect(dialog.locator(".swatches")).to_be_visible()
+        expect(menu).to_be_visible()
         with page.expect_response(
             lambda r: r.url.endswith("/ui/api/save") and r.request.method == "POST"
         ) as saved:
-            dialog.locator(f".swatch[aria-label={colour}]").click()
+            menu.get_by_role("menuitemradio", name=colour, exact=True).click()
         assert saved.value.ok, saved.value.text()
-        expect(dialog).to_have_count(0)
+        expect(menu).to_have_count(0)
         expect(window).to_have_attribute("style", re.compile(rf"--peer:\s*{HUE[colour]}"))
 
     # A colour the same as the window's saves nothing: the test starts from another.
     if HUE["violet"] in (window.get_attribute("style") or ""):
         chosen("teal")
     chosen("violet")
+    expect(tile).to_have_attribute("aria-label", "Colour for Jeremy & Candace: violet")
     tile.click()
-    on = dialog.locator(".swatch.on")
-    expect(on).to_have_attribute("aria-label", "violet")
-    expect(on).to_have_attribute("aria-pressed", "true")
-    dialog.get_by_role("button", name="Close").click()
-    expect(dialog).to_have_count(0)
+    on = menu.get_by_role("menuitemradio", name="violet", exact=True)
+    expect(on).to_have_attribute("aria-checked", "true")
+    expect(on).to_be_focused()
+    # Escape leaves it as it was, the focus back on the button.
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    expect(tile).to_be_focused()
+    expect(window).to_have_attribute("style", re.compile(rf"--peer:\s*{HUE['violet']}"))
     chosen("teal")
     assert page.problems == []
 

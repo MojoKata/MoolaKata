@@ -46,7 +46,11 @@ const grouped = (/** @type {string} */ fp) => (fp.match(/.{1,4}/g) || []).join('
 // A link's state: its pill's word and tone, and what a word needing it means.
 const STATE = /** @type {Record<string, [string, string, string?]>} */ ({
   invited: ['invitation', ''],
-  requested: ['request', 'info', 'The other server asks to link with this one.'],
+  requested: [
+    'request',
+    'info',
+    'The other server asks to link with this one. Compare the fingerprint with them before approving.',
+  ],
   pending: ['waiting', '', 'Waiting for the other server to approve the link.'],
   active: ['active', 'ok'],
   paused: ['paused', 'warn'],
@@ -135,24 +139,7 @@ const linkColumns = (rows, fmt, act, pause) => [
     },
     cell: (/** @type {any} */ l) =>
       html`<div>${linkState(l, fmt)}${
-        l.syncTotal
-          ? html`
-            <div class="small"
-              data-help="progress">Syncing: up to ${l.syncThrough
-                ? month(l.syncThrough)
-                : '…'} (${size(l.syncBytes)} of ${size(l.syncTotal)})<div style=${{
-                height: '4px',
-                background: 'var(--border)',
-                borderRadius: '2px',
-                marginTop: '3px',
-              }}><div style=${{
-                width: `${Math.round((l.syncBytes / l.syncTotal) * 100)}%`,
-                height: '4px',
-                background: 'var(--accent)',
-                borderRadius: '2px',
-              }}></div></div></div>
-          `
-          : null
+        l.syncRecordsTotal != null ? html`<${SyncProgress} l=${l} />` : null
       }${l.lastError ? html`<div class="small dim">${l.lastError}</div>` : null}${
         l
             .certificateOffered
@@ -170,11 +157,7 @@ const linkColumns = (rows, fmt, act, pause) => [
     value: (/** @type {any} */ l) => l.lastOkAt ?? null,
     cell: (/** @type {any} */ l) =>
       html`<span class="small dim">${
-        l.state === 'invited'
-          ? `code valid until ${fmt.day(l.codeExpiresAt)}`
-          : l.state === 'requested'
-          ? 'Compare the fingerprint with them before approving.'
-          : ago(l.lastOkAt)
+        l.state === 'invited' ? `code valid until ${fmt.day(l.codeExpiresAt)}` : ago(l.lastOkAt)
       }</span>`,
   },
   {
@@ -608,7 +591,6 @@ function InviteLink({ close }) {
   }, []);
   return html`
     <${Dialog} title="Invite Server to Link" close=${close} onSubmit=${() => close(true)}
-      note="It works once, for 24 hours."
       footer=${html`
         <button type="button" class="btn" disabled=${!made} onClick=${() =>
           navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy</button>
@@ -657,7 +639,72 @@ function JoinLink({ close }) {
 
 /** @param {number} n */
 const size = (n) =>
-  n >= 1048576 ? `${(n / 1048576).toFixed(n >= 10485760 ? 0 : 1)} MB` : `${Math.ceil(n / 1024)} KB`;
+  n >= 1073741824
+    ? `${(n / 1073741824).toFixed(1)} GB`
+    : n >= 1048576
+    ? `${(n / 1048576).toFixed(n >= 10485760 ? 0 : 1)} MB`
+    : `${Math.ceil(n / 1024)} KB`;
+
+/** "Jul 1, 2024", a day as the change names it. @param {string} iso */
+const dayOf = (iso) =>
+  new Date(iso + 'T12:00:00Z').toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** @param {number} part @param {number} whole */
+const pct = (part, whole) => whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0;
+
+/**
+ * One thin bar of a pull's progress (S11.7.1).
+ * @param {{ label: string, value: number }} props
+ */
+function ProgressBar({ label, value }) {
+  return html`
+    <div class="bar thin" style="margin-top:3px" role="progressbar"
+      aria-label=${`Sync progress ${label}`} title=${label} aria-valuenow=${Math.round(value)}
+      aria-valuemin="0" aria-valuemax="100"><i style=${{ width: `${value}%` }}></i></div>
+  `;
+}
+
+/**
+ * A pull under way (S11.7.1): a line saying how far it has come, and three thin bars under it:
+ * by date, from its oldest record to today, filled to the newest day reached; by records, of
+ * the exact count of the whole; and by file bytes, only while files are due.
+ * @param {{ l: any }} props
+ */
+function SyncProgress({ l }) {
+  const files = l.syncFileBytesTotal ? l.syncFileBytesTotal : 0;
+  const count = (/** @type {number} */ n) => n.toLocaleString('en-US');
+  const reached = l.syncThrough ? `Up to ${dayOf(l.syncThrough)}` : 'Up to …';
+  const records = `${count(l.syncRecords ?? 0)} of ${count(l.syncRecordsTotal)} records`;
+  const bytes = files ? `${size(l.syncFileBytes ?? 0)} of ${size(files)} of files` : null;
+  const span = (/** @type {string} */ iso) => new Date(iso + 'T12:00:00Z').getTime();
+  const now = Date.now();
+  const byDate = l.syncFrom && l.syncThrough
+    ? pct(span(l.syncThrough) - span(l.syncFrom), now - span(l.syncFrom))
+    : 0;
+  return html`<div class="small" data-help="progress">
+    <div class="dim" style="margin:4px 0 1px">${
+    [reached, records, bytes].filter(Boolean).map((x, i) =>
+      html`${i ? ' · ' : ''}<span style="white-space:nowrap">${x}</span>`
+    )
+  }</div>
+    <${ProgressBar} label=${`by date: ${reached.toLowerCase()}`} value=${byDate} />
+    <${ProgressBar} label=${`by records: ${records}`}
+      value=${pct(l.syncRecords ?? 0, l.syncRecordsTotal)} />
+    ${
+    files
+      ? html`
+        <${ProgressBar} label=${`by file bytes: ${bytes}`}
+          value=${pct(l.syncFileBytes ?? 0, files)} />
+      `
+      : null
+  }
+  </div>`;
+}
 
 /**
  * The Linked copies card (S11.7, S11.9): each copy's access key, size and lock, Create the
@@ -735,14 +782,6 @@ function CopyKey({ close, link }) {
     </${Dialog}>
   `;
 }
-
-/** "July 2022". @param {string} iso */
-const month = (iso) =>
-  new Date(iso + 'T12:00:00Z').toLocaleString('en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
 
 /**
  * Pause a link for a duration (S11.7.2, S12.13): it stops pulling and answering, and resumes on

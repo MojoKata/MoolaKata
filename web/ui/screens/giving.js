@@ -223,9 +223,6 @@ function Overview({ v, shown, reload }) {
           { name: 'Given', color: '--hue-giving', points: months },
           { name: 'Even pace to the target', color: '--fg-muted', dash: true, points: pace },
         ]} />
-        <p class="small dim">${plan.dafCounted === 'funded'
-          ? 'A donor-advised fund counts when it is funded; its grants are not counted again.'
-          : 'A donor-advised fund counts when it grants, not when it is funded.'}</p>
       </div>
       <div class="grid" style=${{ alignContent: 'start' }}>
         <div class="card"><h3>By Cause</h3>${v.byCause.length
@@ -567,9 +564,6 @@ function Fund({ v, year, shown }) {
         `
       )
       : html`<${Empty}>No grants in ${year}</${Empty}>`}
-      <p class="small dim">${v.plan?.dafCounted === 'granted'
-        ? 'This plan counts the fund toward the target when it grants.'
-        : "This plan counts the fund toward the target when it's funded, so grants aren't counted again."}</p>
     </div>
   `;
 }

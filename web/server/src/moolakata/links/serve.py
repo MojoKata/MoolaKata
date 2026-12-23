@@ -4,7 +4,8 @@ screens use, and only what changed since the last exchange.
 
 An item travels as its row in its list (path "") and the documents its screens read, each the
 answer this server's API gives the person it names, kept by path. The receiving server shows
-these and never works anything out again (S11.3.1)."""
+these and never works them out again (S11.3.1), but for a budget's figures, which it works out
+from the monthly totals sent for that person with this server's own code (S7.3.10)."""
 
 import hashlib
 import re
@@ -12,7 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
-from sqlalchemy import delete, false, select
+from sqlalchemy import false, select
 
 from .. import clock, exactjson
 from ..errors import Problem
@@ -162,7 +163,7 @@ def _plans_read(s, people: dict[str, User], out: dict[str, Item]) -> None:
 
 def _paths(srv, it: Item) -> list[tuple[str, callable]]:
     """Each document an item's screens read: its API path and how this server answers it."""
-    from ..ui import accounts, budgets, gifts, giving, portfolios, projections, taxes, taxpanels
+    from ..ui import accounts, gifts, giving, portfolios, projections, taxes, taxpanels
     from ..ui import transactions as txns
     from ..ui.conventions import Paging
 
@@ -196,12 +197,8 @@ def _paths(srv, it: Item) -> list[tuple[str, callable]]:
             ),
         ]
     if it.kind == "budget":
-        return [
-            (f"/budgets/{i}/month", lambda c: budgets.budget_month(i, r, c, None)),
-            (f"/budgets/{i}/trends", lambda c: budgets.budget_trends(i, r, c, None, None, 12)),
-            (f"/budgets/{i}/cash-flow", lambda c: budgets.budget_cash_flow(i, r, c, None)),
-            (f"/budgets/{i}/recurring", lambda c: budgets.budget_recurring(i, r, c)),
-        ]
+        # Its figures cross as its monthly totals, worked out by the copy (`totals`, S7.3.10).
+        return []
     if it.kind == "tax-book":
         return [
             (f"/tax-books/{i}", lambda c: taxes.get_book(i, r, c)),
@@ -271,36 +268,123 @@ def _rows(srv, kind: str, c) -> dict[str, dict]:
     return {row["id"]: row for row in _dump(fn())}
 
 
-def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, str], object]]:
-    """Every item and document this link's people should have, as they would see it here."""
+def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, str], callable]:
+    """Each document the items' people should have, by its item, path and person, and how to
+    work it out as that person sees it here, when it is wanted: one a person can't read raises
+    `Problem`, and isn't sent. The items' rows in their lists (path "") are worked out once a
+    kind and person, when the first is wanted."""
     from ..ui.deps import Caller
 
-    items, people = shared_items(srv, link_id)
-    docs: dict[tuple[str, str, str], object] = {}
-    by_viewer: dict[str, list[Item]] = defaultdict(list)
+    with srv.db.read(unscoped="links.serve: doc keys") as s:
+        people = {
+            u.remoteId: u
+            for u in s.scalars(
+                ordered(
+                    select(User).where(User.linkId == link_id, User.deleted == false()), "default"
+                )
+            )
+        }
+    out: dict[tuple[str, str, str], callable] = {}
+    callers: dict[str, object] = {}
+    lists: dict[tuple[str, str], dict[str, dict]] = {}
+
+    def caller(viewer: str):
+        if viewer not in callers:
+            callers[viewer] = Caller(people[viewer], None, False)
+        return callers[viewer]
+
+    def row(it: Item, viewer: str):
+        key = (it.kind, viewer)
+        if key not in lists:
+            try:
+                lists[key] = _rows(srv, it.kind, caller(viewer))
+            except Problem:
+                lists[key] = {}
+        if it.id not in lists[key]:
+            raise Problem(404, "not-found", "Not in this person's list.")
+        return lists[key][it.id]
+
+    def doc(it: Item, viewer: str, fn):
+        got = _document(fn(caller(viewer)))
+        return _without_documents(got) if it.kind == "gift-plan" and not it.includeReceipts else got
+
     for it in items.values():
-        for v in it.viewers:
-            by_viewer[v].append(it)
-    remote = {u.remoteId: u for u in people.values()}
-    for viewer, its in by_viewer.items():
-        c = Caller(remote[viewer], None, False)
-        rows: dict[str, dict[str, dict]] = {}
-        for it in its:
-            if it.kind not in rows:
-                try:
-                    rows[it.kind] = _rows(srv, it.kind, c)
-                except Problem:
-                    rows[it.kind] = {}
-            if it.id in rows[it.kind]:
-                docs[(it.id, "", viewer)] = rows[it.kind][it.id]
+        for viewer in sorted(it.viewers):
+            if viewer not in people:
+                continue
+            if it.kind in ROWS:
+                out[(it.id, "", viewer)] = lambda it=it, v=viewer: row(it, v)
             for path, fn in _paths(srv, it):
-                try:
-                    doc = _document(fn(c))
-                except Problem:
-                    continue  # this person can't read this part: it isn't sent
-                if it.kind == "gift-plan" and not it.includeReceipts:
-                    doc = _without_documents(doc)
-                docs[(it.id, path, viewer)] = doc
+                out[(it.id, path, viewer)] = lambda it=it, v=viewer, fn=fn: doc(it, v, fn)
+            if it.kind == "budget":
+                for key, fn in budget_totals(srv, it, items, viewer).items():
+                    out[(it.id, TOTALS + key, viewer)] = lambda v=viewer, fn=fn: fn(caller(v))
+    return out
+
+
+TOTALS = "totals:"  # a budget's monthly totals, by key (link-protocol.md §6)
+
+
+def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[str, callable]:
+    """A budget's monthly totals for one of the peer's people (`viewer`), by key, each worked
+    out from a Caller for them when wanted (S11.3.1.2): a month's, the rest its figures read
+    (`plan`), and its recurring series. One the person can't read raises `Problem`. An account
+    is named by its id only when it is shared with them too."""
+    from ..budgets import totals as bt
+    from ..store.entities.budgets import Budget
+    from ..ui import budgets
+
+    shared = {i for i, x in items.items() if x.kind == "account" and viewer in x.viewers}
+    with srv.db.read(unscoped="links.serve: a budget's months") as s:
+        b = s.get(Budget, it.id)
+        if b is None or b.deleted:
+            return {}
+        months = bt.months_of(bt.Source(s, b), clock.today())
+
+    def readable_by(c, work):
+        from .. import access
+
+        with srv.db.read(user=c.id) as us:
+            access.budget(us, c.id, it.id)  # raises Problem when they can't read it
+            return work(us)
+
+    def month(m):
+        def work(c, _us):
+            with srv.db.read(unscoped="links.serve: a budget's totals") as s:
+                src = bt.Source(s, s.get(Budget, it.id), c.id)
+                return bt.crossing(src.month(m), it.id, shared)
+
+        return lambda c: readable_by(c, lambda us: work(c, us))
+
+    def plan(c):
+        from ..store.entities.projections import Projection
+
+        def work(us):
+            with srv.db.read(unscoped="links.serve: a budget's plan") as s:
+                src = bt.Source(s, s.get(Budget, it.id), c.id)
+                pids = {ln.projectionId for ln in src.lines if ln.projectionId}
+                # A projection is named only to one who may read it (S7.2.1).
+                readable = set(us.scalars(select(Projection.id).where(Projection.id.in_(pids))))
+                return bt.plan_crossing(src, months, readable)
+
+        return readable_by(c, work)
+
+    out: dict[str, callable] = {f"month:{m.isoformat()[:7]}": month(m) for m in months}
+    out["plan"] = plan
+    out["recurring"] = lambda c: _document(budgets.budget_recurring(it.id, _req(srv), c))
+    return out
+
+
+def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, str], object]]:
+    """Every item and document this link's people should have, as they would see it here, and
+    each receipt's file their shares include (path `file:<id>`)."""
+    items, _ = shared_items(srv, link_id)
+    docs: dict[tuple[str, str, str], object] = {}
+    for key, fn in doc_keys(srv, link_id, items).items():
+        try:
+            docs[key] = fn()
+        except Problem:
+            continue  # this person can't read this part: it isn't sent
     for it in items.values():
         if it.kind == "account" and it.includeReceipts:
             for f in receipt_files(srv, it.id):
@@ -332,9 +416,12 @@ def _thumbnail(r) -> str | None:
     )
 
 
-def receipt_files(srv, account_id: str) -> list[dict]:
+def receipt_files(
+    srv, account_id: str, thumbnails: bool = True, only: str | None = None
+) -> list[dict]:
     """An account's receipts as they cross (S11.5.1): their dates, amounts, payees and the text
-    read from them, with the length and hash of the file, which is fetched on its own."""
+    read from them, with the length and hash of the file, which is fetched on its own. Without
+    `thumbnails`, each without its thumbnail; with `only`, that receipt alone."""
 
     from sqlalchemy import or_
 
@@ -373,12 +460,14 @@ def receipt_files(srv, account_id: str) -> list[dict]:
             # A file the source prunes leaves the copy at its next pull (S14.10.6).
             if r is None or r.deleted or r.filePrunedAt is not None or r.id in out:
                 continue
+            if only is not None and r.id != only:
+                continue
             out[r.id] = {
                 "id": r.id,
                 "itemId": account_id,
                 "length": r.size,
                 "sha256": r.sha256,
-                "thumbnail": _thumbnail(r),
+                "thumbnail": _thumbnail(r) if thumbnails else None,
                 "meta": {
                     "date": r.date.isoformat() if r.date else None,
                     "amount": str(r.amount) if r.amount is not None else None,
@@ -390,9 +479,12 @@ def receipt_files(srv, account_id: str) -> list[dict]:
         return list(out.values())
 
 
-def document_files(srv, book_id: str) -> list[dict]:
+def document_files(
+    srv, book_id: str, thumbnails: bool = True, only: str | None = None
+) -> list[dict]:
     """A tax book's document files as they cross with Include receipts (S11.5.1): each
-    named by its form and issuer, with the length and hash of the file, fetched on its own."""
+    named by its form and issuer, with the length and hash of the file, fetched on its own.
+    `thumbnails` and `only` as for `receipt_files`."""
 
     from ..store.entities.receipts import Receipt
     from ..store.entities.taxes import TaxDocument
@@ -412,12 +504,14 @@ def document_files(srv, book_id: str) -> list[dict]:
             r = s.get(Receipt, d.receiptId)
             if r is None or r.deleted or r.filePrunedAt is not None or r.id in out:
                 continue
+            if only is not None and r.id != only:
+                continue
             out[r.id] = {
                 "id": r.id,
                 "itemId": book_id,
                 "length": r.size,
                 "sha256": r.sha256,
-                "thumbnail": _thumbnail(r),
+                "thumbnail": _thumbnail(r) if thumbnails else None,
                 # The date, the name (its form and issuer) and the text read from it: a
                 # document has no amount or transaction, and its own row crosses apart.
                 "meta": {
@@ -430,92 +524,13 @@ def document_files(srv, book_id: str) -> list[dict]:
 
 
 def allowed_file(srv, link_id: str, receipt_id: str) -> bool:
-    """Whether this link's people may have this file: a receipt of an account, or a document
-    file of a tax book, shared with them with Include receipts ticked."""
+    """Whether this link's people may have this file: a receipt of an account, a document file
+    of a tax book or a gift's document, shared with them with Include receipts ticked."""
+    from . import files
+
     items, _ = shared_items(srv, link_id)
-    files = {"account": receipt_files, "tax-book": document_files}
-    return any(
-        it.kind in files
-        and it.includeReceipts
-        and any(f["id"] == receipt_id for f in files[it.kind](srv, it.id))
-        for it in items.values()
-    )
-
-
-def _hash(body) -> str:
-    return hashlib.sha256(
-        exactjson.dumps(body, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
-
-
-def change_for(srv, link_id: str, have: int, full: bool) -> list[dict]:
-    """The signed changes that bring the peer from its `have` up to now: everything when it
-    asks, or when its sequence isn't the one last sent; else only what changed. Empty when
-    nothing has; more than one when it is large, oldest first (S11.4)."""
-    items, docs = work_out(srv, link_id)
-    with srv.db.tx(unscoped="links.serve: change for") as s:
-        link = s.get(Link, link_id)
-        full = full or have != link.sentSeq
-        sent = {
-            (r.itemId, r.path, r.viewer): r.hash
-            for r in s.scalars(
-                ordered(select(LinkSent).where(LinkSent.linkId == link_id), "default")
-            )
-        }
-        if full:
-            sent = {}
-        hashes = {k: _hash(v) for k, v in docs.items()}
-        sent_items = {k[0] for k in sent}
-        change: dict = {"asOf": clock.now().isoformat(), "full": full}
-        changed_all = [k for k, h in hashes.items() if sent.get(k) != h]
-        gone_all = [k for k in sent if k not in hashes and k[0] in items]
-        is_file = lambda k: k[1].startswith("file:")  # noqa: E731
-        changed_docs = [k for k in changed_all if not is_file(k)]
-        gone_docs = [k for k in gone_all if not is_file(k)]
-        changed_files = [k for k in changed_all if is_file(k)]
-        gone_files = [k for k in gone_all if is_file(k)]
-        gone_items = sorted(sent_items - set(items))
-        touched = {k[0] for k in changed_all} | {k[0] for k in gone_all}
-        new_items = [i for i in items if i not in sent_items]
-        item_rows = [items[i] for i in sorted(set(new_items) | touched) if i in items]
-        if not full and not changed_all and not gone_all and not gone_items and not item_rows:
-            return []
-        change["items"] = [
-            {
-                "id": it.id,
-                "kind": it.kind,
-                "name": it.name,
-                "ownerName": it.ownerName,
-                "sharedAt": it.sharedAt,
-                "viewers": sorted(it.viewers),
-                "includeReceipts": it.includeReceipts,
-                "version": link.sentSeq + 1,
-            }
-            for it in (items.values() if full else item_rows)
-        ]
-        change["removed"] = gone_items
-        change["docs"] = [
-            {"itemId": k[0], "path": k[1], "viewer": k[2], "body": docs[k]} for k in changed_docs
-        ]
-        change["files"] = [docs[k] for k in changed_files]
-        change["filesRemoved"] = [k[1][5:] for k in gone_files]
-        change["docsRemoved"] = [{"itemId": k[0], "path": k[1], "viewer": k[2]} for k in gone_docs]
-        parts = split(change)
-        for part in parts:
-            link.sentSeq += 1
-            part["seq"] = link.sentSeq
-        s.execute(delete(LinkSent).where(LinkSent.linkId == link_id))
-        for (item_id, path, viewer), h in hashes.items():
-            s.add(LinkSent(linkId=link_id, itemId=item_id, path=path, viewer=viewer, hash=h))
-        own = keys.private_key(s, srv.keys.secrets)
-        # Sealed to the peer's copy key, so only its copy reads what it holds (S11.9.6); with
-        # no copy key yet, only the registry travels.
-        copy_key = keys.unb64(link.peerCopyKey) if link.peerCopyKey else None
-        way = keys.direction(
-            keys.fingerprint(keys.raw_public(own.public_key())),
-            keys.fingerprint(keys.unb64(link.peerKey)),
-        )
-    return [changes.sign(own, changes.seal_part(part, copy_key, way)) for part in parts]
+    with srv.db.read(unscoped="links.serve: allowed file") as s:
+        return files.allowed(s, items, receipt_id)
 
 
 # What a paused link's change marks as sent for an item it removed: no document's hash, so an
@@ -552,9 +567,13 @@ def removals_for(srv, link_id: str) -> tuple[dict | None, list[str]]:
                 narrowed[r.itemId].add(r.viewer)
         newly = sorted({r.itemId for r in lost if r.hash != REMOVED})
         for r in lost:
+            # Gone from the peer at once, and from the change waiting to count as sent too.
             r.hash = REMOVED
+            if r.pendingHash is not None:
+                r.pendingHash = REMOVED
         change = {
-            "seq": link.sentSeq,
+            # The last change sent, which it doesn't move: the copy takes it as following it.
+            "upTo": max(link.sentUpTo, link.pendingUpTo or 0),
             "asOf": clock.now().isoformat(),
             "removed": gone,
             "narrowed": [{"id": i, "viewers": sorted(v)} for i, v in sorted(narrowed.items())],
@@ -608,7 +627,7 @@ def stream_file(path):
         path.unlink(missing_ok=True)
 
 
-PART_BYTES = 4 * 1024 * 1024  # a change larger than this travels in parts
+PART_BYTES = 4 * 1024 * 1024  # a part of a change: about 4 MB of it (S11.4)
 ALL = 10**9  # every record of a list document
 DAY = re.compile(r"\b(\d{4}-\d{2}-\d{2})")
 
@@ -623,7 +642,7 @@ def _size(entry) -> int:
     return len(exactjson.dumps(entry))
 
 
-def _records(doc: dict) -> list[dict]:
+def pieces(doc: dict, most: int | None = None) -> list[dict]:
     """A long list document (an account's transactions, newest first by date then id) as
     pieces of whole records up to a date, oldest first: the first replaces the document, each
     after it adds its records ahead of those before (`append`). A day's records stay in one
@@ -633,11 +652,12 @@ def _records(doc: dict) -> list[dict]:
     rows = body.get("items") if isinstance(body, dict) else None
     # A quarter of a part: the size a list is cut at, and its pieces are made to, a tuning
     # value no requirement names (S11.4 names the part's alone).
-    piece = PART_BYTES // 4  # pragma: no mutate
+    most = most or PART_BYTES
+    piece = most // 4  # pragma: no mutate
     if not isinstance(rows, list) or _size(doc) <= piece:
         return [doc]
     # The most a piece's records may take, so that it, wrapped as its document, fits a part.
-    room = PART_BYTES - _size({**doc, "body": {**body, "items": []}, "append": True}) + 2
+    room = most - _size({**doc, "body": {**body, "items": []}, "append": True}) + 2
     pieces: list[list] = []
     end = len(rows)
     while end > 0:
@@ -668,51 +688,3 @@ def _records(doc: dict) -> list[dict]:
         {**doc, "body": {**body, "items": rows_}, **({"append": True} if i else {})}
         for i, rows_ in enumerate(pieces)
     ]
-
-
-def split(change: dict) -> list[dict]:
-    """A large change as parts that travel oldest to newest (S11.4): the first carries the
-    items and what was removed, then the documents and files, each by the newest date it
-    holds, a long document in pieces of whole records up to a date, so the copy fills from
-    its earliest records and is usable up to a date while the rest arrives. Each part says
-    how far it reaches and how much of the whole has come."""
-    entries = [("docs", d) for d in change.get("docs") or []] + [
-        ("files", f) for f in change.get("files") or []
-    ]
-    total = sum(_size(e) for _, e in entries)
-    if total <= PART_BYTES:
-        return [change]
-    entries = [("docs", p) for kind, d in entries if kind == "docs" for p in _records(d)] + [
-        (kind, f) for kind, f in entries if kind == "files"
-    ]
-    total = sum(_size(e) for _, e in entries)
-    # Stable: a document's pieces keep their order where their dates tie with another's.
-    entries.sort(key=lambda e: _newest(e[1]))
-    head = {k: v for k, v in change.items() if k not in ("docs", "files")}
-    parts: list[dict] = []
-    cur: dict = {**head, "docs": [], "files": []}
-    size = sent = 0
-    through = ""
-    for kind, e in entries:
-        n = _size(e)
-        if (cur["docs"] or cur["files"]) and size + n > PART_BYTES:
-            cur["progress"] = {"through": through or None, "bytes": sent, "total": total}
-            parts.append(cur)
-            cur = {
-                "asOf": change["asOf"],
-                "full": False,
-                "items": [],
-                "removed": [],
-                "docsRemoved": [],
-                "filesRemoved": [],
-                "docs": [],
-                "files": [],
-            }
-            size = 0
-        cur[kind].append(e)
-        size += n
-        sent += n
-        through = max(through, _newest(e))
-    cur["progress"] = {"through": through or None, "bytes": sent, "total": total}
-    parts.append(cur)
-    return parts

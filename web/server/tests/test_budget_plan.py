@@ -360,18 +360,25 @@ def test_where_an_accounts_money_came_from_counts_its_transfers_in_since_a_day(u
 
 def test_the_main_account_received_the_most_income_over_the_last_year(unscoped):
     """S7.1.6: the budget's main account, the default where money comes from, is the one of its
-    accounts that received the most income over the year to today; spending is no income, and
-    an account that received none is never it."""
+    accounts that received the most income over the last 12 months, this one among them, read
+    from its monthly totals (S7.3.10); spending is no income, and an account that received none
+    is never it."""
     w = _Money(*unscoped)
     pay, food = w.category("Paycheck", "income"), w.category("Groceries", "expense")
     spends, big, small = w.account("Spending"), w.account("Big"), w.account("Small")
+    b = Budget(id=ids.new_id("Bdgt"), ownerId=w.owner, name="Home", startMonth=dt.date(2025, 1, 1))
+    w.s.add(b)
+    w.s.flush()
+    for a in (spends, big, small):
+        w.s.add(BudgetAccount(budgetId=b.id, accountId=a, fromMonth=None))
     w.txn(spends, dt.date(2026, 9, 1), "-500", food)
     w.txn(big, dt.date(2026, 9, 1), "100", pay)
     w.txn(big, dt.date(2026, 9, 2), "-30", food)
     w.txn(small, dt.date(2026, 9, 1), "60", pay)
-    w.txn(small, TODAY - money_plan.YEAR - dt.timedelta(days=1), "1000", pay)  # over a year ago
-    assert money_plan.main_account(w.s, [spends, big, small], TODAY) == big
-    assert money_plan.main_account(w.s, [spends], TODAY) is None
+    w.txn(small, dt.date(2025, 10, 31), "1000", pay)  # the month before the 12
+    w.txn(big, dt.date(2026, 11, 1), "1000", pay)  # after today's month
+    assert money_plan.main_account(w.s, b, [spends, big, small], TODAY) == big
+    assert money_plan.main_account(w.s, b, [spends], TODAY) is None
 
 
 def test_each_accounts_role_is_its_budgets_latest_choice_else_learned_from_its_transfers_in(

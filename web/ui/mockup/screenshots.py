@@ -184,6 +184,7 @@ def routes(page) -> dict[str, str]:
         "portfolio-holdings": f"/ui/portfolios/{port}/holdings",
         "portfolio-projections": f"/ui/portfolios/{port}/projections",
         "transactions-rules": "/ui/transactions/rules",
+        "transactions-tags": "/ui/transactions/tags",
     }
     out.update({f"settings-{s}": f"/ui/settings/{s}" for s in SETTINGS})
     return out

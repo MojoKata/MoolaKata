@@ -37,8 +37,8 @@ def test_another_page_scrolls_below_its_head_its_grids_as_tall_as_their_rows(bro
     path = f"/ui/portfolios/{h.extra['portfolio']['id']}/holdings"
     page, problems = signed_in(browser, h, path, "[role=grid]")
     page.set_viewport_size({"width": 1440, "height": 420})
-    grid = page.locator("main .page-body .grid").first
-    expect(grid).to_have_class("grid flow read")
+    grid = page.locator("main .page-body .data-grid").first
+    expect(grid).to_have_class("data-grid flow read")
     body = page.locator("main .page-body")
     expect(body).to_have_class("page-body")
     head = box(page, "main .page-head .tabs")

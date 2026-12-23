@@ -51,8 +51,13 @@ own, is shown at the top of this section.
 ## Syncing {#progress}
 
 A large change, such as the first pull into a new copy, arrives in parts of about 4 MB, oldest
-first, so what has arrived is usable at once. While parts are still coming the link shows the date
-it has reached and how much of the change has arrived.
+first across everything shared, so the copy fills from its earliest records and is usable up to a
+day while the rest arrives. While parts are still coming the link shows how far it has come
+(*Up to Jul 1, 2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files*), with three
+thin bars: by date, from its oldest record to today; by records, of the exact count the other
+server took when it began; and by the bytes of the receipts and documents it sends, shown only
+while some are still to arrive. They move at different rates, since recent years usually hold
+most of the records. A pull cut short carries on where it stopped.
 
 ## Linked Copies {#linked-copies}
 

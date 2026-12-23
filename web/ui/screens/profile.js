@@ -833,9 +833,7 @@ function Assumptions() {
       saved=${() => {
         toast('Saved · projections recompute when opened');
         res.reload();
-      }} extra=${() =>
-        html`<button type="button" class="linklike" onClick=${() =>
-          openDialog(BitcoinModels, {})}>Compare models</button>`}>
+      }}>
       <h3>Assumptions<span class="spacer"></span><span data-tip=${held ?? undefined}><${Select}
         id="f-assumption-set" aria-label="Set" style=${{ maxWidth: '240px' }} value=${keyOf(shown)}
         aria-disabled=${changed ? 'true' : undefined} options=${[
@@ -900,6 +898,8 @@ function Assumptions() {
               <${Select} value=${f.bitcoinModel} onChange=${(/** @type {string} */ x) =>
                 setF({ ...f, bitcoinModel: x })} options=${v.bitcoinModels} />
               </${Field}>
+              <div style=${{ margin: '-6px 0 12px' }}><button type="button" class="linklike"
+                onClick=${() => openDialog(BitcoinModels, {})}>Compare models</button></div>
               </${DraftForm}>
   `;
 }

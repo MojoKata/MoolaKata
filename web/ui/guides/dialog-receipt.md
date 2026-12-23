@@ -3,8 +3,8 @@
 The receipt, its fields, and what it is attached to. A photo opens full size; a PDF opens in the
 browser's own viewer.
 
-When it was uploaded, MoolaKata read it on the server: its date, total and merchant fill the empty
-fields, marked _read from the receipt_ with how sure the reader was. Check them; anything you type
+When it was uploaded, MoolaKata read it on the server: its date, total, tax and merchant fill the
+empty fields, marked _read from the receipt_ with how sure the reader was. Check them; anything you type
 stays yours and is never replaced. **Read Again** reads it once more.
 
 A receipt whose file is pruned keeps its record: its amounts, dates and links, and the text read
@@ -55,6 +55,11 @@ The date on the receipt: the transaction it belongs to is looked for within five
 The total paid. A transaction up to 25% larger still matches, for a tip added after the receipt was
 printed.
 
+## Tax {#receipt-tax}
+
+The tax the receipt shows. It is the receipt's own, never a line: with the lines it adds up to the
+amount, and a split by lines or a gift's cost from lines spreads it over them in proportion.
+
 ## Payee {#receipt-payee}
 
 Who was paid, as the receipt says, renamed by your payee rules or, when none renames it, as a payee
@@ -67,8 +72,12 @@ Anything worth keeping with it.
 
 ## Tags {#receipt-tags}
 
-Words to find it by, such as _medical_ or _warranty_. They are yours only: no one it is shared
-with sees them. Type one and press Enter or a comma; a name you haven't used makes a new tag when you save.
+Labels for finding receipts later, such as _medical_ or _warranty_: the same tags transactions
+take. A private tag is yours alone, its padlock saying so; a public one is seen by everyone who
+can see the receipt, and set by anyone who can change it. Type and the tags holding what you
+typed are listed; Enter or a comma adds the one you move to, or the tag whose name is what you
+typed. A name no tag has: **New Tag** makes it, private while **Private** is on. On a
+receipt shared with you to read, nothing is added and only your own private tags come off.
 
 ## Attached To {#attached-to}
 
@@ -86,3 +95,21 @@ Everything the reader found, which the Receipts screen searches.
 ## Delete
 
 Only its owner, and only once nothing links to it, including what isn't shared with them.
+
+## Lines {#lines}
+
+What the receipt lists, line by line: what it is, how many, the price of one where it is printed,
+and the amount. A discount or a coupon is a line with a negative amount. Lines read from the receipt
+are marked _read_ until you change them; a changed or added line is yours, and reading the receipt
+again keeps it. Double-click a cell, or press Enter on it, to change it; **Add Line** adds one, and
+**Remove** takes one away, except while a split part or a gift uses it (its tooltip says which).
+Lines are saved with the rest of the receipt.
+
+A line the reader couldn't make sense of is left out, and is still in the text read from the
+receipt.
+
+## The lines don't add up to the total
+
+The lines and the tax should add up to the amount. While they don't (a line misread, one missing),
+the receipt says so, with the lines' sum, the tax and the amount, until the lines are corrected.
+Only lines that add up can split a transaction or make a gift's cost.

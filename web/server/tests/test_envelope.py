@@ -12,8 +12,9 @@ from test_budgets import _envelope_budget, cats, month, plan, row
 from test_reserves import landed, put_plan, reserves_on
 
 from moolakata import clock, ids
-from moolakata.budgets import envelope, lines, members, reserves, tree
-from moolakata.budgets.envelope import Envelope, EnvelopeMonth, _cash
+from moolakata.budgets import envelope
+from moolakata.budgets.envelope import Envelope, EnvelopeMonth
+from moolakata.budgets.totals import Source
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Category, Transaction
 from moolakata.store.entities.budgets import (
@@ -496,9 +497,22 @@ def test_to_budget_starts_from_the_cash_at_the_days_end_and_none_after(unscoped)
         s.add(Transaction(createdById=SYSTEM,
                           id=ids.new_id("Txn"), accountId=a.id, date=day, kind="deposit",
                           amount=Decimal(amount)))  # fmt: skip
+    b = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Envelopes", method="envelope",
+               startMonth=SEP)  # fmt: skip
+    s.add(b)
     s.flush()
-    assert _cash(s, [chk, sav], dt.date(2026, 9, 30)) == 130
-    none = _cash(s, [], dt.date(2026, 9, 30))
+    for a in (chk, sav):
+        s.add(BudgetAccount(budgetId=b.id, accountId=a.id, fromMonth=SEP))
+    s.flush()
+    # The monthly totals keep each account's balance at the month's end (S7.3.10).
+    got = {a.accountId: a.balance for a in Source(s, b).month(SEP).accounts}
+    assert got == {chk.id: 100, sav.id: 30}
+    assert envelope.month(Source(s, b), SEP).toBudget == 130
+    empty = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Empty", method="envelope",
+                   startMonth=SEP)  # fmt: skip
+    s.add(empty)
+    s.flush()
+    none = envelope.month(Source(s, empty), SEP).toBudget
     assert none == 0 and isinstance(none, Decimal)
 
 
@@ -578,8 +592,7 @@ class _Envelopes:
     def month(self, target):
         s, b = self.s, self.b
         s.flush()
-        return envelope.month(s, b, members(s, b), tree(s, b), lines(s, b),
-                              reserves.moves(s, b), target)  # fmt: skip
+        return envelope.month(Source(s, b), target)
 
 
 def test_an_envelope_budget_counts_from_its_first_month_and_each_account_from_its_own(unscoped):

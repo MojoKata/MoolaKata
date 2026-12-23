@@ -29,6 +29,7 @@ PAGES_IN_ORDER = [
     "overlays",
     "notes",
     "grid",
+    "colour",
     "theme",
 ]
 SHOTS = UI.parent / ".dev" / "kit-shots"
