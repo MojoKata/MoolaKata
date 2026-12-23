@@ -421,6 +421,35 @@ def test_a_budgets_totals_leave_the_copy_with_the_budget(server, jane):  # noqa:
         assert not conn.execute(select(copydb.Totals)).all()
 
 
+def test_a_budgets_rows_name_an_account_not_shared_by_its_stand_in_never_its_id(server, jane):  # noqa: F811
+    """S11.3.1: a budget's own rows (the accounts it counts and what pays and feeds them, a
+    reserve's account, a payment to a card) name an account by its id only when it is shared
+    with the same people; any other by the stand-in its totals name it by, the same in every
+    row, and its id appears nowhere in what crosses."""
+    from moolakata.store.entities.budgets import BudgetAccount, BudgetLine, BudgetMove
+
+    food = _category(server, "Food")
+    a, hidden = _account(jane), _account(jane, "Card")
+    b = _made(make(jane, "Bdgt", name="Household", method="envelope", accountIds=[a]))["id"]
+    month = dt.date(2026, 3, 1)
+    counted = _add(server, BudgetAccount, budgetId=b, accountId=hidden, paidFromId=a)
+    fed = _add(server, BudgetAccount, budgetId=b, accountId=a, movedFromId=hidden)
+    line = _add(server, BudgetLine, budgetId=b, categoryId=food, fromMonth=month,
+                amount=Decimal(100), target=Decimal(500), heldInId=hidden)  # fmt: skip
+    paid = _add(server, BudgetMove, budgetId=b, month=month, amount=Decimal(20), cardId=hidden)
+    opened = _change(server, ("budget", b), ("account", a))
+    rows = {r["key"]: r["row"] for r in _rows(opened) if r["itemId"] == b}
+    other = records.stand_in(b, hidden)
+    assert other.startswith("~") and len(other) == 13 and hidden not in str(opened)
+    assert (rows[counted]["accountId"], rows[counted]["paidFromId"]) == (other, a)
+    assert (rows[fed]["accountId"], rows[fed]["movedFromId"]) == (a, other)
+    assert rows[line]["heldInId"] == other and rows[paid]["cardId"] == other
+    # Not shared with the same people: one shared with Bart alone names it no more.
+    alone = _change(server, ("budget", b))
+    assert a not in {r["row"]["accountId"] for r in _rows(alone, "BudgetAccount")}
+    assert records.stand_in(b, a) in {r["row"]["accountId"] for r in _rows(alone, "BudgetAccount")}
+
+
 def test_a_giving_plan_sends_its_organisations_and_its_years_donations(server, jane):  # noqa: F811
     """S11.3.1.4: the plan, its organisations and the donations of its year, none of another."""
     plan, gifts = _giving(jane, 2026, "1000")

@@ -14,8 +14,9 @@ from collections.abc import Iterator
 from sqlalchemy import Text, and_, cast, false, func, literal, or_, select, true, tuple_, union_all
 
 from ..store.data_version import STAMP
+from ..store.sortings import ordered
 from ..store.tables import metadata
-from .records import CHUNK
+from .records import CHUNK, STREAM
 
 KINDS = ("account", "tax-book", "gift-plan")
 
@@ -40,8 +41,8 @@ def _reach(kind: str, live: bool = True):
                 txn.c.accountId.label("item"),
                 link.c[STAMP].label("seq"),
                 link.c.itemId.label("txn"),
-                link.c.createdAt.label("at"),
-                link.c.id.label("lid"),
+                link.c.createdAt.label("createdAt"),
+                link.c.id.label("id"),
             )
             .select_from(link.join(txn, txn.c.id == link.c.itemId))
             .where(link.c.kind == "transaction", alive(link, txn))
@@ -62,8 +63,8 @@ def _reach(kind: str, live: bool = True):
             d.c.bookId.label("item"),
             d.c[STAMP].label("seq"),
             literal(None, Text).label("txn"),
-            d.c.createdAt.label("at"),
-            d.c.id.label("lid"),
+            d.c.createdAt.label("createdAt"),
+            d.c.id.label("id"),
         ).where(d.c.receiptId.is_not(None), alive(d))
     gift = T("Gift")
     return (
@@ -72,8 +73,8 @@ def _reach(kind: str, live: bool = True):
             gift.c.planId.label("item"),
             link.c[STAMP].label("seq"),
             literal(None, Text).label("txn"),
-            link.c.createdAt.label("at"),
-            link.c.id.label("lid"),
+            link.c.createdAt.label("createdAt"),
+            link.c.id.label("id"),
         )
         .select_from(link.join(gift, gift.c.id == link.c.itemId))
         .where(link.c.kind == "gift", alive(link, gift))
@@ -124,9 +125,12 @@ def due_query(items, whole: list[str], changed: list[str], since: int | None, up
         )
         # The link made first names its transaction (docs/schema.md §9).
         txn = (
-            select(reach.c.txn)
-            .where(reach.c.rid == per.c.rid, reach.c.item == per.c.item)
-            .order_by(reach.c.at, reach.c.lid)
+            ordered(
+                select(reach.c.txn).where(reach.c.rid == per.c.rid, reach.c.item == per.c.item),
+                "default",
+                model=T("ReceiptLink"),
+                on=reach,
+            )
             .limit(1)
             .scalar_subquery()
             if kind == "account"
@@ -173,7 +177,7 @@ def total(s, items, whole, changed, since, up_to) -> int:
 
 def items_with(s, items, whole, changed, since, up_to) -> set[str]:
     q = due_query(items, whole, changed, since, up_to)
-    return set() if q is None else set(s.execute(select(q.c._i).distinct()).scalars())
+    return set() if q is None else set(s.scalars(select(q.c._i).distinct()))
 
 
 def due(
@@ -190,7 +194,7 @@ def due(
         page = select(q, r).select_from(q.join(r, r.c.id == q.c._k))
         if after is not None:
             page = page.where(at > tuple_(*after))
-        rows = s.execute(page.order_by(q.c._d, q.c._k, q.c._i).limit(CHUNK)).all()
+        rows = s.execute(ordered(page, "default", model=STREAM, on=q).limit(CHUNK)).all()
         tags = public_tags(s, [row._mapping["_k"] for row in rows])
         for row in rows:
             yield entry(row._mapping, tags.get(row._mapping["_k"], []), s, thumbnails)
@@ -236,10 +240,13 @@ def entry(m, tags: list[str], s, thumbnails: bool = True) -> dict:
     if kind == "tax-book":
         d = T("TaxDocument")
         named = s.execute(
-            select(d.c.form, d.c.issuer)
-            .where(d.c.receiptId == m["id"], d.c.bookId == m["_i"], d.c.deleted == false())
-            .order_by(d.c.createdAt, d.c.id)
-            .limit(1)
+            ordered(
+                select(d.c.form, d.c.issuer).where(
+                    d.c.receiptId == m["id"], d.c.bookId == m["_i"], d.c.deleted == false()
+                ),
+                "default",
+                model=d,
+            ).limit(1)
         ).first()
         payee = " · ".join(x for x in (named or ()) if x)
         meta = {"date": date, "payee": payee, "text": m["text"]}
@@ -278,12 +285,12 @@ def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
             continue
         ever = _reach(it.kind, live=False).subquery()
         touched = set(
-            s.execute(
+            s.scalars(
                 select(ever.c.rid).where(
                     ever.c.item == item, ever.c.rid.in_(ids), ever.c.seq > since
                 )
-            ).scalars()
-        ) | set(s.execute(select(r.c.id).where(r.c.id.in_(ids), r.c[STAMP] > since)).scalars())
+            )
+        ) | set(s.scalars(select(r.c.id).where(r.c.id.in_(ids), r.c[STAMP] > since)))
         if not touched:
             continue
         live = _reach(it.kind).subquery()

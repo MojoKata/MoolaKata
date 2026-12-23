@@ -22,14 +22,43 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import Text, and_, cast, false, func, literal, or_, select, true, tuple_, union_all
+from sqlalchemy import (
+    Column,
+    MetaData,
+    Table,
+    Text,
+    and_,
+    cast,
+    false,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+    tuple_,
+    union_all,
+)
 
+from ..budgets.totals import stand_in
 from ..store.data_version import STAMP
+from ..store.sortings import declare, ordered
 from ..store.tables import metadata
 
 # How many rows one query of a source reads at a time: tuning, so a part holds no more than a
 # few of these besides its own records.
 CHUNK = 200  # pragma: no mutate
+
+# The rows a change streams, a source's records or the files (files.py): no table's, each read
+# as a date (`_d`, blank for none), a key (`_k`) and the item it is sent for (`_i`), listed
+# oldest first, then by key (docs/schema.md §9), as each part's `after` pages through them.
+STREAM = Table(
+    "ChangeRow",
+    MetaData(),
+    Column("_d", Text),
+    Column("_k", Text, primary_key=True),
+    Column("_i", Text, primary_key=True),
+    info={"sortings": declare({"default": ("_d", "_k", "_i")})},
+)
 
 
 def T(name: str):
@@ -309,6 +338,24 @@ def _account_not_shared(row: dict, items, item_id: str) -> dict:
     return row
 
 
+def _accounts_stood_in(*columns: str) -> Callable:
+    """A budget's own row naming accounts (`columns`): each by its id only when that account
+    is shared with the same people, else by the stand-in its totals name it by, so the copy
+    works its figures out alike and learns no id of an account not shared (S11.3.1)."""
+
+    def mask(row: dict, items, item_id: str) -> dict:
+        budget = items.get(item_id)
+        out = dict(row)
+        for c in columns:
+            acct = items.get(row[c]) if row[c] else None
+            shared = acct is not None and acct.kind == "account"
+            if row[c] and not (shared and budget is not None and budget.viewers <= acct.viewers):
+                out[c] = stand_in(item_id, row[c])
+        return out
+
+    return mask
+
+
 def _benchmark_since(items, item):
     """A portfolio's benchmark closes from the earliest day of its accounts (S11.3.1.1.5)."""
     pa, tx, price = T("PortfolioAccounts"), T("Transaction"), T("Price")
@@ -537,12 +584,18 @@ SOURCES: tuple[Source, ...] = (
         match="instrumentId",
         keep=_benchmark_since,
     ),
-    # A budget's own rows and the categories they name; its monthly totals cross apart.
+    # A budget's own rows, an account they name by its id only when it is shared with the same
+    # people, and the categories they name; its monthly totals cross apart.
     Source("budget", "Budget"),
-    Source("budget", "BudgetAccount", "budgetId"),
+    Source(
+        "budget",
+        "BudgetAccount",
+        "budgetId",
+        mask=_accounts_stood_in("accountId", "movedFromId", "paidFromId"),
+    ),
     Source("budget", "BudgetLeaveOuts", "budgetId"),
-    Source("budget", "BudgetLine", "budgetId", "fromMonth"),
-    Source("budget", "BudgetMove", "budgetId", "month"),
+    Source("budget", "BudgetLine", "budgetId", "fromMonth", mask=_accounts_stood_in("heldInId")),
+    Source("budget", "BudgetMove", "budgetId", "month", mask=_accounts_stood_in("cardId")),
     Source("budget", "BudgetReview", "budgetId", "month"),
     Source("budget", "Category", reach=_BUDGET_CATEGORIES + _parents(_BUDGET_CATEGORIES)),
     # A tax book's own rows; its documents' file names and files only with Include receipts
@@ -637,7 +690,7 @@ def read(
         page = select(q)
         if after is not None:
             page = page.where(at > tuple_(*after))
-        rows = s.execute(page.order_by(q.c._d, q.c._k, q.c._i).limit(CHUNK)).all()
+        rows = s.execute(ordered(page, "default", model=STREAM, on=q).limit(CHUNK)).all()
         for r in rows:
             m = r._mapping
             yield Record(m["_d"], m["_k"], m["_i"], src.table, src.row(m, items))
@@ -656,4 +709,4 @@ def count(s, src: Source, whole, changed, since, up_to, items=None) -> tuple[int
 def per_item(s, src: Source, whole, changed, since, up_to, items=None) -> set[str]:
     """The items the source has rows of in the change."""
     q = src.query(items or {}, whole, changed, since, up_to).subquery()
-    return set(s.execute(select(q.c._i).distinct()).scalars())
+    return set(s.scalars(select(q.c._i).distinct()))
