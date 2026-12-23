@@ -459,7 +459,8 @@ Split = record(
     Column("position", Integer, nullable=False),
     Index("ix_Split_transactionId", "transactionId"),
     seen=Seen.child("transactionId"),
-    sortings={"default": ("position", "id")},
+    # The latest part first: where a receipt line's description last went (S9.8.9.4.1).
+    sortings={"default": ("position", "id"), "latest first": ("-createdAt", "-id")},
 )
 
 # A deposit paired with reimbursable spending, or one split of it (S2.9): how much of the

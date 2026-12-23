@@ -107,12 +107,16 @@ def free_detached(s: Session, user_id: str, gift_id: str) -> None:
         ReceiptLink.kind == "gift", ReceiptLink.itemId == gift_id, ReceiptLink.deleted == false()
     )
     for gl in s.scalars(
-        select(GiftLine)
-        .join(ReceiptLine, ReceiptLine.id == GiftLine.lineId)
-        .where(
-            GiftLine.giftId == gift_id,
-            GiftLine.deleted == false(),
-            ReceiptLine.receiptId.not_in(kept),
+        ordered(
+            select(GiftLine)
+            .join(ReceiptLine, ReceiptLine.id == GiftLine.lineId)
+            .where(
+                GiftLine.giftId == gift_id,
+                GiftLine.deleted == false(),
+                ReceiptLine.receiptId.not_in(kept),
+            ),
+            "default",
+            model=GiftLine,
         )
     ):
         gl.mark_deleted(user_id, clock.now())
@@ -125,22 +129,24 @@ def usual_category(s: Session, receipt: Receipt, description: str) -> str | None
     if not receipt.payee:
         return None
     return s.scalar(
-        select(Split.categoryId)
-        .join(ReceiptLine, ReceiptLine.splitId == Split.id)
-        .join(Receipt, Receipt.id == ReceiptLine.receiptId)
-        .join(Transaction, Transaction.id == Split.transactionId)
-        .where(
-            func.lower(ReceiptLine.description) == description.lower(),
-            func.lower(Receipt.payee) == receipt.payee.lower(),
-            ReceiptLine.receiptId != receipt.id,
-            ReceiptLine.deleted == false(),
-            Receipt.deleted == false(),
-            Split.deleted == false(),
-            Transaction.deleted == false(),
-            Split.categoryId.is_not(None),
-        )
-        .order_by(Split.createdAt.desc(), Split.id.desc())
-        .limit(1)
+        ordered(
+            select(Split.categoryId)
+            .join(ReceiptLine, ReceiptLine.splitId == Split.id)
+            .join(Receipt, Receipt.id == ReceiptLine.receiptId)
+            .join(Transaction, Transaction.id == Split.transactionId)
+            .where(
+                func.lower(ReceiptLine.description) == description.lower(),
+                func.lower(Receipt.payee) == receipt.payee.lower(),
+                ReceiptLine.receiptId != receipt.id,
+                ReceiptLine.deleted == false(),
+                Receipt.deleted == false(),
+                Split.deleted == false(),
+                Transaction.deleted == false(),
+                Split.categoryId.is_not(None),
+            ),
+            "latest first",
+            model=Split,
+        ).limit(1)
     )
 
 
