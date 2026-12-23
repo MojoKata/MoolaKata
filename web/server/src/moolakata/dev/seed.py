@@ -76,7 +76,7 @@ def seed_users(s) -> dict[str, User]:
     settings.put(
         s,
         "householdAvatar",
-        {"kind": "initials", "initials": "JJ", "color": "#3b7a57"},
+        {"kind": "initials", "initials": "JJ", "color": settings.AVATAR_COLOUR},
         ids.SYSTEM,
     )
     # The first admin, as the welcome makes it (S10.1.2), with the seed users' password.

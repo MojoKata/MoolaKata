@@ -8,7 +8,8 @@ import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { ago, date, initials, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { HouseholdAvatar, useTitle } from '../components/frame.js';
+import { AVATAR_COLOUR, HOUSEHOLD_HUES, HouseholdAvatar, useTitle } from '../components/frame.js';
+import { ColourButton } from '../kit/colour.js';
 import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Failed, Loading } from '../kit/bits.js';
@@ -145,6 +146,13 @@ const readMinutes = (text) => {
   return 'minutes' in d ? { value: d.minutes } : d;
 };
 
+/** The household avatar's colours (S16.1): the household palette's, each kept as itself. */
+const AVATAR_COLOURS = Object.entries(HOUSEHOLD_HUES).map(([name, css]) => ({
+  key: css,
+  name,
+  css,
+}));
+
 /** Each plain section's keys. */
 const KEYS = /** @type {{ [section: string]: string[] }} */ ({
   general: ['serverName', 'householdName', 'householdAvatar', 'publicUrl'],
@@ -193,10 +201,13 @@ function Plain({ section }) {
         }}>${body}</${DraftForm}>
     `;
   if (section === 'general') {
-    const av = f.householdAvatar || { kind: 'initials', initials: '', color: '#3b7a57' };
+    const av = f.householdAvatar || { kind: 'initials', initials: '', color: AVATAR_COLOUR };
     const saved = v.values?.householdAvatar;
     const image = av.kind === 'image';
     const avErr = errAt(e, 'householdAvatar');
+    // A colour from before the palette shows as it is until another is picked; the server
+    // checks the colour before the letters, so while it stands its refusal is the colour's.
+    const offPalette = !AVATAR_COLOURS.some((c) => c.key === av.color);
     const pick = (/** @type {any} */ ev) => {
       const file = ev.currentTarget.files?.[0];
       ev.currentTarget.value = '';
@@ -212,7 +223,7 @@ function Plain({ section }) {
         ...f,
         householdAvatar: saved?.kind === 'initials'
           ? saved
-          : { kind: 'initials', initials: initials(f.householdName || ''), color: '#3b7a57' },
+          : { kind: 'initials', initials: initials(f.householdName || ''), color: AVATAR_COLOUR },
       });
     return form(
       ['serverName', 'householdName', 'householdAvatar', 'publicUrl'],
@@ -246,19 +257,21 @@ function Plain({ section }) {
                 : null}</div>
             ${image ? null : html`
               <div class="row">
-                <${Field} label="Household initials" id="household-initials" error=${avErr}>
+                <${Field} label="Household initials" id="household-initials" error=${offPalette
+                  ? undefined
+                  : avErr}>
                   <${Input}
                     value=${av.initials || ''} onInput=${(/** @type {string} */ x) =>
                       setF({ ...f, householdAvatar: { ...av, kind: 'initials', initials: x } })} />
                   </${Field}>
-                  <${Field} label="Household colour"
-                    id="household-colour"><input class="in" type="color" value=${av.color ||
-                      '#3b7a57'}
-                    onInput=${(/** @type {any} */ ev) =>
-                      setF({
-                        ...f,
-                        householdAvatar: { ...av, kind: 'initials', color: ev.currentTarget.value },
-                      })} /></${Field}></div>
+                  <${Field} label="Household colour" id="household-colour" error=${offPalette
+                    ? avErr
+                    : undefined}>
+                    <${ColourButton} look="swatch" value=${av.color} colours=${AVATAR_COLOURS}
+                      label="Household colour" onChange=${(/** @type {string} */ k) =>
+                        setF({ ...f, householdAvatar: { ...av, kind: 'initials', color: k } })} />
+                    </${Field}>
+                    </div>
             `}
               <${Field} label="Public URL" error=${errAt(e, 'publicUrl')}><${Input} value=${f
                 .publicUrl || ''}

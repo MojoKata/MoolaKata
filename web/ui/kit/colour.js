@@ -2,8 +2,8 @@
 // colour it holds, its caller's choice, opening the one popup menu (S12.1.3) of the colours its
 // caller gives, each a swatch in a column, the one it holds marked. A click on one, or Enter on
 // the one ↑ and ↓ reach, sets it and closes the menu; Escape, or a click or focus outside it,
-// leaves it as it was. It keeps no palette of its own: a linked household's and a tag's are
-// their callers' (S12.10.3.2, S2.6.1.5).
+// leaves it as it was. It keeps no palette of its own: a linked household's, the household
+// avatar's and a tag's are their callers' (S12.10.3.2, S16.1.1, S2.6.1.5).
 import { useRef } from 'preact/hooks';
 import { html } from './html.js';
 import { Icon } from './icon.js';
