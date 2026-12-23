@@ -71,16 +71,19 @@ export function TagChips({ ids, names, byId }) {
 
 /**
  * The bar at the list's foot while what is typed is no tag (S12.18.12.1): Private, on to start,
- * and New Tag, which makes the tag in the draft, saved with the record.
- * @param {{ text: string, add: (key: string) => void, make: (name: string, pub: boolean) => string }} p
+ * and New Tag, which makes a tag of each name typed that is none (a paste may leave several) in
+ * the draft, saved with the record.
+ * @param {{ names: string[], add: (keys: string[]) => void,
+ *   make: (name: string, pub: boolean) => string }} p
  */
-function NewTagBar({ text, add, make }) {
+function NewTagBar({ names, add, make }) {
   const [priv, setPriv] = useState(true);
   return html`
     <label class="tag-private"><${Switch} on=${priv} onChange=${setPriv} label="Private" />
       Private</label>
     <span class="spacer"></span>
-    <button type="button" class="btn sm" onClick=${() => add(make(text, !priv))}>New Tag</button>
+    <button type="button" class="btn sm" onClick=${() =>
+      add(names.map((n) => make(n, !priv)))}>New Tag</button>
   `;
 }
 

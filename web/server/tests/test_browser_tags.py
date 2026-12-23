@@ -294,6 +294,37 @@ def test_the_tag_box_adds_only_a_whole_name_and_new_tag_makes_one(browser, house
     page.close()
 
 
+def test_a_paste_of_names_no_tag_has_is_made_by_new_tag_a_tag_each(browser, household, tagged):
+    """S12.18.12.1: a paste of names no tag has stays in the box; New Tag makes a tag of each,
+    a tag's name already that tag, the chips in the order pasted and saved as tags of their
+    own."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/transactions", ROWS)
+    page.get_by_role("button", name="Add", exact=True).click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-amount", problems)
+    choose(dialog.locator("#f-account"), None, h.checking["id"])
+    dialog.locator("#f-amount").fill("-7.00")
+    dialog.locator("#f-payee").fill("Cov joinery")
+    box = dialog.locator(".tag-box input")
+    box.click()
+    box.fill("cov-ash, cov-elm, cov-trip")
+    expect(box).to_have_value("cov-ash, cov-elm, cov-trip")
+    page.locator(".tag-list .tag-slot").get_by_role("button", name="New Tag").click()
+    names = dialog.locator(".tag-box .tag .tag-name")
+    expect(names).to_have_text(["cov-ash", "cov-elm", "cov-trip"])
+    expect(box).to_have_value("")
+    dialog.locator("footer button.primary").click()
+    wait(page, ".dialog", problems, state="detached")
+    have = tags_of(h.c)
+    assert "cov-ash:private" in have and "cov-elm:private" in have
+    assert "cov-ash, cov-elm, cov-trip:private" not in have
+    [t] = h.c.get("/ui/api/transactions", params={"payee": "Cov joinery"}).json()["items"]
+    assert sorted(t["tags"]) == ["cov-ash", "cov-elm", "cov-trip"]
+    assert problems == []
+    page.close()
+
+
 def test_on_a_record_read_only_the_tag_box_takes_off_only_ones_own_private_tags(
     browser, household, tagged, tess
 ):

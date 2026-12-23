@@ -281,6 +281,21 @@ def test_confirmed_add_draws_the_callers_slot_while_the_text_is_no_items_name(pa
     )
 
 
+def test_confirmed_add_a_paste_of_new_names_is_each_made_by_the_slot_in_the_order_typed(page, kit):
+    """S12.18.12.1: a paste leaves the names that are none in the box; the slot makes each, a
+    blank left out and a name that is an item's that item, the chips in the order typed."""
+    open_page(page, kit, "tags")
+    d = "[data-demo='confirmed']"
+    b = box(page, "confirmed")
+    b.click()
+    b.fill("ash, , elm, dining")
+    expect(b).to_have_value("ash, elm, dining")
+    page.locator(f"{d} .tag-slot").get_by_role("button", name="New Tag").click()
+    assert chips(page, "confirmed") == ["work", "ash", "elm", "dining"]
+    expect(b).to_have_value("")
+    expect(page.locator(f"{d} [role='status']")).to_have_text("Added ash, elm, dining")
+
+
 def test_an_items_look_is_its_chips_and_its_options(page, kit):
     """S2.6.1.5: each chip and each option in its item's colour, a padlock on a private one,
     its name always shown."""

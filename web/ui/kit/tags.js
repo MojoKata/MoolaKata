@@ -101,6 +101,29 @@ export function addNames(chosen, items, names, allowNew) {
 }
 
 /**
+ * What a confirmed-add field's box holds, as its slot is to make it: the names at its commas,
+ * trimmed, in the order typed, each an item's key where it is one's name (case aside), else
+ * none, for the slot to make. Blanks, names already chosen and names typed twice are left out.
+ * @param {readonly string[]} chosen keys @param {readonly Item[]} items @param {string} text
+ * @returns {{ name: string, key: string | null }[]}
+ */
+export function pendingNames(chosen, items, text) {
+  const seen = new Set(
+    chosen.map((k) => nameKey(items.find((i) => i.key === k)?.label ?? k)),
+  );
+  /** @type {{ name: string, key: string | null }[]} */
+  const out = [];
+  for (const raw of text.split(',')) {
+    const name = raw.trim();
+    const key = nameKey(name);
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, key: items.find((i) => nameKey(i.label) === key)?.key ?? null });
+  }
+  return out;
+}
+
+/**
  * The options listed for what is typed: the items that match, those chosen left out, the most
  * used first where nothing is typed yet.
  * @param {readonly Item[]} items @param {readonly string[]} chosen @param {string} typed
@@ -145,9 +168,11 @@ export function boxKey(e, state, count, text) {
 let seq = 0;
 
 /**
- * What a confirmed-add field's slot is given: what is typed, and `add`, which puts the item the
- * slot made (its key) on as a chip and empties the box.
- * @typedef {{ text: string, add: (key: string) => void }} SlotProps
+ * What a confirmed-add field's slot is given: what is typed; `names`, the names in it that are
+ * no item's (a paste may leave several, at commas), in the order typed; and `add`, which puts
+ * on as chips the items the slot made for them (their keys, in that order) with any the box
+ * names that are there already, in the order typed, and empties the box.
+ * @typedef {{ text: string, names: string[], add: (keys: string | string[]) => void }} SlotProps
  */
 
 /**
@@ -278,9 +303,17 @@ export function TagInput({
     if (!text.trim()) return;
     if (!add([text]).length) setText('');
   };
-  /** The slot's item made: on as a chip, and the box emptied. @param {string} key */
-  const slotAdd = (key) => {
-    change([...value, key], `Added ${text.trim()}`);
+  // Confirmed-add: the box's names, each an item's or one for the slot to make.
+  const pending = slotted ? pendingNames(value, items, text) : [];
+  /**
+   * The slot's items made: on as chips with the items the box names, in the order typed, and
+   * the box emptied. @param {string | string[]} made their keys, one for each name made
+   */
+  const slotAdd = (made) => {
+    const mine = [made].flat();
+    let j = 0;
+    const keys = pending.map((p) => p.key ?? mine[j++]).filter(Boolean);
+    change([...value, ...keys], `Added ${pending.map((p) => p.name).join(', ')}`);
     setText('');
     setState({ open: false, active: -1 });
     input.current?.focus();
@@ -481,7 +514,8 @@ export function TagInput({
                 // A press keeps the focus in the box, as an option's does: the list stays,
                 // and a click still reaches the slot's controls.
                 e.preventDefault()}>
-                <${slot} ...${slotProps} text=${text.trim()} add=${slotAdd} />
+                <${slot} ...${slotProps} text=${text.trim()}
+                  names=${pending.filter((p) => !p.key).map((p) => p.name)} add=${slotAdd} />
               </div>
             `
             : null}
