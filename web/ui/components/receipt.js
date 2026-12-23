@@ -226,7 +226,7 @@ export function ReceiptDialog({ close, id, account }) {
   return html`
     <${DraftDialog} f=${f} title=${r.fileName} wide close=${close} what="This receipt"
       done=${(/** @type {any} */ d) => (d.get(id)?.removed ? 'Receipt deleted' : 'Saved')}
-      saveWhy=${whyRead(r)}
+      saveWhy=${draft?.changed ? null : whyRead(r)}
       extra=${({ save }) => {
         live.current = { draft, rec, save };
         return html`
@@ -338,7 +338,7 @@ export function ReceiptDialog({ close, id, account }) {
             hint=${hint('payee', 'merchant')} disabled=${!canEdit} />
           <${RecField} rec=${rec} name="notes" label="Notes" id="receipt-notes"
             disabled=${!canEdit} />
-          <${TagsField} rec=${rec} draft=${draft} id="receipt-tags" disabled=${!canEdit} />
+          <${TagsField} rec=${rec} draft=${draft} id="receipt-tags" readOnly=${whyRead(r)} />
           <h4 class="small dim" data-help="attached-to" id="x-attached-to">Attached To</h4>
           ${kept.length || added.length
             ? [...kept, ...added].map((/** @type {any} */ l) =>

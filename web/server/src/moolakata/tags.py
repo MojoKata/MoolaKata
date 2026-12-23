@@ -167,6 +167,17 @@ def set_on(s: Session, kind: str, item_id: str, user_id: str, tag_ids: list[str]
             row.mark_deleted(by, now)
 
 
+def own_taken_off(s: Session, user_id: str, before: list[str], after: list[str]) -> bool:
+    """Whether a change of an item's tags only takes the user's own private tags off it: what
+    one who only reads the item may do (S2.6.1). Adding any tag, or taking a public one off,
+    is an edit of the item."""
+    gone = set(before) - set(after)
+    if set(after) - set(before) or not gone:
+        return False
+    rows = list(s.scalars(select(Tag).where(Tag.id.in_(gone))))
+    return len(rows) == len(gone) and all(not t.public and t.ownerId == user_id for t in rows)
+
+
 def add_on(s: Session, kind: str, item_id: str, tag_id: str) -> bool:
     """One tag put on the item; whether it wasn't there."""
     entity, key = LINKS[kind]

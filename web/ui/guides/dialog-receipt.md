@@ -71,7 +71,8 @@ Labels for finding receipts later, such as _medical_ or _warranty_: the same tag
 take. A private tag is yours alone, its padlock saying so; a public one is seen by everyone who
 can see the receipt, and set by anyone who can change it. Type and the tags holding what you
 typed are listed; Enter or a comma adds the one you move to, or the tag whose name is what you
-typed. A name no tag has: **New Tag** makes it, private while **Private** is on.
+typed. A name no tag has: **New Tag** makes it, private while **Private** is on. On a
+receipt shared with you to read, nothing is added and only your own private tags come off.
 
 ## Attached To {#attached-to}
 

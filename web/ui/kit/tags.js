@@ -155,15 +155,16 @@ let seq = 0;
  * `allowNew` (auto-add): a name matching none is made, through `onCreate`, which gives its key.
  * `confirmed` (confirmed-add): only an item's exact name becomes a chip; another stays in the
  * box, and `slot` (a component, given `slotProps` too) is drawn at the list's foot while what
- * is typed is no item's name. `onText`
- * hears what the box holds as it changes, for a caller to refuse it. `noun` names one item in
+ * is typed is no item's name. `onText` hears what the box holds as it changes, for a caller to
+ * refuse it. `addWhy`: nothing may be added, the box off with it as its tooltip, the chips
+ * still taken off but those `locked` (a record read only, S2.6.1). `noun` names one item in
  * what is said (*Remove work*, *3 tags before*). `autoGrow` (on unless false) grows the field
  * to `maxRows` rows of chips; off, it keeps to one line.
  * @param {{ value: readonly string[], items: readonly Item[],
  *   onChange: (keys: string[]) => void, allowNew?: boolean,
  *   onCreate?: (name: string) => string, confirmed?: boolean,
  *   slot?: (p: SlotProps & { [k: string]: any }) => any, slotProps?: { [k: string]: any },
- *   onText?: (text: string) => void,
+ *   onText?: (text: string) => void, addWhy?: string | null,
  *   noun?: [string, string], autoGrow?: boolean,
  *   maxRows?: number, placeholder?: string, id?: string, readonly?: boolean,
  *   disabled?: boolean, bad?: boolean, [k: string]: any }} p
@@ -178,6 +179,7 @@ export function TagInput({
   slot,
   slotProps,
   onText,
+  addWhy,
   noun = ['tag', 'tags'],
   autoGrow = true,
   maxRows = 3,
@@ -416,8 +418,10 @@ export function TagInput({
           aria-autocomplete="list" aria-expanded=${state.open && count > 0 ? 'true' : 'false'}
           aria-controls=${listId} aria-activedescendant=${active}
           aria-invalid=${bad || mark || rest['aria-invalid'] ? 'true' : undefined}
-          aria-description=${mark || undefined} data-tip=${mark || undefined}
-          disabled=${disabled} value=${text} placeholder=${value.length ? '' : placeholder}
+          aria-description=${mark || addWhy || undefined} data-tip=${mark || addWhy || undefined}
+          disabled=${disabled || !!addWhy} value=${text} placeholder=${value.length
+            ? ''
+            : placeholder}
           onInput=${onInput} onKeyDown=${onKeyDown}
           onFocus=${() => setState({ open: false, active: -1 })}
           onBlur=${(/** @type {FocusEvent} */ e) => {

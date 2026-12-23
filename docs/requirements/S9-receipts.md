@@ -54,8 +54,8 @@
    1. **Tags** on a receipt follow a transaction's rule (S2.6.1): a public tag shows with the
       receipt to everyone who can see it, people on a linked server among them when its
       receipts cross, and is added or taken off by anyone who can change the receipt; a
-      private tag is its user's own, seen and set by them alone, on a receipt they can change
-      (S2.6.1), made public only while every receipt it is on is one they can change
+      private tag is its user's own, seen and set by them alone, put on a receipt they can
+      change and taken off one they only read (S2.6.1), made public only while every receipt it is on is one they can change
       (S2.6.1.1), and never crosses a link.
       Its **Tags** field is the same tag box, with **Private** and **New Tag** (S12.18.12.1).
 7. **Retention**: a receipt is deleted only by its owner and only when nothing links to it. The

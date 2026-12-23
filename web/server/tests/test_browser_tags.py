@@ -10,8 +10,8 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from browser import PASSWORD, RESET_RETRIES, choose, made, open_page, signed_in, wait
-from edits import make, new_id
+from browser import PASSWORD, RESET_RETRIES, choose, client, made, open_page, signed_in, wait
+from edits import make, new_id, share
 from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("tags")]
@@ -62,13 +62,13 @@ def tess(household):
     return user
 
 
-def tags_page(browser, h, login: str = "admin", password: str = PASSWORD):
+def tags_page(browser, h, login: str = "admin", password: str = PASSWORD, path: str = "tags"):
     page, problems = open_page(browser, h.base + "/ui/")
     r = page.request.post(h.base + "/ui/api/session",
                           data={"login": login, "password": password},
                           headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
-    page.goto(h.base + "/ui/transactions/tags")
+    page.goto(h.base + f"/ui/transactions/{path}".rstrip("/"))
     wait(page, ROWS, problems)
     return page, problems
 
@@ -290,5 +290,45 @@ def test_the_tag_box_adds_only_a_whole_name_and_new_tag_makes_one(browser, house
     [t] = [x for x in h.c.get("/ui/api/transactions", params={"payee": "Cov bakery"}).json()[
         "items"]]  # fmt: skip
     assert sorted(t["tags"]) == ["cov-loaf", "cov-oven", "cov-trip"]
+    assert problems == []
+    page.close()
+
+
+def test_on_a_record_read_only_the_tag_box_takes_off_only_ones_own_private_tags(
+    browser, household, tagged, tess
+):
+    """S2.6.1: Tess reads the admin's account; on its transaction her own private chip's × is
+    live and everything else off (the public chip's ×, the box); taken off, the change saves."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    acct = made(make(h.c, "Acct", name="Cov lent", type="checking"))
+    made(share(h.c, "account", acct["id"], users={tess["id"]: "write"}))
+    trip = tagged["trip"]
+    with client(h.base) as c:
+        made(c.post("/ui/api/session", json={"login": "tess", "password": TESS_PW}))
+        hers = new_tag(c, "cov-hers")
+        t = made(make(c, "Txn", accountId=acct["id"], date="2026-11-04", amount="-2.00",
+                      payee="Cov lent kiosk", tagIds=[hers["id"], trip["id"]]))  # fmt: skip
+        made(share(h.c, "account", acct["id"], users={tess["id"]: "read"}))
+        page, problems = tags_page(browser, h, "tess", TESS_PW, path="")
+        page.locator("#f-search").fill("Cov lent kiosk")
+        line = page.locator(ROWS, has_text="Cov lent kiosk")
+        line.wait_for()
+        line.locator(".row-tool").click()
+        dialog = page.locator(".dialog")
+        chips = dialog.locator(".tag-box .tag")
+        expect(chips).to_have_count(2)
+        expect(dialog.locator(".tag-box input")).to_be_disabled()
+        public_x = dialog.get_by_role("button", name="Remove cov-trip")
+        expect(public_x).to_have_attribute("aria-disabled", "true")
+        expect(public_x).to_have_attribute("data-tip", "Shared with you to read")
+        own_x = dialog.get_by_role("button", name="Remove cov-hers")
+        expect(own_x).to_be_enabled()
+        expect(own_x).not_to_have_attribute("aria-disabled", "true")
+        own_x.click()
+        expect(chips).to_have_count(1)
+        dialog.locator("footer button.primary").click()
+        wait(page, ".dialog", problems, state="detached")
+        assert c.get(f"/ui/api/transactions/{t['id']}").json()["tags"] == ["cov-trip"]
     assert problems == []
     page.close()

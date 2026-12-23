@@ -88,13 +88,25 @@ function NewTagBar({ text, add, make }) {
  * The tags field for a record's `tagIds` (S12.18.12): the record's tags as chips, the tags the
  * user sees listed as they type, the most used first; a name no tag has stays in the box,
  * refused at Save until New Tag makes it. A tag this draft made and no longer names goes with
- * it.
+ * it. On a record the user only reads (`readOnly`, why), nothing is added: only their own
+ * private chips come off, the rest locked (S2.6.1).
  * @param {{ rec: import('../app/draft.js').Record, draft: import('../app/draft.js').Draft,
  *   label?: string, id?: string, hint?: string, placeholder?: string, disabled?: boolean,
- *   name?: string, autoGrow?: boolean }} p
+ *   name?: string, autoGrow?: boolean, readOnly?: string | null }} p
  */
 export function TagsField(
-  { rec, draft, label = 'Tags', id, hint, placeholder, disabled, name = 'tagIds', autoGrow },
+  {
+    rec,
+    draft,
+    label = 'Tags',
+    id,
+    hint,
+    placeholder,
+    disabled,
+    name = 'tagIds',
+    autoGrow,
+    readOnly,
+  },
 ) {
   const list = useList('/tags');
   const saved = /** @type {any[]} */ (list.data) || [];
@@ -129,10 +141,17 @@ export function TagsField(
   const make = (/** @type {string} */ n, /** @type {boolean} */ pub) =>
     draft.add(TagRec, { name: n.toLowerCase(), public: pub }).id;
   const error = rec.error(name);
+  // Read only: a chip is locked unless it is one of the user's private tags (the private tags
+  // listed are always theirs).
+  const own = new Set(saved.filter((t) => !t.public).map((t) => t.id));
+  const locked = readOnly
+    ? Object.fromEntries(ids.filter((k) => !own.has(k)).map((k) => [k, readOnly]))
+    : {};
   return html`
     <${Field} label=${label} id=${id} error=${error} hint=${hint}>
       <${TagInput} value=${ids} items=${items} onChange=${set} confirmed=${true}
-        slot=${NewTagBar} slotProps=${{ make }}
+        slot=${NewTagBar} slotProps=${{ make }} addWhy=${readOnly || null} locked=${locked}
+        readonly=${readOnly ? false : undefined}
         onText=${heard} bad=${!!error} placeholder=${placeholder} disabled=${disabled}
         autoGrow=${autoGrow} />
       </${Field}>

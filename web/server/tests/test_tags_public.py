@@ -143,21 +143,36 @@ def test_a_public_tag_on_an_item_is_seen_by_all_who_see_it_and_a_private_one_by_
 
 @pytest.mark.parametrize("kind", ["transaction", "receipt"])
 def test_only_who_can_change_the_item_sets_its_tags(hh, kind):
-    """S2.6.1, S9.6.1: tagging is an edit, of either kind. Read only, John sets no tag on the
-    item, public or his own, and takes off none, his own private one put on while he could
-    change it among them."""
+    """S2.6.1, S9.6.1: tagging is an edit. Read only, John adds no tag to the item, public or
+    his own, and takes no public one off; his own private tags, put on while he could change
+    it, he may take off, and nothing else in the same change."""
     u, c, acct, txn, rid = hh
     item = txn if kind == "transaction" else rid
     home = saved(new_tag(c["jane"], "home", public=True))
     his = saved(new_tag(c["john"], "his"))
-    mine = saved(new_tag(c["john"], "mine"))
-    assert tag_item(c["john"], kind, item, [mine["id"]]).status_code == 200
+    mine, more = saved(new_tag(c["john"], "mine")), saved(new_tag(c["john"], "more"))
+    on = [home["id"], mine["id"], more["id"]]
+    assert tag_item(c["john"], kind, item, on).status_code == 200
     assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
-    for tags in ([home["id"]], [his["id"]], [mine["id"], his["id"]], []):
+    for tags in ([*on, his["id"]], [mine["id"], more["id"]], [more["id"], his["id"]]):
         r = tag_item(c["john"], kind, item, tags)
         assert r.status_code == 403, r.text
-    assert names_on(c["john"], kind, item) == ["mine"]
-    assert names_on(c["jane"], kind, item) == []
+    assert names_on(c["john"], kind, item) == ["home", "mine", "more"]
+    # His own private one taken off: allowed, the public one and his other staying.
+    r = tag_item(c["john"], kind, item, [home["id"], more["id"]])
+    assert r.status_code == 200, r.text
+    assert names_on(c["john"], kind, item) == ["home", "more"]
+    assert names_on(c["jane"], kind, item) == ["home"]
+    if kind == "transaction":
+        # Taking one off is all he may change: with another field, the change is refused.
+        rec = _item(c["john"], kind, item)
+        r = change(c["john"], "Txn", rec, tagIds=[home["id"]], memo="mine now")
+        assert r.status_code == 403, r.text
+    else:
+        rec = _item(c["john"], kind, item)
+        r = change(c["john"], "Rcpt", rec, tagIds=[home["id"]], notes="mine now")
+        assert r.status_code == 403, r.text
+    assert names_on(c["john"], kind, item) == ["home", "more"]
 
 
 def test_the_tags_page_counts_transactions_and_receipts_apart(hh):
@@ -247,11 +262,9 @@ def test_make_public_is_refused_while_the_tag_is_on_what_its_user_can_only_read(
         )
     ]
     assert names_on(c["jane"], "transaction", txn) == [], "nothing set publicly"
-    # Taken off them (while he can change them again), it is made public.
-    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "write"}).status_code == 200
+    # Taken off them, still only reading them (S2.6.1), it is made public.
     for kind, item in (("transaction", txn), ("transaction", other), ("receipt", rid)):
         assert tag_item(c["john"], kind, item, []).status_code == 200
-    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
     r = make_public(c["john"], listed(c["john"])["his:private"])
     assert r.status_code == 200, r.text
     assert set(listed(c["john"])) == {"his:public"}

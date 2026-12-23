@@ -1607,6 +1607,15 @@ def _txn_current(ctx, t: Transaction) -> dict:
 def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
     current = _txn_current(ctx, t)
     sent = {f for f in TxnRecord.model_fields if getattr(body, f) != current.get(f)}
+    # One who only reads it may take their own private tags off it, and nothing more of its
+    # tags (S2.6.1); any other change still needs the account's write, below.
+    if "tagIds" in sent and tags.own_taken_off(
+        ctx.s, ctx.caller.id, current["tagIds"], body.tagIds
+    ):
+        held = access.perms(ctx.s, Transaction, t.id, ctx.caller.id)
+        if held is not None and not held.writable:
+            tags.set_on(ctx.s, "transaction", t.id, ctx.caller.id, body.tagIds, ctx.caller.id)
+            sent.discard("tagIds")
     fixed_fields = ("accountId", "symbol", "instrumentId", "splitRatio", "right", "strike",
                     "expiry", "multiplier")  # fmt: skip
     for fixed in fixed_fields:
