@@ -4,12 +4,13 @@ colour's value, so a theme can change a key's shade without anything kept changi
 1. `Tag.colour`: its place in the old palette of eight (a number, 0 to 7) becomes the key of the
    colour nearest it: blue c8, green c5, purple c10, yellow c3, teal c6, pink c12, orange c2,
    and grey, which the palette has none of, olive c4.
-2. `LinkColour.colour`: the household palette's names become their nearest keys: teal c6,
-   violet c10, amber c3, rose c12, green c5, blue c8.
+2. `LinkColour.colour`: each of the household palette's names becomes the key nearest its
+   colour by hue, as a peer's colour sent as a value does (S12.8.1.4): teal c7, violet c10,
+   amber c3, rose c12, green c5, blue c8.
 3. The household's avatar (`Setting` `householdAvatar`), and each linked household's
-   (`Link.householdAvatar`, as its peer last sent it): a colour from the household palette
-   becomes its key as above; any other colour, green, c5. A peer's is sent again, as a key, at
-   its next directory.
+   (`Link.householdAvatar`, as its peer last sent it): its colour the key nearest it the same
+   way; a grey, or anything not a colour, green, c5. A peer's is sent again at its next
+   directory.
 
 Revision: 0098
 Follows: 0097
@@ -19,6 +20,8 @@ import json
 
 from alembic import op
 
+from moolakata import palette
+
 revision = "0098"
 down_revision = "0097"
 branch_labels = None
@@ -26,15 +29,16 @@ depends_on = None
 
 KEYS = ", ".join(f"'c{n}'" for n in range(1, 13))
 TAG_KEYS = ("c8", "c5", "c10", "c3", "c6", "c12", "c2", "c4")
-NAMED = {"teal": "c6", "violet": "c10", "amber": "c3", "rose": "c12", "green": "c5", "blue": "c8"}
-HEX = {
-    "#4fc6d6": "c6",
-    "#a98bff": "c10",
-    "#e0a93a": "c3",
-    "#e9799f": "c12",
-    "#5fbf86": "c5",
-    "#6f9cf2": "c8",
+# The household palette before: each name's colour.
+HOUSEHOLD = {
+    "teal": "#4fc6d6",
+    "violet": "#a98bff",
+    "amber": "#e0a93a",
+    "rose": "#e9799f",
+    "green": "#5fbf86",
+    "blue": "#6f9cf2",
 }
+NAMED = {name: palette.nearest(colour) for name, colour in HOUSEHOLD.items()}
 
 
 def _case(column: str, keys: dict) -> str:
@@ -98,7 +102,7 @@ def _avatar(raw: str) -> str:
     avatar = json.loads(raw)
     if isinstance(avatar, dict) and avatar.get("kind") == "initials":
         colour = avatar.get("color")
-        avatar["color"] = HEX.get(colour.lower(), "c5") if isinstance(colour, str) else "c5"
+        avatar["color"] = palette.nearest(colour) or "c5"
     return json.dumps(avatar)
 
 

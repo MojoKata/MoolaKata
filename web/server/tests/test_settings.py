@@ -370,15 +370,26 @@ def test_a_linked_servers_avatar_key_past_the_palette_is_folded_onto_it(sent, ke
     assert settings.avatar(value) == {**value, "color": kept}
 
 
-NO_KEYS = ["#7A4B9C", "violet", "c0", "c", "C5", "c05", "c-1", "c1 ", 5, None]
+@pytest.mark.parametrize(
+    ("sent", "kept"),
+    [("#7A4B9C", "c10"), ("#a98bff", "c10"), ("#4fc6d6", "c7"), ("#e9799f", "c12"),
+     ("#5fbf86", "c5"), ("#e0a93a", "c3")],
+)  # fmt: skip
+def test_a_linked_servers_avatar_colour_sent_as_a_value_is_the_key_nearest_it(sent, kept):
+    # S12.8.1.4: an older release sends the colour itself; it is kept as the key nearest its hue.
+    value = {"kind": "initials", "initials": "JC", "color": sent}
+    assert settings.avatar(value) == {**value, "color": kept}
 
 
-@pytest.mark.parametrize("sent", NO_KEYS)
-def test_a_linked_servers_avatar_colour_that_is_no_key_is_refused(sent):
-    # link-protocol.md §4.2: the avatar's colour is a key; anything else is no avatar of the form
-    # the protocol holds, and its directory is refused. One left out is the default.
-    with pytest.raises(settings.Invalid, match=r"^a colour of the palette, such as c5$"):
-        settings.avatar({"kind": "initials", "initials": "JC", "color": sent})
+MALFORMED = ["#808080", "#fff", "violet", "c0", "c", "C5", "c05", "c-1", "c1 ", 5, None, ["c1"]]
+
+
+@pytest.mark.parametrize("sent", MALFORMED)
+def test_a_linked_servers_avatar_colour_neither_a_key_nor_a_colour_is_green(sent):
+    # S12.8.1.4: an avatar's colour never stops a link: a grey, or anything neither a key nor a
+    # colour, is the default, green; one left out too.
+    value = {"kind": "initials", "initials": "JC", "color": sent}
+    assert settings.avatar(value) == {**value, "color": "c5"}
     assert settings.avatar({"kind": "initials", "initials": "JC"})["color"] == "c5"
 
 

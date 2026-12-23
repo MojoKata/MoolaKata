@@ -16,7 +16,8 @@
     3. **The window** is the same frame, read only, drawn by the source's own release, its
        pages and its reads alike, which a worker on this server runs (S11.10, S11.10.1.1):
        1. the household's **avatar and name** in place of this household's, always as the
-          source server sets them (S16.1);
+          source server sets them (S16.1), the avatar's colour on this server's palette; a
+          colour that is no key here never stops the link (S12.8.1.3, S12.8.1.4);
        2. the sidebar tinted with **a colour each user chooses** for that household, from the
           palette (S12.8.1), which a household's avatar takes its colour from too (S16.1.1),
           kept as its key, with the palette button in the user tile: the colour picker button

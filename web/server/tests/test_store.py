@@ -3233,7 +3233,7 @@ def test_a_moment_is_stored_in_utc_whatever_the_servers_time_zone(monkeypatch):
 def test_0098_keeps_each_colour_as_the_key_of_the_palettes_nearest_one(tmp_path):
     """S12.8.1.2: a tag's colour, a linked household's window and the avatars, the household's
     own and a peer's as it last sent it, each kept as its key, the nearest of the old colours;
-    a colour from no palette, green. Only the palette's keys are taken after."""
+    a grey or no colour, green. Only the palette's keys are taken after."""
     from alembic import command
 
     engine = make_engine(tmp_path / "old.db", None)
@@ -3246,6 +3246,7 @@ def test_0098_keeps_each_colour_as_the_key_of_the_palettes_nearest_one(tmp_path)
         links[1]: {"kind": "initials", "initials": "JC", "color": "#7a4b9c"},
         links[2]: {"kind": "image", "image": "data:image/png;base64,AAAA"},
         links[3]: {"kind": "initials", "initials": "JC"},
+        links[5]: {"kind": "initials", "initials": "JC", "color": "#808080"},
     }
     with engine.connect() as conn:
         command.upgrade(migrate.alembic_config(conn), "0097")
@@ -3285,15 +3286,16 @@ def test_0098_keeps_each_colour_as_the_key_of_the_palettes_nearest_one(tmp_path)
             "c4",
         ]
         chose = dict(q('SELECT "linkId", colour FROM "LinkColour"').all())
-        assert [chose[lid] for lid in links[:6]] == ["c6", "c10", "c3", "c12", "c5", "c8"]
+        assert [chose[lid] for lid in links[:6]] == ["c7", "c10", "c3", "c12", "c5", "c8"]
         peers = {
             lid: a and json.loads(a) for lid, a in q('SELECT id, "householdAvatar" FROM "Link"')
         }
         assert peers[links[0]]["color"] == "c10", "the household palette's violet"
-        assert peers[links[1]]["color"] == "c5", "a colour from no palette: green"
+        assert peers[links[1]]["color"] == "c10", "the key nearest its hue"
         assert peers[links[2]] == avatars[links[2]], "an image as it was"
         assert peers[links[3]]["color"] == "c5"
         assert peers[links[4]] is None
+        assert peers[links[5]]["color"] == "c5", "a grey has no hue: green"
         (value,) = q("SELECT value FROM \"Setting\" WHERE key = 'householdAvatar'").one()
         assert json.loads(value) == {**own, "color": "c5"}
         # Only the palette's own keys are taken after, a new tag on c1.

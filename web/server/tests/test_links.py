@@ -309,6 +309,35 @@ def test_a_peers_avatar_on_a_key_past_this_palette_is_kept_on_the_one_it_folds_o
 
 
 @pytest.mark.parametrize(
+    ("color", "kept"), [("#a98bff", "c10"), ("#6F9CF2", "c8"), ("#808080", "c5"), ("teal", "c5")]
+)
+def test_a_peers_avatar_colour_as_a_value_never_stops_the_link(admins, color, kept):
+    """S12.8.1.4: an older release sends its avatar's colour as a value: kept as the key nearest
+    it; a grey, or anything neither a key nor a colour, as green. The directory is never
+    refused for it."""
+    from moolakata.store.entities.core import Setting
+
+    _a, b, ca, cb, _ = admins
+    a_id, _b_id = linked(ca, cb)
+    sent = {"kind": "initials", "initials": "JC", "color": color}
+    with b.db.tx(unscoped="test") as s:
+        s.query(Setting).filter(Setting.key == "householdAvatar").delete()
+        s.add(
+            Setting(
+                updatedById=SYSTEM,
+                id=ids.new_id("Setng"),
+                key="householdAvatar",
+                value=json.dumps(sent),
+            )
+        )
+    make_user(b, "dave")
+    out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
+    assert out["refusal"] is None
+    assert "dave" in {u["username"] for u in out["users"]}, "the rest of it kept too"
+    assert links_of(ca)["links"][0]["householdAvatar"] == {**sent, "color": kept}
+
+
+@pytest.mark.parametrize(
     ("payload", "why"),
     [
         ({"household": ["x"]}, "its household isn't an object"),
@@ -316,11 +345,6 @@ def test_a_peers_avatar_on_a_key_past_this_palette_is_kept_on_the_one_it_folds_o
         (
             {"household": {"avatar": {"kind": "image", "image": "data:image/gif;base64,R0"}}},
             "its household's avatar isn't a PNG, JPEG or WebP image of up to 192 KB",
-        ),
-        # Its colour is a key of the palette, never a colour's value (S12.8.1.2).
-        (
-            {"household": {"avatar": {"kind": "initials", "initials": "JC", "color": "#a98bff"}}},
-            "its household's avatar isn't a colour of the palette, such as c5",
         ),
         ({"household": {"serverName": 7}}, "its server name isn't text"),
         ({"household": {"name": "x" * 61}}, "its household's name is longer than 60 characters"),

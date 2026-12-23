@@ -16,7 +16,8 @@ tables; 15 is not a section:
       initials, which shows a small swatch of it; a new server's avatar is on green (`c5`). A
       colour that is none of the palette's keys is refused at Save, at the colour (*Must be
       one of the palette's colours.*). A linked server sends the key (S11), shown here on
-      this server's palette, a key past it taken as S12.8.1.3 says.
+      this server's palette: a key past it taken as S12.8.1.3 says, and a colour an older
+      release sends as its value, or one malformed, as S12.8.1.4 says, never refused.
 2. **Email (SMTP)**: host, port, security (STARTTLS, TLS or none), username, password (a
    secret, set with the password again), from address, and **Send Test Email**, which sends
    to the admin at once and says what failed. A sign-in needs STARTTLS or TLS: with security

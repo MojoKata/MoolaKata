@@ -118,3 +118,32 @@ def test_a_tables_check_holds_the_palettes_own_keys():
     assert palette.among("colour") == (
         "colour IN ('c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12')"
     )
+
+
+def test_the_shades_a_colour_is_matched_against_are_the_themes():
+    """S12.8.1.4: the key nearest a colour is found among the keys' colours as tokens.css sets
+    them."""
+    for selector, tokens in themes().items():
+        assert tuple(tokens[f"--{k}"] for k in palette.KEYS) == palette.SHADES, selector
+
+
+@pytest.mark.parametrize("key", palette.KEYS)
+def test_each_keys_own_colour_is_nearest_itself(key):
+    assert palette.nearest(palette.SHADES[palette.KEYS.index(key)]) == key
+
+
+@pytest.mark.parametrize(
+    ("colour", "key"),
+    [("#ff0000", "c1"), ("#FF8000", "c2"), ("#00ff00", "c5"), ("#0000ff", "c8"),
+     ("#4fc6d6", "c7"), ("#7a4b9c", "c10"), ("#ff00ff", "c11")],
+)  # fmt: skip
+def test_a_colour_sent_as_a_value_is_the_key_nearest_its_hue(colour, key):
+    """S12.8.1.4: by its hue, in either case of its digits."""
+    assert palette.nearest(colour) == key
+
+
+@pytest.mark.parametrize(
+    "sent", ["#808080", "#000000", "#ffffff", "#fff", "#12345", "#1234567", "808080", "c3", 7, None]
+)
+def test_a_grey_or_anything_not_a_colour_is_nearest_no_key(sent):
+    assert palette.nearest(sent) is None
