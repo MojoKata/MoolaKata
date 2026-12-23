@@ -30,7 +30,7 @@ RECEIPTS = "#receipts"  # an item's files were sent: its share includes receipts
 SENT = "sent"  # an item's entry the peer has
 PHASES = ("rows", "files", "docs")
 # The kinds whose rows hang on the other items shared and their people (records.py).
-DEPENDENT = frozenset({"person", "gift-plan"})
+DEPENDENT = frozenset({"person", "gift-plan", "budget", "tax-book"})
 
 
 class CursorError(Exception):
@@ -299,9 +299,9 @@ def first_part(
         )
         removed = [] if full else sorted(set(had) - set(items))
         if whole or removed:
-            # What a person or gift plan sends hangs on the other items and their people (a
-            # relationship between two shared, a gift's account named only when shared): they
-            # go whole whenever those change.
+            # What a person, gift plan, budget or tax book sends hangs on the other items and
+            # their people (a relationship between two shared, an account named only when
+            # shared): they go whole whenever those change.
             whole = sorted(set(whole) | {i for i in items if items[i].kind in DEPENDENT})
         plan = Plan(upTo=up_to, since=since, full=full, items=sorted(items), whole=whole)
         listed = set(whole)

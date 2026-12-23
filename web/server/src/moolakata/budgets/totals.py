@@ -219,7 +219,8 @@ class Source(Basis):
 
 def stand_in(budget_id: str, account_id: str) -> str:
     """An account not shared with the viewer, named in a budget's totals: the same for that
-    budget and account every month, and nothing else of it."""
+    budget and account every month, and nothing else of it. A budget's or tax book's rows name
+    such an account, or a transaction of one, by the same (links/records.py)."""
     return "~" + hashlib.sha256(f"{budget_id}|{account_id}".encode()).hexdigest()[:12]
 
 

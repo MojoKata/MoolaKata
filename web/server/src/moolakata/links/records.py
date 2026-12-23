@@ -76,7 +76,8 @@ class Source:
     on the table or the last of `via` (none: it comes first, before every dated record).
     `keep`: a further condition, given the items in the change; `needs`: whether an item sends
     it at all (a share's Include receipts); `omit`: columns sent empty; `columns`: the only
-    columns sent, the rest empty."""
+    columns sent, the rest empty; `mask`: the row as it crosses, given the items and what was
+    read with it, `extra` (labelled columns a mask reads, never sent)."""
 
     kind: str
     table: str
@@ -90,10 +91,14 @@ class Source:
     omit: tuple[str, ...] = ()
     columns: tuple[str, ...] | None = None
     mask: Callable | None = None
+    extra: Callable | None = None
 
     @property
     def t(self):
         return T(self.table)
+
+    def _extra(self) -> list:
+        return self.extra() if self.extra is not None else []
 
     def _last(self):
         return T(self.via[-1][0]) if self.via else self.t
@@ -125,7 +130,11 @@ class Source:
         cols = [c for c in t.c if not c.computed]
         if not (whole or changed):
             return select(
-                literal("").label("_d"), literal("").label("_k"), literal("").label("_i"), *cols
+                literal("").label("_d"),
+                literal("").label("_k"),
+                literal("").label("_i"),
+                *cols,
+                *self._extra(),
             ).where(false())
         if self.reach:
             used = union_all(*(r() for r in self.reach)).subquery()
@@ -137,7 +146,8 @@ class Source:
             )
             item = per.c.item
             q = select(self.date_col().label("_d"), self.key_col().label("_k"), item.label("_i"))
-            q = q.add_columns(*cols).select_from(t.join(per, t.c[self.match] == per.c.rid))
+            q = q.add_columns(*cols, *self._extra())
+            q = q.select_from(t.join(per, t.c[self.match] == per.c.rid))
             fresh = (seq > since) | (per.c.seq > since)
         else:
             joined = t
@@ -145,7 +155,7 @@ class Source:
                 joined = joined.join(T(name), on())
             item = (self._last()).c[self.item]
             q = select(self.date_col().label("_d"), self.key_col().label("_k"), item.label("_i"))
-            q = q.add_columns(*cols).select_from(joined)
+            q = q.add_columns(*cols, *self._extra()).select_from(joined)
             fresh = seq > since
         terms = []
         if whole:
@@ -174,7 +184,7 @@ class Source:
                 v = None
             out[c.name] = plain(v)
         if self.mask is not None:
-            out = self.mask(out, items, m["_i"])
+            out = self.mask(out, items, m)
         return out
 
 
@@ -326,11 +336,11 @@ def _receipts(it) -> bool:
     return it.includeReceipts
 
 
-def _account_not_shared(row: dict, items, item_id: str) -> dict:
+def _account_not_shared(row: dict, items, m) -> dict:
     """A gift's transaction as a small entry: its date and amount, and its account only when
     that account is shared with the same people, else none: *an account not shared*
     (S11.3.1)."""
-    plan = items.get(item_id)
+    plan = items.get(m["_i"])
     acct = items.get(row.get("accountId"))
     same = plan is not None and acct is not None and acct.kind == "account"
     if not (same and plan.viewers <= acct.viewers):
@@ -338,22 +348,74 @@ def _account_not_shared(row: dict, items, item_id: str) -> dict:
     return row
 
 
-def _accounts_stood_in(*columns: str) -> Callable:
-    """A budget's own row naming accounts (`columns`): each by its id only when that account
-    is shared with the same people, else by the stand-in its totals name it by, so the copy
-    works its figures out alike and learns no id of an account not shared (S11.3.1)."""
+def _alike(items, item_id: str) -> set[str]:
+    """The accounts shared with every one of an item's people: the only ones its rows name, or
+    whose transactions they name (S11.3.1)."""
+    holder = items.get(item_id)
+    if holder is None:
+        return set()
+    return {a.id for a in items.values() if a.kind == "account" and holder.viewers <= a.viewers}
 
-    def mask(row: dict, items, item_id: str) -> dict:
-        budget = items.get(item_id)
+
+# The account of the transaction a budget's move names, read with the move.
+TXN_ACCOUNT = "_txnAccount"
+
+
+def _txn_account(table: str):
+    def extra() -> list:
+        txn = T("Transaction")
+        return [
+            select(txn.c.accountId)
+            .where(txn.c.id == T(table).c.transactionId)
+            .scalar_subquery()
+            .label(TXN_ACCOUNT)
+        ]
+
+    return extra
+
+
+def _accounts_stood_in(*columns: str, txn: str | None = None) -> Callable:
+    """A row of a budget or tax book naming accounts (`columns`), or a transaction (`txn`,
+    its account read with it): each by its id only when that account is shared with the same
+    people, else by a stand-in of the item and that id, a budget's account the one its totals
+    name it by, so the copy works its figures out alike and learns no id of an account not
+    shared or of its transactions (S11.3.1)."""
+
+    def mask(row: dict, items, m) -> dict:
+        item_id = m["_i"]
+        alike = _alike(items, item_id)
         out = dict(row)
         for c in columns:
-            acct = items.get(row[c]) if row[c] else None
-            shared = acct is not None and acct.kind == "account"
-            if row[c] and not (shared and budget is not None and budget.viewers <= acct.viewers):
+            if row[c] and row[c] not in alike:
                 out[c] = stand_in(item_id, row[c])
+        if txn is not None and row[txn] and m[TXN_ACCOUNT] not in alike:
+            out[txn] = stand_in(item_id, row[txn])
         return out
 
     return mask
+
+
+def _names_alike(kind: str, table: str, txn: bool = False) -> Callable:
+    """A pair naming an account, or a transaction of one (`txn`), crosses only when that
+    account is shared with the same people as its item: its key is the pair, so it can't
+    cross under a stand-in (S11.3.1)."""
+
+    def keep(items, item):
+        t, tx = T(table), T("Transaction")
+        terms = []
+        for h in items.values():
+            alike = sorted(_alike(items, h.id)) if h.kind == kind else []
+            if not alike:
+                continue
+            named = (
+                t.c.transactionId.in_(select(tx.c.id).where(tx.c.accountId.in_(alike)))
+                if txn
+                else t.c.accountId.in_(alike)
+            )
+            terms.append(and_(item == h.id, named))
+        return or_(*terms) if terms else false()
+
+    return keep
 
 
 def _benchmark_since(items, item):
@@ -593,22 +655,35 @@ SOURCES: tuple[Source, ...] = (
         "budgetId",
         mask=_accounts_stood_in("accountId", "movedFromId", "paidFromId"),
     ),
-    Source("budget", "BudgetLeaveOuts", "budgetId"),
+    Source(
+        "budget",
+        "BudgetLeaveOuts",
+        "budgetId",
+        keep=_names_alike("budget", "BudgetLeaveOuts", True),
+    ),
     Source("budget", "BudgetLine", "budgetId", "fromMonth", mask=_accounts_stood_in("heldInId")),
-    Source("budget", "BudgetMove", "budgetId", "month", mask=_accounts_stood_in("cardId")),
+    Source(
+        "budget",
+        "BudgetMove",
+        "budgetId",
+        "month",
+        mask=_accounts_stood_in("cardId", txn="transactionId"),
+        extra=_txn_account("BudgetMove"),
+    ),
     Source("budget", "BudgetReview", "budgetId", "month"),
     Source("budget", "Category", reach=_BUDGET_CATEGORIES + _parents(_BUDGET_CATEGORIES)),
     # A tax book's own rows; its documents' file names and files only with Include receipts
     # (S11.5.1): without, a document has no file name to cross, as its row holds none.
     Source("tax-book", "TaxBook"),
     Source("tax-book", "TaxBookFiler", "bookId"),
-    Source("tax-book", "TaxBookAccount", "bookId"),
+    Source("tax-book", "TaxBookAccount", "bookId", mask=_accounts_stood_in("accountId")),
     Source("tax-book", "TaxBookDependent", "bookId"),
     Source(
         "tax-book",
         "TaxDependentAccounts",
         "bookId",
         via=(("TaxBookDependent", _on("TaxDependentAccounts", "dependentId", "TaxBookDependent")),),
+        keep=_names_alike("tax-book", "TaxDependentAccounts"),
     ),
     Source("tax-book", "Filing", "bookId", "dueDate"),
     Source("tax-book", "TaxBookChange", "bookId"),
