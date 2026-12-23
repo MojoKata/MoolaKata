@@ -478,8 +478,11 @@ def test_a_readers_projection_shows_its_inputs_read_and_run_off(browser, househo
     read_only(card)
     assert card.locator("#f-retirement-age").inner_text() == "62"
     assert card.locator("#f-contribution").inner_text() == "$30,000.00"
-    # The portfolio it is built on isn't shared with the reader: said so, never its id.
-    assert card.locator("#f-built-on").inner_text() == "Not shared with you"
+    # The portfolio it is built on isn't shared with the reader: named all the same, never by
+    # its id (S10.3.3).
+    label = h.c.get(f"/ui/api/projections/{h.extra['retire']['id']}").json()["builtOnLabel"]
+    assert label.startswith("Portfolio: ")
+    assert card.locator("#f-built-on").inner_text() == label
     assert problems == []
     page.close()
 
@@ -487,9 +490,9 @@ def test_a_readers_projection_shows_its_inputs_read_and_run_off(browser, househo
 def test_a_writer_shared_none_of_its_accounts_sees_built_on_off_and_changes_the_rest(
     browser, household, reader
 ):
-    """S6.1, S12.19.1: a writer shared a projection but none of the accounts it is built on
-    sees Built on read as not shared with them, saying why, never as the first option; what
-    they may change stays theirs to, and a save keeps what it is built on."""
+    """S6.1, S12.19.1, S10.3.3: a writer shared a projection but none of the accounts it is
+    built on sees Built on read, by the account's name, saying why, never as the first option;
+    what they may change stays theirs to, and a save keeps what it is built on."""
     h = household
     on = {"kind": "accounts", "ids": [h.extra["savings"]["id"]]}
     goal = {"target": 50000, "date": "2030-01-01", "monthly": 0, "fees": 0.1}
@@ -501,7 +504,7 @@ def test_a_writer_shared_none_of_its_accounts_sees_built_on_off_and_changes_the_
         )
         card = page.locator("form.card:has(h3:has-text('Inputs'))")
         built = card.locator("#f-built-on")
-        assert built.inner_text() == "Not shared with you"
+        assert built.inner_text() == h.extra["savings"]["name"]
         assert built.get_attribute("data-tip").startswith("None of the accounts it is built on")
         page.fill("#f-monthly", "250")
         card.locator("button.primary").click()
@@ -517,9 +520,9 @@ def test_a_writer_shared_none_of_its_accounts_sees_built_on_off_and_changes_the_
 def test_a_writer_not_shared_its_portfolio_sees_built_on_off_and_changes_the_rest(
     browser, household, reader
 ):
-    """S6.1, S12.19.1: a writer shared a projection but not the portfolio it is built on sees
-    Built on read as not shared with them, saying why, never as the first option; a save of
-    the rest keeps the portfolio, never refused as one they didn't choose."""
+    """S6.1, S12.19.1, S10.3.3: a writer shared a projection but not the portfolio it is built
+    on sees Built on read, by the portfolio's name, saying why, never as the first option; a
+    save of the rest keeps the portfolio, never refused as one they didn't choose."""
     h = household
     port = made(make(h.c, "Portf", name="Reader's nest egg", accountIds=[h.extra["savings"]["id"]]))
     on = {"kind": "portfolio", "id": port["id"]}
@@ -532,7 +535,7 @@ def test_a_writer_not_shared_its_portfolio_sees_built_on_off_and_changes_the_res
         )
         card = page.locator("form.card:has(h3:has-text('Inputs'))")
         built = card.locator("#f-built-on")
-        assert built.inner_text() == "Not shared with you"
+        assert built.inner_text() == "Portfolio: Reader's nest egg"
         assert built.get_attribute("data-tip").startswith("The portfolio it is built on")
         page.fill("#f-monthly", "250")
         card.locator("button.primary").click()
@@ -677,10 +680,11 @@ def test_a_group_and_a_written_email_open_from_their_tools(browser, household, r
 def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
     browser, household, reader
 ):
-    """S7.1.1, S12.19.1: Rita writes an envelope budget counting a card and a savings account
-    neither shared with her. The card's line owed, not backed, shows Cover from… off; in Where
-    the money is, the money landed in the savings and moved in from the budget's checking show
-    Assign and Keep as Account's Own off; each says why."""
+    """S7.1.1, S12.19.1, S10.3.3: Rita writes an envelope budget counting a card and a savings
+    account neither shared with her. The card's line owed, not backed, is hers to cover, the
+    budget naming the card; in Where the money is, the money landed in the savings and moved in
+    from the budget's checking, transactions she isn't shared, show Assign and Keep as
+    Account's Own off, each saying why."""
     from test_budgets import cats, save_plan
     from test_reserves import reserves_on
 
@@ -707,10 +711,9 @@ def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
         page, problems = signed_in_as_reader(
             browser, h, f"/ui/budgets/{b['id']}/month", "text=owed, not backed"
         )
-        off(
-            page,
-            "Cover from…",
-            "Only someone this account is shared with can cover its card's line",
+        cover = page.locator("[data-help=cover-from]")
+        assert (
+            cover.get_attribute("aria-disabled") is None and cover.get_attribute("data-tip") is None
         )
         page.goto(h.base + f"/ui/budgets/{b['id']}/where")
         wait(page, "text=Unassigned", problems)

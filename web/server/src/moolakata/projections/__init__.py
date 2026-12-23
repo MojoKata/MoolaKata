@@ -397,8 +397,8 @@ class Prepared:
 
 def base_of(s: Session, p: Projection, viewer: str) -> BuiltOn:
     """What it is built on today. Its owner reads their own; one it is shared with sees its
-    results (S6.1), worked out as the server over the owner's accounts, and a portfolio or an
-    account they aren't shared is named as such, never by its name."""
+    results (S6.1), worked out as the server over the owner's accounts, and the portfolio or
+    accounts it is built on by name, shared with them or not (S10.3.3)."""
     spec = json.loads(p.builtOn)
     if viewer == p.ownerId:
         return built_on(s, viewer, spec)
@@ -409,11 +409,10 @@ def base_of(s: Session, p: Projection, viewer: str) -> BuiltOn:
     seen = _seen(s, viewer)
     # The mix is what the accounts hold: seen only by one shared them all (S5.1.1).
     base.whole = all(a.id in seen for a in base.accounts)
-    # One it is shared with sees a portfolio by name only as they read it, deleted or not.
-    if kind == "portfolio" and access.perms(s, Portfolio, spec["id"], viewer) is None:
+    # A portfolio its owner no longer reads is named, deleted, only to one who read it until
+    # then (R3.14).
+    if kind == "portfolio" and base.unchosen:
         base.label = _gone(s, spec, viewer)
-    elif kind == "accounts" and len(base.accounts) == 1 and not base.whole:
-        base.label = "an account not shared with you"
     return base
 
 

@@ -38,7 +38,8 @@ from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["budgets"])
 
-# An account a viewer may not see, never named nor its id given (S7.1.1, S11.3.1).
+# An account a viewer may not see and the budget isn't built from, never named nor its id
+# given (S7.1.1, S11.3.1).
 NOT_SHARED = "an account not shared"
 
 
@@ -386,13 +387,25 @@ def _accounts_of(s, b: Budget, viewer: str | None = None) -> list[str]:
     return budgets.account_ids(s, b, viewer, clock.today())
 
 
-def _names(s, viewer: str, account_ids) -> dict[str, str]:
-    """The names of the accounts a viewer may see: their own and those shared with them, so a
-    shared budget never names another account (S7.1.1, S11.3.1)."""
+def _visible(s, viewer: str, account_ids) -> dict[str, str]:
+    """The names of the accounts a viewer may see: their own and those shared with them, whose
+    transactions they see too (S7.1.1)."""
     wanted = {x for x in account_ids if x}
     if not wanted:
         return {}
     return {a.id: a.name for a, _ in access.accounts(s, viewer, Account.id.in_(wanted))}
+
+
+def _names(s, viewer: str, account_ids, budget_id: str) -> dict[str, str]:
+    """The names of the accounts a viewer may see, and of those the budget is built from,
+    shared with them or not (S10.3.3); never another account (S7.1.1, S11.3.1)."""
+    wanted = {x for x in account_ids if x}
+    out = _visible(s, viewer, wanted)
+    if wanted - set(out):
+        with scoping.as_server(s, "the accounts a budget is built from, by name", False) as srv:
+            built = budgets.named(srv, srv.get(Budget, budget_id))
+        out |= {k: a.name for k, a in built.items() if k in wanted}
+    return out
 
 
 def _user_names(s, user_ids) -> dict[str, str]:
@@ -438,12 +451,15 @@ def _as_server(s, b: Budget) -> Iterator[tuple[Session, Budget]]:
 def shape(s, b: Budget, held: Perms, viewer: str | None = None) -> BudgetRow:
     owner = s.get(User, b.ownerId)
     shared = len(access.holders_of(s, Budget, b.id)) - 1 if held.shareable else 0
-    accts = _accounts_of(s, b, viewer)
-    rows = list(s.scalars(ordered(select(Account).where(Account.id.in_(accts)), "default")))
-    roles = plan.roles(s, b, rows, clock.today(), viewer)
+    # The accounts it counts and their roles, as the server works them out for the viewer: the
+    # budget names them to everyone it is shared with (S10.3.3).
+    with _as_server(s, b) as (srv, sb):
+        accts = _accounts_of(srv, sb, viewer)
+        rows = list(srv.scalars(ordered(select(Account).where(Account.id.in_(accts)), "default")))
+        roles = plan.roles(srv, sb, rows, clock.today(), viewer)
     if viewer is not None:
-        # A role chosen by the owner may name an account the viewer can't see (S7.1.1).
-        seen = _names(s, viewer, {x for r in roles for x in (r.paidFromId, r.movedFromId)})
+        # A role chosen by the owner may name another's account the viewer can't see (S7.1.1).
+        seen = _names(s, viewer, {x for r in roles for x in (r.paidFromId, r.movedFromId)}, b.id)
         for r in roles:
             r.paidFromId = r.paidFromId if r.paidFromId in seen else None
             r.movedFromId = r.movedFromId if r.movedFromId in seen else None
@@ -619,24 +635,28 @@ def budget_month(
         b, _ = access.budget(s, c.id, budget_id)
         with _as_server(s, b) as (srv, sb):
             m = budgets.month_view(srv, sb, _month(month), clock.today(), c.id)
-        names = _names(
-            s,
-            c.id,
+        wanted = (
             {x.accountId for x in m.moved}
             | {x.otherAccountId for x in m.moved}
             | {x.accountId for x in m.cards}
-            | {r.heldInId for r in m.rows},
+            | {r.heldInId for r in m.rows}
         )
+        names = _names(s, c.id, wanted, b.id)
+        seen = set(_visible(s, c.id, wanted))
         # A projection is named only to one who may read it (S7.2.1).
         pids = {r.projectionId for r in m.rows if r.projection}
         readable = set(s.scalars(select(Projection.id).where(Projection.id.in_(pids))))
-        return month_out(m, names, readable, _moves_out(s, b, m.month, c.id), b.version)
+        return month_out(m, names, seen, readable, _moves_out(s, b, m.month, c.id), b.version)
 
 
-def month_out(m, names: dict[str, str], readable: set[str], moves: list, version: int) -> MonthView:
-    """A month's figures as the screen reads them, for a viewer: the accounts they may see
-    by name (`names`), others as *an account not shared*, and the projections they may read
-    (S7.1.1, S7.2.1). The same for a linked copy's figures (S11.3.1.2)."""
+def month_out(
+    m, names: dict[str, str], seen: set[str], readable: set[str], moves: list, version: int
+) -> MonthView:
+    """A month's figures as the screen reads them, for a viewer: the accounts they may see and
+    those the budget is built from by name and id (`names`), others as *an account not shared*;
+    the transactions of only those they may see (`seen`), the others' added into one row each
+    way; and the projections they may read (S7.1.1, S7.2.1, S10.3.3). The same for a linked
+    copy's figures (S11.3)."""
     return MonthView(
         month=m.month,
         rows=[
@@ -660,13 +680,13 @@ def month_out(m, names: dict[str, str], readable: set[str], moves: list, version
         moved=_withheld(
             (
                 (
-                    None if x.accountId in names else (x.accountId, x.amount < 0),
+                    None if x.accountId in seen else (x.accountId, x.amount < 0),
                     MovedRow(
                         transactionId=x.transactionId,
                         date=x.date,
                         accountName=names.get(x.accountId, NOT_SHARED),
                         otherAccountName=None
-                        if x.accountId not in names
+                        if x.accountId not in seen
                         else "a deleted account"
                         if x.otherDeleted
                         else names.get(x.otherAccountId, NOT_SHARED),
@@ -801,10 +821,10 @@ class PlanOut(Model):
     lines: list[LineOut]
 
 
-def _seen(s, viewer: str, account_ids) -> set[str]:
-    """Of these accounts, those the viewer may see: a reserve held in another is given to them
-    with no account (S7.1.1, S11.3.1)."""
-    return set(_names(s, viewer, {x for x in account_ids if x}))
+def _seen(s, viewer: str, account_ids, budget_id: str) -> set[str]:
+    """Of these accounts, those the viewer may see or the budget is built from: a reserve held
+    in another's account they can't see is given to them with no account (S7.1.1, S10.3.3)."""
+    return set(_names(s, viewer, {x for x in account_ids if x}, budget_id))
 
 
 def _line_out(ln: BudgetLine, seen: set[str]) -> LineOut:
@@ -842,7 +862,7 @@ def get_plan(
         tr = budgets.tree(s)
         tie = sort_key(BudgetLine)
         ordered = sorted(lines.values(), key=lambda ln: (tr.label(ln.categoryId), tie(ln)))
-        seen = _seen(s, c.id, (ln.heldInId for ln in ordered))
+        seen = _seen(s, c.id, (ln.heldInId for ln in ordered), b.id)
         return PlanOut(month=m, lines=[_line_out(ln, seen) for ln in ordered])
 
 
@@ -1009,7 +1029,7 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
         if later is not None:
             # A line from that month made since this one was read (by another change, or a
             # taking out): this one no longer holds then, so the change is stale (S13.8.6).
-            raise stale(_line_out(later, _seen(ctx.s, ctx.caller.id, [later.heldInId])))
+            raise stale(_line_out(later, _seen(ctx.s, ctx.caller.id, [later.heldInId], b.id)))
         else:
             ctx.s.add(
                 BudgetLine(
@@ -1033,7 +1053,7 @@ def _line_delete(ctx, ln: BudgetLine) -> None:
 
 def _line_read(ctx, record_id: str) -> LineOut:
     ln = ctx.s.get(BudgetLine, record_id)
-    return _line_out(ln, _seen(ctx.s, ctx.caller.id, [ln.heldInId]))
+    return _line_out(ln, _seen(ctx.s, ctx.caller.id, [ln.heldInId], ln.budgetId))
 
 
 save.register(
@@ -1066,7 +1086,7 @@ def _moves_out(s, b: Budget, month: dt.date, viewer: str) -> list[MoveOut]:
         )
     ).all()
     users = _user_names(s, {m.createdById for m in rows})
-    cards = _names(s, viewer, {m.cardId for m in rows})
+    cards = _names(s, viewer, {m.cardId for m in rows}, b.id)
 
     def label(cat_id: str | None, landed: bool, side: str, card: str | None = None) -> str:
         if cat_id and cat_id in tr.by_id:
@@ -1110,12 +1130,16 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
         if v is not None and (v not in cats or cats[v].kind == "transfer"):
             raise refuse(f, "category-unknown", "Choose a category.")
     if body.cardId is not None:
-        card = s.get(Account, body.cardId)
+        # One of the budget's cards, shared with the one moving or not: the budget names it
+        # to everyone it is shared with (S10.3.3).
+        with scoping.as_server(s, "an envelope budget's card, to move to its line", False) as srv:
+            card = srv.get(Account, body.cardId)
+            counted = budgets.account_ids(srv, srv.get(Budget, b.id), c.id, body.month)
         if (
             b.method != "envelope"
             or card is None
             or card.type != "credit-card"
-            or card.id not in budgets.account_ids(s, b, None, body.month)
+            or card.id not in counted
             or body.toCategoryId is not None
         ):
             raise refuse("cardId", "card-unknown", "One of an envelope budget's cards.")
@@ -1218,15 +1242,16 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
             held = reserves.held_in(srv, Source(srv, sb, c.id), m)
             owed = {a.id: _card_month(srv, a, m) for a in rows if a.type == "credit-card"}
         # Every account the view names: one reserves are still held in after it left the
-        # budget's accounts (S7.1.7) is named to whoever may see it, as any other (S7.1.1).
-        names = _names(
-            s,
-            c.id,
+        # budget's accounts (S7.1.7) is named as any other the budget is built from (S10.3.3);
+        # what landed in one is shown only to whoever may see its transactions (S7.1.1).
+        wanted = (
             {a.id for a in rows}
             | {x for r in roles.values() for x in (r.paidFromId, r.movedFromId)}
             | {h.accountId for h in held}
-            | {y for h in held for x in h.between for y in (x.fromId, x.toId)},
+            | {y for h in held for x in h.between for y in (x.fromId, x.toId)}
         )
+        names = _names(s, c.id, wanted, b.id)
+        seen = set(_visible(s, c.id, wanted))
 
         def named(account_id: str | None) -> str | None:
             return names.get(account_id, NOT_SHARED) if account_id else None
@@ -1238,7 +1263,7 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
         for h in held:
             frm = roles.get(h.accountId)
             moved_from = frm.movedFromId if frm else None
-            hidden = h.accountId not in names
+            hidden = h.accountId not in seen
             out.append(
                 HeldInOut(
                     accountId=shown(h.accountId),
@@ -1666,7 +1691,7 @@ def review(budget_id: str, request: Request, c: Caller = Depends(caller), month:
             if active:
                 held = reserves.held_in(srv, Source(srv, sb, c.id), m)
         ends = {y for h in held for x in h.between for y in (x.fromId, x.toId)}
-        names = _names(s, c.id, {h.accountId for h in held} | ends)
+        names = _names(s, c.id, {h.accountId for h in held} | ends, b.id)
         to_move = []
         for h in held:
             if h.toMove:
@@ -1862,9 +1887,9 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
             "oldest first",
         )
     ).all()
-    # An entry names its account only to someone the account is shared with too; the owner's
-    # other accounts are *an account not shared* (S7.1.1, S11.3.1).
-    names = _names(s, c.id, accts)
+    # An entry names its account, one the budget counts, to everyone it is shared with
+    # (S10.3.3).
+    names = _names(s, c.id, accts, b.id)
     return [
         RecurringRow(
             payee=x.payee,
@@ -2067,12 +2092,16 @@ def _ba_rows(s, b: Budget) -> list[BudgetAccount]:
 
 @router.get("/budgets/{budget_id}/accounts", response_model=list[BudgetAccountOut])
 def budget_accounts(budget_id: str, request: Request, c: Caller = Depends(caller)):
-    """The budget's accounts over months, each a record: those the caller can see (S7.1.1)."""
+    """The budget's accounts over months, each a record: those the caller can see and those
+    it is built from (S7.1.1, S10.3.3)."""
     with server(request).db.read(user=c.id) as s:
         b, _ = access.budget(s, c.id, budget_id)
-        seen = {a.id for a, _ in access.accounts(s, c.id)}
-        out = [_ba_out(m) for m in _ba_rows(s, b) if m.accountId in seen]
-        for x in out:  # a role may name one the caller can't see
+        rows = _ba_rows(s, b)
+        seen = _seen(
+            s, c.id, {x for m in rows for x in (m.accountId, m.paidFromId, m.movedFromId)}, b.id
+        )
+        out = [_ba_out(m) for m in rows if m.accountId in seen]
+        for x in out:  # a role may name another's account the caller can't see (R3.4)
             x.paidFromId = x.paidFromId if x.paidFromId in seen else None
             x.movedFromId = x.movedFromId if x.movedFromId in seen else None
         return out

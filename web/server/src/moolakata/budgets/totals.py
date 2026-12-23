@@ -14,11 +14,10 @@ accounts. A month's totals are kept as `cache.py` keeps a month's figures, under
 version they were worked out from.
 
 `Basis` is what the second step reads: the budget's own rows and these totals. `Source` reads
-them here; `Copy` from what a link brought (S11.3.1.2), where an account not shared with the
-viewer is named by a stand-in of its own, never its id."""
+them here; `Copy` from what a link brought (S11.3.1.2), each account by its id, as the budget
+names the accounts it is built from to everyone it is shared with (S10.3.3)."""
 
 import datetime as dt
-import hashlib
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -219,27 +218,18 @@ class Source(Basis):
 # ---------- crossing a link (S11.3.1.2, link-protocol.md §6) ----------
 
 
-def stand_in(budget_id: str, account_id: str) -> str:
-    """An account not shared with the viewer, named in a budget's totals: the same for that
-    budget and account every month, and nothing else of it. A budget's or tax book's rows name
-    such an account, or a transaction of one, by the same (links/records.py)."""
-    return "~" + hashlib.sha256(f"{budget_id}|{account_id}".encode()).hexdigest()[:12]
-
-
 def _d(x) -> str | None:
     return None if x is None else str(x)
 
 
-def crossing(mt: MonthTotals, budget_id: str, shared: set[str]) -> dict:
-    """A month's totals as they cross: each account by its id when it is shared with the
-    viewer (`shared`), else by its stand-in; the transfers to sort as their sums."""
+def crossing(mt: MonthTotals) -> dict:
+    """A month's totals as they cross: each account by its id (S10.3.3); the transfers to sort
+    as their sums."""
     return {
         "month": mt.month.isoformat(),
         "accounts": [
             {
-                "account": a.accountId
-                if a.accountId in shared
-                else stand_in(budget_id, a.accountId),
+                "account": a.accountId,
                 "card": a.card,
                 "order": a.order,
                 "categories": [
@@ -280,9 +270,15 @@ def arrived(d: dict) -> MonthTotals:
 
 
 def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dict:
-    """What else the figures read at the source (link-protocol.md §6): the categories the
-    totals name with their parents, each year's Gifts and Giving, and the savings lines'
+    """What else the figures read at the source (link-protocol.md §6): the accounts the budget
+    is built from, by id, name and kind, shared with the viewer or not (S10.3.3); the categories
+    the totals name with their parents, each year's Gifts and Giving, and the savings lines'
     projections the viewer may read (S7.2.1)."""
+    from ..store.entities.accounts import Account
+    from ..store.sortings import sort_key
+    from . import named as built_from
+
+    built = {a.id: a for a in src.accounts} | built_from(src.s, src.budget)
     named: set[str] = set()
     years = sorted({m.year for m in months})
     elsewhere = {str(y): {k: str(v) for k, v in src.elsewhere(y).items()} for y in years}
@@ -300,6 +296,10 @@ def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dic
             if got is not None:
                 projections[ln.projectionId] = [got[0], str(got[1])]
     return {
+        "accounts": [
+            {"id": a.id, "name": a.name, "type": a.type}
+            for a in sorted(built.values(), key=sort_key(Account))
+        ],
         "categories": [
             {
                 "id": c.id,
@@ -378,19 +378,13 @@ class Copy(Basis):
     months: dict[dt.date, MonthTotals]
     years: dict[int, dict[str, Decimal]] = field(default_factory=dict)
     projections: dict[str, tuple[str, Decimal]] = field(default_factory=dict)
+    # The accounts the budget is built from, by id: their names (S10.3.3).
+    accounts: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    def of(
-        cls,
-        rows: dict[str, list[dict]],
-        totals: dict[str, dict],
-        shared: frozenset[str] = frozenset(),
-    ) -> Copy:
-        """From the item's rows by table and its totals by key. `shared`: the accounts shared
-        with the viewer, which the rows name by their stand-ins when not every one of the
-        budget's people has them, and the viewer's totals by their ids (S11.3.1)."""
+    def of(cls, rows: dict[str, list[dict]], totals: dict[str, dict]) -> Copy:
+        """From the item's rows by table and its totals by key."""
         budget = typed("Budget", rows["Budget"][0])
-        back = {stand_in(budget.id, a): a for a in shared}
         plan = totals.get("plan") or {}
         cats = {r["id"]: r for r in rows.get("Category", []) if not r.get("deleted")}
         for c in plan.get("categories") or []:
@@ -416,10 +410,6 @@ class Copy(Basis):
         )
         live = [typed("BudgetLine", r) for r in rows.get("BudgetLine", [])]
         moves = [typed("BudgetMove", r) for r in rows.get("BudgetMove", [])]
-        for ln in live:
-            ln.heldInId = back.get(ln.heldInId, ln.heldInId)
-        for mv in moves:
-            mv.cardId = back.get(mv.cardId, mv.cardId)
         months = {}
         for k, v in totals.items():
             if k.startswith("month:"):
@@ -439,6 +429,7 @@ class Copy(Basis):
                 k: (name, Decimal(monthly))
                 for k, (name, monthly) in (plan.get("projections") or {}).items()
             },
+            accounts={a["id"]: a["name"] for a in plan.get("accounts") or []},
         )
 
     def month(self, month: dt.date) -> MonthTotals:

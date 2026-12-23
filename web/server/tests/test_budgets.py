@@ -552,9 +552,9 @@ def test_recurring_finds_series_and_flags_missed_and_changed():
     assert found["Spotify"].missed
 
 
-def test_a_shared_budget_names_only_the_accounts_shared_with_its_viewer(server, frozen):
-    # S7.1.1, S11.3.1: a receiver sees the owner's recurring payments, but the account behind
-    # one is named only to someone it is shared with too.
+def test_a_shared_budget_names_the_accounts_it_counts_to_its_viewer(server, frozen):
+    # S7.1.1, S10.3.3: a receiver sees the owner's recurring payments, and the account behind
+    # one by its name and id, shared with them or not.
     c, acct, _, b = setup_budget(server)
     for m in (7, 8, 9, 10):
         add(c, acct["id"], "-15.49", f"2026-{m:02d}-05", payee="Netflix")
@@ -567,7 +567,7 @@ def test_a_shared_budget_names_only_the_accounts_shared_with_its_viewer(server, 
     ]
     (theirs,) = john.get(f"/ui/api/budgets/{b['id']}/recurring").json()["items"]
     assert mine["accountId"] == acct["id"] and mine["accountName"] == acct["name"]
-    assert theirs["accountId"] is None and theirs["accountName"] == "an account not shared"
+    assert theirs["accountId"] == acct["id"] and theirs["accountName"] == acct["name"]
     share(c, "account", acct["id"], users={john_id: "read"})
     (theirs,) = john.get(f"/ui/api/budgets/{b['id']}/recurring").json()["items"]
     assert theirs["accountName"] == acct["name"]
@@ -1040,12 +1040,12 @@ def test_a_budgets_account_names_are_of_those_asked_for_that_the_viewer_sees(ser
     see, and no others: none for none asked."""
     from moolakata.ui.budgets import _names
 
-    c, acct, _, _ = setup_budget(server)
+    c, acct, _, b = setup_budget(server)
     new_account(c, name="Ally", type="savings", mask="2222")
     uid = c.get("/ui/api/session").json()["user"]["id"]
     with server.db.read(user=uid) as s:
-        assert _names(s, uid, [acct["id"], None]) == {acct["id"]: acct["name"]}
-        assert _names(s, uid, [None]) == {}
+        assert _names(s, uid, [acct["id"], None], b["id"]) == {acct["id"]: acct["name"]}
+        assert _names(s, uid, [None], b["id"]) == {}
 
 
 def test_a_categorys_first_day_is_the_earliest_day_it_was_counted_on():

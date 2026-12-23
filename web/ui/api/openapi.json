@@ -36409,7 +36409,7 @@
     },
     "/ui/api/budgets/{budget_id}/accounts": {
       "get": {
-        "description": "The budget's accounts over months, each a record: those the caller can see (S7.1.1).",
+        "description": "The budget's accounts over months, each a record: those the caller can see and those\nit is built from (S7.1.1, S10.3.3).",
         "operationId": "budget_accounts_ui_api_budgets__budget_id__accounts_get",
         "parameters": [
           {
@@ -37008,7 +37008,7 @@
     },
     "/ui/api/budgets/{budget_id}/reimbursements": {
       "get": {
-        "description": "What the budget's accounts await, oldest first, each with the deposits that may pay it\nback among the caller's own accounts and those they can change. Once access to the budget\nis checked, read as the server reads it: every account `members` gives the caller, the\nowner's own among them; one not shared with the caller is never named, nor its rows' ids,\ndates or payees given, its rows added into one (S7.1.1).",
+        "description": "What the budget's accounts await, oldest first, each with the deposits that may pay it\nback among the caller's own accounts and those they can change. Once access to the budget\nis checked, read as the server reads it: every account `members` gives the caller, the\nowner's own among them; of one not shared with the caller, its name alone, never its rows'\nids, dates or payees, its rows added into one (S7.1.1, S10.3.3).",
         "operationId": "awaiting_ui_api_budgets__budget_id__reimbursements_get",
         "parameters": [
           {

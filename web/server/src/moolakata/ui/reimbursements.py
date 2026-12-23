@@ -16,8 +16,6 @@ from . import save
 from .conventions import ExactRoute, Model, Money
 from .deps import Caller, caller, server
 
-# How an account not shared with the viewer is named to them (S7.1.1).
-NOT_SHARED = "an account not shared"
 ZERO = reimbursements.ZERO
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["reimbursements"])
@@ -33,7 +31,8 @@ class Offer(Model):
 
 class AwaitingRow(Model):
     # No ids, date, payee, category, owed-by or age: an account not shared with the viewer,
-    # its rows added into one (S7.1.1).
+    # named, as the budget names the accounts it counts, its rows added into one (S7.1.1,
+    # S10.3.3).
     spendingId: str | None
     splitId: str | None
     date: dt.date | None
@@ -84,8 +83,8 @@ def awaiting(budget_id: str, request: Request, c: Caller = Depends(caller)):
     """What the budget's accounts await, oldest first, each with the deposits that may pay it
     back among the caller's own accounts and those they can change. Once access to the budget
     is checked, read as the server reads it: every account `members` gives the caller, the
-    owner's own among them; one not shared with the caller is never named, nor its rows' ids,
-    dates or payees given, its rows added into one (S7.1.1)."""
+    owner's own among them; of one not shared with the caller, its name alone, never its rows'
+    ids, dates or payees, its rows added into one (S7.1.1, S10.3.3)."""
     today = clock.today()
     with server(request).db.read(user=c.id) as s:
         b, _ = access.budget(s, c.id, budget_id)
@@ -93,6 +92,10 @@ def awaiting(budget_id: str, request: Request, c: Caller = Depends(caller)):
                                False) as srv:  # fmt: skip
             accts = budgets.account_ids(srv, srv.get(Budget, b.id), c.id, today)
             items = [x for x in reimbursements.marked(srv, accts) if x.awaited > 0]
+            # The budget names every account it counts (S10.3.3).
+            named = {
+                a.id: a.name for a in srv.scalars(select(Account).where(Account.id.in_(accts)))
+            }
         names = {a.id: a.name for a, _ in access.accounts(s, c.id, Account.id.in_(accts))}
         tr = budgets.tree(s)
         mine_names = {a.id: a.name for a in _writable(s, c.id)}
@@ -104,7 +107,7 @@ def awaiting(budget_id: str, request: Request, c: Caller = Depends(caller)):
                 if got is None:
                     got = withheld[item.accountId] = AwaitingRow(
                         spendingId=None, splitId=None, date=None, payee=None,
-                        accountName=NOT_SHARED, category=None, owedBy=None,
+                        accountName=named[item.accountId], category=None, owedBy=None,
                         reimbursable=ZERO, paidBack=ZERO, awaited=ZERO, ageDays=None, offers=[],
                     )  # fmt: skip
                     out.append(got)

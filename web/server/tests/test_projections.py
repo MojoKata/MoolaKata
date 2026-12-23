@@ -1086,8 +1086,8 @@ def test_a_viewer_tracks_only_the_accounts_shared_with_them(server, jane):
 
 @pytest.mark.parametrize("kind", ["portfolio", "accounts"])
 def test_one_shared_a_projection_sees_its_results_over_what_it_is_built_on(server, jane, kind):
-    # S6.1: its results are the projection's, worked out over its owner's accounts, though
-    # what it is built on isn't shared with them; named as not shared, never by its name.
+    # S6.1, S10.3.3: its results are the projection's, worked out over its owner's accounts,
+    # though what it is built on isn't shared with them; named by its name all the same.
     own = new_account(jane, name="Jane's savings", type="savings")
     add(jane, own["id"], "9000.00", "2026-10-01")
     built = {"kind": "accounts", "ids": [own["id"]]}
@@ -1108,8 +1108,8 @@ def test_one_shared_a_projection_sees_its_results_over_what_it_is_built_on(serve
     assert theirs["result"]["start"] == mine["result"]["start"] == Decimal("9000.00")
     assert theirs["result"]["percentiles"] == mine["result"]["percentiles"]
     assert mine["builtOnLabel"] in ("Portfolio: Jane's nest egg", "Jane's savings")
-    what = "a portfolio" if kind == "portfolio" else "an account"
-    assert row["builtOnLabel"] == theirs["builtOnLabel"] == f"{what} not shared with you"
+    assert row["builtOnLabel"] == theirs["builtOnLabel"] == mine["builtOnLabel"]
+    assert theirs["builtOn"] != built, "to choose among, only what is shared with them"
     # Shared with them, it is named as its owner names it: the portfolio, though its one
     # account isn't shared with them; the account.
     item = ("portfolio", built["id"]) if kind == "portfolio" else ("account", own["id"])

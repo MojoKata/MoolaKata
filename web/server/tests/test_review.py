@@ -257,9 +257,9 @@ def test_cash_before_payday_goes_to_each_who_follows_the_budget(server, frozen):
         assert a["title"] == "Checking dips below zero on the 25th"
 
 
-def test_cash_before_payday_names_no_account_not_shared_with_its_follower(server, frozen):
-    """S7.1.1, S7.6.1: John follows Jane's budget but doesn't read her Checking: his alert says
-    the account dips, unnamed, and gives no id of it."""
+def test_cash_before_payday_names_the_account_to_a_follower_not_shared_it(server, frozen):
+    """S7.1.1, S7.6.1, S10.3.3: John follows Jane's budget but doesn't read her Checking: his
+    alert names the account the budget counts, as hers does, and none of its transactions."""
     c, acct, _, b = setup_budget(server)
     john, john_id = _user(server, "john")
     share(c, "budget", b["id"], users={john_id: "write"})
@@ -276,5 +276,5 @@ def test_cash_before_payday_names_no_account_not_shared_with_its_follower(server
 
     assert [a["title"] for a in opened(c)] == ["Checking dips below zero on the 25th"]
     (a,) = opened(john)
-    assert a["title"] == "An account not shared dips below zero on the 25th"
-    assert acct["id"] not in str(a) and acct["name"] not in str(a)
+    assert a["title"] == "Checking dips below zero on the 25th"
+    assert "Car repair" not in str(a) and "Oak Street" not in str(a)
