@@ -2,7 +2,7 @@
 afresh once Import or Add closes, a transaction added showing at once."""
 
 import pytest
-from browser import choose, drawn_row, made, press_in_dialog, signed_in, wait
+from browser import choose, drawn_row, made, press_in_dialog, row_by_id, signed_in, wait
 from edits import make
 
 from moolakata.dev.waits import idle
@@ -55,24 +55,26 @@ def test_a_transaction_made_meanwhile_shows_the_reload_tool_which_brings_it_in(b
     reload = page.locator(".toolbar .grid-reload")
     page.locator("#f-search").fill("cov elsewhere")
     wait(page, "text=No transactions match", problems)
-    made(make(h.c, "Txn", accountId=acct["id"], date="2026-12-01", amount="-4.00", payee="Shop"))
+    shop = made(
+        make(h.c, "Txn", accountId=acct["id"], date="2026-12-01", amount="-4.00", payee="Shop")
+    )
     idle(1, page=page, why="no reload tool: the check, asked on the save's event, finds nothing")
     assert reload.count() == 0
     # The filter cleared is a new result, read afresh: Shop in it.
     page.locator("#f-search").fill("")
-    drawn_row(page, TXNS, "Shop")
+    row_by_id(page, TXNS, shop["id"])
     first = page.locator(
         ":is(table tbody tr, .grid-item > .grid-row:not(.loading))"
     ).first.inner_text()
-    made(make(h.c, "Txn", accountId=acct["id"], date="2026-12-01", amount="-5.00",
-              payee="Cov elsewhere"))  # fmt: skip
+    elsewhere = made(make(h.c, "Txn", accountId=acct["id"], date="2026-12-01", amount="-5.00",
+                          payee="Cov elsewhere"))  # fmt: skip
     wait(page, ".toolbar .grid-reload", problems)
     assert (
         page.locator(":is(table tbody tr, .grid-item > .grid-row:not(.loading))").first.inner_text()
         == first
     )
     reload.click()
-    drawn_row(page, TXNS, "Cov elsewhere")
+    row_by_id(page, TXNS, elsewhere["id"])
     assert reload.count() == 0
     assert problems == []
     page.close()

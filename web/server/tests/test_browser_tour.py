@@ -4,7 +4,7 @@ the page whose links move around the app while it stays; a step ticks itself as 
 it lasts through a reload, its width drags, and ✕ closes it."""
 
 import pytest
-from browser import choose, drawn_row, made, months_back, signed_in, wait
+from browser import choose, made, months_back, row_by_id, signed_in, wait
 from edits import change, make, remove, saved
 from test_budgets import save_plan
 
@@ -35,7 +35,7 @@ def test_find_them_starts_a_tour_that_stays_while_its_links_move_around(browser,
 
     # The dialog counts the uses, and Find them closes it and starts the tour. The household's
     # categories grow with every test a worker runs: its row is scrolled to.
-    drawn_row(page, TREE, "Browser toys")
+    row_by_id(page, TREE, cat["id"])
     page.click('button[aria-label="Edit Browser toys"]')
     wait(page, ".dialog .in-use", problems)
     until(page, "document.querySelector('.dialog .in-use').textContent.includes('3 uses')")
@@ -100,7 +100,7 @@ def test_a_tour_says_when_nothing_is_left(browser, household):
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(1)}-13",
                   amount="-4.00", payee="Browser kite shop", categoryId=cat["id"]))  # fmt: skip
     page, problems = signed_in(browser, h, TAB, TREE)
-    drawn_row(page, TREE, "Browser kites")
+    row_by_id(page, TREE, cat["id"])
     page.click('button[aria-label="Edit Browser kites"]')
     wait(page, '.dialog button:has-text("Find Them")', problems)
     page.click('.dialog button:has-text("Find Them")')

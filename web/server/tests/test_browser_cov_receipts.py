@@ -7,7 +7,7 @@ import base64
 import json
 
 import pytest
-from browser import SAVED_TOAST, drawn_row, pass_on, press_in_dialog, signed_in, wait
+from browser import SAVED_TOAST, pass_on, press_in_dialog, row_by_id, signed_in, wait
 from edits import drop
 from test_receipts import png
 
@@ -117,7 +117,7 @@ def test_the_inbox_and_a_search_say_what_they_found(browser, household):
     page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.get_by_role("group", name="Show").get_by_role("button", name="Inbox").click()
     # The household's first receipt: those its tests upload since come before it.
-    drawn_row(page, '[role=list][aria-label="Receipts"]', "Blue Bottle")
+    row_by_id(page, '[role=list][aria-label="Receipts"]', h.extra["receipt"]["id"])
     search = page.get_by_label("Search receipts")
     search.fill("no receipt says this")
     wait(page, "text=No receipt matches", problems)
