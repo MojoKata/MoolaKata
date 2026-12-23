@@ -85,18 +85,25 @@ def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, nam
     )
 
 
-def test_a_tag_made_twice_is_the_same_and_only_the_owners_own_are_taken(unscoped):
+def test_a_tag_made_twice_is_refused_and_only_those_the_user_sees_are_taken(unscoped):
     from moolakata import tags
     from moolakata.errors import Problem
 
     s, owner = unscoped
     work = tags.make(s, owner, " Work ")
-    assert tags.make(s, owner, "work") is work and work.name == "work"
-    assert tags.owned(s, owner, [work.id]) == [work]
+    assert work.name == "work"
     with pytest.raises(Problem) as e:
-        tags.owned(s, owner, [work.id, "Tag_someone_elses"], field="tags")
+        tags.make(s, owner, "work")
+    assert e.value.code == "tag-taken"
+    assert tags.usable(s, owner, [work.id]) == [work]
+    with pytest.raises(Problem) as e:
+        tags.usable(s, owner, [work.id, "Tag_someone_elses"], field="tags")
     [error] = e.value.errors
-    assert (error.field, error.code, error.message) == ("tags", "tag-unknown", "Tags of your own.")
+    assert (error.field, error.code, error.message) == (
+        "tags",
+        "tag-unknown",
+        "Tags of yours or the household's.",
+    )
 
 
 def test_a_tag_taken_off_and_put_back_on_is_the_same_link_again(server):

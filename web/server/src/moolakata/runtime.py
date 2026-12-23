@@ -536,6 +536,10 @@ async def start(config: Config, seed: bool = False) -> int:
             server.tasks.stop()
             server.reader.stop()
         parsing.stop()
+        from .links import workers
+
+        # Linked copies' workers end with the server, their keys with them (S11.9.4.3).
+        workers.workers(server).stop_all()
 
     scheme = "https" if config.mode == "tls" else "http"
     log.info(

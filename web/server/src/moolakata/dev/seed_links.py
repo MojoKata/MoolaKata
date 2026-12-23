@@ -56,18 +56,19 @@ def seed_links(server, s, people: dict) -> None:
         role="inviter",
         peerName="doe-parents",
         householdName="Jeremy & Candace",
-        householdAvatar=json.dumps({"kind": "initials", "initials": "JC", "color": "#7a4b9c"}),
+        householdAvatar=json.dumps({"kind": "initials", "initials": "JC", "color": "#a98bff"}),
         address="https://money.parents.example",
         peerKey=keys.b64(keys.raw_public(peer.public_key())),
         approvedAt=clock.now(),
         approvedById=people["admin"].id,
         lastOkAt=clock.now(),
         pulledAt=clock.now(),
-        peerVersion="0.1.0",
+        # On this server's own release, which this server draws with its own code (S11.10.4).
+        peerVersion=server.version,
         copyPublicKey=public_of(DEV_COPY_KEY),
         copyKeyAt=clock.now(),
         copyKeyById=people["admin"].id,
-        gotSeq=1,
+        gotUpTo=1,
     )
     s.add(link)
     s.flush()
@@ -115,7 +116,7 @@ def seed_links(server, s, people: dict) -> None:
         keys.fingerprint(keys.raw_public(peer.public_key())),
         keys.fingerprint(keys.raw_public(own.public_key())),
     )
-    part = changes.seal_part({"seq": 1, **change}, keys.unb64(public_of(DEV_COPY_KEY)), way)
+    part = changes.seal_part({"upTo": 1, **change}, keys.unb64(public_of(DEV_COPY_KEY)), way)
     _keep(server, link.id, changes.sign(peer, part))
 
 
@@ -484,41 +485,15 @@ def _change(jane: str, john: str) -> dict:
             "viewer": jane,
             "body": {"id": bud, "name": "Household", "ownerName": "Candace Doe"},
         },
-        {
-            "itemId": bud,
-            "path": f"/budgets/{bud}/month",
-            "viewer": jane,
-            "body": {
-                "month": today.replace(day=1).isoformat(),
-                "rows": [
-                    {
-                        "label": "Groceries",
-                        "planned": "600.00",
-                        "actual": "412.80",
-                        "remaining": "187.20",
-                    },
-                    {
-                        "label": "Utilities",
-                        "planned": "280.00",
-                        "actual": "236.40",
-                        "remaining": "43.60",
-                    },
-                    {
-                        "label": "Health",
-                        "planned": "150.00",
-                        "actual": "186.20",
-                        "remaining": "-36.20",
-                    },
-                ],
-            },
-        },
     ]
+    rows, totals = _budget(bud, chk, jane, today)
     docs += [
         {"itemId": prj, "path": "", "viewer": jane, "body": prj_row},
         {"itemId": prj, "path": f"/projections/{prj}", "viewer": jane, "body": prj_detail},
     ]
     return {
-        "seq": 1,
+        "upTo": 1,
+        "from": None,
         "asOf": clock.now().isoformat(),
         "full": True,
         "items": [
@@ -529,9 +504,53 @@ def _change(jane: str, john: str) -> dict:
             item(prj, "projection", "Retirement income", [jane]),
         ],
         "removed": [],
+        "rows": rows,
+        "totals": totals,
         "docs": docs,
         "docsRemoved": [],
     }
+
+
+def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
+    """The parents' budget as a link brings it (S11.3.1.2): its rows, and the monthly totals of
+    its account for Jane, from which the window works its figures out."""
+    month = today.replace(day=1)
+    plan = (("Groceries", "600.00", "-412.80"), ("Utilities", "280.00", "-236.40"),
+            ("Health", "150.00", "-186.20"))  # fmt: skip
+    cats = {name: f"Cat_01m4parents{name.lower():0<11}"[:30] for name, _, _ in plan}
+
+    def rec(table, key, **row):
+        return {"table": table, "itemId": bud, "key": key, "row": {**row, "changeSeq": 1}}
+
+    rows = [
+        rec("Budget", bud, id=bud, name="Household", method="tracking", reserves=False,
+            moves=False, startMonth=month.isoformat(), version=1, deleted=False),
+    ]  # fmt: skip
+    for name, amount, _ in plan:
+        rows.append(rec("Category", cats[name], id=cats[name], name=name, kind="expense",
+                        deleted=False))  # fmt: skip
+        line = f"BdgLn_01m4parents{name.lower():0<10}"[:30]
+        rows.append(rec("BudgetLine", line, id=line, budgetId=bud, categoryId=cats[name],
+                        fromMonth=month.isoformat(), amount=amount, out=False, cadence="month",
+                        rollover=False, overspend="carry", deleted=False))  # fmt: skip
+    spent = [[cats[name], actual, month.replace(day=3).isoformat()] for name, _, actual in plan]
+    figures = {
+        "month": month.isoformat(),
+        "accounts": [
+            {"account": chk, "card": False, "order": 0, "categories": spent, "movedOut": "0",
+             "movedIn": "0", "uncategorised": 0, "balance": None, "paid": "0"}
+        ],
+    }  # fmt: skip
+    stamp = {"version": 1, "day": today.isoformat()}
+
+    def total(key, body):
+        return {"itemId": bud, "viewer": jane, "key": key, "figures": body, "stamp": stamp}
+
+    return rows, [
+        total(f"month:{month.isoformat()[:7]}", figures),
+        total("plan", {"categories": [], "elsewhere": {}, "projections": {}}),
+        total("recurring", {"items": [], "total": 0, "offset": 0, "limit": 100}),
+    ]
 
 
 if __name__ == "__main__":

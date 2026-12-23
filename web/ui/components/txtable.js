@@ -6,6 +6,7 @@
 // are attached from those already uploaded, never uploaded here (S9.3).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
+import { TagChips, tagChoices, tagsById } from './tags.js';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { Draft } from '../app/draft.js';
@@ -221,6 +222,7 @@ export function TxGrid(
   const cats = useCategories();
   const options = categoryOptions(cats.list);
   const tagList = useList('/tags');
+  const tagMap = tagsById(tagList.data);
   // A category changed in its cell is the draft's (S12.20.13): shown at once, saved with the
   // others by Save, refused at its cell; the result itself is the server's as read. The draft
   // lives as long as the grid: another result (a filter, an order) keeps the changes not yet
@@ -392,14 +394,13 @@ export function TxGrid(
       id: 'tags',
       header: 'Tags',
       width: 140,
-      // The reader's own tags (S10.4), each a pill.
+      // The tags the reader sees (S2.6.1), each a chip in its look (S2.6.1.5).
       filter: {
         ...TX_FILTERS.tags,
-        choices: () =>
-          (/** @type {any[]} */ (tagList.data) || []).map((g) => ({ value: g.id, label: g.name })),
+        choices: () => tagChoices(tagList.data),
       },
       cell: (/** @type {any} */ t) =>
-        t.tags.map((/** @type {string} */ g) => html`<span class="pill">${g}</span>${' '}`),
+        html`<${TagChips} ids=${t.tagIds} names=${t.tags} byId=${tagMap} />`,
     },
     {
       id: 'receipt',

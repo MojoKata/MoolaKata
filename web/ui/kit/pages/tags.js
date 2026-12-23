@@ -2,9 +2,65 @@
 // many chips in rows or on one line.
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
-import { Field } from '../fields.js';
+import { Field, Switch } from '../fields.js';
 import { TagInput } from '../tags.js';
 import { Demo, Page, show } from './parts.js';
+
+// Tags with a look of their own, as a caller gives them (S2.6.1.5): a colour, and a private
+// one's padlock.
+const LOOKED = [
+  { key: 'Tag_work', label: 'work', uses: 41, colour: 'var(--c1)' },
+  { key: 'Tag_dining', label: 'dining', uses: 23, colour: 'var(--c3)', padlock: 'Private' },
+  { key: 'Tag_trips', label: 'work trips', uses: 6, colour: 'var(--c2)' },
+  { key: 'Tag_wood', label: 'woodworking', uses: 2, colour: 'var(--c5)', padlock: 'Private' },
+];
+
+/**
+ * The slot: Private, on to start, and New Tag, which makes a tag of each name typed that is none.
+ * @param {{ names: string[], add: (keys: string[]) => void,
+ *   make: (text: string, priv: boolean) => string }} p
+ */
+function Slot({ names, add, make }) {
+  const [priv, setPriv] = useState(true);
+  return html`
+    <${Switch} on=${priv} onChange=${setPriv} label="Private" />
+    <span>Private</span><span class="spacer"></span>
+    <button type="button" class="btn sm" onClick=${() =>
+      add(names.map((n) => make(n, priv)))}>New Tag</button>
+  `;
+}
+
+let madeSeq = 0;
+
+/**
+ * Confirmed-add (S17.3.10.8): the field adds only an item's exact name; the rest stays in the
+ * box, and the slot under the list makes it, private or not.
+ * @param {{ id: string, title: string, note?: string }} p
+ */
+function Confirmed({ id, title, note }) {
+  const [keys, setKeys] = useState(/** @type {string[]} */ (['Tag_work']));
+  const [made, setMade] = useState(/** @type {any[]} */ ([]));
+  const [typed, setTyped] = useState('');
+  const all = [...LOOKED, ...made];
+  const names = (/** @type {string[]} */ k) => k.map((x) => all.find((i) => i.key === x)?.label);
+  const make = (/** @type {string} */ text, /** @type {boolean} */ priv) => {
+    const key = `Tag_new_${++madeSeq}`;
+    setMade((m) => [
+      ...m,
+      { key, label: text.toLowerCase(), uses: 0, padlock: priv ? 'Private' : undefined },
+    ]);
+    return key;
+  };
+  return html`
+    <${Demo} id=${id} title=${title} note=${note}
+      report=${`${show(names(keys))}; typed ${JSON.stringify(typed)}`}>
+      <${Field} label="Tags" id=${id}>
+        <${TagInput} value=${keys} items=${all} onChange=${setKeys} confirmed=${true}
+          slot=${Slot} slotProps=${{ make }} onText=${setTyped} placeholder="ex: dining" />
+        </${Field}>
+        </${Demo}>
+  `;
+}
 
 const TAGS = [
   { key: 'Tag_work', label: 'work', uses: 41 },
@@ -80,10 +136,13 @@ export default function TagsPage() {
   return html`
     <${Page} title="Several of a list" about=${html`Each chosen item is a chip with its own ×,
       and after them a box to type in; typing lists the matches below it, the most used first
-      before anything is typed. Where the list may grow (tags), a name that matches none
-      becomes a new item; where it can't (people), it is refused. The field grows a row at a
-      time to <code>maxRows</code> rows of chips and then scrolls; kept to one line, it scrolls
-      sideways behind a count of the chips out of sight.`}
+      before anything is typed. What is typed is added in one of two modes: auto-add, where a
+      name that matches none becomes a new item; and confirmed-add, where only an item's exact
+      name becomes a chip, the rest staying in the box while the caller's slot at the list's
+      foot offers to make it. Where the list can't grow (people), a name that matches none is
+      refused. An item may carry its chip's look, a colour and a padlock. The field grows a
+      row at a time to <code>maxRows</code> rows of chips and then scrolls; kept to one line,
+      it scrolls sideways behind a count of the chips out of sight.`}
       keys=${[
         [
           'Typing',
@@ -100,10 +159,22 @@ export default function TagsPage() {
       ]}
       props=${[
         ['value', 'string[]', 'The keys of the chosen items.'],
-        ['items', '{ key, label, uses? }[]', 'Every item that may be chosen.'],
+        [
+          'items',
+          '{ key, label, uses?, colour?, padlock? }[]',
+          'Every item that may be chosen, and its chip’s look.',
+        ],
         ['onChange', '(keys: string[]) => void', 'Hears the keys after each change.'],
-        ['allowNew', 'boolean', 'A name matching none is made, through onCreate.'],
+        ['allowNew', 'boolean', 'Auto-add: a name matching none is made, through onCreate.'],
         ['onCreate', '(name: string) => string', 'Makes a new item, giving its key.'],
+        ['confirmed', 'boolean', 'Confirmed-add: only an exact name becomes a chip.'],
+        [
+          'slot',
+          '({ text, names, add }) => any',
+          'A component under the list while the text is no name; names, those it holds that are none, add(keys) puts them on.',
+        ],
+        ['slotProps', 'object', 'What the slot is given besides.'],
+        ['onText', '(text: string) => void', 'Hears what the box holds.'],
         ['noun', '[one, many]', 'What one item is called: Remove work, 3 tags before.'],
         ['autoGrow', 'boolean', 'Grows to maxRows rows (default); off, one line.'],
         ['maxRows', 'number', 'Rows of chips before it scrolls (3).'],
@@ -122,6 +193,8 @@ export default function TagsPage() {
       <${Tags} id="tags-off" title="Off" first=${['Tag_work']} disabled=${true} />
       <${Tags} id="tags-read" title="Read" first=${['Tag_work', 'Tag_medical']}
         readonly=${true} />
+      <${Confirmed} id="confirmed" title="Confirmed-add: only an exact name, a slot to make one"
+        note="confirmed, slot and onText: the tags in their colours, a private one's padlock" />
       </${Page}>
   `;
 }

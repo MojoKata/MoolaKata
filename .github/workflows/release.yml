@@ -2,7 +2,8 @@
 # and arm64, each built and smoke-run natively on a runner of its architecture, pushed to
 # ghcr.io under the repository's owner, joined into one tag per image, and attested (build
 # provenance, Sigstore); then copied to Docker Hub with the same digests, and the GitHub
-# release drafted with the tag's install files, for a maintainer to publish with its notes
+# release drafted with the tag's install files and each architecture's worker bundle (S11.10.1,
+# attested as the images are), for a maintainer to publish with its notes
 # (docs/RELEASE.md §8). A version's tag is written once and never moves (S17.8.2): a run of a
 # tag whose version is already joined refuses, so only a failed run's jobs are run again
 # (RELEASE.md §11). On a pull request that touches what goes into the images: the same builds
@@ -69,6 +70,21 @@ jobs:
           ls web/ui/guides/shots | wc -l
       - name: smoke run, the release gate (S17.8.1)
         run: web/install/smoke.sh
+      # A linked server's worker runs this (S11.10.1, S17.10.2): built natively, as the image
+      # is, so its wheels are this architecture's.
+      - name: the worker's bundle for this architecture
+        run: |
+          docker buildx build -q -f web/install/Dockerfile --target bundle \
+            --output "type=local,dest=$RUNNER_TEMP/bundle" .
+          ls -l "$RUNNER_TEMP/bundle"
+          test -s "$RUNNER_TEMP/bundle/moolakata-$(cat web/VERSION)-${{ matrix.arch }}.bundle.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: bundle-${{ matrix.arch }}
+          path: ${{ runner.temp }}/bundle/*.bundle.tar
+          if-no-files-found: error
+          retention-days: 1
       - name: push the smoke-tested images, tagged by architecture
         if: github.event_name == 'push'
         env:
@@ -141,6 +157,28 @@ jobs:
           subject-name: ${{ steps.join.outputs.registry }}/moolakata-connector
           subject-digest: ${{ steps.join.outputs.moolakata_connector }}
           push-to-registry: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bundle-*
+          path: bundles
+          merge-multiple: true
+      # One attestation names both bundles, each by its file's name and SHA-256: what a linked
+      # server checks before it installs one (S11.10.1).
+      - name: attest the workers' bundles
+        id: bundles
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: bundles/*.bundle.tar
+      - name: the bundles' attestation, for the draft
+        env:
+          ATTESTATION: ${{ steps.bundles.outputs.bundle-path }}
+        run: cp "$ATTESTATION" bundles/attestation.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-attestation
+          path: bundles/attestation.sigstore.json
+          if-no-files-found: error
+          retention-days: 1
 
   docker-hub:
     name: the images copied to Docker Hub
@@ -196,6 +234,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bundle-*
+          path: bundles
+          merge-multiple: true
+      # Each bundle with its attestation beside it, under its own name (S17.10.2).
+      - name: the workers' bundles and their attestation
+        run: |
+          for f in bundles/*.bundle.tar; do
+            cp bundles/attestation.sigstore.json "$f.sigstore.json"
+          done
+          ls -l bundles
       # A draft is seen only by people with write access and isn't locked until it is
       # published, so testers see nothing yet. A rerun replaces the draft an earlier run made.
       - name: draft the release
@@ -210,4 +260,5 @@ jobs:
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "MoolaKata ${tag#v}" \
             --notes "Drafted by the release workflow: a maintainer publishes it with its notes." \
-            web/install/compose*.yaml web/install/moolakata.toml web/install/proxy/*
+            web/install/compose*.yaml web/install/moolakata.toml web/install/proxy/* \
+            bundles/*.bundle.tar bundles/*.bundle.tar.sigstore.json

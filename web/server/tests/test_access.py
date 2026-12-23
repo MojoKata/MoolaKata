@@ -257,8 +257,15 @@ def edge_cases(s) -> dict[str, str]:
     share("account", shared.id, "read", user=remote["r-ann"], receipts=True)
     s.flush()
     admin = s.scalars(select(User).where(User.username == "admin")).one()
+    # S2.6.1: a private tag is its user's; a public one every user's to read.
+    from moolakata import tags
+
+    private_tag = tags.make(s, jane.id, "jane's own")
+    public_tag = tags.make(s, jane.id, "household", public=True)
     return {
         **links,
+        "private tag": private_tag.id,
+        "public tag": public_tag.id,
         "shared": shared.id,
         "barts": barts.id,
         "erins invitation": invitation.id,
@@ -377,6 +384,15 @@ HOLDS = [
     ("Receipt", "receipt", "john", (R,)),  # through the shared account
     ("Receipt", "receipt", "jeremy", None),  # without Include receipts
     ("Receipt", "receipt", "ann", (R,)),  # with it
+    ("Tag", "private tag", "jane", (W, D)),  # her own
+    ("Tag", "private tag", "john", None),
+    ("Tag", "private tag", "admin", None),  # an admin holds no one's private tag
+    ("Tag", "private tag", "jeremy", None),  # never crosses a link
+    ("Tag", "public tag", "jane", (W, D)),  # its maker
+    ("Tag", "public tag", "admin", (W, D)),
+    ("Tag", "public tag", "john", (R,)),
+    ("Tag", "public tag", "jeremy", (R,)),  # a linked server's user reads it with its carrier
+    ("Tag", "public tag", "bart", None),  # inactive
     ("ReceiptLink", "shared link", "john", (R,)),
     ("ReceiptLink", "unshared link", "john", None),  # never the other account's
     ("ReceiptLink", "gift link", "john", None),
@@ -426,6 +442,8 @@ MINE = [
     ("Gift", "gift", "jane", 1),
     ("Receipt", "receipt", "jane", 1),
     ("Receipt", "receipt", "john", 0),
+    ("Tag", "public tag", "jane", 1),  # its maker's
+    ("Tag", "public tag", "admin", 0),
     ("Reimbursement", "reimbursement", "jane", 1),  # both sides hers
     ("Reimbursement", "reimbursement", "john", 0),
     ("TransferMatch", "match", "jane", 1),

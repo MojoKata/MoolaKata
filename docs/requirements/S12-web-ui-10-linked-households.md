@@ -13,14 +13,17 @@
        goes to the window already open, and it can be bookmarked. Whether it opens as a
        window or a tab is the browser's choice. It uses the same sign-in, so signing out in
        either ends both.
-    3. **The window** is the same frame, read only, drawn by the source's own release, which
-       a worker on this server runs (S11.10):
+    3. **The window** is the same frame, read only, drawn by the source's own release, its
+       pages and its reads alike, which a worker on this server runs (S11.10, S11.10.1.1):
        1. the household's **avatar and name** in place of this household's, always as the
           source server sets them (S16.1);
        2. the sidebar tinted with **a colour each user chooses** for that household, from a
-          fixed palette that reads well in dark and light themes. A new household gets the
-          next unused colour. The name, avatar and a header strip always show as well, so
-          colour is never the only sign;
+          fixed palette that reads well in dark and light themes (the household palette, which
+          a household's avatar takes its colour from too, S16.1.1), with the palette button in
+          the user tile: the colour picker button (S17.3.10.9), whose menu holds the palette's
+          colours, that household's marked, and a click on one tints the window at once. A
+          new household gets the next unused colour. The name, avatar and a header strip
+          always show as well, so colour is never the only sign;
        3. a **header strip**: *doe-parents · read only · synced 41 min ago · unlocked by
           Jane at 14:05 · Lock now*;
        4. the screens for the kinds shared with you, **every screen and tab of each**, as its
@@ -35,12 +38,15 @@
           Profile, Watchlist, import, sharing or editing;
        5. the user tile shows you, the local user, *viewing doe-parents*.
     4. **Locked**: the window shows only the household's name and avatar and the request for
-       the access key (S11.9.3). If the copy locks while the window is open, the window
-       returns to that request.
+       the access key (S11.9.3), drawn by this server's own pages until it opens
+       (S11.10.1.2). If the copy locks while the window is open, the window returns to that
+       request.
     5. **Never mixed**: nothing from a linked household appears in this household's lists,
        totals, charts, search, portfolios, budgets, taxes or Activity, but for S11.8's records
        of the link, which name kinds, owners and counts, never an item's name.
     6. **Can't show yet**: while no worker can run the source's release (S11.10.4), the
        window shows only the household's name and avatar, its sync line and what's missing:
        *doe-parents runs MoolaKata 1.6, which this server can't show yet: allow downloads in
-       Settings › Linked Servers*.
+       Settings › Linked Servers*. A source on a release more than 12 months old is shown, with
+       a notice under the header strip: *doe-parents runs MoolaKata 1.2 from March 2025: ask
+       them to update* (S11.10.5).

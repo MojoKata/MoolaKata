@@ -18,6 +18,16 @@ from moolakata.store.entities.users import User
 # A fixed moment, so the times a link shows are exactly the ones set.
 T0 = dt.datetime(2026, 6, 15, 12, tzinfo=dt.UTC)
 
+# A copy's release, for a peer that hasn't named one yet (S11.7.3, S11.10).
+NO_RELEASE = {
+    "release": None,
+    "releaseState": "ready",
+    "releaseMissing": None,
+    "releaseNotice": None,
+    "downloadsAllowed": False,
+    "waitingForUnlock": False,
+}
+
 
 @pytest.fixture
 def fixed(server):
@@ -93,6 +103,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
             "unlockedBy": "Jane",
             "unlockedAt": _iso(T0),
             "locksInSeconds": 60 * 60 - 600,
+            **NO_RELEASE,
         }
         assert got[bare]["linkedCopy"] == {
             "keyMadeAt": None,
@@ -105,6 +116,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
             "unlockedBy": None,
             "unlockedAt": None,
             "locksInSeconds": None,
+            **NO_RELEASE,
         }
 
 
@@ -316,8 +328,9 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 lastOkAt=T0 - 2 * hour, lastError="parents.test didn't answer",
                 failingSince=T0 - hour, refusal="a change from the future",
                 peerRefusal="a directory too long", createdAt=T0 - 30 * day,
-                syncThrough=dt.date(2026, 5, 1), syncBytes=1200, syncTotal=5000,
-                brokenAt=T0 - hour / 2)  # fmt: skip
+                syncFrom=dt.date(2020, 1, 2), syncThrough=dt.date(2026, 5, 1),
+                syncRecords=1200, syncRecordsTotal=5000, syncFileBytes=10,
+                syncFileBytesTotal=40, brokenAt=T0 - hour / 2)  # fmt: skip
     ended = Link(createdById=SYSTEM,
                  id=ids.new_id("Link"), state="ended", role="joiner", createdAt=T0 - 9 * day,
                  address="https://peer.test",
@@ -346,8 +359,9 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
     nothing = dict.fromkeys(
         ("peerName", "householdName", "householdAvatar", "address", "fingerprint", "peerVersion",
          "peerProtocol", "codeExpiresAt", "lastOkAt", "lastError", "failingSince", "refusal",
-         "peerRefusal", "endedAt", "pausedUntil", "syncThrough", "syncBytes", "syncTotal",
-         "certificate", "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
+         "peerRefusal", "endedAt", "pausedUntil", "syncFrom", "syncThrough", "syncRecords",
+         "syncRecordsTotal", "syncFileBytes", "syncFileBytesTotal", "certificate",
+         "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
     want = {
         live.id: {
             "id": live.id, "state": "active", "role": "inviter", "peerName": "doe-parents",
@@ -358,7 +372,8 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
             "lastError": "parents.test didn't answer", "failingSince": _iso(T0 - hour),
             "refusal": "a change from the future", "peerRefusal": "a directory too long",
             "createdAt": _iso(T0 - 30 * day), "endedAt": None, "pausedUntil": None,
-            "syncThrough": "2026-05-01", "syncBytes": 1200, "syncTotal": 5000,
+            "syncFrom": "2020-01-02", "syncThrough": "2026-05-01", "syncRecords": 1200,
+            "syncRecordsTotal": 5000, "syncFileBytes": 10, "syncFileBytesTotal": 40,
             "users": [
                 {"id": user_id["Bart"], "username": "bart", "displayName": "Bart",
                  "email": None},
@@ -370,6 +385,9 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 "keyMadeAt": None, "keyMadeBy": None, "sizeBytes": 0, "receipts": 0,
                 "items": 0, "waiting": 0, "unlocked": False, "unlockedBy": None,
                 "unlockedAt": None, "locksInSeconds": None,
+                # On a release not here and not allowed to be fetched (S11.10.4).
+                **NO_RELEASE, "release": "0.4.1", "releaseState": "no-consent",
+                "releaseMissing": "allow downloads in Settings › Linked Servers",
             },
             "incoming": [], "outgoing": [],
         },
@@ -450,7 +468,7 @@ def test_a_change_to_a_link_answers_the_link_with_its_copy_and_what_it_sends(
     assert r.json()["linkedCopy"] == {
         "keyMadeAt": None, "keyMadeBy": None, "sizeBytes": 0, "receipts": 0, "items": 0,
         "waiting": 0, "unlocked": False, "unlockedBy": None, "unlockedAt": None,
-        "locksInSeconds": None,
+        "locksInSeconds": None, **NO_RELEASE,
     }  # fmt: skip
 
 

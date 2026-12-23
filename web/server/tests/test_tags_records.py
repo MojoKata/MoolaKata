@@ -1,7 +1,8 @@
-"""Tags' records (requirements S2.6, S10.4): a tag is its owner's alone, found by name only
-while live, and put on or taken off an item by links that leave another's tags on it theirs.
-Each test reads with an unscoped session, as the server's own work does, so the owner and
-item filters are what keep another's tags and other items out."""
+"""Tags' records (requirements S2.6.1, S9.6.1, S10.4): a private tag is its user's alone and a
+public one the household's, found by name only while live, and put on or taken off an item by
+links that leave another's private tags on it theirs. Each test reads with an unscoped session,
+as the server's own work does, so the user and item filters are what keep another's tags and
+other items out."""
 
 import datetime as dt
 import itertools
@@ -37,40 +38,170 @@ def test_a_tag_of_exactly_40_characters_is_kept():
     assert tags.clean(" " + "W" * 40 + " ") == "w" * 40
 
 
-def test_a_tag_is_found_by_name_only_as_its_owners_live_one(world):
+def test_a_private_tag_is_found_by_name_only_as_its_users_live_one(world):
     s, jane, john, _, _ = world
     work = tags.make(s, jane, "work")
     tags.make(s, john, "play")
     old = tags.make(s, jane, "old")
     old.mark_deleted(jane)
     s.flush()
-    assert tags.named(s, jane, "work") is work
-    assert tags.named(s, jane, "play") is None, "John's"
-    assert tags.named(s, jane, "old") is None, "deleted"
+    assert tags.private_named(s, jane, "work") is work
+    assert tags.private_named(s, jane, "play") is None, "John's"
+    assert tags.private_named(s, jane, "old") is None, "deleted"
 
 
-def test_tags_named_are_taken_only_as_the_owners_live_ones_and_refused_at_tag_ids(world):
-    """S10.4: a user's tags are their own; one deleted is gone. The refusal is at the field
-    the save sent them in, `tagIds` unless told."""
+def test_a_public_tag_is_found_by_name_by_anyone_and_never_as_a_private_one(world):
+    """S2.6.1: a public tag is the household's, its name once the household's."""
+    s, jane, john, _, _ = world
+    home = tags.make(s, john, "home", public=True)
+    tags.make(s, jane, "work")
+    s.flush()
+    assert tags.public_named(s, "home") is home
+    assert tags.public_named(s, "work") is None, "Jane's private one"
+    assert tags.private_named(s, john, "home") is None
+
+
+def test_a_private_tag_isnt_made_while_a_public_one_has_its_name_nor_twice(world):
+    """S2.6.1.2: a public tag may share its name with private tags, made after them; a private
+    one isn't made while a public one has the name, case aside; and neither kind is made twice."""
+    s, jane, john, _, _ = world
+    tags.make(s, jane, "dining")
+    dining = tags.make(s, john, "dining", public=True)
+    assert dining.public and dining.ownerId == john
+    for owner, name, public, code in (
+        (jane, "DINING", False, "tag-public"),
+        (john, "dining", True, "tag-public"),
+        (jane, "dining", True, "tag-public"),
+    ):
+        with pytest.raises(Problem) as e:
+            tags.make(s, owner, name, public=public)
+        assert (e.value.status, e.value.code) == (409, code)
+    tags.make(s, jane, "work")
+    with pytest.raises(Problem) as e:
+        tags.make(s, jane, " Work ")
+    assert (e.value.code, e.value.detail) == ("tag-taken", "You have a tag work.")
+    assert tags.make(s, john, "work").ownerId == john, "John's own private work"
+
+
+def test_a_new_tags_colour_is_the_count_of_tags_its_maker_sees_modulo_the_palette(world):
+    """S2.6.1.5.1: in turn, the count of tags its maker sees then (their private tags and the
+    household's public ones), modulo eight; another's private tags and deleted ones count for
+    nothing."""
+    s, jane, john, _, _ = world
+    assert tags.make(s, jane, "a").colour == 0
+    assert tags.make(s, john, "b").colour == 0, "Jane's private tag isn't John's to see"
+    assert tags.make(s, john, "c", public=True).colour == 1
+    assert tags.make(s, jane, "d").colour == 2, "her a and John's public c"
+    tags.make(s, jane, "gone").mark_deleted(jane)
+    s.flush()
+    assert tags.make(s, jane, "e").colour == 3
+    for n in "fghi":
+        tags.make(s, jane, n)
+    assert tags.make(s, jane, "j").colour == 0, "eight seen: round again"
+    assert tags.make(s, jane, "k", colour=5).colour == 5
+
+
+def test_tags_named_are_taken_only_as_those_the_user_sees_and_refused_at_tag_ids(world):
+    """S2.6.1: a user's private tags and the household's public ones; another's private one and
+    one deleted are refused, at the field the save sent them in, `tagIds` unless told."""
     s, jane, john, _, _ = world
     work = tags.make(s, jane, "work")
     coffee = tags.make(s, jane, "coffee")
+    home = tags.make(s, john, "home", public=True)
     play = tags.make(s, john, "play")
     old = tags.make(s, jane, "old")
     old.mark_deleted(jane)
     s.flush()
-    assert tags.owned(s, jane, [coffee.id, work.id]) == [coffee, work]
+    assert tags.usable(s, jane, [coffee.id, work.id, home.id]) == [coffee, work, home]
     for ids in ([work.id, play.id], [old.id]):
         with pytest.raises(Problem) as e:
-            tags.owned(s, jane, ids)
+            tags.usable(s, jane, ids)
         assert (e.value.status, e.value.code, e.value.detail) == (
             422,
             "tag-unknown",
-            "Tags of your own.",
+            "Tags of yours or the household's.",
         )
         assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-            ("tagIds", "tag-unknown", "Tags of your own.")
+            ("tagIds", "tag-unknown", "Tags of yours or the household's.")
         ]
+
+
+def test_a_public_tag_on_an_item_is_everyones_and_a_private_one_its_users(world):
+    """S2.6.1: a public tag shows with the item to everyone who reads it; set by Jane, it stays
+    when John sets his, and comes off when he takes it off. Jane's private one stays hers."""
+    s, jane, john, a, _ = world
+    home = tags.make(s, john, "home", public=True)
+    mine, his = tags.make(s, jane, "mine"), tags.make(s, john, "his")
+    tags.set_on(s, "transaction", a, jane, [home.id, mine.id], jane)
+    s.flush()
+    assert tags.of(s, "transaction", john, [a]) == {a: [home]}
+    tags.set_on(s, "transaction", a, john, [home.id, his.id], john)
+    s.flush()
+    assert tags.of(s, "transaction", jane, [a]) == {a: [home, mine]}
+    tags.set_on(s, "transaction", a, john, [his.id], john)
+    s.flush()
+    assert tags.of(s, "transaction", jane, [a]) == {a: [mine]}
+    assert tags.of(s, "transaction", john, [a]) == {a: [his]}
+
+
+@pytest.mark.parametrize("kind", ["transaction", "receipt", "rule"])
+def test_a_private_tag_made_public_keeps_its_colour_and_what_carries_it(world, kind):
+    """S2.6.1.1, S2.6.1.5.2: made public, the tag is the household's, with its colour, on what
+    it was on."""
+    s, jane, john, a, _ = world
+    item = _item(s, kind, jane, a)
+    work = tags.make(s, jane, "work", colour=6)
+    tags.add_on(s, kind, item, work.id)
+    s.flush()
+    assert tags.made_public(s, work, jane) is work
+    s.flush()
+    assert (work.public, work.colour, work.deleted) == (True, 6, False)
+    assert tags.of(s, kind, john, [item]) == {item: [work]}
+
+
+@pytest.mark.parametrize("kind", ["transaction", "receipt", "rule"])
+def test_a_private_tag_made_public_where_one_has_its_name_moves_into_it(world, kind):
+    """S2.6.1.1: every transaction, receipt and rule it is on takes the public tag instead, its
+    colour too, and the private one goes; one already carrying both keeps the one."""
+    s, jane, john, a, b = world
+    one, two = _item(s, kind, jane, a), _item(s, kind, jane, b)
+    dining = tags.make(s, jane, "dining", colour=2)
+    public = tags.make(s, john, "dining", public=True, colour=5)
+    for item in (one, two):
+        tags.add_on(s, kind, item, dining.id)
+    tags.add_on(s, kind, two, public.id)
+    s.flush()
+    assert tags.made_public(s, dining, jane) is public
+    s.flush()
+    assert dining.deleted and dining.deletedById == jane and not dining.public
+    assert tags.of(s, kind, jane, [one, two]) == {one: [public], two: [public]}
+    assert public.colour == 5
+
+
+def _item(s, kind: str, owner: str, txn: str) -> str:
+    """An item of a kind to carry tags: the transaction itself, or a receipt or a rule of the
+    owner's."""
+    if kind == "transaction":
+        return txn
+    from moolakata import ids
+    from moolakata.store.entities.accounts import Rule
+    from moolakata.store.entities.receipts import Receipt
+
+    if kind == "rule":
+        r = Rule(id=ids.new_id("Rule"), ownerId=owner, position=0, payeeMatch=txn)
+    else:
+        r = Receipt(
+            id=ids.new_id("Rcpt"),
+            ownerId=owner,
+            fileName="r.jpg",
+            mediaType="image/jpeg",
+            size=1,
+            sha256="0" * 64,
+            fileId="f" * 26,
+        )
+    s.add(r)
+    s.flush()
+    return r.id
 
 
 def test_an_items_tags_are_the_owners_on_that_item_by_name(world):

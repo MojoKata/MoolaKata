@@ -440,6 +440,22 @@ input.in.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tag-bar label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .tag-bar .spacer { flex: 1; }
 .tag-box.bad { border-color: var(--deny); }
+/* A tag's chip in its colour, one of the theme's categorical palette (S2.6.1.5), and a private
+   one's padlock; a name no tag has (a person, a cause) stays a plain chip. */
+.tag[data-hue], .pill.tagp[data-hue] { background: color-mix(in srgb, var(--tc) 22%, var(--bg-3)); border-color: color-mix(in srgb, var(--tc) 60%, transparent); color: var(--fg); }
+.pill.tagp { gap: 3px; }
+.tag-lock { display: inline-flex; align-items: center; color: var(--fg-dim); margin-right: 2px; }
+.tag-lock svg { width: 11px; height: 11px; }
+.tag-list [role=option] .pill.tagp { font-size: inherit; padding: 1px 8px; }
+.swatch.sm { width: 28px; height: 18px; border-radius: 6px; border: 1px solid var(--border-strong); vertical-align: middle; }
+.swatch.sm[aria-disabled=true] { opacity: .45; cursor: default; }
+/* The colour picker button's menu (S17.3.10.9): swatches in a column, the one held outlined. */
+.menu.colour-menu { min-width: 0; width: auto; padding: 6px; }
+.menu.colour-menu button { padding: 3px; border-radius: 9px; border: 2px solid transparent; }
+.menu.colour-menu button i { display: block; width: 40px; height: 22px; border-radius: 6px; }
+.menu.colour-menu button.on { border-color: var(--fg); }
+.menu.colour-menu button.on::after, .menu.colour-menu button[role='menuitemradio']::before { content: none; }
+.menu.colour-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pw .icon-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; }
 input.in:focus, select.in:focus, textarea.in:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 input.in.bad { border-color: var(--deny); }
@@ -900,7 +916,7 @@ const POSITIONS_CLOSED = [
   { kind: 'crypto', inst: 'SOL', acct: 'Coinbase', side: 'Long', qty: '40', open: '2024-11-02', close: '2026-05-19', proceeds: 6440.0, cost: 5210.0, gain: 1230.0, term: 'Long', how: 'Sold' },
 ];
 const TX = [
-  { d: '2026-10-09', acct: 'Everyday Checking', payee: 'Whole Foods Market', cat: 'Food › Groceries', amt: -142.18, rc: true, tags: ['household'] },
+  { d: '2026-10-09', acct: 'Everyday Checking', payee: 'Whole Foods Market', cat: 'Food › Groceries', amt: -142.18, rc: true, tags: ['household', 'groceries'] },
   { d: '2026-10-08', acct: 'Blue Cash Preferred', payee: 'Shell', cat: 'Transport › Fuel', amt: -58.4, tags: ['work', 'travel'] },
   { d: '2026-10-08', acct: 'Individual Brokerage', payee: 'Dividend · VTI', cat: 'Income › Dividends', amt: 286.9 },
   // A reinvested dividend typed once (S2.4.8, S2.5): its income and the buy, one action.
@@ -1053,11 +1069,11 @@ const CARRIED_2025 = [['Refund', 1240, 'the filing’s result'], ['Adjusted gros
 const GIVING_PACE = (() => { const target = (GIVING.income * GIVING.pct) / 100, pace = (target * 284) / 365; return { target, pace, behind: Math.max(0, pace - GIVEN), pct: Math.round((GIVEN / target) * 100) }; })();
 const RECEIPTS = [
   { name: 'IMG_2304.jpg', kind: 'JPG', d: '2026-10-10', amt: null, payee: '', link: null, status: 'reading' },
-  { name: 'chipotle-1220.jpg', kind: 'JPG', d: '2024-12-20', amt: 14.85, payee: 'Chipotle', link: 'Transaction', status: 'read', method: 'OCR', conf: { date: 96, total: 97, merchant: 93 }, kept: 'Kept until Dec 2026', soon: true, keepWhy: 'Dining › Restaurants keeps receipts 2 years' },
-  { name: 'wholefoods-1009.jpg', kind: 'JPG', d: '2026-10-09', kept: 'Kept until Oct 2029', keepWhy: 'Food › Groceries keeps receipts 3 years', amt: 142.18, payee: 'Whole Foods Market', link: 'Transaction', also: 1, status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 91 }, card: '4471', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/09/2026  17:42\nORG BANANAS        2.38\nOAT MILK           4.99\n...\nSUBTOTAL         134.20\nTAX                7.98\nTOTAL            142.18\nVISA XXXX4471' },
+  { name: 'chipotle-1220.jpg', kind: 'JPG', tags: ['dining'], d: '2024-12-20', amt: 14.85, payee: 'Chipotle', link: 'Transaction', status: 'read', method: 'OCR', conf: { date: 96, total: 97, merchant: 93 }, kept: 'Kept until Dec 2026', soon: true, keepWhy: 'Dining › Restaurants keeps receipts 2 years' },
+  { name: 'wholefoods-1009.jpg', kind: 'JPG', tags: ['household'], d: '2026-10-09', kept: 'Kept until Oct 2029', keepWhy: 'Food › Groceries keeps receipts 3 years', amt: 142.18, payee: 'Whole Foods Market', link: 'Transaction', also: 1, status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 91 }, card: '4471', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/09/2026  17:42\nORG BANANAS        2.38\nOAT MILK           4.99\n...\nSUBTOTAL         134.20\nTAX                7.98\nTOTAL            142.18\nVISA XXXX4471' },
   { name: 'IMG_2291.heic', kind: 'HEIC', d: '2026-09-30', amt: 7.5, payee: 'Blue Bottle Coffee', link: null, status: 'read', method: 'OCR', conf: { date: 94, total: 96, merchant: 88 }, card: '1009', suggested: true, match: 'SQ *BLUE BOTTLE · −$7.50 · Sep 30 · Blue Cash Preferred', alts: ['Venmo — J. Doe · −$120.00 · Sep 29'], text: 'BLUE BOTTLE COFFEE\nCHICAGO\nSep 30, 2026 8:12 AM\nCAPPUCCINO         6.50\nTIP                1.00\nTOTAL              7.50\nAMEX ****1009' },
   { name: 'redcross-donation.pdf', kind: 'PDF', d: '2026-10-04', amt: 500.0, payee: 'American Red Cross', link: 'The donation to American Red Cross', detach: true, status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'American Red Cross\nThank you for your gift\nDate: October 4, 2026\nAmount: $500.00\nNo goods or services were provided.' },
-  { name: 'dental-invoice.pdf', kind: 'PDF', d: '2026-10-02', amt: 240.0, payee: 'Dr. Patel Family Dental', link: 'Tax · Medical', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 97 }, text: 'Dr. Patel Family Dental\nInvoice 20431  2026-10-02\nCleaning and exam   240.00\nAMOUNT DUE          240.00' },
+  { name: 'dental-invoice.pdf', kind: 'PDF', tags: ['medical'], d: '2026-10-02', amt: 240.0, payee: 'Dr. Patel Family Dental', link: 'Tax · Medical', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 97 }, text: 'Dr. Patel Family Dental\nInvoice 20431  2026-10-02\nCleaning and exam   240.00\nAMOUNT DUE          240.00' },
   { name: 'utilities-sep.pdf', kind: 'PDF', d: '2026-10-06', amt: 188.32, payee: 'City Utilities', link: 'Transaction', status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 99 }, text: 'CITY UTILITIES\nStatement date 10/06/2026\nBALANCE DUE  $188.32' },
   { name: 'scan-0042.pdf', kind: 'PDF', d: '2026-10-08', amt: null, payee: '', link: null, status: 'failed', reason: 'No text found: the scan is too blurry. Type the fields, or scan it again.' },
   { name: '1099-B-fidelity-2025.pdf', kind: 'PDF', d: '2026-02-14', amt: null, payee: 'Fidelity', link: 'Tax doc · 2025', status: 'read', method: 'text layer', conf: { date: 100, total: 0, merchant: 99 }, text: 'Form 1099-B 2025\nFidelity Brokerage Services LLC\n...' },
@@ -1077,7 +1093,7 @@ const state = {
   pane: (() => { try { return localStorage.getItem('mk-pane') === '1'; } catch { return false; } })(),
   help: (() => { try { return localStorage.getItem('mk-help') !== '0'; } catch { return true; } })(),
   theme: (() => { try { return localStorage.getItem('mk-theme') || 'dark'; } catch { return 'dark'; } })(),
-  tabs: {}, filters: {}, newItems: 3, update: false, range: '1Y', year: 2026, taxBook: 'tb26', settings: 'general', scenario: 0, proj: 'ret62', showShared: false, signedOut: false, locked: true, unlockedBy: 'Jane', peerHue: { jane: 'teal', john: 'violet', bart: 'amber' },
+  tabs: {}, filters: {}, newItems: 3, update: false, range: '1Y', year: 2026, taxBook: 'tb26', settings: 'general', scenario: 0, proj: 'ret62', showShared: false, signedOut: false, locked: true, unlockedBy: 'Jane', peerHue: { jane: 'teal', john: 'violet', bart: 'amber' }, hhHue: 'green',
   dismissed: [], payoff: { extra: 300, yearly: 0, lump: 10000, biweekly: false, recast: false }, goal: { cost: 28000, years: 4, infl: 5, monthly: 500 },
 };
 function applyTheme() {
@@ -1302,8 +1318,11 @@ const BTC_MODELS = [
   { name: 'ARK base', color: 'var(--c2)', f: toward(1.2e6, 2030), note: 'ARK Invest (2025): $500K bear, $1.2M base, $2.4M bull by 2030' },
 ];
 const HOUSEHOLD = { name: 'John & Jane', initials: 'JJ' };
+// The household palette (S12.10.3.2): a linked household's window tint, and the household
+// avatar's colour (S16.1.1), its dark letters reading on each in both themes.
 const PEER_HUES = { teal: '#4fc6d6', violet: '#a98bff', amber: '#e0a93a', rose: '#e9799f', green: '#5fbf86', blue: '#6f9cf2' };
-const PEERS = { 'doe-parents': { id: 'doe-parents', name: 'Jeremy & Candace', initials: 'JC', avBg: '#d9b98a', items: 8 } };
+const hhAvatarBg = () => PEER_HUES[state.hhHue] || PEER_HUES.green;
+const PEERS = { 'doe-parents': { id: 'doe-parents', name: 'Jeremy & Candace', initials: 'JC', avBg: PEER_HUES.violet, items: 8 } };
 const PEER_PROJ = [
   { id: 'income', type: 'retirement', name: 'Retirement income', on: 'Mom’s Retirement', active: true, status: 'on track', head: '92% chance the money lasts to 95', since: 'Jan 2, 2026', actual: [404, 401, 399, 402, 405, 407, 409, 411, 413] },
 ];
@@ -1322,16 +1341,17 @@ const REMOTE = { 'doe-parents': [{ name: 'Candace Doe', email: 'candace@parents.
 const LINK_SYNC = 'synced 41 min ago · 12 changes waiting';
 // A linked copy's sync line (S11.9.5.5): at the inbox's cap it says it waits for an unlock.
 function linkSync() { return state.linkCap ? 'synced 2 days ago · waiting for an unlock' : LINK_SYNC; }
+// A source on a release more than 12 months old: still shown, asked to update (S11.10.5).
+const LINK_OLD = 'doe-parents runs MoolaKata 1.2 from March 2025: ask them to update';
 // Why a linked copy can't be drawn yet (S11.10.4), or none when its source's release can run.
 function linkMissing() {
   if (state.linkNoConsent) return 'allow downloads in Settings › Linked Servers';
-  if (state.linkTooOld) return 'a release more than 12 months old isn’t shown';
   return null;
 }
 // The source's release in Settings › Linked Servers › Linked Copies (S11.7.3, S11.10).
 function linkRelease() {
-  if (state.linkNoConsent) return `MoolaKata 0.1.0 ${statePill('can’t show yet', 'This server needs doe-parents’ release to show its copy. Allow downloads to fetch it from GitHub; it covers their later releases too.', 'warn')}<div><button class="btn sm mt" data-act="mlinkconsent">Allow Downloads</button></div>`;
-  if (state.linkTooOld) return `MoolaKata 0.1.0 ${statePill('can’t show yet', 'Published more than 12 months ago: an older release isn’t run here. It shows again once doe-parents updates.', 'warn')}`;
+  if (state.linkNoConsent) return `MoolaKata 0.1.0 ${statePill('can’t show yet', 'This server needs the release doe-parents runs to show its copy. Allow downloads to fetch it from GitHub.', 'warn')}<div><button class="btn sm mt" data-act="mlinkconsent">Allow Downloads</button></div>`;
+  if (state.linkTooOld) return `MoolaKata 1.2 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}<div data-help="old-release">${LINK_OLD}</div>`;
   return `MoolaKata 0.1.0 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}`;
 }
 function visibleAccounts() {
@@ -1395,17 +1415,59 @@ function inp(v = '', ph = '', type = 'text', unit = '') {
     : `<input class="in" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}">`;
   return type === 'password' ? `<span class="pw">${el}<button type="button" class="icon-btn" data-act="reveal" aria-label="Show password" aria-pressed="false">${icon('eye')}</button></span>` : el;
 }
+// The tags (S2.6.1): your private ones and the household's public ones, each with its colour, its
+// place in the theme's categorical palette (--c1 to --c8, S2.6.1.5), and how many transactions
+// and receipts it is on.
+const TAGS = [
+  { name: 'dining', kind: 'private', by: 'jane', uses: 23, rc: 1, c: 3 },
+  { name: 'dining', kind: 'public', by: 'john', uses: 5, rc: 0, c: 6 },
+  { name: 'groceries', kind: 'private', by: 'jane', uses: 31, rc: 4, c: 2 },
+  { name: 'home office', kind: 'private', by: 'jane', uses: 9, rc: 2, c: 5 },
+  { name: 'household', kind: 'public', by: 'jane', uses: 64, rc: 3, c: 7 },
+  { name: 'medical', kind: 'private', by: 'jane', uses: 7, rc: 4, c: 6 },
+  { name: 'options', kind: 'private', by: 'jane', uses: 4, rc: 0, c: 8 },
+  { name: 'streaming', kind: 'private', by: 'jane', uses: 12, rc: 0, c: 1 },
+  { name: 'travel', kind: 'public', by: 'john', uses: 18, rc: 2, c: 4 },
+  { name: 'vacation', kind: 'public', by: 'john', uses: 12, rc: 0, c: 4 },
+  { name: 'work', kind: 'public', by: 'jane', uses: 41, rc: 6, c: 1 },
+  { name: 'work trips', kind: 'public', by: 'john', uses: 6, rc: 1, c: 2 },
+  { name: 'woodwork', kind: 'private', by: 'jane', uses: 2, rc: 0, c: 3 },
+  { name: 'homework', kind: 'private', by: 'jane', uses: 1, rc: 0, c: 5 },
+  { name: '2026', kind: 'private', by: 'jane', uses: 0, rc: 3, c: 4 },
+];
+const TAG_HUES = ['blue', 'green', 'purple', 'yellow', 'teal', 'pink', 'orange', 'grey'];
+// The tag a chip names, as its viewer sees it: their own private one first, else the public one.
+const tagOf = (name) => TAGS.find((t) => t.name === name && t.kind === 'private' && t.by === state.user) || TAGS.find((t) => t.name === name && t.kind === 'public');
+// A tag's chip drawn in its colour, with a private one's padlock (S2.6.1.5): by its name, or the
+// tag itself where two share a name (Transactions › Tags).
+function tagLook(x) {
+  const t = typeof x === 'string' ? tagOf(x) : x;
+  const lock = `<span class="tag-lock" role="img" aria-label="Private: only you see it" data-tip="Private: only you see it">${icon('lock')}</span>`;
+  return t ? { attrs: ` data-hue style="--tc:var(--c${t.c})"`, lock: t.kind === 'private' ? lock : '' } : { attrs: '', lock: '' };
+}
+// A Tags column's filter chooses tags, not names (S12.20.17.5): a public and a private tag of one
+// name are two choices, the private one's with its padlock, as its chip has (S2.6.1.5).
+function tagKey(t) { return `${t.kind}:${t.name}`; }
+function tagKeyOf(name) { const t = tagOf(name); return t ? tagKey(t) : name; }
+function tagChoices() { return TAGS.filter((t) => t.kind === 'public' || t.by === state.user).sort((a, b) => a.name.localeCompare(b.name) || (a.kind === 'private' ? -1 : 1)).map(tagKey); }
+function tagChoiceLook(v) { const t = TAGS.find((x) => tagKey(x) === v); return t ? `${tagLook(t).lock}${esc(t.name)}` : esc(v); }
+function tagChoiceWords(v) { const t = TAGS.find((x) => tagKey(x) === v); return t ? `${t.name}${t.kind === 'private' ? ' (private)' : ''}` : v; }
+function tagPill(x) { const l = tagLook(x); return `<span class="pill tagp"${l.attrs}>${l.lock}${esc(typeof x === 'string' ? x : x.name)}</span>`; }
+// A record's tags (S12.18.12, confirmed-add): only a tag's exact name becomes a chip, and a name
+// no tag has waits for New Tag. `o.what` names the record New Tag saves the tag with.
+const tagsBox = (items, ph = '', o = {}) => tagBox(items, ph, { ...o, tags: true });
 // Several of a list (S12.18.12): each chosen item a chip with its ×, then a box to type in.
 // `o.one` keeps it to one line, with a count of the chips scrolled out to the left; `o.typed` and
 // `o.list` show it mid-entry, the matches listed under it.
 function tagBox(items, ph = '', o = {}) {
-  const chips = items.map((x) => `<span class="tag" tabindex="-1">${esc(x)}<button type="button" class="icon-btn" data-act="tag-x" aria-label="Remove ${esc(x)}" title="Remove ${esc(x)}">${icon('x')}</button></span>`).join('');
+  const look = (x) => (o.tags ? tagLook(x) : { attrs: '', lock: '' });
+  const chips = items.map((x) => `<span class="tag" tabindex="-1"${look(x).attrs}>${look(x).lock}${esc(x)}<button type="button" class="icon-btn" data-act="tag-x" aria-label="Remove ${esc(x)}" title="Remove ${esc(x)}">${icon('x')}</button></span>`).join('');
   const before = o.before ? `<button type="button" class="before" data-act="tag-first" aria-label="${o.before} before" title="${o.before} before">${icon('chev')}${o.before}</button>` : '';
   // A name no tag has: the list ends in Private (on to start) and New Tag (S12.18.12.1).
-  const bar = o.make ? `<div class="tag-bar"><label>${sw(true).replace('role="switch"', 'role="switch" aria-label="Private"')} Private</label><span class="spacer"></span><button type="button" class="btn sm" data-act="toast" data-v="“${esc(o.typed || '')}” made a private tag, saved with the transaction (mock)">New Tag</button></div>` : '';
-  const list = o.list ? `<div class="tag-list${o.up ? ' up' : ''}"><div role="listbox" id="tag-list">${o.list.map(([name, uses], i) => `<div role="option" id="tag-opt-${i}" aria-selected="${i === 0}">${esc(name)}${uses != null ? `<span class="uses">${uses}</span>` : ''}</div>`).join('')}</div>${bar}</div>` : '';
+  const bar = o.make ? `<div class="tag-bar"><label>${sw(true).replace('role="switch"', 'role="switch" aria-label="Private"')} Private</label><span class="spacer"></span><button type="button" class="btn sm" data-act="toast" data-v="“${esc(o.typed || '')}” made a private tag, saved with the ${o.what || 'transaction'} (mock)">New Tag</button></div>` : '';
+  const list = o.list ? `<div class="tag-list${o.up ? ' up' : ''}"><div role="listbox" id="tag-list">${o.list.map(([name, uses], i) => `<div role="option" id="tag-opt-${i}" aria-selected="${i === o.active}">${o.tags ? tagPill(name) : esc(name)}${uses != null ? `<span class="uses">${uses}</span>` : ''}</div>`).join('')}</div>${bar}</div>` : '';
   const err = o.bad ? `<div class="err">${esc(o.bad)}</div>` : '';
-  return `<div class="tag-wrap"><div class="tag-box${o.one ? ' one-line' : ''}${o.bad ? ' bad' : ''}">${before}${chips}<input type="text" role="combobox" aria-expanded="${!!o.list}" aria-controls="tag-list"${o.list && o.list.length ? ' aria-activedescendant="tag-opt-0"' : ''}${o.bad ? ' aria-invalid="true"' : ''} value="${esc(o.typed || '')}" placeholder="${items.length ? '' : esc(ph)}"></div>${list}${err}</div>`;
+  return `<div class="tag-wrap"><div class="tag-box${o.one ? ' one-line' : ''}${o.bad ? ' bad' : ''}">${before}${chips}<input type="text" role="combobox" aria-expanded="${!!o.list}" aria-controls="tag-list"${o.list && o.active != null ? ` aria-activedescendant="tag-opt-${o.active}"` : ''}${o.bad ? ' aria-invalid="true"' : ''} value="${esc(o.typed || '')}" placeholder="${items.length ? '' : esc(ph)}"></div>${list}${err}</div>`;
 }
 // A month of days under a date field (S12.18.10.1): six weeks, the picked day and today marked.
 function calendar(iso) {
@@ -2211,7 +2273,7 @@ function gfWords(c, f) {
   const words = { contains: 'contains', equals: 'is', startsWith: 'starts with', endsWith: 'ends with', atLeast: 'at least', atMost: 'at most', between: 'between', on: 'on', onOrAfter: 'on or after', onOrBefore: 'on or before' };
   let said;
   if (f.period) said = GF_PERIODS.find((x) => x[0] === f.period)[1].toLowerCase();
-  else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.join(', ')}`;
+  else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.map(c.words || ((x) => x)).join(', ')}`;
   else if (f.a === '') said = 'no value';
   else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}${f.exact ? ', exact case' : ''}`;
   return `${name}: ${f.neg ? 'not ' : ''}${said}`;
@@ -2230,7 +2292,7 @@ function gfForm(g, c, key, id) {
   if (c.kind === 'date') return fieldIn('a', 'date', '') + (f.match === 'between' && !f.period ? fieldIn('b', 'date', '') : '') + sep + [['on', 'On'], ['onOrAfter', 'On or after'], ['onOrBefore', 'On or before'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + GF_PERIODS.map(([v, l]) => radio('period', v, l)).join('') + sep + check('neg', 'Negate');
   // Choices: a check a value; a category's subcategories in a submenu of its own (S12.20.17.5).
   const values = c.choices();
-  const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
+  const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${c.look ? c.look(v) : esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
   const list = c.kind === 'cats' ? Object.keys(values).map((p0) => val(p0, values[p0].length)).join('') : values.map((v) => val(v)).join('');
   // A long list is typed down, as every menu is (S12.20.17.5).
   return list + sep + (c.kind === 'tags' ? check('all', 'All of these') : '') + (c.kind === 'bool' ? '' : check('neg', 'Negate'));
@@ -2420,7 +2482,7 @@ const TX_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
   { id: 'cat', h: 'Category', kind: 'cats', choices: () => TX.reduce((o, t) => { if (t.cat) { const p0 = t.cat.split(' › ')[0]; o[p0] = o[p0] || []; if (t.cat.includes(' › ') && !o[p0].includes(t.cat)) o[p0].push(t.cat); } return o; }, {}), fv: (t) => (t.cat ? [t.cat, t.cat.split(' › ')[0]] : []), v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
   { id: 'acct', h: 'Account', cls: 'small dim', kind: 'choice', choices: () => [...new Set(TX.map((t) => t.acct))].sort(), v: (t) => t.acct, cell: (t) => esc(t.acct) },
-  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(TX.flatMap((t) => t.tags || []))].sort(), v: (t) => (t.tags || []).join(' '), fv: (t) => t.tags || [], cell: (t) => (t.tags || []).map((x) => `<span class="pill">${esc(x)}</span>`).join(' ') },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (t) => (t.tags || []).join(' '), fv: (t) => (t.tags || []).map(tagKeyOf), cell: (t) => (t.tags || []).map(tagPill).join(' ') },
   { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="receiptPicker" data-n="1" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (t) => t.amt, cell: (t) => signed(t.amt) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
@@ -3035,7 +3097,7 @@ const RC_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (r) => r.payee || r.name, cell: (r) => esc(r.payee || r.name) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r.amt, cell: (r) => (r.amt == null ? '' : money(r.amt)) },
   { id: 'att', h: 'Attached To', kind: 'choice', choices: () => ['Transaction', 'Tax document', 'Inbox'], fv: (r) => (r.link ? (r.link.startsWith('Tax') ? 'Tax document' : 'Transaction') : 'Inbox'), v: (r) => r.link || '', cell: (r) => (r.link ? `<span class="pill ok">${esc(r.link)}</span>` : '<span class="pill warn">inbox</span>') },
-  { id: 'tags', h: 'Tags', v: () => '', cell: () => '' },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (r) => (r.tags || []).join(' '), fv: (r) => (r.tags || []).map(tagKeyOf), cell: (r) => (r.tags || []).map(tagPill).join(' ') },
   { id: 'up', h: 'Uploaded', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? 'just now' : r.d) },
 ];
 SCREENS.receipts = () => {
@@ -3365,6 +3427,16 @@ const CONN_COLS = [
   { id: 'host', h: 'Host', cls: 'mono small', kind: 'text', fv: (r) => r[4], cell: (r) => r[4] },
   { id: 'state', h: 'State', kind: 'choice', choices: () => ['ok', 'needs sign-in'], fv: (r) => r[6], cell: (r) => statePill(r[6], r[7], r[5]) },
 ];
+// A pull under way (S11.7.1): three thin bars, by date, by records and, while files are due, by
+// their bytes, under a line saying the same.
+function syncProgress() {
+  const files = !state.linkNoFiles;
+  const bar = (label, tip, pct) => `<div class="bar thin" style="margin-top:3px" role="progressbar" aria-label="Sync progress ${label}" title="${tip}" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`;
+  return `<span class="pill info">syncing</span><div class="small dim" style="margin:4px 0 1px">${['Up to Jul 1, 2024', '412,300 of 1,904,112 records', ...(files ? ['47 MB of 1.2 GB of files'] : [])].map((x) => `<span style="white-space:nowrap">${x}</span>`).join(' · ')}</div>`
+    + bar('by date: up to Jul 1, 2024 of Mar 2, 2011 to today', 'By date: up to Jul 1, 2024', 85)
+    + bar('by records: 412,300 of 1,904,112', 'By records: 412,300 of 1,904,112', 21.7)
+    + (files ? bar('by file bytes: 47 MB of 1.2 GB', 'By file bytes: 47 MB of 1.2 GB', 3.8) : '');
+}
 const LINK_COLS = [
   // A link's cells are read in full, wrapped as they were in the table.
   { id: 'server', h: 'Server', kind: 'text', v: (r) => r.name, cell: (r) => `<div style="white-space:normal;min-width:200px">${r.server}</div>` },
@@ -3406,7 +3478,7 @@ SCREENS.settings = () => {
     <div class="list-item" style="margin-bottom:12px"><span class="grow dim">This server’s fingerprint</span><code>3f9a 21c0 9b7e d4e5</code></div>
     ${field('This server’s link address', inp('https://money.doe.ts.net', 'the public URL (https://money.doe.ts.net)'))}<div class="toolbar" style="margin-bottom:12px"><button class="btn sm" data-act="toast" data-v="Saved">Save</button></div>
     ${dgrid({ key: 'linked-servers', cols: LINK_COLS, rows: [
-      { name: 'doe-parents', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>doe-parents</b><div class="small dim">https://money.parents.example · <code>8b1c 44e0 a2f9 0d17</code> · MoolaKata 0.1.0 · protocol 1</div></div></div>`, state: `<span class="pill info">syncing</span><div class="small dim" style="margin-top:4px">Up to Jul 1, 2024 (47 MB of 2 GB)</div><div class="bar thin" style="margin-top:4px" role="progressbar" aria-label="Sync progress by date: up to Jul 1, 2024 of Mar 2, 2011 to today" title="By date: up to Jul 1, 2024" aria-valuenow="85" aria-valuemin="0" aria-valuemax="100"><i style="width:85%"></i></div><div class="bar thin" style="margin-top:3px" role="progressbar" aria-label="Sync progress by size: 47 MB of 2 GB" title="By size: 47 MB of 2 GB" aria-valuenow="2" aria-valuemin="0" aria-valuemax="100"><i style="width:2.3%"></i></div>`, pull: `41 min ago`, flows: `↓ 2 in · ↑ 1 out`, act: `<button class="btn sm" data-act="toast" data-v="Pulling now…">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> <button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
+      { name: 'doe-parents', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>doe-parents</b><div class="small dim">https://money.parents.example · <code>8b1c 44e0 a2f9 0d17</code> · MoolaKata 0.1.0 · protocol 1</div></div></div>`, state: syncProgress(), pull: `41 min ago`, flows: `↓ 2 in · ↑ 1 out`, act: `<button class="btn sm" data-act="toast" data-v="Pulling now…">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> <button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
       { name: 'ortiz-cpa', server: `<div class="acct-row"><div class="tile t-linked">${icon('server')}</div><div><b>ortiz-cpa</b><div class="small dim">https://books.ortizcpa.lan:8443 · <code>c07e 9a12 55b3 e8f0</code> · certificate <code>5e1a 77c2 0b9d 3f48</code></div></div></div>`, state: `${state.linkBroken ? statePill('broken', 'The other server has no link with this one: end it, or link again.', 'bad') : state.linkCert ? statePill('unreachable', 'Unreachable since Oct 15.', 'warn') + '<div class="small" data-help="certificate-changed">Its certificate changed to <code>9d04 e1b7 22fa 6c03 4b8e 5a19 d7c2 0e66 13af 8b70 c5d9 2e41 76b3 0fa8 e925 4c1d</code>. Compare it with their admin before accepting it.</div>' : state.linkRefusing ? statePill('refusing', 'It answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay.', 'bad') : state.linkRefusedBy ? statePill('refused by ortiz-cpa', 'It refused what this server sent: change 12 fails its signature check.', 'bad') : statePill('paused', 'Paused until Oct 16, 09:30: no data crosses either way until then, only shares taken back, people taken off one, and an end, and it resumes on its own.', 'warn')}`, pull: `yesterday`, flows: `↑ 1 out`, act: `${state.linkCert && !state.linkBroken ? '<button class="btn sm primary" data-act="toast" data-v="Its new certificate is accepted (after your password)">Accept It</button> ' : ''}${state.linkBroken || state.linkCert ? '' : state.linkRefusing ? '<button class="btn sm" data-act="toast" data-v="ortiz-cpa answered, but what it sent was refused: its directory lists 214 users, more than 200, so the household and users kept before stay">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> ' : state.linkRefusedBy ? '<button class="btn sm" data-act="toast" data-v="ortiz-cpa refused what this server sent: change 12 fails its signature check">Pull Now</button> <button class="btn sm" data-act="dlg" data-v="linkPause">Pause</button> ' : '<button class="btn sm" data-act="toast" data-v="Resumed: pulling now…">Resume Now</button> '}<button class="btn sm danger" data-act="confirm" data-v="End this link?||Link ended (mock)">End Link</button>` },
       { name: 'shaw-home', server: `<div class="acct-row"><div class="tile t-other">${icon('server')}</div><div><b>shaw-home</b> ${statePill('request', 'The other server asks to link with this one: approve it once the fingerprints match.', 'info')}<div class="small dim">https://shaw-home.tail0c3.ts.net · <code>61d4 f0a8 2c9e 7b35</code></div></div></div>`, state: `Used your code from 2026-10-09. Check the fingerprint with them before approving.`, pull: ``, flows: ``, act: `<button class="btn sm">Reject</button> <button class="btn sm primary">Approve</button>` },
     ], id: (r) => r.name, name: (r) => r.name, empty: 'No links yet' })}</div>
@@ -3420,7 +3492,7 @@ SCREENS.settings = () => {
     <div class="list-item"><div class="grow"><span class="row-name">A portfolio</span> <span class="row-more">shared by Candace Doe on 2026-09-14</span></div><span class="small">with Jane Doe</span></div></div>
     <div class="card mt"><h3>Linked Copies</h3>
     ${dgrid({ key: 'linked-copies', cols: COPY_LINK_COLS, rows: [
-      { name: 'doe-parents', link: `<b>doe-parents</b><div class="small" style="margin-top:4px" data-help="its-release">${linkRelease()}</div>`, copy: `184 MB · 6 receipts`, waiting: `${state.linkCap && state.locked ? `1,000 changes<div>${statePill('waiting for an unlock', 'The inbox is full: no more data is pulled until someone unlocks the copy. What is shared and removed still arrives, and the next pull after the unlock carries on from here.', 'warn')}</div>` : state.locked ? '12 changes' : 'none'}`, key: `2026-09-14<div class="dim">by Jane</div>`, state: `${state.locked ? `<span class="pill">${icon('lock')} locked</span>` : `<span class="pill info">unlocked</span><div class="dim">by ${state.unlockedBy} at 14:05 · locks after an hour unused</div><button class="btn sm mt" data-act="lock">Lock Now</button>`}` },
+      { name: 'doe-parents', link: `<b>doe-parents</b><div class="small" style="margin-top:4px" data-help="its-release">${linkRelease()}</div>`, copy: `184 MB · 6 receipts`, waiting: `${state.linkCap && state.locked ? `1,000 changes<div>${statePill('inbox full', 'Waiting for an unlock: no more data is pulled until someone unlocks the copy. What is shared and removed still arrives, and the next pull after the unlock carries on from here.', 'warn')}</div>` : state.locked ? '12 changes' : 'none'}`, key: `2026-09-14<div class="dim">by Jane</div>`, state: `${state.locked ? `<span class="pill">${icon('lock')} locked</span>` : `<span class="pill info">unlocked</span><div class="dim">by ${state.unlockedBy} at 14:05 · locks after an hour unused</div><button class="btn sm mt" data-act="lock">Lock Now</button>`}` },
       { name: 'ortiz-cpa', link: `<b>ortiz-cpa</b>`, copy: `none yet`, waiting: `1 share arrived`, key: `<button class="btn sm primary" data-act="dlg" data-v="copyKey" data-link="ortiz-cpa">${icon('lock')} Create Access Key</button>`, state: `` },
     ], id: (r) => r.name, name: (r) => r.name, empty: 'No linked copies yet' })}
     ${field('Release linked keys after', withWords(inp('1h', 'ex: 1h', 'duration'), [['min', '5m', 'Min: 5m'], ['default', '1h', 'Use the default: 1h'], ['max', '1d', 'Max: 1d']]))}
@@ -3467,7 +3539,7 @@ SCREENS.settings = () => {
   else if (s === 'backups') body = `<div class="card" data-form><h3>Backups</h3>${field('Time of day', inp('03:15'))}${field('Copies kept', `<div class="row" style="align-items:center"><span>14 days</span><button class="btn sm" data-act="dlg" data-v="copiesKept">Change</button></div>`)}<div class="notice">${icon('check')}<div>Last backup 03:15 today · database 48 MB with its keyring · encrypted · verified</div></div><div class="list-item"><span class="grow dim">Directory</span><code>/srv/backup/moolakata</code></div><div class="mt">${dgrid({ key: 'backups', cols: BACKUP_COLS, rows: BACKUPS_KEPT, id: (r) => r[0], sort: ['made', 'desc'], empty: 'No backups' })}</div><div class="toolbar mt" style="margin-bottom:0"><button class="btn" data-act="toast" data-v="Making a backup now">${icon('refresh')} Backup Now</button></div></div>`;
   else if (s === 'imports') body = `<div class="card" data-form><h3>Imports</h3>${field('Largest statement (MB)', inp('25', '', 'spin', '1-100/5'))}<div class="list-item"><span class="grow">Read statements</span>${sw(true)}</div><button class="btn primary mt" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'crypto') body = `<div class="card" data-form><h3>Bitcoin</h3>${field('Explorer or node', sel(['Public: mempool.space (Esplora)', 'Public: Blockstream (Esplora)', 'Own node: mempool or Esplora', 'Own node: Electrum server', 'Own node: Bitcoin node (RPC)'], 'Own node: Electrum server'))}<div class="row">${field('Node address', inp('192.168.1.20'))}${field('Node port', inp('50002'))}</div><div class="list-item"><span class="grow">TLS</span>${sw(true)}</div><div class="list-item"><span class="grow">Certificate<div class="small dim mono">SHA-256 3F:A1:07:5C:…:D2:9C · trusted Oct 12 by Jane Doe</div></span><a data-act="dlg" data-v="nodeCert">If it changes</a></div>${state.btcUnsaved ? attention('Not saved yet: no wallet is read until you save this section.', '', 'warn', 'alert') : `<div class="notice">${icon('sync')}<div>1 wallet · last checked 12 min ago</div></div>`}<div class="toolbar mt"><button class="btn" data-act="toast" data-v="Fulcrum 1.11 answered: block 919,402">Test</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div></div>`;
-  else if (s === 'general') body = `<div class="card" data-form><h3>General</h3>${field('Server name', inp('doe-home'))}<div class="list-item"><span class="grow dim">Server time zone</span>America/Chicago <span class="small dim">· from the host</span></div>${field('Household name', inp(HOUSEHOLD.name))}<div class="field"><label>Household avatar</label><div class="hh-row"><span class="logo hh" style="width:40px;height:40px">${HOUSEHOLD.initials}</span><button class="btn sm">Change Avatar</button></div></div><div class="row">${field('Household initials', inp(HOUSEHOLD.initials))}${field('Household colour', '<input class="in" type="color" value="#3b7a57">')}</div>${field('Public URL', inp('https://money.doe.ts.net'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
+  else if (s === 'general') body = `<div class="card" data-form><h3>General</h3>${field('Server name', inp('doe-home'))}<div class="list-item"><span class="grow dim">Server time zone</span>America/Chicago <span class="small dim">· from the host</span></div>${field('Household name', inp(HOUSEHOLD.name))}<div class="field"><label>Household avatar</label><div class="hh-row"><span class="logo hh" style="width:40px;height:40px;background:${hhAvatarBg()}">${HOUSEHOLD.initials}</span><button class="btn sm">Change Avatar</button></div></div><div class="row">${field('Household initials', inp(HOUSEHOLD.initials))}<div class="field"><label for="f-household-colour">Household colour</label><button type="button" id="f-household-colour" class="swatch sm" style="background:${hhAvatarBg()}" aria-label="Household colour: ${state.hhHue}" title="Colour: ${state.hhHue}" aria-haspopup="menu" aria-expanded="false" data-act="colourmenu" data-for="avatar"></button></div></div>${field('Public URL', inp('https://money.doe.ts.net'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'signin') body = `<div class="card" data-form><h3>Sign-In and Sessions</h3><div class="row">${field('Idle timeout', withWords(inp('8h', 'ex: 8h', 'duration'), [['min', '1h', 'Min: 1h'], ['default', '8h', 'Use the default: 8h'], ['max', '1w', 'Max: 1w']]))}${field('Longest session', withWords(inp('4w 2d', 'ex: 4w 2d', 'duration'), [['min', '1d', 'Min: 1d'], ['default', '4w 2d', 'Use the default: 4w 2d'], ['max', '52w', 'Max: 52w']]))}</div><div class="row">${field('Failed sign-ins before a lockout', inp('10', '', 'spin', '3-100'))}${field('Lockout', withWords(inp('15m', 'ex: 15m', 'duration'), [['min', '1m', 'Min: 1m'], ['default', '15m', 'Use the default: 15m'], ['max', '1d', 'Max: 1d']]))}</div><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'signup') body = `<div class="card" data-form><h3>Sign-Up</h3><div class="list-item"><span class="grow">Sign-up</span>${sw(false)}</div>${field('Allowed email domains', inp('doe.example', 'any domain'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'passwords') body = `<div class="card" data-form><h3>Passwords</h3>${field('Minimum length', inp('12', '', 'spin', '8-128'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
@@ -3939,22 +4011,54 @@ DIALOGS.receiptPruned = () => DIALOGS.receipt({ r: PRUNED_RECEIPT });
 // no transaction offered until its amount is confirmed.
 const DISAGREE_RECEIPT = { name: 'hardware-scan.pdf', kind: 'PDF', d: '2026-10-07', amt: 72.34, payee: 'Ace Hardware', link: null, status: 'read', method: 'text layer', conf: { date: 100, total: 100, merchant: 98 }, disagree: [72.34, 12.34], text: 'ACE HARDWARE #4417\n10/07/2026 11:02\nWOOD SCREWS 1LB    8.99\nSANDPAPER          3.35\nTOTAL             72.34' };
 DIALOGS.receiptDisagree = () => DIALOGS.receipt({ r: DISAGREE_RECEIPT });
+// A tag typed on a receipt: its matches as chips, and New Tag saving it with the receipt (S9.6.1).
+DIALOGS.receiptTagTyped = () => DIALOGS.receipt({ name: 'wholefoods-1009.jpg', tagTyped: true, after: (s) => s.querySelector('.tag-box input').focus() });
+// A grocery receipt read line by line (S9.8.9): each line [description, qty, unit price (none
+// printed: null), amount, read from the receipt (else a person's)]; a coupon a negative line.
+// The transaction it is attached to was split by its lines, so each line is used by a part.
+const WF_LINES = [['ORGANIC BANANAS', 1, null, 2.38, true], ['GREEK YOGURT', 2, 3.49, 6.98, true], ['Chicken thighs', 1.32, 8.99, 11.87, false], ['OLIVE OIL XV', 1, null, 14.99, true], ['COUPON OLIVE OIL', 1, null, -2, true], ['SALMON FILLET', 1, null, 9.99, true], ['SPARKLING WATER', 4, 1.25, 5, true], ['PAPER TOWELS 6PK', 1, null, 12.99, true], ['LAUNDRY DETERGENT', 1, null, 18.99, true]];
+const LINES_RECEIPT = { name: 'wholefoods-1003.jpg', kind: 'JPG', d: '2026-10-03', amt: 86.4, tax: 5.21, payee: 'Whole Foods', link: 'Transaction · Whole Foods · Oct 3 (split by its lines)', status: 'read', method: 'OCR', conf: { date: 97, total: 98, merchant: 92, tax: 94 }, lines: WF_LINES, used: 'Part of the split of Whole Foods, Oct 3', text: 'WHOLE FOODS MARKET\n1440 N STATE ST\n10/03/2026  18:20\nORGANIC BANANAS     2.38\nGREEK YOGURT\n  2 @ 3.49          6.98\nCHICKEN THIGHS\n  1.32 lb @ 8.99 /lb  11.87\nOLIVE OIL XV       14.99\nCOUPON OLIVE OIL    2.00-\nSALMON FILLET       9.99\nSPARKLING WATER\n  4 @ 1.25          5.00\nPAPER TOWELS 6PK   12.99\nLAUNDRY DETERGENT  18.99\nSUBTOTAL           81.19\nTAX                 5.21\nTOTAL              86.40' };
+DIALOGS.receiptLines = () => DIALOGS.receipt({ r: LINES_RECEIPT });
+// The same receipt read before it was split, its salmon misread as 0.99: the lines and the tax
+// don't add up to the total, flagged until they do (S9.8.9.3).
+const SHORT_RECEIPT = { ...LINES_RECEIPT, link: null, match: 'Whole Foods · −$86.40 · Oct 3 · Everyday Checking', used: null, lines: WF_LINES.map((l) => (l[0] === 'SALMON FILLET' ? [l[0], 1, null, 0.99, true] : l[0] === 'Chicken thighs' ? ['CHICKEN THIGHS', 1.32, 8.99, 11.87, true] : l)) };
+DIALOGS.receiptLinesShort = () => DIALOGS.receipt({ r: SHORT_RECEIPT });
+const sumOf = (lines) => Math.round(lines.reduce((t, l) => t + l[3] * 100, 0)) / 100;
+// The receipt's Lines grid (S9.8.9.2): values at rest, a cell's editor drawn only on edit
+// (S12.20.13); a line read from the receipt marked so until it is changed; Remove off while
+// something uses the line, its tooltip saying what.
+function receiptLines(r) {
+  const qty = (l) => (l[2] == null ? String(l[1]) : Number.isInteger(l[1]) ? String(l[1]) : `${l[1]} lb`);
+  const sum = sumOf(r.lines), total = Math.round((sum + r.tax) * 100) / 100;
+  const adds = total === r.amt;
+  const grid = dgrid({ key: 'receipt-lines' + (r.used ? '' : '-short'), auto: true, rows: r.lines.map((l, i) => ({ l, i })), id: (x) => String(x.i), name: (x) => x.l[0], cols: [
+    { id: 'desc', h: 'Description', grow: true, w: 220, kind: 'text', v: (x) => x.l[0], cell: (x) => `${esc(x.l[0])}${x.l[4] ? ` <span class="ocr small" tabindex="0" data-tip="Read from the receipt" aria-label="Read from the receipt">${icon('info')}</span>` : ''}` },
+    { id: 'qty', h: 'Qty', num: true, kind: 'amount', v: (x) => x.l[1], cell: (x) => qty(x.l) },
+    { id: 'unit', h: 'Unit Price', num: true, kind: 'amount', v: (x) => x.l[2], cell: (x) => (x.l[2] == null ? '<span class="dim">—</span>' : money(x.l[2])) },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.l[3], cell: (x) => (x.l[3] < 0 ? signed(x.l[3]) : money(x.l[3])) },
+    { id: 'x', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (x) => act(icon('x'), r.used, 'icon-btn row-tool', `aria-label="Remove ${esc(x.l[0])}" title="Remove"`).replace('<button type="button" class="icon-btn row-tool" aria-disabled', `<button type="button" class="icon-btn row-tool" aria-label="Remove ${esc(x.l[0])}" aria-disabled`) },
+  ], foot: { label: 'Lines', cells: { amt: money(sum) } } });
+  const said = `Lines ${money(sum)} + tax ${money(r.tax)} = ${money(total)}`;
+  return `<h4 class="small dim" style="margin:14px 0 6px" id="x-lines">Lines</h4>
+    ${adds ? '' : attention(`The lines don’t add up to the total: ${said}, the amount ${money(r.amt)}.`, '', 'warn', 'alert')}
+    ${grid}
+    <div class="toolbar mt"><button class="btn sm">${icon('plus')} Add Line</button><span class="spacer"></span><span class="small ${adds ? 'dim' : ''}">${said}${adds ? ` ${icon('check')} adds up` : ''}</span></div>`;
+}
 DIALOGS.receipt = (d) => {
   const r = d.r || RECEIPTS.find((x) => x.name === d.name) || RECEIPTS.find((x) => x.suggested);
   const c = r.conf || {};
   const hint = (k) => (r.status === 'read' && c[k] ? fromReceipt(c[k]) : '');
   let side;
-  if (r.status === 'reading') side = `${attention('Reading this receipt…', '', 'reading', 'refresh')}${field('Date', inp('', '', 'date'))}${field('Amount', inp(''))}${field('Payee', inp(''))}`;
-  else if (r.status === 'failed') side = `<div class="notice bad">${icon('alert')}<div>${esc(r.reason)}</div></div>${field('Date', inp(r.d, '', 'date'))}${field('Amount', inp(''))}${field('Payee', inp(''))}<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`;
-  else side = `${r.disagree ? attention(`The text and the scan disagree: check the total. Text ${money(r.disagree[0])} · scan ${money(r.disagree[1])}<div class="toolbar" style="margin:8px 0 0">${r.disagree.map((v) => `<button class="btn sm" data-act="toast" data-v="Confirmed when you save">Use ${money(v)}</button>`).join('')}</div>`, '', 'warn', 'alert') : ''}${field('Date', inp(r.d, '', 'date'), hint('date'))}${field('Amount', inp(r.amt != null ? String(r.amt) : '', '', 'money'), hint('total'))}${field('Payee', inp(r.payee), hint('merchant'))}${r.card ? `<div class="small dim" style="margin:-6px 0 12px">Card ending ${r.card}</div>` : ''}${field('Notes', inp(''))}${field('Tags', tagBox(r.link && r.link.includes('Medical') ? ['medical', '2026'] : []))}
+  if (r.status === 'reading') side = `${attention('Reading this receipt…', '', 'reading', 'refresh')}${field('Date', inp('', '', 'date'))}<div class="row">${field('Amount', inp(''))}${field('Tax', inp(''))}</div>${field('Payee', inp(''))}`;
+  else if (r.status === 'failed') side = `<div class="notice bad">${icon('alert')}<div>${esc(r.reason)}</div></div>${field('Date', inp(r.d, '', 'date'))}<div class="row">${field('Amount', inp(''))}${field('Tax', inp(''))}</div>${field('Payee', inp(''))}<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`;
+  else side = `${r.disagree ? attention(`The text and the scan disagree: check the total. Text ${money(r.disagree[0])} · scan ${money(r.disagree[1])}<div class="toolbar" style="margin:8px 0 0">${r.disagree.map((v) => `<button class="btn sm" data-act="toast" data-v="Confirmed when you save">Use ${money(v)}</button>`).join('')}</div>`, '', 'warn', 'alert') : ''}${field('Date', inp(r.d, '', 'date'), hint('date'))}<div class="row">${field('Amount', inp(r.amt != null ? r.amt.toFixed(2) : '', '', 'money'), hint('total'))}${field('Tax', inp(r.tax != null ? r.tax.toFixed(2) : '', '', 'money'), hint('tax'))}</div>${field('Payee', inp(r.payee), hint('merchant'))}${r.card ? `<div class="small dim" style="margin:-6px 0 12px">Card ending ${r.card}</div>` : ''}${field('Notes', inp(''))}${field('Tags', tagsBox(r.tags || [], '', { what: 'receipt', ...(d.tagTyped ? { typed: 'gro', up: true, make: true, list: [['groceries', 31]] } : {}) }))}
     ${r.link ? `<div class="list-item"><span class="grow small dim">Linked to: ${esc(r.link)}</span>${r.detach ? '<button class="btn sm" data-act="toast" data-v="Detached when you save: it then waits in the inbox">Detach</button>' : ''}</div>${r.also ? `<p class="small dim">Also kept with ${r.also} ${r.also === 1 ? 'thing' : 'things'} not shared with you.</p>` : ''}` : r.match ? `<div class="notice">${icon('clip')}<div><b>Attach to</b> ${esc(r.match)}?<div class="toolbar" style="margin:8px 0 0"><button class="btn sm primary" data-act="toast" data-v="Attached when you save">Attach</button>${(r.alts || []).map((a) => `<button class="btn sm" data-act="toast" data-v="Attached when you save">${esc(a.split(' · ')[0])}</button>`).join('')}</div></div></div>` : ''}
     ${r.pruned ? '' : keepRow(r)}
     <div class="toolbar mt"><span class="small dim">${r.method === 'OCR' ? 'Read with OCR' : 'Read from the PDF’s text layer'}</span><span class="spacer"></span>${r.pruned ? '' : `<button class="btn sm" data-act="toast" data-v="Queued to read again">${icon('refresh')} Read Again</button>`}</div>`;
   return { title: r.name, wide: true, body: `<div class="split" style="align-items:flex-start"><div style="flex:1 1 300px">${r.pruned ? attention(r.kept, '', 'info') : `<div style="min-height:300px;background:var(--bg-3);border-radius:8px;display:grid;place-items:center"><div class="paper ${r.status === 'reading' ? 'reading' : ''}" style="width:180px;height:240px;gap:10px;padding:18px"><i></i><i style="width:60%"></i><i></i><i style="width:40%"></i><i></i><i style="width:75%"></i><i></i></div></div>`}
     ${r.text ? `<details class="mt"><summary class="small">Text read from the receipt</summary><div class="ocr-text mt">${esc(r.text)}</div></details>` : ''}</div>
-    <div style="flex:0 1 260px">${side}</div></div>`, ok: 'Save' };
+    <div style="flex:0 1 260px">${side}</div></div>${r.lines ? receiptLines(r) : ''}`, ok: 'Save', after: d.after };
 };
-DIALOGS.householdColour = () => ({ title: 'Colour for Jeremy & Candace', body: `<div class="field"><label for="f-colour">Colour</label><div class="swatches">${Object.entries(PEER_HUES).map(([k, v], i) => `<button class="swatch ${state.peerHue[state.user] === k ? 'on' : ''}" ${i ? '' : 'id="f-colour"'} style="background:${v}" data-act="hue" data-v="${k}" title="${k}" aria-label="${k}"></button>`).join('')}</div></div>`, ok: null });
 DIALOGS.loanPayment = () => ({ title: 'Add Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
   <div class="row">${field('Principal', inp('1,059.52'))}${field('Interest', inp('1,351.25'))}</div><div class="row">${field('Escrow', inp('466.20'))}${field('PMI', inp('0.00'))}</div>`, ok: 'Save' });
 DIALOGS.typeBalance = () => ({ title: 'Type Today’s Balance', body: `<div class="row">${field('Balance', inp('', '', 'money'))}${field('As of', inp('2026-10-12', '', 'date'))}</div>`, ok: 'Save' });
@@ -4185,12 +4289,33 @@ DIALOGS.gift = (d) => {
     <div class="row">${field('Description', inp(g ? g.what : ''))}${field('Year', inp(g && g.year ? String(g.year) : d.g != null || d.into ? '' : String(state.year), 'none: an idea'))}</div>
     <div class="field"><label>Status</label><div class="seg">${['Idea', 'Planned', 'Bought', 'Given', 'Received'].map((l) => (l === 'Received' && p ? `<button aria-disabled="true" title="Only a direct gift is received." aria-description="Only a direct gift is received.">${l}</button>` : `<button class="${l.toLowerCase() === st ? 'on' : ''}" data-act="seg">${l}</button>`)).join('')}</div></div>
     <div class="row">${field('Cost', inp(g && g.amt ? g.amt.toFixed(2) : '', '', 'money'))}${field('Paid with', sel(['Not bought yet', 'Blue Cash Preferred · Oct 9 · Michaels −$45.00', 'Type the amount'], g && g.status === 'bought' ? 'Blue Cash Preferred · Oct 9 · Michaels −$45.00' : 'Not bought yet'))}</div>
+    <div class="toolbar" style="margin-top:-4px">${d.lines ? '<button class="btn sm" data-act="dlgover" data-v="costFromLines">Cost from Lines…</button>' : act('Cost from Lines…', 'No receipt with lines is attached')}</div>
     <div class="list-item"><span class="grow">Given in money</span>${sw(false)}</div>
-    ${field('Where bought', inp(''))}${field('Notes', '<textarea class="in" rows="2"></textarea>')}
-    <div class="toolbar"><button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach Receipt</button></div>`, ok: 'Save',
+    ${field('Where bought', inp(d.lines ? 'Michaels' : ''))}${field('Notes', '<textarea class="in" rows="2"></textarea>')}
+    <div class="toolbar">${d.lines ? '<span class="pill">michaels-1009.jpg</span>' : ''}<button class="btn sm" data-act="dlg" data-v="upload">${icon('clip')} Attach Receipt</button></div>`, ok: 'Save',
   note: g ? `<button class="btn danger" data-act="confirm" data-v="Delete “${esc(g.what)}”?||Gift deleted (mock)">Delete</button>` : '' };
 };
 const giftIdx = (what) => String(GIFTS.findIndex((g) => g.what === what));
+// A gift whose receipt has lines (S7.8.9): Cost from Lines… on; the plain gift, with no such
+// receipt, shows it off.
+DIALOGS.giftCostLines = () => DIALOGS.gift({ g: giftIdx('Watercolour set'), lines: true });
+DIALOGS.giftNoLines = () => DIALOGS.gift({ g: giftIdx('Watercolour set') });
+// Its dialog (S7.8.9): the receipt's lines left, less what other gifts use; a tick per line, a
+// quantity on a line of several; a coupon goes with the line above it, in the same share. The
+// cost is their amounts and their share of the tax. Each line [description, qty, left, amount].
+const MICHAELS_LINES = [['WATERCOLOUR SET 24', 1, 1, 24.99], ['COUPON 20% OFF', 1, 1, -5], ['BRUSH SET', 2, 1, 14.98], ['SKETCHBOOK A4', 1, 1, 6.99]];
+DIALOGS.costFromLines = () => {
+  gridSeed('gift-lines', ['0', '1', '2']);
+  const grid = dgrid({ key: 'gift-lines', auto: true, rows: MICHAELS_LINES.map((l, i) => ({ l, i })), id: (x) => String(x.i), name: (x) => x.l[0], canTick: (x) => x.l[3] > 0, cols: [
+    { id: 'tick', h: '', label: 'Tick', tick: true, fixed: 'start' },
+    { id: 'desc', h: 'Description', grow: true, w: 200, kind: 'text', v: (x) => x.l[0], cell: (x) => `${esc(x.l[0])}${x.l[3] < 0 ? ' <span class="small dim">goes with the line above</span>' : ''}` },
+    { id: 'left', h: 'Left', num: true, kind: 'amount', v: (x) => x.l[2], cell: (x) => (x.l[1] > 1 ? `${x.l[2]} of ${x.l[1]}` : String(x.l[2])) },
+    { id: 'qty', h: 'Qty', num: true, kind: 'amount', v: (x) => x.l[1], cell: (x) => (x.l[1] > 1 ? '1' : '<span class="dim">—</span>') },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.l[3], cell: (x) => (x.l[3] < 0 ? signed(x.l[3]) : money(x.l[3])) },
+  ] });
+  return { title: 'Cost from Lines', wide: true, note: 'michaels-1009.jpg · lines ' + money(41.96) + ' + tax ' + money(3.04) + ' = ' + money(45), body: `${grid}
+    <div class="kv mt"><div><div class="k">Lines</div><div class="v">${money(27.48)}</div></div><div><div class="k">Share of the tax</div><div class="v">${money(1.99)}</div></div><div><div class="k">Cost</div><div class="v">${money(29.47)}</div></div></div>`, ok: 'Done', cancel: 'Discard' };
+};
 DIALOGS.giftInPlan = () => DIALOGS.gift({ g: giftIdx('Riding lessons'), into: 'lisa-bday' });
 DIALOGS.giftNotMaker = () => DIALOGS.gift({ g: giftIdx(state.user === 'john' ? 'Watercolour set' : 'LEGO Friends treehouse') });
 // S7.8.3: a received gift is always direct, with its receivers and the thank-you tick.
@@ -4347,7 +4472,7 @@ const RULE_DIRS = ['Money in or out', 'Money out', 'Money in'];
 const RULE_ACCTS = ['Any account', 'Everyday Checking', 'Blue Cash Preferred'];
 // A rule's fields: the Rules tab's right side, and New rule over a transaction's dialog (S2.7.6).
 function ruleFields(r) {
-  return `${field('Payee contains', inp(r.payee, 'ex: WHOLE FOODS, or re:^AMZN'))}<div class="row">${field('Amount from', inp(r.from || '', 'any', 'money'))}${field('Amount to', inp(r.to || '', 'any', 'money'))}</div><div class="row">${field('Direction', sel(RULE_DIRS, r.dir || RULE_DIRS[0]))}${field('Account', sel(RULE_ACCTS, r.acct || RULE_ACCTS[0]))}</div>${field('Category', sel(RULE_CATS, r.cat || RULE_CATS[0]))}${field('Rename to', inp(r.rename || '', 'leave the payee'))}${field('Tags', tagBox(r.tags ? r.tags.split(',').map((x) => x.trim()) : [], 'none'))}`;
+  return `${field('Payee contains', inp(r.payee, 'ex: WHOLE FOODS, or re:^AMZN'))}<div class="row">${field('Amount from', inp(r.from || '', 'any', 'money'))}${field('Amount to', inp(r.to || '', 'any', 'money'))}</div><div class="row">${field('Direction', sel(RULE_DIRS, r.dir || RULE_DIRS[0]))}${field('Account', sel(RULE_ACCTS, r.acct || RULE_ACCTS[0]))}</div>${field('Category', sel(RULE_CATS, r.cat || RULE_CATS[0]))}${field('Rename to', inp(r.rename || '', 'leave the payee'))}${field('Tags', tagsBox(r.tags ? r.tags.split(',').map((x) => x.trim()) : [], 'none'))}`;
 }
 DIALOGS.newRule = () => ({ title: 'New Rule', body: ruleFields({ payee: 'WHOLE FOODS MKT', cat: 'Food › Groceries' }), ok: 'Save' });
 DIALOGS.editTxNewRule = () => ({ ...DIALOGS.editTx(), after: () => showDialog('newRule', {}, true) });
@@ -4355,32 +4480,36 @@ function ruleWhen(r) {
   return [r.payee.startsWith('re:') ? `<code>${esc(r.payee)}</code>` : `“${esc(r.payee)}”`, r.from && r.to ? `${money(+r.from)}–${money(+r.to)}` : r.from ? `${money(+r.from)} or more` : r.to ? `up to ${money(+r.to)}` : '', r.dir && r.dir !== RULE_DIRS[0] ? r.dir.toLowerCase() : '', r.acct && r.acct !== RULE_ACCTS[0] ? `in ${esc(r.acct)}` : ''].filter(Boolean).join(' · ');
 }
 function ruleThen(r) {
-  return [r.cat && r.cat !== RULE_CATS[0] ? `<span class="pill">${esc(r.cat)}</span>` : '', r.rename ? `shown as ${esc(r.rename)}` : '', r.tags ? r.tags.split(',').map((x) => '#' + esc(x.trim())).join(' ') : ''].filter(Boolean).join(' · ');
+  return [r.cat && r.cat !== RULE_CATS[0] ? `<span class="pill">${esc(r.cat)}</span>` : '', r.rename ? `shown as ${esc(r.rename)}` : '', r.tags ? r.tags.split(',').map((x) => tagPill(x.trim())).join(' ') : ''].filter(Boolean).join(' · ');
 }
 // The address past the screen: transactions/rules/<n | new | sorted>/<changed | leaving>; the
 // last two parts are the MOCK pill's states, not addresses of the app.
 function hashNow() { return addrPath(); }
-// Transactions › Tags (S12.2.3.3, S2.6.1): your private tags and the household's public ones.
-const TAGS = [
-  { name: 'dining', kind: 'private', by: 'jane', uses: 23 },
-  { name: 'dining', kind: 'public', by: 'john', uses: 5 },
-  { name: 'home office', kind: 'private', by: 'jane', uses: 9 },
-  { name: 'vacation', kind: 'public', by: 'john', uses: 12 },
-  { name: 'work', kind: 'public', by: 'jane', uses: 41 },
-];
 function tagsTab() {
   const may = (t) => t.by === state.user || (t.kind === 'public' && USERS[state.user].admin);
-  const why = (t, verb) => may(t) ? '' : `Only ${USERS[t.by].name.split(' ')[0]} or an admin ${verb} it`;
-  return `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tags', auto: true, rows: TAGS.filter((t) => t.kind === 'public' || t.by === state.user), id: (t) => t.name, name: (t) => t.name, cols: [
+  const why = (t, verb) => may(t) ? '' : `Only ${USERS[t.by].name.split(' ')[0]} or an admin ${verb.includes(' ') ? verb : `${verb} it`}`;
+  return `<div class="card" style="padding:4px 8px">${dgrid({ key: 'tags', auto: true, rows: TAGS.filter((t) => t.kind === 'public' || t.by === state.user), id: (t) => `${t.kind}:${t.name}`, name: (t) => t.name, cols: [
     // The tags one sees (S2.6.1), on the grid (S12.20): its worded actions stay in its last cell.
-    { id: 'tag', h: 'Tag', grow: true, w: 160, kind: 'text', v: (t) => t.name, cell: (t) => `<span class="row-name">${esc(t.name)}</span>` },
+    { id: 'tag', h: 'Tag', grow: true, w: 142, kind: 'text', v: (t) => t.name, cell: (t) => tagPill(t) },
     { id: 'kind', h: 'Kind', kind: 'choice', choices: () => ['public', 'private'], v: (t) => t.kind, cell: (t) => `<span class="pill${t.kind === 'public' ? ' info' : ''}">${t.kind}</span>` },
+    // Its colour (S2.6.1.5.2): the colour picker button, a swatch; off, with who may, on another's.
+    { id: 'colour', h: 'Colour', v: (t) => TAG_HUES[t.c - 1], cell: (t) => `<button type="button" class="swatch sm" style="background:var(--c${t.c})" aria-label="Colour for ${esc(t.name)}: ${TAG_HUES[t.c - 1]}" ${may(t) ? `title="Colour: ${TAG_HUES[t.c - 1]}" aria-haspopup="menu" aria-expanded="false" data-help="colour" data-act="colourmenu" data-for="tag" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
     { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
-    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="dlg" data-v="tagMakePublic">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="toast" data-v="Renamed (mock)"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', 'data-act="dlg" data-v="tagDelete"')}</span>` },
+    { id: 'rc', h: 'Receipts', num: true, kind: 'number', v: (t) => t.rc, cell: (t) => t.rc },
+    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="confirm" data-v="${esc(makePublicAsk(t))}">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="dlg" data-v="tagRename"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', `data-act="confirm" data-v="${esc(deleteAsk(t))}"`)}</span>` },
   ] })}</div>`;
 }
-DIALOGS.tagMakePublic = () => ({ title: 'Make “dining” Public?', body: `<p style="margin-top:0">A public tag is the household’s: everyone who can see a transaction sees it, and anyone who can change the transaction sets it. It can’t be made private again.</p><div class="notice">${icon('info')}<div>A public <b>dining</b> is there already: your 23 transactions take that one, and your private tag goes.</div></div>`, ok: 'Make Public' });
-DIALOGS.tagDelete = () => ({ title: 'Delete “work”?', body: `<p style="margin:0">It comes off 41 transactions, everyone’s, and can’t be put back.</p>`, ok: 'Delete' });
+const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+// Make Public and Delete ask first (S12.16): the question, Yes and No, and what it does.
+function makePublicAsk(t) {
+  const twin = TAGS.find((x) => x.kind === 'public' && x.name === t.name);
+  const detail = twin ? `A public ${t.name} is there already: your ${counted(t.uses, 'transaction')} and ${counted(t.rc, 'receipt')} take that one, and its colour, and your private tag goes. It can’t be undone.` : 'A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.';
+  return `Make “${t.name}” Public?||“${t.name}” is public (mock)|${detail}`;
+}
+function deleteAsk(t) {
+  return `Delete “${t.name}”?||“${t.name}” deleted (mock)|It comes off ${counted(t.uses, 'transaction')} and ${counted(t.rc, 'receipt')}${t.kind === 'public' ? ', everyone’s,' : ''} and can’t be put back.`;
+}
+DIALOGS.tagRename = () => ({ title: 'Rename “work”', body: field('Name', inp('work')), ok: 'Save' });
 function rulesTab() {
   const [, , pick = '', how = ''] = hashNow().split('/');
   const isNew = pick === 'new', i = isNew ? RULES.length : +pick - 1;
@@ -4455,11 +4584,35 @@ DIALOGS.ownTx = () => {
 };
 // The same with no budget of the reader's own: the eye opens it read, leaving out what its row
 // shows and what is blank (S12.18.6).
+// Read only (S2.6.1): your own private chips come off, their × live; the rest is off.
+const readTags = (why) => field('Tags', tagsBox(['dining', 'household']).replace('aria-label="Remove household" title="Remove household"', `aria-label="Remove household" aria-disabled="true" title="${why}"`).replace('<input type="text"', `<input type="text" disabled title="${why}"`));
 DIALOGS.viewTx = () => {
   const why = 'Shared with you to read';
-  return { title: 'Transaction', body: `${field('Kind', readVal('Money in', { select: true }))}<div class="row">${field('Contribution year', readVal('2026'))}${field('Contributed by', readVal('Me', { select: true }))}</div><div class="toolbar">${act('Split…', why)}</div>`, more: `${act('Delete', why, 'btn danger')}${act('Save', why, 'btn primary')}` };
+  return { title: 'Transaction', body: `${field('Kind', readVal('Money in', { select: true }))}<div class="row">${field('Contribution year', readVal('2026'))}${field('Contributed by', readVal('Me', { select: true }))}</div>${readTags(why)}<div class="toolbar">${act('Split…', why)}</div>`, more: `${act('Delete', why, 'btn danger')}${act('Save', why, 'btn primary')}` };
 };
-DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make Rule</button><button class="btn sm" data-act="dlgover" data-v="receiptPicker" data-n="1">${icon('clip')} Attach Receipt…</button></div>
+// Split by Lines… (S9.8.9.4): offered while its receipt's lines add up to a total equal to the
+// transaction's amount; off otherwise, saying why.
+const SPLIT_LINES_BTN = '<button class="btn sm" data-act="dlgover" data-v="splitByLines">Split by Lines…</button>';
+DIALOGS.editTxNoLines = () => ({ ...DIALOGS.editTx(), body: DIALOGS.editTx().body.replace(SPLIT_LINES_BTN, act('Split by Lines…', 'The receipt’s lines don’t add up to its total')) });
+// Its dialog fills the transaction's draft (S12.15.7): each line's category, by default the one
+// that description last went to at this merchant, else the transaction's; a discount follows
+// the line above it; the tax spread over the parts in proportion, the rounding cent on the
+// largest part. Each row [line, category, a category of its own (else the default)].
+const SPLIT_CATS = { 'PAPER TOWELS 6PK': 'Housing › Household supplies', 'LAUNDRY DETERGENT': 'Housing › Household supplies' };
+DIALOGS.splitByLines = () => {
+  const rows = WF_LINES.map((l, i) => ({ l, i, cat: SPLIT_CATS[l[0]] || 'Food › Groceries', follows: l[3] < 0 }));
+  const parts = [['Food › Groceries', 49.21, 3.16], ['Housing › Household supplies', 31.98, 2.05]];
+  const grid = dgrid({ key: 'split-lines', auto: true, rows, id: (x) => String(x.i), name: (x) => x.l[0], cols: [
+    { id: 'desc', h: 'Description', grow: true, w: 200, kind: 'text', v: (x) => x.l[0], cell: (x) => esc(x.l[0]) },
+    { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (x) => x.l[3], cell: (x) => (x.l[3] < 0 ? signed(x.l[3]) : money(x.l[3])) },
+    { id: 'cat', h: 'Category', w: 230, kind: 'choice', choices: () => ['Food › Groceries', 'Housing › Household supplies'], v: (x) => x.cat, cell: (x) => (x.follows ? `<span class="dim" tabindex="0" data-tip="A discount follows the line above it">${x.cat}</span>` : x.cat) },
+  ] });
+  return { title: 'Split by Lines', wide: true, note: 'wholefoods-1003.jpg · lines ' + money(81.19) + ' + tax ' + money(5.21) + ' = ' + money(86.4), body: `${grid}
+    <h4 class="small dim" style="margin:14px 0 6px" id="x-parts">Parts</h4>
+    ${parts.map(([c, a, t]) => `<div class="list-item"><span class="grow">${c}<div class="small dim">lines ${money(a)} + tax ${money(t)}</div></span>${signed(-(Math.round((a + t) * 100) / 100))}</div>`).join('')}
+    <p class="small dim">The parts add up to the transaction’s ${signed(-86.4)}.</p>`, ok: 'Done', cancel: 'Discard' };
+};
+DIALOGS.editTx = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-03', '', 'date'))}${field('Amount', inp('-86.40', '', 'money'))}</div>${field('Payee', inp('Whole Foods'))}<div class="small dim" style="margin:-6px 0 10px">as the bank wrote it: WHOLE FOODS MKT #10233</div>${field('Category', sel(['Food › Groceries', 'Food › Dining out', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Groceries'))}${field('Memo', inp(''))}${field('Tags', tagsBox(['groceries', 'household']))}<div class="toolbar"><button class="btn sm" data-act="dlgover" data-v="newRule">Make Rule</button><button class="btn sm" data-act="dlgover" data-v="receiptPicker" data-n="1">${icon('clip')} Attach Receipt…</button>${SPLIT_LINES_BTN}</div>
   <div class="list-item"><span class="grow">Reimbursable</span>${sw(false)}</div>
   <div class="row">${field('Reimbursable amount', inp('', 'all of it'))}${field('Owed by', inp(''))}</div>
   <div class="field"><label>In budgets</label>${[['Household (active)', 'Food › Groceries'], ['Household, envelope', 'the Food envelope']].map(([n, c]) => `<div class="list-item"><span class="grow">${n}<div class="small dim">counts in ${c}</div></span><span class="small dim">Leave out</span>${sw(false)}</div>`).join('')}</div>`, ok: 'Save' });
@@ -4474,22 +4627,22 @@ DIALOGS.editTxAsks = () => ({ ...DIALOGS.editTx(), body: `<div class="notice" st
 // S3.4, S2.4.7: what an assignment or a corporate action made keeps its figures; its notes change.
 DIALOGS.editTxMade = () => {
   const why = 'This trade came with the assignment of MSFT 20 Nov 26 480 P on Nov 20, 2026: change that.';
-  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('11/20/2026'))}${field('Kind', readVal('Buy', { select: true }))}</div><div class="row">${field('Symbol', readVal('MSFT'))}${field('Quantity', readVal('100'))}${field('Price', readVal('480.00'))}</div><div class="row">${field('Amount', readVal('-48,000.00'))}${field('Fees', readVal('0.00'))}</div>${field('Memo', inp('assigned early'))}${field('Tags', tagBox(['options']))}`, ok: 'Save' };
+  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('11/20/2026'))}${field('Kind', readVal('Buy', { select: true }))}</div><div class="row">${field('Symbol', readVal('MSFT'))}${field('Quantity', readVal('100'))}${field('Price', readVal('480.00'))}</div><div class="row">${field('Amount', readVal('-48,000.00'))}${field('Fees', readVal('0.00'))}</div>${field('Memo', inp('assigned early'))}${field('Tags', tagsBox(['options']))}`, ok: 'Save' };
 };
 // S2.4.8, S2.5: a reinvested dividend typed once is its income and the buy; the buy is changed
 // and its income follows; deleting either deletes both.
 const REINVEST_DELETE = '<button class="btn danger" data-act="confirm" data-v="Delete the reinvestment and its income?||Reinvestment and its income deleted (mock)">Delete</button>';
-DIALOGS.editTxReinvest = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-08', '', 'date'))}${field('Kind', sel(['Buy', 'Sell', 'Dividend', 'Reinvested dividend', 'Interest'], 'Reinvested dividend'))}</div><div class="row">${field('Symbol', readVal('SCHD'))}${field('Quantity', inp('2.3112'))}${field('Price', inp('27.00'))}</div><div class="row">${field('Amount', inp('-62.40', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save', note: REINVEST_DELETE });
+DIALOGS.editTxReinvest = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-10-08', '', 'date'))}${field('Kind', sel(['Buy', 'Sell', 'Dividend', 'Reinvested dividend', 'Interest'], 'Reinvested dividend'))}</div><div class="row">${field('Symbol', readVal('SCHD'))}${field('Quantity', inp('2.3112'))}${field('Price', inp('27.00'))}</div><div class="row">${field('Amount', inp('-62.40', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagsBox([]))}`, ok: 'Save', note: REINVEST_DELETE });
 DIALOGS.editTxReinvested = () => {
   const why = 'This came with the reinvestment of SCHD on Oct 8, 2026: change that, and this changes with it.';
-  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('10/08/2026'))}${field('Kind', readVal('Dividend', { select: true }))}</div><div class="row">${field('Amount', readVal('62.40'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save', note: REINVEST_DELETE };
+  return { title: 'Edit Transaction', body: `<p class="small dim" style="margin-top:0">${why}</p><div class="row">${field('Date', readVal('10/08/2026'))}${field('Kind', readVal('Dividend', { select: true }))}</div><div class="row">${field('Amount', readVal('62.40'))}</div>${field('Memo', inp(''))}${field('Tags', tagsBox([]))}`, ok: 'Save', note: REINVEST_DELETE };
 };
 // S2.3, S7.9.3: a gift of shares lists the lot it gave, as a sale lists its picks, to read:
 // the donation names it.
 DIALOGS.editTxGiven = () => ({ title: 'Edit Transaction', body: `<div class="row">${field('Date', inp('2026-03-12', '', 'date'))}${field('Kind', sel(['Shares transferred in', 'Shares transferred out'], 'Shares transferred out'))}</div><div class="row">${field('Symbol', readVal('VTI'))}${field('Quantity', inp('25', '', 'quantity', 'shares'))}${field('Price', inp(''))}</div>
   <fieldset class="field" style="border:0;padding:0;margin:0 0 14px"><legend class="small" style="color:var(--fg-dim)">Lots given</legend>
   ${saleLots('gift-lots', [['2021-03-15', 40, 7684.0, 'long', '25']], 'Given')}</fieldset>
-  <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagBox([]))}`, ok: 'Save' });
+  <div class="row">${field('Amount', inp('0.00', '', 'money'))}${field('Fees', inp('0.00'))}</div>${field('Memo', inp(''))}${field('Tags', tagsBox([]))}`, ok: 'Save' });
 // S2.3: a change that drops a sale's pick asks first.
 DIALOGS.editTxPicks = () => ({ ...DIALOGS.transferIn(), title: 'Edit Transaction', body: `<div class="notice" style="margin-bottom:12px">${icon('alert')}<div>Saving this asks first:<ol class="asks"><li>The sale of 10 VTI on Mar 2, 2026 picks lots of this trade: its picks go, and it takes its lots first in, first out.</li></ol></div></div>${DIALOGS.transferIn().body}`, ok: 'Save Anyway' });
 // S12.15.5: a record changed since the dialog read it: nothing saved.
@@ -4499,13 +4652,13 @@ DIALOGS.editTxStale = () => ({ ...DIALOGS.editTx(), bar: 'This transaction chang
 DIALOGS.editTxRefused = () => ({ ...DIALOGS.editTx(), bar: 'You can read this account but not change it: Jane Doe shared Everyday Checking with you to read only. Ask her to share it to write, or save the change from an account of your own. The category Groceries is no longer one you can use: its owner made it private. The payee Whole Foods Market is matched by a rule of Jane Doe’s, which only she can change.' });
 // S12.15.6: a screen's form holding changes, and a move elsewhere in the app.
 DIALOGS.settingsDiscard = () => ({ title: 'Save Your Changes?', more: '<button class="btn danger" data-act="discard">Discard</button>', body: `<p class="small dim" style="margin:0">What you changed in Settings › General isn’t saved. Save it, or discard it and go on.</p>`, ok: 'Save', cancel: 'Keep Editing', focusCancel: true });
-DIALOGS.newTx = (d = {}) => ({ title: 'Add Transaction', body: `${field('Account', sel(visibleAccounts().filter((a) => !a.linked).map((a) => a.name), 'Everyday Checking'))}<div class="row">${field('Date', inp('2026-10-10', '', 'date'))}${field('Amount', inp('-42.00', '', 'money'))}</div>${field('Payee', inp(''))}${field('Category', sel(['Food › Groceries', 'Food › Dining', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Dining'))}${field('Memo', inp(''))}${field('Tags', d.tags || tagBox([], 'none'))}`, ok: 'Save', after: d.after });
+DIALOGS.newTx = (d = {}) => ({ title: 'Add Transaction', body: `${field('Account', sel(visibleAccounts().filter((a) => !a.linked).map((a) => a.name), 'Everyday Checking'))}<div class="row">${field('Date', inp('2026-10-10', '', 'date'))}${field('Amount', inp('-42.00', '', 'money'))}</div>${field('Payee', inp(''))}${field('Category', sel(['Food › Groceries', 'Food › Dining', 'Housing › Utilities', 'New category…', 'Split…'], 'Food › Dining'))}${field('Memo', inp(''))}${field('Tags', d.tags || tagsBox([], 'none'))}`, ok: 'Save', after: d.after });
 // Its date's calendar open (S12.18.10.1), and a tag being typed with its matches listed (S12.18.12).
 DIALOGS.alertTimes = () => ({ title: 'Daily Summary', body: `<div style="min-height:470px">${field('Daily summary at', inp('07:00', '', 'time'))}</div>`, ok: 'Save', after: (s) => openTimes(s.querySelector('[data-act=times]')) });
 DIALOGS.newTxCalendar = () => DIALOGS.newTx({ after: (s) => openCalendar(s.querySelector('[data-act=calendar]')) });
-DIALOGS.newTxTags = () => DIALOGS.newTx({ tags: tagBox(['dining'], '', { typed: 'wo', up: true, make: true, list: [['work', 41], ['work trips', 6], ['woodworking', 2], ['homework', 1]] }), after: (s) => s.querySelector('.tag-box input').focus() });
+DIALOGS.newTxTags = () => DIALOGS.newTx({ tags: tagsBox(['dining'], '', { typed: 'wo', up: true, make: true, list: [['work', 41], ['work trips', 6], ['woodwork', 2], ['homework', 1]] }), after: (s) => s.querySelector('.tag-box input').focus() });
 // A name typed that no tag has, left unmade: refused at Save until New Tag makes it.
-DIALOGS.newTxTagUnmade = () => DIALOGS.newTx({ tags: tagBox(['dining'], '', { typed: 'wood stove', bad: 'Not a tag yet: New Tag makes it.' }) });
+DIALOGS.newTxTagUnmade = () => DIALOGS.newTx({ tags: tagsBox(['dining'], '', { typed: 'wood stove', bad: 'Not a tag yet: New Tag makes it.' }) });
 // New category… chosen: the new one's fields open below, saved with the transaction (S12.15.7).
 DIALOGS.newTxNewCategory = () => ({ title: 'Add Transaction', body: `<div class="row">${field('Date', inp('2026-10-10', '', 'date'))}${field('Amount', inp('-86.00', '', 'money'))}</div>${field('Payee', inp('Banfield Pet Hospital'))}${field('Category', sel(['Food › Groceries', 'Food › Dining', 'Housing › Utilities', 'New category…', 'Split…'], 'New category…'))}${field('Memo', inp(''))}`, ok: 'Save', after: () => showDialog('newCategory', {}, true) });
 
@@ -4884,6 +5037,7 @@ const GUIDES = {
     <h2 id="h-receivers-received">Receivers of a received gift</h2><p>You, and any other users here who got it with you. Each of them sees it and ticks <b>Thank-you sent</b>; only whoever recorded it changes the rest.</p>
     <h2>Thank-you sent</h2><p>Ticked once the thanks have gone. Only a received gift has it.</p>
     <h2 ${hid('Cost')}>Cost</h2><p>What it cost, or will. Linked to its transaction when bought.</p>
+    <h2 id="h-cost-from-lines">Cost from Lines…</h2><p>Fills the cost from the lines of a receipt kept with the gift: <b>Cost from Lines</b> opens over this dialog, and its <b>Done</b> puts the cost here and keeps which lines it used, saved with the gift. It needs a receipt with lines that add up to its total; until then it is off, its tooltip saying why. Another gift from the same receipt is offered only the lines left. Deleting this gift, or detaching the receipt from it, leaves its lines for other gifts; the cost stays as it is.</p>
     <h2 ${hid('Paid with')}>Paid with</h2><p>Link the transaction, so the cost is exact, or type it. One purchase can be split across several gifts.</p>
     <h2 ${hid('Where bought')}>Where bought</h2><p>A shop or a link.</p>
     <h2>Given in money</h2><p>A gift of cash or a cheque.</p>
@@ -4916,6 +5070,15 @@ const GUIDES = {
     <h2 ${hid('Basis to the new shares')}>Basis to the new shares</h2><p>For a spin-off, the share of your basis that moves to the new company, in percent, as the company’s Form 8937 states it; the rest stays with the shares you held.</p>
     <h2 ${hid('Cash for each share held')}>Cash for each share held</h2><p>What a merger paid in cash for each share, besides any shares. It is asked of every merger: for one paid all in shares, <b>Min</b> fills in $0.00. Cash in lieu of a fractional share is a sale of its own.</p>
     <h2 ${hid("A new share's price that day")}>A new share’s price that day</h2><p>With cash and shares, the cash is a gain only as far as the gain goes (IRC §356), and the acquirer’s price that day tells the gain.</p>`,
+  splitByLines: `<h1>Split by Lines</h1><p>The transaction split by category from its receipt’s lines. Nothing is saved until the transaction’s <b>Save</b>; <b>Discard</b> leaves its parts as they were.</p>
+    <h2 id="h-category">Category</h2><p>Where each line goes. Each starts at the category that description went to the last time at this merchant (case aside), else the transaction’s own. A discount line follows the line above it, and changes with it.</p>
+    <h2 id="h-parts">Parts</h2><p>The lines sharing a category make one part, in the order of their first line. The tax is spread over the parts in proportion to their amounts, each rounded to the cent; the cent left by rounding goes to the largest part, so the parts add up to the transaction exactly. A purchase’s parts are money out, a refund’s money in.</p>
+    <h2>Done</h2><p>Puts the parts in the transaction’s dialog, replacing any it had, and marks each line as used by its part.</p>`,
+  costFromLines: `<h1>Cost from Lines</h1><p>A gift’s cost from the lines of its receipt. Nothing is saved until the gift’s <b>Save</b>; <b>Discard</b> leaves its cost as it was.</p>
+    <h2 id="h-tick">Tick</h2><p>The line or lines the gift is. A line other gifts use all of isn’t listed; <b>Left</b> is what they leave of it. A discount goes with the line above it, in the same share.</p>
+    <h2 id="h-qty">Qty</h2><p>On a line of several of the same item, how many are this gift: 1 of a line of 2 is half its amount.</p>
+    <h2 id="h-cost">Cost</h2><p>The lines’ amounts, a line’s share for a quantity, and their share of the receipt’s tax in proportion to their amounts, rounded to the cent.</p>
+    <h2>Done</h2><p>Puts the cost in the gift’s dialog and keeps which lines it used, and how many of each, with the gift.</p>`,
   editTx: `<h1>Transaction</h1><p>A transaction as you see it; the bank’s own text stays beside what you change.</p>
     <h2 ${hid('Account')}>Account</h2><p>The account it belongs to. Only an account you keep by hand takes one typed in; the others fill from their imports.</p>
     <h2 ${hid('Date')}>Date</h2><p>The day it posted, as the bank wrote it. Type it as <code>10/3/2026</code>, <code>10/3</code> (this year), <code>oct 3</code>, <code>today</code>, <code>yesterday</code> or <code>tomorrow</code>, or press ↓ for the calendar. In a loan’s account, a payment or a draw is dated on or after the day the loan started: an earlier one is refused. In a closed account, it is on or before the day the account closed: a later one is refused.</p>
@@ -4924,8 +5087,9 @@ const GUIDES = {
     <h2 ${hid('Category')}>Category</h2><p>Where the money went, for budgets and taxes. <b>New category…</b>, at the end of the list, opens <b>New Category</b> over this dialog; the one it makes is chosen here, and everyone sees it: the household has one tree of categories.</p>
     <h2>Make Rule</h2><p>Opens <b>New Rule</b> over this dialog, with this payee and category filled in, to file the payee the same way from now on. Its <b>Save</b> makes the rule; this transaction stays as it is.</p>
     <h2>Attach Receipt</h2><p>Lists the receipts you have uploaded on <b>Receipts</b>, the inbox first; those you tick are attached when you save the transaction. Upload a new one on Receipts first.</p>
+    <h2 id="h-split-by-lines">Split by Lines…</h2><p>Splits the transaction by category from its receipt’s lines: <b>Split by Lines</b> opens over this dialog with each line’s category filled in, and its <b>Done</b> puts the parts here, replacing any it had, to be saved with the transaction. It needs a receipt attached (or being attached) whose lines and tax add up to its total, and that total the transaction’s amount, its sign aside; until then it is off, its tooltip saying why. With several such receipts, the first attached is used.</p>
     <h2 ${hid('Memo')}>Memo</h2><p>A note of your own.</p>
-    <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Type and the tags holding what you typed are listed, the most used first; Enter or a comma adds the one highlighted. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them.</p>
+    <h2 ${hid('Tags')}>Tags</h2><p>A private tag is yours alone, its padlock saying so; a public one is the household’s, seen by everyone who can see the transaction and set by anyone who can change it. Each shows in its colour, set on Transactions › Tags. Type and the tags holding what you typed are listed, the most used first; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is what you typed. Only a tag’s whole name adds it: part of one stays in the box. A name no tag has: <b>New Tag</b> at the list’s foot makes it, private while <b>Private</b> is on, public when you turn it off; until then the name is refused when you save. Backspace in the empty box takes off the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete takes the one there off. Transactions › Tags lists them. On a transaction shared with you to read, nothing is added and only your own private tags come off.</p>
     <h2 ${hid('Contribution year')}>Contribution year</h2><p>For a retirement account: the tax year a contribution counts for. One made before the April deadline may be for the year before.</p>
     <h2 ${hid('Contributed by')}>Contributed by</h2><p>You, your employer (a match), a rollover, or a Roth conversion. A transfer matched from another retirement account says it by itself.</p>
     <h2 ${hid('Deductible')}>Deductible</h2><p>For your own contribution to a traditional IRA: whether you deduct it on your return. <b>Not deductible</b> contributions make your Form 8606 basis, so a later Roth conversion is taxed only on the rest. Until you choose it is <b>Not decided</b>, and a conversion that year waits for it. Deducted only in part? Split it: each part is marked. Whether you can deduct it depends on your income and a workplace plan; your preparer decides.</p>
@@ -4956,9 +5120,11 @@ const GUIDES = {
     <h2 id="h-fees-column">Fees column</h2><p>Optional: commission, fees or spread.</p>
     <h2 id="h-date-format">Date format</h2><p>How the file writes dates: <code>%m/%d/%Y</code> for 10/12/2026, <code>%Y-%m-%d</code> for 2026-10-12.</p>
     <h2 id="h-spending-is-positive">Spending is positive</h2><p>Card exports often show purchases as positive amounts: this flips them.</p>`,
-  tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, with how many transactions each is on. A private tag is yours alone; a public one is the household’s, seen with the transaction by everyone who can see it, linked households among them, and set by anyone who can change the transaction. Tags are made where you type them, in a transaction’s <b>Tags</b>.</p>
-    <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s. It can’t be made private again. When a public tag has its name already, your transactions take that one and your private tag goes.</p>
-    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction it is on, everyone’s.</p>`,
+  tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, each in its colour, with how many transactions and receipts each is on. A private tag is yours alone, and shows a padlock; a public one is the household’s, seen with the transaction or receipt by everyone who can see it, linked households among them, and set by anyone who can change it. Tags are made where you type them, in a transaction’s, receipt’s or rule’s <b>Tags</b>.</p>
+    <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn. Its swatch here opens the eight in a menu, its own marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it, and Escape leaves it as it was. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
+    <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s, keeping its colour. It can’t be made private again. When a public tag has its name already, your transactions and receipts take that one, with its colour, and your private tag goes. While it is on transactions or receipts you can now only read, it isn’t made public, as it would show on them: take it off them first.</p>
+    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s. Make Public and Delete ask first.</p>
+    <h2 ${hid('Name')}>Name</h2><p>A tag of up to 40 characters, without a comma, kept in lower case. A private tag isn’t named as a public one is; a public one may share its name with private tags.</p>`,
   rules: `<h1>Rules</h1><p>Your rules for the transactions you import: each says what a payee looks like and what to set when one matches. They are yours alone, never shared, and never sent to a linked server. The list is on the left; choose a rule to see and change it on the right.</p>
     <h2 id="h-first-match">First match wins</h2><p>Rules apply to what you import, and to the uncategorised when you choose. A transaction takes the first rule, top to bottom, that it matches, so a narrow rule goes above a broad one: <code>re:^KROGER FUEL</code> above <code>kroger</code>. Move a rule with <b>↑</b> and <b>↓</b>. While the rule you’re changing has changes, they and <b>Apply</b> are off: save changes first.</p><p>Rules set a category only where there is none, and never touch a split, a transfer between your accounts or a trade. They run on every file, statement and connector fetch you import, and on the receipts you add: a rule that renames a payee renames the merchant a receipt names.</p>
     <h2>Add Rule</h2><p>Adds a rule at the end of the list and shows it on the right; <b>Discard</b> takes it away again. A transaction’s own dialog offers <b>Make Rule</b>, which opens <b>New Rule</b> over it with its payee and category filled in.</p>
@@ -4971,7 +5137,7 @@ const GUIDES = {
     <h2 ${hid('Account')}>Account</h2><p>One account, or any of those you can change.</p>
     <h2 ${hid('Category')}>Category</h2><p>What a matching transaction is filed under, when it has no category yet. <b>Leave it as it is</b> for a rule that only renames or tags.</p>
     <h2 ${hid('Rename to')}>Rename to</h2><p>The payee shown in your lists: <code>Amazon</code> for <code>AMZN Mktp US*2K4LL</code>. The bank’s text stays beside it, and the rules match on the bank’s text.</p>
-    <h2 ${hid('Tags')}>Tags</h2><p>Tags added to each match. Type and the tags holding what you typed are listed; Enter or a comma adds the one highlighted. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on. A public tag is set only on transactions you can change.</p>`,
+    <h2 ${hid('Tags')}>Tags</h2><p>Tags added to each match. Type and the tags holding what you typed are listed; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is what you typed. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on. A public tag is set only on transactions you can change.</p>`,
   categoryEdit: `<h1>A Category</h1><p>A category of the household’s tree. Everyone sees it, and a change to it shows in Activity.</p>
     <h2 ${hid('Name')}>Name</h2><p>Up to 60 characters, without ›. Two categories under the same parent can’t share a name, whatever its case. Anyone may rename a category.</p>
     <h2 ${hid('Under')}>Under</h2><p>The top-level category it goes under, or none for a top-level one. Categories have two levels, so one with categories of its own stays at the top. Its parent, kind and tax tag are its maker’s to change until something is filed under it; after that, and for a shipped category or someone else’s, an admin’s.</p>
@@ -4987,7 +5153,7 @@ const GUIDES = {
     <h2 id="h-search">Search</h2><p>Matches payee, memo and amount (<code>142.18</code> or <code>&gt;100</code>).</p>
     <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type, ignoring case and accents (<i>cafe</i> finds <i>Café</i>) unless you check <b>Exact case</b>; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
     <h2 id="h-filters">Filters</h2><p><b>Save…</b> keeps the filters in force under a name, in this browser; choose one to put it back in force, its box to turn it off and on, its × to remove it. <b>Reset › Filters</b> clears those in force; the saved ones stay.</p>
-    <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change.</p>
+    <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change. In the Tags column’s Filter a private tag shows its padlock, as its chip does, apart from a public one of its name.</p>
     <h2 id="h-rules">Rules</h2><p>The <b>Rules</b> tab holds your categorisation rules: what a payee looks like, and the category, payee and tags to set. They run on what you import, and on the uncategorised when you choose. A transaction’s own dialog offers <b>Make Rule</b> from it.</p><p>Example: <code>re:^AMZN</code> → <i>Personal › Subscriptions</i>, renamed <i>Amazon</i>.</p>
     <h2 id="h-import">Import</h2><p>OFX, QFX or CSV. Rows already present are skipped, by the file’s transaction id, or by date, amount and payee. A PDF statement or a photo of one goes through <b>Import a Statement</b>, or <b>Keep a Statement</b> keeps one without reading it. A statement whose lines can’t be read, none found or one refused, says why and offers <b>Keep It without Reading</b>. A CSV from an institution for the first time asks which columns are which.</p>
     <h2 id="h-into-account">Into account</h2><p>The account the file belongs to.</p>
@@ -5164,11 +5330,13 @@ const GUIDES = {
     <h2 id="h-inbox">Inbox</h2><p>Receipts not attached to anything yet. Attaching suggests transactions with the same amount and date.</p>
     <h2 id="h-attach-to">Attach to</h2><p>A transaction, a tax item, or a tax document. The best match has the same amount, the same day and a similar payee; nothing is attached until you upload. Attaching and detaching are saved with the receipt’s other changes, on <b>Save</b>. A receipt is seen through what it is kept with: a transaction’s by whoever can read the transaction, a gift’s through the gift plans that show the gift, a donation’s by its owner and those who see the giving plan it counts in, an item’s, a loan’s, a 529 expense’s or a statement’s by whoever can read the account, and a tax document’s file by whoever can read the tax book. Its reader sees only what it is kept with that they can see: the rest is counted, <i>Also kept with 1 thing not shared with you</i>, never named.</p>
     <h2 id="h-reading">Reading</h2><p>MoolaKata reads each receipt on this server, a PDF page by page: a page’s own text when it has some, otherwise OCR. Nothing is sent anywhere. It fills the empty fields, marked <i>read from the receipt</i> with how sure it is, and suggests the transaction it belongs to. Check them, attach it, then save. While it is being read, the fields fill in when it’s done; you can type them meanwhile.</p>
-    <h2 id="h-date">Date</h2><p>The date printed on the receipt.</p><h2 id="h-amount">Amount</h2><p>The total: the amount due, not the subtotal or the tax.</p><h2 id="h-payee">Payee</h2><p>The merchant, renamed by your payee rules or, when none renames it, as a payee of your own accounts’ transactions that has its words: <i>Blue Bottle Coffee #042</i> is read as <i>Blue Bottle Coffee Hayes Valley</i> when that is how your transactions name it.</p>
+    <h2 id="h-date">Date</h2><p>The date printed on the receipt.</p><h2 id="h-amount">Amount</h2><p>The total: the amount due, not the subtotal or the tax.</p><h2 id="h-tax">Tax</h2><p>The sales tax printed on the receipt, part of the amount. It is never a line: the lines and the tax add up to the amount.</p>
+    <h2 id="h-lines">Lines</h2><p>What the receipt lists, line by line: what it is, how many, at what price each (none where none is printed; a weight such as <code>1.32 lb @ 8.99 /lb</code> gives its pounds), and the amount. A discount or a coupon is a negative line. Reading fills them, each marked <i>read from the receipt</i> until you change it; a line the reader couldn’t make sense of is left out, and stays in the text read. Press Enter, F2 or double-click a cell to change it; <b>Add Line</b> adds one and <b>×</b> at a line’s end takes it away, off while a split’s part or a gift uses it, its tooltip saying which. Lines are saved with the receipt’s other changes, on <b>Save</b>. <b>Read Again</b> replaces only lines still as read and used by nothing.</p>
+    <h2 id="h-lines-add-up">The lines don’t add up to the total</h2><p>The lines and the tax should add up to the amount. When they don’t (a misread digit, a line left out), the sums are shown above the lines until they do, as you change them. Until then the receipt can’t split a transaction or fill a gift’s cost.</p><h2 id="h-payee">Payee</h2><p>The merchant, renamed by your payee rules or, when none renames it, as a payee of your own accounts’ transactions that has its words: <i>Blue Bottle Coffee #042</i> is read as <i>Blue Bottle Coffee Hayes Valley</i> when that is how your transactions name it.</p>
     <h2 id="h-read-again">Read Again</h2><p>Reads the receipt again. Only empty fields and ones filled by an earlier reading change; what you typed stays. A receipt whose file was pruned has none: it keeps its record and the text read from it.</p>
     <h2 id="h-text-scan-disagree">The text and the scan disagree</h2><p>A total read from a PDF’s text is checked against the picture of that page. When they differ (a scanner’s own text can misread a digit), both readings are shown and no transaction is offered until you confirm the amount: <b>Use</b> one of them, or type it, and save. It is then yours, as a typed amount is.</p>
     <h2 id="h-search">Search</h2><p>Searches the text read from every receipt, so <code>blue bottle</code> or <code>142.18</code> finds it.</p>
-    <h2 id="h-notes">Notes</h2><p>Anything worth keeping with it.</p><h2 id="h-tags">Tags</h2><p>Your own labels, for finding receipts later. Type one and press Enter or a comma.</p>
+    <h2 id="h-notes">Notes</h2><p>Anything worth keeping with it.</p><h2 id="h-tags">Tags</h2><p>Labels for finding receipts later, the same tags transactions take. A private tag is yours alone, its padlock saying so; a public one is seen by everyone who can see the receipt, and set by anyone who can change it. Type and the tags holding what you typed are listed; Enter or a comma adds the one you move to, or the tag whose name is what you typed. A name no tag has: <b>New Tag</b> makes it, private while <b>Private</b> is on. On a receipt shared with you to read, nothing is added and only your own private tags come off.</p>
     <h2 id="h-keep">Keep</h2><p>Keeps the file for ever, whatever its retention: for a warranty, or a medical bill an HSA may repay later. Its tooltip says how long the file is kept otherwise, and what sets it.</p><p>A file is kept for as long as what it is attached to needs it, then the period its category sets (<b>Keep receipts for</b>, Settings › Storage; a subcategory without one takes its parent’s), counted from when that ended: a transaction’s date, a lot’s last sale, a gift’s occasion. Over everything it is kept with, the latest end and the longest period win. Where several share the longest period, the tooltip names the one that ends latest, then the first category by name; while some are still open, the first open one by category name. A transfer, an uncategorised transaction or a category with no period keeps it for ever, as does being attached to nothing. A statement is kept for the statements’ period after its own last day; a loan’s other documents are kept while the loan is open, then the statements’ period from the day it is paid off. The category is named only when what sets it is shared with you, else <i>Kept for something not shared with you</i>.</p><p>A warning shows by Keep only while it applies: <i>Expires Dec 2026</i> within 90 days, <i>Expired, prunable</i> once past, when an admin may prune the file in Settings › Storage. The <b>Kept until</b> column of the list shows the same date for every receipt.</p>`,
   watchlist: `<h1>Watchlist</h1><p>Instruments you follow without holding them: stocks, ETFs, funds, coins and metals. Your Watchlist is yours alone: nobody else sees it, and it never goes to a linked household.</p><div class="shot">screenshot · watchlist</div>
     <h2 id="h-symbol">Symbol</h2><p>The ticker to add, such as <code>AAPL</code>, <code>VTSAX</code> or <code>BRK.B</code>: one to five letters or digits, starting with a letter, and a class letter after a dot or a dash. A symbol MoolaKata already knows is that instrument; a new one is a fund when it is five letters ending in X, a stock otherwise.</p>
@@ -5218,7 +5386,7 @@ const GUIDES = {
     <h2 id="h-linked-servers">Linked Servers</h2><p>Other MoolaKata servers that share read-only with this one. <b>Invite Server</b> makes a code to give the other server’s admin alone: it holds this server’s link address, its key’s fingerprint and a one-time secret, and works once, for 24 hours. When they enter it, their server shows up here as a <b>request</b> with its fingerprint: compare fingerprints with them (by phone, in person) before approving. The code carries this server’s certificate as read at its link address, or, when that can’t be reached and this server serves HTTPS itself, the one it serves. When neither can be read, no code is made, since it would carry no key for the other server to pin: the dialog says <i>This server can’t read its own certificate at its link address</i>, and the link address below is the one to check. A paused link shows <b>paused</b>, until when in its tooltip; one that can’t be reached shows <b>unreachable</b>, since when in its tooltip. One that answers, but whose data this server refuses (a list of users that doesn’t fit, a change that doesn’t check), shows <b>refusing</b>, what was refused and why in its tooltip, and admins are alerted at once; it clears at the first exchange that takes all it sends. One that refuses what this server sent shows <b>refused by</b> its name, its reason in the tooltip, and admins are alerted at once; it clears once the other server takes what this one sends.</p>
     <h2 id="h-link-code">Link code</h2><p>From the other server’s admin. Valid once, for 24 hours. MoolaKata connects to the address in the code, checks that server’s key against the fingerprint in it, and sends this server’s address and key; their admin approves it.</p>
     <h2 id="h-this-server-s-link-address">This server’s link address</h2><p>Where other servers reach this one, without a path: MoolaKata answers them under <code>/link/</code>. It must be reachable by the other server: a forwarded port, a reverse proxy, or both on Tailscale or WireGuard. Empty, the public URL is used. A link works when either side can reach the other.</p>
-    <h2 id="h-sync-progress">Sync progress</h2><p>A first full sync, or a large change, arrives oldest first across everything shared, so the linked household’s copy fills from its earliest records and is usable up to a day while the rest arrives. While it runs, the link shows how far it has come: <i>Up to Jul 1, 2024 (47 MB of 2 GB)</i>, with two thin bars, the first by date (from its oldest record to today) and the second by size. The two move at different rates, since recent years usually hold most of the records. A pull cut short carries on where it stopped.</p>
+    <h2 id="h-sync-progress">Sync progress</h2><p>A first full sync, or a large change, arrives oldest first across everything shared, so the linked household’s copy fills from its earliest records and is usable up to a day while the rest arrives. While it runs, the link shows how far it has come: <i>Up to Jul 1, 2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files</i>, with three thin bars: by date, from its oldest record to today; by records, of the exact count the other server took when it began; and by the bytes of the receipts and documents it sends, shown only while some are still to arrive. They move at different rates, since recent years usually hold most of the records. A pull cut short carries on where it stopped.</p>
     <h2>Broken</h2><p>The other server answered that it has no link with this one, restored from an older backup, say. End the link, or link again: a new link code, made and entered on either side, replaces this link, and the new link pulls everything afresh. Only the other server ending the link ends it here.</p>
     <h2 id="h-certificate-changed">Its certificate changed</h2><p>The connection to each server is TLS, checked before anything is sent: a public certificate against the trusted roots, a server’s own certificate by its key, pinned when the link was made. A server whose own key changes tells its peers first; one that presents a key it didn’t announce is refused until you compare the new key with its admin and <b>Accept It</b>, after your password again. What crosses a link is sealed to the receiving copy’s key, so nothing in between reads it.</p>
     <h2 id="h-pause-for">Pause for</h2><p>How long the link stays paused, with no data or receipts crossing either way (a share taken back, a person taken off one, or the link ended, still crosses) and no alert that it is unreachable, then resumes on its own: a duration such as <code>12h</code>, or <code>2w 3d 4h</code> for two weeks, three days and four hours. Units are w, d, h and m, largest first. A pause is at most 52 weeks: a longer stop is what <b>End Link</b> is for. <b>default</b> fills in <code>1d</code> and <b>max</b> <code>52w</code>; a blank is refused. <b>Resume Now</b> ends a pause early.</p>
@@ -5226,13 +5394,14 @@ const GUIDES = {
     <h2 id="h-outgoing">Shared from Here</h2><p>What this server sends each linked server at its pulls: each item shared with people there, by its kind and its owner here, since when, and the people there it names. They see it read only, and only what changes travels after the first pull.</p>
     <h2>Shared from a Linked Server</h2><p>The owner on the other server chooses who here sees each share, from this server’s list of users, which links exchange. You see only the kind, the owner, the date and who it names: names and amounts stay inside the encrypted copy.</p>
     <h2>Linked Copies</h2><p>Each link’s data is kept in its own encrypted copy, under its own <b>access key</b>: 12 words made here once and kept in the household’s password manager. The master key can’t open it. The first person a share names who opens it enters the words. <b>Waiting</b> counts changes pulled while it was locked. Once someone enters the words, the copy is unlocked for everyone it shares with, until it goes unused.</p>
-    <h2 id="h-waiting">Waiting for an unlock</h2><p>A locked copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until someone unlocks it: what is shared and removed still arrives, and the next pull after the unlock carries on from the last change it took, so nothing is lost or sent twice.</p>
-    <h2 id="h-its-release">Its release</h2><p>A linked household’s copy is shown by their own MoolaKata release, which this server runs apart, with no network, so the two servers needn’t run the same one. <b>ready</b>: it runs here. <b>can’t show yet</b>: downloads aren’t allowed, it is being downloaded, or it was published more than 12 months ago; the copy keeps what it has, and what is shared and removed still arrives.</p>
+    <h2 id="h-waiting">Inbox full</h2><p>A locked copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until someone unlocks it: what is shared and removed still arrives, and the next pull after the unlock carries on from the last change it took, so nothing is lost or sent twice.</p>
+    <h2 id="h-its-release">Its release</h2><p>A linked household’s copy is shown by their own MoolaKata release, which this server runs apart, with no network, so the two servers needn’t run the same one. <b>ready</b>: it runs here. <b>can’t show yet</b>: downloads aren’t allowed, it is being downloaded, it couldn’t be fetched, or it isn’t a published release; the copy still takes everything the other server sends, and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note asking the other household to update.</p>
     <h2>Allow Downloads</h2><p>Lets this server fetch a linked server’s MoolaKata release from GitHub, checked against its signatures, to show its copy. Given once for each link, it covers that server’s later releases until the link ends. It is the one call this server makes to GitHub.</p>
+    <h2 id="h-old-release">An old release</h2><p>A linked server on a MoolaKata release published more than 12 months ago is still shown, with a note here and in its household’s window asking them to update: an old release goes without the fixes made since.</p>
     <h2>Create Access Key</h2><p>When a link’s first share arrives. The linked household’s copy is kept encrypted under 12 words, which MoolaKata shows once: save them in the household’s password manager, where the people its shares name can reach them. Whoever opens it first enters them, and the words open only what is shared with each person. Knowing the words opens nothing without a share. If they are lost, <b>Reset Copy</b> makes new ones.</p>
     <h2 id="h-words-saved">I have saved the 12 words</h2><p><b>Done</b> waits for this tick, and then everything shared is pulled into the copy.</p>
     <h2 id="h-release-linked-keys-after">Release linked keys after</h2><p>How long an unlocked copy’s key stays in memory with nobody viewing it: a duration such as <code>30m</code> or <code>4h</code>, <code>5m</code> to <code>1d</code>, <code>1h</code> by default. It is saved when you leave the field or press Enter. Background syncing doesn’t count as viewing. <b>Lock Now</b> and a restart lock it sooner.</p>
-    <h2 id="h-household-avatar">Household avatar</h2><p>An image, made a small square in your browser before it’s saved, or initials on a colour; <b>Remove</b> goes back to initials. Shown at the top of the sidebar, and on linked servers, which always show it as you set it.</p><h2 id="h-household-initials">Household initials</h2><p>The household’s avatar while it has no image: one to three letters.</p><h2 id="h-household-colour">Household colour</h2><p>The avatar’s colour.</p>
+    <h2 id="h-household-avatar">Household avatar</h2><p>An image, made a small square in your browser before it’s saved, or initials on a colour; <b>Remove</b> goes back to initials. Shown at the top of the sidebar, and on linked servers, which always show it as you set it.</p><h2 id="h-household-initials">Household initials</h2><p>The household’s avatar while it has no image: one to three letters.</p><h2 id="h-household-colour">Household colour</h2><p>The colour behind the initials, picked from the swatch’s menu: the household palette, the same colours a linked household’s window is tinted with. The initials read on each of them in the dark and the light theme alike.</p>
     <h2>Alerts</h2><p>Alerts tell people when something needs them. Each user chooses in Profile whether they are emailed.</p>
     <h2 id="h-alert-when-a-source-has-failed-for">Alert when a source has failed for</h2><p>How long a price source, email, the bitcoin explorer or node, or a linked server may fail before admins, and a wallet’s owner, are alerted: a duration such as <code>12h</code> or <code>1w 3d</code>, <code>1h</code> to <code>2w</code>, <code>2d</code> by default.</p>
     <h2 id="h-daily-summary-at">Daily summary at</h2><p>When the daily summary email goes out to those who chose it, in each person’s time zone. Type it as <code>7am</code>, <code>7:30 pm</code> or <code>19:30</code>, or press ↓ for the times every 15 minutes.</p>
@@ -5308,9 +5477,9 @@ const GUIDES = {
     <h2>Who sees what</h2><p>The owner on the other server chooses who here sees each item, and a gift plan’s givers name its readers. Once it’s open, you see only what is shared with you: a portfolio’s accounts that aren’t shared with you are hidden and left out of its value, positions show only the investing accounts shared with you, and a budget is worked out on their server from accounts that may not be shared with you. Gifts they plan for you are never sent to this server.</p>
     <h2>Projections</h2><p>The projections shared with you, each as its owner sees it: its tracking, its chart with the assumptions under it, and its answer, worked out on their server with their assumptions. A projection is a model, not a forecast.</p>
      <h2>Lock Now</h2><p>Locks the copy for everyone at once. It also locks after an hour unused and when the server restarts.</p>
-    <h2 id="h-colour">Colour</h2><p>Tints this household’s window for you; other people choose their own. The name and avatar always come from their server.</p>
+    <h2 id="h-colour">Colour</h2><p>Tints this household’s window for you; other people choose their own. The palette button beside your name opens the colours in a menu, this household’s marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it at once, and Escape leaves it as it was. The name and avatar always come from their server.</p>
     <blockquote>A locked copy keeps syncing. Changes wait, encrypted, and are applied when it opens.</blockquote>
-    <h2 id="h-cant-show">Can’t show yet</h2><p>This household’s copy is shown by their own MoolaKata release, run on this server. Until it can run, the window says why: an admin hasn’t allowed downloads for this link yet (Settings › Linked Servers), it is still downloading, or it was published more than 12 months ago. The copy keeps what it has, and once it can run it catches up.</p>
+    <h2 id="h-cant-show">Can’t show yet</h2><p>This household’s copy is shown by their own MoolaKata release, run on this server. Until it can run, the window says why: an admin hasn’t allowed downloads for this link yet (Settings › Linked Servers), it is still downloading, it couldn’t be fetched, or it isn’t a published release. The copy still takes everything the other household sends, so it is up to date the moment it can be shown.</p>
     <h2>Not arrived</h2><p>A receipt or document still on its way: asked for again at the next exchange, and opened once it has come.</p>`,
   alerts: `<h1>Alerts</h1><p>What needs you. Activity records what happened; an alert asks for something to be done.</p><div class="shot">screenshot · alerts</div>
     <h2>Open</h2><p>One alert per cause, newest first. It resolves by itself when the cause clears, such as a sync succeeding again. An admin who owns what failed, such as their own Connection, sees it once, as its owner. <b>Dismiss</b> hides it for you only. A loan’s rows an import left out, dated before the loan starts, have <b>Move Start</b>, which opens the loan’s terms, and <b>Leave Them Out</b>, which lets them go and ends the alert at once; once the start is on or before them, <b>Add Them</b> goes to the loan’s Overview.</p>
@@ -5363,8 +5532,7 @@ const HELP_ALIAS = {
   newTxCalendar: 'editTx',
   newTxTags: 'editTx',
   newTxTagUnmade: 'editTx',
-  tagMakePublic: 'tags',
-  tagDelete: 'tags',
+  tagRename: 'tags',
   editTxNewRule: 'editTx',
   viewTx: 'editTx',
   ownTx: 'editTx',
@@ -5452,7 +5620,6 @@ const HELP_ALIAS = {
   tokenShown: 'profile',
   sharePortfolio: 'share',
   shareNoGroups: 'share',
-  householdColour: 'linked',
   copyKey: 'settings',
   person: 'gifts',
   gift: 'gifts',
@@ -5483,6 +5650,14 @@ const HELP_ALIAS = {
   receipt: 'receipts',
   receiptPruned: 'receipts',
   receiptDisagree: 'receipts',
+  receiptTagTyped: 'receipts',
+  receiptLines: 'receipts',
+  receiptLinesShort: 'receipts',
+  splitByLines: 'splitByLines',
+  editTxNoLines: 'editTx',
+  giftCostLines: 'gifts',
+  giftNoLines: 'gifts',
+  costFromLines: 'costFromLines',
   linkInvite: 'settings',
   linkAccept: 'settings',
   share: 'share',
@@ -5667,6 +5842,7 @@ document.addEventListener('focusin', (e) => {
 /* ---------- render ---------- */
 function render() {
   applyTheme();
+  setTimeout(colourMenuFromState);
   const { screen, param } = route();
   // The screens outside the frame: the card alone, with the help pane beside it as in the frame.
   if (state.signedOut || AUTH_SCREENS.includes(screen)) {
@@ -5683,7 +5859,7 @@ function render() {
   const tourTop = $('.tour')?.scrollTop;
   $('#root').innerHTML = `<div class="app ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''} ${state.tour ? 'touring' : ''}">
     <aside class="side">
-      <div class="brand"><button class="logo hh" data-act="households" title="Linked households" aria-haspopup="menu">${HOUSEHOLD.initials}</button><div class="brand-text"><div class="brand-name">${HOUSEHOLD.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">0.1.0-mock${state.update ? ' <span class="pill new" data-act="update" title="An update is available. Reload the page to update">update</span>' : ''}</div></div></div>
+      <div class="brand"><button class="logo hh" data-act="households" title="Linked households" aria-haspopup="menu" style="background:${hhAvatarBg()}">${HOUSEHOLD.initials}</button><div class="brand-text"><div class="brand-name">${HOUSEHOLD.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">0.1.0-mock${state.update ? ' <span class="pill new" data-act="update" title="An update is available. Reload the page to update">update</span>' : ''}</div></div></div>
       <button class="collapse-btn" data-act="collapse" title="Collapse sidebar">${icon('chev')}</button>
       <nav aria-label="Main">${NAV.map(item).join('')}<div class="nav-gap"></div>${FOOT_NAV.map(item).join('')}${u.admin ? ADMIN_NAV.map(item).join('') : ''}</nav>
       <div class="user-tile"><a class="nav-item user-link ${screen === 'profile' ? 'active' : ''}" data-go="profile" title="Profile"><span class="avatar av-${u.username}">${u.initials}</span><span class="user-text"><b>${u.name}</b><span>${u.admin ? 'admin' : u.username}</span></span></a><button class="icon-btn" data-act="theme" title="Theme: ${state.theme}">${icon(themeIcon)}</button></div>
@@ -5902,13 +6078,13 @@ function renderLinked() {
   const title = missing ? 'Can’t Show Yet' : state.locked ? 'Locked' : ({ dashboard: 'Dashboard', accounts: 'Accounts', account: 'Account', portfolios: 'Portfolios', positions: 'Positions', transactions: 'Transactions', projections: 'Projections', budgets: 'Budgets', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts' }[sub] || 'Not found');
   const body = missing ? `<div class="card locked-card" data-help="cant-show">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p><p>${P.id} runs MoolaKata 0.1.0, which this server can’t show yet: ${missing}.</p></div>`
     : state.locked ? `<div class="card locked-card">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p>${field('Access key', '<textarea class="in" rows="3" autocomplete="off" spellcheck="false"></textarea>')}<button class="btn primary" data-act="unlock">${icon('lock')} Open</button></div>`
-    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span><span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${(PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
+    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span><span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${(PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
   $('#root').innerHTML = `<div class="app peer ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''}" style="--peer:${peerHue()}">
     <aside class="side">
       <div class="brand">${hhAv(P)}<div class="brand-text"><div class="brand-name">${P.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">${P.id} · read only</div></div></div>
       <button class="collapse-btn" data-act="collapse" title="Collapse sidebar">${icon('chev')}</button>
       <nav aria-label="${P.name}">${closed ? '' : PEER_NAV.map(item).join('')}</nav>
-      <div class="user-tile"><span class="avatar av-${u.username}">${u.initials}</span><div class="user-text"><b>${u.name}</b><span>viewing ${P.id}</span></div><button class="icon-btn" data-act="dlg" data-v="householdColour" title="Colour for ${P.name}">${icon('palette')}</button><button class="icon-btn" data-act="theme" title="Theme: ${state.theme}">${icon(themeIcon)}</button></div>
+      <div class="user-tile"><span class="avatar av-${u.username}">${u.initials}</span><div class="user-text"><b>${u.name}</b><span>viewing ${P.id}</span></div><button class="icon-btn" data-act="colourmenu" data-for="household" data-help="colour" aria-haspopup="menu" aria-expanded="false" title="Colour for ${P.name}" aria-label="Colour for ${P.name}">${icon('palette')}</button><button class="icon-btn" data-act="theme" title="Theme: ${state.theme}">${icon(themeIcon)}</button></div>
     </aside>
     <main>
       <div class="help-corner" data-act="help" title="Show help (F1)"><span></span></div>
@@ -6032,8 +6208,7 @@ const MOCK_DIALOGS= [
   ['alertTimes', 'A time of day’s list open (Settings › Alerts)'],
   ['newTxTags', 'Add transaction: a tag typed, its matches listed (New Tag)'],
   ['newTxTagUnmade', 'Add transaction: a tag typed but not made (refused)'],
-  ['tagDelete', 'Delete a public tag'],
-  ['tagMakePublic', 'Make a tag public (one of its name there already)'],
+  ['tagRename', 'Rename a tag'],
   ['editTxNewRule', 'Edit a transaction: Make a rule (New rule over it)'],
   ['newConnection', 'New connection (connector)'],
   ['connectionCreds', 'Change credentials (an OFX connection)'],
@@ -6064,6 +6239,9 @@ const MOCK_DIALOGS= [
   ['receipt', 'Receipt (read, with a match)'],
   ['receiptPruned', 'Receipt whose file was pruned (no Read Again)'],
   ['receiptDisagree', 'Receipt whose text and scan disagree on the total'],
+  ['receiptTagTyped', 'Receipt: a tag typed, its matches listed (New Tag)'],
+  ['receiptLines', 'Receipt read line by line (its lines in a split)'],
+  ['receiptLinesShort', 'Receipt whose lines don’t add up to the total'],
   ['newUser', 'New user (invitation)'],
   ['newGroup', 'New group'],
   ['share', 'Share'],
@@ -6087,7 +6265,6 @@ const MOCK_DIALOGS= [
   ['holdingPortfolio', 'A holding (a portfolio’s, its lots’ accounts)'],
   ['linkInvite', 'Invite a server'],
   ['copyKey', 'Linked copy access key (admin)'],
-  ['householdColour', 'Colour for a linked household'],
   ['sharePortfolio', 'Share a portfolio (some accounts hidden)'],
   ['shareNoGroups', 'Share, with no groups yet'],
   ['newProjection', 'New projection'],
@@ -6122,6 +6299,9 @@ const MOCK_DIALOGS= [
   ['relationship', 'Add relationship'],
   ['gift', 'Gift (direct: any people, any occasion)'],
   ['giftInPlan', 'Gift put into a plan (its givers will see it)'],
+  ['giftCostLines', 'Gift with a receipt’s lines (Cost from Lines…)'],
+  ['giftNoLines', 'Cost from Lines… off: no receipt with lines'],
+  ['costFromLines', 'A gift’s cost from its receipt’s lines'],
   ['giftNotMaker', 'Gift in a plan, made by another giver (Plan off)'],
   ['giftReceived', 'Gift received (its receivers, thank-you sent)'],
   ['donation', 'Add donation (shares)'],
@@ -6136,6 +6316,8 @@ const MOCK_DIALOGS= [
   ['taxDoc', 'Add tax document'],
   ['taxDocEdit', 'A tax document kept: change or remove it'],
   ['editTx', 'Edit a transaction (Make a rule)'],
+  ['splitByLines', 'Split a transaction by its receipt’s lines'],
+  ['editTxNoLines', 'Split by Lines… off: the lines don’t add up'],
   ['ownTx', 'A transaction shared to read, in a budget of your own (its leave-outs)'],
   ['viewTx', 'A transaction shared to read (what its row doesn’t show)'],
   ['editUser', 'Edit a user (admin)'],
@@ -6174,6 +6356,41 @@ function setsMenu(anchor) {
   m.style.left = Math.max(8, r.right - 200) + 'px'; m.style.top = r.bottom + 6 + 'px';
   m.querySelector('button')?.focus();
 }
+// The colour picker button's menu (S17.3.10.9): the one popup menu (S12.1.3), its colours as
+// swatches in a column, the one held marked; a click, or Enter on the one ↑ ↓ reach, sets it.
+// A linked household's colours and the household avatar's are the household palette
+// (S12.10.3.2, S16.1.1), a tag's the theme's (S2.6.1.5).
+function colourMenu(anchor) {
+  closeMenu();
+  const tag = anchor.dataset.for === 'tag' ? TAGS.find((x) => x.name === anchor.dataset.name && x.kind === anchor.dataset.kind) : null;
+  const avatar = anchor.dataset.for === 'avatar';
+  const colours = tag ? TAG_HUES.map((h, i) => [String(i + 1), h, `var(--c${i + 1})`]) : Object.entries(PEER_HUES).map(([k, v]) => [k, k, v]);
+  const held = tag ? String(tag.c) : avatar ? state.hhHue : state.peerHue[state.user] || 'teal';
+  const m = document.createElement('div'); m.className = 'menu colour-menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
+  m.setAttribute('aria-label', tag ? `Colour for “${tag.name}”` : avatar ? 'Household colour' : `Colour for ${PEERS[route().param]?.name || 'this household'}`);
+  m.innerHTML = colours.map(([k, name, css]) => `<button type="button" role="menuitemradio" aria-checked="${k === held}" class="${k === held ? 'on' : ''}" aria-label="${name}" title="${name}" data-act="colourpick" data-v="${k}"><i style="background:${css}"></i></button>`).join('');
+  m.dataset.for = anchor.dataset.for; m.dataset.name = anchor.dataset.name || ''; m.dataset.kind = anchor.dataset.kind || '';
+  document.body.append(m);
+  anchor.setAttribute('aria-expanded', 'true');
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + m.offsetHeight > innerHeight ? Math.max(8, r.top - 6 - m.offsetHeight) : r.bottom + 6) + 'px';
+  (m.querySelector('[aria-checked=true]') || m.querySelector('button')).focus();
+}
+function colourPick(item) {
+  const m = item.closest('.colour-menu');
+  if (m.dataset.for === 'tag') { const tg = TAGS.find((x) => x.name === m.dataset.name && x.kind === m.dataset.kind); if (tg) tg.c = +item.dataset.v; }
+  else if (m.dataset.for === 'avatar') state.hhHue = item.dataset.v;
+  else state.peerHue[state.user] = item.dataset.v;
+  closeMenu(); render();
+}
+// The MOCK pill's states that show a colour menu open: work's on the Tags page, a linked
+// household's, the household avatar's on Settings › General.
+function colourMenuFromState() {
+  if ($('#menu')) return;
+  const a = state.tagColourMenu ? $('[data-act=colourmenu][data-for=tag][data-name="work"]') : state.hhColourMenu ? $('[data-act=colourmenu][data-for=household]') : state.avatarColourMenu ? $('[data-act=colourmenu][data-for=avatar]') : null;
+  if (a) colourMenu(a);
+}
 function householdsMenu(anchor) {
   closeMenu();
   const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
@@ -6193,7 +6410,7 @@ const MORE_GROUPS = ['Profile', 'Linked Households', 'Signing In', 'New Server',
 const SCREEN_GROUP = { dashboard: 'Dashboard', accounts: 'Accounts', account: 'Accounts', transactions: 'Transactions', portfolios: 'Portfolios', positions: 'Positions', budgets: 'Budgets', projections: 'Projections', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', watchlist: 'Watchlist', activity: 'Activity', alerts: 'Alerts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile', linked: 'Linked Households', locked: 'Server Locked', restarting: 'Server Locked', 'locked-reencrypting': 'Server Locked', signin: 'Signing In', 'two-step': 'Signing In', signup: 'Signing In', 'signup-confirm': 'Signing In', 'signup-taken': 'Signing In', forgot: 'Signing In', welcome: 'Signing In', reset: 'Signing In', 'confirm-email': 'Signing In', disabled: 'Signing In', 'new-server': 'New Server', 'new-server-phrase': 'New Server', 'new-server-check': 'New Server', setup: 'New Server', 'setup-prices': 'New Server' };
 function screenGroup(path) { const k = path.split('/')[0]; return SCREEN_GROUP[k] || (k.startsWith('connector-') ? 'Connector Page' : 'States'); }
 // A dialog's group, by the guide it shows; it opens over its group's screen.
-const GUIDE_GROUP = { account: 'Accounts', accounts: 'Accounts', share: 'Accounts', csvMapping: 'Accounts', transactions: 'Transactions', editTx: 'Transactions', rules: 'Transactions', tags: 'Transactions', portfolios: 'Portfolios', positions: 'Positions', corporateAction: 'Positions', budgets: 'Budgets', categoryEdit: 'Budgets', categoryMerge: 'Budgets', projections: 'Projections', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile', linked: 'Linked Households' };
+const GUIDE_GROUP = { account: 'Accounts', accounts: 'Accounts', share: 'Accounts', csvMapping: 'Accounts', transactions: 'Transactions', editTx: 'Transactions', splitByLines: 'Transactions', rules: 'Transactions', tags: 'Transactions', portfolios: 'Portfolios', positions: 'Positions', corporateAction: 'Positions', budgets: 'Budgets', categoryEdit: 'Budgets', categoryMerge: 'Budgets', projections: 'Projections', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts', users: 'Users and Groups', settings: 'Settings', profile: 'Profile', linked: 'Linked Households', costFromLines: 'Gifts' };
 const GROUP_SCREEN = { Dashboard: 'dashboard', Accounts: 'accounts', Transactions: 'transactions', Portfolios: 'portfolios', Positions: 'positions', Budgets: 'budgets', Projections: 'projections', Gifts: 'gifts', Giving: 'giving', Taxes: 'taxes', Receipts: 'receipts', 'Users and Groups': 'users', Settings: 'settings', Profile: 'profile', 'Linked Households': 'accounts' };
 function dialogGroup(name) { return GUIDE_GROUP[HELP_ALIAS[name] || name] || 'Dashboard'; }
 // The states the address carries (on=…), each off by default: [key, label, group, get, set].
@@ -6204,18 +6421,22 @@ const MOCK_STATES = [
   ['update', 'Update available', 'States', () => state.update, (v) => { state.update = v; }],
   ['tour', 'Tour: Find uses of Pet › Dog', 'Budgets', () => !!state.tour, (v) => { state.tour = v ? 'uses' : null; }],
   ['tour-done', 'Tour: every use you can see cleared', 'Budgets', () => !!state.tourDone, (v) => { state.tourDone = v; if (v) state.tour = 'uses'; }],
+  ['tag-colour-menu', 'Transactions › Tags: a tag’s colour menu open (work)', 'Transactions', () => !!state.tagColourMenu, (v) => { state.tagColourMenu = v; }],
   ['cat-changed', 'Transactions: a category changed in its cell (Save, Discard)', 'Transactions', () => !!state.txCatChanged, (v) => { state.txCatChanged = v; }],
   ['unlocked', 'Linked data unlocked', 'Linked Households', () => !state.locked, (v) => { state.locked = !v; }],
   ['spouse', 'A marriage waiting to be confirmed', 'Profile', () => !!state.spouseWaiting, (v) => { state.spouseWaiting = v; }],
   ['zone-changed', 'The time zone changed: Since when?', 'Profile', () => !!state.zoneChanged, (v) => { state.zoneChanged = v; }],
   ['join', 'A linked user may be a person here', 'Gifts', () => !!state.joinable, (v) => { state.joinable = v; }],
+  ['avatar-colour-menu', 'Settings › General: the household avatar’s colour menu open', 'Settings', () => !!state.avatarColourMenu, (v) => { state.avatarColourMenu = v; }],
   ['link-cert', 'A linked server’s certificate changed', 'Settings', () => !!state.linkCert, (v) => { state.linkCert = v; }],
   ['link-broken', 'A link broken (the other side has none)', 'Settings', () => !!state.linkBroken, (v) => { state.linkBroken = v; }],
   ['link-refusing', 'A linked server’s data refused: refusing', 'Settings', () => !!state.linkRefusing, (v) => { state.linkRefusing = v; }],
   ['link-refused-by', 'What this server sent refused: refused by', 'Settings', () => !!state.linkRefusedBy, (v) => { state.linkRefusedBy = v; }],
   ['link-cap', 'A locked copy’s inbox full: waiting for an unlock', 'Settings', () => !!state.linkCap, (v) => { state.linkCap = v; }],
+  ['link-no-files', 'A pull with no files due: two progress bars', 'Settings', () => !!state.linkNoFiles, (v) => { state.linkNoFiles = v; }],
   ['link-no-consent', 'A linked server’s release not allowed yet: can’t show yet', 'Linked Households', () => !!state.linkNoConsent, (v) => { state.linkNoConsent = v; }],
-  ['link-too-old', 'A linked server’s release over 12 months old: can’t show yet', 'Linked Households', () => !!state.linkTooOld, (v) => { state.linkTooOld = v; }],
+  ['household-colour-menu', 'A linked household’s colour menu open (its user tile)', 'Linked Households', () => !!state.hhColourMenu, (v) => { state.hhColourMenu = v; }],
+  ['link-too-old', 'A linked server’s release over 12 months old: shown, with a notice', 'Linked Households', () => !!state.linkTooOld, (v) => { state.linkTooOld = v; }],
   ['connector-moved', 'The connector reports from a new address', 'Settings', () => !!state.connectorMoved, (v) => { state.connectorMoved = v; }],
   ['connector-code-out', 'A replacement pairing code out beside the paired connector', 'Settings', () => !!state.connectorCodeOut, (v) => { state.connectorCodeOut = v; }],
   ['no-landlock', 'A host without Landlock', 'Settings', () => !!state.noLandlock, (v) => { state.noLandlock = v; }],
@@ -6375,7 +6596,7 @@ function gfAct(t) {
   } else if (t.dataset.act === 'gfsave') { if (t.getAttribute('aria-disabled') === 'true') return; closeMenu(); showDialog('saveFilter', { k: key }); return; }
   if (item) gridSub(item, key, id, 'Filters');
 }
-function closeMenu() { const m = $('#menu'); if (m) m.remove(); $('#menu-sub')?.remove(); $('#menu-sub2')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+function closeMenu() { const m = $('#menu'); if (m?.classList.contains('colour-menu')) { state.tagColourMenu = false; state.hhColourMenu = false; state.avatarColourMenu = false; $$('[data-act=colourmenu][aria-expanded=true]').forEach((b) => { b.setAttribute('aria-expanded', 'false'); setTimeout(() => b.isConnected && b.focus()); }); } if (m) m.remove(); $('#menu-sub')?.remove(); $('#menu-sub2')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
 /* ---------- events ---------- */
 document.addEventListener('click', (e) => {
@@ -6418,6 +6639,8 @@ document.addEventListener('click', (e) => {
     case 'tag-x': { const box = t.closest('.tag-box'); t.closest('.tag').remove(); box.querySelector('input').focus(); break; }
     case 'tag-first': t.closest('.tag-box').scrollLeft = 0; break;
     case 'households': e.stopPropagation(); $('#menu') ? closeMenu() : householdsMenu(t); break;
+    case 'colourmenu': e.stopPropagation(); $('#menu.colour-menu') ? closeMenu() : colourMenu(t); break;
+    case 'colourpick': e.stopPropagation(); colourPick(t); break;
     case 'setsMenu': e.stopPropagation(); $('#menu') ? closeMenu() : setsMenu(t); break;
     case 'collapse': state.collapsed = !state.collapsed; render(); break;
     case 'help': state.help = !state.help; try { localStorage.setItem('mk-help', state.help ? '1' : '0'); } catch { /* private window */ } render(); break;
@@ -6467,7 +6690,6 @@ document.addEventListener('click', (e) => {
     case 'taxbook-go': { const b = TAX_BOOKS.find((x) => x.id === v); state.taxBook = b.id; state.year = b.year; render(); break; }
     case 'lock': state.locked = true; render(); toast('doe-parents locked for everyone'); break;
     case 'unlock': state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked for everyone it shares with'); break;
-    case 'hue': state.peerHue[state.user] = v; closeDialog(); render(); break;
     case 'mlock': state.locked = !state.locked; render(); break;
     case 'mspouse': state.spouseWaiting = !state.spouseWaiting; render(); break;
     case 'mconfirm': e.stopPropagation(); state.spouseWaiting = false; toast('Confirmed'); render(); break;
@@ -6752,6 +6974,14 @@ document.addEventListener('keydown', (e) => {
   if (!e.target.classList?.contains('tour-split')) return;
   if (e.key === 'ArrowLeft') tourWidth($('.tour').offsetWidth + 20);
   if (e.key === 'ArrowRight') tourWidth($('.tour').offsetWidth - 20);
+});
+document.addEventListener('keydown', (e) => {
+  const m = e.target.closest?.('.colour-menu');
+  if (!m || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const items = [...m.querySelectorAll('button')], i = items.indexOf(e.target);
+  const to = { ArrowDown: Math.min(items.length - 1, i + 1), ArrowUp: Math.max(0, i - 1), Home: 0, End: items.length - 1 }[e.key];
+  items[to].focus();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F1') { e.preventDefault(); state.help = !state.help; render(); }

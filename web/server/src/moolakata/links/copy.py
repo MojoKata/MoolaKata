@@ -126,6 +126,9 @@ class Copies:
     tries: dict[str, deque] = field(default_factory=lambda: defaultdict(deque))
     lock: threading.RLock = field(default_factory=threading.RLock)
     applies: dict[str, threading.Lock] = field(default_factory=dict)
+    # Told of each copy locked, by its link, once its key is overwritten here: the copy's
+    # worker closes it and overwrites its own (S11.9.4.2).
+    released: list = field(default_factory=list)
 
     def _check_limits(self, link_id: str, user_id: str) -> None:
         now = self.clock()
@@ -223,7 +226,9 @@ class Copies:
                 o.db_key.release()
             for i in range(len(o.key)):
                 o.key[i] = 0
-            return True
+        for told in list(self.released):
+            told(link_id)
+        return True
 
     def sweep(self, minutes: int) -> list[str]:
         """Lock every copy unused for this long, from its instant on (S11.9.4); returns the links

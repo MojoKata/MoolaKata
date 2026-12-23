@@ -28,6 +28,27 @@ RUN python3 web/ui/vendor/vendor.py extract \
     && rm -rf web/ui/tests web/ui/mockup
 COPY docs/mockups/MoolaKata-mock.html docs/mockups/
 
+# The bundle a linked server's worker runs (S17.10.2, S11.10.1): this release's wheel, every
+# dependency's wheel for this architecture, pinned by the lock's hashes, and its pages, as the
+# image serves them. Not part of the image; the release workflow takes it out with
+#   docker buildx build -f web/install/Dockerfile --target bundle --output type=local,dest=DIR .
+FROM build AS bundle-build
+ARG TARGETARCH
+COPY web/install/bundle-build-requirements.txt /tmp/
+# Its build backend by the hashes pinned for it, never whatever PyPI has newest.
+RUN cd web/server \
+    && uv build --wheel --out-dir /bundle/wheels \
+       --build-constraints /tmp/bundle-build-requirements.txt --require-hashes \
+    && uv export --frozen --no-dev --no-emit-project --format requirements-txt -o /bundle/requirements.txt \
+    && pip download --no-cache-dir --only-binary=:all: --no-deps --require-hashes \
+       -r /bundle/requirements.txt -d /bundle/wheels \
+    && cd /opt/moolakata \
+    && /opt/moolakata/venv/bin/python -m moolakata.releases.bundle make /out "$(cat web/VERSION)" \
+       "$TARGETARCH" /bundle/wheels /bundle/requirements.txt web/ui
+
+FROM scratch AS bundle
+COPY --from=bundle-build /out/ /
+
 FROM ${PYTHON}
 RUN groupadd --gid 10001 moolakata \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent \
