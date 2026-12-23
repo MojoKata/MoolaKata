@@ -278,14 +278,12 @@ class Workers:
             w.stop()
 
 
-_WORKERS: dict[int, Workers] = {}
-
-
 def workers(srv) -> Workers:
-    """This server's workers, made with the first, and told of each copy's release."""
-    got = _WORKERS.get(id(srv))
+    """This server's workers, kept on it, made with the first, and told of each copy's
+    release."""
+    got = getattr(srv, "link_workers", None)
     if got is None:
-        got = _WORKERS[id(srv)] = Workers()
+        got = srv.link_workers = Workers()
         released = getattr(srv.copies, "released", None)
         if released is not None:
             released.append(got.closed)
