@@ -9,6 +9,12 @@ tables; 15 is not a section:
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a colour; shown at the top of the sidebar here, and sent to linked servers,
    which always show them as set here, S12.10), public URL (links in emails are built from
    it, never from the request), and the server's time zone, read from the host (S14.9).
+   1. **The avatar's colour** is one of the household palette, the fixed colours a linked
+      household's window is tinted from (S12.10.3.2): its letters are dark, and read on each
+      of them in the dark and the light theme alike. It is picked with the colour picker
+      button (S17.3.10.9) beside the initials, which shows a small swatch of it; a new
+      server's avatar is on green. A colour from outside the palette is refused at Save, at
+      the colour (*Must be one of the palette's colours.*).
 2. **Email (SMTP)**: host, port, security (STARTTLS, TLS or none), username, password (a
    secret, set with the password again), from address, and **Send Test Email**, which sends
    to the admin at once and says what failed. A sign-in needs STARTTLS or TLS: with security

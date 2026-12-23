@@ -1081,7 +1081,7 @@ const state = {
   pane: (() => { try { return localStorage.getItem('mk-pane') === '1'; } catch { return false; } })(),
   help: (() => { try { return localStorage.getItem('mk-help') !== '0'; } catch { return true; } })(),
   theme: (() => { try { return localStorage.getItem('mk-theme') || 'dark'; } catch { return 'dark'; } })(),
-  tabs: {}, filters: {}, newItems: 3, update: false, range: '1Y', year: 2026, taxBook: 'tb26', settings: 'general', scenario: 0, proj: 'ret62', showShared: false, signedOut: false, locked: true, unlockedBy: 'Jane', peerHue: { jane: 'teal', john: 'violet', bart: 'amber' },
+  tabs: {}, filters: {}, newItems: 3, update: false, range: '1Y', year: 2026, taxBook: 'tb26', settings: 'general', scenario: 0, proj: 'ret62', showShared: false, signedOut: false, locked: true, unlockedBy: 'Jane', peerHue: { jane: 'teal', john: 'violet', bart: 'amber' }, hhHue: 'green',
   dismissed: [], payoff: { extra: 300, yearly: 0, lump: 10000, biweekly: false, recast: false }, goal: { cost: 28000, years: 4, infl: 5, monthly: 500 },
 };
 function applyTheme() {
@@ -1306,8 +1306,11 @@ const BTC_MODELS = [
   { name: 'ARK base', color: 'var(--c2)', f: toward(1.2e6, 2030), note: 'ARK Invest (2025): $500K bear, $1.2M base, $2.4M bull by 2030' },
 ];
 const HOUSEHOLD = { name: 'John & Jane', initials: 'JJ' };
+// The household palette (S12.10.3.2): a linked household's window tint, and the household
+// avatar's colour (S16.1.1), its dark letters reading on each in both themes.
 const PEER_HUES = { teal: '#4fc6d6', violet: '#a98bff', amber: '#e0a93a', rose: '#e9799f', green: '#5fbf86', blue: '#6f9cf2' };
-const PEERS = { 'doe-parents': { id: 'doe-parents', name: 'Jeremy & Candace', initials: 'JC', avBg: '#d9b98a', items: 8 } };
+const hhAvatarBg = () => PEER_HUES[state.hhHue] || PEER_HUES.green;
+const PEERS = { 'doe-parents': { id: 'doe-parents', name: 'Jeremy & Candace', initials: 'JC', avBg: PEER_HUES.violet, items: 8 } };
 const PEER_PROJ = [
   { id: 'income', type: 'retirement', name: 'Retirement income', on: 'Mom’s Retirement', active: true, status: 'on track', head: '92% chance the money lasts to 95', since: 'Jan 2, 2026', actual: [404, 401, 399, 402, 405, 407, 409, 411, 413] },
 ];
@@ -3516,7 +3519,7 @@ SCREENS.settings = () => {
   else if (s === 'backups') body = `<div class="card"><h3>Backups</h3>${field('Time of day', inp('03:15'))}${field('Copies kept', `<div class="row" style="align-items:center"><span>14 days</span><button class="btn sm" data-act="dlg" data-v="copiesKept">Change</button></div>`)}<div class="notice">${icon('check')}<div>Last backup 03:15 today · database 48 MB with its keyring · encrypted · verified</div></div><div class="list-item"><span class="grow dim">Directory</span><code>/srv/backup/moolakata</code></div><div class="mt">${dgrid({ key: 'backups', cols: BACKUP_COLS, rows: BACKUPS_KEPT, id: (r) => r[0], sort: ['made', 'desc'], empty: 'No backups' })}</div><div class="toolbar mt" style="margin-bottom:0"><button class="btn" data-act="toast" data-v="Making a backup now">${icon('refresh')} Backup Now</button></div></div>`;
   else if (s === 'imports') body = `<div class="card"><h3>Imports</h3>${field('Largest statement (MB)', inp('25', '', 'spin', '1-100/5'))}<div class="list-item"><span class="grow">Read statements</span>${sw(true)}</div><button class="btn primary mt" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'crypto') body = `<div class="card"><h3>Bitcoin</h3>${field('Explorer or node', sel(['Public: mempool.space (Esplora)', 'Public: Blockstream (Esplora)', 'Own node: mempool or Esplora', 'Own node: Electrum server', 'Own node: Bitcoin node (RPC)'], 'Own node: Electrum server'))}<div class="row">${field('Node address', inp('192.168.1.20'))}${field('Node port', inp('50002'))}</div><div class="list-item"><span class="grow">TLS</span>${sw(true)}</div><div class="list-item"><span class="grow">Certificate<div class="small dim mono">SHA-256 3F:A1:07:5C:…:D2:9C · trusted Oct 12 by Jane Doe</div></span><a data-act="dlg" data-v="nodeCert">If it changes</a></div>${state.btcUnsaved ? attention('Not saved yet: no wallet is read until you save this section.', '', 'warn', 'alert') : `<div class="notice">${icon('sync')}<div>1 wallet · last checked 12 min ago</div></div>`}<div class="toolbar mt"><button class="btn" data-act="toast" data-v="Fulcrum 1.11 answered: block 919,402">Test</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div></div>`;
-  else if (s === 'general') body = `<div class="card"><h3>General</h3>${field('Server name', inp('doe-home'))}<div class="list-item"><span class="grow dim">Server time zone</span>America/Chicago <span class="small dim">· from the host</span></div>${field('Household name', inp(HOUSEHOLD.name))}<div class="field"><label>Household avatar</label><div class="hh-row"><span class="logo hh" style="width:40px;height:40px">${HOUSEHOLD.initials}</span><button class="btn sm">Change Avatar</button></div></div><div class="row">${field('Household initials', inp(HOUSEHOLD.initials))}${field('Household colour', '<input class="in" type="color" value="#3b7a57">')}</div>${field('Public URL', inp('https://money.doe.ts.net'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
+  else if (s === 'general') body = `<div class="card"><h3>General</h3>${field('Server name', inp('doe-home'))}<div class="list-item"><span class="grow dim">Server time zone</span>America/Chicago <span class="small dim">· from the host</span></div>${field('Household name', inp(HOUSEHOLD.name))}<div class="field"><label>Household avatar</label><div class="hh-row"><span class="logo hh" style="width:40px;height:40px;background:${hhAvatarBg()}">${HOUSEHOLD.initials}</span><button class="btn sm">Change Avatar</button></div></div><div class="row">${field('Household initials', inp(HOUSEHOLD.initials))}<div class="field"><label for="f-household-colour">Household colour</label><button type="button" id="f-household-colour" class="swatch sm" style="background:${hhAvatarBg()}" aria-label="Household colour: ${state.hhHue}" title="Colour: ${state.hhHue}" aria-haspopup="menu" aria-expanded="false" data-act="colourmenu" data-for="avatar"></button></div></div>${field('Public URL', inp('https://money.doe.ts.net'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'signin') body = `<div class="card"><h3>Sign-In and Sessions</h3><div class="row">${field('Idle timeout', withWords(inp('8h', 'ex: 8h', 'duration'), [['min', '1h', 'Min: 1h'], ['default', '8h', 'Use the default: 8h'], ['max', '1w', 'Max: 1w']]))}${field('Longest session', withWords(inp('4w 2d', 'ex: 4w 2d', 'duration'), [['min', '1d', 'Min: 1d'], ['default', '4w 2d', 'Use the default: 4w 2d'], ['max', '52w', 'Max: 52w']]))}</div><div class="row">${field('Failed sign-ins before a lockout', inp('10', '', 'spin', '3-100'))}${field('Lockout', withWords(inp('15m', 'ex: 15m', 'duration'), [['min', '1m', 'Min: 1m'], ['default', '15m', 'Use the default: 15m'], ['max', '1d', 'Max: 1d']]))}</div><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'signup') body = `<div class="card"><h3>Sign-Up</h3><div class="list-item"><span class="grow">Sign-up</span>${sw(false)}</div>${field('Allowed email domains', inp('doe.example', 'any domain'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'passwords') body = `<div class="card"><h3>Passwords</h3>${field('Minimum length', inp('12', '', 'spin', '8-128'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
@@ -5288,7 +5291,7 @@ const GUIDES = {
     <h2>Create Access Key</h2><p>When a link’s first share arrives. The linked household’s copy is kept encrypted under 12 words, which MoolaKata shows once: save them in the household’s password manager, where the people its shares name can reach them. Whoever opens it first enters them, and the words open only what is shared with each person. Knowing the words opens nothing without a share. If they are lost, <b>Reset Copy</b> makes new ones.</p>
     <h2 id="h-words-saved">I have saved the 12 words</h2><p><b>Done</b> waits for this tick, and then everything shared is pulled into the copy.</p>
     <h2 id="h-release-linked-keys-after">Release linked keys after</h2><p>How long an unlocked copy’s key stays in memory with nobody viewing it: a duration such as <code>30m</code> or <code>4h</code>, <code>5m</code> to <code>1d</code>, <code>1h</code> by default. It is saved when you leave the field or press Enter. Background syncing doesn’t count as viewing. <b>Lock Now</b> and a restart lock it sooner.</p>
-    <h2 id="h-household-avatar">Household avatar</h2><p>An image, made a small square in your browser before it’s saved, or initials on a colour; <b>Remove</b> goes back to initials. Shown at the top of the sidebar, and on linked servers, which always show it as you set it.</p><h2 id="h-household-initials">Household initials</h2><p>The household’s avatar while it has no image: one to three letters.</p><h2 id="h-household-colour">Household colour</h2><p>The avatar’s colour.</p>
+    <h2 id="h-household-avatar">Household avatar</h2><p>An image, made a small square in your browser before it’s saved, or initials on a colour; <b>Remove</b> goes back to initials. Shown at the top of the sidebar, and on linked servers, which always show it as you set it.</p><h2 id="h-household-initials">Household initials</h2><p>The household’s avatar while it has no image: one to three letters.</p><h2 id="h-household-colour">Household colour</h2><p>The colour behind the initials, picked from the swatch’s menu: the household palette, the same colours a linked household’s window is tinted with. The initials read on each of them in the dark and the light theme alike.</p>
     <h2>Alerts</h2><p>Alerts tell people when something needs them. Each user chooses in Profile whether they are emailed.</p>
     <h2 id="h-alert-when-a-source-has-failed-for">Alert when a source has failed for</h2><p>How long a price source, email, the bitcoin explorer or node, or a linked server may fail before admins, and a wallet’s owner, are alerted: a duration such as <code>12h</code> or <code>1w 3d</code>, <code>1h</code> to <code>2w</code>, <code>2d</code> by default.</p>
     <h2 id="h-daily-summary-at">Daily summary at</h2><p>When the daily summary email goes out to those who chose it, in each person’s time zone. Type it as <code>7am</code>, <code>7:30 pm</code> or <code>19:30</code>, or press ↓ for the times every 15 minutes.</p>
@@ -5739,7 +5742,7 @@ function render() {
   const tourTop = $('.tour')?.scrollTop;
   $('#root').innerHTML = `<div class="app ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''} ${state.tour ? 'touring' : ''}">
     <aside class="side">
-      <div class="brand"><button class="logo hh" data-act="households" title="Linked households" aria-haspopup="menu">${HOUSEHOLD.initials}</button><div class="brand-text"><div class="brand-name">${HOUSEHOLD.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">0.1.0-mock${state.update ? ' <span class="pill new" data-act="update" title="An update is available. Reload the page to update">update</span>' : ''}</div></div></div>
+      <div class="brand"><button class="logo hh" data-act="households" title="Linked households" aria-haspopup="menu" style="background:${hhAvatarBg()}">${HOUSEHOLD.initials}</button><div class="brand-text"><div class="brand-name">${HOUSEHOLD.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">0.1.0-mock${state.update ? ' <span class="pill new" data-act="update" title="An update is available. Reload the page to update">update</span>' : ''}</div></div></div>
       <button class="collapse-btn" data-act="collapse" title="Collapse sidebar">${icon('chev')}</button>
       <nav aria-label="Main">${NAV.map(item).join('')}<div class="nav-gap"></div>${FOOT_NAV.map(item).join('')}${u.admin ? ADMIN_NAV.map(item).join('') : ''}</nav>
       <div class="user-tile"><a class="nav-item user-link ${screen === 'profile' ? 'active' : ''}" data-go="profile" title="Profile"><span class="avatar av-${u.username}">${u.initials}</span><span class="user-text"><b>${u.name}</b><span>${u.admin ? 'admin' : u.username}</span></span></a><button class="icon-btn" data-act="theme" title="Theme: ${state.theme}">${icon(themeIcon)}</button></div>
@@ -6181,14 +6184,16 @@ function setsMenu(anchor) {
 }
 // The colour picker button's menu (S17.3.10.9): the one popup menu (S12.1.3), its colours as
 // swatches in a column, the one held marked; a click, or Enter on the one ↑ ↓ reach, sets it.
-// A linked household's colours are its own palette (S12.10.3.2), a tag's the theme's (S2.6.1.5).
+// A linked household's colours and the household avatar's are the household palette
+// (S12.10.3.2, S16.1.1), a tag's the theme's (S2.6.1.5).
 function colourMenu(anchor) {
   closeMenu();
   const tag = anchor.dataset.for === 'tag' ? TAGS.find((x) => x.name === anchor.dataset.name && x.kind === anchor.dataset.kind) : null;
+  const avatar = anchor.dataset.for === 'avatar';
   const colours = tag ? TAG_HUES.map((h, i) => [String(i + 1), h, `var(--c${i + 1})`]) : Object.entries(PEER_HUES).map(([k, v]) => [k, k, v]);
-  const held = tag ? String(tag.c) : state.peerHue[state.user] || 'teal';
+  const held = tag ? String(tag.c) : avatar ? state.hhHue : state.peerHue[state.user] || 'teal';
   const m = document.createElement('div'); m.className = 'menu colour-menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
-  m.setAttribute('aria-label', tag ? `Colour for “${tag.name}”` : `Colour for ${PEERS[route().param]?.name || 'this household'}`);
+  m.setAttribute('aria-label', tag ? `Colour for “${tag.name}”` : avatar ? 'Household colour' : `Colour for ${PEERS[route().param]?.name || 'this household'}`);
   m.innerHTML = colours.map(([k, name, css]) => `<button type="button" role="menuitemradio" aria-checked="${k === held}" class="${k === held ? 'on' : ''}" aria-label="${name}" title="${name}" data-act="colourpick" data-v="${k}"><i style="background:${css}"></i></button>`).join('');
   m.dataset.for = anchor.dataset.for; m.dataset.name = anchor.dataset.name || ''; m.dataset.kind = anchor.dataset.kind || '';
   document.body.append(m);
@@ -6201,13 +6206,15 @@ function colourMenu(anchor) {
 function colourPick(item) {
   const m = item.closest('.colour-menu');
   if (m.dataset.for === 'tag') { const tg = TAGS.find((x) => x.name === m.dataset.name && x.kind === m.dataset.kind); if (tg) tg.c = +item.dataset.v; }
+  else if (m.dataset.for === 'avatar') state.hhHue = item.dataset.v;
   else state.peerHue[state.user] = item.dataset.v;
   closeMenu(); render();
 }
-// The MOCK pill's states that show a colour menu open: work's on the Tags page, the household's.
+// The MOCK pill's states that show a colour menu open: work's on the Tags page, a linked
+// household's, the household avatar's on Settings › General.
 function colourMenuFromState() {
   if ($('#menu')) return;
-  const a = state.tagColourMenu ? $('[data-act=colourmenu][data-for=tag][data-name="work"]') : state.hhColourMenu ? $('[data-act=colourmenu][data-for=household]') : null;
+  const a = state.tagColourMenu ? $('[data-act=colourmenu][data-for=tag][data-name="work"]') : state.hhColourMenu ? $('[data-act=colourmenu][data-for=household]') : state.avatarColourMenu ? $('[data-act=colourmenu][data-for=avatar]') : null;
   if (a) colourMenu(a);
 }
 function householdsMenu(anchor) {
@@ -6246,6 +6253,7 @@ const MOCK_STATES = [
   ['spouse', 'A marriage waiting to be confirmed', 'Profile', () => !!state.spouseWaiting, (v) => { state.spouseWaiting = v; }],
   ['zone-changed', 'The time zone changed: Since when?', 'Profile', () => !!state.zoneChanged, (v) => { state.zoneChanged = v; }],
   ['join', 'A linked user may be a person here', 'Gifts', () => !!state.joinable, (v) => { state.joinable = v; }],
+  ['avatar-colour-menu', 'Settings › General: the household avatar’s colour menu open', 'Settings', () => !!state.avatarColourMenu, (v) => { state.avatarColourMenu = v; }],
   ['link-cert', 'A linked server’s certificate changed', 'Settings', () => !!state.linkCert, (v) => { state.linkCert = v; }],
   ['link-broken', 'A link broken (the other side has none)', 'Settings', () => !!state.linkBroken, (v) => { state.linkBroken = v; }],
   ['link-refusing', 'A linked server’s data refused: refusing', 'Settings', () => !!state.linkRefusing, (v) => { state.linkRefusing = v; }],
@@ -6413,7 +6421,7 @@ function gfAct(t) {
   } else if (t.dataset.act === 'gfsave') { if (t.getAttribute('aria-disabled') === 'true') return; closeMenu(); showDialog('saveFilter', { k: key }); return; }
   if (item) gridSub(item, key, id, 'Filters');
 }
-function closeMenu() { const m = $('#menu'); if (m?.classList.contains('colour-menu')) { state.tagColourMenu = false; state.hhColourMenu = false; $$('[data-act=colourmenu][aria-expanded=true]').forEach((b) => { b.setAttribute('aria-expanded', 'false'); setTimeout(() => b.isConnected && b.focus()); }); } if (m) m.remove(); $('#menu-sub')?.remove(); $('#menu-sub2')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+function closeMenu() { const m = $('#menu'); if (m?.classList.contains('colour-menu')) { state.tagColourMenu = false; state.hhColourMenu = false; state.avatarColourMenu = false; $$('[data-act=colourmenu][aria-expanded=true]').forEach((b) => { b.setAttribute('aria-expanded', 'false'); setTimeout(() => b.isConnected && b.focus()); }); } if (m) m.remove(); $('#menu-sub')?.remove(); $('#menu-sub2')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
 /* ---------- events ---------- */
 document.addEventListener('click', (e) => {

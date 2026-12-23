@@ -218,7 +218,7 @@
           have reached, sets the colour and closes the menu; Escape, or a click or focus
           outside it, closes it unchanged. Each swatch is named for a screen reader by its
           colour (*teal*), and the menu by what it colours (*Colour for “work”*). It keeps no
-          palette of its own: a linked household's (S12.10.3.2) and a tag's (S2.6.1.5) are its
-          callers'. Off (`disabled`), it opens nothing, its tooltip the caller's reason. It has
-          its own page among the kit's pages (S17.3.10.4), with a demo of each look and of it
+          palette of its own: a linked household's (S12.10.3.2), the household avatar's
+          (S16.1.1) and a tag's (S2.6.1.5) are its callers'. Off (`disabled`), it opens
+          nothing, its tooltip the caller's reason. It has its own page among the kit's pages (S17.3.10.4), with a demo of each look and of it
           off, and the kit's tests of it.
