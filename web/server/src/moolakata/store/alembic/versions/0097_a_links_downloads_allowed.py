@@ -3,13 +3,13 @@
 from GitHub for its linked copy's worker. A link made before has none: its admin allows them.
 
 Revision: 0097
-Follows: 0093
+Follows: 0096
 """
 
 from alembic import op
 
 revision = "0097"
-down_revision = "0093"
+down_revision = "0096"
 branch_labels = None
 depends_on = None
 
