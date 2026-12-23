@@ -53,6 +53,11 @@ Ticked once the thanks have gone. Only a received gift has it.
 What it cost. Linked to a purchase, it's that purchase's amount unless you type another, so one
 purchase can pay for several gifts.
 
+## Paid with {#paid-with}
+
+The purchase that paid for it, from the last 90 days; one purchase can pay for several gifts. It's
+then categorised Gifts in budgets, unless it already had a category.
+
 ## Cost from Lines… {#cost-from-lines}
 
 Fills the cost from the lines of a receipt kept with the gift: tick the line or lines the gift is,
@@ -65,11 +70,6 @@ the receipt from it, leaves its lines for other gifts; the cost stays as it is.
 It is off, saying why, until a receipt kept with the gift has lines that add up to its total, and
 while every line is another gift's. Attach the receipt first, and correct its lines in the
 receipt's dialog if they don't add up.
-
-## Paid with {#paid-with}
-
-The purchase that paid for it, from the last 90 days; one purchase can pay for several gifts. It's
-then categorised Gifts in budgets, unless it already had a category.
 
 ## Given in money
 
