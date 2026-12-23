@@ -162,6 +162,12 @@ def _authority(trust: Trust, cert: x509.Certificate, at: dt.datetime) -> None:
 def _log(trust: Trust, entry: dict, cert: x509.Certificate, envelope: dict) -> dt.datetime:
     """The transparency log's entry for this signature: its promise checked, its body naming
     this envelope; returns when the log took it."""
+    if isinstance(entry, dict) and "inclusionPromise" not in entry and "inclusionProof" in entry:
+        # Rekor v2 gives no signed promise, only an inclusion proof and a timestamp authority's
+        # time, which this check doesn't read yet: such an attestation installs nothing.
+        raise AttestError(
+            "its attestation is in a transparency log of a kind this server can't check yet"
+        )
     try:
         log_id = _b64(entry["logId"]["keyId"])
         index, when = int(entry["logIndex"]), int(entry["integratedTime"])

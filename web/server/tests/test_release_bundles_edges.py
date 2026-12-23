@@ -96,6 +96,19 @@ def test_a_log_entry_for_another_kind_or_signature_is_refused(signer, change, wh
         attest.verify(spoilt, DIGEST, NAME, VERSION, signer.trust)
 
 
+def test_an_attestation_in_rekor_v2_is_refused_until_it_can_be_checked(signer):  # noqa: F811
+    # Rekor v2 gives an inclusion proof and a timestamp authority's time in place of a signed
+    # promise; until this server checks those, such an attestation installs nothing.
+    b = signer.attest(NAME, DIGEST)
+    entry = b["verificationMaterial"]["tlogEntries"][0]
+    entry.pop("inclusionPromise")
+    entry["integratedTime"] = "0"
+    entry["kindVersion"] = {"kind": "dsse", "version": "0.0.2"}
+    entry["inclusionProof"] = {"logIndex": "7", "treeSize": "8", "hashes": [], "checkpoint": {}}
+    with pytest.raises(attest.AttestError, match="of a kind this server can't check yet"):
+        attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
+
+
 def test_a_statement_that_isnt_provenance_is_refused(signer, monkeypatch):  # noqa: F811
     b = signer.attest(NAME, DIGEST)
     monkeypatch.setattr(attest, "SLSA", "https://example/other")
