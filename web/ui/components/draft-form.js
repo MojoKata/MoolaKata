@@ -272,16 +272,31 @@ export function DraftDialog(p) {
   const draft = f.draft;
   // Read, its Save is off for the reading's reason, unless it gives another.
   const saveWhy = p.saveWhy ?? readWhy(p.read);
-  // The fields come once the records are read: the first takes the focus then (S12.1.3).
+  // The fields come once the records are read, or later where the dialog waits on more: the
+  // first takes the focus as it is drawn (S12.1.3), if the focus is still where the dialog put
+  // it on opening. Moved meanwhile (into the guide), it stays where it was taken.
+  const opened = useRef(/** @type {Element | null} */ (null));
   useEffect(() => {
-    if (!draft) return;
-    // The dialog on top: one opened over another draws after it (S12.15.7).
-    const box = [...document.querySelectorAll('.dialog .body')].at(-1);
-    if (!box || box.contains(document.activeElement)) return;
-    /** @type {HTMLElement | null} */ (box.querySelector(
+    // After the dialog's own first focus: a child's effects run before its parent's.
+    opened.current = document.activeElement;
+  }, []);
+  useEffect(() => {
+    const at = opened.current;
+    if (!at) return;
+    // Its own dialog; one that put the focus nowhere is the top one, as it opens (S12.15.7).
+    const box = (at.closest('.dialog') || [...document.querySelectorAll('.dialog')].at(-1))
+      ?.querySelector('.body');
+    if (!box) return;
+    const first = box.querySelector(
       'input:not([type=hidden]):not(:disabled),.picker:not(:disabled),textarea:not(:disabled)',
-    ))?.focus();
-  }, [draft]);
+    );
+    if (!first) return;
+    opened.current = null;
+    const now = document.activeElement;
+    if (!box.contains(now) && (now === at || !now || now === document.body)) {
+      /** @type {HTMLElement} */ (first).focus();
+    }
+  });
   const saving = useSave(draft, {
     before: p.before,
     saved: p.saved || ((o) => {

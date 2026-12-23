@@ -197,7 +197,8 @@ def test_a_dialog_masks_the_content_not_the_guide(page):
     fields and the guide's. With the pane closed the mask covers everything (S12.1.3)."""
     visit(page, "/ui/taxes/summary")
     page.get_by_role("button", name="New Tax Book").click()
-    page.wait_for_selector(".dialog :focus")
+    # Its fields drawn: the first takes the focus (Discard holds it until then).
+    page.wait_for_selector(".dialog .body :focus")
     wait_guide(page, "dialog-tax-book")
     scrim, pane = page.locator(".scrim").bounding_box(), page.locator(".help").bounding_box()
     assert abs(scrim["x"] + scrim["width"] - pane["x"]) < 1, "the mask stops at the pane"
@@ -227,6 +228,38 @@ def test_a_dialog_masks_the_content_not_the_guide(page):
     page.wait_for_selector(".help")
     close_dialog(page)
     assert page.evaluate(inert) == [["ASIDE", False], ["MAIN", False], ["ASIDE", False]]
+    assert page.problems == []
+
+
+# After the effects of what was drawn last: Preact runs them once the frame is painted.
+PAINTED = "() => new Promise((r) => requestAnimationFrame(() => setTimeout(r)))"
+
+
+def test_a_dialogs_first_field_takes_the_focus_when_drawn_unless_it_was_moved(page):
+    """S12.1.3: New Tax Book reads the profile twice, for its draft and for the spouse, and
+    draws its fields once both are in. Left where the dialog put it, the focus goes to the first
+    field then, whichever read comes last; moved into the guide meanwhile, it stays there."""
+    visit(page, "/ui/taxes/summary")
+    held = []
+    for moved, order in ((False, (1, 0)), (True, (0, 1))):
+        held.clear()
+        page.route("**/ui/api/profile", lambda route: held.append(route))
+        page.get_by_role("button", name="New Tax Book").click()
+        page.wait_for_selector(".dialog[data-ready] footer :focus")
+        until(page, lambda: len(held) == 2, what="the dialog's two reads of the profile")
+        wait_guide(page, "dialog-tax-book")
+        at = page.evaluate(TAB_END, [".help", False]) if moved else None
+        for i in order:
+            held[i].continue_()
+            page.evaluate(PAINTED)
+        page.unroute("**/ui/api/profile")
+        page.wait_for_selector(".dialog #f-year")
+        page.evaluate(PAINTED)
+        if moved:
+            assert page.evaluate(FOCUSED) == at
+        else:
+            assert page.evaluate("() => document.activeElement.id") == "f-year"
+        close_dialog(page)
     assert page.problems == []
 
 
