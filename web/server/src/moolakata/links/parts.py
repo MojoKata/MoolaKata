@@ -624,36 +624,28 @@ def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bo
             if e["includeReceipts"]:
                 _pend(s, link_id, (e["id"], RECEIPTS, ""), SENT, plan.upTo)
             else:
-                for r in s.scalars(
-                    select(LinkSent).where(
-                        LinkSent.linkId == link_id,
-                        LinkSent.itemId == e["id"],
-                        LinkSent.path == RECEIPTS,
-                    )
-                ):
-                    r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
-            # Those it no longer names had it: once the peer has this change, they don't.
-            for r in s.scalars(
-                select(LinkSent).where(
+                _take_back(
+                    s,
+                    plan.upTo,
                     LinkSent.linkId == link_id,
                     LinkSent.itemId == e["id"],
-                    LinkSent.path == ITEM,
-                    LinkSent.viewer.not_in(e["viewers"]),
+                    LinkSent.path == RECEIPTS,
                 )
-            ):
-                r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
+            # Those it no longer names had it: once the peer has this change, they don't.
+            _take_back(
+                s,
+                plan.upTo,
+                LinkSent.linkId == link_id,
+                LinkSent.itemId == e["id"],
+                LinkSent.path == ITEM,
+                LinkSent.viewer.not_in(e["viewers"]),
+            )
         for item in removed:
-            for r in s.scalars(
-                select(LinkSent).where(LinkSent.linkId == link_id, LinkSent.itemId == item)
-            ):
-                r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
+            _take_back(s, plan.upTo, LinkSent.linkId == link_id, LinkSent.itemId == item)
         for f in part.files:
             _pend(s, link_id, (f["itemId"], FILE + f["id"], ""), _hash_of(f), plan.upTo)
         for fid in part.filesRemoved:
-            for r in s.scalars(
-                select(LinkSent).where(LinkSent.linkId == link_id, LinkSent.path == FILE + fid)
-            ):
-                r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
+            _take_back(s, plan.upTo, LinkSent.linkId == link_id, LinkSent.path == FILE + fid)
         for k, (h, stamp, day, sent) in docs.items():
             if sent:
                 _pend(s, link_id, k, h, plan.upTo, stamp, day)
@@ -671,6 +663,12 @@ def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bo
                 row.pendingHash = row.pendingStamp = row.pendingDay = row.pendingUpTo = None
         if last:
             s.get(Link, link_id).pendingUpTo = plan.upTo
+
+
+def _take_back(s, up_to: int, *where) -> None:
+    """What the peer has of these, taken back once it has the change reaching `up_to`."""
+    for r in s.scalars(ordered(select(LinkSent).where(*where), "default")):
+        r.pendingHash, r.pendingUpTo = serve.REMOVED, up_to
 
 
 def _hash_of(f: dict) -> str:

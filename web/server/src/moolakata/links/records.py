@@ -22,14 +22,42 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import Text, and_, cast, false, func, literal, or_, select, true, tuple_, union_all
+from sqlalchemy import (
+    Column,
+    MetaData,
+    Table,
+    Text,
+    and_,
+    cast,
+    false,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+    tuple_,
+    union_all,
+)
 
 from ..store.data_version import STAMP
+from ..store.sortings import declare, ordered
 from ..store.tables import metadata
 
 # How many rows one query of a source reads at a time: tuning, so a part holds no more than a
 # few of these besides its own records.
 CHUNK = 200  # pragma: no mutate
+
+# The rows a change streams, a source's records or the files (files.py): no table's, each read
+# as a date (`_d`, blank for none), a key (`_k`) and the item it is sent for (`_i`), listed
+# oldest first, then by key (docs/schema.md §9), as each part's `after` pages through them.
+STREAM = Table(
+    "ChangeRow",
+    MetaData(),
+    Column("_d", Text),
+    Column("_k", Text, primary_key=True),
+    Column("_i", Text, primary_key=True),
+    info={"sortings": declare({"default": ("_d", "_k", "_i")})},
+)
 
 
 def T(name: str):
@@ -637,7 +665,7 @@ def read(
         page = select(q)
         if after is not None:
             page = page.where(at > tuple_(*after))
-        rows = s.execute(page.order_by(q.c._d, q.c._k, q.c._i).limit(CHUNK)).all()
+        rows = s.execute(ordered(page, "default", model=STREAM, on=q).limit(CHUNK)).all()
         for r in rows:
             m = r._mapping
             yield Record(m["_d"], m["_k"], m["_i"], src.table, src.row(m, items))
@@ -656,4 +684,4 @@ def count(s, src: Source, whole, changed, since, up_to, items=None) -> tuple[int
 def per_item(s, src: Source, whole, changed, since, up_to, items=None) -> set[str]:
     """The items the source has rows of in the change."""
     q = src.query(items or {}, whole, changed, since, up_to).subquery()
-    return set(s.execute(select(q.c._i).distinct()).scalars())
+    return set(s.scalars(select(q.c._i).distinct()))
