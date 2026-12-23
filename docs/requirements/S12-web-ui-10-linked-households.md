@@ -17,13 +17,14 @@
        pages and its reads alike, which a worker on this server runs (S11.10, S11.10.1.1):
        1. the household's **avatar and name** in place of this household's, always as the
           source server sets them (S16.1);
-       2. the sidebar tinted with **a colour each user chooses** for that household, from a
-          fixed palette that reads well in dark and light themes (the household palette, which
-          a household's avatar takes its colour from too, S16.1.1), with the palette button in
-          the user tile: the colour picker button (S17.3.10.9), whose menu holds the palette's
-          colours, that household's marked, and a click on one tints the window at once. A
-          new household gets the next unused colour. The name, avatar and a header strip
-          always show as well, so colour is never the only sign;
+       2. the sidebar tinted with **a colour each user chooses** for that household, from the
+          palette (S12.8.1), which a household's avatar takes its colour from too (S16.1.1),
+          kept as its key, with the palette button in the user tile: the colour picker button
+          (S17.3.10.9), whose menu holds the palette's colours, that household's marked, and a
+          click on one tints the window at once. A new household gets the first colour, in
+          the palette's order, that none of the user's other households has; once all are
+          taken, the next in turn. The name, avatar and a header strip always show as well,
+          so colour is never the only sign;
        3. a **header strip**: *doe-parents · read only · synced 41 min ago · unlocked by
           Jane at 14:05 · Lock now*;
        4. the screens for the kinds shared with you, **every screen and tab of each**, as its

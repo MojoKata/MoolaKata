@@ -113,7 +113,7 @@ export default function Dashboard() {
             /** @type {string} */ g,
           ) => ({
             name: labels[g] || g,
-            color: GROUP_COLORS[g] || '--c8',
+            color: GROUP_COLORS[g] || '--c4',
             area: true,
             stack: 'groups',
             points: s.points.map((/** @type {any} */ p) => [p.date, p.groups[g]]),

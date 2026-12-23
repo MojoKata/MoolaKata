@@ -12,6 +12,7 @@ from sqlalchemy import (
     text,
 )
 
+from ... import palette
 from ..sortings import folded
 from ..types import Day, UtcTimestamp
 from ._base import Seen, done_by, exception, record, unique_live
@@ -190,16 +191,15 @@ LinkFile = exception(
     sortings={"default": ("missedAt", "id")},
 )
 
-# The colour each user chose for a linked household's window (S12.10.3.2), from a fixed palette.
+# The colour each user chose for a linked household's window (S12.10.3.2): a key of the palette
+# (S12.8.1).
 LinkColour = record(
     "LinkColour",
     "LkCol",
     Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("linkId", Text, ForeignKey("Link.id", ondelete="CASCADE"), nullable=False),
     Column("colour", Text, nullable=False),
-    CheckConstraint(
-        "colour IN ('teal', 'violet', 'amber', 'rose', 'green', 'blue')", name="colour"
-    ),
+    CheckConstraint(palette.among("colour"), name="colour"),
     seen=Seen.per_user("userId"),
     sortings={"default": ("createdAt", "id")},
 )

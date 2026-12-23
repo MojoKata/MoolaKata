@@ -120,7 +120,7 @@
    10. **The ui-kit** (`web/ui/kit/`): the app's controls and theme as a package of their own,
        which the app builds on and which never imports the app.
        1. **What it holds**: the theme (`theme/tokens.css`, every colour, size and radius as a
-          custom property, dark first and then light; `theme/kit.css`, the controls' styles,
+          custom property, dark first and then light, the palette's keys among them, S12.8.1; `theme/kit.css`, the controls' styles,
           drawn only from the tokens; the icon sprite); the HTM binding (`kit/html.js`, which
           `app/html.js` passes on); the value types (exact decimals, durations, the kinds of
           S12.18, and formatting, told the user's choices by the app); the fields
@@ -222,12 +222,17 @@
           (S17.3.10.4), with the kit's tests of it.
        9. **The colour picker button** (`ColourButton`): a button that shows either the palette
           icon or a small swatch of the colour it holds, its caller's choice, and opens the one
-          popup menu (S12.1.3) of the colours its caller gives, each drawn as a swatch, in a
-          column, the one it holds marked. A click on a swatch, or Enter on the one ↑ and ↓
-          have reached, sets the colour and closes the menu; Escape, or a click or focus
-          outside it, closes it unchanged. Each swatch is named for a screen reader by its
-          colour (*teal*), and the menu by what it colours (*Colour for “work”*). It keeps no
-          palette of its own: a linked household's (S12.10.3.2), the household avatar's
-          (S16.1.1) and a tag's (S2.6.1.5) are its callers'. Off (`disabled`), it opens
-          nothing, its tooltip the caller's reason. It has its own page among the kit's pages (S17.3.10.4), with a demo of each look and of it
-          off, and the kit's tests of it.
+          popup menu (S12.1.3) of the palette's colours (S12.8.1), each drawn as a swatch by
+          its key, in a column, the one it holds marked. It holds and gives a key (`c3`),
+          never a colour, a key past the palette held as the colour it folds onto
+          (S12.8.1.3). A click on a swatch, or Enter on the one ↑ and ↓ have reached, sets
+          the colour and closes the menu; Escape, or a click or focus outside it, closes it
+          unchanged. Each swatch is named for a screen reader by its colour (*teal*), and the
+          menu by what it colours (*Colour for “work”*). A linked household's (S12.10.3.2),
+          the household avatar's (S16.1.1) and a tag's (S2.6.1.5) colours are picked with it.
+          Off (`disabled`), it opens nothing, its tooltip the caller's reason. It has its own
+          page among the kit's pages (S17.3.10.4), with a demo of each look, of a key past the
+          palette and of it off, and the kit's tests of it. The palette itself is the kit's
+          (`palette.js`, its keys' names and the folding of a key, beside the theme's tokens),
+          and a test holds that every theme in `tokens.css` sets the same keys, as many as
+          the palette has, each with a text colour that reads on it at 4.5:1 or better.

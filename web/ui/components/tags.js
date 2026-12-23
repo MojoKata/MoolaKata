@@ -10,6 +10,7 @@ import { Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Field, Switch } from '../kit/fields.js';
 import { Chip, TagInput } from '../kit/tags.js';
+import { colourOf, inTurn } from '../kit/palette.js';
 
 /** A tag, public or private. */
 export class TagRec extends Record {
@@ -19,24 +20,17 @@ export class TagRec extends Record {
   static fields = FIELDS.TagRecord;
 }
 
-/** The theme's categorical palette (S2.6.1.5.1): its colours' names, a tag's `colour` the place. */
-export const TAG_HUES = ['blue', 'green', 'purple', 'yellow', 'teal', 'pink', 'orange', 'grey'];
-/** The palette as the colour picker button takes it (S17.3.10.9). */
-export const TAG_COLOURS = TAG_HUES.map((name, i) => ({
-  key: String(i),
-  name,
-  css: `var(--c${i + 1})`,
-}));
 export const PRIVATE_TIP = 'Private: only you see it';
 /** Why a field's typed text is no tag yet (S12.18.12.1). */
 export const NOT_A_TAG = 'Not a tag yet: New Tag makes it.';
 
 /**
- * A tag's look on its chip: its colour, and a private one's padlock.
- * @param {{ colour?: number, public?: boolean }} t
+ * A tag's look on its chip: its colour, by its key in the palette (S2.6.1.5.1), and a private
+ * one's padlock.
+ * @param {{ colour?: string, public?: boolean }} t
  */
 export const tagLook = (t) => ({
-  colour: `var(--c${(t.colour ?? 0) % TAG_HUES.length + 1})`,
+  colour: colourOf(t.colour).css,
   padlock: t.public ? undefined : PRIVATE_TIP,
 });
 
@@ -126,7 +120,7 @@ export function TagsField(
       key: r.id,
       label: String(r.get('name')),
       uses: 0,
-      ...tagLook({ colour: saved.length + i, public: !!r.get('public') }),
+      ...tagLook({ colour: inTurn(saved.length + i), public: !!r.get('public') }),
     })),
   ];
   const ids = /** @type {string[]} */ (rec.get(name) || []);

@@ -5,10 +5,9 @@ that carries it. Make Public is its own request: a private tag that takes a publ
 name goes, and isn't a change a save of it could answer with."""
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import Field
 from sqlalchemy import false, func, select
 
-from .. import access, activity, tags
+from .. import access, activity, palette, tags
 from ..errors import Problem, refuse
 from ..store import scoping, views
 from ..store.entities.accounts import Tag
@@ -28,8 +27,8 @@ class TagOut(Model):
     version: int
     # Public, the household's, or private, the reader's own (S2.6.1).
     public: bool
-    # Its place in the theme's categorical palette (S2.6.1.5.1).
-    colour: int
+    # Its colour's key in the palette (S2.6.1.5.1, S12.8.1).
+    colour: str
     # A public tag's maker, a private one's user: who, with an admin, may change a public one.
     ownerId: str
     ownerName: str
@@ -44,11 +43,12 @@ class TagOut(Model):
 
 class TagRecord(Model):
     """A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
-    made; and its colour, the next in turn when it is made (S2.6.1.5.1), changed after."""
+    made; and its colour, a key of the palette, the next in turn when it is made (S2.6.1.5.1),
+    changed after."""
 
     name: str
     public: bool = False
-    colour: int | None = Field(default=None, ge=0, lt=tags.PALETTE)
+    colour: str | None = None
 
 
 class Counts(Model):
@@ -207,7 +207,7 @@ def _update(ctx, t: Tag, body: TagRecord) -> None:
         t.name = name
         activity.record(ctx.s, "tag.renamed", actor=ctx.caller.id, owner=ctx.caller.id)
     if body.colour is not None and body.colour != t.colour:
-        t.colour = body.colour
+        t.colour = palette.check("colour", body.colour)
 
 
 def _delete(ctx, t: Tag) -> None:

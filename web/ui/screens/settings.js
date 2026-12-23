@@ -8,8 +8,9 @@ import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { ago, date, initials, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { AVATAR_COLOUR, HOUSEHOLD_HUES, HouseholdAvatar, useTitle } from '../components/frame.js';
+import { AVATAR_COLOUR, HouseholdAvatar, useTitle } from '../components/frame.js';
 import { ColourButton } from '../kit/colour.js';
+import { PALETTE } from '../kit/palette.js';
 import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
 import { Failed, Loading } from '../kit/bits.js';
@@ -146,13 +147,6 @@ const readMinutes = (text) => {
   return 'minutes' in d ? { value: d.minutes } : d;
 };
 
-/** The household avatar's colours (S16.1): the household palette's, each kept as itself. */
-const AVATAR_COLOURS = Object.entries(HOUSEHOLD_HUES).map(([name, css]) => ({
-  key: css,
-  name,
-  css,
-}));
-
 /** Each plain section's keys. */
 const KEYS = /** @type {{ [section: string]: string[] }} */ ({
   general: ['serverName', 'householdName', 'householdAvatar', 'publicUrl'],
@@ -205,9 +199,9 @@ function Plain({ section }) {
     const saved = v.values?.householdAvatar;
     const image = av.kind === 'image';
     const avErr = errAt(e, 'householdAvatar');
-    // A colour from before the palette shows as it is until another is picked; the server
-    // checks the colour before the letters, so while it stands its refusal is the colour's.
-    const offPalette = !AVATAR_COLOURS.some((c) => c.key === av.color);
+    // A colour that is none of the palette's own keys is refused at Save; the server checks
+    // the colour before the letters, so while it stands its refusal is the colour's (S16.1.1).
+    const offPalette = !PALETTE.some((c) => c.key === av.color);
     const pick = (/** @type {any} */ ev) => {
       const file = ev.currentTarget.files?.[0];
       ev.currentTarget.value = '';
@@ -267,7 +261,7 @@ function Plain({ section }) {
                   <${Field} label="Household colour" id="household-colour" error=${offPalette
                     ? avErr
                     : undefined}>
-                    <${ColourButton} look="swatch" value=${av.color} colours=${AVATAR_COLOURS}
+                    <${ColourButton} look="swatch" value=${av.color}
                       label="Household colour" onChange=${(/** @type {string} */ k) =>
                         setF({ ...f, householdAvatar: { ...av, kind: 'initials', color: k } })} />
                     </${Field}>
