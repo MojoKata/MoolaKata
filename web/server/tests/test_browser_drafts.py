@@ -85,10 +85,12 @@ class Form:
     reads: Callable[[Household], object]
     # The words of the row (or card) of the list `ready` names whose `opens` opens it: a list
     # the household's tests add to, its row scrolled to first (`drawn_row`).
-    row: str | None = None
+    row: str | re.Pattern | None = None
 
 
-def row_form(name: str, path, grid: str, words: str, reads, opens: str = ".row-tool") -> Form:
+def row_form(
+    name: str, path, grid: str, words: str | re.Pattern, reads, opens: str = ".row-tool"
+) -> Form:
     """A dialog opened from its row's tool in the household's list labelled `grid`."""
     return Form(name, path, f'[aria-label="{grid}"]:is([role=grid], [role=list])', opens, reads,
                 row=words)  # fmt: skip
@@ -296,7 +298,8 @@ FORMS = [
         "a donation recorded, with its notes",
         lambda h: "/ui/giving/donations",
         "Donations",
-        "St. Mark",
+        # The seeded one, by its amount: the household's tests give St. Mark's more.
+        re.compile(r"St\. Mark.*\$300\.00"),
         giving_of,
     ),
     Form(
@@ -1319,10 +1322,11 @@ def test_a_delete_asks_first_and_no_leaves_everything_as_it_was(browser, househo
     h = household
     day = f"{months_back(1)}-21"
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=day, amount="-12.34",
-                  payee="Corner bakery"))  # fmt: skip
+                  payee="Drafts delete bakery"))  # fmt: skip
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    drawn_row(page, CHECKING_TXNS, "Corner bakery").locator(".row-tool").click()
+    # A payee of its own: another test's Corner Bakery is in the same account.
+    drawn_row(page, CHECKING_TXNS, "Drafts delete bakery").locator(".row-tool").click()
     wait(page, '.dialog button:has-text("Delete"):enabled', problems)
     for key in ("Enter", "Escape"):
         page.click('.dialog button:has-text("Delete")')
