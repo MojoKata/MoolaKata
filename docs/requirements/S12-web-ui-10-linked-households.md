@@ -18,7 +18,8 @@
        1. the household's **avatar and name** in place of this household's, always as the
           source server sets them (S16.1);
        2. the sidebar tinted with **a colour each user chooses** for that household, from a
-          fixed palette that reads well in dark and light themes, with the palette button in
+          fixed palette that reads well in dark and light themes (the household palette, which
+          a household's avatar takes its colour from too, S16.1.1), with the palette button in
           the user tile: the colour picker button (S17.3.10.9), whose menu holds the palette's
           colours, that household's marked, and a click on one tints the window at once. A
           new household gets the next unused colour. The name, avatar and a header strip

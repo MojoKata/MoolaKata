@@ -26,19 +26,11 @@ import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
-import { PageBody, PageHead } from '../components/frame.js';
+import { AVATAR_COLOUR, HOUSEHOLD_HUES as HUES, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { heldRows } from '../kit/grid/source.js';
 
-const HUES = /** @type {Record<string, string>} */ ({
-  teal: '#4fc6d6',
-  violet: '#a98bff',
-  amber: '#e0a93a',
-  rose: '#e9799f',
-  green: '#5fbf86',
-  blue: '#6f9cf2',
-});
 /** Which kinds make which screens, in the navigation's order (S12.10.3.4). */
 const SCREENS = /** @type {[string, string, string, string[]][]} */ ([
   ['', 'Dashboard', 'dashboard', ['account', 'portfolio', 'budget', 'tax-book', 'projection']],
@@ -218,7 +210,7 @@ function HouseAvatar({ h, size }) {
   if (av.kind === 'image') {
     return html`<span class="brand-av" style=${style}><img src=${av.image} alt="" /></span>`;
   }
-  return html`<span class="brand-av" style=${{ ...style, background: av.color || '#7a4b9c' }}>${
+  return html`<span class="brand-av" style=${{ ...style, background: av.color || AVATAR_COLOUR }}>${
     av
       .initials || initials(h.name || '?')
   }</span>`;

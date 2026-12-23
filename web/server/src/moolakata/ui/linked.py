@@ -24,7 +24,8 @@ from .deps import Caller, caller, caller_of_files, server
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["linked"])
 
 
-PALETTE = ("teal", "violet", "amber", "rose", "green", "blue")
+# The window's colours (S12.10.3.2), the household palette's names, in its order.
+PALETTE = tuple(settings.HOUSEHOLD_PALETTE)
 
 
 class Household(Model):

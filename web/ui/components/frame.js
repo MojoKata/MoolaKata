@@ -112,6 +112,22 @@ const THEMES = /** @type {const} */ ({
   system: { next: 'dark', icon: 'palette', label: "Theme: the system's" },
 });
 
+/**
+ * The household palette (S12.10.3.2): fixed colours that read in the dark and the light theme
+ * alike, the avatar's dark letters on each (S16.1); the server's is the same. A linked
+ * household's window takes one by its name, the household's avatar one as its colour.
+ */
+export const HOUSEHOLD_HUES = /** @type {Record<string, string>} */ ({
+  teal: '#4fc6d6',
+  violet: '#a98bff',
+  amber: '#e0a93a',
+  rose: '#e9799f',
+  green: '#5fbf86',
+  blue: '#6f9cf2',
+});
+/** The avatar's colour while none is set, as the server's default. */
+export const AVATAR_COLOUR = HOUSEHOLD_HUES.green;
+
 /** A household's avatar: its image, or its initials on its colour (S16.1).
  * @param {{ house: any }} p */
 export function HouseholdAvatar({ house }) {
@@ -119,7 +135,7 @@ export function HouseholdAvatar({ house }) {
   if (av.kind === 'image') {
     return html`<span class="brand-av"><img src=${av.image} alt="" /></span>`;
   }
-  return html`<span class="brand-av" style=${{ background: av.color || '#3b7a57' }}>${
+  return html`<span class="brand-av" style=${{ background: av.color || AVATAR_COLOUR }}>${
     av.initials ||
     initials(house.name)
   }</span>`;
