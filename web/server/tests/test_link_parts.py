@@ -222,7 +222,7 @@ def test_a_peers_reason_for_refusing_a_change_is_kept_tags_stripped_as_one_short
 
 
 @pytest.mark.parametrize(
-    ("upTo", "said"),
+    ("seq", "said"),
     [(7, "7"), ("<b>7</b>", "7"), ("<script>alert(1)</script>", "alert(1)"), ("9" * 201, None)],
     ids=["whole", "tagged", "script", "overlong"],
 )
