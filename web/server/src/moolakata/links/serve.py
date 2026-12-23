@@ -517,7 +517,10 @@ def removals_for(srv, link_id: str) -> tuple[dict | None, list[str]]:
                 narrowed[r.itemId].add(r.viewer)
         newly = sorted({r.itemId for r in lost if r.hash != REMOVED})
         for r in lost:
+            # Gone from the peer at once, and from the change waiting to count as sent too.
             r.hash = REMOVED
+            if r.pendingHash is not None:
+                r.pendingHash = REMOVED
         change = {
             # The last change sent, which it doesn't move: the copy takes it as following it.
             "upTo": max(link.sentUpTo, link.pendingUpTo or 0),
