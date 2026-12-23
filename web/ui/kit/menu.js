@@ -16,10 +16,11 @@ import { MAX_ROWS, withMark } from './typing.js';
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
  *   content?: any, on?: boolean, head?: boolean, divider?: boolean, icon?: string,
  *   check?: boolean, radio?: boolean, onToggle?: () => void, disabled?: boolean, why?: string,
- *   sub?: () => Item[], remove?: () => void, removeLabel?: string, swatch?: string,
+ *   sub?: () => Item[], remove?: () => void, removeLabel?: string, swatch?: string, padlock?: string,
  *   field?: { kind?: string, value: string, onInput: (v: string) => void, onEnter?: () => void,
  *     label: string, placeholder?: string, negative?: boolean, prefix?: string,
  *     entry?: string } }} Item
+ * A `padlock` (its tooltip) draws a padlock before a check's words: a private tag's (S2.6.1.5).
  * A `swatch` (a CSS colour) is a colour to choose, drawn as itself and named by its `label`;
  * `on` marks the one held. Chosen, it closes the menu as a button does.
  */
@@ -390,6 +391,15 @@ export function MenuHost() {
     setTick((n) => n + 1);
   };
 
+  /** A check's padlock, before its words, as a private tag's chip has it. @param {Item} it */
+  const lockOf = (it) =>
+    it.padlock
+      ? html`
+        <span class="tag-lock" role="img" aria-label=${it.padlock} data-tip=${it.padlock}><${Icon}
+          name="lock" /></span>
+      `
+      : null;
+
   /** An item's icon, in the slot a check's box takes, so a menu's words line up. @param {Item} it */
   const iconOf = (it) =>
     it.icon
@@ -523,7 +533,7 @@ export function MenuHost() {
               if (it.disabled) return;
               it.onToggle?.();
               again();
-            }}>${said(it, depth, at)}${removing(it)}</button>
+            }}>${lockOf(it)}${said(it, depth, at)}${removing(it)}</button>
         `;
       }
       return html`

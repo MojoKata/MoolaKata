@@ -3,7 +3,7 @@
 // (S12.18.12) in confirmed-add (S17.3.10.8): only a tag's exact name becomes a chip, and a name
 // no tag has waits for New Tag, private while Private is on, made in the same draft and saved
 // with the rest. Each tag shows in its colour, a private one with its padlock (S2.6.1.5).
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
 import { Record } from '../app/draft.js';
@@ -47,6 +47,17 @@ export const tagLook = (t) => ({
 export const tagsById = (list) => new Map((list || []).map((t) => [t.id, t]));
 
 /**
+ * The tags as a Tags column's filter chooses them (S12.20.17.5): by name, a private tag before a
+ * public one of its name, and with its padlock, as its chip has it, so the two are told apart.
+ * @param {any[] | null | undefined} list
+ * @returns {import('../kit/grid/filtering.js').Choice[]}
+ */
+export const tagChoices = (list) =>
+  [...(list || [])]
+    .sort((a, b) => a.name.localeCompare(b.name) || Number(a.public) - Number(b.public))
+    .map((t) => ({ value: t.id, label: t.name, padlock: tagLook(t).padlock }));
+
+/**
  * A record's tags as chips (a list's Tags column, a rule's summary): each in its look, by its
  * id; one the list doesn't hold yet shows by its name alone.
  * @param {{ ids: readonly string[], names: readonly string[], byId: Map<string, any> }} p
@@ -60,16 +71,19 @@ export function TagChips({ ids, names, byId }) {
 
 /**
  * The bar at the list's foot while what is typed is no tag (S12.18.12.1): Private, on to start,
- * and New Tag, which makes the tag in the draft, saved with the record.
- * @param {{ text: string, add: (key: string) => void, make: (name: string, pub: boolean) => string }} p
+ * and New Tag, which makes a tag of each name typed that is none (a paste may leave several) in
+ * the draft, saved with the record.
+ * @param {{ names: string[], add: (keys: string[]) => void,
+ *   make: (name: string, pub: boolean) => string }} p
  */
-function NewTagBar({ text, add, make }) {
+function NewTagBar({ names, add, make }) {
   const [priv, setPriv] = useState(true);
   return html`
     <label class="tag-private"><${Switch} on=${priv} onChange=${setPriv} label="Private" />
       Private</label>
     <span class="spacer"></span>
-    <button type="button" class="btn sm" onClick=${() => add(make(text, !priv))}>New Tag</button>
+    <button type="button" class="btn sm" onClick=${() =>
+      add(names.map((n) => make(n, !priv)))}>New Tag</button>
   `;
 }
 
@@ -77,13 +91,25 @@ function NewTagBar({ text, add, make }) {
  * The tags field for a record's `tagIds` (S12.18.12): the record's tags as chips, the tags the
  * user sees listed as they type, the most used first; a name no tag has stays in the box,
  * refused at Save until New Tag makes it. A tag this draft made and no longer names goes with
- * it.
+ * it. On a record the user only reads (`readOnly`, why), nothing is added: only their own
+ * private chips come off, the rest locked (S2.6.1); with none of theirs on it, it reads.
  * @param {{ rec: import('../app/draft.js').Record, draft: import('../app/draft.js').Draft,
  *   label?: string, id?: string, hint?: string, placeholder?: string, disabled?: boolean,
- *   name?: string, autoGrow?: boolean }} p
+ *   name?: string, autoGrow?: boolean, readOnly?: string | null }} p
  */
 export function TagsField(
-  { rec, draft, label = 'Tags', id, hint, placeholder, disabled, name = 'tagIds', autoGrow },
+  {
+    rec,
+    draft,
+    label = 'Tags',
+    id,
+    hint,
+    placeholder,
+    disabled,
+    name = 'tagIds',
+    autoGrow,
+    readOnly,
+  },
 ) {
   const list = useList('/tags');
   const saved = /** @type {any[]} */ (list.data) || [];
@@ -118,10 +144,22 @@ export function TagsField(
   const make = (/** @type {string} */ n, /** @type {boolean} */ pub) =>
     draft.add(TagRec, { name: n.toLowerCase(), public: pub }).id;
   const error = rec.error(name);
+  // Read only: a chip is locked unless it is one of the user's private tags (the private tags
+  // listed are always theirs).
+  const own = new Set(saved.filter((t) => !t.public).map((t) => t.id));
+  const locked = readOnly
+    ? Object.fromEntries(ids.filter((k) => !own.has(k)).map((k) => [k, readOnly]))
+    : {};
+  // Read only, the box is live once it holds one of the user's own private tags, all they may
+  // change on it (S2.6.1), and stays so as they come off; else it reads as any field does, and
+  // a dialog that reads leaves it out when it holds none (S12.18.6).
+  const mine = useRef(false);
+  if (readOnly && ids.some((k) => own.has(k))) mine.current = true;
   return html`
     <${Field} label=${label} id=${id} error=${error} hint=${hint}>
       <${TagInput} value=${ids} items=${items} onChange=${set} confirmed=${true}
-        slot=${NewTagBar} slotProps=${{ make }}
+        slot=${NewTagBar} slotProps=${{ make }} addWhy=${readOnly || null} locked=${locked}
+        readonly=${readOnly ? !mine.current : undefined}
         onText=${heard} bad=${!!error} placeholder=${placeholder} disabled=${disabled}
         autoGrow=${autoGrow} />
       </${Field}>

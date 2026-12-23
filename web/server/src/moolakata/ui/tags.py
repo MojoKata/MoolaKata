@@ -90,13 +90,14 @@ def uses(s) -> dict[str, Counts]:
 def _names(s, user_ids: set[str]) -> dict[str, str]:
     """Each maker's name, whether or not the reader still reads that user: a public tag keeps
     naming a maker since made inactive (R3.14)."""
-    return dict(
-        s.execute(
+    return {
+        user_id: name
+        for user_id, name in s.execute(
             scoping.unscoped(
                 select(User.id, User.displayName).where(User.id.in_(user_ids)), "a tag's maker"
             )
-        ).all()
-    )
+        )
+    }
 
 
 def tag_out(t: Tag, held, n: Counts, names: dict[str, str]) -> TagOut:
@@ -137,6 +138,16 @@ def _one(s, user_id: str, tag_id: str) -> TagOut:
     return _shaped(s, user_id, rows)[0]
 
 
+def _on_read_only(held: dict[str, int]) -> str:
+    """*On 3 transactions and 1 receipt you can only read*."""
+    parts = [
+        f"{n} {kind}{'' if n == 1 else 's'}"
+        for kind, n in (("transaction", held["transaction"]), ("receipt", held["receipt"]))
+        if n
+    ]
+    return f"On {' and '.join(parts)} you can only read"
+
+
 @router.post("/tags/{tag_id}/public", response_model=TagOut)
 def make_public(
     tag_id: str, request: Request, c: Caller = Depends(caller), version: int = Depends(if_match)
@@ -149,6 +160,13 @@ def make_public(
             raise refuse(None, "tag-public-already", "This tag is public already.", 409)
         if t.version != version:
             raise Problem(412, "stale", "It changed since you read it: reload and try again.")
+        # Made public, it is set publicly on all it is on, merged into a public tag or not: only
+        # while its user can change each of them (S2.6.1.1).
+        held = tags.read_only(s, t, c.id)
+        if any(held.values()):
+            raise refuse(
+                None, "tag-on-read-only", f"{_on_read_only(held)}: take it off them first.", 409
+            )
         into = tags.made_public(s, t, c.id)
         activity.record(s, "tag.made-public", actor=c.id, owner=c.id)
         s.flush()

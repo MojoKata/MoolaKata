@@ -4,12 +4,14 @@ asked first, a colour chosen from the tag's colour picker button, another's publ
 off; and a record's tag box, which adds only a tag's whole name, refuses at Save a name no tag
 has, and makes one with New Tag, private while Private is on."""
 
+import json
 import re
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from browser import PASSWORD, RESET_RETRIES, choose, made, open_page, signed_in, wait
-from edits import make, new_id
+from browser import PASSWORD, RESET_RETRIES, choose, client, made, open_page, signed_in, wait
+from edits import make, new_id, share
 from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("tags")]
@@ -49,10 +51,10 @@ def tess(household):
     """Tess, invited by the admin, who has joined: no admin."""
     h = household
     made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
-    user = made(make(h.c, "User", displayName="Tess Ray", username="tess",
-                     email="tess@home.lan", sex="female"))  # fmt: skip
+    user = made(make(h.c, "User", displayName="Tess Ray", username="tesstags",
+                     email="tesstags@home.lan", sex="female"))  # fmt: skip
     written = h.c.get("/ui/api/settings/email/written").json()["items"]
-    [mail] = [m for m in written if "tess@home.lan" in m["to"]]
+    [mail] = [m for m in written if "tesstags@home.lan" in m["to"]]
     text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
     token = re.search(r"https?://\S+#(\S+)", text).group(1)
     with httpx.Client(base_url=h.base, headers={"Origin": h.base}) as anon:
@@ -60,13 +62,13 @@ def tess(household):
     return user
 
 
-def tags_page(browser, h, login: str = "admin", password: str = PASSWORD):
+def tags_page(browser, h, login: str = "admin", password: str = PASSWORD, path: str = "tags"):
     page, problems = open_page(browser, h.base + "/ui/")
     r = page.request.post(h.base + "/ui/api/session",
                           data={"login": login, "password": password},
                           headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
     assert r.ok, r.text()
-    page.goto(h.base + "/ui/transactions/tags")
+    page.goto(h.base + f"/ui/transactions/{path}".rstrip("/"))
     wait(page, ROWS, problems)
     return page, problems
 
@@ -177,7 +179,7 @@ def test_rename_saves_a_new_name_and_delete_asks_naming_what_it_comes_off(
 def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, household, tagged, tess):
     """S2.6.1.3: Tess reads the admin's public tag; its Rename, Delete and colour are off, each
     naming who may. The admin's private tag isn't hers to see."""
-    page, problems = tags_page(browser, household, "tess", TESS_PW)
+    page, problems = tags_page(browser, household, "tesstags", TESS_PW)
     trip = row(page, "cov-trip")
     rename = trip.get_by_role("button", name="Rename…")
     expect(rename).to_have_attribute("aria-disabled", "true")
@@ -191,6 +193,37 @@ def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, househo
     colour.click(force=True)
     expect(page.locator(".menu.colour-menu")).to_have_count(0)
     expect(row(page, "cov-desk")).to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+def test_a_tags_filter_tells_a_private_tag_from_a_public_one_of_its_name(browser, household):
+    """S12.20.17.5: each tag a check of its own; the private one, listed first, shows its
+    padlock as its chip does; checked, it filters by that tag alone."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    mine = new_tag(h.c, "cov-twin")
+    new_tag(h.c, "cov-twin", public=True)
+    page, problems = signed_in(browser, h, "/ui/transactions", ROWS)
+    page.locator(".grid-hcell", has_text="Tags").locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+    sub = page.get_by_role("menu", name="Filter")
+    twins = sub.locator("[role=menuitemcheckbox]", has_text="cov-twin")
+    expect(twins).to_have_count(2)
+    expect(twins.first.locator(".tag-lock")).to_have_attribute(
+        "aria-label", "Private: only you see it"
+    )
+    expect(twins.nth(1).locator(".tag-lock")).to_have_count(0)
+    with page.expect_response(lambda r: "/transactions?" in r.url and "filter=" in r.url) as got:
+        twins.first.click()
+    sent = parse_qs(urlparse(got.value.url).query)["filter"]
+    assert json.loads(sent[0]) == {"tags": {"$in": [mine["id"]]}}
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    # Reset › Filters, so no later page reads the list filtered (the filters are kept).
+    page.locator(".grid-hcell", has_text="Payee").locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Reset").hover()
+    page.get_by_role("menu", name="Reset").get_by_role("menuitem", name="Filters").click()
     assert problems == []
     page.close()
 
@@ -257,5 +290,76 @@ def test_the_tag_box_adds_only_a_whole_name_and_new_tag_makes_one(browser, house
     [t] = [x for x in h.c.get("/ui/api/transactions", params={"payee": "Cov bakery"}).json()[
         "items"]]  # fmt: skip
     assert sorted(t["tags"]) == ["cov-loaf", "cov-oven", "cov-trip"]
+    assert problems == []
+    page.close()
+
+
+def test_a_paste_of_names_no_tag_has_is_made_by_new_tag_a_tag_each(browser, household, tagged):
+    """S12.18.12.1: a paste of names no tag has stays in the box; New Tag makes a tag of each,
+    a tag's name already that tag, the chips in the order pasted and saved as tags of their
+    own."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/transactions", ROWS)
+    page.get_by_role("button", name="Add", exact=True).click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-amount", problems)
+    choose(dialog.locator("#f-account"), None, h.checking["id"])
+    dialog.locator("#f-amount").fill("-7.00")
+    dialog.locator("#f-payee").fill("Cov joinery")
+    box = dialog.locator(".tag-box input")
+    box.click()
+    box.fill("cov-ash, cov-elm, cov-trip")
+    expect(box).to_have_value("cov-ash, cov-elm, cov-trip")
+    page.locator(".tag-list .tag-slot").get_by_role("button", name="New Tag").click()
+    names = dialog.locator(".tag-box .tag .tag-name")
+    expect(names).to_have_text(["cov-ash", "cov-elm", "cov-trip"])
+    expect(box).to_have_value("")
+    dialog.locator("footer button.primary").click()
+    wait(page, ".dialog", problems, state="detached")
+    have = tags_of(h.c)
+    assert "cov-ash:private" in have and "cov-elm:private" in have
+    assert "cov-ash, cov-elm, cov-trip:private" not in have
+    [t] = h.c.get("/ui/api/transactions", params={"payee": "Cov joinery"}).json()["items"]
+    assert sorted(t["tags"]) == ["cov-ash", "cov-elm", "cov-trip"]
+    assert problems == []
+    page.close()
+
+
+def test_on_a_record_read_only_the_tag_box_takes_off_only_ones_own_private_tags(
+    browser, household, tagged, tess
+):
+    """S2.6.1: Tess reads the admin's account; on its transaction her own private chip's × is
+    live and everything else off (the public chip's ×, the box); taken off, the change saves."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    acct = made(make(h.c, "Acct", name="Cov lent", type="checking"))
+    made(share(h.c, "account", acct["id"], users={tess["id"]: "write"}))
+    trip = tagged["trip"]
+    with client(h.base) as c:
+        made(c.post("/ui/api/session", json={"login": "tesstags", "password": TESS_PW}))
+        hers = new_tag(c, "cov-hers")
+        t = made(make(c, "Txn", accountId=acct["id"], date="2026-11-04", amount="-2.00",
+                      payee="Cov lent kiosk", tagIds=[hers["id"], trip["id"]]))  # fmt: skip
+        made(share(h.c, "account", acct["id"], users={tess["id"]: "read"}))
+        page, problems = tags_page(browser, h, "tesstags", TESS_PW, path="")
+        page.locator("#f-search").fill("Cov lent kiosk")
+        line = page.locator(ROWS, has_text="Cov lent kiosk")
+        line.wait_for()
+        line.locator(".row-tool").click()
+        dialog = page.locator(".dialog")
+        chips = dialog.locator(".tag-box .tag")
+        expect(chips).to_have_count(2)
+        expect(dialog.locator(".tag-box input")).to_be_disabled()
+        public_x = dialog.get_by_role("button", name="Remove cov-trip")
+        expect(public_x).to_have_attribute("aria-disabled", "true")
+        expect(public_x).to_have_attribute("data-tip", "Shared with you to read")
+        own_x = dialog.get_by_role("button", name="Remove cov-hers")
+        expect(own_x).to_be_enabled()
+        expect(own_x).not_to_have_attribute("aria-disabled", "true")
+        own_x.click()
+        expect(chips).to_have_count(1)
+        dialog.locator("footer button.primary").click()
+        wait(page, ".dialog", problems, state="detached")
+        assert c.get(f"/ui/api/transactions/{t['id']}").json()["tags"] == ["cov-trip"]
     assert problems == []
     page.close()

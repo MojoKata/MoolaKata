@@ -29,7 +29,8 @@ whole; **Reset › Filters** clears them all.
 ## Tags
 
 Each in its colour. A private tag is yours alone, and shows a padlock; a public one is the
-household's, seen with the transaction by everyone who can see it. The **Tags** tab lists them.
+household's, seen with the transaction by everyone who can see it. In the column's Filter a private
+tag shows its padlock too, apart from a public one of its name. The **Tags** tab lists them.
 
 ## Rules
 

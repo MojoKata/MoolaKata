@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
-import { TagChips, tagsById } from './tags.js';
+import { TagChips, tagChoices, tagsById } from './tags.js';
 import { useResult } from './result.js';
 import { ApiImg, KIND, ReceiptCard } from './receipt.js';
 import { date } from '../kit/format.js';
@@ -157,8 +157,7 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
       width: 140,
       filter: {
         ...FILTERS.tags,
-        choices: () =>
-          (/** @type {any[]} */ (tags.data) || []).map((g) => ({ value: g.id, label: g.name })),
+        choices: () => tagChoices(tags.data),
       },
       cell: (/** @type {any} */ r) =>
         html`<${TagChips} ids=${r.tagIds} names=${r.tags} byId=${tagMap} />`,

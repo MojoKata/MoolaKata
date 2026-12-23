@@ -167,6 +167,19 @@ def set_on(s: Session, kind: str, item_id: str, user_id: str, tag_ids: list[str]
             row.mark_deleted(by, now)
 
 
+def own_taken_off(s: Session, user_id: str, before: list[str], after: list[str]) -> bool:
+    """Whether a change of an item's tags only takes the user's own private tags off it: what
+    one who only reads the item may do (S2.6.1). Adding any tag, or taking a public one off,
+    is an edit of the item."""
+    gone = set(before) - set(after)
+    if set(after) - set(before) or not gone:
+        return False
+    rows = {t.id: t for t in s.scalars(select(Tag).where(Tag.id.in_(gone)))}
+    return len(rows) == len(gone) and all(
+        not t.public and t.ownerId == user_id for t in rows.values()
+    )
+
+
 def add_on(s: Session, kind: str, item_id: str, tag_id: str) -> bool:
     """One tag put on the item; whether it wasn't there."""
     entity, key = LINKS[kind]
@@ -199,6 +212,33 @@ def dropped_with(s: Session, tag: Tag, by: str) -> None:
     for _, _, row in list(_carrying(s, tag)):
         row.mark_deleted(by, now)
     tag.mark_deleted(by, now)
+
+
+def read_only(s: Session, tag: Tag, user_id: str) -> dict[str, int]:
+    """How many transactions and receipts carry the tag that the user can no longer change:
+    made public, it would be set publicly on them (S2.6.1.1). Read from the records' access
+    views, so a record the user no longer reads at all counts too."""
+    from sqlalchemy import exists, inspect
+
+    from .store import access_views
+    from .store.entities.accounts import Transaction
+    from .store.entities.receipts import Receipt
+
+    out: dict[str, int] = {}
+    for kind, record in (("transaction", Transaction), ("receipt", Receipt)):
+        entity, key = LINKS[kind]
+        view = access_views.access_table(inspect(record).local_table)
+        changeable = exists().where(
+            view.c.targetId == getattr(entity, key),
+            view.c.userId == user_id,
+            view.c.writable == true(),
+        )
+        out[kind] = s.scalar(
+            select(func.count())
+            .select_from(entity)
+            .where(entity.tagId == tag.id, entity.deleted == false(), ~changeable)
+        )
+    return out
 
 
 def made_public(s: Session, tag: Tag, by: str) -> Tag:

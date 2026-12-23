@@ -6,7 +6,7 @@
 // are attached from those already uploaded, never uploaded here (S9.3).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useList } from '../app/hooks.js';
-import { TagChips, tagsById } from './tags.js';
+import { TagChips, tagChoices, tagsById } from './tags.js';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { Draft } from '../app/draft.js';
@@ -397,8 +397,7 @@ export function TxGrid(
       // The tags the reader sees (S2.6.1), each a chip in its look (S2.6.1.5).
       filter: {
         ...TX_FILTERS.tags,
-        choices: () =>
-          (/** @type {any[]} */ (tagList.data) || []).map((g) => ({ value: g.id, label: g.name })),
+        choices: () => tagChoices(tagList.data),
       },
       cell: (/** @type {any} */ t) =>
         html`<${TagChips} ids=${t.tagIds} names=${t.tags} byId=${tagMap} />`,

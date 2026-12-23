@@ -129,7 +129,8 @@ what you typed. Only a tag's whole name adds it: part of one stays in the box. A
 has: **New Tag** at the list's foot makes it, private while **Private** is on, public when you
 turn it off; until then the name is refused when you save. Backspace in the empty box takes off
 the last; ← from the box, or a click on a tag, moves along the tags, and Backspace or Delete
-takes the one there off.
+takes the one there off. On a transaction shared with you to read, nothing is added and only
+your own private tags come off.
 
 ## Reimbursable
 

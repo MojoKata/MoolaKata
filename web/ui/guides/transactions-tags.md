@@ -19,7 +19,8 @@ admin's to change, and everyone sees it; a private one's is yours.
 
 Makes one of your private tags the household's, keeping its colour. It can't be made private
 again. When a public tag has its name already, your transactions and receipts take that one, with
-its colour, and your private tag goes.
+its colour, and your private tag goes. While it is on transactions or receipts you can now only
+read, it isn't made public, as it would show on them: take it off them first.
 
 ## Rename and Delete {#rename-delete}
 

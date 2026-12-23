@@ -16,18 +16,21 @@ const LOOKED = [
 ];
 
 /**
- * The slot: Private, on to start, and New Tag, which makes the tag typed.
- * @param {{ text: string, add: (key: string) => void,
+ * The slot: Private, on to start, and New Tag, which makes a tag of each name typed that is none.
+ * @param {{ names: string[], add: (keys: string[]) => void,
  *   make: (text: string, priv: boolean) => string }} p
  */
-function Slot({ text, add, make }) {
+function Slot({ names, add, make }) {
   const [priv, setPriv] = useState(true);
   return html`
     <${Switch} on=${priv} onChange=${setPriv} label="Private" />
     <span>Private</span><span class="spacer"></span>
-    <button type="button" class="btn sm" onClick=${() => add(make(text, priv))}>New Tag</button>
+    <button type="button" class="btn sm" onClick=${() =>
+      add(names.map((n) => make(n, priv)))}>New Tag</button>
   `;
 }
+
+let madeSeq = 0;
 
 /**
  * Confirmed-add (S17.3.10.8): the field adds only an item's exact name; the rest stays in the
@@ -41,7 +44,7 @@ function Confirmed({ id, title, note }) {
   const all = [...LOOKED, ...made];
   const names = (/** @type {string[]} */ k) => k.map((x) => all.find((i) => i.key === x)?.label);
   const make = (/** @type {string} */ text, /** @type {boolean} */ priv) => {
-    const key = `Tag_new_${made.length + 1}`;
+    const key = `Tag_new_${++madeSeq}`;
     setMade((m) => [
       ...m,
       { key, label: text.toLowerCase(), uses: 0, padlock: priv ? 'Private' : undefined },
@@ -165,7 +168,11 @@ export default function TagsPage() {
         ['allowNew', 'boolean', 'Auto-add: a name matching none is made, through onCreate.'],
         ['onCreate', '(name: string) => string', 'Makes a new item, giving its key.'],
         ['confirmed', 'boolean', 'Confirmed-add: only an exact name becomes a chip.'],
-        ['slot', '({ text, add }) => any', 'A component under the list while the text is no name.'],
+        [
+          'slot',
+          '({ text, names, add }) => any',
+          'A component under the list while the text is no name; names, those it holds that are none, add(keys) puts them on.',
+        ],
         ['slotProps', 'object', 'What the slot is given besides.'],
         ['onText', '(text: string) => void', 'Hears what the box holds.'],
         ['noun', '[one, many]', 'What one item is called: Remove work, 3 tags before.'],
