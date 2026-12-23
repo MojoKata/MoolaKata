@@ -125,3 +125,25 @@ def test_split_by_lines_is_off_saying_why_while_the_lines_dont_add_up(browser, h
     expect(off).to_have_attribute("data-tip", "The receipt's lines don't add up to its total")
     assert problems == []
     page.close()
+
+
+def test_the_flag_counts_no_tax_as_none_and_says_when_there_is_no_amount(browser, household):
+    """S9.8.9.3: lines with no amount to add up to are flagged, the tax none."""
+    h = household
+    r = h.c.post(
+        "/ui/api/receipts",
+        files={"file": ("bare.png", png((next(_files), 91, 160)), "image/png")},
+    )
+    rid = r.json()["id"]
+    got = h.c.get(f"/ui/api/receipts/{rid}").json()
+    assert change(h.c, "Rcpt", got, payee="Lines Bare", amount=None, tax=None).status_code == 200
+    made_line = create(h.c, "RcLin", receiptId=rid, position=0, description="TEA", amount="2.00")
+    assert made_line.status_code == 200, made_line.text
+    page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
+    page.get_by_role("button", name="Receipt Lines Bare").click()
+    wait(page, f"{TOP} footer", problems)
+    flag = page.locator(TOP).get_by_text("The lines don't add up to the total")
+    expect(flag).to_contain_text("tax $0.00")
+    expect(flag).to_contain_text("amount none")
+    assert problems == []
+    page.close()
