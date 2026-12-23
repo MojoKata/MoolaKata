@@ -211,9 +211,9 @@ export function RulesTab({ id }) {
         `
         : html`
           <div class="card">
-            <p class="dim" style=${{ margin: 0 }}>${id
-              ? 'This rule is gone: deleted, here or elsewhere.'
-              : 'Choose a rule to see and change it, or Add rule.'}</p>
+            ${id
+              ? html`<${Empty}>This rule is gone: deleted, here or elsewhere</${Empty}>`
+              : html`<${Empty}>No rule chosen</${Empty}>`}
           </div>
         `}
     </div>

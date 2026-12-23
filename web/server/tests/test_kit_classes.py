@@ -11,12 +11,15 @@ UI = paths.WEB / "ui"
 
 
 def kit_classes() -> set[str]:
-    """Every class name written in the kit's markup."""
+    """Every class name written in the kit's markup, its data grid's (kit/grid) too; a class
+    built in a template (`grid-cell${…}`) by the words before its first `${`."""
     out: set[str] = set()
-    for f in (UI / "kit").glob("*.js"):
+    for f in [*(UI / "kit").glob("*.js"), *(UI / "kit" / "grid").glob("*.js")]:
         src = f.read_text()
         for m in re.finditer(r"""class=(?:"([^"$]+)"|\$\{['`]([^'`$]+)['`])""", src):
             out.update((m.group(1) or m.group(2)).split())
+        for m in re.finditer(r"""class=\$\{`([^`$]*)\$\{""", src):
+            out.update(m.group(1).split())
         for m in re.finditer(r"""['`]([a-z][\w-]*(?: [a-z][\w-]*)*)['`] \+""", src):
             out.update(m.group(1).split())
     return out

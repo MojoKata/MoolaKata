@@ -77,3 +77,15 @@
           setting that is on or off stays a switch.
        5. **A dialog that only shows something** closes with **Done**, or **Close** for a
           record shown to read (S12.18.6).
+    9. **Kept in view.** A dialog's title and info bar stay at its top and its buttons at its
+       foot, while its body scrolls between them. A screen's form (a Settings section, a
+       Profile card, an account's settings, a tax book's small forms, a projection's inputs)
+       scrolls with its page, as one, but while any of it is on screen its heading and info bar
+       are held at the top of what scrolls, under the page's head (S12.1.5), and its row of
+       buttons at the bottom of the window. The buttons are held while the form holds changes
+       or shows a refusal or a question (S12.15.4), and whenever the form is on screen when
+       the row has an action besides saving (**Send Test Email**, **Test**, **Backup Now**,
+       **Delete Account…**, a projection's **Run**). This holds at every window height; the
+       info bar stays at most three lines high. A part held at an edge is drawn as a dialog's
+       header and footer are, on the form's own background, with a thin line between it and
+       the fields, drawn only while it is held.

@@ -46,7 +46,11 @@ const grouped = (/** @type {string} */ fp) => (fp.match(/.{1,4}/g) || []).join('
 // A link's state: its pill's word and tone, and what a word needing it means.
 const STATE = /** @type {Record<string, [string, string, string?]>} */ ({
   invited: ['invitation', ''],
-  requested: ['request', 'info', 'The other server asks to link with this one.'],
+  requested: [
+    'request',
+    'info',
+    'The other server asks to link with this one. Compare the fingerprint with them before approving.',
+  ],
   pending: ['waiting', '', 'Waiting for the other server to approve the link.'],
   active: ['active', 'ok'],
   paused: ['paused', 'warn'],
@@ -170,11 +174,7 @@ const linkColumns = (rows, fmt, act, pause) => [
     value: (/** @type {any} */ l) => l.lastOkAt ?? null,
     cell: (/** @type {any} */ l) =>
       html`<span class="small dim">${
-        l.state === 'invited'
-          ? `code valid until ${fmt.day(l.codeExpiresAt)}`
-          : l.state === 'requested'
-          ? 'Compare the fingerprint with them before approving.'
-          : ago(l.lastOkAt)
+        l.state === 'invited' ? `code valid until ${fmt.day(l.codeExpiresAt)}` : ago(l.lastOkAt)
       }</span>`,
   },
   {
@@ -560,7 +560,6 @@ function InviteLink({ close }) {
   }, []);
   return html`
     <${Dialog} title="Invite Server to Link" close=${close} onSubmit=${() => close(true)}
-      note="It works once, for 24 hours."
       footer=${html`
         <button type="button" class="btn" disabled=${!made} onClick=${() =>
           navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy</button>

@@ -1761,7 +1761,7 @@
 
   /* The data grid (#680): one column template for the header and every row, rows drawn as
      they come into view, the header kept in view; the active cell ringed inside. */
-  .grid {
+  .data-grid {
     border: 1px solid var(--border);
     border-radius: var(--r);
     background: var(--bg-2);
@@ -1805,7 +1805,7 @@
   }
   /* A header's ⋮ sits 3px from its end; its words, and a cell's, end as far in again as the
      ⋮ and the gap before it, so a number's header lines up with the figures under it. */
-  .grid {
+  .data-grid {
     --grid-menu-w: 14px;
     --grid-inset-r: calc(3px + var(--grid-menu-w) + 4px);
   }
@@ -2133,28 +2133,28 @@
     padding: 14px 12px;
     white-space: normal;
   }
-  .grid.auto {
+  .data-grid.auto {
     border-radius: 6px;
   }
-  .grid.auto .grid-scroll {
+  .data-grid.auto .grid-scroll {
     height: auto;
     overflow: visible;
   }
   /* As tall as its rows (S12.20.16.2): its box scrolls sideways only; its header and foot are
      held at the page's edges by the grid itself, as they can't stick to a box that isn't theirs. */
-  .grid.flow .grid-scroll {
+  .data-grid.flow .grid-scroll {
     height: auto;
     overflow-x: auto;
     overflow-y: hidden;
   }
-  .grid.flow .grid-head,
-  .grid.flow .grid-foot {
+  .data-grid.flow .grid-head,
+  .data-grid.flow .grid-foot {
     position: relative;
     top: auto;
     bottom: auto;
   }
   .grid-sizer.flow,
-  .grid.auto .grid-item {
+  .data-grid.auto .grid-item {
     position: static;
   }
   .grid-cell.pin-start,
