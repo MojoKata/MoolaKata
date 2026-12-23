@@ -55,7 +55,8 @@
       receipt to everyone who can see it, people on a linked server among them when its
       receipts cross, and is added or taken off by anyone who can change the receipt; a
       private tag is its user's own, seen and set by them alone, on a receipt they can change
-      (S2.6.1), and never crosses a link.
+      (S2.6.1), made public only while every receipt it is on is one they can change
+      (S2.6.1.1), and never crosses a link.
       Its **Tags** field is the same tag box, with **Private** and **New Tag** (S12.18.12.1).
 7. **Retention**: a receipt is deleted only by its owner and only when nothing links to it. The
    file stays while any live receipt names its hash; a deleted receipt doesn't keep it from

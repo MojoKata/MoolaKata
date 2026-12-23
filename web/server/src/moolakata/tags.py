@@ -201,6 +201,33 @@ def dropped_with(s: Session, tag: Tag, by: str) -> None:
     tag.mark_deleted(by, now)
 
 
+def read_only(s: Session, tag: Tag, user_id: str) -> dict[str, int]:
+    """How many transactions and receipts carry the tag that the user can no longer change:
+    made public, it would be set publicly on them (S2.6.1.1). Read from the records' access
+    views, so a record the user no longer reads at all counts too."""
+    from sqlalchemy import exists, inspect
+
+    from .store import access_views
+    from .store.entities.accounts import Transaction
+    from .store.entities.receipts import Receipt
+
+    out: dict[str, int] = {}
+    for kind, record in (("transaction", Transaction), ("receipt", Receipt)):
+        entity, key = LINKS[kind]
+        view = access_views.access_table(inspect(record).local_table)
+        changeable = exists().where(
+            view.c.targetId == getattr(entity, key),
+            view.c.userId == user_id,
+            view.c.writable == true(),
+        )
+        out[kind] = s.scalar(
+            select(func.count())
+            .select_from(entity)
+            .where(entity.tagId == tag.id, entity.deleted == false(), ~changeable)
+        )
+    return out
+
+
 def made_public(s: Session, tag: Tag, by: str) -> Tag:
     """A private tag made the household's, never the other way (S2.6.1.1): it keeps its colour.
     When a public tag has its name already, every transaction, receipt and rule it is on takes

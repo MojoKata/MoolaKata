@@ -107,7 +107,9 @@
       1. **Made public, never private.** A private tag can be made public, never the other
          way. When a public tag of its name is there already, every transaction and receipt it
          is on, and every rule that sets it, takes that public tag instead and the private one
-         goes.
+         goes. Made public, the tag is set publicly on everything it is on, so it is refused
+         while it is on any transaction or receipt its user can no longer change, the refusal
+         naming how many: *On 3 transactions you can only read: take it off them first*.
       2. **Names.** A public tag may share its name with users' private tags; a private tag
          isn't made while a public one has its name, case aside.
       3. **Renamed, given another colour or deleted** by whoever made it, and by an admin,

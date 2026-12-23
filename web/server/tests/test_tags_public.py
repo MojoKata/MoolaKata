@@ -224,6 +224,39 @@ def test_a_private_tag_made_public_where_a_public_one_has_its_name_takes_that_on
     assert have["dining:public"]["colour"] == public["colour"]
 
 
+@pytest.mark.parametrize("merged", [False, True])
+def test_make_public_is_refused_while_the_tag_is_on_what_its_user_can_only_read(hh, merged):
+    """S2.6.1.1, S9.6.1: made public, the tag is set publicly on all it is on. John's, put on
+    while he could write, is refused once his share is narrowed to Read, naming how many, as
+    its merge into Jane's public tag of its name is; taken off them, it is made public."""
+    u, c, acct, txn, rid = hh
+    other = add(c["jane"], acct["id"], "-6.00", "2026-09-02", payee="Dinner")["id"]
+    his = saved(new_tag(c["john"], "his"))
+    if merged:
+        saved(new_tag(c["jane"], "his", public=True))
+    for kind, item in (("transaction", txn), ("transaction", other), ("receipt", rid)):
+        assert tag_item(c["john"], kind, item, [his["id"]]).status_code == 200
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
+    his = listed(c["john"])["his:private"]
+    r = make_public(c["john"], his)
+    assert r.status_code == 409, r.text
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
+        (
+            "tag-on-read-only",
+            "On 2 transactions and 1 receipt you can only read: take it off them first.",
+        )
+    ]
+    assert names_on(c["jane"], "transaction", txn) == [], "nothing set publicly"
+    # Taken off them (while he can change them again), it is made public.
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "write"}).status_code == 200
+    for kind, item in (("transaction", txn), ("transaction", other), ("receipt", rid)):
+        assert tag_item(c["john"], kind, item, []).status_code == 200
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
+    r = make_public(c["john"], listed(c["john"])["his:private"])
+    assert r.status_code == 200, r.text
+    assert set(listed(c["john"])) == {"his:public"}
+
+
 def test_make_public_is_its_users_alone_at_the_version_they_read(hh):
     _, c, *_ = hh
     work = saved(new_tag(c["jane"], "work"))
