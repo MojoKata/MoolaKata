@@ -3,6 +3,7 @@ category, one set the source's own screens and a linked copy work their figures 
 both show the same: a month and its categories, the envelopes and a card's amount owed, the plan's
 lines, cash flow and trends. A plan from history stays at the source."""
 
+import dataclasses
 import datetime as dt
 from decimal import Decimal
 
@@ -115,18 +116,26 @@ class _World:
         self.s.flush()
 
 
-def _crossed(s, b, src: bt.Source, shared: set[str]) -> bt.Copy:
-    """The budget as a linked copy holds it: its rows as records cross (records.py), its totals
-    as the source works them out for a viewer, through JSON."""
+def _crossed(s, b, src: bt.Source, shared: set[str], alone: bool = False) -> bt.Copy:
+    """The budget as a linked copy holds it for a viewer the accounts `shared` are shared with
+    (`alone`: with them alone of the budget's two people): its rows as records cross
+    (records.py), its totals as the source works them out for the viewer, through JSON."""
+    from moolakata.links.serve import Item
+
+    def item(i: str, kind: str, viewers: set[str]) -> Item:
+        return Item(i, kind, "", "", "", viewers)
+
+    items = {b.id: item(b.id, "budget", {"v", "w"})}
+    items |= {a: item(a, "account", {"v"} if alone else {"v", "w"}) for a in shared}
     rows: dict[str, list[dict]] = {}
     for source in records.sources({"budget"}):
-        for r in records.read(s, source, [b.id], [], None, 10**15, None, {}):
+        for r in records.read(s, source, [b.id], [], None, 10**15, None, items):
             rows.setdefault(r.table, []).append(exactjson.loads(exactjson.dumps(r.row)))
     months = bt.months_of(src, TODAY)
     totals = {f"month:{m.isoformat()[:7]}": bt.crossing(src.month(m), b.id, shared) for m in months}
     totals["plan"] = bt.plan_crossing(src, months, set())
     totals = exactjson.loads(exactjson.dumps(totals))
-    return bt.Copy.of(rows, totals)
+    return bt.Copy.of(rows, totals, frozenset(shared))
 
 
 def _same(a, b, names: dict[str, str] | None = None):
@@ -145,6 +154,9 @@ def _same(a, b, names: dict[str, str] | None = None):
     da, db = dict(a.__dict__), dict(b.__dict__)
     for d in (da, db):
         d.pop("moved")
+        d["rows"] = [
+            dataclasses.replace(r, heldInId=names.get(r.heldInId, r.heldInId)) for r in d["rows"]
+        ]
         d["cards"] = [(names.get(c.accountId, c.accountId), c) for c in d.pop("cards")]
     for (ka, ca), (kb, cb) in zip(da["cards"], db["cards"], strict=True):
         assert ka == kb
@@ -194,14 +206,38 @@ def test_an_account_not_shared_is_named_by_a_stand_in_and_the_figures_are_unchan
     src = bt.Source(s, b)
     shared = {w.acct["Checking"]}
     copy = _crossed(s, b, src, shared)
-    card = w.acct["Card"]
+    card, savings = w.acct["Card"], w.acct["Savings"]
     stand_in = bt.stand_in(b.id, card)
     assert stand_in.startswith("~") and card not in stand_in
+    # A reserve's account not shared is named by its stand-in too.
+    names = {card: stand_in, savings: bt.stand_in(b.id, savings)}
     for m in (AUG, SEP, OCT):
         assert sorted(copy.month(m).ids()) == sorted([w.acct["Checking"], stand_in])
-        _same(figures(src, m, TODAY), figures(copy, m, TODAY), {card: stand_in})
+        _same(figures(src, m, TODAY), figures(copy, m, TODAY), names)
     crossed = bt.crossing(src.month(SEP), b.id, shared)
     assert card not in exactjson.dumps(crossed)
+
+
+def test_accounts_shared_with_the_viewer_alone_are_matched_up_by_their_ids_in_the_copy(unscoped):
+    """S11.3.1: the budget's rows name accounts not shared with both its people by stand-ins,
+    the viewer's totals by their ids; the copy takes the viewer's own back to their ids, so a
+    reserve's account and a payment to a card come out as at the source."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget("envelope")
+    w.history(b)
+    w.plan(b)
+    card = w.acct["Card"]
+    s.add(BudgetMove(id=ids.new_id("BdgMv"), budgetId=b.id, month=SEP, cardId=card,
+                     fromCategoryId=w.cat["Groceries"], amount=Decimal(30),
+                     createdById=owner))  # fmt: skip
+    s.flush()
+    src = bt.Source(s, b)
+    copy = _crossed(s, b, src, set(w.acct.values()), alone=True)
+    assert [mv.cardId for mv in copy.moves if mv.cardId] == [card]
+    assert {ln.heldInId for ln in copy.lines if ln.heldInId} == {w.acct["Savings"]}
+    for m in (AUG, SEP, OCT):
+        _same(figures(src, m, TODAY), figures(copy, m, TODAY))
 
 
 def test_a_months_figure_for_a_category_is_the_sum_over_its_accounts(unscoped):

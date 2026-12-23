@@ -426,18 +426,18 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
         rows.setdefault(r.tbl, []).append(exactjson.loads(r.body))
     if not rows.get("Budget") or "plan" not in totals:
         return None
-    basis = Copy.of(rows, totals)
+    # The accounts shared with them here are named; any other is *an account not shared*.
+    names = {
+        it.id: it.name
+        for it in conn.execute(select(copydb.Item).where(copydb.Item.c.kind == "account"))
+        if viewer in json.loads(it.viewers)
+    }
+    basis = Copy.of(rows, totals, frozenset(names))
     q = {k: v[-1] for k, v in parse_qs(query or "").items()}
     today = clock.today()
     month = ui._month(q.get("month"))
     if screen == "month":
         m = figures(basis, month, today)
-        # The accounts shared with them here are named; any other is *an account not shared*.
-        names = {
-            it.id: it.name
-            for it in conn.execute(select(copydb.Item).where(copydb.Item.c.kind == "account"))
-            if viewer in json.loads(it.viewers)
-        }
         readable = {r.projectionId for r in m.rows if r.projection}
         out = ui.month_out(m, names, readable, [], basis.budget.version)
     elif screen == "trends":

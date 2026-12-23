@@ -377,9 +377,17 @@ class Copy(Basis):
     projections: dict[str, tuple[str, Decimal]] = field(default_factory=dict)
 
     @classmethod
-    def of(cls, rows: dict[str, list[dict]], totals: dict[str, dict]) -> Copy:
-        """From the item's rows by table and its totals by key."""
+    def of(
+        cls,
+        rows: dict[str, list[dict]],
+        totals: dict[str, dict],
+        shared: frozenset[str] = frozenset(),
+    ) -> Copy:
+        """From the item's rows by table and its totals by key. `shared`: the accounts shared
+        with the viewer, which the rows name by their stand-ins when not every one of the
+        budget's people has them, and the viewer's totals by their ids (S11.3.1)."""
         budget = typed("Budget", rows["Budget"][0])
+        back = {stand_in(budget.id, a): a for a in shared}
         plan = totals.get("plan") or {}
         cats = {r["id"]: r for r in rows.get("Category", []) if not r.get("deleted")}
         for c in plan.get("categories") or []:
@@ -405,6 +413,10 @@ class Copy(Basis):
         )
         live = [typed("BudgetLine", r) for r in rows.get("BudgetLine", [])]
         moves = [typed("BudgetMove", r) for r in rows.get("BudgetMove", [])]
+        for ln in live:
+            ln.heldInId = back.get(ln.heldInId, ln.heldInId)
+        for mv in moves:
+            mv.cardId = back.get(mv.cardId, mv.cardId)
         months = {}
         for k, v in totals.items():
             if k.startswith("month:"):
