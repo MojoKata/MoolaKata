@@ -67,12 +67,17 @@ def test_every_visit_shows_a_new_phrase_and_none_is_written(new_server):
     assert not srv.config.keyring_path.exists()
 
 
+def _other_than(word):
+    """A phrase word that isn't `word`: "zoo" is a phrase word too, so at times the one shown."""
+    return "abandon" if word == "zoo" else "zoo"
+
+
 def test_three_words_back_make_the_key_and_unlock(new_server):
     srv, c = new_server
     other, offer = _offer(c), _offer(c)
     r = c.post("/ui/api/welcome/key", json={"token": "no such token", "words": {}})
     assert r.status_code == 410 and r.json()["code"] == "phrase-gone"
-    wrong = {str(n): "zoo" for n in offer["check"]}
+    wrong = {str(n): _other_than(offer["words"][n - 1]) for n in offer["check"]}
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": wrong})
     assert r.status_code == 422 and r.json()["code"] == "words-wrong"
     assert {e["field"] for e in r.json()["errors"]} == {f"word{n}" for n in offer["check"]}
@@ -108,7 +113,11 @@ def test_words_not_the_ones_shown_are_refused_each_under_its_own_field(new_serve
     srv, c = new_server
     offer = _offer(c)
     first, second, third = offer["check"]
-    typed = {str(first): offer["words"][first - 1], str(second): "zoo"}  # the third left out
+    # the third left out
+    typed = {
+        str(first): offer["words"][first - 1],
+        str(second): _other_than(offer["words"][second - 1]),
+    }
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": typed})
     assert (r.status_code, r.json()["code"]) == (422, "words-wrong")
     assert r.json()["detail"] == "Those aren't the words shown: check your sheet."

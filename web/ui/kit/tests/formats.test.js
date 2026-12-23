@@ -17,9 +17,10 @@ Deno.test('a moment and its day are in the zone given', () => {
 });
 
 Deno.test('today and this year are in the zone given', () => {
-  // Kiritimati (UTC+14) and Pago Pago (UTC−11) are a day apart at any hour.
+  // Kiritimati (UTC+14) and Honolulu (UTC−10, no daylight saving) are 24 hours apart, so a
+  // day apart at any hour; Pago Pago (UTC−11) is 25, two days apart for an hour of each day.
   const ahead = today('Pacific/Kiritimati');
-  const behind = today('Pacific/Pago_Pago');
+  const behind = today('Pacific/Honolulu');
   equal(/^\d{4}-\d{2}-\d{2}$/.test(ahead), true);
   equal(Date.parse(ahead) - Date.parse(behind), 86400000);
   equal(thisYear('Pacific/Kiritimati'), Number(ahead.slice(0, 4)));
