@@ -174,24 +174,28 @@ S10.10.1), used only for gifts.
    link at a time; while its own runs, it answers the peer's `exchange`, `next` and change
    `deliver` for that link with `busy` (section 7) rather than wait, so two servers exchanging
    with each other at once never wait on each other.
-2. The caller sends `{…directory, have, wantFull, registryOnly, copyKey}`: `have` is the
+2. The caller sends `{…directory, have, wantFull, registryOnly, copyKey, cursor}`: `have` is the
    `upTo` of the last change it took from the answering side (section 4.4), `wantFull` asks
    for everything (a new or reset copy, a change out of sequence, a copy at a later schema
    revision than the change), `registryOnly` asks for the registry alone, while the caller's
    copy can't take data (no worker for the answering side's release, section 5.5, or its
    inbox at its cap, S11.9.5.4), or its removals and narrowings alone, while its link is
    paused (section 4.3.6), and `copyKey` is the public key of the caller's linked copy for
-   this link (S11.9.2.2), which the answering side seals its change to. Before the
-   caller's copy has an access key, `copyKey` is absent and the answer carries only the
-   change's registry (section 4.4).
+   this link (S11.9.2.2), which the answering side seals its change to, and `cursor`, sent
+   only while a change from the answering side is under way here, is the `cursor` of the last
+   part taken, so the change carries on from it rather than starting again (section 4.4.3).
+   Before the caller's copy has an access key, `copyKey` is absent and the answer carries only
+   the change's registry (section 4.4).
 3. The answer carries `{…directory, state, version, protocol, have, wantFull, registryOnly,
-   copyKey}` for the other direction, `protocol` being the one it answers in, and `change`,
-   the first part of the answering side's change for the caller, when there is one, with
+   copyKey, cursor}` for the other direction, `protocol` being the one it answers in, and
+   `change`, the first part of the answering side's change for the caller, when there is one,
+   or the part the caller's `cursor` names, when it starts from the caller's `have`, with
    `cursor` when more parts are to come (section 4.4.3); the caller asks for each with
    `next`, sending its `have` and the `cursor`, until a part comes without one.
 4. The caller then makes its own change for the answering side, from the `have`, `wantFull` and
-   `copyKey` in the answer, and sends it with `deliver`, a part at a time, each answered with
-   the new `have`. The caller's receipts for a part travel in `deliver` calls of their own
+   `copyKey` in the answer, carrying on from the answer's `cursor` when it names a change of
+   the caller's under way there, and sends it with `deliver`, a part at a time, each answered
+   with the new `have`, which reaches the change's `upTo` with its last part. The caller's receipts for a part travel in `deliver` calls of their own
    before it: each one's sealed bytes as the body, `application/octet-stream`, to
    `/link/v1/deliver?file=<id>`, so the receipt's name is in the path the signature covers
    (section 3.1) and the answering side refuses one it doesn't find there; the call is signed

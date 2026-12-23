@@ -113,6 +113,9 @@ Link = record(
     sortings={"default": (folded("peerName"), "id"), "newest first": ("-createdAt", "-id")},
 )
 unique_live(Link, "peerKey")
+# Each exchange writes its link: were it an input, every exchange would move the data version,
+# and what a link works out would be worked out again at each one (schema.md §8.3).
+Link.info["notFigures"] = "a link's own state"
 
 # What a link brings in, as the main database knows it while the copy is locked (S11.9.1): each
 # shared item's id there, kind, owner's display name, when it was shared and the people here it
@@ -130,6 +133,7 @@ LinkedItem = exception(
     Column("createdAt", UtcTimestamp, nullable=False),
     prefix="LItem",
     seen=Seen.rule(),
+    not_figures="what a link brought in, kept apart from this household's figures",
     sortings={"default": ("sharedAt", "id")},
 )
 Index("ux_LinkedItem_link_remote", LinkedItem.c.linkId, LinkedItem.c.remoteId, unique=True)

@@ -57,12 +57,30 @@ File = Table(
 )
 
 # The changes applied, in order (S11.9.5).
+# The records a shared item brought, each as its source wrote it, with the `changeSeq` of its
+# last write there (link-protocol.md §4.4): a row is kept per item it came for.
+Row = Table(
+    "Row",
+    metadata,
+    Column("itemId", Text, primary_key=True),
+    Column("tbl", Text, primary_key=True),  # its table at the source
+    Column("key", Text, primary_key=True),  # its id there, or its table and primary key
+    Column("changeSeq", Integer, nullable=False),
+    Column("body", Text, nullable=False),  # JSON: the row whole, in the source's schema
+    info={"sortings": declare({"default": ("itemId", "tbl", "key")})},
+)
+
+# The changes applied, in order (S11.9.5): each part's `upTo` and `from`, and whether more parts
+# of its change follow it.
 Applied = Table(
     "Applied",
     metadata,
-    Column("seq", Integer, primary_key=True),
+    Column("n", Integer, primary_key=True, autoincrement=True),
+    Column("upTo", Integer, nullable=False),
+    Column("since", Integer),
+    Column("more", Integer, nullable=False),
     Column("appliedAt", Text, nullable=False),
-    info={"sortings": declare({"default": ("seq",)})},
+    info={"sortings": declare({"default": ("n",), "newest first": ("-n",)})},
 )
 
 Revision = Table(
@@ -72,8 +90,19 @@ Revision = Table(
     info={"sortings": declare({"default": ("n",)})},
 )
 
+
+def _by_up_to(conn) -> None:
+    """Changes by `upTo` (link-protocol.md §4.4): the records a copy holds, and the changes
+    applied by how far they reach. A copy that recorded them by the source's sequence starts its
+    record again."""
+    had = [r[1] for r in conn.exec_driver_sql('PRAGMA table_info("Applied")').fetchall()]
+    if had and "upTo" not in had:
+        conn.exec_driver_sql('DROP TABLE "Applied"')
+    metadata.create_all(conn)
+
+
 # Each revision of the copy's schema, in order; the copy records the last one applied.
-REVISIONS = [lambda conn: metadata.create_all(conn)]
+REVISIONS = [lambda conn: metadata.create_all(conn), _by_up_to]
 
 
 def upgrade(engine: Engine) -> int:

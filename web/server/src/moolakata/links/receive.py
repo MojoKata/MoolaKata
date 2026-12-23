@@ -9,7 +9,7 @@ import json
 
 from sqlalchemy import delete, select
 
-from .. import activity, clock, ids
+from .. import activity, clock, exactjson, ids
 from ..checkpoints import checkpoint
 from ..people import one_line
 from ..store.entities.links import Link, LinkedItem, LinkFile
@@ -57,8 +57,14 @@ def take(
     change: dict,
     delivered: dict[str, str] | None = None,
     registry_only: bool = False,
+    continuing: bool = False,
 ) -> set[str]:
-    """Take a change from the peer. Out of sequence, the next exchange asks for everything.
+    """Take a change, or a part of one, from the peer (link-protocol.md §4.4.4). A change must
+    start from this side's `have` (or replace everything), else the next exchange asks for
+    everything; a part asked for with `next` (`continuing`) must be of the change under way,
+    else that change is given up and read again from the same `have`. Its `cursor` is kept
+    until the last part comes, so a restart carries on from it, and only the last part moves
+    the `have` to the change's `upTo`.
     `delivered`: the receipts the peer sent with it (their ids and the names they were kept
     under); any other it names is fetched. A receipt that can't be fetched never holds the
     change back: it is kept as not arrived, and asked for again at each exchange. Returns the
@@ -66,17 +72,25 @@ def take(
     change is taken only when it holds removals alone (S11.4)."""
     with srv.db.read(unscoped="links.receive: take") as s:
         link = s.get(Link, link_id)
-        peer, got = unb64(link.peerKey), link.gotUpTo
+        peer, got, under_way = unb64(link.peerKey), link.gotUpTo, under_way_of(link)
     changes.verify(peer, change)
     changes.required(change)
     if registry_only:
         _take_removals(srv, link_id, change)
         return set()
-    seq = int(change.get("seq") or 0)
+    up_to, since = change["upTo"], change.get("from")
     full = bool(change.get("full"))
-    if not full and seq != got + 1:
+    if continuing and not (
+        under_way is not None and (under_way.get("upTo"), under_way.get("from")) == (up_to, since)
+    ):
         with srv.db.tx(unscoped="links.receive: take") as s:
-            s.get(Link, link_id).needsFull = True
+            _given_up(s.get(Link, link_id))
+        return set()
+    if not continuing and not full and not (got and since == got):
+        with srv.db.tx(unscoped="links.receive: take") as s:
+            row = s.get(Link, link_id)
+            row.needsFull = True
+            _given_up(row)
         return set()
     names = dict(delivered or {})
     missing = [f for f in change.get("fetch") or [] if f not in names]
@@ -123,17 +137,15 @@ def take(
                     createdAt=now,
                 )
             )
-        link.gotUpTo = seq
         link.pulledAt = now
-        # A large change arriving in parts (S11.7.1): how far it has come.
-        progress = change.get("progress") or {}
-        if progress and int(progress.get("bytes") or 0) < int(progress.get("total") or 0):
-            through = progress.get("through")
-            link.syncThrough = dt.date.fromisoformat(through) if through else None
-            link.syncRecords = int(progress["bytes"])
-            link.syncRecordsTotal = int(progress["total"])
+        cursor = change.get("cursor")
+        if cursor:
+            # More to come: kept for `next`, so a restart carries on from it (§4.4.3).
+            link.pullCursor = exactjson.dumps(cursor, separators=(",", ":"))
+            progress_of(link, change.get("progress"))
         else:
-            link.syncThrough = link.syncRecords = link.syncRecordsTotal = None
+            link.gotUpTo, link.pullCursor = up_to, None
+            progress_of(link, None)
         if full:
             link.needsFull = False
         activity.record(
@@ -150,6 +162,50 @@ def take(
         )
     changes.enqueue(srv, link_id, change, {"fileNames": names})
     return set(failed)
+
+
+def under_way_of(link: Link) -> dict | None:
+    """The cursor of the change under way from the peer, if one is."""
+    if not link.pullCursor:
+        return None
+    try:
+        got = exactjson.loads(link.pullCursor)
+    except ValueError:
+        return None
+    return got if isinstance(got, dict) else None
+
+
+def _given_up(link: Link) -> None:
+    """The change under way is given up: the next exchange reads it again from the same
+    `have`, and its progress goes."""
+    link.pullCursor = None
+    progress_of(link, None)
+
+
+def _count(v) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def _day(v) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat(v) if isinstance(v, str) else None
+    except ValueError:
+        return None
+
+
+def progress_of(link: Link, progress) -> None:
+    """How far a change arriving in parts has come (S11.7.1), from its last part's `progress`:
+    by date, from its oldest record to the newest so far; by records, of the exact count of its
+    whole; by file bytes, only while it sends files. None: no change under way. Values the peer
+    sent that aren't counts or dates are left out."""
+    p = progress if isinstance(progress, dict) else {}
+    link.syncFrom = _day(p.get("from"))
+    link.syncThrough = _day(p.get("through"))
+    link.syncRecords = _count(p.get("records"))
+    link.syncRecordsTotal = _count(p.get("recordsTotal"))
+    files = _count(p.get("fileBytesTotal"))
+    link.syncFileBytesTotal = files or None
+    link.syncFileBytes = _count(p.get("fileBytes")) if files else None
 
 
 def _take_removals(srv, link_id: str, change: dict) -> None:

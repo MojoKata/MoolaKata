@@ -32576,6 +32576,40 @@
             "title": "State",
             "type": "string"
           },
+          "syncFileBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncfilebytes"
+          },
+          "syncFileBytesTotal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncfilebytestotal"
+          },
+          "syncFrom": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncfrom"
+          },
           "syncRecords": {
             "anyOf": [
               {

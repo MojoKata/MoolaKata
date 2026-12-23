@@ -6600,9 +6600,12 @@
  * @property {string} createdAt
  * @property {(string | null)} endedAt
  * @property {(string | null)} pausedUntil
+ * @property {(string | null)} [syncFrom]
  * @property {(string | null)} syncThrough
  * @property {(number | null)} syncRecords
  * @property {(number | null)} syncRecordsTotal
+ * @property {(number | null)} [syncFileBytes]
+ * @property {(number | null)} [syncFileBytesTotal]
  * @property {Array<moolakata__ui__links__RemoteUser>} users
  * @property {(string | null)} [certificate]
  * @property {(string | null)} [certificateOffered]

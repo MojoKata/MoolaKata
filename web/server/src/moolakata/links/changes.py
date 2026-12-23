@@ -4,11 +4,13 @@ inbox as they came whether or not the copy is unlocked, and applied in order, in
 transaction, once it is, with every signature checked again first.
 
 A change is JSON with two parts. The **registry**, which the receiving server keeps in its main
-database: its sequence number at the source (`seq`), its time (`asOf`), whether it replaces the
-whole copy (`full`), the items it adds or changes without their names (`items`), those removed
-(`removed`), how far a large change has come (`progress`) and the ids of the receipts it sends
-(`fetch`). And `sealed`, the rest, which only the copy opens: each item's name, its documents
-and files, and what they remove. `signature` is Ed25519 over the registry and the SHA-256 of
+database: the `have` it starts from (`from`) and the source's data version it reaches (`upTo`),
+the source's release (`release`), its time (`asOf`), whether it replaces the whole copy
+(`full`), the items it adds or changes without their names (`items`), those removed
+(`removed`), how far a large change has come (`progress`) and where its next part starts
+(`cursor`), and the ids of the receipts it sends (`fetch`). And `sealed`, the rest, which only
+the copy opens: each item's name, its records, totals, documents and files, and what they
+remove. `signature` is Ed25519 over the registry and the SHA-256 of
 `sealed`, as canonical JSON (keys sorted, no spaces)."""
 
 import contextlib
@@ -41,16 +43,27 @@ class ChangeError(Exception):
 
 
 def seq_of(change: dict) -> str:
-    """A change's sequence as this server's reasons quote it: the peer chose it, so only as
-    `shown` keeps it (S13.7.9)."""
-    return shown(str(change.get("seq")), NOT_SHOWN)
+    """How far a change reaches (`upTo`) as this server's reasons quote it: the peer chose it,
+    so only as `shown` keeps it (S13.7.9)."""
+    return shown(str(change.get("upTo")), NOT_SHOWN)
 
 
-REGISTRY = ("seq", "asOf", "full", "items", "removed", "progress", "fetch")
+REGISTRY = (
+    "from",
+    "upTo",
+    "release",
+    "asOf",
+    "full",
+    "items",
+    "removed",
+    "progress",
+    "cursor",
+    "fetch",
+)
 # A paused link's change (link-protocol.md §4.3.6): the items no longer shared, and those
 # still shared whose people some were taken off (`narrowed`), nothing more.
-PAUSED = frozenset({"seq", "asOf", "removed", "narrowed", "signature"})
-CONTENTS = ("names", "docs", "docsRemoved", "files", "filesRemoved")
+PAUSED = frozenset({"upTo", "asOf", "removed", "narrowed", "signature"})
+CONTENTS = ("names", "rows", "totals", "docs", "docsRemoved", "files", "filesRemoved")
 
 
 def _named(v) -> bool:
@@ -69,6 +82,10 @@ def required(change: dict) -> None:
         dt.datetime.fromisoformat(change.get("asOf"))
     except TypeError, ValueError:
         raise ChangeError(f"change {seq_of(change)} comes without when it was read") from None
+    # How far it reaches, and the `have` it starts from, or none for everything (§4.4).
+    since = change.get("from")
+    if not _whole(change.get("upTo")) or not (since is None or _whole(since)):
+        raise ChangeError(f"change {seq_of(change)} doesn't say how far it reaches")
     items = change.get("items") or []
     if not all(isinstance(it, dict) and isinstance(it.get("kind"), str) for it in items):
         raise ChangeError(f"change {seq_of(change)} has an item without its kind")
@@ -94,7 +111,7 @@ def seal_part(part: dict, copy_key: bytes | None, direction: str) -> dict:
         inner["names"] = {it["id"]: it.get("name") or "" for it in part.get("items") or []}
         raw = exactjson.dumps(inner, separators=(",", ":")).encode()
         out["sealed"] = b64(
-            b"".join(sealed.seal(copy_key, sealed.CHANGE, direction, str(part["seq"]), [raw]))
+            b"".join(sealed.seal(copy_key, sealed.CHANGE, direction, str(part["upTo"]), [raw]))
         )
     return out
 
@@ -107,7 +124,7 @@ def open_part(private, change: dict, direction: str, raw_sealed: bytes) -> dict:
     inner = exactjson.loads(
         b"".join(
             sealed.open_sealed(
-                private, sealed.CHANGE, direction, str(change.get("seq")), io.BytesIO(raw_sealed)
+                private, sealed.CHANGE, direction, str(change.get("upTo")), io.BytesIO(raw_sealed)
             )
         )
     )
@@ -221,7 +238,13 @@ def _apply(srv, link_id: str) -> int:
         way = direction(fingerprint(peer), fingerprint(public_of(s, srv.keys.secrets)))
     priv = private_key(bytes(o.key))
     with o.engine.connect() as conn:
-        last = conn.execute(select(func.max(copydb.Applied.c.seq))).scalar() or 0
+        last = conn.execute(
+            ordered(select(copydb.Applied), "newest first", model=copydb.Applied).limit(1)
+        ).first()
+        done = conn.execute(
+            select(func.max(copydb.Applied.c.upTo)).where(copydb.Applied.c.more == 0)
+        ).scalar()
+    order = _Order(done or 0, last)
     changes = []
     try:
         for p in files:
@@ -239,17 +262,9 @@ def _apply(srv, link_id: str) -> int:
                     f"change {seq_of(change)} holds more than removals and narrowings"
                 )
             verify(peer, {**change, "sealed": b64(raw)})
-            # Each must follow the last applied, so an older change put back is refused: the
-            # sequence is the source's, signed and sealed with the change (S11.9.5.3).
-            seq = int(change.get("seq") or 0)
-            if seq < last or (seq == last and not removals):
-                # Both sequences are the peer's, so only as `shown` keeps them (S13.7.9).
-                raise ChangeError(
-                    f"change {shown(str(seq), NOT_SHOWN)} doesn't follow the last one applied "
-                    f"({shown(str(last), NOT_SHOWN)}); if the other server was restored from a "
-                    "backup, reset the copy"
-                )
-            last = seq
+            # Each must follow the last applied, so an older change put back is refused: `from`
+            # and `upTo` are the source's, signed and sealed with the change (S11.9.5.3).
+            order.follow(change, removals)
             opened = change if removals else open_part(priv, change, way, raw)
             _shape(opened)
             changes.append((opened, local))
@@ -294,8 +309,13 @@ def _apply(srv, link_id: str) -> int:
             if local.get("registryOnly"):
                 continue  # a paused link's removals: the next change follows the one before
             conn.execute(
-                copydb.Applied.insert().prefix_with("OR REPLACE"),
-                {"seq": int(change["seq"]), "appliedAt": clock.now().isoformat()},
+                copydb.Applied.insert(),
+                {
+                    "upTo": int(change["upTo"]),
+                    "since": change.get("from"),
+                    "more": 1 if change.get("cursor") else 0,
+                    "appliedAt": clock.now().isoformat(),
+                },
             )
     for p in files:
         p.unlink(missing_ok=True)
@@ -314,6 +334,48 @@ def _apply(srv, link_id: str) -> int:
     return len(changes)
 
 
+class _Order:
+    """Changes in the order their source made them (S11.9.5.3): a change starts from the `upTo`
+    the last one applied whole reached, or replaces everything from one at least as new; a
+    part of a change under way follows the part before it; a paused link's removals are at
+    least as new as the last change applied whole."""
+
+    def __init__(self, done: int, last):
+        self.done = done  # the `upTo` of the last change applied whole
+        self.last = last  # the last part applied: its upTo, from, and whether more follow
+
+    def follow(self, change: dict, removals: bool) -> None:
+        up_to = change.get("upTo")
+        since = change.get("from")
+        last = self.last
+        ok = isinstance(up_to, int) and not isinstance(up_to, bool)
+        if ok and (removals or change.get("full")):
+            ok = up_to >= self.done
+        elif ok:
+            # The next part of the change under way, or a change from the last applied whole
+            # (one given up part-way is read again from there).
+            going = last is not None and last.more and (up_to, since) == (last.upTo, last.since)
+            ok = going or (since == self.done and up_to > self.done)
+        if not ok:
+            # Both are the peer's, so only as `shown` keeps them (S13.7.9).
+            raise ChangeError(
+                f"change {seq_of(change)} doesn't follow the last one applied "
+                f"({shown(str(self.done), NOT_SHOWN)}); if the other server was restored from a "
+                "backup, reset the copy"
+            )
+        if removals:
+            return
+        more = bool(change.get("cursor"))
+        self.last = _Applied(up_to, since, more)
+        if not more:
+            self.done = up_to
+
+
+class _Applied:
+    def __init__(self, up_to: int, since, more: bool):
+        self.upTo, self.since, self.more = up_to, since, more
+
+
 def _shape(c: dict) -> None:
     """A change's shape, checked before any of it is applied: a signed change that isn't one
     is refused here, never part-way through the copy's transaction (S11.9.5.3)."""
@@ -330,7 +392,8 @@ def _shape(c: dict) -> None:
         return v is None or (isinstance(v, int) and not isinstance(v, bool))
 
     ok = (
-        whole(c.get("seq"))
+        whole(c.get("upTo"))
+        and whole(c.get("from"))
         and texts(c.get("removed") or [])
         and rows(c.get("narrowed") or [], "id")
         and all(texts(n.get("viewers")) for n in c.get("narrowed") or [])
@@ -344,6 +407,12 @@ def _shape(c: dict) -> None:
             for d in c.get("docs") or []
             if d.get("append")
         )
+        and rows(c.get("rows") or [], "table", "itemId", "key")
+        and all(
+            isinstance(r.get("row"), dict) and whole(r["row"].get("changeSeq"))
+            for r in c.get("rows") or []
+        )
+        and isinstance(c.get("totals") or [], list)
         and texts(c.get("filesRemoved") or [])
         and rows(c.get("files") or [], "id", "itemId", "sha256")
         and all(whole(f.get("length")) for f in c.get("files") or [])
@@ -387,9 +456,10 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
                 ordered(select(copydb.File.c.fileName), "default", model=copydb.File)
             ).scalars()
         )
-        for t in (copydb.Doc, copydb.File, copydb.Item):
+        for t in (copydb.Doc, copydb.File, copydb.Item, copydb.Row):
             conn.execute(delete(t))
     for item_id in c.get("removed") or []:
+        conn.execute(delete(copydb.Row).where(copydb.Row.c.itemId == item_id))
         conn.execute(delete(copydb.Doc).where(copydb.Doc.c.itemId == item_id))
         conn.execute(delete(copydb.File).where(copydb.File.c.itemId == item_id))
         conn.execute(delete(copydb.Item).where(copydb.Item.c.id == item_id))
@@ -423,6 +493,8 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
                 "asOf": c["asOf"],
             },
         )
+    for r in c.get("rows") or []:
+        _apply_row(conn, r)
     for d in c.get("docsRemoved") or []:
         conn.execute(
             delete(copydb.Doc).where(
@@ -499,6 +571,30 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
         )
     # A row whose file never arrived ("") has none to delete.
     return [g for g in gone if g and g not in names.values()]
+
+
+def _apply_row(conn, r: dict) -> None:
+    """A record as its source wrote it, kept only when its `changeSeq` is above the one the
+    copy holds for it, so nothing steps back (link-protocol.md §4.4.4)."""
+    seq = r["row"]["changeSeq"]
+    where = (
+        (copydb.Row.c.itemId == r["itemId"])
+        & (copydb.Row.c.tbl == r["table"])
+        & (copydb.Row.c.key == r["key"])
+    )
+    held = conn.execute(select(copydb.Row.c.changeSeq).where(where)).scalar()
+    if held is not None and held >= seq:
+        return
+    conn.execute(
+        copydb.Row.insert().prefix_with("OR REPLACE"),
+        {
+            "itemId": r["itemId"],
+            "tbl": r["table"],
+            "key": r["key"],
+            "changeSeq": seq,
+            "body": exactjson.dumps(r["row"], separators=(",", ":")),
+        },
+    )
 
 
 THUMBNAIL = re.compile(r"data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*")

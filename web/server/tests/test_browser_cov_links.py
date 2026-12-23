@@ -111,8 +111,9 @@ def link(**fields) -> dict:
         "householdName": None, "householdAvatar": None, "address": None, "fingerprint": None,
         "peerVersion": None, "codeExpiresAt": None, "lastOkAt": NOW, "lastError": None,
         "failingSince": None, "refusal": None, "peerRefusal": None, "createdAt": NOW,
-        "endedAt": None, "pausedUntil": None, "syncThrough": None, "syncRecords": None,
-        "syncRecordsTotal": None, "users": [], "certificate": None, "certificateOffered": None,
+        "endedAt": None, "pausedUntil": None, "syncFrom": None, "syncThrough": None,
+        "syncRecords": None, "syncRecordsTotal": None, "syncFileBytes": None,
+        "syncFileBytesTotal": None, "users": [], "certificate": None, "certificateOffered": None,
         "brokenAt": None, "linkedCopy": None, "incoming": [], "outgoing": [],
     } | fields  # fmt: skip
 
@@ -285,8 +286,9 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
         link(id="L9", peerName="moved-one", certificateOffered="ccccddddeeeeffff",
              certificate="1111 2222"),
         link(id="L10", peerName=None, state="invited", codeExpiresAt=NOW, lastOkAt=None),
-        link(id="L11", peerName="growing-one", syncThrough="2022-07-01", syncRecords=2048,
-             syncRecordsTotal=20_000_000,
+        link(id="L11", peerName="growing-one", syncFrom="2011-03-02", syncThrough="2024-07-01",
+             syncRecords=412_300, syncRecordsTotal=1_904_112, syncFileBytes=47 * 1048576,
+             syncFileBytesTotal=1_288_490_189,
              outgoing=[{"kind": "budget", "ownerName": "Jane Doe", "sharedAt": NOW,
                         "names": ["Robert"], "includeReceipts": True},
                        {"kind": "thing", "ownerName": "Jane Doe", "sharedAt": NOW,
@@ -295,6 +297,8 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
                         "names": [], "includeReceipts": True}]),
         link(id="L12", peerName="gone-one", state="ended", endedAt=NOW),
         link(id="L13", peerName=None, state="ended", endedAt=NOW),
+        link(id="L14", peerName="filling-one", syncFrom="2020-01-01", syncThrough=None,
+             syncRecords=0, syncRecordsTotal=10),
     ]  # fmt: skip
     listed(page, *others)
 
@@ -331,7 +335,23 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
     expect(row(page, "moved-one")).to_contain_text("changed to cccc dddd eeee ffff.")
     expect(row(page, "Invitation")).to_contain_text("code valid until")
     expect(row(page, "Invitation").get_by_role("button", name="Withdraw")).to_be_visible()
-    expect(row(page, "growing-one")).to_contain_text("Syncing: up to July 2022 (2 KB of 19 MB)")
+    # A pull under way (S11.7.1): a line, and three thin bars, the file bar only while files
+    # are due.
+    growing = row(page, "growing-one")
+    expect(growing).to_contain_text(
+        "Up to Jul 1, 2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files"
+    )
+    bars = growing.get_by_role("progressbar")
+    expect(bars).to_have_count(3)
+    expect(bars.nth(1)).to_have_attribute("aria-valuenow", "22")
+    expect(bars.nth(2)).to_have_attribute(
+        "aria-label", "Sync progress by file bytes: 47 MB of 1.2 GB of files"
+    )
+    filling = row(page, "filling-one")
+    expect(filling).to_contain_text("Up to … · 0 of 10 records")
+    expect(filling).not_to_contain_text("of files")
+    expect(filling.get_by_role("progressbar")).to_have_count(2)
+    expect(filling.get_by_role("progressbar").first).to_have_attribute("aria-valuenow", "0")
     out = page.locator('.card:has(h3:has-text("Shared from Here with growing-one"))')
     expect(out).to_contain_text("A budget of Jane Doe since")
     expect(out).to_contain_text(", with its receipts")
