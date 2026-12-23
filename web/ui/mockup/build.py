@@ -514,7 +514,12 @@ class Recorder:
         ]
         for b in self.api("/budgets")["items"]:
             paths += [f"/ui/budgets/{b['id']}/{t}" for t in BUDGET_TABS]
-        paths += ["/ui/profile", "/ui/transactions?category=none", "/ui/transactions/rules"]
+        paths += [
+            "/ui/profile",
+            "/ui/transactions?category=none",
+            "/ui/transactions/rules",
+            "/ui/transactions/tags",
+        ]
         # Transactions › Rules with a rule chosen (S12.2.3.2).
         rules = self.api("/rules")["items"]
         paths += [f"/ui/transactions/rules/{r['id']}" for r in rules[:1]]

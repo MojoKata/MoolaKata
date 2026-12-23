@@ -194,11 +194,15 @@ class Reimbursement(Record):
 
 @dataclass(kw_only=True, eq=False)
 class Tag(Record):
-    """A user's own tag (S2.6): transactions, receipts and rules refer to it by its id."""
+    """A tag (S2.6.1), public or private: transactions, receipts and rules refer to it by its
+    id. `ownerId` is a public tag's maker, a private one's user; `colour` its place in the
+    theme's categorical palette."""
 
     id: str
     ownerId: str
     name: str
+    public: bool = False
+    colour: int = 0
 
 
 @dataclass(kw_only=True, eq=False)

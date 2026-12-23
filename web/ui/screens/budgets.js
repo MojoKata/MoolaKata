@@ -2041,7 +2041,7 @@ function EstimateDialog({ close, b, month, months }) {
   return html`
     <${DraftDialog} f=${p.f} title="Plan from History" wide close=${close} changed=${changed}
       before=${apply} what="The plan" done="Plan saved"
-      disabled=${!found.length} note="Nothing is saved until you save.">
+      disabled=${!found.length}>
       <${Field} label="Months to average" id="months">
         <${Select} value=${span} onChange=${(/** @type {string} */ v) => setSpan(v)} options=${[
           ['3', 'The last 3 months'],
@@ -2176,8 +2176,7 @@ function PlanDialog({ close, b, month }) {
   };
   return html`
     <${DraftDialog} f=${p.f} title=${`Plan from ${monthLabel(month)}`} wide close=${close}
-      before=${before} what="The plan" done="Plan saved"
-      note="Earlier months keep the plan they had.">
+      before=${before} what="The plan" done="Plan saved">
       <${ListGrid} label="The plan's lines" name="budget-plan" rows=${rows} readonly=${false}
         rowKey=${(/** @type {any} */ r) => r.key} columns=${[
           {

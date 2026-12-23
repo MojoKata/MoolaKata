@@ -58,28 +58,41 @@ def _transfers_in(s: Session, account_id: str, since: dt.date) -> Counter:
     return out
 
 
-def main_account(s: Session, accounts: list[str], today: dt.date) -> str | None:
-    """The budget's account receiving the most income over a year: the default until its
-    history says otherwise."""
-    from . import tree
+def main_account(
+    s: Session, b: Budget, accounts: list[str], today: dt.date, viewer: str | None = None
+) -> str | None:
+    """The budget's account receiving the most income over the last 12 months, this one among
+    them, read from its monthly totals (S7.3.10): the default until its history says
+    otherwise."""
+    from ..store import scoping
+    from . import month_of
+    from .totals import Source
 
-    tr = tree(s)
+    if scoping.user_of(s) is not None:
+        # The totals are the budget's, worked out as the server reads them (S7.1.1).
+        with scoping.as_server(s, "a budget's main account", False) as srv:
+            return main_account(srv, srv.get(Budget, b.id), accounts, today, viewer)
+    basis = Source(s, b, viewer)
+    got: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    last = month_of(today)
+    m = add_months(last, -11)
+    while m <= last:
+        for a in basis.month(m).accounts:
+            for cid, amt in a.totals.items():
+                c = basis.tree.by_id.get(cid)
+                if c is not None and c.kind == "income":
+                    got[a.accountId] += amt
+        m = add_months(m, 1)
     best, most = None, ZERO
     for a in accounts:
-        got = sum(
-            (
-                amt
-                for cid, amt in amounts(s, [a], today - YEAR, today, tr=tr).items()
-                if tr.by_id[cid].kind == "income"
-            ),
-            ZERO,
-        )
-        if got > most:
-            best, most = a, got
+        if got[a] > most:
+            best, most = a, got[a]
     return best
 
 
-def roles(s: Session, b: Budget, accounts: list[Account], today: dt.date) -> list[Role]:
+def roles(
+    s: Session, b: Budget, accounts: list[Account], today: dt.date, viewer: str | None = None
+) -> list[Role]:
     """Each card's paying account, learned from its payments unless one was chosen; and for
     each other account, where money moved into it comes from, proposed from its transfers in.
     Nothing to set while the history is clear."""
@@ -95,7 +108,7 @@ def roles(s: Session, b: Budget, accounts: list[Account], today: dt.date) -> lis
             )
         )
     }
-    fallback = main_account(s, ids, today)
+    fallback = main_account(s, b, ids, today, viewer)
     out = []
     for a in accounts:
         came = _transfers_in(s, a.id, today - YEAR)

@@ -84,7 +84,9 @@ def signed_change(key, seq, server, link_id, **body):
     key for the peer-to-here direction, and signed by the peer (link-protocol.md §4.4)."""
     from moolakata.links.keys import direction, fingerprint, public_of, unb64
 
-    part = {"seq": seq, "asOf": clock.now().isoformat(), **body}
+    # A change reaching `seq`, from the one before it (link-protocol.md §4.4).
+    since = seq - 1 if isinstance(seq, int) and not isinstance(seq, bool) else None
+    part = {"upTo": seq, "from": since, "asOf": clock.now().isoformat(), **body}
     with server.db.tx(unscoped="test") as s:  # this server's link key is made on first use
         link = s.get(Link, link_id)
         way = direction(

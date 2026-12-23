@@ -1,0 +1,292 @@
+"""A budget's monthly totals (requirements S7.3.10, S11.3.1.2): kept by month, account and
+category, one set the source's own screens and a linked copy work their figures out from, so
+both show the same: a month and its categories, the envelopes and a card's amount owed, the plan's
+lines, cash flow and trends. A plan from history stays at the source."""
+
+import dataclasses
+import datetime as dt
+from decimal import Decimal
+
+import pytest
+
+from moolakata import exactjson, ids
+from moolakata.budgets import cash_flow_of, figures, trends_of
+from moolakata.budgets import totals as bt
+from moolakata.ids import SYSTEM
+from moolakata.links import records
+from moolakata.store.entities.accounts import Account, Category, Split, Transaction
+from moolakata.store.entities.budgets import (
+    Budget,
+    BudgetAccount,
+    BudgetLeaveOut,
+    BudgetLine,
+    BudgetMove,
+)
+
+AUG, SEP, OCT = (dt.date(2026, m, 1) for m in (8, 9, 10))
+TODAY = dt.date(2026, 10, 20)
+T0 = dt.datetime(2026, 8, 1, tzinfo=dt.UTC)
+
+
+class _World:
+    """Checking and a card the budgets count; Savings and a wallet outside them."""
+
+    def __init__(self, s, owner):
+        self.s, self.owner = s, owner
+        self.acct = {}
+        for name, kind in (("Checking", "checking"), ("Card", "credit-card"),
+                           ("Savings", "savings"), ("Wallet", "cash")):  # fmt: skip
+            a = Account(id=ids.new_id("Acct"), ownerId=owner, name=name, type=kind)
+            s.add(a)
+            self.acct[name] = a.id
+        self.cat = {}
+        for name, kind in (("Groceries", "expense"), ("Dining", "expense"), ("Rent", "expense"),
+                           ("Repairs", "expense"), ("Salary", "income"),
+                           ("Water", "expense")):  # fmt: skip
+            c = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name=name, kind=kind)
+            s.add(c)
+            self.cat[name] = c.id
+        s.flush()
+
+    def budget(self, method="tracking"):
+        b = Budget(id=ids.new_id("Bdgt"), ownerId=self.owner, name=f"B {method}", method=method,
+                   startMonth=AUG)  # fmt: skip
+        self.s.add(b)
+        self.s.flush()
+        for name in ("Checking", "Card"):
+            self.s.add(BudgetAccount(budgetId=b.id, accountId=self.acct[name], fromMonth=AUG))
+        return b
+
+    def txn(self, acct, day, amount, cat=None, to=None, parts=()):
+        amount = Decimal(amount)
+        kind = "transfer" if to else "withdrawal" if amount < 0 else "deposit"
+        t = Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=self.acct[acct],
+                        date=day, kind=kind, amount=amount,
+                        categoryId=cat and self.cat[cat])  # fmt: skip
+        self.s.add(t)
+        if to:
+            o = Transaction(createdById=SYSTEM, id=ids.new_id("Txn"), accountId=self.acct[to],
+                            date=day, kind="transfer", amount=-amount)  # fmt: skip
+            self.s.add(o)
+            self.s.flush()
+            t.transferId, o.transferId = o.id, t.id
+        self.s.flush()
+        for key, part in parts:
+            self.s.add(Split(id=ids.new_id("Split"), transactionId=t.id,
+                             categoryId=self.cat[key], amount=Decimal(part)))  # fmt: skip
+        self.s.flush()
+        return t
+
+    def history(self, b):
+        """Three months of pay, spending on both accounts, a card payment between them, money
+        moved out to Savings with no category, an uncategorised charge, a split, a refund and a
+        transaction the budget leaves out."""
+        for m in (AUG, SEP, OCT):
+            self.txn("Checking", m.replace(day=1), "5000", "Salary")
+            self.txn("Checking", m.replace(day=3), "-1500", "Rent")
+            self.txn("Card", m.replace(day=5), "-320.55", "Groceries")
+            self.txn("Checking", m.replace(day=6), "-80", "Groceries")
+            self.txn("Card", m.replace(day=4), "-45", "Dining")
+            self.txn("Checking", m.replace(day=20), "300", to="Card")  # paying the card
+        self.txn("Checking", dt.date(2026, 9, 9), "-200", to="Savings")  # to sort
+        self.txn("Checking", dt.date(2026, 9, 12), "75", to="Savings")
+        self.txn("Card", dt.date(2026, 9, 14), "-19.99")  # uncategorised
+        self.txn(
+            "Card", dt.date(2026, 9, 15), "-90", parts=(("Groceries", "-60"), ("Dining", "-30"))
+        )
+        self.txn("Card", dt.date(2026, 10, 7), "25", "Groceries")  # a refund
+        self.txn("Checking", dt.date(2026, 10, 8), "-700", "Repairs")
+        out = self.txn("Checking", dt.date(2026, 10, 9), "-999", "Dining")
+        self.s.add(BudgetLeaveOut(budgetId=b.id, transactionId=out.id, createdAt=T0))
+
+    def plan(self, b):
+        def line(cat, amount, start=AUG, **kw):
+            self.s.add(BudgetLine(id=ids.new_id("BdgLn"), budgetId=b.id, categoryId=self.cat[cat],
+                                  fromMonth=start, amount=Decimal(amount), **kw))  # fmt: skip
+
+        line("Groceries", "400", rollover=True)
+        line("Groceries", "450", SEP, rollover=True)
+        line("Rent", "1500")
+        line("Salary", "5000")
+        line("Water", "600", cadence="year")
+        line("Repairs", "100", target=Decimal(600), heldInId=self.acct["Savings"])
+        self.s.add(BudgetMove(id=ids.new_id("BdgMv"), budgetId=b.id, month=SEP,
+                              fromCategoryId=self.cat["Rent"], toCategoryId=self.cat["Groceries"],
+                              amount=Decimal(50), createdById=self.owner))  # fmt: skip
+        self.s.flush()
+
+
+def _crossed(s, b, src: bt.Source, shared: set[str], alone: bool = False) -> bt.Copy:
+    """The budget as a linked copy holds it for a viewer the accounts `shared` are shared with
+    (`alone`: with them alone of the budget's two people): its rows as records cross
+    (records.py), its totals as the source works them out for the viewer, through JSON."""
+    from moolakata.links.serve import Item
+
+    def item(i: str, kind: str, viewers: set[str]) -> Item:
+        return Item(i, kind, "", "", "", viewers)
+
+    items = {b.id: item(b.id, "budget", {"v", "w"})}
+    items |= {a: item(a, "account", {"v"} if alone else {"v", "w"}) for a in shared}
+    rows: dict[str, list[dict]] = {}
+    for source in records.sources({"budget"}):
+        for r in records.read(s, source, [b.id], [], None, 10**15, None, items):
+            rows.setdefault(r.table, []).append(exactjson.loads(exactjson.dumps(r.row)))
+    months = bt.months_of(src, TODAY)
+    totals = {f"month:{m.isoformat()[:7]}": bt.crossing(src.month(m), b.id, shared) for m in months}
+    totals["plan"] = bt.plan_crossing(src, months, set())
+    totals = exactjson.loads(exactjson.dumps(totals))
+    return bt.Copy.of(rows, totals, frozenset(shared))
+
+
+def _same(a, b, names: dict[str, str] | None = None):
+    """Two months' figures alike: what is to sort as its sums by account and way, accounts
+    named by `names` (a stand-in for the source's id)."""
+    names = names or {}
+
+    def sums(m):
+        out = {}
+        for x in m.moved:
+            k = (names.get(x.accountId, x.accountId), x.amount < 0)
+            out[k] = out.get(k, 0) + x.amount
+        return out
+
+    assert sums(a) == sums(b)
+    da, db = dict(a.__dict__), dict(b.__dict__)
+    for d in (da, db):
+        d.pop("moved")
+        d["rows"] = [
+            dataclasses.replace(r, heldInId=names.get(r.heldInId, r.heldInId)) for r in d["rows"]
+        ]
+        d["cards"] = [(names.get(c.accountId, c.accountId), c) for c in d.pop("cards")]
+    for (ka, ca), (kb, cb) in zip(da["cards"], db["cards"], strict=True):
+        assert ka == kb
+        assert (ca.setAside, ca.owed, ca.paid) == (cb.setAside, cb.owed, cb.paid)
+    da.pop("cards"), db.pop("cards")
+    assert da == db
+
+
+@pytest.mark.parametrize("method", ["tracking", "envelope"])
+def test_the_source_and_a_linked_copy_work_out_the_same_figures(unscoped, method):
+    """S7.3.10, S11.3.1.2: from the same totals, the month's lines (carried, put in, moved,
+    spent, a reserve's balance, a yearly line against its year), what isn't in the plan, the
+    Spent card, what is uncategorised, an envelope budget's To Budget and its cards' amounts owed
+    and set aside, cash flow and trends are the same at the source and in its copy."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget(method)
+    w.history(b)
+    w.plan(b)
+    src = bt.Source(s, b)
+    copy = _crossed(s, b, src, set(w.acct.values()))
+    for m in (AUG, SEP, OCT):
+        here, there = figures(src, m, TODAY), figures(copy, m, TODAY)
+        _same(here, there)
+        assert cash_flow_of(src, m) == cash_flow_of(copy, m)
+    assert trends_of(src, OCT, None, 12) == trends_of(copy, OCT, None, 12)
+    groceries = w.cat["Groceries"]
+    assert trends_of(src, OCT, groceries, 3) == trends_of(copy, OCT, groceries, 3)
+    sep = figures(copy, SEP, TODAY)
+    assert sep.uncategorised == 1
+    assert sorted(x.amount for x in sep.moved) == [Decimal(-200), Decimal(75)]
+    if method == "envelope":
+        (card,) = sep.cards
+        assert card.accountId == w.acct["Card"]
+        assert card.owed == figures(src, SEP, TODAY).cards[0].owed > 0
+
+
+def test_an_account_not_shared_is_named_by_a_stand_in_and_the_figures_are_unchanged(unscoped):
+    """S11.3.1.2: an account not shared with the viewer crosses in the totals under a stand-in
+    of its own, the same every month and never its id, and the figures worked out are the
+    same, its card's amount owed among them."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget("envelope")
+    w.history(b)
+    w.plan(b)
+    src = bt.Source(s, b)
+    shared = {w.acct["Checking"]}
+    copy = _crossed(s, b, src, shared)
+    card, savings = w.acct["Card"], w.acct["Savings"]
+    stand_in = bt.stand_in(b.id, card)
+    assert stand_in.startswith("~") and card not in stand_in
+    # A reserve's account not shared is named by its stand-in too.
+    names = {card: stand_in, savings: bt.stand_in(b.id, savings)}
+    for m in (AUG, SEP, OCT):
+        assert sorted(copy.month(m).ids()) == sorted([w.acct["Checking"], stand_in])
+        _same(figures(src, m, TODAY), figures(copy, m, TODAY), names)
+    crossed = bt.crossing(src.month(SEP), b.id, shared)
+    assert card not in exactjson.dumps(crossed)
+
+
+def test_accounts_shared_with_the_viewer_alone_are_matched_up_by_their_ids_in_the_copy(unscoped):
+    """S11.3.1: the budget's rows name accounts not shared with both its people by stand-ins,
+    the viewer's totals by their ids; the copy takes the viewer's own back to their ids, so a
+    reserve's account and a payment to a card come out as at the source."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget("envelope")
+    w.history(b)
+    w.plan(b)
+    card = w.acct["Card"]
+    s.add(BudgetMove(id=ids.new_id("BdgMv"), budgetId=b.id, month=SEP, cardId=card,
+                     fromCategoryId=w.cat["Groceries"], amount=Decimal(30),
+                     createdById=owner))  # fmt: skip
+    s.flush()
+    src = bt.Source(s, b)
+    copy = _crossed(s, b, src, set(w.acct.values()), alone=True)
+    assert [mv.cardId for mv in copy.moves if mv.cardId] == [card]
+    assert {ln.heldInId for ln in copy.lines if ln.heldInId} == {w.acct["Savings"]}
+    for m in (AUG, SEP, OCT):
+        _same(figures(src, m, TODAY), figures(copy, m, TODAY))
+
+
+def test_a_months_figure_for_a_category_is_the_sum_over_its_accounts(unscoped):
+    """S7.3.10: each account is counted with the others the budget counts that month, so the
+    card payment between them counts nowhere; a category's figure is the sum over them, and
+    each account keeps the first day it was counted in each category."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget()
+    w.history(b)
+    sep = bt.Source(s, b).month(SEP)
+    by = {a.accountId: a for a in sep.accounts}
+    chk, card = by[w.acct["Checking"]], by[w.acct["Card"]]
+    assert card.card and not chk.card
+    g = w.cat["Groceries"]
+    assert chk.totals[g] == Decimal("-80") and card.totals[g] == Decimal("-380.55")
+    assert sep.summed()[g] == Decimal("-460.55")
+    assert card.first[g] == dt.date(2026, 9, 5)
+    assert (chk.movedOut, chk.movedIn) == (Decimal(-200), Decimal(75))
+    assert (card.uncategorised, chk.uncategorised) == (1, 0)
+    # The payment between the two counts in neither, and isn't to sort.
+    assert all(x.otherAccountId != w.acct["Card"] for x in sep.moved())
+
+
+def test_the_totals_carry_no_plan_from_history(unscoped):
+    """S7.1.5, S11.3.1.2: a plan from history is proposed at the source alone: the totals hold
+    the months, the categories they name, the years' Gifts and Giving and the projections, and
+    nothing proposed."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget()
+    w.history(b)
+    w.plan(b)
+    src = bt.Source(s, b)
+    months = bt.months_of(src, TODAY)
+    assert months[0] == dt.date(2025, 11, 1) and months[-1] == OCT
+    got = bt.plan_crossing(src, months, set())
+    assert set(got) == {"categories", "elsewhere", "projections"}
+    assert {c["id"] for c in got["categories"]} >= {w.cat["Groceries"], w.cat["Dining"]}
+    for m in months:
+        assert set(bt.crossing(src.month(m), b.id, set())) == {"month", "accounts"}
+
+
+def test_a_copy_without_a_months_totals_counts_nothing_in_it(unscoped):
+    """S11.3.1.2: a month the copy holds no totals for is one with nothing counted."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget()
+    copy = _crossed(s, b, bt.Source(s, b), set())
+    empty = copy.month(dt.date(2020, 1, 1))
+    assert empty.accounts == () and empty.summed() == {} and empty.uncategorised() == 0
+    assert copy.elsewhere(2020) == {} and copy.contribution("Proj_x") is None

@@ -40,6 +40,18 @@ Doc = Table(
     info={"sortings": declare({"default": ("itemId", "path", "viewer")})},
 )
 
+# A budget's monthly totals (S11.3.1.2, link-protocol.md §6), as its source worked them out
+# for one person: a month's, `plan` or `recurring`, by key.
+Totals = Table(
+    "Totals",
+    metadata,
+    Column("itemId", Text, primary_key=True),
+    Column("viewer", Text, primary_key=True),  # the local user they were worked out for
+    Column("key", Text, primary_key=True),
+    Column("figures", Text, nullable=False),  # JSON
+    info={"sortings": declare({"default": ("itemId", "viewer", "key")})},
+)
+
 # A receipt or a tax book's document file that crossed (S11.9.6): its sealed file's name and
 # the length and hash of its plain bytes, as signed at the source.
 File = Table(
@@ -57,12 +69,31 @@ File = Table(
 )
 
 # The changes applied, in order (S11.9.5).
+# The records a shared item brought, each as its source wrote it, with the `changeSeq` of its
+# last write there (link-protocol.md §4.4): a row is kept per item it came for.
+Row = Table(
+    "Row",
+    metadata,
+    Column("itemId", Text, primary_key=True),
+    Column("tbl", Text, primary_key=True),  # its table at the source
+    Column("key", Text, primary_key=True),  # its id there, or its table and primary key
+    Column("changeSeq", Integer, nullable=False),
+    Column("body", Text, nullable=False),  # JSON: the row whole, in the source's schema
+    info={"sortings": declare({"default": ("itemId", "tbl", "key")})},
+)
+
+# The changes applied, in order (S11.9.5): each part's `upTo` and `from`, whether more parts
+# of its change follow it, and the source's schema revision it was read at (S11.9.11).
 Applied = Table(
     "Applied",
     metadata,
-    Column("seq", Integer, primary_key=True),
+    Column("n", Integer, primary_key=True, autoincrement=True),
+    Column("upTo", Integer, nullable=False),
+    Column("since", Integer),
+    Column("more", Integer, nullable=False),
     Column("appliedAt", Text, nullable=False),
-    info={"sortings": declare({"default": ("seq",)})},
+    Column("revision", Text),
+    info={"sortings": declare({"default": ("n",), "newest first": ("-n",)})},
 )
 
 Revision = Table(
@@ -72,8 +103,32 @@ Revision = Table(
     info={"sortings": declare({"default": ("n",)})},
 )
 
+
+def _by_up_to(conn) -> None:
+    """Changes by `upTo` (link-protocol.md §4.4): the records a copy holds, and the changes
+    applied by how far they reach. A copy that recorded them by the source's sequence starts its
+    record again."""
+    had = [r[1] for r in conn.exec_driver_sql('PRAGMA table_info("Applied")').fetchall()]
+    if had and "upTo" not in had:
+        conn.exec_driver_sql('DROP TABLE "Applied"')
+    metadata.create_all(conn)
+
+
+def _with_revision(conn) -> None:
+    """Each change applied names the source's revision it was read at, so a change from a later
+    one migrates the copy first (S11.9.11)."""
+    had = [r[1] for r in conn.exec_driver_sql('PRAGMA table_info("Applied")').fetchall()]
+    if "revision" not in had:
+        conn.exec_driver_sql('ALTER TABLE "Applied" ADD COLUMN revision TEXT')
+
+
+def _with_totals(conn) -> None:
+    """A budget's monthly totals, from which the copy works its figures out (S7.3.10)."""
+    Totals.create(conn, checkfirst=True)
+
+
 # Each revision of the copy's schema, in order; the copy records the last one applied.
-REVISIONS = [lambda conn: metadata.create_all(conn)]
+REVISIONS = [lambda conn: metadata.create_all(conn), _by_up_to, _with_revision, _with_totals]
 
 
 def upgrade(engine: Engine) -> int:

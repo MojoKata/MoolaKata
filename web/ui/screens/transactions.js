@@ -1,6 +1,6 @@
 // Transactions (requirements S12.2.3): the Transactions tab, every account's transactions
 // together, searched by payee or memo and filtered by the grid's columns, with bulk categorise
-// and Import; and the Rules tab (S12.2.3.2), each at its own address.
+// and Import; the Rules tab (S12.2.3.2); and the Tags tab (S12.2.3.3), each at its own address.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -16,6 +16,7 @@ import { TxActions, TxGrid, useTxResult } from '../components/txtable.js';
 import { startFilters } from '../kit/grid/filtering.js';
 import { ImportDialog } from './import.js';
 import { RulesTab } from '../components/rules.js';
+import { TagsTab } from '../components/tags-tab.js';
 import { TransactionDialog } from './transaction-dialog.js';
 import { Action, StatePill } from '../kit/state.js';
 
@@ -25,18 +26,23 @@ const NEEDING = JSON.stringify({ category: { $eq: null } });
 const TABS = /** @type {[string, string, string][]} */ ([
   ['list', 'Transactions', '/ui/transactions'],
   ['rules', 'Rules', '/ui/transactions/rules'],
+  ['tags', 'Tags', '/ui/transactions/tags'],
 ]);
 
 /** @param {{ tab?: string, id?: string }} p */
 export default function Transactions({ tab, id }) {
   useTitle('Transactions');
-  const current = tab === 'rules' ? 'rules' : 'list';
+  const current = tab === 'rules' || tab === 'tags' ? tab : 'list';
   return html`
     <${PageHead}>
       <${Tabs} tabs=${TABS} current=${current} base="/ui/transactions" />
       </${PageHead}>
       <${PageBody} list=${current === 'list'}>
-    ${current === 'rules' ? html`<${RulesTab} id=${id} />` : html`<${TransactionList} />`}
+    ${current === 'rules'
+      ? html`<${RulesTab} id=${id} />`
+      : current === 'tags'
+      ? html`<${TagsTab} />`
+      : html`<${TransactionList} />`}
     </${PageBody}>
   `;
 }

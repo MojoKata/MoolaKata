@@ -227,7 +227,7 @@ export function CategoryDialog({ close, cat, kind, parentId }) {
             disabled=${locked || hasKids} options=${[
               ['', 'Nothing: a top-level category'],
               ...parents(cats.list, cat?.id).map((c) => [c.id, c.path]),
-            ]} hint=${hasKids
+            ]} tip=${hasKids
               ? 'It has categories of its own, so it stays at the top.'
               : locked
               ? lockedWhy(cat)

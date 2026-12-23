@@ -329,6 +329,82 @@ def test_no_paragraph_explains_around_a_value():
     assert not found, "explanations around a value (to the guide):\n" + "\n".join(found)
 
 
+def test_a_secondary_line_is_found():
+    src = """html`<p class="small dim">What this dialog is for, in a sentence here.</p>
+      <p class="small dim">Kept until ${date} by the retention rule of its category.</p>
+      <span class="dim">${n} items</span>
+      <p class="small dim">${on ? 'Counted when it is funded, its grants not again.' : 'Short'}</p>
+      <p class="small dim">${WHY}</p>
+      <p class="small dim">${due ? `Due on ${when}, and paid from the joint account.` : ''}</p>
+      <${Empty}>No saved plans yet, so far, in this book</${Empty}>
+      <div class="notice"><span class="small">Nothing is backed up first for this one.</span></div>
+      <${Dialog} title="A" note="It works once, for twenty-four hours." />
+      <${Field} label="B" hint=${big ? 'A written acknowledgement is needed for it.' : null} />`;
+const WHY = 'Its latest valuation is over a year old now.';"""
+    assert [w for _, w in uitext.secondary_lines(src)] == [
+        "What this dialog is for, in a sentence here.",
+        "Kept until … by the retention rule of its category.",
+        "Counted when it is funded, its grants not again.",
+        "Its latest valuation is over a year old now.",
+        "Due on …, and paid from the joint account.",
+        "It works once, for twenty-four hours.",
+        "A written acknowledgement is needed for it.",
+    ]
+
+
+# The secondary lines (a form's, a card's, a dialog's or a row's small or dim line, a dialog's
+# note, a field's hint) whose fixed words stay (R3.12): each a label, a value, the page's state
+# or a warning while it applies, by its file and its words' start, with why. Those ANSWERS and
+# AROUND_VALUES keep are kept here too.
+KEPT = {
+    ("components/categories.js", "No budget you can see"): "the merge's consequence: none",
+    ("components/items.js", "… fine oz × spot"): "a value worked out, or why it isn't yet",
+    ("components/loan.js", "… · on or after the start"): "a row's state: it fits the start now",
+    ("components/loan.js", "can be dropped on request"): "PMI's state, with its date",
+    ("components/receipt.js", "Read from the PDF's text layer"): "how this receipt was read",
+    ("components/storage.js", "Under 7 years"): "a warning while the years are under 7",
+    ("components/taxpanels.js", "… 's Form 8606 basis"): "values, each labelled",
+    ("components/tokens.js", "It is shown once"): "a warning: closing loses the token",
+    ("components/txtable.js", "transfer · an account"): "where it is paired: unseen",
+    ("components/wallet.js", "… addresses watched"): "counts, and when they were checked",
+    ("screens/account.js", "The file's running balance"): "a mismatch's state, where it starts",
+    ("screens/account.js", "Up to …; no earlier balance"): "an anchor's state: none before it",
+    ("screens/budgets.js", "more is assigned than"): "To Budget's label, a warning below 0",
+    ("screens/budgets.js", "Moved in from the"): "a figure's label",
+    ("screens/budgets.js", "Spent or refunded from"): "a figure's label",
+    ("screens/budgets.js", "Deposits that may pay"): "a list's label",
+    ("screens/budgets.js", "money for its reserves"): "a field's label",
+    ("screens/gift-dialogs.js", "A birth year that differs"): "a warning while it differs",
+    ("screens/giving.js", "the fund · not in net"): "the fund's state",
+    ("screens/import.js", "… line … below the rows"): "what the mapping read: lines left out",
+    ("screens/import.js", "The ending value becomes"): "Import's consequence, with its date",
+    ("screens/import.js", "This account is kept by snapshots"): "Import's consequence, dated",
+    ("screens/portfolios.js", "Your accounts, and shared"): "what the portfolio holds",
+    ("screens/projections.js", "saving … a month"): "a result worked out",
+    ("screens/settings.js", "· needed by"): "a previous key's state: what still needs it",
+    ("screens/transaction-dialog.js", "left out: counts"): "the transaction's state in a budget",
+}
+
+
+def test_no_secondary_line_explains():
+    """A secondary line shows (a label, a value, the page's state, a warning while it applies);
+    what explains is in the guide, and what explains a value here is its tooltip (R3.12)."""
+    found = [
+        f"{name}:{line} {words[:90]!r}"
+        for name, src in uitext.sources()
+        for line, words in uitext.secondary_lines(src)
+        if not any(n == name and words.startswith(w) for n, w in KEPT.keys() | ANSWERS)
+        and not any(n == name and w in words for n, w in AROUND_VALUES)
+    ]
+    assert not found, "explaining secondary lines (to the guide or a tooltip):\n" + "\n".join(found)
+
+
+def test_each_secondary_line_kept_is_still_there():
+    for name, words in KEPT:
+        src = (paths.UI / name).read_text()
+        assert any(w.startswith(words) for _, w in uitext.secondary_lines(src)), (name, words)
+
+
 def field_labels() -> set[str]:
     out = set()
     for _, src in uitext.sources():
@@ -391,6 +467,8 @@ SUBTITLES = {
     ("screens/new-server.js", "They're shown here once"),  # the consequence of going on
     ("screens/signin.js", "An admin switched it off"),  # the account's state
     ("screens/signin.js", "Your session ended"),  # the answer to a session that expired
+    ("screens/signin.js", "Changes you hadn't saved"),  # what a session that ended cost
+    ("screens/locked.js", "Changes you hadn't saved"),  # what the lock cost
 }
 
 

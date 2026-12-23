@@ -103,7 +103,7 @@ document is the protocol's statement; the code that speaks it is `web/server/src
 | `POST /link/v1/join` | yes, by the caller's own key | an invitation | answers a link code (section 4.1); no directory crosses |
 | `POST /link/v1/exchange` | yes | active; paused, for removals and narrowings alone (section 4.3.6); pending on the joining side | the directories both ways, and the answering side's change for the caller (section 4.3) |
 | `POST /link/v1/next` | yes | active | the next part of a large change the caller is pulling (section 4.4) |
-| `POST /link/v1/deliver` | yes | active; paused, a change of removals and narrowings alone (section 4.3.6) | the caller's change for the answering side; or, before it, one of its receipts, sealed, as `deliver?file=<id>` (section 4.3) |
+| `POST /link/v1/deliver` | yes | active; paused, a change of removals and narrowings alone, or `refused` alone (section 4.3.6) | the caller's change for the answering side; or, before it, one of its receipts, sealed, as `deliver?file=<id>` (section 4.3); or `{refused: {message}}`, that the caller refused the change the answering side's answer carried (section 4.3.5) |
 | `POST /link/v1/file` | yes | active | `{id}`: one of the answering side's receipts, sealed to the caller's copy key (section 4.4), as `application/octet-stream`, refused `not-shared` unless a share to that link includes it; the answer's signature takes the sealed bytes' SHA-256 in place of the body's hash, and the caller checks it before keeping the file, which it can while its copy is locked; the plaintext's SHA-256, which the change carried sealed, is checked as the copy shows the file (S11.9.6.4) |
 | `POST /link/v1/certificate` | yes | active, paused | `{fingerprint}`: the caller's next TLS certificate key, announced before it is used (section 4.5) |
 | `POST /link/v1/end` | yes | requested, pending, active, paused | the link ended on the calling side |
@@ -174,7 +174,7 @@ S10.10.1), used only for gifts.
    link at a time; while its own runs, it answers the peer's `exchange`, `next` and change
    `deliver` for that link with `busy` (section 7) rather than wait, so two servers exchanging
    with each other at once never wait on each other.
-2. The caller sends `{…directory, have, wantFull, registryOnly, copyKey}`: `have` is the
+2. The caller sends `{…directory, have, wantFull, registryOnly, copyKey, cursor}`: `have` is the
    `upTo` of the last change it took from the answering side (section 4.4), `wantFull` asks
    for everything (a new or reset copy, a change out of sequence, a copy at a later schema
    revision than the change), `registryOnly` asks for the registry alone, while the caller's
@@ -182,17 +182,21 @@ S10.10.1), used only for gifts.
    answering side's release takes everything, section 5.5), or its removals and narrowings
    alone, while its link is
    paused (section 4.3.6), and `copyKey` is the public key of the caller's linked copy for
-   this link (S11.9.2.2), which the answering side seals its change to. Before the
-   caller's copy has an access key, `copyKey` is absent and the answer carries only the
-   change's registry (section 4.4).
+   this link (S11.9.2.2), which the answering side seals its change to, and `cursor`, sent
+   only while a change from the answering side is under way here, is the `cursor` of the last
+   part taken, so the change carries on from it rather than starting again (section 4.4.3).
+   Before the caller's copy has an access key, `copyKey` is absent and the answer carries only
+   the change's registry (section 4.4).
 3. The answer carries `{…directory, state, version, protocol, have, wantFull, registryOnly,
-   copyKey}` for the other direction, `protocol` being the one it answers in, and `change`,
-   the first part of the answering side's change for the caller, when there is one, with
+   copyKey, cursor}` for the other direction, `protocol` being the one it answers in, and
+   `change`, the first part of the answering side's change for the caller, when there is one,
+   or the part the caller's `cursor` names, when it starts from the caller's `have`, with
    `cursor` when more parts are to come (section 4.4.3); the caller asks for each with
    `next`, sending its `have` and the `cursor`, until a part comes without one.
 4. The caller then makes its own change for the answering side, from the `have`, `wantFull` and
-   `copyKey` in the answer, and sends it with `deliver`, a part at a time, each answered with
-   the new `have`. The caller's receipts for a part travel in `deliver` calls of their own
+   `copyKey` in the answer, carrying on from the answer's `cursor` when it names a change of
+   the caller's under way there, and sends it with `deliver`, a part at a time, each answered
+   with the new `have`, which reaches the change's `upTo` with its last part. The caller's receipts for a part travel in `deliver` calls of their own
    before it: each one's sealed bytes as the body, `application/octet-stream`, to
    `/link/v1/deliver?file=<id>`, so the receipt's name is in the path the signature covers
    (section 3.1) and the answering side refuses one it doesn't find there; the call is signed
@@ -217,7 +221,12 @@ S10.10.1), used only for gifts.
    is the other way round: recorded apart again, with the peer's reason (its `message`, its
    HTML tags stripped, kept only when what is left is one printable line of up to 200
    characters, section 7), the link shows *refused by* the peer, never *unreachable*, and is
-   alerted at once, until the peer takes a change this side delivers or has all this side has.
+   alerted at once, until the peer takes a change this side delivers or has all this side
+   has. A caller that refuses the change the answer to its `exchange` carried tells the
+   answering side at once, in a `deliver` of `{refused: {message}}` with its reason, which
+   the answering side records as it records a `change-refused` answer: it shows *refused by*
+   the caller until the caller's next `have` reaches the change it answered with last, or
+   all it has, so *refused by* holds whichever side calls.
 6. **A paused link exchanges its removals and narrowings alone**, in both directions,
    whichever side paused it, so a share taken back, or a person taken off a share, still
    crosses it while data and files don't (S11.4); an end crosses with `end`, as on any link.
@@ -254,11 +263,12 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 | `full` | registry | it replaces everything the receiver has from this link |
 | `items` | registry | items added or changed: `id`, `kind` (section 6), `ownerName`, `sharedAt`, `viewers` (the receiver's user ids it names), `includeReceipts`, `version` |
 | `removed` | registry | ids of items no longer shared |
+| `whole` | registry | in a change's first part, ids of the items it sends whole (section 4.4.1), whose rows the receiver's copy clears before it applies the part |
 | `narrowed` | registry | in a paused link's change alone (section 4.3.6): each item still shared whose people some were taken off, its `id` and the `viewers` it no longer names |
 | `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `records`, how many records (`rows`) they hold, and `recordsTotal`, how many the whole change holds; `fileBytes`, the bytes of the receipts' files they send (`fetch`, or the `deliver` calls before them), and `fileBytesTotal`, those of every file the whole change sends. The sender counts both totals exactly, in the read transaction of the first part, so they stay the same in every part |
 | `cursor` | registry | in a large change's parts, where the next part starts (the date and record reached); absent in the last part |
 | `fetch` | registry | the ids of the receipts the part sends, so the receiver can fetch them (or take them from the `deliver` calls before it) while its copy is locked |
-| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the key and its figures, and the stamp they were worked out at); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; `files`, receipts' files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text, its public tags (never a private one, S9.6.1) and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver finds that from the bytes); and `filesRemoved` (unshared, or pruned at the source, S14.10.6) |
+| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the `key` and its `figures`, and the `stamp` they were worked out at, section 6); `totalsRemoved` (`itemId`, `viewer`, `key`); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; `files`, receipts' files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text, its public tags (never a private one, S9.6.1) and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver finds that from the bytes); and `filesRemoved` (unshared, or pruned at the source, S14.10.6) |
 | `signature` | — | Ed25519 by the sender's link key over the registry and the SHA-256 of `sealed`, as canonical JSON (keys sorted, no spaces) |
 
 A receipt's bytes are sealed by the source the same way, under the label `moolakata link
@@ -269,13 +279,25 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
 `shared.db`, and never takes it from the change (S11.9.6.5).
 
 1. **What a change holds**, by kind (section 6): the records of its shared items with a
-   `changeSeq` above `from` and up to `upTo` (all of them when `full`, or for an item newly
-   shared or naming someone new); a budget's monthly totals; and the documents the sender
+   `changeSeq` above `from` and up to `upTo` (all of them when `full`, or for an item sent
+   whole: one newly shared, naming other people than it did, or whose share's Include receipts
+   changed, and every person, gift plan, budget and tax book when any item is shared, taken
+   back or names other people, their rows hanging on the others; the first part names them in
+   `whole`, and the receiver's copy clears their rows before it applies it, so it holds only
+   what is shared);
+   a budget's monthly totals; and the documents the sender
    works out, each for the person it names (`viewer`), with the code its own screens use. A
    row or figure names an account that isn't shared with the same people only as *an account
    not shared* (S11.3.1).
 2. **Finding what changed.** Records are found by their `changeSeq` (schema.md §8), so the
-   sender keeps nothing for them but what the receiver tells it in `have`. Totals and
+   sender keeps nothing for them but what the receiver tells it in `have`; a row an item's
+   own rows use (a category, an instrument, a close) crosses when it was written after `from`
+   or when every row that uses it was, so a row newly used crosses with the first that uses
+   it. Receipts' files are found the same way, by the `changeSeq` of the receipt, of what
+   attaches it and of its tags, read a chunk at a time, so a part holds no more of them than
+   it sends; an item's files go whole when the peer has none of them (the item new to it, or
+   its share starting to include receipts), and a share that stops takes back, in `filesRemoved`, every file it
+   sent, as a receipt detached, deleted or pruned is. Totals and
    documents are worked out in the same read transaction as the records, its data version
    read first, so all of a change is as of one `upTo`; each carries its `stamp`, that version
    and the day. The sender keeps, for each, the stamp and hash it sent, and works it out again
@@ -398,13 +420,13 @@ release:
 
 | Kind | Records (`rows`) | Worked out at the source |
 |---|---|---|
-| `account` | the account and its type's rows, its transactions, splits, reimbursements, transfer pairs, lots, picks, corporate actions, stated holdings, holding checks, option contracts, strategies, statement balances and reconciliations; the instruments and categories they use; its transactions' public tags; the closes of what it holds or watches, and its owner's typed prices for them; a wallet as its balance, transactions and holdings, never its keys or addresses | — |
+| `account` | the account and its type's rows, its transactions, splits, reimbursements, transfer pairs, lots, picks, corporate actions, stated holdings, holding checks, option contracts, strategies, statement balances and reconciliations; the instruments and categories they use; its transactions' public tags; its receipts' links (how many a transaction has); the closes of what it holds, has held or has options on, and its owner's typed prices for them; a wallet as its balance, transactions and holdings, never its keys or addresses; never its connection, its node wallet's name or what an import keyed it by | — |
 | `person` | the person, and relationships between two people both shared with the viewer | — |
-| `gift-plan` | the plan, its receivers, givers, budgets and gifts; a gift's linked transaction as a small entry (date, amount, account or *an account not shared*); when the plan includes receipts for its linked readers, a gift's documents (their file names, notes and links) and their files (`files`), which otherwise stay home (S11.5.1) | — |
+| `gift-plan` | the plan, its receivers (each person's name and sex alone), givers, budgets and gifts; a gift's linked transaction as a small entry (date, amount, account or *an account not shared*); when the plan includes receipts for its linked readers, a gift's documents (their file names, notes and links) and their files (`files`), which otherwise stay home (S11.5.1) | — |
 | `portfolio` | the portfolio and which accounts it holds; the closes of its benchmark, from the earliest day of its accounts | — |
-| `budget` | the budget, the accounts it counts by month, its plan lines, moves and reviews | `totals`: per month and category, per month and account, per recurring series (S7.3.10) |
-| `tax-book` | the book, its filers, the accounts it counts, dependents, filings, changes, estimated payments and documents; when the share includes receipts, the documents' files (`files`) and file names; otherwise the documents alone, with no file name or file (S11.5.1) | `docs`: each panel; an unticked book's document list leaves out the file names |
-| `giving-plan` | the plan, its organisations and donations | `docs`: the year's giving and its donations |
+| `budget` | the budget, the accounts it counts by month, the transactions it leaves out, its plan lines, moves and reviews, and the categories they name with their parents; an account these rows name (one counted, what pays or feeds it, a reserve's, a card paid) by its id only when it is shared with the same people, otherwise by the stand-in its totals name it by, and a move's transaction of such an account by a stand-in of the budget and the transaction alike; a transaction it leaves out only when its account is shared with the same people | `totals`, each for one `viewer` and keyed (S7.3.10): `month:YYYY-MM`, each account the budget counts that month, by its id when it is shared with the viewer and otherwise by a stand-in (`~` and 12 hex digits, the same for that budget and account every month), with whether it is a card, its place among them by name, per category the signed total and the first day counted, what moved out and in with no category, how many are uncategorised, and an envelope budget's month-end balance and payments to a card from the budget's own accounts; `plan`, the categories the totals name with their parents, each year's Gifts and Giving amounts, and the projections of its savings lines the viewer may read; `recurring`, each recurring series as the Recurring tab lists it. No plan from history |
+| `tax-book` | the book, its filers, the accounts it counts (one not shared with the same people by a stand-in of the book and the account, as a budget's), dependents and their accounts (only those shared with the same people), filings, changes, estimated payments and documents; when the share includes receipts, the documents' files (`files`) and file names; otherwise the documents alone, with no file name or file (S11.5.1) | `docs`: each panel; an unticked book's document list leaves out the file names |
+| `giving-plan` | the plan, its owner's organisations and the donations of its year | `docs`: the year's giving and its donations |
 | `projection` | — | `docs`: the projection |
 
 Items of a kind the receiver's worker doesn't know are kept in its copy and not shown

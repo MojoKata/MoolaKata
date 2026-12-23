@@ -1,9 +1,10 @@
 # Budgets
 
-The budgets shared with you, in tabs: **This Month** (its's plan and spending by category),
+The budgets shared with you, in tabs: **This Month** (its plan and spending by category),
 **Trends** (spending by category over the months), **Cash Flow** (money in and out by month) and
-**Recurring** (the bills and income that repeat). Everything here is read only and comes from that household's server; nothing is worked
-out again here.
+**Recurring** (the bills and income that repeat). Everything here is read only. Its figures come
+from that household's monthly totals, worked out as its own screens work them out, so they are the
+figures that household sees.
 
 ## The header strip {#strip}
 
