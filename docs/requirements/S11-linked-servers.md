@@ -161,10 +161,11 @@ preparer.
 5. **What crosses a link, and what never does**:
    1. **Receipts** cross only when the owner ticks **Include receipts** on the share to that
       link, or a gift plan's giver ticks it for its linked readers (off by default). Receipts
-      are large and personal, so sending them is a choice made per share. They then travel with their dates, amounts, payees and the text read from them
-      (S9.8), so the receiving side never runs OCR on them. Without the tick, the other side
-      sees only how many receipts a transaction has, and a gift's documents (their file names,
-      notes and links) stay home too. A tax book shared with the tick sends its document files
+      are large and personal, so sending them is a choice made per share. They then travel
+      with their dates, amounts, payees, public tags (S9.6.1) and the text read from them (S9.8),
+      so the receiving side never runs OCR on them. Without the tick, the other side sees only
+      how many receipts a transaction has, and a gift's documents (their file names, notes and
+      links) stay home too. A tax book shared with the tick sends its document files
       the same way (a W-2, a 1099), each named by its form and issuer, opened from the linked
       book's **Documents** tab; without it they stay home, and the tab lists the documents
       alone.
@@ -199,11 +200,18 @@ preparer.
    reason this server shows* is said instead), and it lasts until the peer takes a change this
    server sends, or has all of it. *Pull now* says each the same way its alert does
    (S12.11.1.1).
-   1. **Progress**: while a pull is under way, how far it has come both in time and in
-      quantity: *Up to Jul 1, 2024 (47 MB of 2 GB)*, the day being the newest record applied so
-      far and the sizes what has arrived of what the source said it would send, with **two
-      thin bars** under it: one by date, from the oldest record the change holds to today,
-      filled to the day reached, and one by size.
+   1. **Progress**: while a pull is under way, how far it has come, in **three thin bars**
+      under a line that says the same: *Up to Jul 1, 2024 · 412,300 of 1,904,112 records ·
+      47 MB of 1.2 GB of files*.
+      1. **By date**: from the oldest record the change holds to today, filled to the newest
+         day the parts taken so far reach.
+      2. **By records**: the records taken so far of the change's whole, an exact count the
+         source makes as it reads the change's first part (`docs/link-protocol.md` §4.4).
+      3. **By file bytes**: the bytes of the change's receipts and documents that have arrived
+         of all it sends, exact, the source counting them at the first part too. It shows only
+         while files are due: not for a change that sends none, and gone once they have all
+         arrived, or once the change is taken and those still missing wait as *not arrived*
+         (S11.4); a later exchange that sends files shows it again.
    2. **Pause** stops data and files crossing the link, both ways, for a **duration** the
       admin types (S12.13), at most 52 weeks, after which the link resumes on its own; a longer
       stop is what *End link* is for. A paused link still pulls, and answers the peer's pulls,
@@ -395,10 +403,12 @@ preparer.
     running the exact MoolaKata release its source runs, so a copy is only ever shown by the
     code that wrote it, whichever releases the two servers run and as they move on.
     1. **The worker** is a sandboxed process, as the receipt reader is (S9.8.4): that
-       release's server and pages, installed from the release's bundle (S17.10.2), checked
-       against the release's attestation before it is installed, with no network and nothing
-       on disk but its link's copy folder. It serves the linked window (S12.10), through this
-       server, to the people the copy's shares name, and holds the copy's database key only
+       release's server and pages, with no network and nothing on disk but its link's copy
+       folder. It is installed from the release's **bundle** (S17.10.2), one per architecture,
+       which holds MoolaKata's wheel and every dependency's and is attested as the release's
+       images are, so a worker is installed from GitHub alone; the bundle is checked against
+       its attestation before it is installed. It serves the linked window (S12.10), through
+       this server, to the people the copy's shares name, and holds the copy's database key only
        while the copy is unlocked (S11.9.3). One worker serves every link whose source runs
        that release, and it stops when none of its windows is open.
     2. **Consent**: fetching a release from GitHub is a call out (R3.1), which the receiving
@@ -408,9 +418,11 @@ preparer.
        When the source runs a release this server doesn't have, it is fetched at once, so its
        worker is ready before the first change in the new schema is applied.
     4. **When no worker can run**: the source runs a release that wasn't published (a
-       development build) or was published more than 12 months ago, or its release isn't yet
-       allowed or downloaded. The copy keeps what it has, its pulls bring only what is shared
-       and removed (S11.4), and its window says what's missing (S12.10.6): *doe-parents runs
-       MoolaKata 1.6, which this server can't show yet: allow downloads in Settings › Linked
-       Servers*, *…: downloading it*, or *…: a release more than 12 months old isn't shown*.
-       The first pull once a worker can run catches up from what the copy holds.
+       development build) or was published more than 12 months before today, or its release
+       isn't yet allowed or downloaded. The 12 months are counted back from the day this
+       server checks, whatever release it runs itself, so a source that stays on one release
+       is shown until that release turns 12 months old. The copy keeps what it has, its pulls
+       bring only what is shared and removed (S11.4), and its window says what's missing
+       (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server can't show yet: allow
+       downloads in Settings › Linked Servers*, *…: downloading it*, or *…: a release more than
+       12 months old isn't shown*. The first pull once a worker can run catches up from what the copy holds.

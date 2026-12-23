@@ -18,9 +18,11 @@
        1. the household's **avatar and name** in place of this household's, always as the
           source server sets them (S16.1);
        2. the sidebar tinted with **a colour each user chooses** for that household, from a
-          fixed palette that reads well in dark and light themes. A new household gets the
-          next unused colour. The name, avatar and a header strip always show as well, so
-          colour is never the only sign;
+          fixed palette that reads well in dark and light themes, with the palette button in
+          the user tile: the colour picker button (S17.3.10.9), whose menu holds the palette's
+          colours, that household's marked, and a click on one tints the window at once. A
+          new household gets the next unused colour. The name, avatar and a header strip
+          always show as well, so colour is never the only sign;
        3. a **header strip**: *doe-parents · read only · synced 41 min ago · unlocked by
           Jane at 14:05 · Lock now*;
        4. the screens for the kinds shared with you, **every screen and tab of each**, as its

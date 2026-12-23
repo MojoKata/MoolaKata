@@ -254,10 +254,10 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 | `items` | registry | items added or changed: `id`, `kind` (section 6), `ownerName`, `sharedAt`, `viewers` (the receiver's user ids it names), `includeReceipts`, `version` |
 | `removed` | registry | ids of items no longer shared |
 | `narrowed` | registry | in a paused link's change alone (section 4.3.6): each item still shared whose people some were taken off, its `id` and the `viewers` it no longer names |
-| `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `bytes`, what they hold; `total`, what the sender reckoned the whole change holds when it read the first part |
+| `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `records`, how many records (`rows`) they hold, and `recordsTotal`, how many the whole change holds; `fileBytes`, the bytes of the receipts' files they send (`fetch`, or the `deliver` calls before them), and `fileBytesTotal`, those of every file the whole change sends. The sender counts both totals exactly, in the read transaction of the first part, so they stay the same in every part |
 | `cursor` | registry | in a large change's parts, where the next part starts (the date and record reached); absent in the last part |
 | `fetch` | registry | the ids of the receipts the part sends, so the receiver can fetch them (or take them from the `deliver` calls before it) while its copy is locked |
-| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the key and its figures, and the stamp they were worked out at); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; `files`, receipts' files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver finds that from the bytes); and `filesRemoved` (unshared, or pruned at the source, S14.10.6) |
+| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the key and its figures, and the stamp they were worked out at); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; `files`, receipts' files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text, its public tags (never a private one, S9.6.1) and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver finds that from the bytes); and `filesRemoved` (unshared, or pruned at the source, S14.10.6) |
 | `signature` | — | Ed25519 by the sender's link key over the registry and the SHA-256 of `sealed`, as canonical JSON (keys sorted, no spaces) |
 
 A receipt's bytes are sealed by the source the same way, under the label `moolakata link
@@ -291,7 +291,11 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    on from the `cursor`. A record written while the parts are being read has a `changeSeq`
    above `upTo`, so the next change holds it. The copy fills from its earliest records and is
    usable up to a date while the rest arrives, and the receiver shows how far it has come
-   (*Up to Jul 1, 2024 (47 MB of 2 GB)*, S11.7.1).
+   from the last part's `progress`, in three bars (S11.7.1): by date, `from` to today filled
+   to `through`; by records, `records` of `recordsTotal`; and by file bytes, the bytes of the
+   files that have arrived of `fileBytesTotal`, shown only while some are due, and again for
+   a later exchange that sends files (*Up to Jul 1, 2024 · 412,300 of 1,904,112 records ·
+   47 MB of 1.2 GB of files*).
 4. The receiver checks the signature and that `from` is its `have` (or that the change is
    `full`); otherwise it asks for everything at its next exchange. A change without its
    `asOf`, or with an item without its `kind`, `ownerName` or `version`, is refused whole
@@ -374,9 +378,12 @@ the two servers have, and the join is refused `already-linked`. The new link pul
    checked against its attestation, once its admin has allowed downloads for the link. When
    an exchange shows the peer on a release the receiver doesn't have, it fetches it at once. A
    change from a later revision than the copy's is applied after that release's worker
-   migrates the copy; one from an earlier revision asks for everything. A release that wasn't
-   published, or was published more than 12 months ago, isn't run: until a worker can run, the
-   receiver's exchanges send `registryOnly`, and its window says what's missing (S12.10.6).
+   migrates the copy; one from an earlier revision asks for everything. A release's bundle is
+   one per architecture, MoolaKata's wheel and every dependency's, attested, so the worker
+   needs nothing but GitHub. A release that wasn't published, or was published more than 12
+   months before the day the receiver checks (whatever release it runs), isn't run: until a
+   worker can run, the receiver's exchanges send `registryOnly`, and its window says what's
+   missing (S12.10.6).
 
 ## 6. Shared items
 
