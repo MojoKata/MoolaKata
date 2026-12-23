@@ -322,6 +322,105 @@ def test_a_budget_sends_its_own_rows_and_the_categories_its_lines_name(server, j
     assert not _rows(opened, "Transaction") and not _rows(opened, "Account")
 
 
+def _copy_of(opened):
+    """A copy in memory with the change applied."""
+    from sqlalchemy import create_engine
+
+    from moolakata.links import changes, copydb
+
+    engine = create_engine("sqlite://")
+    copydb.upgrade(engine)
+    with engine.begin() as conn:
+        for part in opened:
+            changes._apply_one(conn, part, {}, {})
+    return engine
+
+
+def test_a_budgets_linked_screens_are_worked_out_from_its_totals_as_its_own_are(server, jane):  # noqa: F811
+    """S7.3.10, S11.3.1.2: a budget crosses as its rows and its monthly totals, with no
+    document of its figures; the copy works its month, trends and cash flow out from them with
+    the source's own code, the same figures its owner sees, and its recurring series as the
+    source lists them. A plan from history isn't among them, nor anything else the copy can't
+    show."""
+    from sqlalchemy import select
+
+    from moolakata import clock, exactjson
+    from moolakata.links import copydb
+    from moolakata.ui.linked import _budget_doc
+
+    food, pay = _category(server, "Food"), _add(server, Category, name="Pay", kind="income")
+    a = _account(jane, openingBalance="500.00", openingDate="2026-01-01")
+    today = clock.today()
+    month = today.replace(day=1)
+    for day, amount, cat in ((1, "2000.00", pay), (2, "-120.00", food), (3, "-35.50", food)):
+        _txn(jane, a, month.replace(day=day).isoformat(), amount=amount, categoryId=cat)
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"]
+    from moolakata.store.entities.budgets import BudgetLine
+
+    _add(server, BudgetLine, budgetId=b, categoryId=food, fromMonth=month,
+         amount=Decimal(300), cadence="month", rollover=True)  # fmt: skip
+    opened = _change(server, ("budget", b), ("account", a))
+    assert not [d for p in opened for d in p["docs"] if d["itemId"] == b and d["path"]]
+    keys = {t["key"] for p in opened for t in p["totals"] if t["itemId"] == b}
+    assert {"plan", "recurring", f"month:{month.isoformat()[:7]}"} <= keys
+    assert all(k.startswith("month:") or k in ("plan", "recurring") for k in keys)
+    engine = _copy_of(opened)
+    with engine.connect() as conn:
+        (viewer,) = set(conn.execute(select(copydb.Totals.c.viewer)).scalars())
+        for screen, path in (("month", "month"), ("trends", "trends"), ("cash-flow", "cash-flow"),
+                             ("recurring", "recurring")):  # fmt: skip
+            got = exactjson.loads(_budget_doc(conn, viewer, b, screen, None))
+            want = exactjson.loads(jane.get(f"/ui/api/budgets/{b}/{path}").content)
+            if isinstance(want, dict) and "limit" in want:
+                want, got = want["items"], got["items"]
+            assert got == want, screen
+        # Asked by month, as the window asks (S12.10.3).
+        got = exactjson.loads(_budget_doc(conn, viewer, b, "month", f"month={month:%Y-%m}"))
+        own = jane.get(f"/ui/api/budgets/{b}/month", params={"month": f"{month:%Y-%m}"})
+        assert got == exactjson.loads(own.content)
+        assert got["spent"] == exactjson.loads(own.content)["spent"] != 0
+        trends = exactjson.loads(_budget_doc(conn, viewer, b, "trends", "months=3"))
+        assert len(trends["items"]) == 3
+        assert _budget_doc(conn, viewer, b, "month", None) is not None
+        # Never a plan from history; nor anything for someone it isn't shared with.
+        assert _budget_doc(conn, "someone-else", b, "month", None) is None
+        assert _budget_doc(conn, viewer, "Bdgt_none", "month", None) is None
+    with engine.begin() as conn:
+        # Totals not arrived yet: nothing to show.
+        conn.execute(copydb.Totals.delete())
+        assert _budget_doc(conn, viewer, b, "recurring", None) is None
+        assert _budget_doc(conn, viewer, b, "month", None) is None
+
+
+def test_a_budgets_totals_leave_the_copy_with_the_budget(server, jane):  # noqa: F811
+    """S11.4: a budget no longer shared takes its totals with it, and a key the source no
+    longer sends is taken out."""
+    from sqlalchemy import select
+
+    from moolakata.links import changes, copydb
+
+    a = _account(jane)
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"]
+    engine = _copy_of(_change(server, ("budget", b)))
+    with engine.begin() as conn:
+        (viewer,) = set(conn.execute(select(copydb.Totals.c.viewer)).scalars())
+        changes._apply_one(
+            conn, {"totalsRemoved": [{"itemId": b, "viewer": viewer, "key": "plan"}]}, {}, {}
+        )
+        keys = set(conn.execute(select(copydb.Totals.c.key)).scalars())
+        assert keys and "plan" not in keys
+        changes._apply_one(conn, {"narrowed": [{"id": b, "viewers": [viewer]}]}, {}, {})
+        assert not conn.execute(select(copydb.Totals)).all()
+    engine = _copy_of(_change(server, ("budget", b)))
+    with engine.begin() as conn:
+        changes._apply_one(conn, {"removed": [b]}, {}, {})
+        assert not conn.execute(select(copydb.Totals)).all()
+    engine = _copy_of(_change(server, ("budget", b)))
+    with engine.begin() as conn:
+        changes._apply_one(conn, {"full": True}, {}, {})
+        assert not conn.execute(select(copydb.Totals)).all()
+
+
 def test_a_giving_plan_sends_its_organisations_and_its_years_donations(server, jane):  # noqa: F811
     """S11.3.1.4: the plan, its organisations and the donations of its year, none of another."""
     plan, gifts = _giving(jane, 2026, "1000")

@@ -40,6 +40,18 @@ Doc = Table(
     info={"sortings": declare({"default": ("itemId", "path", "viewer")})},
 )
 
+# A budget's monthly totals (S11.3.1.2, link-protocol.md §6), as its source worked them out
+# for one person: a month's, `plan` or `recurring`, by key.
+Totals = Table(
+    "Totals",
+    metadata,
+    Column("itemId", Text, primary_key=True),
+    Column("viewer", Text, primary_key=True),  # the local user they were worked out for
+    Column("key", Text, primary_key=True),
+    Column("figures", Text, nullable=False),  # JSON
+    info={"sortings": declare({"default": ("itemId", "viewer", "key")})},
+)
+
 # A receipt or a tax book's document file that crossed (S11.9.6): its sealed file's name and
 # the length and hash of its plain bytes, as signed at the source.
 File = Table(
@@ -110,8 +122,13 @@ def _with_revision(conn) -> None:
         conn.exec_driver_sql('ALTER TABLE "Applied" ADD COLUMN revision TEXT')
 
 
+def _with_totals(conn) -> None:
+    """A budget's monthly totals, from which the copy works its figures out (S7.3.10)."""
+    Totals.create(conn, checkfirst=True)
+
+
 # Each revision of the copy's schema, in order; the copy records the last one applied.
-REVISIONS = [lambda conn: metadata.create_all(conn), _by_up_to, _with_revision]
+REVISIONS = [lambda conn: metadata.create_all(conn), _by_up_to, _with_revision, _with_totals]
 
 
 def upgrade(engine: Engine) -> int:

@@ -3,6 +3,7 @@ households share something with you, and unlocking and locking a household's cop
 
 import datetime as dt
 import json
+import re
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import false, select
@@ -365,13 +366,95 @@ def doc(link_id: str, path: str, request: Request, c: Caller = Depends(caller)):
     with srv.db.read(user=c.id) as s:
         o = _open(srv, s, c, link_id)
     with o.engine.connect() as conn:
-        body = conn.execute(
-            select(copydb.Doc.c.body).where(copydb.Doc.c.path == path, copydb.Doc.c.viewer == c.id)
-        ).scalar()
+        screen = _BUDGET.match(path)
+        if screen:
+            body = _budget_doc(conn, c.id, *screen.groups())
+        else:
+            body = conn.execute(
+                select(copydb.Doc.c.body).where(
+                    copydb.Doc.c.path == path, copydb.Doc.c.viewer == c.id
+                )
+            ).scalar()
     if body is None:
         raise Problem(404, "not-shared", "That isn't shared with you, or hasn't arrived yet.")
     # Kept as its source wrote it, exact numbers and all (S13.8.2).
     return Response(content=body, media_type="application/json")
+
+
+# A shared budget's screens, worked out here from its rows and the monthly totals its source
+# sent, with the same code the source's own screens use (S7.3.10, S11.3.1.2).
+_BUDGET = re.compile(r"^/budgets/([^/?]+)/(month|trends|cash-flow|recurring)(?:\?(.*))?$")
+
+
+def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | None) -> str | None:
+    """One of a shared budget's screens for this person, as JSON; None while it hasn't
+    arrived or isn't shared with them."""
+    from urllib.parse import parse_qs
+
+    from .. import clock
+    from ..budgets import cash_flow_of, figures, trends_of
+    from ..budgets.totals import Copy
+    from ..links import copydb
+    from ..links.serve import _document
+    from . import budgets as ui
+
+    item = conn.execute(
+        select(copydb.Item).where(copydb.Item.c.id == budget_id, copydb.Item.c.kind == "budget")
+    ).first()
+    if item is None or viewer not in json.loads(item.viewers):
+        return None
+    T = copydb.Totals
+    totals = {
+        r.key: exactjson.loads(r.figures)
+        for r in conn.execute(
+            ordered(
+                select(T).where(T.c.itemId == budget_id, T.c.viewer == viewer),
+                "default",
+                model=T,
+            )
+        )
+    }
+    if screen == "recurring":
+        got = totals.get("recurring")
+        return None if got is None else exactjson.dumps(got, separators=(",", ":"))
+    rows: dict[str, list[dict]] = {}
+    for r in conn.execute(
+        ordered(
+            select(copydb.Row).where(copydb.Row.c.itemId == budget_id), "default", model=copydb.Row
+        )
+    ):
+        rows.setdefault(r.tbl, []).append(exactjson.loads(r.body))
+    if not rows.get("Budget") or "plan" not in totals:
+        return None
+    basis = Copy.of(rows, totals)
+    q = {k: v[-1] for k, v in parse_qs(query or "").items()}
+    today = clock.today()
+    month = ui._month(q.get("month"))
+    if screen == "month":
+        m = figures(basis, month, today)
+        # The accounts shared with them here are named; any other is *an account not shared*.
+        names = {
+            it.id: it.name
+            for it in conn.execute(select(copydb.Item).where(copydb.Item.c.kind == "account"))
+            if viewer in json.loads(it.viewers)
+        }
+        readable = {r.projectionId for r in m.rows if r.projection}
+        out = ui.month_out(m, names, readable, [], basis.budget.version)
+    elif screen == "trends":
+        # As many months as the source's own Trends takes (S7.4).
+        months = max(3, min(36, int(q["months"]))) if (q.get("months") or "").isdigit() else 12
+        found = trends_of(basis, month, q.get("category"), months)
+        out = [ui.TrendPoint(month=x, planned=p, actual=a) for x, p, a in found]
+    else:
+        f = cash_flow_of(basis, month)
+        out = ui.CashFlow(
+            month=month,
+            sources=[ui.Flow(name=n, amount=a) for n, a in f["sources"]],
+            uses=[ui.Flow(name=n, amount=a) for n, a in f["uses"]],
+            income=f["income"],
+            spending=f["spending"],
+        )
+    return exactjson.dumps(_document(out), separators=(",", ":"))
 
 
 class LinkedFile(Model):

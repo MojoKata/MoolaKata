@@ -476,6 +476,9 @@ def test_a_change_with_every_part_in_its_shape_is_let_through():
         {"rows": [{**ROW, "row": {"changeSeq": "7"}}]},
         {"rows": [{**ROW, "row": None}]},
         {"totals": {}},
+        {"totals": [{"itemId": "Bdgt_1", "viewer": "u1", "figures": {}}]},
+        {"totals": [{"itemId": "Bdgt_1", "viewer": "u1", "key": "plan", "figures": "x"}]},
+        {"totalsRemoved": [{"itemId": "Bdgt_1", "key": "plan"}]},
     ],
     ids=lambda p: repr(p)[:60],
 )

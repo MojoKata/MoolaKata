@@ -249,6 +249,8 @@ class _Part:
     docs: list = field(default_factory=list)
     docsRemoved: list = field(default_factory=list)
     filesRemoved: list = field(default_factory=list)
+    totals: list = field(default_factory=list)
+    totalsRemoved: list = field(default_factory=list)
     used: int = 0
 
     def fits(self, n: int) -> bool:
@@ -260,7 +262,7 @@ class _Part:
         return self.used < self.budget or self.empty()
 
     def empty(self) -> bool:
-        return not (self.rows or self.files or self.docs)
+        return not (self.rows or self.files or self.docs or self.totals)
 
 
 def first_part(
@@ -453,7 +455,11 @@ def _fill(
         and done
         and part.empty()
         and not (
-            part.head["items"] or part.head["removed"] or part.filesRemoved or part.docsRemoved
+            part.head["items"]
+            or part.head["removed"]
+            or part.filesRemoved
+            or part.docsRemoved
+            or part.totalsRemoved
         )
     ):
         _record(srv, link_id, plan, part, items, [], last=False, docs=docs)
@@ -541,15 +547,15 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
     if not plan.docsStarted:
         plan.docsStarted = True
         known = set(keyed)
-        part.docsRemoved = [
-            {"itemId": k[0], "path": k[1], "viewer": k[2]}
-            for k, r in sent.items()
-            if k[1] not in (ITEM, RECEIPTS)
-            and not k[1].startswith(FILE)
-            and k[0] in items
-            and k not in known
-            and r.hash != serve.REMOVED
-        ]
+        for k, r in sent.items():
+            if (
+                k[1] not in (ITEM, RECEIPTS)
+                and not k[1].startswith(FILE)
+                and k[0] in items
+                and k not in known
+                and r.hash != serve.REMOVED
+            ):
+                _removed(part, k)
         for k in sent:
             if (
                 k[1] not in (ITEM, RECEIPTS)
@@ -571,20 +577,27 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
             body = keyed[k]()
         except Problem:
             if had and had.hash and had.hash != serve.REMOVED:
-                part.docsRemoved.append({"itemId": k[0], "path": k[1], "viewer": k[2]})
+                _removed(part, k)
                 docs[k] = (serve.REMOVED, None, None, True)
             continue
         h = _hash(body)
         if not plan.full and had and had.hash == h:
             docs[k] = (h, stamp, today, False)  # the same as the peer has: its stamp moves on
             continue
-        entry = {
-            "itemId": k[0],
-            "path": k[1],
-            "viewer": k[2],
-            "body": body,
-            "stamp": {"version": stamp, "day": today.isoformat()},
-        }
+        stamped = {"version": stamp, "day": today.isoformat()}
+        if k[1].startswith(serve.TOTALS):
+            # A budget's monthly totals, a key at a time, each small: never in pieces.
+            entry = {"itemId": k[0], "viewer": k[2], "key": k[1][len(serve.TOTALS) :]}
+            entry |= {"figures": body, "stamp": stamped}
+            n = _size(entry)
+            if not part.fits(n) and not part.empty():
+                return False
+            part.totals.append(entry)
+            part.used += n
+            docs[k] = (h, stamp, today, True)
+            plan.at, plan.piece, plan.pieceHash = list(k), 0, None
+            continue
+        entry = {"itemId": k[0], "path": k[1], "viewer": k[2], "body": body, "stamp": stamped}
         n = _size(entry)
         if part.fits(n):
             part.docs.append(entry)
@@ -610,6 +623,15 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
     return True
 
 
+def _removed(part: _Part, k: tuple[str, str, str]) -> None:
+    """A document or a budget's totals the peer has that it no longer should."""
+    if k[1].startswith(serve.TOTALS):
+        key = k[1][len(serve.TOTALS) :]
+        part.totalsRemoved.append({"itemId": k[0], "viewer": k[2], "key": key})
+    else:
+        part.docsRemoved.append({"itemId": k[0], "path": k[1], "viewer": k[2]})
+
+
 def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bool, docs: dict):
     """What this part sends, waiting until the peer says it has the change (§4.4.5): its items
     for the people they name, what it removes, its files and its documents; a document the
@@ -624,36 +646,28 @@ def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bo
             if e["includeReceipts"]:
                 _pend(s, link_id, (e["id"], RECEIPTS, ""), SENT, plan.upTo)
             else:
-                for r in s.scalars(
-                    select(LinkSent).where(
-                        LinkSent.linkId == link_id,
-                        LinkSent.itemId == e["id"],
-                        LinkSent.path == RECEIPTS,
-                    )
-                ):
-                    r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
-            # Those it no longer names had it: once the peer has this change, they don't.
-            for r in s.scalars(
-                select(LinkSent).where(
+                _take_back(
+                    s,
+                    plan.upTo,
                     LinkSent.linkId == link_id,
                     LinkSent.itemId == e["id"],
-                    LinkSent.path == ITEM,
-                    LinkSent.viewer.not_in(e["viewers"]),
+                    LinkSent.path == RECEIPTS,
                 )
-            ):
-                r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
+            # Those it no longer names had it: once the peer has this change, they don't.
+            _take_back(
+                s,
+                plan.upTo,
+                LinkSent.linkId == link_id,
+                LinkSent.itemId == e["id"],
+                LinkSent.path == ITEM,
+                LinkSent.viewer.not_in(e["viewers"]),
+            )
         for item in removed:
-            for r in s.scalars(
-                select(LinkSent).where(LinkSent.linkId == link_id, LinkSent.itemId == item)
-            ):
-                r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
+            _take_back(s, plan.upTo, LinkSent.linkId == link_id, LinkSent.itemId == item)
         for f in part.files:
             _pend(s, link_id, (f["itemId"], FILE + f["id"], ""), _hash_of(f), plan.upTo)
         for fid in part.filesRemoved:
-            for r in s.scalars(
-                select(LinkSent).where(LinkSent.linkId == link_id, LinkSent.path == FILE + fid)
-            ):
-                r.pendingHash, r.pendingUpTo = serve.REMOVED, plan.upTo
+            _take_back(s, plan.upTo, LinkSent.linkId == link_id, LinkSent.path == FILE + fid)
         for k, (h, stamp, day, sent) in docs.items():
             if sent:
                 _pend(s, link_id, k, h, plan.upTo, stamp, day)
@@ -673,6 +687,12 @@ def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bo
             s.get(Link, link_id).pendingUpTo = plan.upTo
 
 
+def _take_back(s, up_to: int, *where) -> None:
+    """What the peer has of these, taken back once it has the change reaching `up_to`."""
+    for r in s.scalars(ordered(select(LinkSent).where(*where), "default")):
+        r.pendingHash, r.pendingUpTo = serve.REMOVED, up_to
+
+
 def _hash_of(f: dict) -> str:
     light = {k: v for k, v in f.items() if k not in ("thumbnail", "hash")}
     return _hash({**light, "thumbnail": None})
@@ -682,7 +702,8 @@ def _signed(srv, link_id: str, part: _Part, copy_key) -> dict:
     change = {
         **part.head,
         "rows": part.rows,
-        "totals": [],
+        "totals": part.totals,
+        "totalsRemoved": part.totalsRemoved,
         "docs": part.docs,
         "docsRemoved": part.docsRemoved,
         "files": part.files,

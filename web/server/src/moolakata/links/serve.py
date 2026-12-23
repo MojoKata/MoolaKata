@@ -4,7 +4,8 @@ screens use, and only what changed since the last exchange.
 
 An item travels as its row in its list (path "") and the documents its screens read, each the
 answer this server's API gives the person it names, kept by path. The receiving server shows
-these and never works anything out again (S11.3.1)."""
+these and never works them out again (S11.3.1), but for a budget's figures, which it works out
+from the monthly totals sent for that person with this server's own code (S7.3.10)."""
 
 import hashlib
 import re
@@ -162,7 +163,7 @@ def _plans_read(s, people: dict[str, User], out: dict[str, Item]) -> None:
 
 def _paths(srv, it: Item) -> list[tuple[str, callable]]:
     """Each document an item's screens read: its API path and how this server answers it."""
-    from ..ui import accounts, budgets, gifts, giving, portfolios, projections, taxes, taxpanels
+    from ..ui import accounts, gifts, giving, portfolios, projections, taxes, taxpanels
     from ..ui import transactions as txns
     from ..ui.conventions import Paging
 
@@ -196,12 +197,8 @@ def _paths(srv, it: Item) -> list[tuple[str, callable]]:
             ),
         ]
     if it.kind == "budget":
-        return [
-            (f"/budgets/{i}/month", lambda c: budgets.budget_month(i, r, c, None)),
-            (f"/budgets/{i}/trends", lambda c: budgets.budget_trends(i, r, c, None, None, 12)),
-            (f"/budgets/{i}/cash-flow", lambda c: budgets.budget_cash_flow(i, r, c, None)),
-            (f"/budgets/{i}/recurring", lambda c: budgets.budget_recurring(i, r, c)),
-        ]
+        # Its figures cross as its monthly totals, worked out by the copy (`totals`, S7.3.10).
+        return []
     if it.kind == "tax-book":
         return [
             (f"/tax-books/{i}", lambda c: taxes.get_book(i, r, c)),
@@ -319,6 +316,62 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
                 out[(it.id, "", viewer)] = lambda it=it, v=viewer: row(it, v)
             for path, fn in _paths(srv, it):
                 out[(it.id, path, viewer)] = lambda it=it, v=viewer, fn=fn: doc(it, v, fn)
+            if it.kind == "budget":
+                for key, fn in budget_totals(srv, it, items, viewer).items():
+                    out[(it.id, TOTALS + key, viewer)] = lambda v=viewer, fn=fn: fn(caller(v))
+    return out
+
+
+TOTALS = "totals:"  # a budget's monthly totals, by key (link-protocol.md §6)
+
+
+def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[str, callable]:
+    """A budget's monthly totals for one of the peer's people (`viewer`), by key, each worked
+    out from a Caller for them when wanted (S11.3.1.2): a month's, the rest its figures read
+    (`plan`), and its recurring series. One the person can't read raises `Problem`. An account
+    is named by its id only when it is shared with them too."""
+    from ..budgets import totals as bt
+    from ..store.entities.budgets import Budget
+    from ..ui import budgets
+
+    shared = {i for i, x in items.items() if x.kind == "account" and viewer in x.viewers}
+    with srv.db.read(unscoped="links.serve: a budget's months") as s:
+        b = s.get(Budget, it.id)
+        if b is None or b.deleted:
+            return {}
+        months = bt.months_of(bt.Source(s, b), clock.today())
+
+    def readable_by(c, work):
+        from .. import access
+
+        with srv.db.read(user=c.id) as us:
+            access.budget(us, c.id, it.id)  # raises Problem when they can't read it
+            return work(us)
+
+    def month(m):
+        def work(c, _us):
+            with srv.db.read(unscoped="links.serve: a budget's totals") as s:
+                src = bt.Source(s, s.get(Budget, it.id), c.id)
+                return bt.crossing(src.month(m), it.id, shared)
+
+        return lambda c: readable_by(c, lambda us: work(c, us))
+
+    def plan(c):
+        from ..store.entities.projections import Projection
+
+        def work(us):
+            with srv.db.read(unscoped="links.serve: a budget's plan") as s:
+                src = bt.Source(s, s.get(Budget, it.id), c.id)
+                pids = {ln.projectionId for ln in src.lines if ln.projectionId}
+                # A projection is named only to one who may read it (S7.2.1).
+                readable = set(us.scalars(select(Projection.id).where(Projection.id.in_(pids))))
+                return bt.plan_crossing(src, months, readable)
+
+        return readable_by(c, work)
+
+    out: dict[str, callable] = {f"month:{m.isoformat()[:7]}": month(m) for m in months}
+    out["plan"] = plan
+    out["recurring"] = lambda c: _document(budgets.budget_recurring(it.id, _req(srv), c))
     return out
 
 

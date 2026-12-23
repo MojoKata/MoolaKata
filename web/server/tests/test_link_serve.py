@@ -333,14 +333,16 @@ def test_each_kind_sends_the_documents_its_screens_read_as_its_viewer_reads_them
     got = _documents(server, _to_bart(server, *((k, x["id"]) for k, x in kinds)))
 
     ai, pi, bi, ti, ri = (x["id"] for _, x in kinds)
-    # Each item's row (path "") is `_rows`' to send; these are the documents its screens read.
-    assert {item: set(docs) - {""} for item, docs in got.items()} == {
+    # Each item's row (path "") is `_rows`' to send; these are the documents its screens read. A
+    # budget's figures cross as its monthly totals instead, the copy working them out (S7.3.10).
+    months = {k for k in got[bi] if k.startswith("totals:month:")}
+    assert months
+    assert {item: set(docs) - {""} - months for item, docs in got.items()} == {
         ai: {f"/accounts/{ai}", f"/accounts/{ai}/series?range=All",
              f"/accounts/{ai}/holdings", f"/transactions?account={ai}"},
         pi: {f"/portfolios/{pi}", f"/portfolios/{pi}/holdings", f"/portfolios/{pi}/returns",
              f"/portfolios/{pi}/series?range=All"},
-        bi: {f"/budgets/{bi}/month", f"/budgets/{bi}/trends", f"/budgets/{bi}/cash-flow",
-             f"/budgets/{bi}/recurring"},
+        bi: {"totals:plan", "totals:recurring"},
         ti: {f"/tax-books/{ti}", f"/tax-books/{ti}/panels"},
         ri: {f"/projections/{ri}"},
     }  # fmt: skip
@@ -359,11 +361,11 @@ def test_each_kind_sends_the_documents_its_screens_read_as_its_viewer_reads_them
     assert got[ri][f"/projections/{ri}"]["id"] == ri
 
 
-def test_a_portfolios_budgets_and_gift_plans_documents_are_its_screens_answers(server, jane):
-    """S11.4, S11.3.1: a portfolio's holdings, returns and value over time, a budget's month,
-    trends over the last 12 months, cash flow and recurring payments, and a gift plan's years
-    each travel as this server answers them, here as their owner reads them, their viewer
-    reading everything they do (the plan's with Include receipts, so nothing stays home)."""
+def test_a_portfolios_and_gift_plans_documents_are_its_screens_answers(server, jane):
+    """S11.4, S11.3.1: a portfolio's holdings, returns and value over time, a budget's recurring
+    payments and a gift plan's years each travel as this server answers them, here as their
+    owner reads them, their viewer reading everything they do (the plan's with Include
+    receipts, so nothing stays home)."""
     a = _made(make(jane, "Acct", name="Checking", type="checking", openingBalance="100.00",
                    openingDate="2026-01-01"))  # fmt: skip
     _made(make(jane, "Txn", accountId=a["id"], date="2026-02-01", amount="-10.00"))
@@ -373,18 +375,18 @@ def test_a_portfolios_budgets_and_gift_plans_documents_are_its_screens_answers(s
     shared = (("account", a["id"]), ("portfolio", p), ("budget", b), ("gift-plan", g))
     got = _documents(server, _to_bart(server, *shared, receipts=(g,)))
     paths = (f"/portfolios/{p}/holdings", f"/portfolios/{p}/returns",
-             f"/portfolios/{p}/series?range=All", f"/budgets/{b}/month",
-             f"/budgets/{b}/trends", f"/budgets/{b}/cash-flow", f"/budgets/{b}/recurring",
+             f"/portfolios/{p}/series?range=All", f"/budgets/{b}/recurring",
              f"/gift-plans/{g}/years")  # fmt: skip
     for path in paths:
         item = path.split("/")[2]
         own = jane.get("/ui/api" + path)
         assert own.status_code == 200, own.text
-        want, sent = exactjson.loads(own.content), got[item][path]
+        # A budget's recurring payments cross among its totals (S11.3.1.2).
+        sent = got[item].get(path) or got[item]["totals:recurring"]
+        want = exactjson.loads(own.content)
         if isinstance(want, dict) and "limit" in want:  # a list: sent whole, as one page
             want, sent = want["items"], sent["items"]
         assert sent == want, path
-    assert len(got[b][f"/budgets/{b}/trends"]["items"]) == 12
 
 
 def _giving(jane, year: int, amount: str) -> tuple[str, dict[int, str]]:

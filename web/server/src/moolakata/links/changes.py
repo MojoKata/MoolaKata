@@ -64,7 +64,16 @@ REGISTRY = (
 # A paused link's change (link-protocol.md §4.3.6): the items no longer shared, and those
 # still shared whose people some were taken off (`narrowed`), nothing more.
 PAUSED = frozenset({"upTo", "asOf", "removed", "narrowed", "signature"})
-CONTENTS = ("names", "rows", "totals", "docs", "docsRemoved", "files", "filesRemoved")
+CONTENTS = (
+    "names",
+    "rows",
+    "totals",
+    "totalsRemoved",
+    "docs",
+    "docsRemoved",
+    "files",
+    "filesRemoved",
+)
 
 
 def _named(v) -> bool:
@@ -448,7 +457,9 @@ def _shape(c: dict) -> None:
             isinstance(r.get("row"), dict) and whole(r["row"].get("changeSeq"))
             for r in c.get("rows") or []
         )
-        and isinstance(c.get("totals", []), list)
+        and rows(c.get("totals", []), "itemId", "viewer", "key")
+        and all(isinstance(x.get("figures"), dict | list) for x in c.get("totals") or [])
+        and rows(c.get("totalsRemoved", []), "itemId", "viewer", "key")
         and texts(c.get("filesRemoved") or [])
         and rows(c.get("files") or [], "id", "itemId", "sha256")
         and all(whole(f.get("length")) for f in c.get("files") or [])
@@ -483,6 +494,28 @@ def received_type(srv, o, link_id: str, file_id: str, path) -> str:
     return _type_of(private_key(bytes(o.key)), way, file_id, path)
 
 
+def _apply_totals(conn, c: dict) -> None:
+    """A budget's monthly totals, kept by item, person and key, as its source worked them out
+    for that person (S11.3.1.2)."""
+    T = copydb.Totals
+    for d in c.get("totalsRemoved") or []:
+        conn.execute(
+            delete(T).where(
+                T.c.itemId == d["itemId"], T.c.viewer == d["viewer"], T.c.key == d["key"]
+            )
+        )
+    for d in c.get("totals") or []:
+        conn.execute(
+            T.insert().prefix_with("OR REPLACE"),
+            {
+                "itemId": d["itemId"],
+                "viewer": d["viewer"],
+                "key": d["key"],
+                "figures": exactjson.dumps(d["figures"], separators=(",", ":")),
+            },
+        )
+
+
 def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> list[str]:
     """Apply one change; returns the sealed files it leaves unnamed, to delete."""
     gone: list[str] = []
@@ -492,7 +525,7 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
                 ordered(select(copydb.File.c.fileName), "default", model=copydb.File)
             ).scalars()
         )
-        for t in (copydb.Doc, copydb.File, copydb.Item, copydb.Row):
+        for t in (copydb.Doc, copydb.File, copydb.Item, copydb.Row, copydb.Totals):
             conn.execute(delete(t))
     for item_id in c.get("whole") or []:
         # Sent whole: its rows are the ones that follow, so none it no longer sends is kept,
@@ -501,6 +534,7 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
     for item_id in c.get("removed") or []:
         conn.execute(delete(copydb.Row).where(copydb.Row.c.itemId == item_id))
         conn.execute(delete(copydb.Doc).where(copydb.Doc.c.itemId == item_id))
+        conn.execute(delete(copydb.Totals).where(copydb.Totals.c.itemId == item_id))
         conn.execute(delete(copydb.File).where(copydb.File.c.itemId == item_id))
         conn.execute(delete(copydb.Item).where(copydb.Item.c.id == item_id))
     for n in c.get("narrowed") or []:
@@ -517,6 +551,11 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
         conn.execute(
             delete(copydb.Doc).where(
                 copydb.Doc.c.itemId == n["id"], copydb.Doc.c.viewer.in_(n["viewers"])
+            )
+        )
+        conn.execute(
+            delete(copydb.Totals).where(
+                copydb.Totals.c.itemId == n["id"], copydb.Totals.c.viewer.in_(n["viewers"])
             )
         )
     for it in c.get("items") or []:
@@ -565,6 +604,7 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
                 "body": exactjson.dumps(body, separators=(",", ":")),
             },
         )
+    _apply_totals(conn, c)
     for fid in c.get("filesRemoved") or []:
         gone += list(
             conn.execute(select(copydb.File.c.fileName).where(copydb.File.c.id == fid)).scalars()

@@ -143,6 +143,37 @@ def test_a_document_is_sent_only_when_its_hash_moves(server, jane, monkeypatch):
     assert {d["stamp"]["day"] for d in moved["docs"]} == {clock.today().isoformat()}
 
 
+def test_a_budgets_totals_cross_a_key_at_a_time_and_leave_when_no_longer_sent(
+    server,
+    jane,  # noqa: F811
+    monkeypatch,
+):
+    """S11.3.1.2, link-protocol.md §6: a budget's monthly totals cross under their keys, each
+    whole in a part of its own when parts are small, stamped as documents are, and sent again
+    only when they change; a key the budget no longer sends is taken out of the copy."""
+    a = _account(jane, days=("2026-03-01",))
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"]
+    link_id = _to_bart(server, ("budget", b))
+    peer = _paired(server, link_id)
+    monkeypatch.setattr(serve, "PART_BYTES", 600)
+    opened = _whole_change(server, link_id, peer, 0)
+    sent = [t for p in opened for t in p["totals"]]
+    assert {t["key"] for t in sent} >= {"plan", "recurring"}
+    assert all(t["itemId"] == b and t["viewer"] == "bart" for t in sent)
+    assert all("version" in t["stamp"] for t in sent)
+    assert max(len(p["totals"]) for p in opened) < len(sent), "the totals span parts"
+    keyed = serve.budget_totals
+
+    def without_plan(*args):
+        return {k: v for k, v in keyed(*args).items() if k != "plan"}
+
+    monkeypatch.setattr(serve, "budget_totals", without_plan)
+    later = _whole_change(server, link_id, peer, opened[0]["upTo"])
+    assert [t for p in later for t in p["totals"]] == []  # nothing changed: none sent again
+    gone = [t for p in later for t in p["totalsRemoved"]]
+    assert gone == [{"itemId": b, "viewer": "bart", "key": "plan"}]
+
+
 @pytest.fixture
 def long_history(server, jane, monkeypatch):  # noqa: F811
     """An account with 40 days of transactions, two of them on one day, over a link whose
