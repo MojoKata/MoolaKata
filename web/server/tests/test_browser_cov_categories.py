@@ -61,8 +61,10 @@ def test_a_category_locked_for_the_reader_says_why(browser, household, shape, wh
     page.click(f'button[aria-label="Edit {name}"]')
     wait(page, ".dialog #f-under", problems)
     assert page.locator(".dialog #f-under").is_disabled()
-    hint = page.locator(".dialog .field:has(#f-under) .hint").inner_text()
-    assert hint.startswith(why), hint
+    # Why it is off is its label's tooltip, never a line (R3.12, S12.19.1).
+    tip = page.locator(".dialog .field:has(#f-under) label [data-tip]").get_attribute("data-tip")
+    assert tip.startswith(why), tip
+    assert not page.locator(".dialog .field:has(#f-under) .hint").count()
     if not shape.get("serverNamed"):
         danger = page.locator(".dialog footer .btn.danger")
         tip = danger.get_attribute("data-tip")

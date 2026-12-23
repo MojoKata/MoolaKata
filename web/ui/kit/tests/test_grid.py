@@ -22,7 +22,7 @@ AMOUNT = 4
 
 
 def grid(page, demo: str):
-    return page.locator(f"[data-demo='{demo}'] .grid").first
+    return page.locator(f"[data-demo='{demo}'] .data-grid").first
 
 
 def cell(page, demo: str, row: int, col: int):
@@ -110,7 +110,7 @@ def test_a_row_opens_to_a_grid_of_its_own_and_the_rows_below_make_room(page, kit
     page.keyboard.press("Enter")
     body = grid(page, "held").locator(".grid-body").first
     expect(body).to_be_visible()
-    inner = body.locator(".grid")
+    inner = body.locator(".data-grid")
     expect(inner).to_have_attribute("aria-readonly", "true")
     expect(inner.locator("[role='columnheader']")).to_have_count(4)
     expect(first.locator("xpath=..")).to_have_attribute("aria-expanded", "true")
@@ -146,7 +146,7 @@ def test_the_keys_go_into_a_rows_grid_and_back_out(page, kit):
     body = grid(page, "held").locator(".grid-bodycell").first
     expect(body).to_be_focused()
     page.keyboard.press("Enter")
-    inner = body.locator(".grid")
+    inner = body.locator(".data-grid")
     expect(inner.locator("[data-at$=':0:0']")).to_be_focused()
     # The arrows are the inner grid's while the focus is in it.
     page.keyboard.press("ArrowRight")
@@ -547,7 +547,7 @@ def test_page_up_and_down_go_a_screenful_and_tab_leaves_the_grid(page, kit):
     # A screenful: the rows the grid's window holds, less one kept in sight.
     shown = g.locator(".grid-scroll").evaluate(
         "(s) => Math.floor(s.clientHeight / parseFloat("
-        "getComputedStyle(s.closest('.grid')).getPropertyValue('--grid-row-h'))) - 1"
+        "getComputedStyle(s.closest('.data-grid')).getPropertyValue('--grid-row-h'))) - 1"
     )
     assert shown > 3
     page.keyboard.press("PageDown")
@@ -1429,7 +1429,7 @@ def test_a_row_deleted_shows_the_reload_tool_once_a_block_read_after_it_is_shift
     # Down to the next block, not read yet: it starts a row later than the one held ends.
     grid(page, "paged").locator(".grid-scroll").evaluate(
         "(s) => s.scrollTop = 96 * parseFloat("
-        "getComputedStyle(s.closest('.grid')).getPropertyValue('--grid-row-h'))"
+        "getComputedStyle(s.closest('.data-grid')).getPropertyValue('--grid-row-h'))"
     )
     eventually(lambda: reload.count() == 1)
     expect(reload).to_be_visible()

@@ -632,7 +632,8 @@ function Inputs({ x, reload }) {
   );
   return html`
     <${DraftForm} f=${fd} class="card" where="the projection's inputs" what="This projection"
-      label="Run" before=${before} read=${!x.access.writable} saved=${() => {
+      label="Run" before=${before} read=${!x.access.writable} hold=${x.access.writable}
+      saved=${() => {
         toast('Recomputed');
         reload();
       }}

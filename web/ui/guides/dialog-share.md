@@ -1,6 +1,7 @@
 # Share
 
-Who else has this item, and at which level. Nothing changes until **Save**.
+Who else has this item, and at which level. Nothing changes until **Save**. When someone loses
+access, it ends on their next request.
 
 ## People
 
