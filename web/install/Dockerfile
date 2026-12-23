@@ -34,8 +34,11 @@ COPY docs/mockups/MoolaKata-mock.html docs/mockups/
 #   docker buildx build -f web/install/Dockerfile --target bundle --output type=local,dest=DIR .
 FROM build AS bundle-build
 ARG TARGETARCH
+COPY web/install/bundle-build-requirements.txt /tmp/
+# Its build backend by the hashes pinned for it, never whatever PyPI has newest.
 RUN cd web/server \
     && uv build --wheel --out-dir /bundle/wheels \
+       --build-constraints /tmp/bundle-build-requirements.txt --require-hashes \
     && uv export --frozen --no-dev --no-emit-project --format requirements-txt -o /bundle/requirements.txt \
     && pip download --no-cache-dir --only-binary=:all: --no-deps --require-hashes \
        -r /bundle/requirements.txt -d /bundle/wheels \
