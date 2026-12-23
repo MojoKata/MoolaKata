@@ -5399,6 +5399,28 @@
             ],
             "title": "Pulledat"
           },
+          "release": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release"
+          },
+          "releaseMissing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasemissing"
+          },
           "unlockedAt": {
             "anyOf": [
               {

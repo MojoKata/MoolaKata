@@ -935,6 +935,8 @@
  * @property {(string | null)} unlockedBy
  * @property {(string | null)} unlockedAt
  * @property {(number | null)} locksInSeconds
+ * @property {(string | null)} [release]
+ * @property {(string | null)} [releaseMissing]
  */
 
 /**

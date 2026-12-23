@@ -227,6 +227,39 @@ const linkColumns = (rows, fmt, act, pause) => [
   },
 ];
 
+// The inbox at its cap while the copy is locked (S11.9.5.4).
+const WAITING_WHY = 'The inbox is full: no more data is pulled until someone unlocks the copy. ' +
+  'What is shared and removed still arrives, and the next pull after the unlock carries on from here.';
+
+/**
+ * The source's release, which draws its copy here (S11.7.3, S11.10): *ready*, or *can't show
+ * yet* with why in its tooltip, and Allow Downloads while downloads aren't allowed (S11.10.2).
+ * @param {any} l @param {any} act
+ */
+function releaseLine(l, act) {
+  const c = l.linkedCopy;
+  if (!c.release) return '';
+  const ready = c.releaseState === 'ready';
+  const why = ready
+    ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
+    : c.releaseState === 'too-old'
+    ? `Published more than 12 months ago: an older release isn’t run here. It shows again once ${l.peerName} updates.`
+    : c.releaseState === 'no-consent'
+    ? `This server needs the release ${l.peerName} runs to show its copy. Allow downloads to fetch it from GitHub; it covers their later releases too.`
+    : `${c.releaseMissing[0].toUpperCase()}${
+      c.releaseMissing.slice(1)
+    }: the copy keeps what it has, and what is shared and removed still arrives.`;
+  return html`<div class="small" style="margin-top:4px" data-help="its-release">MoolaKata ${c.release}${' '}
+    <${StatePill} tone=${ready ? 'ok' : 'warn'} why=${why}>${
+    ready ? 'ready' : 'can’t show yet'
+  }</${StatePill}>${
+    c.releaseState === 'no-consent'
+      ? html`<div><button class="btn sm mt" onClick=${() =>
+        act.run(l, 'downloads').catch(() => {})}>Allow Downloads</button></div>`
+      : ''
+  }</div>`;
+}
+
 /**
  * The linked copies (S11.7, S11.9), on the grid (S12.20, #932): each copy's size, the changes
  * waiting, its access key and lock, and Create Access Key, Lock Now and Reset Copy.
@@ -247,7 +280,7 @@ const copyColumns = (fmt, act, reload) => [
             .linkedCopy.items === 1
           ? ''
           : 's'
-      } shared</div></div>`,
+      } shared</div>${releaseLine(l, act)}</div>`,
   },
   {
     id: 'copy',
@@ -275,6 +308,14 @@ const copyColumns = (fmt, act, reload) => [
         c.waiting
           ? `${c.waiting} change${c.waiting === 1 ? '' : 's'}`
           : html`<span class="dim">none</span>`
+      }${
+        c.waitingForUnlock
+          ? html`
+            <div data-help="waiting-for-an-unlock">
+              <${StatePill} tone="warn"
+                why=${WAITING_WHY}>waiting for an unlock</${StatePill}></div>
+          `
+          : ''
       }</span>`;
     },
   },
@@ -389,6 +430,11 @@ export function LinksSection() {
     const out = await withReauth(() => api.post(`/settings/links/${l.id}/${what}`));
     if (what === 'lock') {
       toast('Locked');
+      res.reload();
+      return;
+    }
+    if (what === 'downloads') {
+      toast(`Downloads allowed: fetching the release ${l.peerName} runs`);
       res.reload();
       return;
     }

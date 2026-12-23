@@ -48,6 +48,9 @@ class CopyState(Model):
     unlockedBy: str | None
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
+    # The source's release, and what's missing while no worker can run it (S12.10.6).
+    release: str | None = None
+    releaseMissing: str | None = None
 
 
 class Unlock(Model):
@@ -150,10 +153,15 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         or link.state not in ("active", "paused")
     ):
         raise Problem(404, "not-found", "Nothing from this household is shared with you.")
+    from ..links import workers
+
     o = srv.copies.get(link_id, for_person=False)
     who = s.get(User, o.by) if o else None
     left = srv.copies.locks_in(link_id, settings.get(s, "linkReleaseMinutes"))
+    r = workers.release(srv, link)
     return CopyState(
+        release=r.version,
+        releaseMissing=r.missing(),
         household=_household(
             srv,
             link,

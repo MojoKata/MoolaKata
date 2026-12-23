@@ -153,6 +153,9 @@ def test_a_households_copy_shows_its_server_its_look_its_times_its_key_and_who_u
         "unlockedBy": "Jane",
         "unlockedAt": _iso(T0),
         "locksInSeconds": 60 * 60,
+        # No release named by the peer yet: nothing missing (S12.10.6).
+        "release": None,
+        "releaseMissing": None,
     }
 
 

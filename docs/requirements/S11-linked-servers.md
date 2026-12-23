@@ -416,7 +416,12 @@ preparer.
        S11.7.3). It covers that server's later releases until the link ends.
     3. **Across time**: each change names the source's release and schema revision (S11.4).
        When the source runs a release this server doesn't have, it is fetched at once, so its
-       worker is ready before the first change in the new schema is applied.
+       worker is ready before the first change in the new schema is applied. The bundle comes
+       from the release on GitHub with its attestation beside it, and is installed only once
+       the attestation names it, by its file's name and SHA-256, as built by MoolaKata's release
+       workflow from that release's tag on GitHub's own runners, signed through Sigstore and in
+       its transparency log; its date is GitHub's for the release. Its worker runs that
+       release's own packages alone, not this server's.
     4. **When no worker can run**: the source runs a release that wasn't published (a
        development build) or was published more than 12 months before today, or its release
        isn't yet allowed or downloaded. The 12 months are counted back from the day this
@@ -426,3 +431,5 @@ preparer.
        (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server can't show yet: allow
        downloads in Settings › Linked Servers*, *…: downloading it*, or *…: a release more than
        12 months old isn't shown*. The first pull once a worker can run catches up from what the copy holds.
+       A source running this server's own release, published or not, needs none of this: its
+       worker runs this server's own code, which this server runs anyway, with nothing fetched.

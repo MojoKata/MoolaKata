@@ -72,6 +72,24 @@ locks it at once. **Reset Copy** (if the words are lost) deletes the copy and ma
 key, showing its words once as **Create Access Key** does; once they are saved, everything is
 pulled again from the other server, where nothing was lost.
 
+## Waiting for an unlock {#waiting-for-an-unlock}
+
+A locked copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data
+until someone unlocks it: what is shared and removed still arrives, and the next pull after the
+unlock carries on from the last change it took, so nothing is lost or sent twice.
+
+## Its release {#its-release}
+
+A linked household's copy is shown by their own MoolaKata release, which this server runs apart,
+with no network, so the two servers needn't run the same one. **ready**: it runs here. **can't
+show yet**: downloads aren't allowed, it is being downloaded, it isn't a published release, or it
+was published more than 12 months ago; the copy keeps what it has, and what is shared and removed
+still arrives.
+
+**Allow Downloads** lets this server fetch a linked server's MoolaKata release from GitHub,
+checked against its signatures, to show its copy. Given once for each link, it covers that
+server's later releases until the link ends. It is the one call this server makes to GitHub.
+
 ## Release linked keys after {#link-release}
 
 How long an unlocked copy's key stays in memory with nobody viewing it: a duration such as `30m`,

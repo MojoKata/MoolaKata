@@ -383,7 +383,8 @@ the two servers have, and the join is refused `already-linked`. The new link pul
    needs nothing but GitHub. A release that wasn't published, or was published more than 12
    months before the day the receiver checks (whatever release it runs), isn't run: until a
    worker can run, the receiver's exchanges send `registryOnly`, and its window says what's
-   missing (S12.10.6).
+   missing (S12.10.6). A sender on the receiver's own release needs no bundle: the receiver's
+   own code draws the copy.
 
 ## 6. Shared items
 

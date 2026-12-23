@@ -139,6 +139,9 @@ def test_a_copy_whose_release_cant_run_says_whats_missing(server, setup):  # noq
     assert r.status_code == 409, r.text
     assert r.json()["code"] == "cant-show"
     assert "allow downloads in Settings › Linked Servers" in r.text
+    st = jane.get(f"/ui/api/linked/{link_id}").json()
+    assert st["release"] == "1.6.0"
+    assert st["releaseMissing"] == "allow downloads in Settings › Linked Servers"
 
 
 def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # noqa: F811

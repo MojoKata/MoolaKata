@@ -119,7 +119,7 @@ an earlier one between releases.
    - The README's **Release** line still says *a pre-release for testers*. Keep that
      unless this release is meant for households to rely on.
 
-   The `0.1.0`s left in the dev seed (`seed_connector.py`, `seed_links.py`), in the tests and
+   The `0.1.0`s left in the dev seed (`seed_connector.py`), in the tests and
    in the hand-written mockup are sample data, and stay as they are.
 3. **Move the base image** (S17.8.5). Both Dockerfiles pin `python:3.14-slim-bookworm` by
    digest, and the digest moves with each release:
