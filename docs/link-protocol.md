@@ -262,6 +262,7 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 | `full` | registry | it replaces everything the receiver has from this link |
 | `items` | registry | items added or changed: `id`, `kind` (section 6), `ownerName`, `sharedAt`, `viewers` (the receiver's user ids it names), `includeReceipts`, `version` |
 | `removed` | registry | ids of items no longer shared |
+| `whole` | registry | in a change's first part, ids of the items it sends whole (section 4.4.1), whose rows the receiver's copy clears before it applies the part |
 | `narrowed` | registry | in a paused link's change alone (section 4.3.6): each item still shared whose people some were taken off, its `id` and the `viewers` it no longer names |
 | `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `records`, how many records (`rows`) they hold, and `recordsTotal`, how many the whole change holds; `fileBytes`, the bytes of the receipts' files they send (`fetch`, or the `deliver` calls before them), and `fileBytesTotal`, those of every file the whole change sends. The sender counts both totals exactly, in the read transaction of the first part, so they stay the same in every part |
 | `cursor` | registry | in a large change's parts, where the next part starts (the date and record reached); absent in the last part |
@@ -277,8 +278,12 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
 `shared.db`, and never takes it from the change (S11.9.6.5).
 
 1. **What a change holds**, by kind (section 6): the records of its shared items with a
-   `changeSeq` above `from` and up to `upTo` (all of them when `full`, or for an item newly
-   shared or naming someone new); a budget's monthly totals; and the documents the sender
+   `changeSeq` above `from` and up to `upTo` (all of them when `full`, or for an item sent
+   whole: one newly shared, naming other people than it did, or whose share's Include receipts
+   changed, and every person and gift plan when any item is shared, taken back or names other
+   people, their rows hanging on the others; the first part names them in `whole`, and the
+   receiver's copy clears their rows before it applies it, so it holds only what is shared);
+   a budget's monthly totals; and the documents the sender
    works out, each for the person it names (`viewer`), with the code its own screens use. A
    row or figure names an account that isn't shared with the same people only as *an account
    not shared* (S11.3.1).

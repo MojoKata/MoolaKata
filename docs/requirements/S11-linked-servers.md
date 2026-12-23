@@ -124,7 +124,10 @@ preparer.
       reaches, and the receiver sends back the last one it took, so the next change holds
       each shared row written after it: one new transaction sends that transaction, not its
       account's history. A deletion crosses as the change to its row. An item newly shared,
-      or naming someone new, sends its rows whole. A budget's monthly totals and the
+      naming other people than it did, or whose share's Include receipts changed, sends its
+      rows whole, and the copy drops the rows it held of it first, so it keeps only what is
+      shared; so does every shared person and gift plan when any of that changes, since what
+      they send hangs on the other items (a relationship, a gift's account). A budget's monthly totals and the
       documents the source works out are worked out again only when something has been
       written since they were, or the day has turned, and cross only when they differ.
    2. **Nothing counts as sent** until the receiver says it has it, in its next pull. A pull
@@ -248,7 +251,9 @@ preparer.
         shared.db                 SQLCipher: the shared items' rows in the source's own
                                   schema (S11.3.1), budgets' monthly totals, the documents
                                   worked out at the source, receipt records, the text read
-                                  from receipts, thumbnails, and what has been applied
+                                  from receipts, thumbnails, and what has been applied;
+                                  only what is shared now: an item sent whole drops the
+                                  rows it held before (S11.4.1)
         receipts/<random-id>.mkr  one encrypted file per receipt (S11.9.6)
         inbox/<sequence>.mks      sealed changes waiting to be applied (S11.9.5)
       ```

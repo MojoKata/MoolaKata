@@ -464,6 +464,145 @@ def test_a_tax_books_files_are_named_by_form_and_issuer(server, jane):  # noqa: 
     assert f["meta"]["payee"] == "1099-INT · Bank" and "amount" not in f["meta"]
 
 
+class _Copy:
+    """A link to Bart and Carl, and its copy as each change is applied to it in turn."""
+
+    def __init__(self, server):
+        from sqlalchemy import create_engine
+        from test_link_serve import _directory, _link
+
+        from moolakata.links import copydb
+
+        self.server = server
+        with server.db.tx(unscoped="test") as s:
+            self.link_id = _link(s, "doe-parents")
+            self.users = {n: u.id for n, u in _directory(s, self.link_id, "Bart", "Carl").items()}
+        self.peer = _paired(server, self.link_id)
+        self.have = 0
+        self.engine = create_engine("sqlite://")
+        copydb.metadata.create_all(self.engine)
+
+    def share(self, kind: str, target: str, *names: str, receipts: bool = False) -> None:
+        from test_link_serve import _at, _share
+
+        with self.server.db.tx(unscoped="test") as s:
+            for n in names:
+                user = s.get(User, self.users[n])
+                if kind == "gift-plan":
+                    from moolakata.store.entities.education import GiftPlan, GiftPlanReader
+
+                    s.add(GiftPlanReader(planId=target, userId=user.id, createdAt=_at(9)))
+                    s.get(GiftPlan, target).includeReceipts = receipts
+                else:
+                    _share(s, kind, target, user, _at(9), includeReceipts=receipts)
+
+    def unshare(self, kind: str, target: str, name: str) -> None:
+        from moolakata.store.entities.sharing import SHARE_ENTITIES
+
+        share = SHARE_ENTITIES[kind]
+        with self.server.db.tx(unscoped="test") as s:
+            for g in s.query(share).filter_by(targetId=target, userId=self.users[name]).all():
+                s.delete(g)
+
+    def pull(self) -> list[dict]:
+        from moolakata.links import changes
+
+        opened = _whole_change(self.server, self.link_id, self.peer, self.have)
+        with self.engine.begin() as conn:
+            for part in opened:
+                changes._apply_one(conn, part, {}, {})
+        if opened:
+            self.have = opened[-1]["upTo"]
+        return opened
+
+    def rows(self, table: str) -> set[tuple[str, str]]:
+        from sqlalchemy import select
+
+        from moolakata.links import copydb
+
+        r = copydb.Row.c
+        with self.engine.connect() as conn:
+            got = conn.execute(select(r.itemId, r.key).where(r.tbl == table)).all()
+        return {(i, k) for i, k in got}
+
+
+def _related(server, a: str, b: str) -> str:
+    p1, p2 = sorted((a, b))
+    return _add(server, Relationship, person1Id=p1, person2Id=p2, relation="spouse")
+
+
+def test_a_person_unshared_leaves_no_relationship_to_them_in_the_copy(server, jane):  # noqa: F811
+    """S11.9.1, link-protocol.md §4.4.1: once one of two people is no longer shared, the
+    relationship between them leaves the copy with them, the other sent whole again."""
+    ann, bob = _person(jane, "Ann Doe"), _person(jane, "Bob Doe", "male")
+    rel = _related(server, ann, bob)
+    copy = _Copy(server)
+    copy.share("person", ann, "Bart")
+    copy.share("person", bob, "Bart")
+    copy.pull()
+    assert copy.rows("Relationship") == {(ann, rel), (bob, rel)}
+    copy.unshare("person", bob, "Bart")
+    (second,) = copy.pull()
+    assert second["removed"] == [bob] and ann in second["whole"]
+    assert copy.rows("Relationship") == set()
+    assert copy.rows("Person") == {(ann, ann)}
+
+
+def test_a_share_narrowed_leaves_no_relationship_its_people_no_longer_share(server, jane):  # noqa: F811
+    """S11.3.1.1.2, S11.9.1: a relationship crosses while one of the viewer's people sees both;
+    once the person who did is taken off one of them, it leaves the copy."""
+    ann, bob = _person(jane, "Ann Doe"), _person(jane, "Bob Doe", "male")
+    rel = _related(server, ann, bob)
+    copy = _Copy(server)
+    copy.share("person", ann, "Bart", "Carl")
+    copy.share("person", bob, "Carl")
+    copy.pull()
+    assert copy.rows("Relationship") == {(ann, rel), (bob, rel)}
+    copy.unshare("person", ann, "Carl")
+    (second,) = copy.pull()
+    assert set(second["whole"]) == {ann, bob}
+    assert copy.rows("Relationship") == set()
+
+
+def test_an_item_reticked_holds_its_documents_only_while_ticked(server, jane):  # noqa: F811
+    """S11.5.1, S11.9.1: a gift's documents' rows leave the copy when its plan stops including
+    receipts, and come back whole when it includes them again."""
+    from moolakata.store.entities.education import GiftPlan
+
+    plan, _, doc = _gift_plan(jane, server, "Lisa Doe", 21)
+    copy = _Copy(server)
+    copy.share("gift-plan", plan["id"], "Bart", receipts=True)
+    copy.pull()
+    assert copy.rows("Receipt") == {(plan["id"], doc)}
+
+    def tick(on: bool):
+        with server.db.tx(unscoped="test") as s:
+            s.get(GiftPlan, plan["id"]).includeReceipts = on
+
+    tick(False)
+    (off,) = copy.pull()
+    assert plan["id"] in off["whole"] and off["filesRemoved"] == [doc]
+    assert copy.rows("Receipt") == set() and copy.rows("ReceiptLink") == set()
+    assert copy.rows("Gift"), "the rest of it is sent again"
+    tick(True)
+    copy.pull()
+    assert copy.rows("Receipt") == {(plan["id"], doc)}
+
+
+def test_an_unchanged_item_is_never_sent_whole_again(server, jane):  # noqa: F811
+    """link-protocol.md §4.4.1: an item sent whole once, its people and tick as they were, sends
+    only what changed after; the copy keeps the rest."""
+    a = _account(jane)
+    t = _txn(jane, a)
+    copy = _Copy(server)
+    copy.share("account", a, "Bart")
+    copy.pull()
+    _txn(jane, a, "2026-03-05")
+    (second,) = copy.pull()
+    assert second["whole"] == []
+    assert (a, t) in copy.rows("Transaction") and len(copy.rows("Transaction")) == 2
+
+
 @pytest.mark.parametrize(
     ("body", "takes"),
     [

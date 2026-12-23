@@ -298,6 +298,46 @@ def test_the_sequence_recorded_is_the_sources(server, locked):
         changes.enqueue(server, link_id, signed_change(peer, 6, server, link_id, items=[ITEM]))
 
 
+def test_a_change_from_a_later_revision_migrates_the_copy_before_it_is_applied(
+    server, locked, monkeypatch
+):
+    """S11.9.11, link-protocol.md §5.5: the apply has the worker for a later release migrate
+    the copy before that release's change is applied; a change from the copy's own revision,
+    or the first, doesn't."""
+    from moolakata.links import workers
+
+    link_id, peer, open_copy = locked
+    o = open_copy()
+    calls = []
+    monkeypatch.setattr(
+        workers, "migrate", lambda srv, link, release: calls.append((link.id, release, _applied(o)))
+    )
+
+    def at(seq, revision, **body):
+        release = {"version": "1.6.0", "revision": revision}
+        changes.enqueue(
+            server, link_id, signed_change(peer, seq, server, link_id, release=release, **body)
+        )
+
+    at(7, "0096", items=[ITEM], full=True)
+    at(8, "0096")
+    assert calls == [], "the first, and one from the copy's own revision, migrate nothing"
+    at(9, "0098")
+    (call,) = calls
+    assert call[:2] == (link_id, {"version": "1.6.0", "revision": "0098"})
+    assert [seq for seq, _ in call[2]] == [7, 8], "migrated before the change is applied"
+    assert [seq for seq, _ in _applied(o)] == [7, 8, 9]
+
+
+def test_a_revision_that_isnt_a_number_ranks_after_every_number():
+    """S11.9.11: revisions are numbered; one that isn't (a development build's) is later than
+    any number, so it migrates rather than being taken for an older one."""
+    assert changes._rank("0098") > changes._rank("0097")
+    assert changes._rank("abc1") > changes._rank("9999")
+    assert changes._revision_of({"release": {"revision": 98}}) is None
+    assert changes._revision_of({}) is None
+
+
 def test_two_applies_started_together_apply_each_change_once(server, locked, monkeypatch):
     # S11.9.5.3, S17.5.10: an unlock's apply and a pull's can start together on one inbox; the
     # second waits for the first, then finds its changes applied and gone, so an appended

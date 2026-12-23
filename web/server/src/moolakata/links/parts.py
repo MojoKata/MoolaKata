@@ -29,6 +29,8 @@ FILE = "file:"  # a receipt's file, by its id
 RECEIPTS = "#receipts"  # an item's files were sent: its share includes receipts
 SENT = "sent"  # an item's entry the peer has
 PHASES = ("rows", "files", "docs")
+# The kinds whose rows hang on the other items shared and their people (records.py).
+DEPENDENT = frozenset({"person", "gift-plan"})
 
 
 class CursorError(Exception):
@@ -281,11 +283,26 @@ def first_part(
         for (item, path, viewer), r in sent.items():
             if path == ITEM and r.hash == SENT:
                 had.setdefault(item, set()).add(viewer)
-        whole = sorted(i for i in items if full or not items[i].viewers <= had.get(i, set()))
-        moved = {i for i in items if i not in whole and items[i].viewers != had.get(i)}
+        ticked = {i for (i, path, _), r in sent.items() if path == RECEIPTS and r.hash == SENT}
+        # An item goes whole, the copy clearing its rows first, when it is new to the peer, names
+        # other people than it did, or its share's Include receipts changed: what it sends then
+        # differs (a relationship, a gift's documents), and the copy holds only what is shared
+        # (link-protocol.md §4.4.1, S11.9.1).
+        whole = sorted(
+            i
+            for i in items
+            if full
+            or items[i].viewers != had.get(i, set())
+            or items[i].includeReceipts != (i in ticked)
+        )
         removed = [] if full else sorted(set(had) - set(items))
+        if whole or removed:
+            # What a person or gift plan sends hangs on the other items and their people (a
+            # relationship between two shared, a gift's account named only when shared): they
+            # go whole whenever those change.
+            whole = sorted(set(whole) | {i for i in items if items[i].kind in DEPENDENT})
         plan = Plan(upTo=up_to, since=since, full=full, items=sorted(items), whole=whole)
-        listed = set(whole) | moved
+        listed = set(whole)
         oldest = []
         for src in records.sources({it.kind for it in items.values()}):
             w, c = _of_kind(items, src.kind, plan)
@@ -296,21 +313,20 @@ def first_part(
             if n:
                 listed |= records.per_item(s, src, w, c, since, up_to, items)
         plan.oldest = min(oldest) if oldest else None
-        # An item's files go whole when the item does, or when its share has just started to
-        # include receipts; one whose share stopped takes back every file it sent (S11.5.1).
-        had = {i for (i, path, _), r in sent.items() if path == RECEIPTS and r.hash == SENT}
-        plan.filesWhole = sorted(
-            i for i in items if items[i].includeReceipts and (i in whole or i not in had)
-        )
+        # An item's files go whole when the item does (its share has just started to include
+        # receipts among the reasons); one whose share stopped takes back every file it sent
+        # (S11.5.1).
+        plan.filesWhole = sorted(i for i in whole if items[i].includeReceipts)
         fw, fc = _files_of(plan)
         plan.fileBytesTotal = files.total(s, items, fw, fc, since, up_to)
         listed |= files.items_with(s, items, fw, fc, since, up_to)
         files_removed = [] if full else files.gone(s, items, _files_sent(sent), since)
-        listed |= {i for i in had if i in items and not items[i].includeReceipts}
     copy_key = _copy_key(srv, link_id)
     head = _head(srv, plan, full)
     head["items"] = [_item(items[i], up_to) for i in sorted(listed) if i in items]
     head["removed"] = removed
+    # The items sent whole, whose rows the copy clears before it applies them (§4.4.1).
+    head["whole"] = [] if full else whole
     if registry_only:
         head["items"] = [_item(items[i], up_to) for i in sorted(items)]
         return _signed(srv, link_id, _Part(head=head, budget=0), None)
