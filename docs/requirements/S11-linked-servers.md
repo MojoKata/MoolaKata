@@ -109,8 +109,10 @@ preparer.
 
       A row or figure names an account, by name or id, only when that account is shared with
       the same people, and otherwise says *an account not shared*: an entry's account, a
-      transfer's other half, a gift's transaction. An account shared as well arrives as its
-      own item. The receiving server shows what arrived, drawn by the source's release, with
+      transfer's other half, a gift's transaction. A budget's or tax book's own rows name
+      such an account, or a transaction of one, by a stand-in of their own, and a row that only
+      pairs the item with one (a transaction a budget leaves out, a dependent's account)
+      doesn't cross. An account shared as well arrives as its own item. The receiving server shows what arrived, drawn by the source's release, with
       its age.
 4. **How data moves**: the receiving server **pulls what changed** in each linked share every
    hour, and on demand (*Pull now*), **one pull of a link at a time**: a second
@@ -126,8 +128,9 @@ preparer.
       account's history. A deletion crosses as the change to its row. An item newly shared,
       naming other people than it did, or whose share's Include receipts changed, sends its
       rows whole, and the copy drops the rows it held of it first, so it keeps only what is
-      shared; so does every shared person and gift plan when any of that changes, since what
-      they send hangs on the other items (a relationship, a gift's account). A budget's monthly totals and the
+      shared; so does every shared person, gift plan, budget and tax book when any of that
+      changes, since what they send hangs on the other items (a relationship, an account named
+      only when it is shared). A budget's monthly totals and the
       documents the source works out are worked out again only when something has been
       written since they were, or the day has turned, and cross only when they differ.
    2. **Nothing counts as sent** until the receiver says it has it, in its next pull. A pull

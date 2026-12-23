@@ -351,6 +351,59 @@ def test_a_budgets_rows_name_an_account_not_shared_by_its_stand_in_never_its_id(
     assert records.stand_in(b, a) in {r["row"]["accountId"] for r in _rows(alone, "BudgetAccount")}
 
 
+def test_a_budget_names_no_transaction_of_an_account_not_shared(server, jane):  # noqa: F811
+    """S11.3.1: a transaction the budget leaves out crosses only when its account is shared with
+    the same people (the pair is its key); a move naming one (landed money) names it by a
+    stand-in, so no id of that account or its transactions appears in what crosses."""
+    from moolakata.store.entities.budgets import BudgetLeaveOut, BudgetMove
+
+    a, hidden = _account(jane), _account(jane, "Savings")
+    t, h = _txn(jane, a), _txn(jane, hidden)
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a, hidden]))["id"]
+    with server.db.tx(unscoped="test") as s:
+        for x in (t, h):
+            s.add(BudgetLeaveOut(budgetId=b, transactionId=x, createdAt=dt.datetime.now(dt.UTC)))
+    month = dt.date(2026, 3, 1)
+    landed = [
+        _add(server, BudgetMove, budgetId=b, month=month, amount=Decimal(5), transactionId=x)
+        for x in (t, h)
+    ]
+    opened = _change(server, ("budget", b), ("account", a))
+    assert {r["row"]["transactionId"] for r in _rows(opened, "BudgetLeaveOuts")} == {t}
+    moves = {r["key"]: r["row"]["transactionId"] for r in _rows(opened, "BudgetMove")}
+    assert moves == {landed[0]: t, landed[1]: records.stand_in(b, h)}
+    assert hidden not in str(opened) and h not in str(opened)
+
+
+def test_a_tax_book_names_no_account_not_shared(server, jane):  # noqa: F811
+    """S11.3.1: an account the book counts is named by its id only when it is shared with the
+    same people, else by a stand-in; a dependent's account crosses only then (the pair is its
+    key)."""
+    from moolakata.store.entities.education import Person
+    from moolakata.store.entities.taxes import TaxBookAccount, TaxBookDependent, TaxDependentAccount
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    a, hidden = _account(jane), _account(jane, "Kid's savings")
+    book = _made(make(jane, "TaxBk", year=2026, filers=[me]))["id"]
+    counted = {
+        x: _add(server, TaxBookAccount, bookId=book, accountId=x, counted=True, addedById=me)
+        for x in (a, hidden)
+    }
+    kid = _add(server, Person, ownerId=me, name="Kid", sex="female")
+    dep = _add(server, TaxBookDependent, bookId=book, personId=kid, claimedAs="qualifying child")
+    with server.db.tx(unscoped="test") as s:
+        for x in (a, hidden):
+            s.add(
+                TaxDependentAccount(dependentId=dep, accountId=x, createdAt=dt.datetime.now(dt.UTC))
+            )
+    opened = _change(server, ("tax-book", book), ("account", a))
+    rows = {r["key"]: r["row"]["accountId"] for r in _rows(opened, "TaxBookAccount")}
+    assert rows == {counted[a]: a, counted[hidden]: records.stand_in(book, hidden)}
+    assert {r["row"]["accountId"] for r in _rows(opened, "TaxDependentAccounts")} == {a}
+    # Its rows name it nowhere; its panels cross as the source works them out (S11.3.1).
+    assert hidden not in str(_rows(opened))
+
+
 def test_a_giving_plan_sends_its_organisations_and_its_years_donations(server, jane):  # noqa: F811
     """S11.3.1.4: the plan, its organisations and the donations of its year, none of another."""
     plan, gifts = _giving(jane, 2026, "1000")
@@ -591,6 +644,30 @@ def test_a_share_narrowed_leaves_no_relationship_its_people_no_longer_share(serv
     (second,) = copy.pull()
     assert set(second["whole"]) == {ann, bob}
     assert copy.rows("Relationship") == set()
+
+
+def test_a_budget_goes_whole_when_an_account_it_counts_is_shared_or_unshared(server, jane):  # noqa: F811
+    """S11.4.1: what a budget's rows name hangs on which accounts are shared, so it goes whole
+    when that changes, and the copy holds the transaction it leaves out only while its account
+    is shared too."""
+    from moolakata.store.entities.budgets import BudgetLeaveOut
+
+    a = _account(jane)
+    t = _txn(jane, a)
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"]
+    with server.db.tx(unscoped="test") as s:
+        s.add(BudgetLeaveOut(budgetId=b, transactionId=t, createdAt=dt.datetime.now(dt.UTC)))
+    copy = _Copy(server)
+    copy.share("budget", b, "Bart")
+    copy.pull()
+    assert copy.rows("BudgetLeaveOuts") == set()
+    copy.share("account", a, "Bart")
+    (second,) = copy.pull()
+    assert b in second["whole"] and len(copy.rows("BudgetLeaveOuts")) == 1
+    copy.unshare("account", a, "Bart")
+    (third,) = copy.pull()
+    assert third["removed"] == [a] and b in third["whole"]
+    assert copy.rows("BudgetLeaveOuts") == set()
 
 
 def test_an_item_reticked_holds_its_documents_only_while_ticked(server, jane):  # noqa: F811
