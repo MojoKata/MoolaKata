@@ -641,7 +641,8 @@ function Inputs({ x, reload }) {
         runRef.current = save;
         return null;
       }}><h3>Inputs</h3>
-      <${BuiltOn} value=${built} onChange=${setBuilt} error=${errAt(e, 'builtOn')} />
+      <${BuiltOn} value=${built} onChange=${setBuilt} error=${errAt(e, 'builtOn')}
+        label=${x.builtOnLabel} />
       ${x.goal === 'retirement'
         ? html`
           ${people.map((/** @type {any} */ p, /** @type {number} */ i) =>
@@ -1087,10 +1088,11 @@ function Overrides({ f, setF, e, x }) {
 }
 
 /**
- * What a projection is built on: a portfolio, chosen accounts, or a typed amount.
- * @param {{ value: any, onChange: (v: any) => void, error?: string | null }} p
+ * What a projection is built on: a portfolio, chosen accounts, or a typed amount; `label`, how
+ * it reads as saved.
+ * @param {{ value: any, onChange: (v: any) => void, error?: string | null, label?: string }} p
  */
-function BuiltOn({ value, onChange: given, error }) {
+function BuiltOn({ value, onChange: given, error, label }) {
   // Chosen here, no accounts ticked is the chooser's own blank, refused at Save; only as it
   // came from the server does it mean none of them is shared with them.
   const [picked, setPicked] = useState(false);
@@ -1111,7 +1113,8 @@ function BuiltOn({ value, onChange: given, error }) {
     ['typed', 'A typed amount (what if)'],
   ]);
   // Shared none of the accounts it is built on, or not its portfolio, a writer can't choose
-  // among them: shown off, saying why, never as the first option; a save keeps them (S6.1).
+  // among them: shown off by name, saying why, never as the first option; a save keeps them
+  // (S6.1, S10.3.3).
   const unseen = picked
     ? null
     : value.kind === 'accounts' && !value.ids?.length
@@ -1122,7 +1125,7 @@ function BuiltOn({ value, onChange: given, error }) {
   if (unseen) {
     return html`
       <${Field} label="Built on" id="built-on" error=${error}>
-        <${ReadValue} text="Not shared with you" select data-tip=${unseen} />
+        <${ReadValue} text=${label ?? ''} select data-tip=${unseen} />
         </${Field}>
     `;
   }
