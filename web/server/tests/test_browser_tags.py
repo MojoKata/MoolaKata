@@ -10,8 +10,18 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from browser import PASSWORD, RESET_RETRIES, choose, client, made, open_page, signed_in, wait
-from edits import make, new_id, share
+from browser import (
+    PASSWORD,
+    RESET_RETRIES,
+    SAVED_TOAST,
+    choose,
+    client,
+    made,
+    open_page,
+    signed_in,
+    wait,
+)
+from edits import change, make, new_id, share
 from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("tags")]
@@ -143,6 +153,65 @@ def test_make_public_asks_first_and_the_tag_is_then_the_households(browser, hous
     expect(row(page, "cov-mine")).to_contain_text("public")
     assert "cov-mine:public" in tags_of(h.c)
     assert problems == []
+    page.close()
+
+
+def test_make_public_beside_a_public_tag_of_its_name_says_the_private_one_joins_it(
+    browser, household
+):
+    """S2.6.1.1: a private tag made public while a public one has its name is asked first,
+    saying what it is on takes that one and its colour, and the private one goes."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    new_tag(h.c, "cov-pair")
+    new_tag(h.c, "cov-pair", public=True)
+    page, problems = tags_page(browser, h)
+    pair = row(page, "cov-pair")
+    expect(pair).to_have_count(2)
+    pair.filter(has=page.locator(".tag-lock")).get_by_role("button", name="Make Public…").click()
+    ask = page.get_by_role("alertdialog")
+    expect(ask).to_contain_text(
+        "A public cov-pair is there already: your 0 transactions and 0 receipts take that one,"
+        " and its colour, and your private tag goes. It can’t be undone."
+    )
+    ask.get_by_role("button", name="Yes").click()
+    expect(pair).to_have_count(1)
+    expect(pair.locator(".tag-lock")).to_have_count(0)
+    assert "cov-pair:private" not in tags_of(h.c)
+    assert problems == []
+    page.close()
+
+
+def test_a_change_refused_says_why_and_the_list_is_read_again(browser, household):
+    """S12.2.3.3: Make Public on a tag changed since the list was read is refused, saying so,
+    and the list is read again, showing the tag as it is now."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    was = new_tag(h.c, "cov-stale")
+    page, problems = tags_page(browser, h)
+    expect(row(page, "cov-stale")).to_have_count(1)
+    assert change(h.c, "Tag", was, name="cov-fresh", public=False).status_code == 200
+    row(page, "cov-stale").get_by_role("button", name="Make Public…").click()
+    page.get_by_role("alertdialog").get_by_role("button", name="Yes").click()
+    expect(page.locator(SAVED_TOAST, has_text="It changed since you read it")).to_be_visible()
+    expect(row(page, "cov-fresh")).to_have_count(1)
+    expect(row(page, "cov-stale")).to_have_count(0)
+    assert "cov-fresh:private" in tags_of(h.c)
+    assert [p for p in problems if not p.startswith("412 for")] == []
+    page.close()
+
+
+def test_tags_that_dont_load_say_so(browser, household):
+    """S12.2.3.3: the Tags tab says why, when its list doesn't come."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route(
+        re.compile(r"/ui/api/tags(\?|$)"),
+        lambda route: route.fulfill(status=500, json={"code": "broken", "detail": "Broken."}),
+    )
+    page.goto(h.base + "/ui/transactions/tags")
+    expect(page.locator("main .notice.bad[role=alert]")).to_contain_text("Broken.")
+    assert [p for p in problems if not p.startswith("500 for")] == []
     page.close()
 
 
