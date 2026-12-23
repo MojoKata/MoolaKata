@@ -413,6 +413,19 @@ preparer.
        this server, to the people the copy's shares name, and holds the copy's database key only
        while the copy is unlocked (S11.9.3). One worker serves every link whose source runs
        that release, and it stops when none of its windows is open.
+       1. **Its pages**: while the copy is unlocked, the window's page and every file it loads
+          come from the worker too, from the release's own pages, under a path of that release
+          (`/ui/linked/<link-id>/v/<version>/`) and a policy that loads no script, style or font
+          from anywhere else (S17.3.3), so a browser never mixes this server's files with the
+          release's. The page asks this server only for what is this server's: who is signed
+          in, the copy's lock and unlock, and the colour chosen for the window; those answers
+          keep their shape from release to release, gaining fields only, as the link protocol's
+          messages do (link-protocol.md §5.2).
+       2. **This server's own pages** draw the rest: signing in, the request for the access key
+          (S12.10.4), what's missing (S12.10.6), and every window of a source on this server's
+          own release (S11.10.5). Once the copy opens, the window asks for its page again and
+          gets the release's; if this server's own comes back again, the window says so, *MoolaKata
+          1.6 couldn't draw this window: reload the page*, and reads nothing of the copy.
     2. **Consent**: fetching a release from GitHub is a call out (R3.1), which the receiving
        admin allows once per link with **Allow downloads** (Settings › Linked Servers,
        S11.7.3). It covers that server's later releases until the link ends.
