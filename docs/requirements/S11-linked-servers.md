@@ -195,12 +195,12 @@ preparer.
    a directory that doesn't fit (`docs/link-protocol.md` §4.2), a change that doesn't check,
    a paused link's change holding more than removals and narrowings, or an exchange failing
    here on something unexpected. It lasts until an exchange takes all the peer sends.
-   **Refused by** the peer is the other way round: it answered a change this server sent
-   with `change-refused`, its reason in the tooltip and alert (its HTML tags stripped, one
-   printable line of up to 200 characters; any other reason isn't shown, and *it gave no
-   reason this server shows* is said instead), and it lasts until the peer takes a change this
-   server sends, or has all of it. *Pull now* says each the same way its alert does
-   (S12.11.1.1).
+   **Refused by** the peer is the other way round: it refused a change this server sent,
+   whichever side called (`change-refused`, `docs/link-protocol.md` §4.3.5), its reason in the
+   tooltip and alert (its HTML tags stripped, one printable line of up to 200 characters; any
+   other reason isn't shown, and *it gave no reason this server shows* is said instead), and
+   it lasts until the peer takes a change this server sends, or has all of it. *Pull now*
+   says each the same way its alert does (S12.11.1.1).
    1. **Progress**: while a pull is under way, how far it has come, in **three thin bars**
       under a line that says the same: *Up to Jul 1, 2024 · 412,300 of 1,904,112 records ·
       47 MB of 1.2 GB of files*.

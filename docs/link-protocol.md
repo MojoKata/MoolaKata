@@ -103,7 +103,7 @@ document is the protocol's statement; the code that speaks it is `web/server/src
 | `POST /link/v1/join` | yes, by the caller's own key | an invitation | answers a link code (section 4.1); no directory crosses |
 | `POST /link/v1/exchange` | yes | active; paused, for removals and narrowings alone (section 4.3.6); pending on the joining side | the directories both ways, and the answering side's change for the caller (section 4.3) |
 | `POST /link/v1/next` | yes | active | the next part of a large change the caller is pulling (section 4.4) |
-| `POST /link/v1/deliver` | yes | active; paused, a change of removals and narrowings alone (section 4.3.6) | the caller's change for the answering side; or, before it, one of its receipts, sealed, as `deliver?file=<id>` (section 4.3) |
+| `POST /link/v1/deliver` | yes | active; paused, a change of removals and narrowings alone, or `refused` alone (section 4.3.6) | the caller's change for the answering side; or, before it, one of its receipts, sealed, as `deliver?file=<id>` (section 4.3); or `{refused: {message}}`, that the caller refused the change the answering side's answer carried (section 4.3.5) |
 | `POST /link/v1/file` | yes | active | `{id}`: one of the answering side's receipts, sealed to the caller's copy key (section 4.4), as `application/octet-stream`, refused `not-shared` unless a share to that link includes it; the answer's signature takes the sealed bytes' SHA-256 in place of the body's hash, and the caller checks it before keeping the file, which it can while its copy is locked; the plaintext's SHA-256, which the change carried sealed, is checked as the copy shows the file (S11.9.6.4) |
 | `POST /link/v1/certificate` | yes | active, paused | `{fingerprint}`: the caller's next TLS certificate key, announced before it is used (section 4.5) |
 | `POST /link/v1/end` | yes | requested, pending, active, paused | the link ended on the calling side |
@@ -220,7 +220,12 @@ S10.10.1), used only for gifts.
    is the other way round: recorded apart again, with the peer's reason (its `message`, its
    HTML tags stripped, kept only when what is left is one printable line of up to 200
    characters, section 7), the link shows *refused by* the peer, never *unreachable*, and is
-   alerted at once, until the peer takes a change this side delivers or has all this side has.
+   alerted at once, until the peer takes a change this side delivers or has all this side
+   has. A caller that refuses the change the answer to its `exchange` carried tells the
+   answering side at once, in a `deliver` of `{refused: {message}}` with its reason, which
+   the answering side records as it records a `change-refused` answer: it shows *refused by*
+   the caller until the caller's next `have` reaches the change it answered with last, or
+   all it has, so *refused by* holds whichever side calls.
 6. **A paused link exchanges its removals and narrowings alone**, in both directions,
    whichever side paused it, so a share taken back, or a person taken off a share, still
    crosses it while data and files don't (S11.4); an end crosses with `end`, as on any link.
@@ -278,7 +283,14 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    row or figure names an account that isn't shared with the same people only as *an account
    not shared* (S11.3.1).
 2. **Finding what changed.** Records are found by their `changeSeq` (schema.md §8), so the
-   sender keeps nothing for them but what the receiver tells it in `have`. Totals and
+   sender keeps nothing for them but what the receiver tells it in `have`; a row an item's
+   own rows use (a category, an instrument, a close) crosses when it was written after `from`
+   or when every row that uses it was, so a row newly used crosses with the first that uses
+   it. Receipts' files are found the same way, by the `changeSeq` of the receipt, of what
+   attaches it and of its tags, read a chunk at a time, so a part holds no more of them than
+   it sends; an item's files go whole when the item does, or when its share starts to
+   include receipts, and a share that stops takes back, in `filesRemoved`, every file it
+   sent, as a receipt detached, deleted or pruned is. Totals and
    documents are worked out in the same read transaction as the records, its data version
    read first, so all of a change is as of one `upTo`; each carries its `stamp`, that version
    and the day. The sender keeps, for each, the stamp and hash it sent, and works it out again

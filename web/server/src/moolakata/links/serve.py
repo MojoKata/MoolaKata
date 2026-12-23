@@ -471,16 +471,13 @@ def document_files(
 
 
 def allowed_file(srv, link_id: str, receipt_id: str) -> bool:
-    """Whether this link's people may have this file: a receipt of an account, or a document
-    file of a tax book, shared with them with Include receipts ticked."""
+    """Whether this link's people may have this file: a receipt of an account, a document file
+    of a tax book or a gift's document, shared with them with Include receipts ticked."""
+    from . import files
+
     items, _ = shared_items(srv, link_id)
-    files = {"account": receipt_files, "tax-book": document_files}
-    return any(
-        it.kind in files
-        and it.includeReceipts
-        and any(f["id"] == receipt_id for f in files[it.kind](srv, it.id))
-        for it in items.values()
-    )
+    with srv.db.read(unscoped="links.serve: allowed file") as s:
+        return files.allowed(s, items, receipt_id)
 
 
 # What a paused link's change marks as sent for an item it removed: no document's hash, so an

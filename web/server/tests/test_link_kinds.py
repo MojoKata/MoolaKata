@@ -7,7 +7,7 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
-from edits import make
+from edits import make, tag
 from test_link_serve import _giving, _made, _paired, _receipt, _to_bart, jane  # noqa: F401 - fixture
 from test_link_sync_core import _rows, _whole_change
 
@@ -173,8 +173,8 @@ def test_a_wallet_crosses_without_the_node_wallet_or_connection_naming_it(server
     assert not {"WalletKey", "WalletAddress"} & data_version.CROSSES
 
 
-def _person(jane, name: str, sex: str = "female") -> str:  # noqa: F811
-    return _made(make(jane, "Persn", name=name, sex=sex))["id"]
+def _person(jane, name: str, sex: str = "female", **kw) -> str:  # noqa: F811
+    return _made(make(jane, "Persn", name=name, sex=sex, **kw))["id"]
 
 
 def test_a_relationship_crosses_only_between_two_people_both_shared(server, jane):  # noqa: F811
@@ -193,6 +193,34 @@ def test_a_relationship_crosses_only_between_two_people_both_shared(server, jane
     got = {(r["key"], r["itemId"]) for r in _rows(opened, "Relationship")}
     assert got == {(both, ann), (both, bob)}
     assert alone not in _keys(opened, "Relationship")
+
+
+def test_a_relation_worked_out_through_someone_unseen_isnt_shown_here_either(server, jane):  # noqa: F811
+    """S10.10.5, S11.3.1.1.2: a grandparent worked out through a parent the viewer can't see
+    isn't shown, to a user here or to a linked viewer, whose document is worked out here."""
+    from conftest import make_user, sign_in
+    from test_link_serve import _at, _share
+
+    from moolakata.links import serve
+
+    gran, mom = _person(jane, "Gran Doe", private=True), _person(jane, "Mom Doe", private=True)
+    kid = _person(jane, "Kid Doe", private=True)
+    _add(server, Relationship, person1Id=gran, person2Id=mom, relation="child")
+    _add(server, Relationship, person1Id=mom, person2Id=kid, relation="child")
+    make_user(server, "max")
+    with server.db.tx(unscoped="test") as s:
+        maxu = next(u for u in s.query(User).all() if u.username == "max")
+        for p in (gran, kid):
+            _share(s, "person", p, maxu, _at(9))
+    jane_sees = {
+        r["personId"] for r in jane.get(f"/ui/api/persons/{gran}/relations").json()["items"]
+    }
+    assert jane_sees == {mom, kid}
+    seen = sign_in(server, "max").get(f"/ui/api/persons/{gran}/relations").json()
+    assert {r["personId"] for r in seen["items"]} == set()
+    link_id = _to_bart(server, ("person", gran), ("person", kid))
+    _, docs = serve.work_out(server, link_id)
+    assert docs[(gran, f"/persons/{gran}/relations", "bart")]["items"] == []
 
 
 def _gift_plan(jane, server, name: str, shade: int, account: str | None = None):  # noqa: F811
@@ -341,6 +369,117 @@ def test_the_copy_holds_every_shared_kinds_rows(server, jane):  # noqa: F811
         assert mine == {(own[kind], item)}, kind
     sent = {(r["itemId"], r["table"], r["key"]) for r in _rows(opened)}
     assert len(held) == len(sent)  # every row sent is kept, once
+
+
+def _files(opened) -> dict[str, dict]:
+    return {f["id"]: f for p in opened for f in p["files"]}
+
+
+def _removed(opened) -> set[str]:
+    return {fid for p in opened for fid in p["filesRemoved"]}
+
+
+def test_receipts_files_are_found_by_changeseq_and_their_tick(server, jane):  # noqa: F811
+    """S11.4.1, S11.5.1: a later change sends only a receipt attached since, never the files
+    the peer has; a receipt detached is taken back; untick the share and every file it sent
+    is taken back, tick it again and they go whole."""
+    from edits import attach, detach
+
+    from moolakata.store.entities.sharing import SHARE_ENTITIES
+
+    a = _account(jane)
+    t1, t2 = _txn(jane, a), _txn(jane, a, "2026-03-04")
+    r1 = _receipt(jane, 10)
+    attach(jane, r1, t1)
+    link_id = _to_bart(server, ("account", a), receipts=(a,))
+    peer = _paired(server, link_id)
+    (first,) = _whole_change(server, link_id, peer, 0)
+    assert set(_files([first])) == {r1}
+    r2 = _receipt(jane, 11)
+    attach(jane, r2, t2)
+    (second,) = _whole_change(server, link_id, peer, first["upTo"])
+    assert set(_files([second])) == {r2} and not _removed([second])
+    detach(jane, r1, t1)
+    (third,) = _whole_change(server, link_id, peer, second["upTo"])
+    assert not _files([third]) and _removed([third]) == {r1}
+    share = SHARE_ENTITIES["account"]
+    with server.db.tx(unscoped="test") as s:
+        for g in s.query(share).all():
+            g.includeReceipts = False
+    (off,) = _whole_change(server, link_id, peer, third["upTo"])
+    assert not _files([off]) and _removed([off]) == {r2}
+    with server.db.tx(unscoped="test") as s:
+        for g in s.query(share).all():
+            g.includeReceipts = True
+    (on,) = _whole_change(server, link_id, peer, off["upTo"])
+    assert set(_files([on])) == {r2}
+
+
+def test_a_receipts_meta_carries_its_public_tags_and_no_type(server, jane):  # noqa: F811
+    """S9.6.1, S11.9.6.5: what was read from a receipt and its public tags cross with it, never
+    a private tag and never its type, which the receiver finds from its bytes."""
+    from edits import attach
+
+    from moolakata.store.entities.receipts import Receipt
+
+    a = _account(jane)
+    t = _txn(jane, a)
+    rid = _receipt(jane, 12)
+    attach(jane, rid, t)
+    secret = tag(jane, "secret")
+    with server.db.tx(unscoped="test") as s:
+        s.get(Receipt, rid).payee = "Corner Shop"
+        s.execute(
+            metadata.tables["ReceiptTags"]
+            .insert()
+            .values(receiptId=rid, tagId=secret, createdAt=dt.datetime.now(dt.UTC))
+        )
+    (f,) = _files(_change(server, ("account", a), receipts=(a,))).values()
+    assert f["meta"]["payee"] == "Corner Shop" and f["meta"]["transactionId"] == t
+    assert f["meta"]["tags"] == []  # a private tag stays home
+    assert not {"type", "contentType", "mediaType"} & (set(f) | set(f["meta"]))
+    assert f["thumbnail"] is None or f["thumbnail"].startswith("data:image/webp;base64,")
+
+
+@pytest.mark.parametrize("ticked", [True, False])
+def test_a_gifts_documents_files_cross_only_with_include_receipts(server, jane, ticked):  # noqa: F811
+    """S11.5.1: a gift's documents' files cross when its plan includes receipts for its linked
+    readers, and stay home when it doesn't."""
+    plan, _, doc = _gift_plan(jane, server, "Meg Doe", 13)
+    opened = _change(server, ("gift-plan", plan["id"]), receipts=(plan["id"],) if ticked else ())
+    files = _files(opened)
+    assert set(files) == ({doc} if ticked else set())
+    if ticked:
+        assert files[doc]["itemId"] == plan["id"] and files[doc]["meta"]["transactionId"] is None
+
+
+def test_a_tax_books_files_are_named_by_form_and_issuer(server, jane):  # noqa: F811
+    """S11.5.1: a tax book's document files with the tick, named by form and issuer, with no
+    amount or transaction."""
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    book = _made(make(jane, "TaxBk", year=2026, filers=[me]))["id"]
+    rid = _receipt(jane, 14)
+    make(jane, "TxDoc", bookId=book, form="1099-INT", issuer="Bank", receiptId=rid)
+    (f,) = _files(_change(server, ("tax-book", book), receipts=(book,))).values()
+    assert f["meta"]["payee"] == "1099-INT · Bank" and "amount" not in f["meta"]
+
+
+@pytest.mark.parametrize(
+    ("body", "takes"),
+    [
+        ({"change": {"upTo": 1, "asOf": "2026-03-01T00:00:00+00:00", "removed": ["Acct_x"]}}, True),
+        ({"change": {"upTo": 1, "asOf": "2026-03-01T00:00:00+00:00", "rows": []}}, False),
+        ({"refused": {"message": "change 7 fails its signature check"}}, True),
+        ({"refused": "no"}, False),
+        ({}, False),
+    ],
+)
+def test_a_paused_link_takes_removals_or_word_of_a_refusal_alone(body, takes):
+    """link-protocol.md §4.3.5, §4.3.6: a paused link's `deliver` takes a change of removals and
+    narrowings alone, or word that the caller refused this side's change, nothing else."""
+    from moolakata.links.routes import _paused_takes
+
+    assert _paused_takes(body) is takes
 
 
 def test_a_projection_sends_no_records(server, jane):  # noqa: F811
