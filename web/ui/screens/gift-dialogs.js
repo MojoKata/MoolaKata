@@ -1272,13 +1272,18 @@ function CostFromLinesDialog({ close, draft, gift, receipt, saved }) {
             },
           ]} />
       </div>
-      <p class="small" data-help="cost" id="x-cost"
-        role="status">Lines ${html`<${Amt} v=${
-          String(
-            cost.lines,
-          )
-        } />`} · share of the tax ${html`<${Amt} v=${String(cost.tax)} />`} · cost ${html`<b><${Amt}
-        v=${String(cost.cost)} /></b>`}</p>
+      <div data-help="cost" id="x-cost" role="status">
+        <div class="list-item small"><span class="grow">Lines</span><${Amt} v=${String(
+          cost.lines,
+        )} /></div>
+        <div
+          class="list-item small"><span class="grow">Share of the tax</span><${Amt} v=${String(
+            cost.tax,
+          )} /></div>
+        <div class="list-item"><b class="grow">Cost</b><b><${Amt} v=${String(
+          cost.cost,
+        )} /></b></div>
+      </div>
       </${Dialog}>
   `;
 }

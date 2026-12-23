@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useApi, useList } from '../app/hooks.js';
 import { linesIn, loadLines, ReceiptLinkRec } from '../components/receipt.js';
-import { splitParts } from '../components/receipt-lines.js';
+import { followed, splitParts } from '../components/receipt-lines.js';
 import { ReceiptPicker } from '../components/receipt-picker.js';
 import { html } from '../app/html.js';
 import { Amt, said } from '../kit/amount.js';
@@ -811,6 +811,7 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
     return true;
   };
   const isDiscount = (/** @type {any} */ l) => Dec.of(l.amount).isNegative();
+  const above = followed(lines);
   return html`
     <${Dialog} title="Split by Lines" wide close=${() => close(null)}
       changed=${() => mine.changed} save=${done} onSubmit=${() => done()} footer=${html`
@@ -829,8 +830,10 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
             <div class="grow small" style=${{ paddingBottom: '18px' }}>${l.description}
               · <${Amt} v=${l.amount} /></div>
             ${isDiscount(l) && i > 0
-              ? html`<div class="small dim" style=${{ flex: '0 0 220px', paddingBottom: '18px' }}>
-                With the line above</div>`
+              // A discount follows its line's category (S9.8.9.4.1): that category, shown.
+              ? html`<div class="small dim" style=${{ flex: '0 0 220px', paddingBottom: '18px' }}>${
+                cats.byId[choices[above[i]]?.get('categoryId') || '']?.path || 'Uncategorised'
+              }</div>`
               : choices[i]
               ? html`
                 <div style=${{ flex: '0 0 220px' }}>
