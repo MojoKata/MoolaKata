@@ -953,7 +953,7 @@ def test_a_link_waiting_for_the_other_servers_admin_sends_no_directory_and_waits
 ):
     """§4.1, S11.1.2: a link joined here and not yet approved there sends no directory; the
     peer's `link-requested` is no failure, so the link shows none, and nothing is raised."""
-    link_id = _link(server, state="pending", gotSeq=4)
+    link_id = _link(server, state="pending", gotUpTo=4)
     peer.answer = _exchanges(
         client.LinkError("link-requested", client.refusal("link-requested", 403))
     )
@@ -992,8 +992,8 @@ def test_a_link_paused_here_sends_its_removals_alone_and_its_copy_key_only_once_
 ):
     """§4.3.6: a link paused here sends no directory, and asks for removals alone; §4.3.2: the
     copy key goes only once the copy has one, and is absent before."""
-    paused = _link(server, state="paused", gotSeq=2, copyPublicKey="Y29weQ")
-    active = _link(server, gotSeq=3)
+    paused = _link(server, state="paused", gotUpTo=2, copyPublicKey="Y29weQ")
+    active = _link(server, gotUpTo=3)
     peer.answer = _exchanges(_answer("active", registryOnly=True), _answer("active"))
     manage.exchange(server, paused)
     manage.exchange(server, active)
@@ -1174,7 +1174,7 @@ def test_the_peers_change_is_pulled_part_by_part_until_it_says_none_is_left(serv
     peer.answer = _pulled(_answer(change=src.change(1), more=0), [])
     manage.exchange(server, whole)
     assert _after_exchange(peer) == []
-    assert _row(server, whole).gotSeq == 1
+    assert _row(server, whole).gotUpTo == 1
 
     peer.calls.clear()
     src = Source()  # a link per peer key
@@ -1183,7 +1183,7 @@ def test_the_peers_change_is_pulled_part_by_part_until_it_says_none_is_left(serv
     peer.answer = _pulled(_answer(change=src.change(1), more=2), parts)
     manage.exchange(server, large)
     assert _after_exchange(peer) == [("/link/v1/next", {"have": 1}), ("/link/v1/next", {"have": 2})]
-    assert _row(server, large).gotSeq == 3
+    assert _row(server, large).gotUpTo == 3
 
 
 def test_a_part_the_peer_no_longer_has_ends_the_pull_and_this_sides_change_still_goes(server, peer):
@@ -1199,7 +1199,7 @@ def test_a_part_the_peer_no_longer_has_ends_the_pull_and_this_sides_change_still
         ("/link/v1/deliver", {"seq": 1, "full": True}),
     ]
     row = _row(server, link_id)
-    assert (row.gotSeq, row.sentSeq, row.peerRefusal) == (1, 1, None)
+    assert (row.gotUpTo, row.sentUpTo, row.peerRefusal) == (1, 1, None)
 
 
 def test_a_receipt_that_cant_be_fetched_is_asked_for_once_in_an_exchange(server, peer, monkeypatch):
@@ -1223,7 +1223,7 @@ def test_a_receipt_that_cant_be_fetched_is_asked_for_once_in_an_exchange(server,
     with server.db.read(unscoped="test") as s:
         f = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id)).one()
         assert (f.fileId, f.fileName, f.tries, f.error) == ("r1", None, 1, UNREACHABLE.message)
-    assert _row(server, link_id).gotSeq == 2
+    assert _row(server, link_id).gotUpTo == 2
 
     peer.answer = _pulled(_answer(have=0), [])
     manage.exchange(server, link_id)
@@ -1238,7 +1238,7 @@ def test_the_peer_gets_everything_when_it_asks_and_nothing_when_it_has_all_this_
     nothing has changed since. Either way the peer's refusal is over (§4.3.5), and what went
     is in the admins' activity, nothing when nothing went."""
     asks = _link(server, peerRefusal="it refused")
-    has_all = _link(server, sentSeq=3, peerRefusal="it refused")
+    has_all = _link(server, sentUpTo=3, peerRefusal="it refused")
     before = _activity_ids(server)
     peer.answer = _pulled(_answer(wantFull=True), [])
     manage.exchange(server, asks)
@@ -1247,7 +1247,7 @@ def test_the_peer_gets_everything_when_it_asks_and_nothing_when_it_has_all_this_
     peer.answer = _pulled(_answer(have=3), [])
     manage.exchange(server, has_all)
     assert _after_exchange(peer) == []
-    assert [(_row(server, i).sentSeq, _row(server, i).peerRefusal) for i in (asks, has_all)] == [
+    assert [(_row(server, i).sentUpTo, _row(server, i).peerRefusal) for i in (asks, has_all)] == [
         (1, None),
         (3, None),
     ]
@@ -1276,7 +1276,7 @@ def test_a_part_the_peer_missed_stops_this_sides_change_there(server, peer, monk
         ("/link/v1/deliver", {"seq": 2, "full": False}),
     ]
     row = _row(server, link_id)
-    assert row.sentSeq > 2, "the parts after the one missed were made, and wait"
+    assert row.sentUpTo > 2, "the parts after the one missed were made, and wait"
     assert row.peerRefusal is None
     assert _served(server, before) == [(SYSTEM, "link", link_id, True, 1)]
 
@@ -1460,7 +1460,7 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
     none (§5.4); the answer names the protocol it answers in, this server's own by default."""
     link_id = _link(
         server,
-        gotSeq=5,
+        gotUpTo=5,
         needsFull=True,
         lastError="it failed",
         failingSince=EARLIER,
@@ -1499,7 +1499,7 @@ def test_a_peer_paused_there_is_answered_with_removals_alone_and_its_pull_droppe
     """§4.3.6, S11.7.2: a peer paused there asks for removals alone; the answer carries no
     directory and says so, the link shows the peer paused, and a large change it was pulling
     is dropped: its next part is no longer there to ask for."""
-    link_id = _link(server, gotSeq=2)
+    link_id = _link(server, gotUpTo=2)
     pending[link_id] = [{"seq": 3}]
     out = _answered(server, link_id, {"have": 2, "registryOnly": True})
     assert out == {
@@ -1549,7 +1549,7 @@ def test_a_large_change_is_pulled_a_part_at_a_time_each_by_the_part_before(
     # A part size no requirement names, made tiny: each document is a part of its own.
     monkeypatch.setattr(serve, "PART_BYTES", 1)
     out = _answered(server, link_id, {**PEERS, "have": 0})
-    n = _row(server, link_id).sentSeq
+    n = _row(server, link_id).sentUpTo
     assert n > 2, "the change is in several parts"
     assert (out["change"]["seq"], out["more"]) == (1, n - 1)
     assert _next(server, link_id) == NOTHING  # a peer naming no `have` has none of the parts
@@ -1616,12 +1616,12 @@ def test_a_change_delivered_to_a_link_paused_here_is_taken_for_its_removals_alon
     though the peer didn't say it is paused there too; its sequence stays where the last full
     exchange left it, and the answer says so."""
     src = Source()
-    link_id = _link(server, state="paused", gotSeq=3, peerKey=src.public)
+    link_id = _link(server, state="paused", gotUpTo=3, peerKey=src.public)
     _items(server, link_id, "r1", "r2")
     change = changes.sign(src.key, {"seq": 4, "asOf": NOW.isoformat(), "removed": ["r1"]})
     assert _delivered(server, link_id, {"change": change}) == {"have": 3}
     assert _items(server, link_id) == ["r2"]
-    assert (_row(server, link_id).gotSeq, _row(server, link_id).needsFull) == (3, False)
+    assert (_row(server, link_id).gotUpTo, _row(server, link_id).needsFull) == (3, False)
 
 
 def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetched(

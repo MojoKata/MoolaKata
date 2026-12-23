@@ -32576,7 +32576,7 @@
             "title": "State",
             "type": "string"
           },
-          "syncBytes": {
+          "syncRecords": {
             "anyOf": [
               {
                 "type": "integer"
@@ -32585,7 +32585,18 @@
                 "type": "null"
               }
             ],
-            "title": "Syncbytes"
+            "title": "Syncrecords"
+          },
+          "syncRecordsTotal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Syncrecordstotal"
           },
           "syncThrough": {
             "anyOf": [
@@ -32598,17 +32609,6 @@
               }
             ],
             "title": "Syncthrough"
-          },
-          "syncTotal": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Synctotal"
           },
           "users": {
             "items": {
@@ -32636,8 +32636,8 @@
           "endedAt",
           "pausedUntil",
           "syncThrough",
-          "syncBytes",
-          "syncTotal",
+          "syncRecords",
+          "syncRecordsTotal",
           "users"
         ],
         "title": "LinkOut",

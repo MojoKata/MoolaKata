@@ -67,7 +67,7 @@ def seed_links(server, s, people: dict) -> None:
         copyPublicKey=public_of(DEV_COPY_KEY),
         copyKeyAt=clock.now(),
         copyKeyById=people["admin"].id,
-        gotSeq=1,
+        gotUpTo=1,
     )
     s.add(link)
     s.flush()

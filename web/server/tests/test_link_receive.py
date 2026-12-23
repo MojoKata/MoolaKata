@@ -141,19 +141,19 @@ def test_a_change_out_of_sequence_is_not_taken_and_the_next_exchange_asks_for_ev
     or naming no sequence) is left whole, and the link asks for everything at its next
     exchange; a full change is taken whatever its sequence, and asks for nothing more after."""
     item = {"id": "r1", "kind": "account", "ownerName": "Kim Lee", "viewers": [], "version": 1}
-    ahead, again = _link(server, gotSeq=3), _link(server, gotSeq=3)
+    ahead, again = _link(server, gotUpTo=3), _link(server, gotUpTo=3)
     unnumbered = _link(server)
     for (link_id, src), seq in ((ahead, 5), (again, 3), (unnumbered, None)):
         assert receive.take(server, link_id, src.change(seq, items=[item])) == set()
         assert (_row(server, link_id).needsFull, _row(server, link_id).pulledAt) == (True, None)
         assert _items(server, link_id) == {}
-    assert [_row(server, i).gotSeq for i, _ in (ahead, again, unnumbered)] == [3, 3, 0]
+    assert [_row(server, i).gotUpTo for i, _ in (ahead, again, unnumbered)] == [3, 3, 0]
 
-    nxt, full = _link(server, gotSeq=3), _link(server, gotSeq=3, needsFull=True)
+    nxt, full = _link(server, gotUpTo=3), _link(server, gotUpTo=3, needsFull=True)
     for (link_id, src), seq, whole in ((nxt, 4, False), (full, 9, True)):
         assert receive.take(server, link_id, src.change(seq, full=whole, items=[item])) == set()
         row = _row(server, link_id)
-        assert (row.needsFull, row.gotSeq) == (False, seq)
+        assert (row.needsFull, row.gotUpTo) == (False, seq)
         assert row.pulledAt.replace(tzinfo=None) == NOW.replace(tzinfo=None)
         assert _items(server, link_id) == {"r1": "account"}
 
@@ -225,7 +225,7 @@ def test_a_change_with_an_item_without_its_kind_is_refused_and_nothing_kept(serv
     with pytest.raises(changes.ChangeError, match="an item without its kind"):
         receive.take(server, link_id, src.change(1, items=[WHOLE, item]))
     assert _items(server, link_id) == {}
-    assert _row(server, link_id).gotSeq == 0
+    assert _row(server, link_id).gotUpTo == 0
 
 
 @pytest.mark.parametrize(
@@ -249,7 +249,7 @@ def test_a_change_with_an_item_without_its_version_or_owner_is_refused_whole(ser
     with pytest.raises(changes.ChangeError, match="an item without its version or owner"):
         receive.take(server, link_id, src.change(1, items=[WHOLE, item]))
     assert _items(server, link_id) == {}
-    assert _row(server, link_id).gotSeq == 0
+    assert _row(server, link_id).gotUpTo == 0
 
 
 @pytest.mark.parametrize("as_of", [None, "", "not a time", 1700000000])
@@ -263,7 +263,7 @@ def test_a_change_without_when_it_was_read_is_refused_whole(server, fixed, as_of
     with pytest.raises(changes.ChangeError, match="without when it was read"):
         receive.take(server, link_id, changes.sign(src.key, body))
     assert _items(server, link_id) == {}
-    assert _row(server, link_id).gotSeq == 0
+    assert _row(server, link_id).gotUpTo == 0
 
 
 @pytest.mark.parametrize(
@@ -283,11 +283,13 @@ def test_a_pull_under_way_keeps_how_far_it_has_come_until_it_has_all(server, fix
     """S11.7.1: while the parts come short of what the source said the whole holds, the link
     keeps the newest day reached (none until one is named) and the sizes; a part that brings
     it all, or a change in one part, clears them."""
-    link_id, src = _link(server, syncThrough=dt.date(2024, 1, 1), syncBytes=5, syncTotal=2000)
+    link_id, src = _link(
+        server, syncThrough=dt.date(2024, 1, 1), syncRecords=5, syncRecordsTotal=2000
+    )
     more = {"progress": progress} if progress is not None else {}
     receive.take(server, link_id, src.change(1, **more))
     row = _row(server, link_id)
-    assert (row.syncThrough, row.syncBytes, row.syncTotal) == kept
+    assert (row.syncThrough, row.syncRecords, row.syncRecordsTotal) == kept
 
 
 def test_a_change_taken_says_to_admins_how_many_items_it_added_changed_or_removed(server, fixed):
@@ -393,7 +395,7 @@ def test_a_paused_links_change_removes_and_narrows_its_own_links_items_alone(ser
     narrowing naming no one the item names changes nothing and isn't counted, nor is an item
     that names no one (its people never stored: empty text). Sent again, it finds nothing to
     change and says nothing."""
-    (a, src), (b, _) = _link(server, gotSeq=4), _link(server, gotSeq=4)
+    (a, src), (b, _) = _link(server, gotUpTo=4), _link(server, gotUpTo=4)
     both = ["Usr_1", "Usr_2"]
     for link_id in (a, b):
         _add_items(server, link_id, "gone", "narrowed", "untouched", "named-no-one", "kept")
@@ -416,7 +418,7 @@ def test_a_paused_links_change_removes_and_narrows_its_own_links_items_alone(ser
         **{r: both for r in ("gone", "narrowed", "untouched", "kept")},
         "named-no-one": [],
     }
-    assert _row(server, a).gotSeq == 4
+    assert _row(server, a).gotUpTo == 4
     assert _pulls(server) == [(SYSTEM, "link", a, True, {"count": 2, "shares": []})]
 
     assert receive.take(server, a, change, registry_only=True) == set()

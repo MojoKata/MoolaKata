@@ -111,8 +111,8 @@ def link(**fields) -> dict:
         "householdName": None, "householdAvatar": None, "address": None, "fingerprint": None,
         "peerVersion": None, "codeExpiresAt": None, "lastOkAt": NOW, "lastError": None,
         "failingSince": None, "refusal": None, "peerRefusal": None, "createdAt": NOW,
-        "endedAt": None, "pausedUntil": None, "syncThrough": None, "syncBytes": None,
-        "syncTotal": None, "users": [], "certificate": None, "certificateOffered": None,
+        "endedAt": None, "pausedUntil": None, "syncThrough": None, "syncRecords": None,
+        "syncRecordsTotal": None, "users": [], "certificate": None, "certificateOffered": None,
         "brokenAt": None, "linkedCopy": None, "incoming": [], "outgoing": [],
     } | fields  # fmt: skip
 
@@ -285,8 +285,8 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
         link(id="L9", peerName="moved-one", certificateOffered="ccccddddeeeeffff",
              certificate="1111 2222"),
         link(id="L10", peerName=None, state="invited", codeExpiresAt=NOW, lastOkAt=None),
-        link(id="L11", peerName="growing-one", syncThrough="2022-07-01", syncBytes=2048,
-             syncTotal=20_000_000,
+        link(id="L11", peerName="growing-one", syncThrough="2022-07-01", syncRecords=2048,
+             syncRecordsTotal=20_000_000,
              outgoing=[{"kind": "budget", "ownerName": "Jane Doe", "sharedAt": NOW,
                         "names": ["Robert"], "includeReceipts": True},
                        {"kind": "thing", "ownerName": "Jane Doe", "sharedAt": NOW,

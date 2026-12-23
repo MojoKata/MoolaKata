@@ -63,10 +63,12 @@ def _map(entity, table, **kw) -> None:
     """Map an entity. A soft-deleting table's `deleted` is generated from `deletedAt` (schema.md
     §4.1), so the ORM never writes it: the entity's property reads it, and in a query it is
     `deletedAt IS NOT NULL`."""
+    # `changeSeq` is the triggers' alone (schema.md §8.6): the ORM never reads or writes it.
+    stamp = ["changeSeq"] if "changeSeq" in table.c else []
     if not table.info.get("softDelete"):
-        mapper_registry.map_imperatively(entity, table, **kw)
+        mapper_registry.map_imperatively(entity, table, exclude_properties=stamp, **kw)
         return
-    mapper_registry.map_imperatively(entity, table, exclude_properties=["deleted"], **kw)
+    mapper_registry.map_imperatively(entity, table, exclude_properties=["deleted", *stamp], **kw)
     entity.deleted = hybrid_property(
         SoftDeleted.deleted.fget, expr=lambda cls: cls.deletedAt.is_not(None)
     )

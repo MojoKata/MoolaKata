@@ -152,3 +152,120 @@ def test_a_kept_month_that_differs_from_its_data_is_caught(server, frozen):
     cache._months[key] = type(kept)(**{**kept.__dict__, "spent": kept.spent + 1})
     with server.db.read(unscoped="test") as s, pytest.raises(cache.Stale):
         budgets.month_view(s, s.get(Budget, b["id"]), dt.date(2026, 10, 1), T0.date(), jane)
+
+
+# ---------- changeSeq (schema.md §8.6) ----------
+
+
+def _stamp(s, table: str, key: str) -> int:
+    return (
+        s.connection()
+        .exec_driver_sql(
+            f'SELECT "changeSeq" FROM "{table}" WHERE id = ?',
+            (key,),
+        )
+        .scalar_one()
+    )
+
+
+def test_every_table_that_crosses_a_link_has_its_stamp_and_index_and_no_other_does():
+    """schema.md §8.6: `changeSeq` on each table a link sends, indexed, an input of the
+    figures, never governed by a counter; on no other table."""
+    from moolakata.store.tables._base import counter_of
+
+    for t in metadata.sorted_tables:
+        if t.name not in data_version.CROSSES:
+            assert data_version.STAMP not in t.c, t.name
+            continue
+        col = t.c[data_version.STAMP]
+        assert not col.nullable and counter_of(col) is None, t.name
+        assert not t.info.get("notFigures"), t.name
+        assert any(list(ix.columns) == [col] for ix in t.indexes), t.name
+    assert {t.name for t in data_version.stamped(metadata)} == data_version.CROSSES
+    data_version.stamp_columns(metadata)  # made once: a second call adds nothing
+    assert [c.name for c in metadata.tables["Account"].c].count(data_version.STAMP) == 1
+
+
+def test_the_database_has_each_stamps_index(server):
+    with server.db.read(unscoped="test") as s:
+        made = {
+            r[0]
+            for r in s.connection().exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            )
+        }
+    assert {f"ix_{t}_changeSeq" for t in data_version.CROSSES} <= made
+
+
+def test_a_row_is_stamped_with_the_version_its_write_moved_to_and_moves_it_once(server, frozen):
+    """An insert and an update each stamp the row with the version they moved to, through the
+    ORM or not; the stamp itself moves nothing again."""
+    c, acct, _, _ = setup_budget(server)
+    with server.db.read(unscoped="test") as s:
+        before = data_version.read(s)
+    t = add(c, acct["id"], "-50.00", "2026-10-03", payee="Kroger")
+    with server.db.read(unscoped="test") as s:
+        made, after = _stamp(s, "Transaction", t["id"]), data_version.read(s)
+    assert before < made <= after
+    with server.db.tx(unscoped="test") as w:
+        w.execute(update(Transaction).where(Transaction.id == t["id"]).values(amount=-80))
+    with server.db.read(unscoped="test") as s:
+        assert data_version.read(s) == after + 1
+        assert _stamp(s, "Transaction", t["id"]) == after + 1
+    with server.db.tx(unscoped="test") as w:
+        w.connection().exec_driver_sql(
+            'UPDATE "Transaction" SET payee = ? WHERE id = ?', ("Aldi", t["id"])
+        )
+    with server.db.read(unscoped="test") as s:
+        assert data_version.read(s) == after + 2
+        assert _stamp(s, "Transaction", t["id"]) == after + 2
+
+
+def test_an_insert_moves_the_version_once(server, frozen):
+    """A row made outside the ORM is stamped too, and the stamp moves nothing again."""
+    setup_budget(server)
+    t = metadata.tables["Category"]
+    cols = [c.name for c in t.c if c.name not in ("id", "changeSeq") and not c.computed]
+    listed = ", ".join(f'"{c}"' for c in cols)
+    new_id = "Cat_00000000000000000000000000"
+    with server.db.tx(unscoped="test") as w:
+        before = data_version.read(w)
+        w.connection().exec_driver_sql(
+            f'INSERT INTO "Category" (id, {listed}) '
+            f"SELECT '{new_id}', {listed} FROM \"Category\" LIMIT 1"
+        )
+        assert data_version.read(w) == before + 1
+        assert _stamp(w, "Category", new_id) == before + 1
+
+
+def test_a_soft_delete_is_a_write_its_row_is_stamped_with(server, frozen):
+    """schema.md §8.6: a deletion crosses as its row's change."""
+    from moolakata.ids import SYSTEM
+
+    c, acct, _, _ = setup_budget(server)
+    t = add(c, acct["id"], "-50.00", "2026-10-03", payee="Kroger")
+    with server.db.tx(unscoped="test") as w:
+        w.execute(
+            update(Transaction)
+            .where(Transaction.id == t["id"])
+            .values(deletedAt=T0, deletedById=SYSTEM)
+        )
+    with server.db.read(unscoped="test") as s:
+        assert _stamp(s, "Transaction", t["id"]) == data_version.read(s)
+
+
+def test_a_relation_row_is_stamped_by_its_pair_of_keys():
+    """A table with no id of its own (schema.md §1.2) is stamped by its primary key; a delete
+    only moves the version."""
+    sql = data_version._trigger(metadata.tables["TransactionTags"], "INSERT")
+    assert '"transactionId" = NEW."transactionId" AND "tagId" = NEW."tagId"' in sql
+    assert data_version._trigger(metadata.tables["TransactionTags"], "DELETE").count("UPDATE") == 1
+
+
+def test_the_orm_never_reads_or_writes_the_stamp():
+    from sqlalchemy import inspect
+
+    from moolakata.store import mapping
+
+    mapping.map_all()
+    assert "changeSeq" not in inspect(Transaction).attrs

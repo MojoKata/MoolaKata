@@ -135,18 +135,18 @@ const linkColumns = (rows, fmt, act, pause) => [
     },
     cell: (/** @type {any} */ l) =>
       html`<div>${linkState(l, fmt)}${
-        l.syncTotal
+        l.syncRecordsTotal
           ? html`
             <div class="small"
               data-help="progress">Syncing: up to ${l.syncThrough
                 ? month(l.syncThrough)
-                : '…'} (${size(l.syncBytes)} of ${size(l.syncTotal)})<div style=${{
+                : '…'} (${size(l.syncRecords)} of ${size(l.syncRecordsTotal)})<div style=${{
                 height: '4px',
                 background: 'var(--border)',
                 borderRadius: '2px',
                 marginTop: '3px',
               }}><div style=${{
-                width: `${Math.round((l.syncBytes / l.syncTotal) * 100)}%`,
+                width: `${Math.round((l.syncRecords / l.syncRecordsTotal) * 100)}%`,
                 height: '4px',
                 background: 'var(--accent)',
                 borderRadius: '2px',

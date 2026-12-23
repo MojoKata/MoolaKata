@@ -455,7 +455,7 @@ def change_for(srv, link_id: str, have: int, full: bool) -> list[dict]:
     items, docs = work_out(srv, link_id)
     with srv.db.tx(unscoped="links.serve: change for") as s:
         link = s.get(Link, link_id)
-        full = full or have != link.sentSeq
+        full = full or have != link.sentUpTo
         sent = {
             (r.itemId, r.path, r.viewer): r.hash
             for r in s.scalars(
@@ -489,7 +489,7 @@ def change_for(srv, link_id: str, have: int, full: bool) -> list[dict]:
                 "sharedAt": it.sharedAt,
                 "viewers": sorted(it.viewers),
                 "includeReceipts": it.includeReceipts,
-                "version": link.sentSeq + 1,
+                "version": link.sentUpTo + 1,
             }
             for it in (items.values() if full else item_rows)
         ]
@@ -502,8 +502,8 @@ def change_for(srv, link_id: str, have: int, full: bool) -> list[dict]:
         change["docsRemoved"] = [{"itemId": k[0], "path": k[1], "viewer": k[2]} for k in gone_docs]
         parts = split(change)
         for part in parts:
-            link.sentSeq += 1
-            part["seq"] = link.sentSeq
+            link.sentUpTo += 1
+            part["seq"] = link.sentUpTo
         s.execute(delete(LinkSent).where(LinkSent.linkId == link_id))
         for (item_id, path, viewer), h in hashes.items():
             s.add(LinkSent(linkId=link_id, itemId=item_id, path=path, viewer=viewer, hash=h))
@@ -554,7 +554,7 @@ def removals_for(srv, link_id: str) -> tuple[dict | None, list[str]]:
         for r in lost:
             r.hash = REMOVED
         change = {
-            "seq": link.sentSeq,
+            "seq": link.sentUpTo,
             "asOf": clock.now().isoformat(),
             "removed": gone,
             "narrowed": [{"id": i, "viewers": sorted(v)} for i, v in sorted(narrowed.items())],

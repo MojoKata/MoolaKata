@@ -81,8 +81,8 @@ class LinkOut(Model):
     endedAt: dt.datetime | None
     pausedUntil: dt.datetime | None  # a pause resumes on its own then (S11.7.2)
     syncThrough: dt.date | None  # a large change arriving: the newest record so far
-    syncBytes: int | None  # and what has arrived
-    syncTotal: int | None  # of what the source said it would send
+    syncRecords: int | None  # and what has arrived
+    syncRecordsTotal: int | None  # of what the source said it would send
     users: list[RemoteUser]
     # The peer's own TLS certificate (S11.1.3), pinned by its key: four groups of four; None
     # for a public certificate. One it presented unannounced waits to be accepted, shown whole
@@ -214,8 +214,8 @@ def _out(s, link: Link, srv) -> LinkOut:
         endedAt=link.endedAt,
         pausedUntil=link.pausedUntil,
         syncThrough=link.syncThrough,
-        syncBytes=link.syncBytes,
-        syncTotal=link.syncTotal,
+        syncRecords=link.syncRecords,
+        syncRecordsTotal=link.syncRecordsTotal,
         users=[
             RemoteUser(id=u.id, username=u.username, displayName=u.displayName, email=u.email)
             for u in users

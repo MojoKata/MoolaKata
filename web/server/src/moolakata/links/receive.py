@@ -66,7 +66,7 @@ def take(
     change is taken only when it holds removals alone (S11.4)."""
     with srv.db.read(unscoped="links.receive: take") as s:
         link = s.get(Link, link_id)
-        peer, got = unb64(link.peerKey), link.gotSeq
+        peer, got = unb64(link.peerKey), link.gotUpTo
     changes.verify(peer, change)
     changes.required(change)
     if registry_only:
@@ -123,17 +123,17 @@ def take(
                     createdAt=now,
                 )
             )
-        link.gotSeq = seq
+        link.gotUpTo = seq
         link.pulledAt = now
         # A large change arriving in parts (S11.7.1): how far it has come.
         progress = change.get("progress") or {}
         if progress and int(progress.get("bytes") or 0) < int(progress.get("total") or 0):
             through = progress.get("through")
             link.syncThrough = dt.date.fromisoformat(through) if through else None
-            link.syncBytes = int(progress["bytes"])
-            link.syncTotal = int(progress["total"])
+            link.syncRecords = int(progress["bytes"])
+            link.syncRecordsTotal = int(progress["total"])
         else:
-            link.syncThrough = link.syncBytes = link.syncTotal = None
+            link.syncThrough = link.syncRecords = link.syncRecordsTotal = None
         if full:
             link.needsFull = False
         activity.record(

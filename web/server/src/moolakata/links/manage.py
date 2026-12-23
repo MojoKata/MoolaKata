@@ -666,7 +666,7 @@ def _exchange(srv, link_id: str) -> None:
         # a paused one sends none (§4.3.6).
         mine = {
             **({} if pending or paused else directory(s)),
-            "have": link.gotSeq,
+            "have": link.gotUpTo,
             "wantFull": link.needsFull,
             **({"registryOnly": True} if paused else {}),
             **({"copyKey": link.copyPublicKey} if link.copyPublicKey else {}),
@@ -757,7 +757,7 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
             more = int(out.get("more") or 0)
             while more > 0:
                 with srv.db.read(unscoped="links.manage: rest of exchange") as s:
-                    got = _get(s, link_id).gotSeq
+                    got = _get(s, link_id).gotUpTo
                 nxt = call(srv, link_id, "/link/v1/next", {"have": got})
                 if not nxt.get("change"):
                     break
@@ -885,7 +885,7 @@ def answer_exchange(
             "state": row.state,
             "version": srv.version,
             "protocol": protocol or PROTOCOL,
-            "have": row.gotSeq,
+            "have": row.gotUpTo,
             "wantFull": row.needsFull,
             **({"registryOnly": True} if removals else {}),
             **({"copyKey": row.copyPublicKey} if row.copyPublicKey else {}),
@@ -945,7 +945,7 @@ def answer_deliver(srv, link: Link, body: dict) -> dict:
         refused(srv, link.id, str(e))  # the peer called: refused here all the same (S11.7)
         raise
     with srv.db.read(unscoped="links.manage: answer deliver") as s:
-        return {"have": _get(s, link.id).gotSeq}
+        return {"have": _get(s, link.id).gotUpTo}
 
 
 def answer_end(srv, link: Link) -> None:

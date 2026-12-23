@@ -568,10 +568,10 @@ def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(adm
     from moolakata.store.entities.links import Link
 
     with nothing.db.read(unscoped="test") as s:
-        seq = s.get(Link, a_id).sentSeq
+        seq = s.get(Link, a_id).sentUpTo
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     with a.db.read(unscoped="test") as s:
-        assert s.get(Link, a_id).sentSeq == seq
+        assert s.get(Link, a_id).sentUpTo == seq
     # A share removed: the item goes.
     share(jane, "account", acct["id"], users={bart_here["id"]: "none"})
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
@@ -789,7 +789,7 @@ def test_a_large_change_arrives_in_parts_oldest_first(admins, monkeypatch):
     assert throughs == sorted(throughs), "oldest to newest"
     assert seen[-1]["progress"]["bytes"] == seen[-1]["progress"]["total"]
     side = links_of(cb)["links"][0]
-    assert side["syncTotal"] is None, "all of it arrived"
+    assert side["syncRecordsTotal"] is None, "all of it arrived"
     bart = sign_in(b, "bart")
     bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)})
     items, docs = docs_in(b, b_id)
@@ -1576,7 +1576,7 @@ def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
     with b.db.read(unscoped="test") as s:
         own_b = keys.private_key(s, b.keys.secrets)
         row = s.get(Link, b_id)
-        url_a, key_a, got = row.address, keys.unb64(row.peerKey), row.gotSeq
+        url_a, key_a, got = row.address, keys.unb64(row.peerKey), row.gotUpTo
     when = "2026-01-01T00:00:00"
     beyond = (
         {"seq": 1, "asOf": when, "removed": [], "items": [{"id": "x", "kind": "account"}]},
@@ -1614,7 +1614,7 @@ def test_a_paused_side_refuses_data_and_takes_nothing_but_removals(admins):
     }
     assert receive.take(b, b_id, changes.sign(own_a, notice), registry_only=True) == set()
     with b.db.read(unscoped="test") as s:
-        assert s.get(Link, b_id).gotSeq == got, "a removal alone moves no sequence"
+        assert s.get(Link, b_id).gotUpTo == got, "a removal alone moves no sequence"
 
 
 def test_a_person_taken_off_a_share_while_paused_stops_seeing_it_and_nothing_else_crosses(
