@@ -98,16 +98,23 @@ preparer.
       2. **A budget** as its own rows (the budget, the accounts it counts by month, the
          transactions it leaves out, its plan lines, moves and reviews, and the categories they
          name) and **monthly totals** of the accounts it counts, which may not be shared
-         themselves (S7.3.10): for each month, account and category, the signed total and the
+         themselves (S7.3.10), every month it has figures for, from the first transaction of
+         an account it counts to this month, each sent once and again only when it changes:
+         for each month, account and category, the signed total and the
          first day it was counted; for each month and account, what moved out to or in from
          accounts the budget doesn't count, how many of its transactions are uncategorised,
          and in an envelope budget its month-end balance and what was paid to it as a card;
+         for each month, what is listed to sort as the viewer sees it there: a transfer of an
+         account shared with them by its transaction, which the copy holds with that account,
+         and of any other account one sum each way, in the source's order (S7.1.1);
+         who made its moves, by name;
          the accounts it is built from, by id, name and kind (S10.3.4); the categories they
          name, with their parents; each year's Gifts and Giving amounts
          (S7.3.6) and its savings lines' projections, named only when the viewer may read
          them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5).
          The source's own screens are worked out from the same
-         totals, so both sides show the same figures. A plan from history (S7.1.5) is
+         totals, so both sides show the same figures, and the linked window draws the month's
+         lists to sort and of moves as a reader there sees them. A plan from history (S7.1.5) is
          proposed at the source alone, and a linked copy shows none.
       3. **A tax book** as its own rows (the book, its filers, the accounts it counts, its
          dependents and their accounts, filings, changes, estimated payments and documents)
