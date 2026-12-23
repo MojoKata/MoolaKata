@@ -22,12 +22,15 @@ from ..errors import Problem
 from ..store import data_version
 from ..store.entities.links import Link, LinkSent
 from ..store.sortings import ordered
-from . import changes, keys, records, serve
+from . import changes, files, keys, records, serve
 
 ITEM = "#item"  # what was sent of an item to one of the peer's people: its registry entry
 FILE = "file:"  # a receipt's file, by its id
+RECEIPTS = "#receipts"  # an item's files were sent: its share includes receipts
 SENT = "sent"  # an item's entry the peer has
 PHASES = ("rows", "files", "docs")
+# The kinds whose rows hang on the other items shared and their people (records.py).
+DEPENDENT = frozenset({"person", "gift-plan", "budget", "tax-book"})
 
 
 class CursorError(Exception):
@@ -66,6 +69,7 @@ class Plan:
     piece: int = 0
     pieceHash: str | None = None
     docsStarted: bool = False
+    filesWhole: list[str] = field(default_factory=list)
 
     def cursor(self) -> dict:
         return {
@@ -85,6 +89,7 @@ class Plan:
             "piece": self.piece,
             "pieceHash": self.pieceHash,
             "docsStarted": self.docsStarted,
+            "filesWhole": self.filesWhole,
         }
 
     def progress(self) -> dict:
@@ -125,6 +130,7 @@ def plan_of(cursor) -> Plan:
         and _whole(c.get("piece"))
         and (c.get("pieceHash") is None or isinstance(c.get("pieceHash"), str))
         and isinstance(c.get("docsStarted"), bool)
+        and _texts(c.get("filesWhole", []))
     )
     if not ok:
         raise CursorError("the cursor isn't one this server's parts carry")
@@ -145,6 +151,7 @@ def plan_of(cursor) -> Plan:
         piece=c["piece"],
         pieceHash=c["pieceHash"],
         docsStarted=c["docsStarted"],
+        filesWhole=list(c.get("filesWhole", [])),
     )
 
 
@@ -276,28 +283,54 @@ def first_part(
         for (item, path, viewer), r in sent.items():
             if path == ITEM and r.hash == SENT:
                 had.setdefault(item, set()).add(viewer)
-        whole = sorted(i for i in items if full or not items[i].viewers <= had.get(i, set()))
-        moved = {i for i in items if i not in whole and items[i].viewers != had.get(i)}
+        ticked = {i for (i, path, _), r in sent.items() if path == RECEIPTS and r.hash == SENT}
+        # An item goes whole, the copy clearing its rows first, when it is new to the peer, names
+        # other people than it did, or its share's Include receipts changed: what it sends then
+        # differs (a relationship, a gift's documents), and the copy holds only what is shared
+        # (link-protocol.md §4.4.1, S11.9.1).
+        whole = sorted(
+            i
+            for i in items
+            if full
+            or items[i].viewers != had.get(i, set())
+            or items[i].includeReceipts != (i in ticked)
+        )
         removed = [] if full else sorted(set(had) - set(items))
+        if whole or removed:
+            # What a person, gift plan, budget or tax book sends hangs on the other items and
+            # their people (a relationship between two shared, an account named only when
+            # shared): they go whole whenever those change.
+            whole = sorted(set(whole) | {i for i in items if items[i].kind in DEPENDENT})
         plan = Plan(upTo=up_to, since=since, full=full, items=sorted(items), whole=whole)
-        listed = set(whole) | moved
+        listed = set(whole)
         oldest = []
         for src in records.sources({it.kind for it in items.values()}):
             w, c = _of_kind(items, src.kind, plan)
-            n, old = records.count(s, src, w, c, since, up_to)
+            n, old = records.count(s, src, w, c, since, up_to, items)
             plan.recordsTotal += n
             if old:
                 oldest.append(old)
             if n:
-                listed |= records.per_item(s, src, w, c, since, up_to)
+                listed |= records.per_item(s, src, w, c, since, up_to, items)
         plan.oldest = min(oldest) if oldest else None
-        due, files_removed = _files_due(srv, items, plan, sent)
-        plan.fileBytesTotal = sum(f["length"] for f in due)
-        listed |= {f["itemId"] for f in due}
+        # An item's files go whole when the peer has none of them: the item is new to it, or its
+        # share has just started to include receipts; one whose share stopped takes back every
+        # file it sent (S11.5.1). The copy keeps its files when its rows are cleared.
+        plan.filesWhole = sorted(
+            i
+            for i in items
+            if items[i].includeReceipts and (full or i not in had or i not in ticked)
+        )
+        fw, fc = _files_of(plan)
+        plan.fileBytesTotal = files.total(s, items, fw, fc, since, up_to)
+        listed |= files.items_with(s, items, fw, fc, since, up_to)
+        files_removed = [] if full else files.gone(s, items, _files_sent(sent), since)
     copy_key = _copy_key(srv, link_id)
     head = _head(srv, plan, full)
     head["items"] = [_item(items[i], up_to) for i in sorted(listed) if i in items]
     head["removed"] = removed
+    # The items sent whole, whose rows the copy clears before it applies them (§4.4.1).
+    head["whole"] = [] if full else whole
     if registry_only:
         head["items"] = [_item(items[i], up_to) for i in sorted(items)]
         return _signed(srv, link_id, _Part(head=head, budget=0), None)
@@ -385,39 +418,19 @@ def _copy_key(srv, link_id: str) -> bytes | None:
         return keys.unb64(link.peerCopyKey) if link.peerCopyKey else None
 
 
-def _files(srv, items, plan: Plan) -> list[dict]:
-    """The receipts' files of the change's items whose shares include them (S11.5.1), oldest
-    first, each without its thumbnail, with the hash it is known by."""
-    out = []
-    getters = {"account": serve.receipt_files, "tax-book": serve.document_files}
-    for i in plan.items:
-        it = items.get(i)
-        if it is None or not it.includeReceipts or it.kind not in getters:
-            continue
-        for f in getters[it.kind](srv, i, thumbnails=False):
-            out.append({**f, "hash": _hash(f)})
-    out.sort(key=lambda f: ((f.get("meta") or {}).get("date") or "", f["id"]))
+def _files_of(plan: Plan) -> tuple[list[str], list[str]]:
+    """The change's items whose files go whole, and those whose files go from `from`."""
+    whole = set(plan.filesWhole)
+    return sorted(i for i in plan.items if i in whole), [i for i in plan.items if i not in whole]
+
+
+def _files_sent(sent) -> dict[str, set[str]]:
+    """The files the peer has, by item."""
+    out: dict[str, set[str]] = {}
+    for (item, path, _), r in sent.items():
+        if path.startswith(FILE) and r.hash != serve.REMOVED:
+            out.setdefault(item, set()).add(path[len(FILE) :])
     return out
-
-
-def _files_due(srv, items, plan, sent) -> tuple[list[dict], list[str]]:
-    have = {k[1][len(FILE) :]: r.hash for k, r in sent.items() if k[1].startswith(FILE)}
-    files = _files(srv, items, plan)
-    due = [f for f in files if plan.full or have.get(f["id"]) != f["hash"]]
-    ids = {f["id"] for f in files}
-    gone = (
-        []
-        if plan.full
-        else sorted(
-            fid
-            for (item, path, _), r in sent.items()
-            if path.startswith(FILE)
-            and (fid := path[len(FILE) :]) not in ids
-            and item in items
-            and r.hash != serve.REMOVED
-        )
-    )
-    return due, gone
 
 
 def _fill(
@@ -464,7 +477,7 @@ def _rows(srv, plan: Plan, part: _Part, items) -> bool:
         for src in records.sources({it.kind for it in items.values()}):
             w, c = _of_kind(items, src.kind, plan)
             if w or c:
-                streams.append(records.read(s, src, w, c, plan.since, plan.upTo, after))
+                streams.append(records.read(s, src, w, c, plan.since, plan.upTo, after, items))
         taken: list[records.Record] = []
         sizes: list[int] = []
         day = 0  # where the last day's records begin in `taken`
@@ -498,32 +511,20 @@ def _take_rows(plan: Plan, part: _Part, taken, sizes) -> None:
 
 def _files_part(srv, link_id: str, plan: Plan, part: _Part, items) -> bool:
     """The receipts' files due after the plan's place, oldest first, each with its thumbnail
-    and what was read from it; their bytes cross apart (`fetch`)."""
+    and what was read from it, read a chunk at a time from the plan's place; their bytes cross
+    apart (`fetch`)."""
+    after = tuple(plan.at) if plan.at else None
+    fw, fc = _files_of(plan)
     with srv.db.read(unscoped="links.parts: files") as s:
-        sent = _sent(s, link_id)
-    due, _ = _files_due(srv, items, plan, sent)
-    after = tuple(plan.at[:2]) if plan.at else None
-    for f in due:
-        at = ((f.get("meta") or {}).get("date") or "", f["id"])
-        if after is not None and at <= after:
-            continue
-        entry = _with_thumbnail(srv, items, f)
-        n = _size(entry)
-        if (part.rows or part.files) and not part.fits(n):
-            return False
-        part.files.append(entry)
-        part.used += n
-        plan.fileBytes += int(f.get("length") or 0)
-        plan.at = [at[0], at[1], f["itemId"]]
+        for entry in files.due(s, items, fw, fc, plan.since, plan.upTo, after):
+            n = _size(entry)
+            if (part.rows or part.files) and not part.fits(n):
+                return False
+            part.files.append(entry)
+            part.used += n
+            plan.fileBytes += int(entry.get("length") or 0)
+            plan.at = [entry["meta"].get("date") or "", entry["id"], entry["itemId"]]
     return True
-
-
-def _with_thumbnail(srv, items, f: dict) -> dict:
-    getters = {"account": serve.receipt_files, "tax-book": serve.document_files}
-    it = items[f["itemId"]]
-    for g in getters[it.kind](srv, it.id, only=f["id"]):
-        return g
-    return {k: v for k, v in f.items() if k != "hash"}
 
 
 def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) -> bool:
@@ -543,14 +544,19 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
         part.docsRemoved = [
             {"itemId": k[0], "path": k[1], "viewer": k[2]}
             for k, r in sent.items()
-            if k[1] not in (ITEM,)
+            if k[1] not in (ITEM, RECEIPTS)
             and not k[1].startswith(FILE)
             and k[0] in items
             and k not in known
             and r.hash != serve.REMOVED
         ]
         for k in sent:
-            if k[1] != ITEM and not k[1].startswith(FILE) and k[0] in items and k not in known:
+            if (
+                k[1] not in (ITEM, RECEIPTS)
+                and not k[1].startswith(FILE)
+                and k[0] in items
+                and k not in known
+            ):
                 docs[k] = (serve.REMOVED, None, None, True)
     after = tuple(plan.at) if plan.at else None
     for k in sorted(keyed):
@@ -613,6 +619,18 @@ def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bo
         for e in part.head.get("items") or []:
             for v in e["viewers"]:
                 _pend(s, link_id, (e["id"], ITEM, v), SENT, plan.upTo)
+            # Whether its files were sent: an item whose share stops including receipts takes
+            # them back, and one that starts sends them whole (S11.5.1).
+            if e["includeReceipts"]:
+                _pend(s, link_id, (e["id"], RECEIPTS, ""), SENT, plan.upTo)
+            else:
+                _take_back(
+                    s,
+                    plan.upTo,
+                    LinkSent.linkId == link_id,
+                    LinkSent.itemId == e["id"],
+                    LinkSent.path == RECEIPTS,
+                )
             # Those it no longer names had it: once the peer has this change, they don't.
             _take_back(
                 s,

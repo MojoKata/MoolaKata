@@ -7,11 +7,11 @@ A change is JSON with two parts. The **registry**, which the receiving server ke
 database: the `have` it starts from (`from`) and the source's data version it reaches (`upTo`),
 the source's release (`release`), its time (`asOf`), whether it replaces the whole copy
 (`full`), the items it adds or changes without their names (`items`), those removed
-(`removed`), how far a large change has come (`progress`) and where its next part starts
-(`cursor`), and the ids of the receipts it sends (`fetch`). And `sealed`, the rest, which only
-the copy opens: each item's name, its records, totals, documents and files, and what they
-remove. `signature` is Ed25519 over the registry and the SHA-256 of
-`sealed`, as canonical JSON (keys sorted, no spaces)."""
+(`removed`), those sent whole (`whole`), how far a large change has come (`progress`) and
+where its next part starts (`cursor`), and the ids of the receipts it sends (`fetch`). And
+`sealed`, the rest, which only the copy opens: each item's name, its records, totals,
+documents and files, and what they remove. `signature` is Ed25519 over the registry and the
+SHA-256 of `sealed`, as canonical JSON (keys sorted, no spaces)."""
 
 import contextlib
 import datetime as dt
@@ -59,6 +59,7 @@ REGISTRY = (
     "progress",
     "cursor",
     "fetch",
+    "whole",
 )
 # A paused link's change (link-protocol.md §4.3.6): the items no longer shared, and those
 # still shared whose people some were taken off (`narrowed`), nothing more.
@@ -245,6 +246,7 @@ def _apply(srv, link_id: str) -> int:
             select(func.max(copydb.Applied.c.upTo)).where(copydb.Applied.c.more == 0)
         ).scalar()
     order = _Order(done or 0, last)
+    revision = last.revision if last is not None else None
     changes = []
     try:
         for p in files:
@@ -262,6 +264,9 @@ def _apply(srv, link_id: str) -> int:
                     f"change {seq_of(change)} holds more than removals and narrowings"
                 )
             verify(peer, {**change, "sealed": b64(raw)})
+            # A change from a later revision than the copy's is applied once that release's
+            # worker has migrated the copy (S11.9.11, link-protocol.md §5.5).
+            revision = _migrated(srv, link_id, change, revision)
             # Each must follow the last applied, so an older change put back is refused: `from`
             # and `upTo` are the source's, signed and sealed with the change (S11.9.5.3).
             order.follow(change, removals)
@@ -315,6 +320,7 @@ def _apply(srv, link_id: str) -> int:
                     "since": change.get("from"),
                     "more": 1 if change.get("cursor") else 0,
                     "appliedAt": clock.now().isoformat(),
+                    "revision": _revision_of(change),
                 },
             )
     for p in files:
@@ -332,6 +338,35 @@ def _apply(srv, link_id: str) -> int:
 
     place_arrived(srv, link_id)
     return len(changes)
+
+
+def _revision_of(change: dict) -> str | None:
+    """The source's schema revision a change was read at (`release`, link-protocol.md §4.4),
+    when it names one as text."""
+    release = change.get("release")
+    rev = release.get("revision") if isinstance(release, dict) else None
+    return rev if isinstance(rev, str) else None
+
+
+def _migrated(srv, link_id: str, change: dict, revision: str | None) -> str | None:
+    """Before a change from a later revision than the copy's (`revision`, that of the last change
+    applied), the worker for its release migrates the copy (S11.9.11); returns the revision the
+    copy is at for the next change. Revisions are numbered, so later is larger."""
+    rev = _revision_of(change)
+    if rev is None:
+        return revision
+    if revision is not None and _rank(rev) > _rank(revision):
+        from . import workers
+
+        with srv.db.read(unscoped="links.changes: migrate") as s:
+            link = s.get(Link, link_id)
+        workers.migrate(srv, link, change["release"])
+    return rev
+
+
+def _rank(revision: str) -> tuple[int, str]:
+    """A revision's place: its number, or, for one that isn't a number, after every number."""
+    return (int(revision), "") if revision.isdigit() else (10**9, revision)
 
 
 class _Order:
@@ -395,6 +430,7 @@ def _shape(c: dict) -> None:
         whole(c.get("upTo"))
         and whole(c.get("from"))
         and texts(c.get("removed") or [])
+        and texts(c.get("whole") or [])
         and rows(c.get("narrowed") or [], "id")
         and all(texts(n.get("viewers")) for n in c.get("narrowed") or [])
         and rows(c.get("items") or [], "id", "kind")
@@ -458,6 +494,10 @@ def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> l
         )
         for t in (copydb.Doc, copydb.File, copydb.Item, copydb.Row):
             conn.execute(delete(t))
+    for item_id in c.get("whole") or []:
+        # Sent whole: its rows are the ones that follow, so none it no longer sends is kept,
+        # and the copy holds only what is shared (link-protocol.md §4.4.1, S11.9.1).
+        conn.execute(delete(copydb.Row).where(copydb.Row.c.itemId == item_id))
     for item_id in c.get("removed") or []:
         conn.execute(delete(copydb.Row).where(copydb.Row.c.itemId == item_id))
         conn.execute(delete(copydb.Doc).where(copydb.Doc.c.itemId == item_id))

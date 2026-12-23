@@ -729,8 +729,10 @@ def _exchange(srv, link_id: str) -> None:
             _rest_of_exchange(srv, link_id, out)
     except ChangeError as e:
         # A change the peer sent, refused here: it answered, so the link shows refusing
-        # (S11.7), never unreachable.
+        # (S11.7), never unreachable; and the peer is told, so it shows refused by this side
+        # whichever side called (link-protocol.md §4.3.5).
         refused(srv, link_id, str(e))
+        _tell_refused(srv, link_id, str(e))
         raise LinkError("change-failed", str(e)) from e
     except LinkError as e:
         with srv.db.tx(unscoped="links.manage: exchange") as s:
@@ -814,6 +816,16 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
     if first is not None and taken:
         # Its first part names the change's items (S11.8).
         _served(srv, link_id, first)
+
+
+def _tell_refused(srv, link_id: str, why: str) -> None:
+    """The peer's change, sent in its answer, refused here: told to it in a `deliver` of its
+    own, as a `change-refused` answer tells this side (link-protocol.md §4.3.5). A call that
+    fails is the exchange's failure already recorded: it is told at the next one."""
+    try:
+        call(srv, link_id, "/link/v1/deliver", {"refused": {"message": why}})
+    except LinkError as e:
+        log.info("telling link %s of a refused change failed: %s", link_id, e.code)
 
 
 def _taken(srv, link_id: str) -> None:
@@ -900,9 +912,20 @@ def answer_exchange(
     """The peer's exchange (link-protocol.md §4.3): its directory and copy key kept, and its
     MoolaKata version and the protocol it spoke; answered with this side's, and its change."""
     from . import PROTOCOL, parts, receive, serve
+    from .routes import DELIVERED
 
+    # Receipts the peer delivered ahead of a part that never came wait no longer: its new
+    # exchange reads that change again and delivers them again (link-protocol.md §4.3.4); the
+    # sweep takes their files (S11.9.6.6).
+    DELIVERED.take(link.id)
     with srv.db.tx(unscoped="links.manage: answer exchange") as s:
         row = _get(s, link.id)
+        have, last = body.get("have"), row.pendingUpTo
+        # It took the change this side answered with last, or has all of this side's: no longer
+        # refused by it (S11.7, link-protocol.md §4.3.5).
+        whole = isinstance(have, int) and not isinstance(have, bool)
+        if whole and have == (last if last is not None else row.sentUpTo):
+            row.peerRefusal = None
         # Paused here or there: removals alone, and no directory either way (§4.3.6); a caller
         # whose copy can't take data sends its directory and gets the registry alone (§4.4.6).
         asked = paused_there(body)
@@ -978,6 +1001,12 @@ def answer_deliver(srv, link: Link, body: dict) -> dict:
     from .routes import DELIVERED
 
     change = body.get("change")
+    told = body.get("refused")
+    if isinstance(told, dict):
+        # The peer refused the change this side answered its exchange with: refused by it, as
+        # a `change-refused` answer to this side's `deliver` is (link-protocol.md §4.3.5).
+        with srv.db.tx(unscoped="links.manage: answer deliver") as s:
+            _get(s, link.id).peerRefusal = client.shown(told.get("message"))
     try:
         if change and (link.state == "paused" or body.get("registryOnly") is True):
             # A paused link's change: its removals and narrowings alone (link-protocol.md

@@ -91,8 +91,9 @@ preparer.
          5. **prices**: the source's daily closes for what its shared accounts hold or watch,
             and for each shared portfolio's benchmark (S5.2.1) from the earliest day of its
             accounts, so a holding is valued at the source's prices.
-      2. **A budget** as its own rows (the budget, the accounts it counts by month, its plan
-         lines, moves and reviews) and **monthly totals** of the accounts it counts, which may
+      2. **A budget** as its own rows (the budget, the accounts it counts by month, the
+         transactions it leaves out, its plan lines, moves and reviews, and the categories they
+         name) and **monthly totals** of the accounts it counts, which may
          not be shared themselves: for each month and category, the signed total, what moved
          out and how many are uncategorised; for each month and account, its month-end
          balance and a card's amount owed; and for each recurring series, its payee, amount
@@ -108,8 +109,13 @@ preparer.
 
       A row or figure names an account, by name or id, only when that account is shared with
       the same people, and otherwise says *an account not shared*: an entry's account, a
-      transfer's other half, a gift's transaction. An account shared as well arrives as its
-      own item. The receiving server shows what arrived, drawn by the source's release, with
+      transfer's other half, a gift's transaction. A budget's or tax book's own rows name
+      such an account, or a transaction of one, by a stand-in of their own, and a row that only
+      pairs the item with one (a transaction a budget leaves out, a dependent's account)
+      doesn't cross. A tax book's panels are the exception: those it sends its readers on a
+      linked server (a preparer, S8.14.3) name every account the book counts, shared or not,
+      since a return needs them; the book's own rows still name such an account by its
+      stand-in. An account shared as well arrives as its own item. The receiving server shows what arrived, drawn by the source's release, with
       its age.
 4. **How data moves**: the receiving server **pulls what changed** in each linked share every
    hour, and on demand (*Pull now*), **one pull of a link at a time**: a second
@@ -123,7 +129,11 @@ preparer.
       reaches, and the receiver sends back the last one it took, so the next change holds
       each shared row written after it: one new transaction sends that transaction, not its
       account's history. A deletion crosses as the change to its row. An item newly shared,
-      or naming someone new, sends its rows whole. A budget's monthly totals and the
+      naming other people than it did, or whose share's Include receipts changed, sends its
+      rows whole, and the copy drops the rows it held of it first, so it keeps only what is
+      shared; so does every shared person, gift plan, budget and tax book when any of that
+      changes, since what they send hangs on the other items (a relationship, an account named
+      only when it is shared). A budget's monthly totals and the
       documents the source works out are worked out again only when something has been
       written since they were, or the day has turned, and cross only when they differ.
    2. **Nothing counts as sent** until the receiver says it has it, in its next pull. A pull
@@ -194,12 +204,12 @@ preparer.
    a directory that doesn't fit (`docs/link-protocol.md` §4.2), a change that doesn't check,
    a paused link's change holding more than removals and narrowings, or an exchange failing
    here on something unexpected. It lasts until an exchange takes all the peer sends.
-   **Refused by** the peer is the other way round: it answered a change this server sent
-   with `change-refused`, its reason in the tooltip and alert (its HTML tags stripped, one
-   printable line of up to 200 characters; any other reason isn't shown, and *it gave no
-   reason this server shows* is said instead), and it lasts until the peer takes a change this
-   server sends, or has all of it. *Pull now* says each the same way its alert does
-   (S12.11.1.1).
+   **Refused by** the peer is the other way round: it refused a change this server sent,
+   whichever side called (`change-refused`, `docs/link-protocol.md` §4.3.5), its reason in the
+   tooltip and alert (its HTML tags stripped, one printable line of up to 200 characters; any
+   other reason isn't shown, and *it gave no reason this server shows* is said instead), and
+   it lasts until the peer takes a change this server sends, or has all of it. *Pull now*
+   says each the same way its alert does (S12.11.1.1).
    1. **Progress**: while a pull is under way, how far it has come, in **three thin bars**
       under a line that says the same: *Up to Jul 1, 2024 · 412,300 of 1,904,112 records ·
       47 MB of 1.2 GB of files*.
@@ -247,7 +257,9 @@ preparer.
         shared.db                 SQLCipher: the shared items' rows in the source's own
                                   schema (S11.3.1), budgets' monthly totals, the documents
                                   worked out at the source, receipt records, the text read
-                                  from receipts, thumbnails, and what has been applied
+                                  from receipts, thumbnails, and what has been applied;
+                                  only what is shared now: an item sent whole drops the
+                                  rows it held before (S11.4.1)
         receipts/<random-id>.mkr  one encrypted file per receipt (S11.9.6)
         inbox/<sequence>.mks      sealed changes waiting to be applied (S11.9.5)
       ```

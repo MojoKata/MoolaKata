@@ -70,8 +70,8 @@ Row = Table(
     info={"sortings": declare({"default": ("itemId", "tbl", "key")})},
 )
 
-# The changes applied, in order (S11.9.5): each part's `upTo` and `from`, and whether more parts
-# of its change follow it.
+# The changes applied, in order (S11.9.5): each part's `upTo` and `from`, whether more parts
+# of its change follow it, and the source's schema revision it was read at (S11.9.11).
 Applied = Table(
     "Applied",
     metadata,
@@ -80,6 +80,7 @@ Applied = Table(
     Column("since", Integer),
     Column("more", Integer, nullable=False),
     Column("appliedAt", Text, nullable=False),
+    Column("revision", Text),
     info={"sortings": declare({"default": ("n",), "newest first": ("-n",)})},
 )
 
@@ -101,8 +102,16 @@ def _by_up_to(conn) -> None:
     metadata.create_all(conn)
 
 
+def _with_revision(conn) -> None:
+    """Each change applied names the source's revision it was read at, so a change from a later
+    one migrates the copy first (S11.9.11)."""
+    had = [r[1] for r in conn.exec_driver_sql('PRAGMA table_info("Applied")').fetchall()]
+    if "revision" not in had:
+        conn.exec_driver_sql('ALTER TABLE "Applied" ADD COLUMN revision TEXT')
+
+
 # Each revision of the copy's schema, in order; the copy records the last one applied.
-REVISIONS = [lambda conn: metadata.create_all(conn), _by_up_to]
+REVISIONS = [lambda conn: metadata.create_all(conn), _by_up_to, _with_revision]
 
 
 def upgrade(engine: Engine) -> int:

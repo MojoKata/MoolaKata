@@ -1809,6 +1809,48 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
     assert not [x for x in cb.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refused"]
 
 
+def test_a_change_refused_from_an_answer_shows_refused_by_on_the_side_that_answered(
+    admins, monkeypatch
+):
+    """S11.7, link-protocol.md §4.3.5: the caller refusing the change the answer to its
+    exchange carried tells the answering side, which shows *refused by* the caller, its reason
+    kept, whichever side calls; it clears once the caller has all the answering side has."""
+    from moolakata.links import parts
+
+    a, _b, ca, cb, _ = admins
+    a_id, b_id = linked(ca, cb)
+    own = parts.change_for
+    bad = {"upTo": 7, "removed": []}  # unsigned: the caller refuses it
+    monkeypatch.setattr(
+        parts, "change_for", lambda srv, *x, **k: bad if srv is a else own(srv, *x, **k)
+    )
+    out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
+    why = "change 7 fails its signature check"
+    assert out["refusal"] == why or why in (out["refusal"] or ""), "refused on the calling side"
+    there = ca.get("/ui/api/settings/links").json()["links"]
+    (mine,) = [x for x in there if x["id"] == a_id]
+    assert mine["peerRefusal"] == why and mine["state"] == "active"
+    monkeypatch.setattr(parts, "change_for", own)
+    for _ in range(2):  # the next takes all of A's; the one after says so
+        cb.post(f"/ui/api/settings/links/{b_id}/pull")
+    (mine,) = [x for x in ca.get("/ui/api/settings/links").json()["links"] if x["id"] == a_id]
+    assert mine["peerRefusal"] is None
+
+
+def test_receipts_delivered_ahead_of_a_part_that_never_came_wait_until_the_next_exchange(admins):
+    """link-protocol.md §4.3.4, S11.9.6.6: a receipt delivered ahead of its part waits for it,
+    the sweep sparing its file, only while its change is under way: the caller's next exchange
+    reads the change again and delivers it again, so it waits no longer."""
+    from moolakata.links.routes import DELIVERED
+
+    _a, _b, ca, cb, _ = admins
+    a_id, b_id = linked(ca, cb)
+    DELIVERED.put(a_id, "Rcpt_" + "0" * 26, "kept.mkr")
+    assert DELIVERED.names(a_id) == {"kept.mkr"}, "it waits for its part, the sweep sparing it"
+    cb.post(f"/ui/api/settings/links/{b_id}/pull")
+    assert DELIVERED.names(a_id) == set()
+
+
 def test_linking_again_over_a_broken_link_ends_it_and_deletes_its_copy_on_both_sides(admins):
     # S11.6: linking again makes way for the new link; a broken one is ended first, its copy
     # deleted, on the joining side as on the inviting one.

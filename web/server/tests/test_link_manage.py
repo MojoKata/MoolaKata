@@ -914,9 +914,13 @@ def _exchanges(*answers):
     """The peer answering each exchange with the next of `answers` (an answer, or a refusal it
     raises), each part delivered with its seq as its new `have`, and no further part to pull."""
     left = list(answers)
+    told: list[dict] = []
 
     def answer(path, data):
         if path == "/link/v1/deliver":
+            if "refused" in data:  # word that this side refused its change (§4.3.5)
+                told.append(data["refused"])
+                return {"have": None}
             return {"have": data["change"].get("upTo")}
         if path == "/link/v1/next":
             return {"change": None}
@@ -925,6 +929,7 @@ def _exchanges(*answers):
             raise got
         return got
 
+    answer.told = told
     return answer
 
 
@@ -1102,6 +1107,8 @@ def test_a_change_the_peer_sent_that_fails_here_shows_the_link_refusing_it(serve
     assert (e.value.code, e.value.message) == ("change-failed", said)
     row = _row(server, link_id)
     assert (row.refusal, row.lastError, row.failingSince) == (said, None, None)
+    # The peer is told, so it shows refused by this side (link-protocol.md §4.3.5).
+    assert peer.answer.told == [{"message": said}]
 
 
 # ---------- the rest of an exchange: the peer's change pulled whole, then this side's sent
