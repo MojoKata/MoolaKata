@@ -63,7 +63,8 @@ def seed_links(server, s, people: dict) -> None:
         approvedById=people["admin"].id,
         lastOkAt=clock.now(),
         pulledAt=clock.now(),
-        peerVersion="0.1.0",
+        # On this server's own release, which this server draws with its own code (S11.10.4).
+        peerVersion=server.version,
         copyPublicKey=public_of(DEV_COPY_KEY),
         copyKeyAt=clock.now(),
         copyKeyById=people["admin"].id,

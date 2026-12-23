@@ -346,7 +346,7 @@ def test_a_budgets_linked_screens_are_worked_out_from_its_totals_as_its_own_are(
 
     from moolakata import clock, exactjson
     from moolakata.links import copydb
-    from moolakata.ui.linked import _budget_doc
+    from moolakata.links.window import _budget_doc
 
     food, pay = _category(server, "Food"), _add(server, Category, name="Pay", kind="income")
     a = _account(jane, openingBalance="500.00", openingDate="2026-01-01")

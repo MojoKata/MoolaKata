@@ -199,16 +199,9 @@ def enqueue(srv, link_id: str, change: dict, local: dict | None = None) -> bool:
     have = waiting(srv.config.data_dir, link_id)
     seq = int(have[-1].stem) + 1 if have else 1
     name = f"{seq:010d}"
+    # At the inbox's cap nothing is discarded: the exchanges ask for the registry alone until an
+    # unlock applies it (S11.9.5.4, `workers.blocked`), so a change on its way is kept too.
     keep(d, link_id, name, change, local, public)
-    have = waiting(srv.config.data_dir, link_id)
-    if len(have) > MAX_CHANGES or sum(p.stat().st_size for p in have) > MAX_BYTES:
-        for p in have:
-            p.unlink(missing_ok=True)
-            p.with_suffix(ENTRY).unlink(missing_ok=True)
-        with srv.db.tx(unscoped="links.changes: enqueue") as s:
-            row = s.get(Link, link_id)
-            row.needsFull, row.inboxAsOf = True, None
-        return False
     with srv.db.tx(unscoped="links.changes: enqueue") as s:
         row = s.get(Link, link_id)
         row.inboxAsOf = _as_of(change) or row.inboxAsOf

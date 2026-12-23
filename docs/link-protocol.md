@@ -178,8 +178,9 @@ S10.10.1), used only for gifts.
    `upTo` of the last change it took from the answering side (section 4.4), `wantFull` asks
    for everything (a new or reset copy, a change out of sequence, a copy at a later schema
    revision than the change), `registryOnly` asks for the registry alone, while the caller's
-   copy can't take data (no worker for the answering side's release, section 5.5, or its
-   inbox at its cap, S11.9.5.4), or its removals and narrowings alone, while its link is
+   copy can't take data (its inbox at its cap, S11.9.5.4; a copy with no worker yet for the
+   answering side's release takes everything, section 5.5), or its removals and narrowings
+   alone, while its link is
    paused (section 4.3.6), and `copyKey` is the public key of the caller's linked copy for
    this link (S11.9.2.2), which the answering side seals its change to, and `cursor`, sent
    only while a change from the answering side is under way here, is the `cursor` of the last
@@ -402,10 +403,12 @@ the two servers have, and the join is refused `already-linked`. The new link pul
    change from a later revision than the copy's is applied after that release's worker
    migrates the copy; one from an earlier revision asks for everything. A release's bundle is
    one per architecture, MoolaKata's wheel and every dependency's, attested, so the worker
-   needs nothing but GitHub. A release that wasn't published, or was published more than 12
-   months before the day the receiver checks (whatever release it runs), isn't run: until a
-   worker can run, the receiver's exchanges send `registryOnly`, and its window says what's
-   missing (S12.10.6).
+   needs nothing but GitHub. A release that wasn't published isn't run; until a worker can
+   run, the receiver still takes every change in full, so the copy stays current, and its
+   window says what's missing (S12.10.6). Any published release is run however old; one
+   published more than 12 months before the day the receiver checks (whatever release it
+   runs) is shown with a notice asking the sender's household to update (S11.10.5). A sender
+   on the receiver's own release needs no bundle: the receiver's own code draws the copy.
 
 ## 6. Shared items
 

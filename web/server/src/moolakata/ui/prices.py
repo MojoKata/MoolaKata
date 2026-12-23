@@ -172,18 +172,21 @@ def apply_egress(srv) -> None:
     from ..connector.manage import own_address as connector_address
     from ..links.manage import own_address
     from ..links.peers import hosts as link_hosts
+    from ..links.workers import hosts as release_hosts
 
     with srv.db.read(unscoped="the price sources' network settings") as s:
         smtp = [h] if (h := settings.get(s, "smtpHost")) else []
         btc, btc_named = bitcoin.hosts(s)
         peers = link_hosts(s)
+        # GitHub, for a linked copy's release, once its admin allowed downloads (S11.10.2).
+        github = release_hosts(s)
         # This server's own link and connector addresses, read for its certificate (S11.1.1,
         # S18.4.1).
         own = [
             h for a in (own_address(s), connector_address(s)) if (h := urlsplit(a or "").hostname)
         ]
         srv.guard.allow(
-            pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own,
+            pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own + github,
             # A linked server's address came from the other server: never exempt, except
             # between two dev servers on one machine.
             allowed_by_name={

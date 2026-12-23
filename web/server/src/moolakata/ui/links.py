@@ -45,6 +45,17 @@ class CopyOut(Model):
     unlockedBy: str | None
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
+    # The source's release, which draws the copy (S11.7.3, S11.10): whether it runs here
+    # (ready, no-consent, downloading, unpublished, failed), what's missing if not, whether
+    # downloads are allowed for the link (S11.10.2), and, for a release more than 12 months
+    # old, the notice asking its source to update (S11.10.5).
+    release: str | None = None
+    releaseState: str = "ready"
+    releaseMissing: str | None = None
+    releaseNotice: str | None = None
+    downloadsAllowed: bool = False
+    # The inbox at its cap while locked: no data until an unlock (S11.9.5.4).
+    waitingForUnlock: bool = False
 
 
 class Incoming(Model):
@@ -124,12 +135,13 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         return None
     from sqlalchemy import func
 
-    from ..links import copies
+    from ..links import copies, workers
     from ..links.changes import waiting
     from ..store.entities.links import LinkedItem
 
     size, receipts = copies.size(srv, link.id)
     o = srv.copies.get(link.id, for_person=False)
+    r = workers.release(srv, link)
     by = owners.name(s, link.copyKeyById) if link.copyKeyById else None
     who = s.get(User, o.by) if o else None
     left = srv.copies.locks_in(link.id, settings.get(s, "linkReleaseMinutes"))
@@ -146,6 +158,12 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         unlockedBy=who.displayName if who else None,
         unlockedAt=o.at if o else None,
         locksInSeconds=int(left) if left is not None else None,
+        release=r.version,
+        releaseState=r.state,
+        releaseMissing=r.missing(),
+        releaseNotice=r.notice(link.peerName),
+        downloadsAllowed=link.downloadsAllowedAt is not None,
+        waitingForUnlock=o is None and workers.at_cap(srv.config.data_dir, link.id),
     )
 
 
@@ -372,6 +390,31 @@ class Words(Model):
 def _copy_problem(e) -> Problem:
     status = 404 if e.code == "not-found" else 409 if e.code == "key-exists" else 422
     return Problem(status, e.code, e.message)
+
+
+@router.post("/settings/links/{link_id}/downloads", response_model=LinkOut)
+def allow_downloads(link_id: str, request: Request, c: Caller = Depends(admin)):
+    """Allow Downloads (S11.10.2): this server may fetch the peer's releases from GitHub for
+    its copy's worker, once for the link, covering its later releases until the link ends; the
+    one it runs now is fetched at once (S11.10.3)."""
+    from ..links import workers
+
+    srv = server(request)
+    with srv.db.tx(user=c.id) as s:
+        link = s.get(Link, link_id)
+        if link is None or link.deleted:
+            raise Problem(404, "not-found", "No such link.")
+        if link.state not in ("active", "paused"):
+            raise Problem(409, "link-not-active", "Only an active or paused link's copy is drawn.")
+        if link.downloadsAllowedAt is None:
+            link.downloadsAllowedAt, link.downloadsAllowedById = clock.now(), c.id
+            activity.record(s, "link.downloads-allowed", actor=c.id, **activity.about_link(link_id))
+    # GitHub joins the hosts this server may reach (S13.5) before the fetch.
+    apply_egress(srv)
+    with srv.db.read(user=c.id) as s:
+        link = s.get(Link, link_id)
+        workers.ahead(srv, link)
+        return _out(s, link, srv)
 
 
 @router.post("/settings/links/{link_id}/copy-key", response_model=Words)

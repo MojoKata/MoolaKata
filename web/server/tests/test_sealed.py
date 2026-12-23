@@ -19,7 +19,7 @@ from sqlalchemy import select
 from test_copies import setup  # noqa: F401
 
 from moolakata import clock
-from moolakata.links import changes, copydb, sealed
+from moolakata.links import changes, copydb, sealed, workers
 from moolakata.links import copy as lcopy
 from moolakata.links.keys import b64
 from moolakata.store.entities.links import Link
@@ -236,21 +236,31 @@ def test_a_change_not_signed_by_the_peer_stops_the_apply(server, setup):  # noqa
         assert conn.execute(select(copydb.Item.c.id)).all() == []
 
 
-def test_an_overflowing_inbox_is_discarded_for_a_full_snapshot(server, setup, monkeypatch):  # noqa: F811
+def test_an_inbox_at_its_cap_discards_nothing_and_waits_for_an_unlock(server, setup, monkeypatch):  # noqa: F811
+    # S11.9.5.4: at its cap a locked copy keeps what it has, a change already on its way
+    # included, and is *waiting for an unlock*: its exchanges ask for the registry alone, so
+    # nothing is discarded and the link never asks for everything again.
     link_id, admin, _, _ = setup
     peer = Ed25519PrivateKey.generate()
     admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
-    monkeypatch.setattr(changes, "MAX_CHANGES", 3)
+    server.copies.release(link_id)
+    monkeypatch.setattr(workers, "MAX_CHANGES", 3)
     with server.db.tx(unscoped="test") as s:
-        s.get(Link, link_id).peerKey = b64(
-            peer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        )
-    for n in range(1, 4):
+        link = s.get(Link, link_id)
+        link.peerKey = b64(peer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
+        link.needsFull = False
+    for n in range(1, 3):
         assert changes.enqueue(server, link_id, signed_change(peer, n, server, link_id))
-    assert not changes.enqueue(server, link_id, signed_change(peer, 4, server, link_id))
-    assert changes.waiting(server.config.data_dir, link_id) == []
     with server.db.read(unscoped="test") as s:
-        assert s.get(Link, link_id).needsFull
+        assert workers.blocked(server, s.get(Link, link_id)) is None, "below its cap"
+    for n in range(3, 5):
+        assert changes.enqueue(server, link_id, signed_change(peer, n, server, link_id))
+    kept = changes.waiting(server.config.data_dir, link_id)
+    assert [p.name for p in kept] == [f"{n:010d}.mks" for n in range(1, 5)]
+    with server.db.read(unscoped="test") as s:
+        link = s.get(Link, link_id)
+        assert not link.needsFull
+        assert workers.blocked(server, link) == "waiting for an unlock"
 
 
 def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():

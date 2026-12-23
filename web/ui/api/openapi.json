@@ -5399,6 +5399,39 @@
             ],
             "title": "Pulledat"
           },
+          "release": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release"
+          },
+          "releaseMissing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasemissing"
+          },
+          "releaseNotice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasenotice"
+          },
           "unlockedAt": {
             "anyOf": [
               {
@@ -32697,6 +32730,11 @@
         "additionalProperties": false,
         "description": "The link's copy (S11.7): its access key, size, and whether it is unlocked.",
         "properties": {
+          "downloadsAllowed": {
+            "default": false,
+            "title": "Downloadsallowed",
+            "type": "boolean"
+          },
           "items": {
             "title": "Items",
             "type": "integer"
@@ -32739,6 +32777,44 @@
             "title": "Receipts",
             "type": "integer"
           },
+          "release": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release"
+          },
+          "releaseMissing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasemissing"
+          },
+          "releaseNotice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasenotice"
+          },
+          "releaseState": {
+            "default": "ready",
+            "title": "Releasestate",
+            "type": "string"
+          },
           "sizeBytes": {
             "title": "Sizebytes",
             "type": "integer"
@@ -32773,6 +32849,11 @@
           "waiting": {
             "title": "Waiting",
             "type": "integer"
+          },
+          "waitingForUnlock": {
+            "default": false,
+            "title": "Waitingforunlock",
+            "type": "boolean"
           }
         },
         "required": [
@@ -39818,7 +39899,7 @@
     },
     "/ui/api/linked/{link_id}/items": {
       "get": {
-        "description": "What this household shares with you, each with its row (S12.10.3.4).",
+        "description": "What this household shares with you, each with its row (S12.10.3.4), drawn by its\nsource's release in the copy's worker (S11.10.1).",
         "operationId": "items_ui_api_linked__link_id__items_get",
         "parameters": [
           {
@@ -43841,6 +43922,45 @@
           }
         },
         "summary": "Copy Key Saved",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/ui/api/settings/links/{link_id}/downloads": {
+      "post": {
+        "description": "Allow Downloads (S11.10.2): this server may fetch the peer's releases from GitHub for\nits copy's worker, once for the link, covering its later releases until the link ends; the\none it runs now is fetched at once (S11.10.3).",
+        "operationId": "allow_downloads_ui_api_settings_links__link_id__downloads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "title": "Link Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/moolakata__ui__links__LinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Allow Downloads",
         "tags": [
           "links"
         ]
