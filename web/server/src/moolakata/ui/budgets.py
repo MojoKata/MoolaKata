@@ -1087,6 +1087,13 @@ def _moves_out(s, b: Budget, month: dt.date, viewer: str) -> list[MoveOut]:
     ).all()
     users = _user_names(s, {m.createdById for m in rows})
     cards = _names(s, viewer, {m.cardId for m in rows}, b.id)
+    return moves_out(rows, tr, users, cards)
+
+
+def moves_out(rows, tr, users: dict[str, str], cards: dict[str, str]) -> list[MoveOut]:
+    """A month's moves as the screen lists them, from the budget's rows of them: a card's
+    payment line by the card's name (`cards`), each by the name of who made it (`users`). The
+    same for a linked copy's rows (S11.3)."""
 
     def label(cat_id: str | None, landed: bool, side: str, card: str | None = None) -> str:
         if cat_id and cat_id in tr.by_id:

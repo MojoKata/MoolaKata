@@ -136,10 +136,18 @@ def _crossed(
         for r in records.read(s, source, [b.id], [], None, 10**15, None, items):
             rows.setdefault(r.table, []).append(exactjson.loads(exactjson.dumps(r.row)))
     months = bt.months_of(src, TODAY)
-    totals = {f"month:{m.isoformat()[:7]}": bt.crossing(src.month(m)) for m in months}
+    seen = frozenset(shared)
+    named = frozenset(src.built_from())
+    totals = {f"month:{m.isoformat()[:7]}": bt.crossing(src.month(m), seen, named) for m in months}
     totals["plan"] = bt.plan_crossing(src, months, set(readable))
     totals = exactjson.loads(exactjson.dumps(totals))
-    return bt.Copy.of(rows, totals)
+    # The viewer's own accounts' transactions, as their copy holds them.
+    wanted = bt.listed_transactions(totals)
+    held = {
+        t.id: {"id": t.id, "date": t.date.isoformat(), "amount": str(t.amount), "payee": t.payee}
+        for t in s.scalars(select(Transaction).where(Transaction.id.in_(wanted)))
+    }
+    return bt.Copy.of(rows, totals, held)
 
 
 def _same(a, b):
@@ -153,6 +161,10 @@ def _same(a, b):
         return out
 
     assert sums(a) == sums(b)
+    # Those of an account shared with the viewer, each as at the source.
+    assert [x for x in b.moved if x.transactionId] == [
+        x for x in a.moved if x.accountId in {y.accountId for y in b.moved if y.transactionId}
+    ]
     da, db = dict(a.__dict__), dict(b.__dict__)
     for d in (da, db):
         d.pop("moved")
@@ -277,11 +289,14 @@ def test_the_totals_carry_no_plan_from_history(unscoped):
     src = bt.Source(s, b)
     months = bt.months_of(src, TODAY)
     assert months[0] == dt.date(2025, 11, 1) and months[-1] == OCT
+    # Every month it has figures for: from the first transaction of an account it counts.
+    w.txn("Card", dt.date(2023, 5, 20), "-12", "Dining")
+    assert bt.months_of(bt.Source(s, b), TODAY)[0] == dt.date(2023, 5, 1)
     got = bt.plan_crossing(src, months, set())
-    assert set(got) == {"accounts", "categories", "elsewhere", "projections"}
+    assert set(got) == {"accounts", "categories", "elsewhere", "projections", "users"}
     assert {c["id"] for c in got["categories"]} >= {w.cat["Groceries"], w.cat["Dining"]}
     for m in months:
-        assert set(bt.crossing(src.month(m))) == {"month", "accounts"}
+        assert set(bt.crossing(src.month(m))) == {"month", "accounts", "moved"}
 
 
 def test_a_copy_without_a_months_totals_counts_nothing_in_it(unscoped):

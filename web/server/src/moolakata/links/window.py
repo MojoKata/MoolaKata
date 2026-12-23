@@ -56,7 +56,7 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
 
     from .. import clock
     from ..budgets import cash_flow_of, figures, trends_of
-    from ..budgets.totals import Copy
+    from ..budgets.totals import Copy, listed_transactions
     from ..ui import budgets as ui
     from . import copydb
     from .serve import _document
@@ -96,7 +96,25 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
         for it in conn.execute(select(copydb.Item).where(copydb.Item.c.kind == "account"))
         if viewer in json.loads(it.viewers)
     }
-    basis = Copy.of(rows, totals)
+    # What is listed to sort in an account shared with them, read from that account's own
+    # transactions as the copy holds them (S11.3).
+    wanted = sorted(listed_transactions(totals))
+    R = copydb.Row
+    transactions = (
+        {
+            r.key: exactjson.loads(r.body)
+            for r in conn.execute(
+                select(R.c.key, R.c.body).where(
+                    R.c.tbl == "Transaction",
+                    R.c.key.in_(wanted),
+                    R.c.itemId.in_(sorted(seen)),
+                )
+            )
+        }
+        if wanted
+        else {}
+    )
+    basis = Copy.of(rows, totals, transactions)
     names = basis.accounts | seen
     q = {k: v[-1] for k, v in parse_qs(query or "").items()}
     today = clock.today()
@@ -104,7 +122,10 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
     if screen == "month":
         m = figures(basis, month, today)
         readable = {r.projectionId for r in m.rows if r.projection}
-        out = ui.month_out(m, names, set(seen), readable, [], basis.budget.version)
+        moves = ui.moves_out(
+            [mv for mv in basis.moves if mv.month == m.month], basis.tree, basis.users, names
+        )
+        out = ui.month_out(m, names, set(seen), readable, moves, basis.budget.version)
     elif screen == "trends":
         # As many months as the source's own Trends takes (S7.4).
         months = max(3, min(36, int(q["months"]))) if (q.get("months") or "").isdigit() else 12

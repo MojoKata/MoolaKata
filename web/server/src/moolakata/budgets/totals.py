@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from types import SimpleNamespace
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import (
@@ -65,6 +66,9 @@ class AccountMonth:
 class MonthTotals:
     month: dt.date
     accounts: tuple[AccountMonth, ...]
+    # What is listed to sort, as a link brought it for its viewer (S11.3.1.2); None at the
+    # source, which lists it from `accounts`.
+    listed: tuple[Moved, ...] | None = None
 
     def ids(self) -> list[str]:
         return [a.accountId for a in self.accounts]
@@ -84,8 +88,11 @@ class MonthTotals:
         return {k: out[k] for k in sorted(out, key=lambda k: firsts[k])}
 
     def moved(self) -> list[Moved]:
-        """What is listed to sort: each transfer at the source; a linked copy has their sums,
-        one for each account and way (S7.1.1)."""
+        """What is listed to sort, by day: each transfer at the source; in a linked copy, those
+        of the accounts shared with its viewer, and of each other account one sum each way,
+        where its first one stood at the source (S7.1.1, S11.3)."""
+        if self.listed is not None:
+            return list(self.listed)
         out: list[Moved] = []
         for a in self.accounts:
             if a.moved is not None:
@@ -94,7 +101,7 @@ class MonthTotals:
             for amount in (a.movedOut, a.movedIn):
                 if amount:
                     out.append(Moved("", self.month, a.accountId, "", amount, None))
-        return out
+        return sorted(out, key=lambda x: (x.date, x.transactionId))
 
     def uncategorised(self) -> int:
         return sum(a.uncategorised for a in self.accounts)
@@ -214,6 +221,28 @@ class Source(Basis):
 
         return monthly_contribution(self.s, projection_id)
 
+    def built_from(self) -> dict:
+        """The accounts the budget names to its viewer, by id: those it counts for them and
+        the owner's own its rows name (S10.3.4)."""
+        from . import named
+
+        return {a.id: a for a in self.accounts} | named(self.s, self.budget)
+
+    def first_day(self) -> dt.date | None:
+        """The day of the first transaction of an account it counts."""
+        from sqlalchemy import false, func
+
+        from ..store.entities.accounts import Transaction
+
+        ids = [a.id for a in self.accounts]
+        if not ids:
+            return None
+        return self.s.scalar(
+            select(func.min(Transaction.date)).where(
+                Transaction.accountId.in_(ids), Transaction.deleted == false()
+            )
+        )
+
 
 # ---------- crossing a link (S11.3.1.2, link-protocol.md §6) ----------
 
@@ -222,11 +251,44 @@ def _d(x) -> str | None:
     return None if x is None else str(x)
 
 
-def crossing(mt: MonthTotals) -> dict:
-    """A month's totals as they cross: each account by its id (S10.3.4); the transfers to sort
-    as their sums."""
+def _listed(mt: MonthTotals, seen: frozenset[str], named: frozenset[str]) -> list[dict]:
+    """What is listed to sort as it crosses for a viewer, in its order at the source: a
+    transfer of an account shared with them by its transaction, which their copy holds, and
+    the other account only when it is one they may see named (`named`); of any other account,
+    its transfers each way as one sum, standing where its first one does, with no transaction,
+    day or payee (S7.1.1, S11.3)."""
+    out: list[dict] = []
+    at: dict[tuple[str, bool], int] = {}
+    for x in mt.moved():
+        if x.accountId in seen and x.transactionId:
+            out.append(
+                {
+                    "transaction": x.transactionId,
+                    "account": x.accountId,
+                    "other": x.otherAccountId if x.otherAccountId in named else None,
+                    "otherDeleted": x.otherDeleted,
+                }
+            )
+            continue
+        key = (x.accountId, x.amount < 0)
+        if key in at:
+            got = out[at[key]]
+            got["amount"] = str(Decimal(got["amount"]) + x.amount)
+        else:
+            at[key] = len(out)
+            out.append({"account": x.accountId, "amount": str(x.amount)})
+    return out
+
+
+def crossing(
+    mt: MonthTotals, seen: frozenset[str] = frozenset(), named: frozenset[str] = frozenset()
+) -> dict:
+    """A month's totals as they cross for a viewer: each account by its id (S10.3.4); what is
+    listed to sort as `_listed` gives it, `seen` the accounts shared with them and `named`
+    those they may see named."""
     return {
         "month": mt.month.isoformat(),
+        "moved": _listed(mt, seen, named | seen),
         "accounts": [
             {
                 "account": a.accountId,
@@ -247,10 +309,35 @@ def crossing(mt: MonthTotals) -> dict:
     }
 
 
-def arrived(d: dict) -> MonthTotals:
-    """A month's totals as a link brought them."""
+def _moved(x: dict, month: dt.date, transactions: dict[str, dict]) -> Moved | None:
+    """One entry of what is listed to sort, as a link brought it: a transfer read from the
+    transaction the copy holds (none while it hasn't arrived), or a sum."""
+    if "transaction" not in x:
+        return Moved("", month, x["account"], "", Decimal(x["amount"]), None)
+    t = transactions.get(x["transaction"])
+    if t is None:
+        return None
+    return Moved(
+        t["id"],
+        dt.date.fromisoformat(t["date"]),
+        x["account"],
+        x["other"] or "",
+        Decimal(str(t["amount"])),
+        t.get("payee"),
+        bool(x["otherDeleted"]),
+    )
+
+
+def arrived(d: dict, transactions: dict[str, dict] | None = None) -> MonthTotals:
+    """A month's totals as a link brought them; `transactions`, the rows the copy holds of
+    those it lists to sort, by id."""
+    month = dt.date.fromisoformat(d["month"])
+    listed = None
+    if "moved" in d:
+        got = (_moved(x, month, transactions or {}) for x in d["moved"])
+        listed = tuple(x for x in got if x is not None)
     return MonthTotals(
-        dt.date.fromisoformat(d["month"]),
+        month,
         tuple(
             AccountMonth(
                 accountId=a["account"],
@@ -266,7 +353,19 @@ def arrived(d: dict) -> MonthTotals:
             )
             for a in d["accounts"]
         ),
+        listed,
     )
+
+
+def listed_transactions(totals: dict[str, dict]) -> set[str]:
+    """The transactions a budget's totals list to sort: those the copy reads them from."""
+    return {
+        x["transaction"]
+        for k, v in totals.items()
+        if k.startswith("month:")
+        for x in v.get("moved") or []
+        if "transaction" in x
+    }
 
 
 def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dict:
@@ -275,10 +374,17 @@ def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dic
     the totals name with their parents, each year's Gifts and Giving, and the savings lines'
     projections the viewer may read (S7.2.1)."""
     from ..store.entities.accounts import Account
+    from ..store.entities.users import User
     from ..store.sortings import sort_key
-    from . import named as built_from
 
-    built = {a.id: a for a in src.accounts} | built_from(src.s, src.budget)
+    built = src.built_from()
+    # Who made each move, named as the source names them (R3.14).
+    makers = {mv.createdById for mv in src.moves}
+    users = (
+        {u.id: u.displayName for u in src.s.scalars(select(User).where(User.id.in_(makers)))}
+        if makers
+        else {}
+    )
     named: set[str] = set()
     years = sorted({m.year for m in months})
     elsewhere = {str(y): {k: str(v) for k, v in src.elsewhere(y).items()} for y in years}
@@ -313,16 +419,21 @@ def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dic
         ],
         "elsewhere": elsewhere,
         "projections": projections,
+        "users": users,
     }
 
 
 def months_of(src: Basis, today: dt.date) -> list[dt.date]:
-    """The months a budget's totals cross for: from its first line, move or start, and the
-    year before this month at the latest, to this month."""
+    """The months a budget's totals cross for, every month it has figures for: from the first
+    transaction of an account it counts, its first line, move or start, and the year before
+    this month at the latest, to this month (S11.3.1.2)."""
     from . import month_of
 
     this = month_of(today)
     starts = [add_months(this, -11)]
+    first = src.first_day() if isinstance(src, Source) else None
+    if first is not None:
+        starts.append(month_of(first))
     starts += [ln.fromMonth for ln in src.lines]
     starts += [mv.month for mv in src.moves]
     if src.budget.method == "envelope" and src.budget.startMonth:
@@ -380,10 +491,18 @@ class Copy(Basis):
     projections: dict[str, tuple[str, Decimal]] = field(default_factory=dict)
     # The accounts the budget is built from, by id: their names (S10.3.4).
     accounts: dict[str, str] = field(default_factory=dict)
+    # Who made its moves, by id: their names.
+    users: dict[str, str] = field(default_factory=dict)
 
     @classmethod
-    def of(cls, rows: dict[str, list[dict]], totals: dict[str, dict]) -> Copy:
-        """From the item's rows by table and its totals by key."""
+    def of(
+        cls,
+        rows: dict[str, list[dict]],
+        totals: dict[str, dict],
+        transactions: dict[str, dict] | None = None,
+    ) -> Copy:
+        """From the item's rows by table and its totals by key; `transactions`, the rows the
+        copy holds of those its totals list to sort, by id (`listed_transactions`)."""
         budget = typed("Budget", rows["Budget"][0])
         plan = totals.get("plan") or {}
         cats = {r["id"]: r for r in rows.get("Category", []) if not r.get("deleted")}
@@ -413,7 +532,7 @@ class Copy(Basis):
         months = {}
         for k, v in totals.items():
             if k.startswith("month:"):
-                mt = arrived(v)
+                mt = arrived(v, transactions)
                 months[mt.month] = mt
         return cls(
             budget=budget,
@@ -430,6 +549,7 @@ class Copy(Basis):
                 for k, (name, monthly) in (plan.get("projections") or {}).items()
             },
             accounts={a["id"]: a["name"] for a in plan.get("accounts") or []},
+            users=dict(plan.get("users") or {}),
         )
 
     def month(self, month: dt.date) -> MonthTotals:

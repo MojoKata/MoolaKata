@@ -392,13 +392,14 @@ def test_a_budgets_linked_screens_are_worked_out_from_its_totals_as_its_own_are(
         assert _budget_doc(conn, viewer, b, "month", None) is None
 
 
-def _reader_and_copy(server, jane, *budget_accounts: str, shared: tuple[str, ...]):  # noqa: F811
-    """A budget over `budget_accounts`, shared with Lee here and Bart on a link, each reading
-    the accounts `shared` too: the budget's id, Lee, and Bart's copy."""
+def _reader_and_copy(server, jane, *budget_accounts: str, shared: tuple[str, ...], b=None):  # noqa: F811
+    """A budget over `budget_accounts` (or `b`), shared with Lee here and Bart on a link, each
+    reading the accounts `shared` too: the budget's id, Lee, and Bart's copy."""
     from conftest import make_user, sign_in
     from edits import share
 
-    b = _made(make(jane, "Bdgt", name="Household", accountIds=list(budget_accounts)))["id"]
+    if b is None:
+        b = _made(make(jane, "Bdgt", name="Household", accountIds=list(budget_accounts)))["id"]
     lee = make_user(server, "lee")
     for kind, item in (("budget", b), *(("account", a) for a in shared)):
         assert share(jane, kind, item, users={lee.id: "read"}).status_code == 200
@@ -455,6 +456,71 @@ def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_sourc
 
         hidden = s.scalars(select(Transaction.id).where(Transaction.accountId == card)).all()
     assert hidden and not any(t in month_doc for t in hidden)
+
+
+def _moving_world(server, jane):  # noqa: F811
+    """Jane's Checking and card, the budget's, and her Savings outside it: this month and one
+    18 months back, transfers with no category between Savings and each (to sort), spending on
+    both, and a move from Food to Fun. Returns the accounts and the old month."""
+    from moolakata import clock
+    from moolakata.store.entities.budgets import BudgetMove
+
+    food, fun = _category(server, "Food"), _category(server, "Fun")
+    a = _account(jane, openingBalance="500.00", openingDate="2024-01-01")
+    card = _made(make(jane, "Acct", name="Visa", type="credit-card"))["id"]
+    savings = _account(jane, "Savings")
+    month = clock.today().replace(day=1)
+    old = (month - dt.timedelta(days=540)).replace(day=1)
+    for m in (old, month):
+        day = m.replace(day=3).isoformat()
+        _txn(jane, a, day, amount="-40.00", categoryId=food, payee="Grocer")
+        _txn(jane, card, day, amount="-25.00", categoryId=fun, payee="Cinema")
+        for n, (acct, amount) in enumerate(
+            ((a, "-200.00"), (card, "30.00"), (a, "75.00"), (card, "-20.00"), (card, "12.00"))
+        ):
+            on = m.replace(day=4 + n).isoformat()
+            back = f"-{amount}" if amount[0] != "-" else amount[1:]
+            for where, value in ((acct, amount), (savings, back)):
+                kind = {"kind": "deposit"} if value[0] != "-" else {}
+                _txn(jane, where, on, amount=value, payee="Sweep", **kind)
+    return a, card, savings, month, old, (food, fun, BudgetMove)
+
+
+def test_a_linked_budgets_lists_to_sort_and_its_moves_are_a_readers_at_its_source(server, jane):  # noqa: F811
+    """S11.3, S7.3.2, S7.11: Bart's linked budget lists what left or entered it to sort, and the
+    month's moves, as Lee, reading the same at the source, sees them: each transfer of the
+    Checking shared with them by its day, payee and transaction, the other side an account not
+    shared; of the card, not shared, one sum each way under its name, standing where its
+    first one does, with no transaction; the moves by who made them, a card's payment line by
+    the card's name. And a month a year and a half back crossed too, the same as the source's."""
+    a, card, savings, month, old, (food, fun, BudgetMove) = _moving_world(server, jane)
+    jane_id = _jane_id(server)
+    b = _made(make(jane, "Bdgt", name="Household", method="envelope", accountIds=[a, card]))["id"]
+    for m in (old, month):
+        _add(server, BudgetMove, budgetId=b, month=m, amount=Decimal(10),
+             fromCategoryId=food, toCategoryId=fun, createdById=jane_id)  # fmt: skip
+        _add(server, BudgetMove, budgetId=b, month=m, amount=Decimal(5), fromCategoryId=food,
+             cardId=card, createdById=jane_id)  # fmt: skip
+    b, lee, engine = _reader_and_copy(server, jane, b=b, shared=(a,))
+    with engine.connect() as conn:
+        for m in (month, old):
+            q = f"month={m:%Y-%m}"
+            got = _linked(conn, b, "month", q)
+            want = _sourced(lee, b, "month", {"month": f"{m:%Y-%m}"})
+            assert got == want, m
+            assert len(want["moved"]) == 4 and len(want["moves"]) == 2
+    rows = {(x["accountName"], x["transactionId"] is None) for x in want["moved"]}
+    assert rows == {("Checking", False), ("Visa", True)}
+    assert [x["toLabel"] for x in want["moves"]][1] == "Visa's payment"
+    with server.db.read(unscoped="test") as s:
+        from sqlalchemy import select
+
+        from moolakata.store.entities.accounts import Transaction
+
+        hidden = s.scalars(select(Transaction.id).where(Transaction.accountId == card)).all()
+    crossed = str(_change(server, ("budget", b), ("account", a)))
+    assert hidden and not any(t in crossed for t in hidden)
+    assert savings not in crossed
 
 
 def test_a_budgets_totals_leave_the_copy_with_the_budget(server, jane):  # noqa: F811

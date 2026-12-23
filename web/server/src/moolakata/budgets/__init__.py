@@ -798,7 +798,7 @@ def figures(basis, month: dt.date, today: dt.date) -> Month:
         expectedIncome=sum((r.planned for r in rows if r.kind == "income"), ZERO),
         spent=spent,
         saved=saved,
-        moved=sorted(moved, key=lambda x: (x.date, x.transactionId)),
+        moved=moved,  # by day, as the totals list it (S11.3)
         available=sum((r.planned for r in monthly), ZERO),
         left=sum((r.remaining for r in monthly), ZERO)
         - sum((x[2] for x in unplanned_rows), ZERO)
