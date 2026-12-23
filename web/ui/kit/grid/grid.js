@@ -129,6 +129,8 @@ const TICK = '__tick', DRAG = '__drag';
 /** The body under an opened row, as the keyboard's place: its row, this column. */
 const BODY = -1;
 let uids = 0;
+/** A row's key where the caller gives none: its record's own id. @param {any} r */
+export const ownId = (r) => r.id;
 
 /**
  * A state the caller may keep, or the grid keeps when it doesn't.
@@ -143,7 +145,7 @@ function owned(given, set, start) {
 /**
  * @template R
  * @param {{ label: string, columns: Column<R>[], source: import('./source.js').RowSource<R>,
- *   rowKey: (row: R) => string, sort?: SortBy[], onSort?: (s: SortBy[]) => void,
+ *   rowKey?: (row: R) => string, sort?: SortBy[], onSort?: (s: SortBy[]) => void,
  *   layout?: Layout, onLayout?: (l: Layout) => void, name?: string,
  *   start?: { sort?: SortBy[], layout?: Layout },
  *   opened?: Set<string>, onOpened?: (o: Set<string>) => void, body?: (row: R) => any,
@@ -159,7 +161,9 @@ function owned(given, set, start) {
  *   onFilters?: (query: Record<string, any> | null) => void }} p
  */
 export function Grid(p) {
-  const { columns, rowKey, body } = p;
+  const { columns, body } = p;
+  /** A row's key, kept across sorts and drawn as its `data-id` (S17.3.10): its record's id. */
+  const rowKey = p.rowKey ?? ownId;
   /** Whether a row opens to a body: every row where there is one, or those `hasBody` names. */
   const opens = (/** @type {R | undefined} */ r) =>
     !!body && r !== undefined && (p.hasBody?.(r) ?? true);
@@ -1379,7 +1383,7 @@ export function Grid(p) {
                   transform: `translateY(${it.start - virtualizer.options.scrollMargin}px)`,
                 }}>
                 <div class=${rowCls} role="row" aria-rowindex=${idx}
-                  aria-expanded=${opens(r) ? String(open) : undefined}>
+                  data-id=${k ?? undefined} aria-expanded=${opens(r) ? String(open) : undefined}>
                   ${drawn}
                 </div>
                 ${open && opens(r)

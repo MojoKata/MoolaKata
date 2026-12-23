@@ -786,7 +786,11 @@ export default function GridPage() {
           'RowSource',
           'heldRows(rows), or new PagedRows({ fetch, key }): fetch(offset, limit, cursorToken) reads one result; with key, block edges are checked. Beside the grid, <ReloadTool source> shows once it is stale.',
         ],
-        ['rowKey', '(row) => string', "A row's identity, kept across sorts."],
+        [
+          'rowKey',
+          '(row) => string',
+          "A row's identity, kept across sorts and drawn as its data-id; row.id where not given. A total or a group's header has none.",
+        ],
         ['sort, onSort', 'SortBy[]', "The sort; the caller's where given."],
         ['layout, onLayout', 'Layout', "The columns' order, widths, hidden and pinned ones."],
         [
@@ -818,7 +822,7 @@ export default function GridPage() {
         note="2,000 positions, Instrument frozen, a total at the foot; tick rows (the second can't be: canTick); ▸ or Enter opens a row to its lots, a grid of their own.">
         <div class="grid-demo">
           <${Grid} label="Open positions" columns=${POSITION_COLUMNS} source=${rows}
-            rowKey=${(/** @type {any} */ p) => p.id} sort=${sort} foot=${[TOTAL_ROW]}
+            sort=${sort} foot=${[TOTAL_ROW]}
             name=${HELD} start=${{ layout: { pinned: { start: ['symbol'] } } }}
             onLayout=${(/** @type {any} */ l) => setLine(show({ layout: l }))}
             selection=${ticked} onSelect=${(/** @type {any} */ s) => {
