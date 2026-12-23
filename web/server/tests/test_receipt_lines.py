@@ -10,6 +10,7 @@ import pytest
 from conftest import make_user, sign_in
 from edits import change, create, make, new_id, remove
 from test_accounts import new_account
+from test_gift_plan_save import doe, frozen  # noqa: F401 (fixtures)
 from test_receipts import png, upload
 
 from moolakata.receipts import lines as receipt_lines
@@ -448,3 +449,35 @@ def test_a_gift_keeps_its_lines_of_a_receipt_it_still_keeps(server, jane):
     assert change(jane, "Gift", _gift_row(jane, g), receiptIds=[one]).status_code == 200
     kept = _items(jane, f"/ui/api/gifts/{g}/lines")
     assert [x["lineId"] for x in kept] == [_lines(jane, one)[0]["id"]]
+
+
+def test_a_receipt_seen_through_a_gift_names_no_part_its_reader_cant_read(doe):  # noqa: F811
+    """S9.6: John gives in the plan, so he sees the gift and its receipt and its lines; the
+    transaction the receipt also splits is Jane's, so he is told a part uses the line, never
+    which part."""
+    from test_gift_plan_save import gift, plan
+
+    jane, john, server = doe.jane, doe.john, doe.server
+    a = new_account(jane)["id"]
+    t = _txn(jane, a, amount="-5.00", payee="Toy Shop")
+    rid = _receipt(server, jane, ["TOY SHOP", "CRAYONS 5.00", "TOTAL 5.00"])
+    line = _lines(jane, rid)[0]
+    p = plan(jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
+    g = gift(jane, planId=p["id"], people=[doe.lisa], status="bought", occasionYear=2026,
+             receiptIds=[rid])  # fmt: skip
+    part = new_id("Split")
+    ops = [
+        {"op": "create", "entity": "RcLnk", "id": new_id("RcLnk"),
+         "fields": {"receiptId": rid, "kind": "transaction", "itemId": t["id"]}},
+        {"op": "create", "entity": "Split", "id": part,
+         "fields": {"transactionId": t["id"], "amount": "-5.00"}},
+        {"op": "update", "entity": "RcLin", "id": line["id"], "version": line["version"],
+         "fields": {"splitId": part}},
+    ]  # fmt: skip
+    assert jane.post("/ui/api/save", json={"ops": ops}).status_code == 200
+    assert _lines(jane, rid)[0]["splitId"] == part
+    seen = _lines(john, rid)[0]
+    assert (seen["splitId"], seen["usedBy"]) == (None, "Part of a split not shared with you")
+    r = john.get(f"/ui/api/receipts/{rid}/lines")
+    assert part not in r.text and t["id"] not in r.text
+    assert _items(john, f"/ui/api/gifts/{g['id']}/lines") == []

@@ -20,7 +20,7 @@ from ..keys.files import FileError
 from ..receipts import lines as receipt_lines
 from ..receipts import reading, retention
 from ..store import scoping
-from ..store.entities.accounts import Account, Transaction
+from ..store.entities.accounts import Account, Split, Transaction
 from ..store.entities.assets import Item
 from ..store.entities.education import QualifiedExpense
 from ..store.entities.receipts import Receipt, ReceiptLine, ReceiptLink
@@ -757,7 +757,12 @@ def line_rows(s, user_id: str, r: Receipt, held: Perms) -> list[ReceiptLineOut]:
             quantity=ln.quantity,
             unitPrice=ln.unitPrice,
             amount=ln.amount,
-            splitId=ln.splitId if used[ln.id].split is not None else None,
+            # The part it went into, named only to one who reads it (S9.6): a receipt seen
+            # through a gift doesn't show its transaction's parts.
+            splitId=ln.splitId
+            if used[ln.id].split is not None
+            and access.perms(s, Split, ln.splitId, user_id) is not None
+            else None,
             fromReading=ln.fromReading,
             usedBy=_used_by(s, user_id, used[ln.id]),
             given=used[ln.id].given,
@@ -795,8 +800,6 @@ def _line_checked(ctx, body: ReceiptLineRecord) -> Receipt:
 
 
 def _split_kept_with(ctx, r: Receipt, split_id: str) -> None:
-    from ..store.entities.accounts import Split
-
     sp = ctx.s.get(Split, split_id)
     attached = {ln.itemId for ln in receipts.links(ctx.s, r.id) if ln.kind == "transaction"}
     if sp is None or sp.deleted or sp.transactionId not in attached:
