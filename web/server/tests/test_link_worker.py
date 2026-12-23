@@ -121,6 +121,36 @@ def test_the_window_is_drawn_by_the_worker_for_the_person_it_names(server, setup
     assert john.get(f"/ui/api/linked/{link_id}/items").status_code == 404, "named people only"
 
 
+def test_a_shared_budgets_screens_are_worked_out_in_the_worker(server, setup):  # noqa: F811
+    """S7.3.10, S11.3.1.2: a budget's screens aren't documents of the copy; the worker works
+    them out from its rows and totals, here its recurring series as its source listed them."""
+    link_id, _, jane, _ = _unlocked(server, setup)
+    viewer = _jane_id(jane)
+    o = server.copies.get(link_id, for_person=False)
+    with o.engine.begin() as conn:
+        conn.execute(
+            insert(copydb.Item).values(
+                id="Bdgt_x",
+                kind="budget",
+                name="Household",
+                ownerName="Candace Doe",
+                viewers=json.dumps([viewer]),
+                version=1,
+                asOf="2026-12-22T10:00:00+00:00",
+            )
+        )
+        conn.execute(
+            insert(copydb.Totals).values(
+                itemId="Bdgt_x", viewer=viewer, key="recurring", figures='[{"amount": 12.10}]'
+            )
+        )
+    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/budgets/Bdgt_x/recurring"})
+    assert doc.status_code == 200, doc.text
+    assert doc.text == '[{"amount":12.10}]', "exact numbers kept through it"
+    month = jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/budgets/Bdgt_x/month"})
+    assert month.status_code == 404, "no plan has arrived for it yet"
+
+
 def test_locking_the_copy_closes_it_in_its_worker_and_stops_the_worker(server, setup):  # noqa: F811
     link_id, _, jane, _ = _unlocked(server, setup)
     assert jane.get(f"/ui/api/linked/{link_id}/items").status_code == 200
