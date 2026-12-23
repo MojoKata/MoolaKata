@@ -19,6 +19,7 @@ viewer is named by a stand-in of its own, never its id."""
 
 import datetime as dt
 import hashlib
+from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -138,7 +139,7 @@ def work_out(
     return MonthTotals(month, tuple(out))
 
 
-class Basis:
+class Basis(ABC):
     """What a budget's figures are worked out from (S7.3.10): its own rows (`budget`, `tree`,
     `lines`, `moves`) and its monthly totals."""
 
@@ -147,16 +148,17 @@ class Basis:
     lines: list
     moves: list
 
+    @abstractmethod
     def month(self, month: dt.date) -> MonthTotals:
-        raise NotImplementedError
+        """The month's totals, by account and category."""
 
+    @abstractmethod
     def elsewhere(self, year: int) -> dict[str, Decimal]:
         """The year's Gifts and Giving amounts, as the owner's plans set them (S7.3.6)."""
-        raise NotImplementedError
 
+    @abstractmethod
     def contribution(self, projection_id: str) -> tuple[str, Decimal] | None:
         """A savings line's projection: its name and what it puts in a month (S7.2.1)."""
-        raise NotImplementedError
 
     def monthly(self, first: dt.date, last: dt.date) -> dict[dt.date, dict[str, Decimal]]:
         """Each month's totals per category, over the accounts counted that month."""

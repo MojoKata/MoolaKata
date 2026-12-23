@@ -16,7 +16,6 @@ Each row crosses whole, in this server's schema, with its `changeSeq`, but for t
 kind keeps home (`omit`: a wallet's node wallet, an account's connection) and the entries a
 kind sends small (`columns`: a gift's transaction)."""
 
-import base64
 import datetime as dt
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -301,10 +300,8 @@ def _parents(paths):
 
 
 def _public_tag(items, item):
-    """A tag crosses only when it is public (S2.6.1, S11.5.2). Tags carry `public` once they
-    may be (S2.6.1); until then every tag is its user's own, and none crosses."""
-    tag = T("Tag")
-    return tag.c.public == true() if "public" in tag.c else false()
+    """A tag crosses only when it is public (S2.6.1, S11.5.2)."""
+    return T("Tag").c.public == true()
 
 
 def _tagged_public(table: str):
@@ -312,8 +309,6 @@ def _tagged_public(table: str):
 
     def keep(items, item):
         tag = T("Tag")
-        if "public" not in tag.c:
-            return false()
         return T(table).c.tagId.in_(select(tag.c.id).where(tag.c.public == true()))
 
     return keep
@@ -351,9 +346,7 @@ def _account_not_shared(row: dict, items, m) -> dict:
 def _alike(items, item_id: str) -> set[str]:
     """The accounts shared with every one of an item's people: the only ones its rows name, or
     whose transactions they name (S11.3.1)."""
-    holder = items.get(item_id)
-    if holder is None:
-        return set()
+    holder = items[item_id]
     return {a.id for a in items.values() if a.kind == "account" and holder.viewers <= a.viewers}
 
 
@@ -720,13 +713,12 @@ def sources(kinds: set[str]) -> list[Source]:
 
 def plain(v):
     """A column's value as JSON carries it, exactly: a date or time as ISO text, a number with
-    a fraction as its digits, bytes as base64."""
+    a fraction as its digits. No binary column crosses (a receipt's thumbnail goes with its
+    file, files.py)."""
     if isinstance(v, dt.datetime | dt.date):
         return v.isoformat()
     if isinstance(v, Decimal):
         return str(v)
-    if isinstance(v, bytes):
-        return base64.b64encode(v).decode()
     return v
 
 
