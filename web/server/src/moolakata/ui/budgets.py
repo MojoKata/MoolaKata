@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from .. import access, activity, budgets, clock, ids
 from ..access import Perms
 from ..budgets import plan, recurring
+from ..budgets.totals import Source
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..money import grouped
 from ..store import scoping
@@ -439,7 +440,7 @@ def shape(s, b: Budget, held: Perms, viewer: str | None = None) -> BudgetRow:
     shared = len(access.holders_of(s, Budget, b.id)) - 1 if held.shareable else 0
     accts = _accounts_of(s, b, viewer)
     rows = list(s.scalars(ordered(select(Account).where(Account.id.in_(accts)), "default")))
-    roles = plan.roles(s, b, rows, clock.today())
+    roles = plan.roles(s, b, rows, clock.today(), viewer)
     if viewer is not None:
         # A role chosen by the owner may name an account the viewer can't see (S7.1.1).
         seen = _names(s, viewer, {x for r in roles for x in (r.paidFromId, r.movedFromId)})
@@ -629,70 +630,77 @@ def budget_month(
         # A projection is named only to one who may read it (S7.2.1).
         pids = {r.projectionId for r in m.rows if r.projection}
         readable = set(s.scalars(select(Projection.id).where(Projection.id.in_(pids))))
-        return MonthView(
-            month=m.month,
-            rows=[
-                MonthRow(
-                    **{k: v for k, v in r.__dict__.items() if k not in ("projection", "heldInId")},
-                    heldInId=r.heldInId if r.heldInId in names else None,
-                    projectionName=r.projection[0]
-                    if r.projection and r.projectionId in readable
-                    else None,
-                    projectionMonthly=r.projection[1]
-                    if r.projection and r.projectionId in readable
-                    else None,
-                )
-                for r in m.rows
-            ],
-            unplanned=[Unplanned(categoryId=i, label=lb, spent=a) for i, lb, a in m.unplanned],
-            income=m.income,
-            expectedIncome=m.expectedIncome,
-            spent=m.spent,
-            saved=m.saved,
-            moved=_withheld(
+        return month_out(m, names, readable, _moves_out(s, b, m.month, c.id), b.version)
+
+
+def month_out(m, names: dict[str, str], readable: set[str], moves: list, version: int) -> MonthView:
+    """A month's figures as the screen reads them, for a viewer: the accounts they may see
+    by name (`names`), others as *an account not shared*, and the projections they may read
+    (S7.1.1, S7.2.1). The same for a linked copy's figures (S11.3.1.2)."""
+    return MonthView(
+        month=m.month,
+        rows=[
+            MonthRow(
+                **{k: v for k, v in r.__dict__.items() if k not in ("projection", "heldInId")},
+                heldInId=r.heldInId if r.heldInId in names else None,
+                projectionName=r.projection[0]
+                if r.projection and r.projectionId in readable
+                else None,
+                projectionMonthly=r.projection[1]
+                if r.projection and r.projectionId in readable
+                else None,
+            )
+            for r in m.rows
+        ],
+        unplanned=[Unplanned(categoryId=i, label=lb, spent=a) for i, lb, a in m.unplanned],
+        income=m.income,
+        expectedIncome=m.expectedIncome,
+        spent=m.spent,
+        saved=m.saved,
+        moved=_withheld(
+            (
                 (
-                    (
-                        None if x.accountId in names else (x.accountId, x.amount < 0),
-                        MovedRow(
-                            transactionId=x.transactionId,
-                            date=x.date,
-                            accountName=names.get(x.accountId, NOT_SHARED),
-                            otherAccountName=None
-                            if x.accountId not in names
-                            else "a deleted account"
-                            if x.otherDeleted
-                            else names.get(x.otherAccountId, NOT_SHARED),
-                            amount=x.amount,
-                            payee=x.payee,
-                        ),
-                    )
-                    for x in m.moved
-                ),
-                ("amount",),
-            ),
-            moves=_moves_out(s, b, m.month, c.id),
-            toBudget=m.toBudget,
-            assigned=m.assigned,
-            assignedByMoves=m.assignedByMoves,
-            cards=[
-                CardLine(
-                    accountId=x.accountId if x.accountId in names else None,
-                    name=names.get(x.accountId, NOT_SHARED),
-                    setAside=x.setAside,
-                    owed=x.owed,
-                    paid=x.paid,
-                    notBacked=x.notBacked,
+                    None if x.accountId in names else (x.accountId, x.amount < 0),
+                    MovedRow(
+                        transactionId=x.transactionId,
+                        date=x.date,
+                        accountName=names.get(x.accountId, NOT_SHARED),
+                        otherAccountName=None
+                        if x.accountId not in names
+                        else "a deleted account"
+                        if x.otherDeleted
+                        else names.get(x.otherAccountId, NOT_SHARED),
+                        amount=x.amount,
+                        payee=x.payee,
+                    ),
                 )
-                for x in m.cards
-            ],
-            available=m.available,
-            left=m.left,
-            unbacked=m.unbacked,
-            yearlySpent=m.yearlySpent,
-            uncategorised=m.uncategorised,
-            daysLeft=m.daysLeft,
-            version=b.version,
-        )
+                for x in m.moved
+            ),
+            ("amount",),
+        ),
+        moves=moves,
+        toBudget=m.toBudget,
+        assigned=m.assigned,
+        assignedByMoves=m.assignedByMoves,
+        cards=[
+            CardLine(
+                accountId=x.accountId if x.accountId in names else None,
+                name=names.get(x.accountId, NOT_SHARED),
+                setAside=x.setAside,
+                owed=x.owed,
+                paid=x.paid,
+                notBacked=x.notBacked,
+            )
+            for x in m.cards
+        ],
+        available=m.available,
+        left=m.left,
+        unbacked=m.unbacked,
+        yearlySpent=m.yearlySpent,
+        uncategorised=m.uncategorised,
+        daysLeft=m.daysLeft,
+        version=version,
+    )
 
 
 def _line_errors(s, b: Budget, ln, cats: dict, elsewhere: set, at: str = "") -> list[FieldError]:
@@ -1206,10 +1214,8 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
             rows = list(
                 srv.scalars(ordered(select(Account).where(Account.id.in_(mem.at(m))), "default"))
             )
-            roles = {r.accountId: r for r in plan.roles(srv, sb, rows, today)}
-            held = reserves.held_in(
-                srv, mem, tr, budgets.lines(srv, sb), reserves.moves(srv, sb), m
-            )
+            roles = {r.accountId: r for r in plan.roles(srv, sb, rows, today, c.id)}
+            held = reserves.held_in(srv, Source(srv, sb, c.id), m)
             owed = {a.id: _card_month(srv, a, m) for a in rows if a.type == "credit-card"}
         # Every account the view names: one reserves are still held in after it left the
         # budget's accounts (S7.1.7) is named to whoever may see it, as any other (S7.1.1).
@@ -1346,11 +1352,9 @@ def _give_landed(s, c: Caller, b: Budget, body, move_id: str) -> BudgetMove:
     m = budgets.month_of(body.month)
     # What is unassigned of it is what Where the money is shows them (S7.1.1).
     with _as_server(s, b) as (srv, sb):
-        mem = budgets.members(srv, sb, c.id)
-        lines = budgets.lines(srv, sb)
-        found = reserves.held_in(
-            srv, mem, budgets.tree(srv, sb, c.id), lines, reserves.moves(srv, sb), m
-        )
+        basis = Source(srv, sb, c.id)
+        mem = basis.mem
+        found = reserves.held_in(srv, basis, m)
     if t is None or t.deleted or not mem.counts(t.accountId, t.date) or t.amount <= 0:
         raise refuse("transactionId", "not-found", "No such money landed.")
     if body.fromCategoryId is not None or body.cardId is not None:
@@ -1660,15 +1664,7 @@ def review(budget_id: str, request: Request, c: Caller = Depends(caller), month:
         with _as_server(s, b) as (srv, sb):
             v = budgets.month_view(srv, sb, m, clock.today(), c.id)
             if active:
-                mem = budgets.members(srv, sb, c.id)
-                held = reserves.held_in(
-                    srv,
-                    mem,
-                    budgets.tree(srv, sb, c.id),
-                    budgets.lines(srv, sb),
-                    reserves.moves(srv, sb),
-                    m,
-                )
+                held = reserves.held_in(srv, Source(srv, sb, c.id), m)
         ends = {y for h in held for x in h.between for y in (x.fromId, x.toId)}
         names = _names(s, c.id, {h.accountId for h in held} | ends)
         to_move = []

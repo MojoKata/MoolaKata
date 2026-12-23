@@ -234,14 +234,14 @@ def test_a_value_the_peer_sent_is_quoted_in_this_servers_refusals_only_as_shown(
 
     said = said or "(not shown)"
     with pytest.raises(changes.ChangeError) as e:
-        changes.verify(keys.raw_public(_key().public_key()), {"seq": seq})
+        changes.verify(keys.raw_public(_key().public_key()), {"upTo": seq})
     assert str(e.value) == f"change {said} fails its signature check"
     if not isinstance(seq, int):  # a sequence that isn't a whole number isn't a change's
         with pytest.raises(changes.ChangeError) as e:
-            changes._shape({"seq": seq})
+            changes._shape({"upTo": seq})
         assert str(e.value) == f"change {said} isn't in the shape of a change"
     with pytest.raises(changes.ChangeError) as e:
-        receive._take_removals(None, "Lnk_1", {"seq": seq, "items": []})
+        receive._take_removals(None, "Lnk_1", {"upTo": seq, "items": []})
     assert str(e.value) == (
         f"change {said} comes over a paused link but holds more than removals and narrowings"
     )
@@ -363,7 +363,7 @@ def test_a_delivered_change_that_doesnt_check_is_refused_and_the_link_shows_it(l
     # S11.7: refused `change-refused`, and recorded here as refused data, never as a failure.
     from moolakata.store.entities.links import Link
 
-    assert _post(link_side, "/link/v1/deliver", {"change": {"seq": 1, "removed": []}}) == (
+    assert _post(link_side, "/link/v1/deliver", {"change": {"upTo": 1, "removed": []}}) == (
         403,
         {"code": "change-refused", "message": "change 1 fails its signature check"},
     )
@@ -588,7 +588,13 @@ def test_a_linked_items_owner_name_is_kept_on_one_line_within_its_bound(server):
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).peerKey = keys.b64(keys.raw_public(key.public_key()))
     item = {"id": "Acct_1", "kind": "account", "ownerName": OWNER, "viewers": [], "version": 1}
-    change = {"seq": 1, "asOf": "2026-11-01T00:00:00", "removed": [], "items": [item]}
+    change = {
+        "upTo": 1,
+        "full": True,
+        "asOf": "2026-11-01T00:00:00",
+        "removed": [],
+        "items": [item],
+    }
     assert receive.take(server, link_id, changes.sign(key, change)) == set()
     with server.db.read(unscoped="test") as s:
         (kept,) = s.scalars(select(LinkedItem.ownerName).where(LinkedItem.linkId == link_id))

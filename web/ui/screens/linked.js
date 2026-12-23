@@ -9,13 +9,14 @@ import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { ago, date, initials, quantity, symbol } from '../kit/format.js';
 import { session } from '../store/session.js';
+import { version } from '../app/config.js';
 import { collapsed, helpOpen, privacy } from '../store/prefs.js';
-import { HelpCorner, HelpPane, useDialogGuide, useGuide } from '../components/help.js';
+import { HelpCorner, HelpPane, useGuide } from '../components/help.js';
 import { Icon } from '../kit/icon.js';
 import { Avatar, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Amt, said } from '../kit/amount.js';
-import { Dialog, openDialog } from '../kit/dialog.js';
-import { errAt, Field, FormError, Select } from '../kit/fields.js';
+import { ColourButton } from '../kit/colour.js';
+import { errAt, Field, Select } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { TimeChart } from '../charts/chart.js';
 import { Panel, PANEL_TABS } from '../components/taxpanels.js';
@@ -25,19 +26,11 @@ import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
-import { PageBody, PageHead } from '../components/frame.js';
+import { AVATAR_COLOUR, HOUSEHOLD_HUES as HUES, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { heldRows } from '../kit/grid/source.js';
 
-const HUES = /** @type {Record<string, string>} */ ({
-  teal: '#4fc6d6',
-  violet: '#a98bff',
-  amber: '#e0a93a',
-  rose: '#e9799f',
-  green: '#5fbf86',
-  blue: '#6f9cf2',
-});
 /** Which kinds make which screens, in the navigation's order (S12.10.3.4). */
 const SCREENS = /** @type {[string, string, string, string[]][]} */ ([
   ['', 'Dashboard', 'dashboard', ['account', 'portfolio', 'budget', 'tax-book', 'projection']],
@@ -84,9 +77,25 @@ export default function LinkedWindow() {
 function Frame({ id, st, reload, sub, subId, tab }) {
   const h = st.household;
   const me = session.value.user;
-  const items = useList(h.locked ? '' : `/linked/${id}/items`);
+  // While no worker can run its source's release, nothing of the copy is read (S12.10.6).
+  const shut = h.locked || !!st.releaseMissing;
+  // An open copy is drawn by its source's own release, whose page this server serves while
+  // the copy is open (S11.10.1): a page of another release (this server's own, drawing the
+  // request for the access key, or the release its source ran before) asks for the page
+  // again, once; asked again and given the same, it says so.
+  const foreign = !shut && !!st.release && st.release !== version;
+  const tried = `mk-linked-drawn:${id}`;
+  const gaveUp = foreign && sessionStorage.getItem(tried) === st.release;
+  useEffect(() => {
+    if (!foreign) sessionStorage.removeItem(tried);
+    else if (!gaveUp) {
+      sessionStorage.setItem(tried, st.release);
+      location.reload();
+    }
+  }, [foreign, st.release]);
+  const items = useList(shut || foreign ? '' : `/linked/${id}/items`);
   const rows = /** @type {any[]} */ (items.data) || [];
-  const files = useList(h.locked ? '' : `/linked/${id}/files`);
+  const files = useList(shut || foreign ? '' : `/linked/${id}/files`);
   useEffect(() => {
     document.title = `${h.name || h.serverName} · MoolaKata`;
     document.body.classList.toggle('privacy', privacy.value);
@@ -113,7 +122,9 @@ function Frame({ id, st, reload, sub, subId, tab }) {
     : sub === 'tax-book'
     ? 'taxes'
     : sub;
-  const title = h.locked
+  const title = st.releaseMissing
+    ? 'Can’t Show Yet'
+    : h.locked
     ? 'Locked'
     : { account: 'Account', portfolio: 'Portfolio', budget: 'Budget', 'tax-book': 'Tax book' }[
       sub
@@ -130,7 +141,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
     collapsed.value ? 'Open the sidebar' : 'Collapse the sidebar'
   } onClick=${() => (collapsed.value = !collapsed.value)}><${Icon} name="chev" /></button>
       <nav>${
-    h.locked ? null : nav.map(([k, label, icon]) =>
+    shut ? null : nav.map(([k, label, icon]) =>
       html`
         <a class=${'nav-item' + (current === k ? ' active' : '')} href=${`${base}/${k}`}
           aria-current=${current === k ? 'page' : undefined}><${Icon} name=${icon} /><span
@@ -141,10 +152,9 @@ function Frame({ id, st, reload, sub, subId, tab }) {
       <div class="user-tile">
         <${Avatar} name=${me.displayName} image=${me.avatar} id=${me.id} />
         <div class="user-text"><b>${me.displayName}</b><span>viewing ${h.serverName}</span></div>
-        <button type="button" class="icon-btn" aria-label=${`Colour for ${h.name}`}
-          data-tip=${`Colour for ${h.name}`} onClick=${() =>
-    openDialog(ColourDialog, { id, h }).then((x) => x && reload())}><${Icon}
-            name="palette" /></button>
+        <${ColourButton} value=${h.colour || 'teal'} colours=${PEER_COLOURS}
+          label=${`Colour for ${h.name}`} onChange=${(/** @type {string} */ k) =>
+    chooseColour(id, h, k).then(reload)} />
       </div>
     </aside>
     <main id="main">
@@ -157,20 +167,34 @@ function Frame({ id, st, reload, sub, subId, tab }) {
     privacy.value ? 'eye-off' : 'eye'
   } /></button></div>
       <div class="content">${
-    h.locked ? html`<${Locked} id=${id} st=${st} reload=${reload} />` : html`
-      <div class="peer-strip" data-help="strip"><${Icon} name="link" /><b>${h.serverName}</b> <span
-        >read only</span><span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
-        >unlocked by ${st.unlockedBy} · locks after ${Math.round(
-          (st.locksInSeconds || 0) / 60,
-        )} min unused</span><span class="spacer"></span><button type="button" class="btn sm"
-          disabled=${lock.busy} onClick=${() => lock.run().catch(() => {})}><${Icon}
-            name="lock" /> Lock Now</button></div>
-      ${items.error
-        ? html`<${Failed} error=${items.error} />`
-        : !items.data
-        ? html`<${Loading} lines=${6} />`
-        : html`<${Screen} id=${id} rows=${rows} sub=${sub} subId=${subId} tab=${tab} />`}
-    `
+    st.releaseMissing
+      ? html`<${CantShow} st=${st} />`
+      : h.locked
+      ? html`<${Locked} id=${id} st=${st} reload=${reload} />`
+      : html`
+        <div class="peer-strip" data-help="strip"><${Icon} name="link" /><b>${h
+          .serverName}</b> <span
+          >read only</span><span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
+          >unlocked by ${st.unlockedBy} · locks after ${Math.round(
+            (st.locksInSeconds || 0) / 60,
+          )} min unused</span><span class="spacer"></span><button type="button" class="btn sm"
+            disabled=${lock.busy} onClick=${() => lock.run().catch(() => {})}><${Icon}
+              name="lock" /> Lock Now</button></div>
+        ${st.releaseNotice
+          ? html`<${Attention} tone="warn" icon=${html`<${Icon} name="info" />`}>${st.releaseNotice}</${Attention}>`
+          : null}
+        ${gaveUp
+          ? html`<${Failed} error=${{
+            message: `MoolaKata ${st.release} couldn’t draw this window: reload the page.`,
+          }} />`
+          : foreign
+          ? html`<${Loading} lines=${6} />`
+          : items.error
+          ? html`<${Failed} error=${items.error} />`
+          : !items.data
+          ? html`<${Loading} lines=${6} />`
+          : html`<${Screen} id=${id} rows=${rows} sub=${sub} subId=${subId} tab=${tab} />`}
+      `
   }</div>
     </main>
     ${helpOpen.value ? html`<${HelpPane} />` : null}
@@ -186,10 +210,31 @@ function HouseAvatar({ h, size }) {
   if (av.kind === 'image') {
     return html`<span class="brand-av" style=${style}><img src=${av.image} alt="" /></span>`;
   }
-  return html`<span class="brand-av" style=${{ ...style, background: av.color || '#7a4b9c' }}>${
+  return html`<span class="brand-av" style=${{ ...style, background: av.color || AVATAR_COLOUR }}>${
     av
       .initials || initials(h.name || '?')
   }</span>`;
+}
+
+/**
+ * Can't show yet (S12.10.6, S11.10.4): no worker runs its source's release here, so the window
+ * shows only the household, its sync line and what's missing.
+ * @param {{ st: any }} p
+ */
+function CantShow({ st }) {
+  useGuide('linked-cant-show');
+  const h = st.household;
+  return html`
+    <div class="card locked-card" data-help="cant-show">
+      <${HouseAvatar} h=${h} size=${56} />
+      <h3>${h.name}</h3>
+      <p class="small dim">synced ${ago(st.pulledAt || h.syncedAt)}${st.waiting
+        ? ` · ${st.waiting} change${st.waiting === 1 ? '' : 's'} waiting`
+        : ''}</p>
+      <p>${h.serverName} runs MoolaKata ${st.release}, which this server can’t show yet: ${st
+        .releaseMissing}.</p>
+    </div>
+  `;
 }
 
 /** The request for the access key (S11.9.3, S12.10.4). */
@@ -237,33 +282,19 @@ class ColourRec extends Rec {
   static fields = FIELDS.ColourRecord;
 }
 
-/** @param {{ close: (v?: any) => void, id: string, h: any }} p */
-function ColourDialog({ close, id, h }) {
-  useDialogGuide('dialog-link-colour');
-  // The colour chosen is a record of the chooser's (S12.10.3.2).
-  const save = useSubmit(async (/** @type {string} */ colour) => {
-    const row = h.colourId
-      ? { id: h.colourId, version: h.colourVersion, linkId: id, colour: h.colour }
-      : null;
-    await saveOne(ColourRec, row, { linkId: id, colour });
-    close(true);
-  });
-  return html`
-    <${Dialog} title=${`Colour for ${h.name}`} close=${close} onSubmit=${() => close()}>
-      <div class="field"><label>Colour</label><div class="swatches">${Object.entries(HUES).map((
-        [k, v],
-      ) =>
-        html`
-          <button type="button" class=${'swatch' + (h.colour === k ? ' on' : '')} style=${{
-            background: v,
-          }} aria-label=${k}
-            aria-pressed=${h.colour === k ? 'true' : 'false'} onClick=${() =>
-              save.run(k).catch(() => {})}></button>
-        `
-      )}</div></div>
-      <${FormError} error=${save.error} />
-      </${Dialog}>
-  `;
+/** A linked household's palette (S12.10.3.2), as the colour picker button takes it. */
+const PEER_COLOURS = Object.entries(HUES).map(([k, css]) => ({ key: k, name: k, css }));
+
+/**
+ * The colour a person chose for a linked household's window, saved at once: a record of the
+ * chooser's (S12.10.3.2). A refusal is said in a toast.
+ * @param {string} id @param {any} h @param {string} colour
+ */
+function chooseColour(id, h, colour) {
+  const row = h.colourId
+    ? { id: h.colourId, version: h.colourVersion, linkId: id, colour: h.colour }
+    : null;
+  return saveOne(ColourRec, row, { linkId: id, colour }).catch((e) => toast(e.message));
 }
 
 /**

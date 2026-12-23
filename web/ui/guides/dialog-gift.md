@@ -58,6 +58,19 @@ purchase can pay for several gifts.
 The purchase that paid for it, from the last 90 days; one purchase can pay for several gifts. It's
 then categorised Gifts in budgets, unless it already had a category.
 
+## Cost from Lines… {#cost-from-lines}
+
+Fills the cost from the lines of a receipt kept with the gift: tick the line or lines the gift is,
+and say how many of a line of several (1 of a line of 3). The cost is those lines' amounts, a
+quantity's share of a line, with any discount under a line in the same share, and their share of
+the receipt's tax in proportion to the lines' amounts. The gift keeps which lines it used, so
+another gift from the same receipt is offered only what is left. Deleting the gift, or detaching
+the receipt from it, leaves its lines for other gifts; the cost stays as it is.
+
+It is off, saying why, until a receipt kept with the gift has lines that add up to its total, and
+while every line is another gift's. Attach the receipt first, and correct its lines in the
+receipt's dialog if they don't add up.
+
 ## Given in money
 
 Cash or a cheque. Money given to one person above the annual gift exclusion in a year is flagged

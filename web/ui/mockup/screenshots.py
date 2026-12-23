@@ -65,8 +65,9 @@ UNDRAWN = {
     *(
         f"linked-{k}"
         for k in (
-            "account", "accounts", "budgets", "dashboard", "gifts", "giving", "locked",
-            "portfolios", "positions", "projections", "receipts", "taxes", "transactions",
+            "account", "accounts", "budgets", "cant-show", "dashboard", "gifts", "giving",
+            "locked", "portfolios", "positions", "projections", "receipts", "taxes",
+            "transactions",
         )
     ),
     *("confirm-email", "locked", "new-server", "reset", "setup", "signin", "signup"),
@@ -183,6 +184,7 @@ def routes(page) -> dict[str, str]:
         "portfolio-holdings": f"/ui/portfolios/{port}/holdings",
         "portfolio-projections": f"/ui/portfolios/{port}/projections",
         "transactions-rules": "/ui/transactions/rules",
+        "transactions-tags": "/ui/transactions/tags",
     }
     out.update({f"settings-{s}": f"/ui/settings/{s}" for s in SETTINGS})
     return out

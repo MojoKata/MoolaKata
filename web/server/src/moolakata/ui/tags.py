@@ -1,19 +1,22 @@
-"""A user's tags (requirements S2.6): listed for their forms, and made, renamed or deleted as
-records of the save (`Tag`), a rename reaching every transaction, receipt and rule that
-carries it."""
+"""Tags (requirements S2.6.1): the user's private ones and the household's public ones, listed
+for their forms and for Transactions › Tags (S12.2.3.3), and made, renamed, given another colour
+or deleted as records of the save (`Tag`), a rename reaching every transaction, receipt and rule
+that carries it. Make Public is its own request: a private tag that takes a public one of its
+name goes, and isn't a change a save of it could answer with."""
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import Field
 from sqlalchemy import false, func, select
 
-from .. import activity, tags
+from .. import access, activity, tags
 from ..errors import Problem, refuse
-from ..store import views
+from ..store import scoping, views
 from ..store.entities.accounts import Tag
-from ..store.sortings import ordered
+from ..store.entities.users import User
 from ..store.tables.accounts import Rule, RuleTags, Transaction, TransactionTags
 from ..store.tables.receipts import Receipt, ReceiptTags
 from . import save
-from .conventions import ExactRoute, Model
+from .conventions import Access, ExactRoute, Model, if_match
 from .deps import Caller, caller, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["tags"])
@@ -23,34 +26,51 @@ class TagOut(Model):
     id: str
     name: str
     version: int
-    # How many of the records the caller sees carry it: transactions, receipts and rules. A
-    # tag box lists the most used first (S12.18.12).
+    # Public, the household's, or private, the reader's own (S2.6.1).
+    public: bool
+    # Its place in the theme's categorical palette (S2.6.1.5.1).
+    colour: int
+    # A public tag's maker, a private one's user: who, with an admin, may change a public one.
+    ownerId: str
+    ownerName: str
+    access: Access
+    # How many of the records the reader sees carry it: transactions, receipts and rules
+    # together, a tag box listing the most used first (S12.18.12), and the first two each, as
+    # the Tags page counts them (S12.2.3.3).
     uses: int = 0
+    transactions: int = 0
+    receipts: int = 0
 
 
 class TagRecord(Model):
-    """A tag as a draft saves it: its name, lower case, once its owner's."""
+    """A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
+    made; and its colour, the next in turn when it is made (S2.6.1.5.1), changed after."""
 
     name: str
+    public: bool = False
+    colour: int | None = Field(default=None, ge=0, lt=tags.PALETTE)
 
 
-def tag_out(t: Tag, uses: int) -> TagOut:
-    return TagOut(id=t.id, name=t.name, version=t.version, uses=uses)
+class Counts(Model):
+    transactions: int = 0
+    receipts: int = 0
+    rules: int = 0
 
 
 # What carries a tag: each record table, its pairs with tags, and the key naming the record.
 CARRIERS = (
-    (Transaction, TransactionTags, "transactionId"),
-    (Receipt, ReceiptTags, "receiptId"),
-    (Rule, RuleTags, "ruleId"),
+    ("transactions", Transaction, TransactionTags, "transactionId"),
+    ("receipts", Receipt, ReceiptTags, "receiptId"),
+    ("rules", Rule, RuleTags, "ruleId"),
 )
 
 
-def uses(s) -> dict[str, int]:
-    """How many live records carry each tag, counting only records the session's user reads:
-    each record table is joined, so its access view scopes the count (schema.md §7.6)."""
-    counts: dict[str, int] = {}
-    for table, pair, key in CARRIERS:
+def uses(s) -> dict[str, Counts]:
+    """How many live records of each kind carry each tag, counting only records the session's
+    user reads: each record table is joined, so its access view scopes the count (schema.md
+    §7.6)."""
+    counts: dict[str, Counts] = {}
+    for field, table, pair, key in CARRIERS:
         q = (
             select(pair.c.tagId, func.count())
             .join(table, table.c.id == pair.c[key])
@@ -63,46 +83,131 @@ def uses(s) -> dict[str, int]:
         else:
             q = q.where(table.c.deleted == false())
         for tag_id, n in s.execute(q):
-            counts[tag_id] = counts.get(tag_id, 0) + n
+            setattr(counts.setdefault(tag_id, Counts()), field, n)
     return counts
+
+
+def _names(s, user_ids: set[str]) -> dict[str, str]:
+    """Each maker's name, whether or not the reader still reads that user: a public tag keeps
+    naming a maker since made inactive (R3.14)."""
+    return {
+        user_id: name
+        for user_id, name in s.execute(
+            scoping.unscoped(
+                select(User.id, User.displayName).where(User.id.in_(user_ids)), "a tag's maker"
+            )
+        )
+    }
+
+
+def tag_out(t: Tag, held, n: Counts, names: dict[str, str]) -> TagOut:
+    return TagOut(
+        id=t.id,
+        name=t.name,
+        version=t.version,
+        public=t.public,
+        colour=t.colour,
+        ownerId=t.ownerId,
+        ownerName=names.get(t.ownerId, ""),
+        access=Access.of(held),
+        uses=n.transactions + n.receipts + n.rules,
+        transactions=n.transactions,
+        receipts=n.receipts,
+    )
+
+
+def _shaped(s, user_id: str, rows) -> list[TagOut]:
+    n = uses(s)
+    names = _names(s, {t.ownerId for t, _ in rows})
+    return [tag_out(t, held, n.get(t.id, Counts()), names) for t, held in rows]
 
 
 @router.get("/tags", response_model=list[TagOut])
 def list_tags(request: Request, c: Caller = Depends(caller)):
-    """The caller's own tags, by name, each with how many records carry it."""
+    """The caller's private tags and the household's public ones, by name, each with how many
+    records carry it."""
     with server(request).db.read(user=c.id) as s:
-        rows = list(
-            s.scalars(
-                ordered(select(Tag).where(Tag.ownerId == c.id, Tag.deleted == false()), "default")
+        rows = access.listing(s, Tag, c.id, Tag.deleted == false(), sorting="default")
+        return _shaped(s, c.id, rows)
+
+
+def _one(s, user_id: str, tag_id: str) -> TagOut:
+    rows = access.listing(s, Tag, user_id, Tag.id == tag_id, sorting="default")
+    if not rows:
+        raise Problem(404, "not-found", "Not found")
+    return _shaped(s, user_id, rows)[0]
+
+
+def _on_read_only(held: dict[str, int]) -> str:
+    """*On 3 transactions and 1 receipt you can only read*."""
+    parts = [
+        f"{n} {kind}{'' if n == 1 else 's'}"
+        for kind, n in (("transaction", held["transaction"]), ("receipt", held["receipt"]))
+        if n
+    ]
+    return f"On {' and '.join(parts)} you can only read"
+
+
+@router.post("/tags/{tag_id}/public", response_model=TagOut)
+def make_public(
+    tag_id: str, request: Request, c: Caller = Depends(caller), version: int = Depends(if_match)
+):
+    """Make Public (S2.6.1.1): one of the caller's private tags made the household's, or, when
+    a public tag has its name, merged into that one. The public tag it is now."""
+    with server(request).db.tx(user=c.id) as s:
+        t, _ = access.need(s, Tag, tag_id, c.id, None, "tag")
+        if t.public:
+            raise refuse(None, "tag-public-already", "This tag is public already.", 409)
+        if t.version != version:
+            raise Problem(412, "stale", "It changed since you read it: reload and try again.")
+        # Made public, it is set publicly on all it is on, merged into a public tag or not: only
+        # while its user can change each of them (S2.6.1.1).
+        held = tags.read_only(s, t, c.id)
+        if any(held.values()):
+            raise refuse(
+                None, "tag-on-read-only", f"{_on_read_only(held)}: take it off them first.", 409
             )
-        )
-        n = uses(s)
-        return [tag_out(t, n.get(t.id, 0)) for t in rows]
+        into = tags.made_public(s, t, c.id)
+        activity.record(s, "tag.made-public", actor=c.id, owner=c.id)
+        s.flush()
+        return _one(s, c.id, into.id)
 
 
 def _create(ctx, record_id: str, body: TagRecord) -> None:
-    name = tags.clean(body.name)
-    if tags.named(ctx.s, ctx.caller.id, name) is not None:
-        raise refuse("name", "tag-taken", f"You have a tag {name}.", 409)
-    tags.make(ctx.s, ctx.caller.id, name, record_id)
+    tags.make(ctx.s, ctx.caller.id, body.name, record_id, public=body.public)
 
 
 def _editable(ctx, record_id: str) -> Tag:
-    t = ctx.s.get(Tag, record_id)
-    if t is None or t.deleted or t.ownerId != ctx.caller.id:
-        raise Problem(404, "not-found", "Not found")
+    """A tag the caller may change: their private one, or a public one they made, or any
+    public one for an admin (S2.6.1.3). Another's public tag is read, not changed."""
+    t, held = access.need(ctx.s, Tag, record_id, ctx.caller.id, None, "tag")
+    if not held.writable:
+        raise Problem(403, "tag-not-yours", "Only its maker or an admin changes a public tag.")
     return t
 
 
 def _update(ctx, t: Tag, body: TagRecord) -> None:
-    """Renamed: everything carrying it shows the new name."""
+    """Renamed, everything carrying it showing the new name, or given another colour. Whether it
+    is public changes only by Make Public."""
+    if body.public != t.public:
+        raise refuse(
+            "public",
+            "tag-kind-fixed",
+            "A public tag stays public." if t.public else "Make Public makes it public.",
+        )
     name = tags.clean(body.name)
-    other = tags.named(ctx.s, ctx.caller.id, name)
-    if other is not None and other.id != t.id:
-        raise refuse("name", "tag-taken", f"You have a tag {name}.", 409)
     if name != t.name:
+        public = tags.public_named(ctx.s, name)
+        if public is not None and public.id != t.id:
+            raise refuse("name", "tag-public", f"There is a public tag {name}.", 409)
+        if not t.public:
+            other = tags.private_named(ctx.s, t.ownerId, name)
+            if other is not None and other.id != t.id:
+                raise refuse("name", "tag-taken", f"You have a tag {name}.", 409)
         t.name = name
         activity.record(ctx.s, "tag.renamed", actor=ctx.caller.id, owner=ctx.caller.id)
+    if body.colour is not None and body.colour != t.colour:
+        t.colour = body.colour
 
 
 def _delete(ctx, t: Tag) -> None:
@@ -112,7 +217,7 @@ def _delete(ctx, t: Tag) -> None:
 def _read(ctx, record_id: str) -> TagOut:
     """The tag as saved, with its uses as the tag list counts them: a renamed one keeps what
     carries it (S12.18.12)."""
-    return tag_out(ctx.s.get(Tag, record_id), uses(ctx.s).get(record_id, 0))
+    return _one(ctx.s, ctx.caller.id, record_id)
 
 
 save.register(
@@ -122,7 +227,7 @@ save.register(
         fields=TagRecord,
         create=_create,
         editable=_editable,
-        current=lambda ctx, t: {"name": t.name},
+        current=lambda ctx, t: {"name": t.name, "public": t.public, "colour": t.colour},
         update=_update,
         delete=_delete,
         read=_read,

@@ -597,6 +597,17 @@ def _tag_files() -> dict[str, str]:
     return {Path(p).name: _sha(text) for p, text in INSTALL_FILES.items()}
 
 
+def _bundles() -> dict[str, str]:
+    """Each architecture's worker bundle and its attestation, as the run drafts them (S17.10.2):
+    made by the run, so not the tag's files."""
+    names = [
+        f"moolakata-0.2.0-{arch}.bundle.tar{suffix}"
+        for arch in ("amd64", "arm64")
+        for suffix in ("", ".sigstore.json")
+    ]
+    return {n: _sha(n) for n in names}
+
+
 def _publish(clone: Clone, typed: str) -> subprocess.CompletedProcess:
     notes = clone.fakes.tmp / "notes-0.2.0.md"
     notes.write_text("For testers.\n")
@@ -606,14 +617,28 @@ def _publish(clone: Clone, typed: str) -> subprocess.CompletedProcess:
 def test_publish_takes_a_draft_whose_files_are_the_tag_s(clone):
     """§8: each file the tag's by name and SHA-256; published once typed back, then each file
     verified by its name."""
-    _draft(clone, _tag_files())
+    _draft(clone, {**_tag_files(), **_bundles()})
     done = _publish(clone, "v0.2.0\n")
     assert done.returncode == 0, done.stderr
     calls = clone.fakes.gh_calls()
     (edit,) = [c for c in calls if c[:2] == ["release", "edit"]]
     assert "--draft=false" in edit and "--prerelease" in edit
     checked = sorted(Path(c[3]).name for c in calls if c[:2] == ["release", "verify-asset"])
-    assert checked == sorted(_tag_files())
+    assert checked == sorted({**_tag_files(), **_bundles()})
+
+
+@pytest.mark.parametrize(
+    "left_out",
+    ["moolakata-0.2.0-arm64.bundle.tar", "moolakata-0.2.0-amd64.bundle.tar.sigstore.json"],
+)
+def test_publish_refuses_a_draft_without_each_bundle_and_its_attestation(clone, left_out):
+    """S17.10.2: a linked server's worker is installed from its architecture's bundle, checked
+    against the attestation beside it: a draft missing either isn't published."""
+    _draft(clone, {**_tag_files(), **{n: d for n, d in _bundles().items() if n != left_out}})
+    done = _publish(clone, "v0.2.0\n")
+    assert done.returncode == 1
+    assert "the draft's bundles aren't one per architecture with its attestation" in done.stderr
+    assert not [c for c in clone.fakes.gh_calls() if c[:2] == ["release", "edit"]]
 
 
 @pytest.mark.parametrize(
@@ -630,7 +655,7 @@ def test_publish_takes_a_draft_whose_files_are_the_tag_s(clone):
 def test_publish_refuses_a_draft_whose_files_aren_t_the_tag_s(clone, change):
     """CR3-316: a draft's compose.yaml swapped for one of the same name would be locked for
     good by publishing and vouched for by verify-asset; refused before the tag is asked for."""
-    _draft(clone, change(_tag_files()))
+    _draft(clone, {**change(_tag_files()), **_bundles()})
     done = _publish(clone, "v0.2.0\n")
     assert done.returncode == 1
     assert "the draft's files aren't the tag's install files, by name and SHA-256" in done.stderr

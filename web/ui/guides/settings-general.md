@@ -27,7 +27,9 @@ The household's avatar while it has no image: one to three letters.
 
 ## Household colour
 
-The avatar's colour.
+The colour behind the initials, picked from the swatch's menu: the household palette, the same
+colours a linked household's window is tinted with. The initials read on each of them in the
+dark and the light theme alike.
 
 ## Public URL
 

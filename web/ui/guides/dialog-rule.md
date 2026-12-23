@@ -47,4 +47,7 @@ it, and the rules match on the bank's text.
 
 ## Tags
 
-Your own tags, added to each match: _coffee_, _work_. Type one and press Enter or a comma; a name you haven't used makes a new tag when you save.
+Tags added to each match: _coffee_, _work_. Type and the tags holding what you typed are listed;
+↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is what you typed. A
+name no tag has: **New Tag** makes it, private while **Private** is on. A public tag is set only
+on transactions you can change.

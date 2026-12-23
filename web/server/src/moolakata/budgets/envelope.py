@@ -23,16 +23,13 @@ from decimal import Decimal
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from ..store.entities.accounts import Account, Transaction
-from ..store.entities.budgets import Budget, BudgetLine, BudgetMove
-from ..store.sortings import ordered, sort_key
+from ..store.entities.accounts import Transaction
+from ..store.sortings import ordered
 from . import (
     ZERO,
-    Members,
     Tree,
     _actual,
     add_months,
-    amounts,
     in_force,
     line_of,
     month_end,
@@ -88,52 +85,27 @@ class _Yearly:
     overspend: str = "carry"
 
 
-def _cash(s: Session, accounts: list[Account], day: dt.date) -> Decimal:
-    from ..store.repos import ledger
-
-    return sum((ledger.load(s, a).balance(day) for a in accounts), ZERO)
-
-
-def month(
-    s: Session,
-    b: Budget,
-    mem: Members,
-    tr: Tree,
-    every: list[BudgetLine],
-    moves: list[BudgetMove],
-    target: dt.date,
-) -> EnvelopeMonth:
-    from .plan import planned_elsewhere
-
-    every_account = list(
-        s.scalars(ordered(select(Account).where(Account.id.in_(mem.ever())), "default"))
-    )
+def month(basis, target: dt.date) -> EnvelopeMonth:
+    """The envelope budget's month, from its rows and monthly totals (`totals.Basis`): each
+    month from the one it starts in carried into the next."""
+    b, tr, every, moves = basis.budget, basis.tree, basis.lines, basis.moves
     first = min(b.startMonth, target)
     bal: dict[str, Decimal] = defaultdict(lambda: ZERO)
     line: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    elsewhere: dict[int, dict[str, Decimal]] = {}
     m = first
     out = None
     while m <= target:
         # The accounts the budget counted that month (S7.1.7).
-        now = set(mem.at(m))
-        rows = [a for a in every_account if a.id in now]
-        cards = [a for a in rows if a.type == CARD]
-        cash_accts = [a for a in rows if a.type != CARD]
-        cash_ids, card_ids = [a.id for a in cash_accts], [a.id for a in cards]
+        this = basis.month(m)
+        cards = [a for a in this.accounts if a.card]
+        cash_accts = [a for a in this.accounts if not a.card]
         plan: dict = in_force(every, m)
         # Gifts and Giving are the year's lines of their plans, assigned like any yearly line.
-        if m.year not in elsewhere:
-            elsewhere[m.year] = planned_elsewhere(s, b, tr, m.year)
-        for cat_id, amount in elsewhere[m.year].items():
+        for cat_id, amount in basis.elsewhere(m.year).items():
             if cat_id not in plan and cat_id in tr.by_id:
                 plan[cat_id] = _Yearly(amount)
-        cash_spend = amounts(s, cash_ids, m, month_end(m), tr=tr, inside=now)
-        first: dict[str, dict[str, dt.date]] = {cid: {} for cid in card_ids}
-        per_card = {
-            cid: amounts(s, [cid], m, month_end(m), tr=tr, inside=now, first=first[cid])
-            for cid in card_ids
-        }
+        cash_spend = this.summed(cash_accts)
+        per_card = {a.accountId: a.totals for a in cards}
         mv: dict[str, Decimal] = defaultdict(lambda: ZERO)
         to_card: dict[str, Decimal] = defaultdict(lambda: ZERO)
         from_tb = ZERO
@@ -164,7 +136,7 @@ def month(
             assigned_total += assigned
             available = start + assigned + mv[cat_id] - _actual(tr, cash_spend, cat_id, plan)
             charged = unbacked = ZERO
-            for cid in _covered_first(tr, plan, cards, first, cat_id):
+            for cid in _covered_first(tr, plan, cards, cat_id):
                 charge = _actual(tr, per_card[cid], cat_id, plan)
                 covered = min(max(charge, ZERO), max(available - charged, ZERO))
                 if charge < 0:  # a refund to the card comes back to the category
@@ -183,40 +155,35 @@ def month(
         for cat_id in list(bal):
             if cat_id not in plan:
                 bal[cat_id] = ZERO
-        payments = _payments(s, card_ids, now, m)
         card_rows = []
         for a in cards:
-            line[a.id] = max(line[a.id] + to_card[a.id] - payments.get(a.id, ZERO), ZERO)
-            from ..store.repos import ledger
-
+            line[a.accountId] = max(line[a.accountId] + to_card[a.accountId] - a.paid, ZERO)
             card_rows.append(
                 Card(
-                    accountId=a.id,
-                    setAside=line[a.id],
-                    owed=-ledger.load(s, a).balance(month_end(m)),
-                    paid=payments.get(a.id, ZERO),
+                    accountId=a.accountId,
+                    setAside=line[a.accountId],
+                    owed=-(a.balance or ZERO),
+                    paid=a.paid,
                 )
             )
         held = sum(bal.values(), ZERO)
-        to_budget = _cash(s, cash_accts, month_end(m)) - held - sum(line.values(), ZERO)
+        cash = sum((a.balance or ZERO for a in cash_accts), ZERO)
+        to_budget = cash - held - sum(line.values(), ZERO)
         if m == target:
             out = EnvelopeMonth(to_budget, assigned_total, from_tb, envs, card_rows)
         m = add_months(m, 1)
     return out or EnvelopeMonth(ZERO, ZERO, ZERO)
 
 
-def _covered_first(
-    tr: Tree, plan: dict, cards: list[Account], first: dict[str, dict[str, dt.date]], cat_id: str
-) -> list[str]:
+def _covered_first(tr: Tree, plan: dict, cards: list, cat_id: str) -> list[str]:
     """The cards in the order a category's money covers their charges to it (S7.13.2): the one
     charged first in the month first, then by the card's name, as Account sorts them."""
-    by_name = sort_key(Account)
 
-    def charged(a: Account) -> tuple:
-        days = [d for k, d in first[a.id].items() if line_of(tr, plan, k) == cat_id]
-        return (not days, min(days, default=None) or dt.date.min, by_name(a))
+    def charged(a) -> tuple:
+        days = [d for k, d in a.first.items() if line_of(tr, plan, k) == cat_id]
+        return (not days, min(days, default=None) or dt.date.min, a.order)
 
-    return [a.id for a in sorted(cards, key=charged)]
+    return [a.accountId for a in sorted(cards, key=charged)]
 
 
 def _payments(s: Session, card_ids: list[str], inside: set[str], m: dt.date) -> dict[str, Decimal]:

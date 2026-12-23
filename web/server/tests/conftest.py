@@ -302,7 +302,11 @@ def server(store, keyed_config, monkeypatch):
         # The first admin, as the welcome makes it (S10.1.2).
         accounts.make_first_admin(s, "Ada Admin", "male", "admin@home.lan", chosen)
         ensure_categories(s)
-    return srv
+    yield srv
+    from moolakata.links import workers
+
+    # A linked copy's worker it started ends with it, as at a server's stop (S11.10.1).
+    workers.workers(srv).stop_all()
 
 
 @pytest.fixture

@@ -1787,13 +1787,15 @@ def test_a_records_version_is_its_saves_lock_and_a_soft_deleting_ones_deleted_is
     """schema.md §2, §4.1: a table written within a person's save is mapped with its `version`
     as the lock a save is checked against, set by the store's own `_touch` and never by the
     ORM; a soft-deleting table's `deleted` is generated from `deletedAt`, so the ORM never
-    writes it, and the record reads it, in a query as `deletedAt IS NOT NULL`. The mapping
+    writes it, and the record reads it, in a query as `deletedAt IS NOT NULL`; a crossing
+    table's `changeSeq` is the triggers' alone (§8.6), no field of the record. The mapping
     runs once, before any test, so these map classes of their own onto a real soft-deleting
     table and a real one without soft deletion, in a registry of their own."""
     from sqlalchemy import inspect, select
     from sqlalchemy.orm import registry
 
     from moolakata.store import mapping
+    from moolakata.store.data_version import STAMP
     from moolakata.store.tables import accounts, prices
 
     monkeypatch.setattr(mapping, "mapper_registry", registry())
@@ -1810,7 +1812,8 @@ def test_a_records_version_is_its_saves_lock_and_a_soft_deleting_ones_deleted_is
         m = inspect(cls)
         assert m.version_id_col is table.c.version and m.version_id_generator is False
     soft = inspect(Category)
-    assert set(soft.attrs.keys()) == set(accounts.Category.c.keys()) - {"deleted"}
+    assert STAMP in accounts.Category.c
+    assert set(soft.attrs.keys()) == set(accounts.Category.c.keys()) - {"deleted", STAMP}
     row = Category()
     row.deletedAt = None
     assert row.deleted is False
@@ -1825,11 +1828,13 @@ def test_a_records_version_is_its_saves_lock_and_a_soft_deleting_ones_deleted_is
 def test_a_record_written_in_the_background_is_counted_and_reads_its_count_back(monkeypatch):
     """schema.md §2: a table the server writes in the background has its version counted, not
     a lock, and the count is read back with the save, so a record held after its session has
-    it. As above, a class of the test's own onto a real table, in a registry of its own."""
+    it; its `changeSeq` is the triggers' alone (§8.6), no field of the record. As above, a class
+    of the test's own onto a real table, in a registry of its own."""
     from sqlalchemy import inspect
     from sqlalchemy.orm import registry
 
     from moolakata.store import mapping
+    from moolakata.store.data_version import STAMP
     from moolakata.store.tables import prices
 
     monkeypatch.setattr(mapping, "mapper_registry", registry())
@@ -1845,7 +1850,8 @@ def test_a_record_written_in_the_background_is_counted_and_reads_its_count_back(
     assert {Price} == mapping.COUNTED
     m = inspect(Price)
     assert m.eager_defaults is True and m.version_id_col is None
-    assert set(m.attrs.keys()) == set(prices.Price.c.keys()) - {"deleted"}
+    assert STAMP in prices.Price.c
+    assert set(m.attrs.keys()) == set(prices.Price.c.keys()) - {"deleted", STAMP}
 
 
 # ---------- the column types (S14.9, R1.9) ----------

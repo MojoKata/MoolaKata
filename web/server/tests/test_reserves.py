@@ -10,7 +10,7 @@ from test_accounts import add, new_account
 from test_budgets import _budget, _figures_world, _txn, month, row, setup_budget
 
 from moolakata import clock, ids
-from moolakata.budgets import Members, Span, Tree, members, tree
+from moolakata.budgets import Members, Span, Tree
 from moolakata.budgets.reserves import (
     Between,
     Flow,
@@ -25,6 +25,7 @@ from moolakata.budgets.reserves import (
     net_moves,
     reserve,
 )
+from moolakata.budgets.totals import Source
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Split, Transaction
 from moolakata.store.entities.budgets import BudgetAccount, BudgetLeaveOut, BudgetLine, BudgetMove
@@ -388,12 +389,11 @@ def test_a_reserve_starts_again_after_a_month_without_a_target(unscoped):
     s.add(BudgetLeaveOut(budgetId=b.id, transactionId=left_out.id, createdAt=T0))
     s.flush()
     moved = {(nov, repair): Decimal(40), (dec, repair): Decimal(10)}
-    mem, tr = members(s, b), tree(s, b)
     # November: 100 put in, 40 moved in, 15 spent: December starts with 125.
-    assert reserve(s, tr, mem, every, moved, repair, dec) == Reserve(
+    assert reserve(Source(s, b, lines_=every), moved, repair, dec) == Reserve(
         repair, Decimal(300), w.Savings, Decimal(125), Decimal(100), Decimal(25), Decimal(10), nov
     )
-    assert reserve(s, tr, mem, every, moved, repair, oct_) is None
+    assert reserve(Source(s, b, lines_=every), moved, repair, oct_) is None
 
 
 def test_a_transfer_with_one_of_the_budgets_accounts_that_month_is_moved_whole():
@@ -525,7 +525,7 @@ def test_each_account_reserves_are_held_in_counts_its_transactions_to_the_months
             _given(b, dec, dollar, "1.00"), _given(b, dec, split, "5.00", repair)]  # fmt: skip
     s.add_all(every + rows)
     s.flush()
-    found = held_in(s, members(s, b), tree(s, b), every, rows, dec)
+    found = held_in(s, Source(s, b, lines_=every, moves=rows), dec)
     # Repair: 100 put in each of November and December, 5 given, 70 spent (80 less the 10
     # refunded): 135. The emergency fund: 20 a month, 40.
     assert found == [
@@ -580,7 +580,7 @@ def test_a_part_kept_as_the_accounts_own_comes_off_only_money_moved_in(unscoped)
     rows = [_given(b, dec, back, "7.00"), _given(b, dec, none, "3.00")]
     s.add_all(every + rows)
     s.flush()
-    (h,) = held_in(s, members(s, b), tree(s, b), every, rows, dec)
+    (h,) = held_in(s, Source(s, b, lines_=every, moves=rows), dec)
     assert (h.movedIn, h.transfers) == (Decimal(-100), [])
 
 

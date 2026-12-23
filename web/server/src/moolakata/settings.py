@@ -198,9 +198,24 @@ AVATAR_MUST = "a PNG, JPEG or WebP image of up to 192 KB"
 AVATAR_REFUSED = f"Use {AVATAR_MUST}."
 
 
+# The household palette (S12.10.3.2): fixed colours that read in the dark and the light theme
+# alike, the avatar's dark letters on each (S16.1). A linked household's window takes one by
+# its name; the household's avatar keeps one as its colour.
+HOUSEHOLD_PALETTE = {
+    "teal": "#4fc6d6",
+    "violet": "#a98bff",
+    "amber": "#e0a93a",
+    "rose": "#e9799f",
+    "green": "#5fbf86",
+    "blue": "#6f9cf2",
+}
+AVATAR_COLOUR = HOUSEHOLD_PALETTE["green"]
+
+
 def avatar(v: Any) -> dict:
     """The household's avatar: initials with a colour, or an image. A linked server's is
-    checked the same way before it is kept (link-protocol.md §4.2)."""
+    checked the same way before it is kept (link-protocol.md §4.2), its colour any the source
+    set, since it is always shown as the source sets it (S12.10.3.1)."""
     if not isinstance(v, dict) or v.get("kind") not in ("initials", "image"):
         raise Invalid("initials or an image")
     if v["kind"] == "initials":
@@ -208,14 +223,26 @@ def avatar(v: Any) -> dict:
         initials = initials.strip() if isinstance(initials, str) else ""
         if not 1 <= len(initials) <= 3:
             raise Invalid("one to three letters")
-        color = v.get("color", "#3b7a57")
+        color = v.get("color", AVATAR_COLOUR)
         if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-            raise Invalid("a colour such as #3b7a57")
+            raise Invalid(f"a colour such as {AVATAR_COLOUR}")
         return {"kind": "initials", "initials": initials, "color": color}
     image = v.get("image")
     if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image) or len(image) > AVATAR_MAX:
         raise Invalid(AVATAR_MUST, AVATAR_REFUSED)
     return {"kind": "image", "image": image}
+
+
+def household_avatar(v: Any) -> dict:
+    """The household's avatar as an admin saves it (S16.1): its colour one of the household
+    palette's, its digits in either case, kept in lower case. The colour is checked before the
+    letters, so a refusal of both is said at the colour first."""
+    if isinstance(v, dict) and v.get("kind") == "initials":
+        color = v.get("color", AVATAR_COLOUR)
+        if not isinstance(color, str) or color.lower() not in HOUSEHOLD_PALETTE.values():
+            raise Invalid("one of the palette's colours")
+        v = {**v, "color": color.lower()}
+    return avatar(v)
 
 
 @dataclass(frozen=True)
@@ -252,8 +279,8 @@ _d("householdName", "general", "Our household", _text(60))
 _d(
     "householdAvatar",
     "general",
-    {"kind": "initials", "initials": "MK", "color": "#3b7a57"},
-    avatar,
+    {"kind": "initials", "initials": "MK", "color": AVATAR_COLOUR},
+    household_avatar,
 )
 _d("publicUrl", "general", None, _url)
 # Email (S16.2): until a host is set, emails are written to the mail folder

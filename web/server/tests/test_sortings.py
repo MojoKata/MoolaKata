@@ -166,6 +166,34 @@ def test_a_query_of_columns_names_the_model_it_is_sorted_by():
     assert "ORDER BY" in str(sortings.ordered(select(Account), "default"))
 
 
+def test_a_union_of_tables_rows_lists_by_the_sorting_its_shape_declares(tmp_path):
+    """Rows of several tables read as one shape (a link's change, records.STREAM) list by the
+    shape's sorting, on the subquery's own columns: oldest first, a blank date before any, then
+    key and item; the shape's sorting keeps §9's rules."""
+    from sqlalchemy import literal, union_all
+
+    from moolakata.links.records import STREAM
+
+    assert schema_check.check_sortings(STREAM) == []
+    rows = [
+        ("2026-01-02", "B", "i"),
+        ("", "Z", "i"),
+        ("2026-01-02", "A", "j"),
+        ("2026-01-01", "C", "i"),
+    ]
+    q = union_all(
+        *(
+            select(literal(d).label("_d"), literal(k).label("_k"), literal(i).label("_i"))
+            for d, k, i in rows
+        )
+    ).subquery()
+    engine = make_engine(tmp_path / "u.db", None)
+    with engine.connect() as c:
+        got = c.execute(sortings.ordered(select(q), "default", model=STREAM, on=q)).all()
+    engine.dispose()
+    assert [tuple(r) for r in got] == sorted(rows)
+
+
 def test_a_soft_deleting_table_finds_its_live_record_first():
     """§9.2: `live first` on every soft-deleting table, ending on its key."""
     for t in metadata.sorted_tables:

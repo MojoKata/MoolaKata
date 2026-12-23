@@ -51,8 +51,13 @@ own, is shown at the top of this section.
 ## Syncing {#progress}
 
 A large change, such as the first pull into a new copy, arrives in parts of about 4 MB, oldest
-first, so what has arrived is usable at once. While parts are still coming the link shows the date
-it has reached and how much of the change has arrived.
+first across everything shared, so the copy fills from its earliest records and is usable up to a
+day while the rest arrives. While parts are still coming the link shows how far it has come
+(*Up to Jul 1, 2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files*), with three
+thin bars: by date, from its oldest record to today; by records, of the exact count the other
+server took when it began; and by the bytes of the receipts and documents it sends, shown only
+while some are still to arrive. They move at different rates, since recent years usually hold
+most of the records. A pull cut short carries on where it stopped.
 
 ## Linked Copies {#linked-copies}
 
@@ -71,6 +76,31 @@ unlocked it. **Lock Now**
 locks it at once. **Reset Copy** (if the words are lost) deletes the copy and makes a new access
 key, showing its words once as **Create Access Key** does; once they are saved, everything is
 pulled again from the other server, where nothing was lost.
+
+## Inbox full {#inbox-full}
+
+A locked copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data
+until someone unlocks it: what is shared and removed still arrives, and the next pull after the
+unlock carries on from the last change it took, so nothing is lost or sent twice.
+
+## Its release {#its-release}
+
+A linked household's copy is shown by their own MoolaKata release, which this server runs apart,
+with no network, so the two servers needn't run the same one. **ready**: it runs here. **can't
+show yet**: downloads aren't allowed, it is being downloaded, it couldn't be fetched, or it isn't a
+published release; the copy still takes everything the other server sends, and shows as soon as
+its release runs here. A release published more than 12 months ago is still shown, with a note
+asking the other household to update.
+
+**Allow Downloads** lets this server fetch a linked server's MoolaKata release from GitHub,
+checked against its signatures, to show its copy. Given once for each link, it covers that
+server's later releases until the link ends. It is the one call this server makes to GitHub.
+
+## An old release {#old-release}
+
+A linked server on a MoolaKata release published more than 12 months ago is still shown, with a
+note here and in its household's window asking them to update: an old release goes without the
+fixes made since.
 
 ## Release linked keys after {#link-release}
 

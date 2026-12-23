@@ -138,7 +138,7 @@ def hidden_accounts(s: Session, p: Portfolio, user_ids: list[str]) -> dict[str, 
 
 
 def drop_annotations(s: Session, user_id: str, account_id: str) -> None:
-    """A removed receiver's own tags on the account's transactions are deleted (S10.4): the
+    """A removed receiver's private tags on the account's transactions are deleted (S10.4): the
     server's bookkeeping on the receiver's rows, whoever removed the share."""
     s.execute(
         update(TransactionTag)
@@ -146,7 +146,9 @@ def drop_annotations(s: Session, user_id: str, account_id: str) -> None:
             TransactionTag.transactionId.in_(
                 select(Transaction.id).where(Transaction.accountId == account_id)
             ),
-            TransactionTag.tagId.in_(select(Tag.id).where(Tag.ownerId == user_id)),
+            TransactionTag.tagId.in_(
+                select(Tag.id).where(Tag.ownerId == user_id, Tag.public == false())
+            ),
             TransactionTag.deletedAt.is_(None),
         )
         .values(deletedAt=clock.now(), deletedById=user_id)

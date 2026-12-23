@@ -219,7 +219,9 @@
            theirs, each a check; checking it checks them all, and unchecking one of them
            unchecks it. A column of several values a row
            (tags) keeps a row with any value checked, or, with **All of these** above Negate,
-           only one with every one.
+           only one with every one. A tag is a check of its own, by name, a private one
+           showing its padlock as its chip does (S2.6.1.5), so a public and a private tag of
+           one name are told apart.
         6. **Yes or no**: a check for Yes and for No, in the column's own words where it has
            them (Cleared, Not cleared), and **Not set** where it may be unset (a nullable
            boolean); no Negate.

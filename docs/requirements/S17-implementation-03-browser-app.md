@@ -27,13 +27,20 @@
       so a stack trace names a file in the repository.
    3. **Strict Content Security Policy**: `script-src 'self' 'nonce-…'` (the nonce covers only
       the import map), `style-src 'self'`, no inline scripts or styles, no `eval`. No
-      third-party requests: no CDN, no web fonts, no analytics.
+      third-party requests: no CDN, no web fonts, no analytics. A linked window drawn by its
+      source's release (S11.10.1.1) takes its scripts, styles and fonts from that release's
+      path alone, its requests to this server's API and those files, and its pictures from
+      them and the copy's receipts, with `default-src 'none'`.
    4. **Size budget**: under 150 KB compressed for the first screen; every other screen is a
       module loaded by a native `import()` on first visit.
    5. **Cache-busting**: the app is served under `/ui/v/<version>/`, with a one-year cache
       in a release. A build between releases (a `-dev` version, S17.10.2.2) and the dev server
       serve the same paths with `no-cache`, since their files change under one version.
-      `index.html`, templated with the version and the nonce, is `no-store`.
+      `index.html`, templated with the version, where its files are and the nonce, is
+      `no-store`. A linked window drawn by its source's release has that release's files
+      under `/ui/linked/<link-id>/v/<version>/`, served by its worker by the release's own
+      rules (S11.10.1.1); a page of a release its source no longer runs is told to reload, as
+      a page from before an upgrade is.
    6. **Plain CSS** with custom properties and `@layer`: the ui-kit's theme (S17.3.10:
       `tokens.css`, colours and sizes, dark first; `kit.css`, its controls), then the app's
       `base.css` and `components.css`, which draw their colours and sizes from the tokens.
@@ -196,3 +203,31 @@
           under its field, or above it where the window has no room below, and follows it as
           anything scrolls. The tooltip is shown again with each tip, which keeps it above a
           popup.
+       8. **Several of a list** (`TagInput`, S12.18.12) adds what is typed in one of two modes,
+          its caller's choice:
+          1. **auto-add**: a name that is no item's becomes a new one as it is added (Enter, a
+             comma, the field left), its key given by the caller;
+          2. **confirmed-add**: only an item's exact name becomes a chip, case aside, and a name
+             that is none's stays in the box, for the caller to refuse or make. The caller
+             supplies a component for a slot at the bottom of the list, which the picker draws
+             under the options while what is typed is no item's name, handing it what is
+             typed and the names in it that are none's, in the order typed (a paste may leave
+             several, at commas); what it makes for them goes on as chips with the items the
+             box names, in that order: a record's tags put the **Private** switch and **New
+             Tag** there (S12.18.12.1).
+
+          The picker knows nothing of the records behind its chips: each item comes in as its
+          key, name and uses, and how its chip looks (a tag's colour and padlock, S2.6.1.5),
+          and the keys chosen go out. Each mode has a demo of its own on the picker's kit page
+          (S17.3.10.4), with the kit's tests of it.
+       9. **The colour picker button** (`ColourButton`): a button that shows either the palette
+          icon or a small swatch of the colour it holds, its caller's choice, and opens the one
+          popup menu (S12.1.3) of the colours its caller gives, each drawn as a swatch, in a
+          column, the one it holds marked. A click on a swatch, or Enter on the one ↑ and ↓
+          have reached, sets the colour and closes the menu; Escape, or a click or focus
+          outside it, closes it unchanged. Each swatch is named for a screen reader by its
+          colour (*teal*), and the menu by what it colours (*Colour for “work”*). It keeps no
+          palette of its own: a linked household's (S12.10.3.2), the household avatar's
+          (S16.1.1) and a tag's (S2.6.1.5) are its callers'. Off (`disabled`), it opens
+          nothing, its tooltip the caller's reason. It has its own page among the kit's pages (S17.3.10.4), with a demo of each look and of it
+          off, and the kit's tests of it.

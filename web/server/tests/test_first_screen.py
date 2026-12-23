@@ -27,7 +27,7 @@ STATIC = re.compile(
 )
 CSS_IMPORT = re.compile(r"""@import\s+url\(\s*["']?([^"')]+)["']?\s*\)""")
 DYNAMIC = re.compile(r"""\bimport\(\s*["']([^"']+)["']\s*\)""")
-SERVED = "/ui/v/{{version}}/"
+SERVED = "{{base}}/"
 
 
 def _import_map() -> dict[str, Path]:

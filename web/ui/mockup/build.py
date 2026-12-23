@@ -514,7 +514,12 @@ class Recorder:
         ]
         for b in self.api("/budgets")["items"]:
             paths += [f"/ui/budgets/{b['id']}/{t}" for t in BUDGET_TABS]
-        paths += ["/ui/profile", "/ui/transactions?category=none", "/ui/transactions/rules"]
+        paths += [
+            "/ui/profile",
+            "/ui/transactions?category=none",
+            "/ui/transactions/rules",
+            "/ui/transactions/tags",
+        ]
         # Transactions › Rules with a rule chosen (S12.2.3.2).
         rules = self.api("/rules")["items"]
         paths += [f"/ui/transactions/rules/{r['id']}" for r in rules[:1]]
@@ -721,7 +726,8 @@ def assemble(answers: dict, hellos: dict, users: list) -> str:
     version = (ROOT / "web" / "VERSION").read_text().strip()
     page = (UI / "index.html").read_text()
     prefix = f"/ui/v/{version}/"
-    page = page.replace("{{version}}", version).replace("{{dev}}", "0").replace("{{shots}}", "1")
+    page = page.replace("{{base}}", prefix.rstrip("/")).replace("{{version}}", version)
+    page = page.replace("{{dev}}", "0").replace("{{shots}}", "1")
     page = page.replace(' nonce="{{nonce}}"', "")
 
     m = re.search(r'<script type="importmap">\s*(\{.*?\})\s*</script>', page, re.S)

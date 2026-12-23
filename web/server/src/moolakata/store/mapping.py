@@ -63,10 +63,12 @@ def _map(entity, table, **kw) -> None:
     """Map an entity. A soft-deleting table's `deleted` is generated from `deletedAt` (schema.md
     §4.1), so the ORM never writes it: the entity's property reads it, and in a query it is
     `deletedAt IS NOT NULL`."""
+    # `changeSeq` is the triggers' alone (schema.md §8.6): the ORM never reads or writes it.
+    stamp = ["changeSeq"] if "changeSeq" in table.c else []
     if not table.info.get("softDelete"):
-        mapper_registry.map_imperatively(entity, table, **kw)
+        mapper_registry.map_imperatively(entity, table, exclude_properties=stamp, **kw)
         return
-    mapper_registry.map_imperatively(entity, table, exclude_properties=["deleted"], **kw)
+    mapper_registry.map_imperatively(entity, table, exclude_properties=["deleted", *stamp], **kw)
     entity.deleted = hybrid_property(
         SoftDeleted.deleted.fget, expr=lambda cls: cls.deletedAt.is_not(None)
     )
@@ -127,6 +129,7 @@ def map_all() -> None:
         (ed.GiftPlan, people.GiftPlan),
         (ed.GiftBudget, people.GiftBudget),
         (ed.Gift, people.Gift),
+        (ed.GiftLine, people.GiftLine),
         (ed.EducationPlan, education.EducationPlan),
         (ed.Contribution, education.Contribution),
         (ed.QualifiedExpense, education.QualifiedExpense),
@@ -184,6 +187,7 @@ def map_all() -> None:
     _map(bd.BudgetLeaveOut, budgets.BudgetLeaveOuts)
     _counted(rc.Receipt, receipts.Receipt)  # the receipt reader's readings (S9.8.4)
     _counted(rc.ReceiptLink, receipts.ReceiptLink)  # the connector's statements kept (S18.8)
+    _counted(rc.ReceiptLine, receipts.ReceiptLine)  # the reader's lines, read again (S9.8.6)
     _map(rc.ReceiptTag, receipts.ReceiptTags)
     _map(ed.GiftPerson, people.GiftPersons)
     _map(ed.GiftReceiver, people.GiftReceivers)
