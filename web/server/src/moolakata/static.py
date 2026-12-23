@@ -5,51 +5,22 @@ releases (a -dev version) and the dev server send no-cache, since their files ch
 version. Its page, index.html, is templated with the version and a fresh nonce for the import
 map, and never cached. Any other path under /ui is a screen of the app, so it gets the page
 too. /demo serves the hand-written clickable mockup under a sandbox of its own.
+
+A linked household's window (/ui/linked/<id>/) is drawn by its source's release (S11.10.1):
+its page and its files, under /ui/linked/<id>/v/<version>/, come from that release's worker
+(`ui/linked.py`); this server's own page draws it while it is locked or can't show yet, and
+always for a source on this server's own release.
 """
 
-import re
 import secrets
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
-from . import paths
+from . import pages, paths
 from .errors import Problem
-
-# The directories of web/ui the browser may load; tests, the mockup builder and the vendored
-# tarballs stay on the server.
-SERVED_DIRS = frozenset(
-    {
-        "kit",
-        "app",
-        "api",
-        "store",
-        "screens",
-        "components",
-        "charts",
-        "account-types",
-        "styles",
-        "assets",
-        "guides",
-        "vendor",
-    }
-)
-# The ui-kit's own tests and pages (S17.3.10.4) are for its checks and the Pages site, not the app.
-KIT_NOT_SERVED = frozenset({"tests", "pages"})
-TYPES = {
-    ".js": "text/javascript; charset=utf-8",
-    ".mjs": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".webp": "image/webp",
-    ".png": "image/png",
-    ".md": "text/markdown; charset=utf-8",
-    ".json": "application/json",
-}
-YEAR = "public, max-age=31536000, immutable"
-# A release's version, three numbers: only its files are kept a year (S17.3.5, S17.10.2.2).
-RELEASE = re.compile(r"\d+\.\d+\.\d+")
+from .pages import KIT_NOT_SERVED, RELEASE, SERVED_DIRS, TYPES, YEAR  # noqa: F401 - its rules
 
 DEMO_CSP = (
     "sandbox allow-scripts allow-popups; default-src 'none'; "
@@ -67,6 +38,21 @@ def page_csp(nonce: str) -> str:
     )
 
 
+def release_csp(origin: str, base: str, link_id: str, nonce: str) -> str:
+    """A linked window drawn by its source's release (S11.10.1, S17.3.3): its scripts, styles
+    and fonts from that release's files alone, so this server's own never load in it; its
+    requests to this server's API and those files; its pictures from them and the copy's
+    receipts. A source with a path is matched by its prefix, and on its origin whether the
+    page is http or https."""
+    files = f"{origin}{base}/"
+    return (
+        f"default-src 'none'; script-src {files} 'nonce-{nonce}'; style-src {files}; "
+        f"img-src {files} {origin}/ui/api/linked/{link_id}/ data: blob:; "
+        f"connect-src {origin}/ui/api/ {files}; font-src {files}; object-src 'none'; "
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    )
+
+
 class Static:
     def __init__(self, version: str, dev: bool, ui: Path = paths.UI, demo: Path = paths.DEMO):
         self.version = version
@@ -77,18 +63,18 @@ class Static:
         self._cache: dict[Path, bytes] = {}
 
     def shots(self) -> bool:
-        """Whether the help guides' screenshots are here: a release has them from CI, a checkout
-        only once made or downloaded (S12.7.5); without them a guide shows none."""
-        return any((self.ui / "guides" / "shots").glob("*.png"))
+        return pages.has_shots(self.ui)
 
     def page(self) -> HTMLResponse:
         # 18 random bytes (144 bits): a size S17.3.3 doesn't name.
         nonce = secrets.token_urlsafe(18)  # pragma: no mutate
-        html = (
-            self.template.replace("{{version}}", self.version)
-            .replace("{{nonce}}", nonce)
-            .replace("{{dev}}", "1" if self.dev else "")
-            .replace("{{shots}}", "1" if self.shots() else "")
+        html = pages.fill(
+            self.template,
+            version=self.version,
+            base=f"/ui/v/{self.version}",
+            nonce=nonce,
+            dev=self.dev,
+            shots=self.shots(),
         )
         return HTMLResponse(
             html,
@@ -107,19 +93,8 @@ class Static:
                 "The app was upgraded; reload the page.",
                 headers={"Cache-Control": "no-store"},
             )
-        parts = rel.split("/")
-        if not parts or parts[0] not in SERVED_DIRS or any(p in ("", ".", "..") for p in parts):
-            raise Problem(404, "not-found", "Not found")
-        if parts[0] == "vendor" and len(parts) < 3:
-            # Only what vendor.py unpacked: not the tarballs, the manifest or the script.
-            raise Problem(404, "not-found", "Not found")
-        if parts[0] == "kit" and len(parts) > 2 and parts[1] in KIT_NOT_SERVED:
-            raise Problem(404, "not-found", "Not found")
-        target = (self.ui / rel).resolve()
-        if not target.is_relative_to(self.ui) or not target.is_file():
-            raise Problem(404, "not-found", "Not found")
-        media = TYPES.get(target.suffix)
-        if media is None:
+        target = pages.served(self.ui, rel)
+        if target is None:
             raise Problem(404, "not-found", "Not found")
         # Served from memory, on the event loop: a file read on a worker thread would wait
         # behind the API's requests when they are busy, and the page couldn't load.
@@ -129,8 +104,11 @@ class Static:
             body = self._cache.get(target)
             if body is None:
                 body = self._cache[target] = target.read_bytes()
-        cache = YEAR if RELEASE.fullmatch(self.version) and not self.dev else "no-cache"
-        return Response(body, media_type=media, headers={"Cache-Control": cache})
+        return Response(
+            body,
+            media_type=TYPES[target.suffix],
+            headers={"Cache-Control": pages.cache(self.version, self.dev)},
+        )
 
     def demo_page(self) -> Response:
         if not self.demo.is_file():
@@ -146,6 +124,8 @@ class Static:
 
 
 def router(static: Static) -> APIRouter:
+    from .ui import linked
+
     r = APIRouter(include_in_schema=False)
 
     @r.get("/")
@@ -168,6 +148,15 @@ def router(static: Static) -> APIRouter:
     def api_unknown(rest: str):
         # Registered after every API route (app.py includes this router last).
         raise Problem(404, "not-found", "Not found")
+
+    @r.get("/ui/linked/{link_id}/v/{version}/{rel:path}")
+    def linked_file(link_id: str, version: str, rel: str, request: Request):
+        return linked.release_file(request, link_id, version, rel)
+
+    @r.get("/ui/linked/{link_id}")
+    @r.get("/ui/linked/{link_id}/{rest:path}")
+    def linked_page(link_id: str, request: Request, rest: str = ""):
+        return linked.release_page(request, link_id) or static.page()
 
     @r.get("/ui/{rest:path}")
     def ui_page(rest: str):

@@ -4,33 +4,34 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="mk-version" content="{{version}}">
+    <meta name="mk-base" content="{{base}}">
     <meta name="mk-dev" content="{{dev}}">
     <meta name="mk-shots" content="{{shots}}">
     <title>MoolaKata</title>
-    <link rel="icon" href="/ui/v/{{version}}/assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/ui/v/{{version}}/kit/theme/tokens.css">
-    <link rel="stylesheet" href="/ui/v/{{version}}/kit/theme/base.css">
-    <link rel="stylesheet" href="/ui/v/{{version}}/kit/theme/kit.css">
-    <link rel="stylesheet" href="/ui/v/{{version}}/kit/theme/note.css">
-    <link rel="stylesheet" href="/ui/v/{{version}}/styles/components.css">
+    <link rel="icon" href="{{base}}/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="{{base}}/kit/theme/tokens.css">
+    <link rel="stylesheet" href="{{base}}/kit/theme/base.css">
+    <link rel="stylesheet" href="{{base}}/kit/theme/kit.css">
+    <link rel="stylesheet" href="{{base}}/kit/theme/note.css">
+    <link rel="stylesheet" href="{{base}}/styles/components.css">
     <script type="importmap" nonce="{{nonce}}">
     {
       "imports": {
-        "preact": "/ui/v/{{version}}/vendor/preact/dist/preact.mjs",
-        "preact/hooks": "/ui/v/{{version}}/vendor/preact/hooks/dist/hooks.mjs",
-        "htm": "/ui/v/{{version}}/vendor/htm/dist/htm.mjs",
-        "@preact/signals-core": "/ui/v/{{version}}/vendor/signals-core/dist/signals-core.mjs",
-        "@preact/signals": "/ui/v/{{version}}/vendor/signals/dist/signals.mjs",
-        "preact-iso": "/ui/v/{{version}}/vendor/preact-iso/src/index.js",
-        "echarts": "/ui/v/{{version}}/vendor/echarts/dist/echarts.esm.min.mjs",
-        "@tanstack/store": "/ui/v/{{version}}/vendor/tanstack-store/dist/index.js",
-        "@tanstack/table-core": "/ui/v/{{version}}/vendor/tanstack-table/dist/index.js",
-        "@tanstack/table-core/store-reactivity-bindings": "/ui/v/{{version}}/vendor/tanstack-table/dist/store-reactivity-bindings.js",
-        "@tanstack/virtual-core": "/ui/v/{{version}}/vendor/tanstack-virtual/dist/esm/index.js"
+        "preact": "{{base}}/vendor/preact/dist/preact.mjs",
+        "preact/hooks": "{{base}}/vendor/preact/hooks/dist/hooks.mjs",
+        "htm": "{{base}}/vendor/htm/dist/htm.mjs",
+        "@preact/signals-core": "{{base}}/vendor/signals-core/dist/signals-core.mjs",
+        "@preact/signals": "{{base}}/vendor/signals/dist/signals.mjs",
+        "preact-iso": "{{base}}/vendor/preact-iso/src/index.js",
+        "echarts": "{{base}}/vendor/echarts/dist/echarts.esm.min.mjs",
+        "@tanstack/store": "{{base}}/vendor/tanstack-store/dist/index.js",
+        "@tanstack/table-core": "{{base}}/vendor/tanstack-table/dist/index.js",
+        "@tanstack/table-core/store-reactivity-bindings": "{{base}}/vendor/tanstack-table/dist/store-reactivity-bindings.js",
+        "@tanstack/virtual-core": "{{base}}/vendor/tanstack-virtual/dist/esm/index.js"
       }
     }
     </script>
-    <script type="module" src="/ui/v/{{version}}/app/main.js"></script>
+    <script type="module" src="{{base}}/app/main.js"></script>
   </head>
   <body>
     <div id="app"></div>

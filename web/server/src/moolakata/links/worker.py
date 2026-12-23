@@ -10,13 +10,14 @@ its own release's and its links' copy folders (Landlock, where the kernel has it
 any process but itself, and core dumps.
 
 It answers framed JSON, as the reader does (`receipts.worker`): the first frame names its copy
-folders, and each after it is one job with its `id`:
+folders and its release's pages (`pages`: their folder, read only, and its version), and each
+after it is one job with its `id`:
 - `open`: a copy opened under the database key the server hands it at the unlock (S11.9.3.1),
   and migrated forward with this release's own revisions of the copy's schema (S11.9.11);
   refused for a copy at a later revision than this release knows;
 - `close`: the copy's connections closed and its key overwritten (S11.9.4.2);
-- `http`: a request for the linked window, answered by this release's own routes
-  (`window.app`), which the server reverse-proxies to the person viewing;
+- `http`: a request for the linked window, its page and files among them, answered by this
+  release's own routes (`window.app`), which the server reverse-proxies to the person viewing;
 - `selftest`: what the sandbox allows, for the tests."""
 
 import asyncio
@@ -149,13 +150,15 @@ def selftest(job: dict) -> dict:
     }
 
 
-def _lock_down(folders: list[Path]) -> dict:
+def _lock_down(folders: list[Path], ui: Path | None = None) -> dict:
     from .. import sandbox
 
     dumpable = sandbox.not_dumpable()
     roots = {Path(p) for p in ("/usr", "/lib", "/lib64", "/bin", "/etc", "/proc", "/sys")}
     roots |= {Path(p) for p in (sys.prefix, sys.base_prefix, sys.exec_prefix)}
     roots |= {Path(p) for p in sys.path if p and Path(p).exists()}
+    if ui is not None and ui.is_dir():
+        roots.add(ui)  # its release's pages, read only (S11.10.1)
     files = sandbox.read_only(sorted(roots), [Path("/dev"), *folders])
     network = sandbox.no_network()
     return {"seccomp": network, "landlock": files, "core": dumpable}
@@ -186,13 +189,14 @@ def main() -> int:
         return 0
     start = json.loads(first)
     folders = {str(k): Path(v) for k, v in (start.get("folders") or {}).items()}
+    pages = start.get("pages") if isinstance(start.get("pages"), dict) else {}
     from . import window
 
-    api = window.app()
+    api = window.app(pages)
     copies = Copies(folders, api)
     # The event loop is made before the sandbox, which refuses the socket pair it wakes on.
     loop = asyncio.new_event_loop()
-    state = _lock_down(list(folders.values()))
+    state = _lock_down(list(folders.values()), api.state.ui)
     write_frame(stdout, json.dumps({"ready": True, "sandbox": state}).encode())
     while (frame := read_frame(stdin, MAX_FRAME)) is not None:
         job = json.loads(frame)

@@ -9,6 +9,7 @@ import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { ago, date, initials, quantity, symbol } from '../kit/format.js';
 import { session } from '../store/session.js';
+import { version } from '../app/config.js';
 import { collapsed, helpOpen, privacy } from '../store/prefs.js';
 import { HelpCorner, HelpPane, useGuide } from '../components/help.js';
 import { Icon } from '../kit/icon.js';
@@ -86,9 +87,23 @@ function Frame({ id, st, reload, sub, subId, tab }) {
   const me = session.value.user;
   // While no worker can run its source's release, nothing of the copy is read (S12.10.6).
   const shut = h.locked || !!st.releaseMissing;
-  const items = useList(shut ? '' : `/linked/${id}/items`);
+  // An open copy is drawn by its source's own release, whose page this server serves while
+  // the copy is open (S11.10.1): a page of another release (this server's own, drawing the
+  // request for the access key, or the release its source ran before) asks for the page
+  // again, once; asked again and given the same, it says so.
+  const foreign = !shut && !!st.release && st.release !== version;
+  const tried = `mk-linked-drawn:${id}`;
+  const gaveUp = foreign && sessionStorage.getItem(tried) === st.release;
+  useEffect(() => {
+    if (!foreign) sessionStorage.removeItem(tried);
+    else if (!gaveUp) {
+      sessionStorage.setItem(tried, st.release);
+      location.reload();
+    }
+  }, [foreign, st.release]);
+  const items = useList(shut || foreign ? '' : `/linked/${id}/items`);
   const rows = /** @type {any[]} */ (items.data) || [];
-  const files = useList(shut ? '' : `/linked/${id}/files`);
+  const files = useList(shut || foreign ? '' : `/linked/${id}/files`);
   useEffect(() => {
     document.title = `${h.name || h.serverName} · MoolaKata`;
     document.body.classList.toggle('privacy', privacy.value);
@@ -176,7 +191,13 @@ function Frame({ id, st, reload, sub, subId, tab }) {
         ${st.releaseNotice
           ? html`<${Attention} tone="warn" icon=${html`<${Icon} name="info" />`}>${st.releaseNotice}</${Attention}>`
           : null}
-        ${items.error
+        ${gaveUp
+          ? html`<${Failed} error=${{
+            message: `MoolaKata ${st.release} couldn’t draw this window: reload the page.`,
+          }} />`
+          : foreign
+          ? html`<${Loading} lines=${6} />`
+          : items.error
           ? html`<${Failed} error=${items.error} />`
           : !items.data
           ? html`<${Loading} lines=${6} />`

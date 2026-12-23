@@ -1,19 +1,22 @@
 """The linked window's reads, as a copy's worker serves them (requirements S11.10.1, S12.10.3):
 what a household shares with the person viewing, drawn from its copy by the release that wrote
-it. The server in front checks who may see the copy and that it is unlocked, and names the
-person (`MK-Viewer`); this app sees only the copies its worker opened, never the main database.
+it, and the pages that draw it, that release's own. The server in front checks who may see the
+copy and that it is unlocked, and names the person (`MK-Viewer`); this app sees only the copies
+its worker opened, never the main database.
 
 A receipt's bytes are not served here: they are sealed to the copy's own key, which never
 leaves the server (S11.9.3.1), so the server streams them itself."""
 
 import json
 import re
+from pathlib import Path
 
 from fastapi import FastAPI, Header, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from .. import exactjson
+from .. import pages as pages_rules
 from ..store.sortings import ordered
 
 VIEWER = "mk-viewer"
@@ -117,10 +120,56 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
     return exactjson.dumps(_document(out), separators=(",", ":"))
 
 
-def app() -> FastAPI:
-    """The window's routes; `app.state.copies` holds each opened copy's engine, by link."""
+def app(pages: dict | None = None) -> FastAPI:
+    """The window's routes; `app.state.copies` holds each opened copy's engine, by link.
+    `pages` names this release's pages, which draw the window (S11.10.1): their folder and
+    the release."""
     api = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     api.state.copies = {}
+    pages = pages or {}
+    ui = Path(str(pages["ui"])).resolve() if pages.get("ui") else None
+    api.state.ui = ui
+    version = str(pages.get("version") or "")
+
+    def _missing(code: str = "not-found", detail: str = "Not found") -> JSONResponse:
+        return JSONResponse({"code": code, "detail": detail}, status_code=404)
+
+    @api.get("/ui/linked/{link_id}/v/{release}/{rel:path}")
+    def file(link_id: str, release: str, rel: str):
+        """One of this release's files, by its own rules (S17.3.5): under a path of its own
+        release, kept a year as its files are."""
+        if release != version:
+            # A page of the release its source ran before: the window reloads it.
+            return _missing("old-version", "Its household updated MoolaKata; reload the page.")
+        target = pages_rules.served(ui, rel) if ui is not None else None
+        if target is None:
+            return _missing()
+        return Response(
+            target.read_bytes(),
+            media_type=pages_rules.TYPES[target.suffix],
+            headers={"Cache-Control": pages_rules.cache(version, False)},
+        )
+
+    @api.get("/ui/linked/{link_id}")
+    @api.get("/ui/linked/{link_id}/{rest:path}")
+    def page(
+        link_id: str,
+        base: str = Header(alias="mk-base"),
+        nonce: str = Header(alias="mk-nonce"),
+    ):
+        """The window's page: this release's index.html, its files where the server in front
+        serves them (`base`), its import map under the nonce the server's policy allows."""
+        if ui is None or not (ui / "index.html").is_file():
+            return _missing()
+        html = pages_rules.fill(
+            (ui / "index.html").read_text(),
+            version=version,
+            base=base,
+            nonce=nonce,
+            dev=False,
+            shots=pages_rules.has_shots(ui),
+        )
+        return Response(html, media_type="text/html; charset=utf-8")
 
     @api.get("/ui/api/linked/{link_id}/items")
     def items(link_id: str, request: Request, viewer: str = Header(alias=VIEWER)):

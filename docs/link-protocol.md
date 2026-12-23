@@ -397,7 +397,8 @@ the two servers have, and the join is refused `already-linked`. The new link pul
    the `protocol` its `exchange` answers name).
 5. **The copy follows the sender's release** (S11.10). Each change names the sender's release
    and schema revision (`release`, section 4.4). The receiver draws and migrates the copy with
-   a worker running that release, installed from the release's bundle on GitHub (S17.10.2),
+   a worker running that release, its window's pages the release's own (S11.10.1.1),
+   installed from the release's bundle on GitHub (S17.10.2),
    checked against its attestation, once its admin has allowed downloads for the link. When
    an exchange shows the peer on a release the receiver doesn't have, it fetches it at once. A
    change from a later revision than the copy's is applied after that release's worker
