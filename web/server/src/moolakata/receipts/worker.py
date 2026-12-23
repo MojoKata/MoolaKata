@@ -1,8 +1,8 @@
 """The reader's worker process (requirements S9.8.4): run as `python -I -m
 moolakata.receipts.worker <data directory>`, with no environment and no file descriptor but
-its two pipes. Every file a person or the connector brings is parsed here, never in the server:
-receipts and statements read, thumbnails made, HEIC photos decoded for display, and OFX and CSV
-files read for an import.
+its two pipes and its error output, which goes nowhere once it is ready. Every file a person
+or the connector brings is parsed here, never in the server: receipts and statements read,
+thumbnails made, HEIC photos decoded for display, and OFX and CSV files read for an import.
 
 Before it reads anything it gives up what it doesn't need (S9.8.4.2): no network socket (a
 seccomp filter), nothing beneath the data directory or outside the system's and Python's own
@@ -66,6 +66,16 @@ def _lock_down(data_dir: Path | None) -> dict:
     files = sandbox.read_only(sorted(roots), [Path("/dev")], refuse=data_dir)
     network = sandbox.no_network()
     return {"seccomp": network, "landlock": files, "core": dumpable}
+
+
+def _quiet() -> None:
+    """Its error output sent nowhere from here on. The server keeps what it wrote while
+    starting, to log why a start failed (S9.8.4.2); nothing a job's file sets off is written
+    there, so none of a person's file reaches that file, and a hostile file can't fill a disk
+    with it. (See GH #703)"""
+    null = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(null, 2)
+    os.close(null)
 
 
 def _b64(data: bytes | None) -> str | None:
@@ -149,6 +159,7 @@ def main(argv: list[str]) -> int:
     data_dir = Path(argv[1]) if len(argv) > 1 and argv[1] else None
     _preload()
     state = _lock_down(data_dir)
+    _quiet()
     with os.fdopen(0, "rb") as inp, os.fdopen(1, "wb") as out:
         write_frame(out, json.dumps({"ready": True, **state}).encode())
         with contextlib.suppress(OSError):

@@ -2467,6 +2467,44 @@ def test_0093_keeps_an_expenses_year_only_one_either_side_of_the_year_paid(tmp_p
     engine.dispose()
 
 
+def test_0094_gives_receipts_a_tax_and_their_lines_tables_of_their_own(tmp_path):
+    """S9.8.9: a receipt kept before has no tax and no lines; its lines and a gift's are
+    records of their own, each with its id's form."""
+    from alembic import command
+
+    engine = make_engine(tmp_path / "old.db", None)
+    made = "2026-09-01T08:00:00.000000Z"
+    rid = ids.new_id("Rcpt")
+    with engine.connect() as conn:
+        command.upgrade(migrate.alembic_config(conn), "0093")
+        conn.commit()
+        conn.exec_driver_sql(
+            'INSERT INTO "Receipt" (id, "ownerId", "fileName", "mediaType", size, sha256, '
+            '"fileId", amount, "createdAt", "updatedAt") VALUES (?, ?, \'r.png\', '
+            "'image/png', 1, 'x', 'f', 500, ?, ?)",
+            (rid, SYSTEM, made, made),
+        )
+        conn.commit()
+
+    migrate.upgrade(engine, None, None)
+
+    with engine.connect() as conn:
+        q = conn.exec_driver_sql
+        assert q('SELECT amount, tax FROM "Receipt"').fetchall() == [(500, None)]
+        q('INSERT INTO "ReceiptLine" (id, "receiptId", position, description, amount, '
+          '"createdAt", "updatedAt") VALUES (?, ?, 0, \'Latte\', 500, ?, ?)',
+          (ids.new_id("RcLin"), rid, made, made))  # fmt: skip
+        assert q('SELECT quantity, "fromReading" FROM "ReceiptLine"').fetchall() == [("1", 0)]
+        with pytest.raises(Exception, match="ck_ReceiptLine_id"):
+            q('INSERT INTO "ReceiptLine" (id, "receiptId", position, description, amount, '
+              '"createdAt", "updatedAt") VALUES (\'Rcpt_x\', ?, 1, \'X\', 1, ?, ?)',
+              (rid, made, made))  # fmt: skip
+        assert q("PRAGMA foreign_key_check").fetchall() == []
+        indexes = [r[1] for r in q('PRAGMA index_list("GiftLine")').fetchall()]
+        assert "ux_GiftLine_giftId_lineId" in indexes
+    engine.dispose()
+
+
 def test_a_failed_write_names_no_value_it_was_given(store):
     # S13.7.9: the engines hide statement parameters, so a failed write logs no value.
     from sqlalchemy.exc import IntegrityError

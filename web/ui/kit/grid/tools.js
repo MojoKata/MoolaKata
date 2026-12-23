@@ -57,7 +57,7 @@ function drawn(a, list, o) {
 export function withTools(content, a, num, o) {
   if (!a || !(a.start.length || a.content.length || a.end.length)) return content;
   const beside = a.content.length
-    ? html`<span class="grid-tools content">${drawn(a, a.content, o)}</span>`
+    ? html`<span class="grid-tools at-content">${drawn(a, a.content, o)}</span>`
     : null;
   return html`
     ${a.start.length ? html`<span class="grid-tools start">${drawn(a, a.start, o)}</span>` : null}

@@ -5,13 +5,13 @@ it to, and an index on it; the rows already there take the version as it stands,
 change after it sends them. The triggers that stamp it are made after every migration.
 
 Revision: 0096
-Follows: 0093
+Follows: 0095
 """
 
 from alembic import op
 
 revision = "0096"
-down_revision = "0093"
+down_revision = "0095"
 branch_labels = None
 depends_on = None
 

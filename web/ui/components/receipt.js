@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { Amt } from '../kit/amount.js';
 import { api } from '../api/client.js';
-import { useApi, useSubmit } from '../app/hooks.js';
+import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useDialogGuide } from './help.js';
@@ -17,6 +17,9 @@ import { TagsField } from './tags.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Action, Attention, Empty, StatePill } from '../kit/state.js';
 import { Switch } from '../kit/fields.js';
+import { asNumber, ListGrid, useRecEdit } from './listgrid.js';
+import { Dec } from '../kit/dec.js';
+import { addsUp, linesSum } from './receipt-lines.js';
 
 export const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic';
 /** A receipt's file kind, as its card names it. */
@@ -140,6 +143,174 @@ export class ReceiptLinkRec extends Rec {
   static fields = FIELDS.ReceiptLinkRecord;
 }
 
+/** One line of a receipt (S9.8.9.1): typed or corrected in its dialog, saved with it. */
+export class ReceiptLineRec extends Rec {
+  /** @override */
+  static prefix = 'RcLin';
+  /** @override */
+  static fields = FIELDS.ReceiptLineRecord;
+  /** @override */
+  static defaults = { quantity: '1', unitPrice: null, splitId: null };
+  /** @override */
+  static ownedBy = ['receiptId'];
+}
+
+/** A receipt's line a gift's cost is made of, and how many of it (S7.8.9.3). */
+export class GiftLineRec extends Rec {
+  /** @override */
+  static prefix = 'GfLin';
+  /** @override */
+  static fields = FIELDS.GiftLineRecord;
+  /** @override */
+  static ownedBy = ['giftId'];
+}
+
+/** What a line is, as the draft and the API hold it. */
+const LINE_FIELDS = [
+  'receiptId',
+  'position',
+  'description',
+  'quantity',
+  'unitPrice',
+  'amount',
+  'splitId',
+];
+
+/**
+ * A receipt's lines, loaded into a draft as records of their own (S9.8.9.1).
+ * @param {any} draft @param {string} receiptId
+ */
+export async function loadLines(draft, receiptId) {
+  const got = await api.get(`/receipts/${receiptId}/lines`);
+  for (const l of got.items) {
+    draft.load(ReceiptLineRec, {
+      id: l.id,
+      version: l.version,
+      ...Object.fromEntries(LINE_FIELDS.map((k) => [k, l[k]])),
+    });
+  }
+}
+
+/** A receipt's live lines in a draft, in their places on it. @param {any} draft @param {string} receiptId */
+export const linesIn = (draft, receiptId) =>
+  /** @type {ReceiptLineRec[]} */ (draft.records.filter((/** @type {any} */ x) =>
+    x instanceof ReceiptLineRec && !x.removed && x.get('receiptId') === receiptId
+  )).sort((a, b) => a.get('position') - b.get('position'));
+
+const WHAT = ['description', 'quantity', 'unitPrice', 'amount'];
+
+/**
+ * The receipt's **Lines** grid (S9.8.9.2): values at rest, a cell edited by its own field; a line
+ * read from the receipt marked so until a person changes it; Add Line and Remove, off while
+ * something uses the line, its tooltip saying what. Its records are the dialog's draft's.
+ * @param {{ draft: any, id: string, canEdit: boolean, why: string | null }} p
+ */
+function ReceiptLines({ draft, id, canEdit, why }) {
+  const edit = useRecEdit();
+  const info = useList(`/receipts/${id}/lines`, {}, ['receipt']);
+  /** @type {Map<string, any>} */
+  const known = new Map((info.data || []).map((l) => [l.id, l]));
+  const rows = linesIn(draft, id);
+  const read = (/** @type {ReceiptLineRec} */ r) =>
+    !!known.get(r.id)?.fromReading && !WHAT.some((n) => r.isChanged(n));
+  /** @param {string} name @param {string} header @param {any} o */
+  const col = (name, header, o = {}) => ({
+    id: name,
+    header,
+    help: 'lines',
+    ...o,
+    cell: o.cell || ((/** @type {ReceiptLineRec} */ r) => r.get(name) ?? ''),
+    edit: edit(
+      (/** @type {ReceiptLineRec} */ r) => r,
+      name,
+      (/** @type {any} */ _r, /** @type {ReceiptLineRec} */ rec) =>
+        html`<${RecField} rec=${rec} name=${name} bare label=${header} help="lines" />`,
+      () => canEdit,
+    ),
+  });
+  return html`
+    <div class="field mt" id="x-lines" data-help="lines">
+      <${ListGrid} label="Lines" name="receipt-lines" rows=${rows} readonly=${!canEdit}
+        rowKey=${(/** @type {ReceiptLineRec} */ r) => r.id}
+        empty=${html`<${Empty}>No lines</${Empty}>`}
+        columns=${[
+          col('description', 'Description', {
+            grow: true,
+            min: 160,
+            cell: (/** @type {ReceiptLineRec} */ r) =>
+              html`${r.get('description') ?? ''}${
+                read(r)
+                  ? html`${' '}<span class="pill info" title="Read from the receipt">read</span>`
+                  : null
+              }`,
+          }),
+          col('quantity', 'Qty', {
+            width: 70,
+            num: true,
+            value: (/** @type {ReceiptLineRec} */ r) => asNumber(r.get('quantity')),
+          }),
+          col('unitPrice', 'Unit Price', {
+            width: 100,
+            num: true,
+            cell: (/** @type {ReceiptLineRec} */ r) =>
+              r.get('unitPrice') == null ? '' : html`<${Amt} v=${r.get('unitPrice')} />`,
+          }),
+          col('amount', 'Amount', {
+            width: 100,
+            num: true,
+            cell: (/** @type {ReceiptLineRec} */ r) =>
+              r.get('amount') == null ? '' : html`<${Amt} v=${r.get('amount')} />`,
+            tools: (/** @type {ReceiptLineRec} */ r) => {
+              const used = known.get(r.id)?.usedBy;
+              const off = why || (used && !r.isChanged('splitId') ? used : null);
+              return [{
+                glyph: 'x',
+                at: 'end',
+                label: `Remove ${r.get('description') || 'the line'}`,
+                tip: `Remove ${r.get('description') || 'the line'}`,
+                disabled: !!off,
+                why: off || undefined,
+                onClick: () => draft.remove(r),
+              }];
+            },
+          }),
+        ]} />
+      <div class="toolbar" style=${{ margin: '6px 0 0' }}>
+        <${Action} class="btn sm" why=${why} onClick=${() => {
+          const last = rows.reduce((n, r) => Math.max(n, Number(r.get('position'))), -1);
+          draft.add(ReceiptLineRec, {
+            receiptId: id,
+            position: last + 1,
+            description: null,
+            amount: null,
+          });
+        }}>Add Line</${Action}>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * The flag (S9.8.9.3) while the lines as they stand and the tax don't add up to the amount:
+ * the lines' sum, the tax and the amount.
+ * @param {{ rows: ReceiptLineRec[], rec: any }} p
+ */
+function LinesAddUp({ rows, rec }) {
+  const lines = rows.filter((r) => r.get('amount') != null).map((r) => ({
+    id: r.id,
+    amount: Dec.of(r.get('amount')),
+  }));
+  if (addsUp(lines, rec.get('tax'), rec.get('amount')) !== false) return null;
+  return html`
+    <${Attention} tone="warn" icon=${html`<${Icon} name="alert" />`}>The lines don't add up to the
+      total: lines ${html`<${Amt} v=${String(linesSum(lines))} />`} + tax ${html`<${Amt} v=${
+        rec.get('tax') ?? '0.00'
+      } />`} · amount ${rec.get('amount') == null
+        ? 'none'
+        : html`<${Amt} v=${rec.get('amount')} />`}</${Attention}>
+  `;
+}
+
 /**
  * One receipt: the picture or PDF, its fields, and what it is attached to, a draft saved
  * together: attaching and detaching are its links made and taken away. Uploaded on an account's
@@ -153,6 +324,7 @@ export function ReceiptDialog({ close, id, account }) {
   const f = useDraft(async (draft) => {
     const got = await api.get(`/receipts/${id}`);
     draft.load(ReceiptRec, got);
+    await loadLines(draft, id);
     for (const l of got.links) {
       if (!l.id) continue; // a tax document's file: kept with the document
       const data = { id: l.id, version: l.version, receiptId: id, kind: l.kind, itemId: l.itemId };
@@ -226,7 +398,7 @@ export function ReceiptDialog({ close, id, account }) {
   return html`
     <${DraftDialog} f=${f} title=${r.fileName} wide close=${close} what="This receipt"
       done=${(/** @type {any} */ d) => (d.get(id)?.removed ? 'Receipt deleted' : 'Saved')}
-      saveWhy=${whyRead(r)}
+      saveWhy=${draft?.changed ? null : whyRead(r)}
       extra=${({ save }) => {
         live.current = { draft, rec, save };
         return html`
@@ -267,7 +439,7 @@ export function ReceiptDialog({ close, id, account }) {
           ${r.text
             ? html`
               <details class="mt">
-                <summary class="small">Text read from the receipt (searchable)</summary>
+                <summary class="small">Text read from the receipt</summary>
                 <div class="ocr-text mt">${r.text}</div>
               </details>
             `
@@ -333,12 +505,14 @@ export function ReceiptDialog({ close, id, account }) {
               hint=${hint('date', 'date')} disabled=${!canEdit} />
             <${RecField} rec=${rec} name="amount" label="Amount" id="receipt-amount"
               hint=${hint('amount', 'total')} disabled=${!canEdit} />
+            <${RecField} rec=${rec} name="tax" label="Tax" id="receipt-tax"
+              hint=${hint('tax', 'tax')} disabled=${!canEdit} />
           </div>
           <${RecField} rec=${rec} name="payee" label="Payee" id="receipt-payee"
             hint=${hint('payee', 'merchant')} disabled=${!canEdit} />
           <${RecField} rec=${rec} name="notes" label="Notes" id="receipt-notes"
             disabled=${!canEdit} />
-          <${TagsField} rec=${rec} draft=${draft} id="receipt-tags" disabled=${!canEdit} />
+          <${TagsField} rec=${rec} draft=${draft} id="receipt-tags" readOnly=${whyRead(r)} />
           <h4 class="small dim" data-help="attached-to" id="x-attached-to">Attached To</h4>
           ${kept.length || added.length
             ? [...kept, ...added].map((/** @type {any} */ l) =>
@@ -396,6 +570,8 @@ export function ReceiptDialog({ close, id, account }) {
             : null}
         </div>
       </div>
+      <${LinesAddUp} rows=${linesIn(draft, id)} rec=${rec} />
+      <${ReceiptLines} draft=${draft} id=${id} canEdit=${canEdit} why=${whyRead(r)} />
       </${DraftDialog}>
   `;
 }

@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 
 from ..sortings import folded, ranked, unknown_last
-from ..types import Cents, Day, UtcTimestamp
+from ..types import Cents, Day, Dec, UtcTimestamp
 from ._base import Seen, pairs, record, unique_live
 
 # Someone in the household's life: every user is one (User.personId), and so are people who
@@ -211,6 +211,20 @@ Gift = record(
     seen=Seen.rule(),
     sortings={"default": ("createdAt", "id"), "by description": (folded("description"), "id")},
 )
+
+# A receipt's line a gift's cost is made of, and how many of it (S7.8.9): another gift from the
+# same receipt is offered only what is left, and a re-reading keeps the line (S9.8.6).
+GiftLine = record(
+    "GiftLine",
+    "GfLin",
+    Column("giftId", Text, ForeignKey("Gift.id", ondelete="CASCADE"), nullable=False),
+    Column("lineId", Text, ForeignKey("ReceiptLine.id", ondelete="CASCADE"), nullable=False),
+    Column("quantity", Dec, nullable=False),
+    Index("ix_GiftLine_lineId", "lineId"),
+    seen=Seen.child("giftId"),
+    sortings={"default": ("createdAt", "id")},
+)
+unique_live(GiftLine, "giftId", "lineId")
 
 # Who a gift is for, or for a received one, who it came from.
 GiftPersons = pairs(
