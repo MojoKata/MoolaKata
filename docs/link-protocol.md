@@ -293,8 +293,8 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    or when every row that uses it was, so a row newly used crosses with the first that uses
    it. Receipts' files are found the same way, by the `changeSeq` of the receipt, of what
    attaches it and of its tags, read a chunk at a time, so a part holds no more of them than
-   it sends; an item's files go whole when the item does, or when its share starts to
-   include receipts, and a share that stops takes back, in `filesRemoved`, every file it
+   it sends; an item's files go whole when the peer has none of them (the item new to it, or
+   its share starting to include receipts), and a share that stops takes back, in `filesRemoved`, every file it
    sent, as a receipt detached, deleted or pruned is. Totals and
    documents are worked out in the same read transaction as the records, its data version
    read first, so all of a change is as of one `upTo`; each carries its `stamp`, that version

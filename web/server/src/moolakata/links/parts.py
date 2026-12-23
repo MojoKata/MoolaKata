@@ -313,10 +313,14 @@ def first_part(
             if n:
                 listed |= records.per_item(s, src, w, c, since, up_to, items)
         plan.oldest = min(oldest) if oldest else None
-        # An item's files go whole when the item does (its share has just started to include
-        # receipts among the reasons); one whose share stopped takes back every file it sent
-        # (S11.5.1).
-        plan.filesWhole = sorted(i for i in whole if items[i].includeReceipts)
+        # An item's files go whole when the peer has none of them: the item is new to it, or its
+        # share has just started to include receipts; one whose share stopped takes back every
+        # file it sent (S11.5.1). The copy keeps its files when its rows are cleared.
+        plan.filesWhole = sorted(
+            i
+            for i in items
+            if items[i].includeReceipts and (full or i not in had or i not in ticked)
+        )
         fw, fc = _files_of(plan)
         plan.fileBytesTotal = files.total(s, items, fw, fc, since, up_to)
         listed |= files.items_with(s, items, fw, fc, since, up_to)
