@@ -143,15 +143,20 @@ def test_a_public_tag_on_an_item_is_seen_by_all_who_see_it_and_a_private_one_by_
 
 @pytest.mark.parametrize("kind", ["transaction", "receipt"])
 def test_only_who_can_change_the_item_sets_its_tags(hh, kind):
-    """S2.6.1: tagging is an edit. Read only, John sets no tag on the item, public or his own."""
+    """S2.6.1, S9.6.1: tagging is an edit, of either kind. Read only, John sets no tag on the
+    item, public or his own, and takes off none, his own private one put on while he could
+    change it among them."""
     u, c, acct, txn, rid = hh
     item = txn if kind == "transaction" else rid
-    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
     home = saved(new_tag(c["jane"], "home", public=True))
     his = saved(new_tag(c["john"], "his"))
-    for tag in (home, his):
-        r = tag_item(c["john"], kind, item, [tag["id"]])
+    mine = saved(new_tag(c["john"], "mine"))
+    assert tag_item(c["john"], kind, item, [mine["id"]]).status_code == 200
+    assert share(c["jane"], "account", acct["id"], users={u["john"].id: "read"}).status_code == 200
+    for tags in ([home["id"]], [his["id"]], [mine["id"], his["id"]], []):
+        r = tag_item(c["john"], kind, item, tags)
         assert r.status_code == 403, r.text
+    assert names_on(c["john"], kind, item) == ["mine"]
     assert names_on(c["jane"], kind, item) == []
 
 

@@ -1429,6 +1429,13 @@ function tagLook(x) {
   const lock = `<span class="tag-lock" role="img" aria-label="Private: only you see it" data-tip="Private: only you see it">${icon('lock')}</span>`;
   return t ? { attrs: ` data-hue style="--tc:var(--c${t.c})"`, lock: t.kind === 'private' ? lock : '' } : { attrs: '', lock: '' };
 }
+// A Tags column's filter chooses tags, not names (S12.20.17.5): a public and a private tag of one
+// name are two choices, the private one's with its padlock, as its chip has (S2.6.1.5).
+function tagKey(t) { return `${t.kind}:${t.name}`; }
+function tagKeyOf(name) { const t = tagOf(name); return t ? tagKey(t) : name; }
+function tagChoices() { return TAGS.filter((t) => t.kind === 'public' || t.by === state.user).sort((a, b) => a.name.localeCompare(b.name) || (a.kind === 'private' ? -1 : 1)).map(tagKey); }
+function tagChoiceLook(v) { const t = TAGS.find((x) => tagKey(x) === v); return t ? `${tagLook(t).lock}${esc(t.name)}` : esc(v); }
+function tagChoiceWords(v) { const t = TAGS.find((x) => tagKey(x) === v); return t ? `${t.name}${t.kind === 'private' ? ' (private)' : ''}` : v; }
 function tagPill(x) { const l = tagLook(x); return `<span class="pill tagp"${l.attrs}>${l.lock}${esc(typeof x === 'string' ? x : x.name)}</span>`; }
 // A record's tags (S12.18.12, confirmed-add): only a tag's exact name becomes a chip, and a name
 // no tag has waits for New Tag. `o.what` names the record New Tag saves the tag with.
@@ -2250,7 +2257,7 @@ function gfWords(c, f) {
   const words = { contains: 'contains', equals: 'is', startsWith: 'starts with', endsWith: 'ends with', atLeast: 'at least', atMost: 'at most', between: 'between', on: 'on', onOrAfter: 'on or after', onOrBefore: 'on or before' };
   let said;
   if (f.period) said = GF_PERIODS.find((x) => x[0] === f.period)[1].toLowerCase();
-  else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.join(', ')}`;
+  else if (f.vals.length) said = `${f.all ? 'all of ' : ''}${f.vals.map(c.words || ((x) => x)).join(', ')}`;
   else if (f.a === '') said = 'no value';
   else said = `${words[f.match]} ${f.a}${f.match === 'between' ? ` and ${f.b || '…'}` : ''}${f.either ? ', either sign' : ''}${f.exact ? ', exact case' : ''}`;
   return `${name}: ${f.neg ? 'not ' : ''}${said}`;
@@ -2269,7 +2276,7 @@ function gfForm(g, c, key, id) {
   if (c.kind === 'date') return fieldIn('a', 'date', '') + (f.match === 'between' && !f.period ? fieldIn('b', 'date', '') : '') + sep + [['on', 'On'], ['onOrAfter', 'On or after'], ['onOrBefore', 'On or before'], ['between', 'Between']].map(([v, l]) => radio('match', v, l)).join('') + sep + GF_PERIODS.map(([v, l]) => radio('period', v, l)).join('') + sep + check('neg', 'Negate');
   // Choices: a check a value; a category's subcategories in a submenu of its own (S12.20.17.5).
   const values = c.choices();
-  const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
+  const val = (v, sub) => `<button type="button" role="menuitemcheckbox" aria-checked="${f.vals.includes(v)}" class="${f.vals.includes(v) ? 'on' : ''}" data-act="gfval" ${at} data-v="${esc(v)}"${sub ? ` aria-haspopup="menu" data-sub2="${esc(v)}"` : ''}>${c.look ? c.look(v) : esc(v)}${sub ? '<span class="menu-more" aria-hidden="true">›</span>' : ''}</button>`;
   const list = c.kind === 'cats' ? Object.keys(values).map((p0) => val(p0, values[p0].length)).join('') : values.map((v) => val(v)).join('');
   // A long list is typed down, as every menu is (S12.20.17.5).
   return list + sep + (c.kind === 'tags' ? check('all', 'All of these') : '') + (c.kind === 'bool' ? '' : check('neg', 'Negate'));
@@ -2459,7 +2466,7 @@ const TX_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (t) => t.payee, cell: (t) => `<div>${esc(t.payee)}</div>${t.trade || t.pairNote ? `<div class="small dim">${[t.trade && esc(t.trade), t.pairNote && `${icon('tx')} ${esc(t.pairNote)}`].filter(Boolean).join(' · ')}</div>` : ''}${t.offChain ? `<div class="small">${statePill('gone', 'No longer on the chain: the explorer missed it on two reads in a row, so keep it or delete it.', 'warn')} <button class="btn sm" data-act="toast" data-v="Kept">Keep It</button></div>` : ''}` },
   { id: 'cat', h: 'Category', kind: 'cats', choices: () => TX.reduce((o, t) => { if (t.cat) { const p0 = t.cat.split(' › ')[0]; o[p0] = o[p0] || []; if (t.cat.includes(' › ') && !o[p0].includes(t.cat)) o[p0].push(t.cat); } return o; }, {}), fv: (t) => (t.cat ? [t.cat, t.cat.split(' › ')[0]] : []), v: (t) => t.cat || '', cell: (t) => (t.trade ? '<span class="dim small">—</span>' : t.cat ? `<span class="pill">${esc(t.cat)}</span>${t.tax ? ' <span class="pill info">tax</span>' : ''}` : `<span class="pill warn">Uncategorised</span>`) },
   { id: 'acct', h: 'Account', cls: 'small dim', kind: 'choice', choices: () => [...new Set(TX.map((t) => t.acct))].sort(), v: (t) => t.acct, cell: (t) => esc(t.acct) },
-  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(TX.flatMap((t) => t.tags || []))].sort(), v: (t) => (t.tags || []).join(' '), fv: (t) => t.tags || [], cell: (t) => (t.tags || []).map(tagPill).join(' ') },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (t) => (t.tags || []).join(' '), fv: (t) => (t.tags || []).map(tagKeyOf), cell: (t) => (t.tags || []).map(tagPill).join(' ') },
   { id: 'rc', h: 'Receipt', v: (t) => (t.rc ? 1 : 0), cell: (t) => (t.rc ? `<span class="dg-tool passive" role="img" aria-label="Receipt attached" data-tip="Receipt attached">${icon('clip')}</span>` : `<button type="button" class="dg-tool" data-act="dlg" data-v="receiptPicker" data-n="1" aria-label="Attach a receipt" data-tip="Attach a receipt">${icon('clip', 'dim')}</button>`) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (t) => t.amt, cell: (t) => signed(t.amt) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (t) => rowTool(t.payee, `data-act="dlg" data-v="${t.dlg || (t.readOnly ? 'ownTx' : 'editTx')}"`, false, t.readOnly ? `Leave ${t.payee} out of your budgets` : '') },
@@ -3074,7 +3081,7 @@ const RC_COLS = [
   { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (r) => r.payee || r.name, cell: (r) => esc(r.payee || r.name) },
   { id: 'amt', h: 'Amount', num: true, kind: 'amount', v: (r) => r.amt, cell: (r) => (r.amt == null ? '' : money(r.amt)) },
   { id: 'att', h: 'Attached To', kind: 'choice', choices: () => ['Transaction', 'Tax document', 'Inbox'], fv: (r) => (r.link ? (r.link.startsWith('Tax') ? 'Tax document' : 'Transaction') : 'Inbox'), v: (r) => r.link || '', cell: (r) => (r.link ? `<span class="pill ok">${esc(r.link)}</span>` : '<span class="pill warn">inbox</span>') },
-  { id: 'tags', h: 'Tags', kind: 'tags', choices: () => [...new Set(RECEIPTS.flatMap((r) => r.tags || []))].sort(), v: (r) => (r.tags || []).join(' '), fv: (r) => r.tags || [], cell: (r) => (r.tags || []).map(tagPill).join(' ') },
+  { id: 'tags', h: 'Tags', kind: 'tags', choices: tagChoices, look: tagChoiceLook, words: tagChoiceWords, v: (r) => (r.tags || []).join(' '), fv: (r) => (r.tags || []).map(tagKeyOf), cell: (r) => (r.tags || []).map(tagPill).join(' ') },
   { id: 'up', h: 'Uploaded', cls: 'dim small', kind: 'date', v: (r) => r.d, cell: (r) => (r.status === 'reading' ? 'just now' : r.d) },
 ];
 SCREENS.receipts = () => {
@@ -5043,7 +5050,7 @@ const GUIDES = {
     <h2 id="h-search">Search</h2><p>Matches payee, memo and amount (<code>142.18</code> or <code>&gt;100</code>).</p>
     <h2 id="h-filter">Filter</h2><p>Each column’s <b>⋮</b> has <b>Filter</b>: what to keep, by that column. Text matches as it contains, equals, starts or ends with what you type, ignoring case and accents (<i>cafe</i> finds <i>Café</i>) unless you check <b>Exact case</b>; an amount equals, is at least, at most or between what you type, <b>Either sign</b> comparing its size in or out; a date is on, after, before or between, or in a period (<i>Last 30 days</i>, <i>This month</i>) that moves with the day; an account, a category or a tag is one of those you check, a category with its subcategories. <b>Negate</b> keeps the rest. Nothing given keeps the rows with no value. Filter’s box turns it off and on again, keeping what you gave; a column filtered shows a funnel by its name, which says the filter. The search box above the list holds as well: a row must match both.</p>
     <h2 id="h-filters">Filters</h2><p><b>Save…</b> keeps the filters in force under a name, in this browser; choose one to put it back in force, its box to turn it off and on, its × to remove it. <b>Reset › Filters</b> clears those in force; the saved ones stay.</p>
-    <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change.</p>
+    <h2 id="h-tags">Tags</h2><p>The <b>Tags</b> tab lists your private tags and the household’s public ones: make a private one public, or rename or delete one you may change. In the Tags column’s Filter a private tag shows its padlock, as its chip does, apart from a public one of its name.</p>
     <h2 id="h-rules">Rules</h2><p>The <b>Rules</b> tab holds your categorisation rules: what a payee looks like, and the category, payee and tags to set. They run on what you import, and on the uncategorised when you choose. A transaction’s own dialog offers <b>Make Rule</b> from it.</p><p>Example: <code>re:^AMZN</code> → <i>Personal › Subscriptions</i>, renamed <i>Amazon</i>.</p>
     <h2 id="h-import">Import</h2><p>OFX, QFX or CSV. Rows already present are skipped, by the file’s transaction id, or by date, amount and payee. A PDF statement or a photo of one goes through <b>Import a Statement</b>, or <b>Keep a Statement</b> keeps one without reading it. A statement whose lines can’t be read, none found or one refused, says why and offers <b>Keep It without Reading</b>. A CSV from an institution for the first time asks which columns are which.</p>
     <h2 id="h-into-account">Into account</h2><p>The account the file belongs to.</p>

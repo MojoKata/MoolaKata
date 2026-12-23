@@ -47,6 +47,17 @@ export const tagLook = (t) => ({
 export const tagsById = (list) => new Map((list || []).map((t) => [t.id, t]));
 
 /**
+ * The tags as a Tags column's filter chooses them (S12.20.17.5): by name, a private tag before a
+ * public one of its name, and with its padlock, as its chip has it, so the two are told apart.
+ * @param {any[] | null | undefined} list
+ * @returns {import('../kit/grid/filtering.js').Choice[]}
+ */
+export const tagChoices = (list) =>
+  [...(list || [])]
+    .sort((a, b) => a.name.localeCompare(b.name) || Number(a.public) - Number(b.public))
+    .map((t) => ({ value: t.id, label: t.name, padlock: tagLook(t).padlock }));
+
+/**
  * A record's tags as chips (a list's Tags column, a rule's summary): each in its look, by its
  * id; one the list doesn't hold yet shows by its name alone.
  * @param {{ ids: readonly string[], names: readonly string[], byId: Map<string, any> }} p

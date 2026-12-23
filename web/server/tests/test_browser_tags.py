@@ -4,7 +4,9 @@ asked first, a colour chosen from the tag's colour picker button, another's publ
 off; and a record's tag box, which adds only a tag's whole name, refuses at Save a name no tag
 has, and makes one with New Tag, private while Private is on."""
 
+import json
 import re
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
@@ -191,6 +193,37 @@ def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, househo
     colour.click(force=True)
     expect(page.locator(".menu.colour-menu")).to_have_count(0)
     expect(row(page, "cov-desk")).to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+def test_a_tags_filter_tells_a_private_tag_from_a_public_one_of_its_name(browser, household):
+    """S12.20.17.5: each tag a check of its own; the private one, listed first, shows its
+    padlock as its chip does; checked, it filters by that tag alone."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    mine = new_tag(h.c, "cov-twin")
+    new_tag(h.c, "cov-twin", public=True)
+    page, problems = signed_in(browser, h, "/ui/transactions", ROWS)
+    page.locator(".grid-hcell", has_text="Tags").locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+    sub = page.get_by_role("menu", name="Filter")
+    twins = sub.locator("[role=menuitemcheckbox]", has_text="cov-twin")
+    expect(twins).to_have_count(2)
+    expect(twins.first.locator(".tag-lock")).to_have_attribute(
+        "aria-label", "Private: only you see it"
+    )
+    expect(twins.nth(1).locator(".tag-lock")).to_have_count(0)
+    with page.expect_response(lambda r: "/transactions?" in r.url and "filter=" in r.url) as got:
+        twins.first.click()
+    sent = parse_qs(urlparse(got.value.url).query)["filter"]
+    assert json.loads(sent[0]) == {"tags": {"$in": [mine["id"]]}}
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    # Reset › Filters, so no later page reads the list filtered (the filters are kept).
+    page.locator(".grid-hcell", has_text="Payee").locator(".grid-hmenu").click()
+    page.get_by_role("menu").first.get_by_role("menuitem", name="Reset").hover()
+    page.get_by_role("menu", name="Reset").get_by_role("menuitem", name="Filters").click()
     assert problems == []
     page.close()
 
