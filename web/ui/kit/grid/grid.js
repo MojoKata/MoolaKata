@@ -727,10 +727,10 @@ export function Grid(p) {
     const at = atRef.current, editing = editingRef.current;
     const t = /** @type {Element} */ (e.target);
     // A key from a grid inside a row's body is that grid's, but for Escape, which comes back out.
-    if (t.closest('.grid') !== root.current) {
+    if (t.closest('.data-grid') !== root.current) {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         const cell = t.closest('.grid-bodycell');
-        if (cell instanceof HTMLElement && cell.closest('.grid') === root.current) {
+        if (cell instanceof HTMLElement && cell.closest('.data-grid') === root.current) {
           e.preventDefault();
           e.stopPropagation();
           cell.focus();
@@ -766,7 +766,7 @@ export function Grid(p) {
       }
       if (e.key === 'Enter') {
         const inner = root.current?.querySelector(
-          `[data-at="${uid}:${at.row}:${BODY}"] .grid [tabindex="0"]`,
+          `[data-at="${uid}:${at.row}:${BODY}"] .data-grid [tabindex="0"]`,
         );
         if (inner instanceof HTMLElement) handled(), inner.focus();
       }
@@ -1136,7 +1136,7 @@ export function Grid(p) {
   const headTick = headState(selection, source.count);
 
   return html`
-    <div class=${`grid${auto ? ' auto' : ''}${flow ? ' flow' : ''}${
+    <div class=${`data-grid${auto ? ' auto' : ''}${flow ? ' flow' : ''}${
       readonly ? ' read' : ''
     }`} role="grid" ref=${root}
       aria-label=${p.label} aria-rowcount=${rowCount} aria-colcount=${shown.length}

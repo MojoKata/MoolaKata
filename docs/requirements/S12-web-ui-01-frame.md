@@ -88,7 +88,8 @@
    5. **A page's head stays.** A screen's title, and everything under it down to and including
       its tabs (an account's name and balance, a portfolio's name and its buttons, Positions'
       figures and its Show chips), stays in place; only what is below the tabs scrolls. A
-      screen without tabs keeps its title alone. A tall head folds once what is below it
+      screen without tabs keeps its title alone. A form on the page keeps its own heading and
+      buttons in view while it scrolls (S12.15.9). A tall head folds once what is below it
       scrolls, where it would still scroll folded: a row of figures (Positions' four) becomes one line, each figure beside its
       label without the line under it, and unfolds at the top. How a page with a data grid
       scrolls is S12.20.16.
