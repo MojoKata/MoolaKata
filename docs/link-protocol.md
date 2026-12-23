@@ -398,13 +398,13 @@ release:
 
 | Kind | Records (`rows`) | Worked out at the source |
 |---|---|---|
-| `account` | the account and its type's rows, its transactions, splits, reimbursements, transfer pairs, lots, picks, corporate actions, stated holdings, holding checks, option contracts, strategies, statement balances and reconciliations; the instruments and categories they use; its transactions' public tags; the closes of what it holds or watches, and its owner's typed prices for them; a wallet as its balance, transactions and holdings, never its keys or addresses | — |
+| `account` | the account and its type's rows, its transactions, splits, reimbursements, transfer pairs, lots, picks, corporate actions, stated holdings, holding checks, option contracts, strategies, statement balances and reconciliations; the instruments and categories they use; its transactions' public tags; its receipts' links (how many a transaction has); the closes of what it holds, has held or has options on, and its owner's typed prices for them; a wallet as its balance, transactions and holdings, never its keys or addresses; never its connection, its node wallet's name or what an import keyed it by | — |
 | `person` | the person, and relationships between two people both shared with the viewer | — |
-| `gift-plan` | the plan, its receivers, givers, budgets and gifts; a gift's linked transaction as a small entry (date, amount, account or *an account not shared*); when the plan includes receipts for its linked readers, a gift's documents (their file names, notes and links) and their files (`files`), which otherwise stay home (S11.5.1) | — |
+| `gift-plan` | the plan, its receivers (each person's name and sex alone), givers, budgets and gifts; a gift's linked transaction as a small entry (date, amount, account or *an account not shared*); when the plan includes receipts for its linked readers, a gift's documents (their file names, notes and links) and their files (`files`), which otherwise stay home (S11.5.1) | — |
 | `portfolio` | the portfolio and which accounts it holds; the closes of its benchmark, from the earliest day of its accounts | — |
-| `budget` | the budget, the accounts it counts by month, its plan lines, moves and reviews | `totals`: per month and category, per month and account, per recurring series (S7.3.10) |
+| `budget` | the budget, the accounts it counts by month, the transactions it leaves out, its plan lines, moves and reviews, and the categories they name with their parents | `totals`: per month and category, per month and account, per recurring series (S7.3.10) |
 | `tax-book` | the book, its filers, the accounts it counts, dependents, filings, changes, estimated payments and documents; when the share includes receipts, the documents' files (`files`) and file names; otherwise the documents alone, with no file name or file (S11.5.1) | `docs`: each panel; an unticked book's document list leaves out the file names |
-| `giving-plan` | the plan, its organisations and donations | `docs`: the year's giving and its donations |
+| `giving-plan` | the plan, its owner's organisations and the donations of its year | `docs`: the year's giving and its donations |
 | `projection` | — | `docs`: the projection |
 
 Items of a kind the receiver's worker doesn't know are kept in its copy and not shown

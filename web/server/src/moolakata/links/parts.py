@@ -284,12 +284,12 @@ def first_part(
         oldest = []
         for src in records.sources({it.kind for it in items.values()}):
             w, c = _of_kind(items, src.kind, plan)
-            n, old = records.count(s, src, w, c, since, up_to)
+            n, old = records.count(s, src, w, c, since, up_to, items)
             plan.recordsTotal += n
             if old:
                 oldest.append(old)
             if n:
-                listed |= records.per_item(s, src, w, c, since, up_to)
+                listed |= records.per_item(s, src, w, c, since, up_to, items)
         plan.oldest = min(oldest) if oldest else None
         due, files_removed = _files_due(srv, items, plan, sent)
         plan.fileBytesTotal = sum(f["length"] for f in due)
@@ -464,7 +464,7 @@ def _rows(srv, plan: Plan, part: _Part, items) -> bool:
         for src in records.sources({it.kind for it in items.values()}):
             w, c = _of_kind(items, src.kind, plan)
             if w or c:
-                streams.append(records.read(s, src, w, c, plan.since, plan.upTo, after))
+                streams.append(records.read(s, src, w, c, plan.since, plan.upTo, after, items))
         taken: list[records.Record] = []
         sizes: list[int] = []
         day = 0  # where the last day's records begin in `taken`

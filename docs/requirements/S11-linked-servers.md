@@ -91,8 +91,9 @@ preparer.
          5. **prices**: the source's daily closes for what its shared accounts hold or watch,
             and for each shared portfolio's benchmark (S5.2.1) from the earliest day of its
             accounts, so a holding is valued at the source's prices.
-      2. **A budget** as its own rows (the budget, the accounts it counts by month, its plan
-         lines, moves and reviews) and **monthly totals** of the accounts it counts, which may
+      2. **A budget** as its own rows (the budget, the accounts it counts by month, the
+         transactions it leaves out, its plan lines, moves and reviews, and the categories they
+         name) and **monthly totals** of the accounts it counts, which may
          not be shared themselves: for each month and category, the signed total, what moved
          out and how many are uncategorised; for each month and account, its month-end
          balance and a card's amount owed; and for each recurring series, its payee, amount

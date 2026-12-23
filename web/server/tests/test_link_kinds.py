@@ -1,0 +1,354 @@
+"""What crosses a link, by kind (requirements S11.3.1, S11.5; link-protocol.md §6): each kind's
+own rows and the rows they use, and what never crosses: another account's rows, a private tag,
+a wallet's keys and addresses, a relationship to someone not shared, a gift's documents without
+Include receipts, another user's typed prices."""
+
+import datetime as dt
+from decimal import Decimal
+
+import pytest
+from edits import make
+from test_link_serve import _giving, _made, _paired, _receipt, _to_bart, jane  # noqa: F401 - fixture
+from test_link_sync_core import _rows, _whole_change
+
+from moolakata import ids
+from moolakata.links import records
+from moolakata.store import data_version
+from moolakata.store.entities.accounts import Category, Holding, Instrument, Tag
+from moolakata.store.entities.education import Relationship
+from moolakata.store.entities.prices import Price, TypedPrice
+from moolakata.store.entities.users import User
+from moolakata.store.tables import metadata
+
+
+def _add(server, cls, **kw) -> str:
+    """A row made as the server's own, its id from its table's prefix."""
+    prefix = cls.__table__.info["prefix"]
+    with server.db.tx(unscoped="test") as s:
+        if "createdById" in cls.__table__.c:
+            kw.setdefault("createdById", ids.SYSTEM)
+        row = cls(id=ids.new_id(prefix), **kw)
+        s.add(row)
+        return row.id
+
+
+def _jane_id(server) -> str:
+    with server.db.read(unscoped="test") as s:
+        return next(u.id for u in s.query(User).all() if u.username == "jane")
+
+
+def _change(server, *shared, receipts=(), have: int = 0) -> list[dict]:
+    link_id = _to_bart(server, *shared, receipts=receipts)
+    return _whole_change(server, link_id, _paired(server, link_id), have)
+
+
+def _keys(opened, table: str) -> set[str]:
+    return {r["key"] for r in _rows(opened, table)}
+
+
+def _account(jane, name="Checking", **kw) -> str:  # noqa: F811
+    return _made(make(jane, "Acct", name=name, type="checking", **kw))["id"]
+
+
+def _txn(jane, account: str, day: str = "2026-03-01", **kw) -> str:  # noqa: F811
+    fields = {"accountId": account, "date": day, "amount": "-5.00", "payee": "Shop", **kw}
+    return _made(make(jane, "Txn", **fields))["id"]
+
+
+def _category(server, name: str, parent: str | None = None) -> str:
+    return _add(server, Category, name=name, kind="expense", parentId=parent)
+
+
+def test_every_source_is_a_table_that_crosses():
+    """S11.5.2: a kind sends only tables stamped to cross, so a wallet's keys and addresses,
+    rules, imports and connections never can."""
+    assert {s.table for s in records.SOURCES} <= data_version.CROSSES
+    never = {"WalletKey", "WalletAddress", "Rule", "Import", "Connection", "User"}
+    assert not never & {s.table for s in records.SOURCES}
+
+
+def test_an_account_sends_its_rows_and_what_they_use_and_never_another_accounts(server, jane):  # noqa: F811
+    """S11.3.1.1.1: the account, its transactions and splits, the categories they use with
+    their parents, what it holds and the closes of it, and its owner's typed prices for it;
+    never another account's rows, a category only it uses, or another user's typed prices."""
+    me = _jane_id(server)
+    food = _category(server, "Food")
+    grocery = _category(server, "Grocery", parent=food)
+    only_b = _category(server, "Hobby")
+    a, b = _account(jane), _account(jane, "Other")
+    t = _txn(jane, a, categoryId=grocery)
+    _txn(jane, b, categoryId=only_b)
+    x = _add(server, Instrument, symbol="XYZ", name="XYZ Corp", instrumentClass="equity")
+    y = _add(server, Instrument, symbol="NOPE", name="Not held", instrumentClass="equity")
+    _add(
+        server, Holding, accountId=a, instrumentId=x, asOf=dt.date(2026, 3, 1), quantity=Decimal(3)
+    )
+    closes = [
+        _add(
+            server,
+            Price,
+            instrumentId=x,
+            date=dt.date(2026, 3, d),
+            close=Decimal(10 + d),
+            source="test",
+        )
+        for d in (1, 2)
+    ]
+    _add(server, Price, instrumentId=y, date=dt.date(2026, 3, 1), close=Decimal(1), source="test")
+    mine = _add(
+        server, TypedPrice, instrumentId=x, userId=me, date=dt.date(2026, 3, 3), close=Decimal(12)
+    )
+    other = _add(
+        server,
+        TypedPrice,
+        instrumentId=x,
+        userId=SYSTEM_ID,
+        date=dt.date(2026, 3, 3),
+        close=Decimal(9),
+    )
+    opened = _change(server, ("account", a))
+    assert _keys(opened, "Account") == {a}
+    assert _keys(opened, "Transaction") == {t}
+    assert _keys(opened, "Category") == {food, grocery}
+    assert _keys(opened, "Instrument") == {x}
+    assert _keys(opened, "Price") == set(closes)
+    assert _keys(opened, "TypedPrice") == {mine} and other not in _keys(opened, "TypedPrice")
+    assert all(r["itemId"] == a for r in _rows(opened))
+    (acct,) = _rows(opened, "Account")
+    assert acct["row"]["connectionId"] is None and acct["row"]["bitcoinNodeWallet"] is None
+    assert acct["row"]["name"] == "Checking" and "changeSeq" in acct["row"]
+
+
+SYSTEM_ID = ids.SYSTEM
+
+
+def test_a_category_newly_used_crosses_with_the_transaction_that_first_uses_it(server, jane):  # noqa: F811
+    """S11.4.1: a change holds a row written after its `from`, and a row newly used by one; a
+    category used before and unchanged since doesn't cross again."""
+    food, rent = _category(server, "Food"), _category(server, "Rent")
+    a = _account(jane)
+    _txn(jane, a, categoryId=food)
+    link_id = _to_bart(server, ("account", a))
+    peer = _paired(server, link_id)
+    (first,) = _whole_change(server, link_id, peer, 0)
+    assert _keys([first], "Category") == {food}
+    t2 = _txn(jane, a, "2026-03-02", categoryId=rent)
+    _txn(jane, a, "2026-03-03", categoryId=food)
+    (second,) = _whole_change(server, link_id, peer, first["upTo"])
+    assert _keys([second], "Category") == {rent}
+    assert t2 in _keys([second], "Transaction")
+
+
+def test_a_private_tag_never_crosses_and_a_public_one_does(server, jane):  # noqa: F811
+    """S2.6.1, S11.5.2: a transaction's public tags cross with it, never a private one."""
+    a = _account(jane)
+    _txn(jane, a, tags=["mine"])
+    link_id = _to_bart(server, ("account", a))
+    peer = _paired(server, link_id)
+    opened = _whole_change(server, link_id, peer, 0)
+    assert not _rows(opened, "Tag") and not _rows(opened, "TransactionTags")
+    if "public" not in metadata.tables["Tag"].c:
+        return  # every tag is its user's own until tags may be public (S2.6.1)
+    with server.db.tx(unscoped="test") as s:
+        s.query(Tag).update({"public": True})
+    again = _whole_change(server, link_id, peer, 0)
+    assert _rows(again, "Tag") and _rows(again, "TransactionTags")
+
+
+def test_a_wallet_crosses_without_the_node_wallet_or_connection_naming_it(server, jane):  # noqa: F811
+    """S11.3.1.1.1, S11.5.2: an account crosses without its node wallet or its connection's
+    account, and no kind sends a wallet's keys or addresses (`CROSSES` holds neither)."""
+    a = _account(jane, "Cold")
+    acct = metadata.tables["Account"]
+    with server.db.tx(unscoped="test") as s:
+        s.execute(
+            acct.update()
+            .where(acct.c.id == a)
+            .values(bitcoinNodeWallet="moolakata-abc", syncAccount="x")
+        )
+    opened = _change(server, ("account", a))
+    (row,) = _rows(opened, "Account")
+    assert row["row"]["bitcoinNodeWallet"] is None and row["row"]["syncAccount"] is None
+    assert not {"WalletKey", "WalletAddress"} & {r["table"] for r in _rows(opened)}
+    assert not {"WalletKey", "WalletAddress"} & data_version.CROSSES
+
+
+def _person(jane, name: str, sex: str = "female") -> str:  # noqa: F811
+    return _made(make(jane, "Persn", name=name, sex=sex))["id"]
+
+
+def test_a_relationship_crosses_only_between_two_people_both_shared(server, jane):  # noqa: F811
+    """S11.3.1.1.2: a person's row, and each relationship between two people both shared with
+    the viewer; one to someone not shared stays home."""
+    ann, bob = _person(jane, "Ann Doe"), _person(jane, "Bob Doe", "male")
+    cy = _person(jane, "Cy Doe")
+
+    def pair(x, y, relation):  # a symmetric relation names its two in order
+        p1, p2 = sorted((x, y))
+        return _add(server, Relationship, person1Id=p1, person2Id=p2, relation=relation)
+
+    both, alone = pair(ann, bob, "spouse"), pair(ann, cy, "friend")
+    opened = _change(server, ("person", ann), ("person", bob))
+    assert _keys(opened, "Person") == {ann, bob}
+    got = {(r["key"], r["itemId"]) for r in _rows(opened, "Relationship")}
+    assert got == {(both, ann), (both, bob)}
+    assert alone not in _keys(opened, "Relationship")
+
+
+def _gift_plan(jane, server, name: str, shade: int, account: str | None = None):  # noqa: F811
+    plan = _made(make(jane, "GfPln", name=name, sex="female"))
+    doc = _receipt(jane, shade)
+    paid = {"transactionId": _txn(jane, account)} if account else {}
+    gift = _made(make(jane, "Gift", description=f"For {name}", planId=plan["id"],
+                      people=plan["receivers"], status="given", occasionYear=2026, cost="40.00",
+                      receiptIds=[doc], **paid))  # fmt: skip
+    return plan, gift["id"], doc
+
+
+@pytest.mark.parametrize("ticked", [True, False])
+@pytest.mark.parametrize("shared_account", [True, False])
+def test_a_gift_plan_sends_its_gifts_and_documents_only_with_include_receipts(
+    server,
+    jane,  # noqa: F811
+    ticked,
+    shared_account,
+):
+    """S11.3.1.1.3, S11.5.1: the plan, its receivers by name, its gifts, a gift's transaction as
+    a small entry (its account only when that account is shared with the same people, else
+    *an account not shared*), and its documents and their links only with Include receipts."""
+    a = _account(jane)
+    plan, _, doc = _gift_plan(jane, server, "Lisa Doe", 1, account=a)
+    shared = [("gift-plan", plan["id"])] + ([("account", a)] if shared_account else [])
+    opened = _change(server, *shared, receipts=(plan["id"],) if ticked else ())
+    mine = [r for r in _rows(opened) if r["itemId"] == plan["id"]]
+    tables = {r["table"] for r in mine}
+    assert {"GiftPlan", "GiftPlanReceivers", "Gift", "Person", "Transaction"} <= tables
+    (person,) = [r["row"] for r in mine if r["table"] == "Person"]
+    assert person["name"] == "Lisa Doe" and person["birthYear"] is None
+    (paid,) = [r["row"] for r in mine if r["table"] == "Transaction"]
+    assert paid["amount"] == "-5.00" and paid["payee"] is None
+    assert paid["accountId"] == (a if shared_account else None)
+    receipts = {r["key"] for r in mine if r["table"] == "Receipt"}
+    links = {r["row"]["kind"] for r in mine if r["table"] == "ReceiptLink"}
+    assert (receipts, links) == (({doc}, {"gift"}) if ticked else (set(), set()))
+
+
+@pytest.mark.parametrize("ticked", [True, False])
+def test_a_tax_book_sends_its_documents_and_their_file_names_only_with_include_receipts(
+    server,
+    jane,  # noqa: F811
+    ticked,
+):
+    """S11.3.1.3, S11.5.1: the book's own rows and its documents; their file names (the
+    receipts' rows) only with Include receipts, a document's own row holding none."""
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    book = _made(make(jane, "TaxBk", year=2026, filers=[me]))["id"]
+    rid = _receipt(jane, 7)
+    d = _made(make(jane, "TxDoc", bookId=book, form="W-2", issuer="Acme Corp", receiptId=rid))
+    opened = _change(server, ("tax-book", book), receipts=(book,) if ticked else ())
+    assert _keys(opened, "TaxBook") == {book} and _keys(opened, "TaxBookFiler")
+    (row,) = _rows(opened, "TaxDocument")
+    assert row["key"] == d["id"] and "fileName" not in row["row"]
+    assert _keys(opened, "Receipt") == ({rid} if ticked else set())
+    if ticked:
+        (r,) = _rows(opened, "Receipt")
+        assert r["row"]["fileName"] == "r.png" and r["row"]["mediaType"] is None
+
+
+def test_a_portfolio_sends_its_accounts_and_its_benchmarks_closes_from_their_first_day(
+    server,
+    jane,  # noqa: F811
+):
+    """S11.3.1.1.4, S11.3.1.1.5: which accounts it holds, and its benchmark's closes from the
+    earliest day of its accounts, none before."""
+    a = _account(jane)
+    _txn(jane, a, "2026-03-02")
+    p = _made(make(jane, "Portf", name="Mine", accountIds=[a]))["id"]
+    vt = _add(server, Instrument, symbol="VT", name="Total World", instrumentClass="etf")
+    before, after = (
+        _add(server, Price, instrumentId=vt, date=dt.date(2026, 3, d), close=Decimal(100 + d),
+             source="test")
+        for d in (1, 2)
+    )  # fmt: skip
+    opened = _change(server, ("portfolio", p))
+    assert _keys(opened, "Portfolio") == {p} and len(_rows(opened, "PortfolioAccounts")) == 1
+    assert _keys(opened, "Instrument") == {vt}
+    assert _keys(opened, "Price") == {after} and before not in _keys(opened, "Price")
+    assert not _rows(opened, "Transaction")  # its accounts cross as accounts of their own
+
+
+def test_a_budget_sends_its_own_rows_and_the_categories_its_lines_name(server, jane):  # noqa: F811
+    """S11.3.1.2: the budget, the accounts it counts and its plan lines, with the categories they
+    name; never the counted accounts' transactions, which cross as its totals."""
+    food = _category(server, "Food")
+    a = _account(jane)
+    _txn(jane, a, categoryId=food)
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"]
+    from moolakata.store.entities.budgets import BudgetLine
+
+    line = _add(server, BudgetLine, budgetId=b, categoryId=food, fromMonth=dt.date(2026, 3, 1),
+                amount=Decimal(100), cadence="month")  # fmt: skip
+    opened = _change(server, ("budget", b))
+    assert _keys(opened, "Budget") == {b} and len(_rows(opened, "BudgetAccount")) == 1
+    assert _keys(opened, "BudgetLine") == {line} and _keys(opened, "Category") == {food}
+    assert not _rows(opened, "Transaction") and not _rows(opened, "Account")
+
+
+def test_a_giving_plan_sends_its_organisations_and_its_years_donations(server, jane):  # noqa: F811
+    """S11.3.1.4: the plan, its organisations and the donations of its year, none of another."""
+    plan, gifts = _giving(jane, 2026, "1000")
+    opened = _change(server, ("giving-plan", plan))
+    assert _keys(opened, "GivingPlan") == {plan} and len(_rows(opened, "Organisation")) == 1
+    assert _keys(opened, "Donation") == {gifts[2026]}
+
+
+def test_the_copy_holds_every_shared_kinds_rows(server, jane):  # noqa: F811
+    """S11.9.1: the linked copy keeps each shared item's rows in the source's own schema, every
+    kind's, as the change brought them, each under the item it came for."""
+    import json
+
+    from sqlalchemy import create_engine, select
+
+    from moolakata.links import changes, copydb
+
+    me = jane.get("/ui/api/session").json()["user"]["id"]
+    a = _account(jane)
+    _txn(jane, a)
+    ann, bob = _person(jane, "Ann Doe"), _person(jane, "Bob Doe", "male")
+    plan, _, _ = _gift_plan(jane, server, "Lisa Doe", 2)
+    giving, _ = _giving(jane, 2026, "500")
+    shared = {
+        "account": a,
+        "person": ann,
+        "gift-plan": plan["id"],
+        "portfolio": _made(make(jane, "Portf", name="Mine", accountIds=[a]))["id"],
+        "budget": _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"],
+        "tax-book": _made(make(jane, "TaxBk", year=2026, filers=[me]))["id"],
+        "giving-plan": giving,
+    }
+    opened = _change(server, *shared.items(), ("person", bob))
+    engine = create_engine("sqlite://")
+    copydb.metadata.create_all(engine)
+    with engine.begin() as conn:
+        for part in opened:
+            changes._apply_one(conn, part, {}, {})
+        held = conn.execute(select(copydb.Row.c.itemId, copydb.Row.c.tbl, copydb.Row.c.body)).all()
+    own = {"account": "Account", "person": "Person", "gift-plan": "GiftPlan",
+           "portfolio": "Portfolio", "budget": "Budget", "tax-book": "TaxBook",
+           "giving-plan": "GivingPlan"}  # fmt: skip
+    for kind, item in shared.items():
+        mine = {(t, json.loads(b)["id"]) for i, t, b in held if i == item and t == own[kind]}
+        assert mine == {(own[kind], item)}, kind
+    sent = {(r["itemId"], r["table"], r["key"]) for r in _rows(opened)}
+    assert len(held) == len(sent)  # every row sent is kept, once
+
+
+def test_a_projection_sends_no_records(server, jane):  # noqa: F811
+    """S11.3.1.5: a projection crosses as the source works it out, its document alone."""
+    a = _account(jane)
+    grow = {"target": 50000, "date": "2030-01-01", "monthly": 100, "fees": 0.1}
+    pr = _made(make(jane, "Prjct", name="Grow", goal="savings",
+                    builtOn={"kind": "accounts", "ids": [a]}, inputs=grow))["id"]  # fmt: skip
+    opened = _change(server, ("projection", pr))
+    assert not _rows(opened)
+    assert any(d["path"] == f"/projections/{pr}" for p in opened for d in p["docs"])
