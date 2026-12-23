@@ -18,7 +18,8 @@ reverse-proxied to them.
    database key then, and stops once none of its copies is open (S11.10.1).
 4. **The window** (S12.10): its reads go to the worker as they came, path and query unchanged,
    with the person viewing named in `MK-Viewer`, after this server has checked that the
-   copy's shares name them and the copy is unlocked."""
+   copy's shares name them and the copy is unlocked. So do its page and its files, from the
+   release's own pages (`pages_of`), for a source on another release than this server's."""
 
 import contextlib
 import datetime as dt
@@ -181,13 +182,27 @@ def command(srv, version: str | None) -> list[str] | None:
     return [sys.executable, "-I", "-S", "-c", boot, str(site)]
 
 
+def pages_of(srv, version: str | None) -> dict:
+    """Where a worker for `version` finds its release's pages, and that release: this server's
+    own for its own release, the bundle's `ui/` for an installed one (S11.10.1)."""
+    from .. import paths
+
+    if not version or version == srv.version:
+        return {"ui": str(paths.UI), "version": srv.version}
+    ui = catalog.folder(srv.config.data_dir, version, this_arch() or "") / "ui"
+    return {"ui": str(ui), "version": version}
+
+
 class Worker(_Pipe):
     """One release's worker: its process and the copies it has open."""
 
-    def __init__(self, argv: list[str], folders: dict[str, Path]) -> None:
+    def __init__(
+        self, argv: list[str], folders: dict[str, Path], pages: dict | None = None
+    ) -> None:
         super().__init__(None)
         self.argv = argv
         self.folders = folders
+        self.pages = pages
         self.opened: set[str] = set()
         self.lock = threading.Lock()
         self._n = 0
@@ -202,7 +217,9 @@ class Worker(_Pipe):
             close_fds=True,
         )
         self._buf = b""
-        first = json.dumps({"folders": {k: str(v) for k, v in self.folders.items()}}).encode()
+        first = json.dumps(
+            {"folders": {k: str(v) for k, v in self.folders.items()}, "pages": self.pages}
+        ).encode()
         deadline = time.monotonic() + START_LIMIT
         self._send(len(first).to_bytes(4, "big") + first, deadline)
         hello = self._recv(deadline)
@@ -261,7 +278,7 @@ class Workers:
             folders[link_id] = folder(srv.config.data_dir, link_id)
             if w is not None:
                 w.stop()
-            w = self.by_release[version] = Worker(argv, folders)
+            w = self.by_release[version] = Worker(argv, folders, pages_of(srv, version))
             return w
 
     def closed(self, link_id: str) -> None:
@@ -305,9 +322,21 @@ class WindowError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
-def forward(srv, link, viewer: str, method: str, path: str, query: str, body: bytes = b""):
+def forward(
+    srv,
+    link,
+    viewer: str,
+    method: str,
+    path: str,
+    query: str,
+    body: bytes = b"",
+    accept: str = "application/json",
+    page: tuple[tuple[str, str], ...] = (),
+):
     """A read of the linked window, reverse-proxied to the worker of the copy's release:
-    returns its status, headers and body. The caller has checked the person and the unlock."""
+    returns its status, headers and body. The caller has checked the person and the unlock.
+    A request for its page names, in `page`, where its files are and its import map's nonce
+    (`mk-base`, `mk-nonce`), which this server's policy for the page allows."""
     import base64
 
     r = release(srv, link)
@@ -336,7 +365,7 @@ def forward(srv, link, viewer: str, method: str, path: str, query: str, body: by
         method=method,
         path=path,
         query=query,
-        headers=[["mk-viewer", viewer], ["accept", "application/json"]],
+        headers=[["mk-viewer", viewer], ["accept", accept], *([k, v] for k, v in page)],
         body=base64.b64encode(body).decode(),
     )
     if "error" in out:

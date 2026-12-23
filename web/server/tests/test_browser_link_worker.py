@@ -5,6 +5,7 @@ inbox's cap; the household's window says what's missing while no worker can run 
 server's answers are changed in the page, so no release is fetched."""
 
 import json
+import re
 
 import pytest
 from browser import GRID_ROWS
@@ -130,7 +131,15 @@ def test_an_old_release_is_shown_with_its_notice_in_settings_and_its_window(page
         body.update(release="1.2.0", releaseNotice=NOTICE)
         route.fulfill(response=r, body=json.dumps(body))
 
+    def drawn_by_it(route):
+        # The window's page as 1.2.0's own would be (S11.10.1): this server's files, named
+        # as that release's, so the page doesn't ask for its release's own page again.
+        r = route.fetch()
+        html = re.sub(r'(name="mk-version" content=")[^"]*', r"\g<1>1.2.0", r.text())
+        route.fulfill(response=r, body=html)
+
     page.route(f"**/ui/api/linked/{link}", state)
+    page.route(f"**/ui/linked/{link}/", drawn_by_it)
     try:
         visit(page, f"/ui/linked/{link}/")
         if page.locator(".locked-card").count():

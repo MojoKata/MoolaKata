@@ -3,6 +3,7 @@ households share something with you, and unlocking and locking a household's cop
 
 import datetime as dt
 import json
+import re
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import false, select
@@ -18,7 +19,7 @@ from ..store.rows import by_key
 from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, IdOf, Model
-from .deps import Caller, caller, server
+from .deps import Caller, caller, caller_of_files, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["linked"])
 
@@ -347,9 +348,8 @@ def doc(link_id: str, path: str, request: Request, c: Caller = Depends(caller)):
 def _window(request: Request, c: Caller, link_id: str) -> Response:
     """A read of the linked window, reverse-proxied to the worker of its source's release
     once the person and the unlock are checked here (S11.10.1, S12.10.3): its path and query
-    as they came, the person named to it. Its reads alone for now: the window's pages
-    (`/ui/linked/<id>/`) are still this server's own, and are to come from the worker's release
-    too, from the `ui/` its bundle carries (See GH #634)."""
+    as they came, the person named to it. Its page and files come the same way
+    (`release_page`)."""
     from ..links import workers
 
     srv = server(request)
@@ -359,6 +359,101 @@ def _window(request: Request, c: Caller, link_id: str) -> Response:
     try:
         status, headers, body = workers.forward(
             srv, link, c.id, request.method, request.url.path, request.url.query
+        )
+    except workers.WindowError as e:
+        raise Problem(e.status, e.code, e.message) from None
+    return Response(body, status_code=status, headers=dict(headers))
+
+
+# A Host this server names in a page's policy: a name or an address, and a port.
+HOST = re.compile(r"(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?")
+
+
+def _drawn(request: Request, link_id: str, c: Caller):
+    """The link and its release when the window's page and files come from that release's
+    worker (S11.10.1): a source on another release than this server's, which can run here,
+    its copy unlocked. None when this server's own page draws it: its own release, the request
+    for the access key (S12.10.4), what's missing (S12.10.6), and anything refused."""
+    from ..links import workers
+
+    srv = server(request)
+    with srv.db.read(user=c.id) as s:
+        _open(srv, s, c, link_id)
+        link = s.get(Link, link_id)
+    r = workers.release(srv, link)
+    if not r.ready or r.version in (None, srv.version):
+        return None
+    return link, r.version
+
+
+def release_page(request: Request, link_id: str) -> Response | None:
+    """The linked window's page from its source's release, under this server's policy for it
+    (`static.release_csp`); None for this server's own page, which draws the rest: signing in,
+    a household not shared with you, locked, can't show yet, or a page its worker couldn't
+    give."""
+    import secrets
+
+    from ..links import workers
+    from ..static import release_csp
+
+    host = request.headers.get("host", "")
+    if request.url.scheme not in ("http", "https") or not HOST.fullmatch(host):
+        return None
+    try:
+        c = caller(request)
+        drawn = _drawn(request, link_id, c)
+    except Problem:
+        return None
+    if drawn is None:
+        return None
+    link, version = drawn
+    base = f"/ui/linked/{link_id}/v/{version}"
+    # 18 random bytes, as this server's own page's nonce (S17.3.3).
+    nonce = secrets.token_urlsafe(18)  # pragma: no mutate
+    try:
+        status, _, body = workers.forward(
+            server(request),
+            link,
+            c.id,
+            "GET",
+            request.url.path,
+            request.url.query,
+            accept="text/html",
+            page=(("mk-base", base), ("mk-nonce", nonce)),
+        )
+    except workers.WindowError:
+        return None
+    if status != 200:
+        return None
+    origin = f"{request.url.scheme}://{host}"
+    return Response(
+        body,
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": release_csp(origin, base, link_id, nonce),
+        },
+    )
+
+
+def release_file(request: Request, link_id: str, version: str, rel: str) -> Response:
+    """One of the window's files from its source's release, as its worker serves it, kept a
+    year under its release's own path; a page of another release (its source updated since)
+    is told to reload, as this server's own is after an upgrade (S17.3.5)."""
+    from ..links import workers
+
+    c = caller_of_files(request)
+    drawn = _drawn(request, link_id, c)
+    if drawn is None or drawn[1] != version:
+        raise Problem(
+            404,
+            "old-version",
+            "Its household updated MoolaKata; reload the page.",
+            headers={"Cache-Control": "no-store"},
+        )
+    try:
+        status, headers, body = workers.forward(
+            server(request), drawn[0], c.id, "GET", request.url.path, "", accept="*/*"
         )
     except workers.WindowError as e:
         raise Problem(e.status, e.code, e.message) from None

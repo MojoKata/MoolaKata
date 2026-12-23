@@ -54,7 +54,9 @@ def _run(monkeypatch, *jobs: dict) -> list[dict]:
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=stdin))
     monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=stdout))
     locked = []
-    monkeypatch.setattr(worker, "_lock_down", lambda folders: locked.append(folders) or {"x": 1})
+    monkeypatch.setattr(
+        worker, "_lock_down", lambda folders, ui: locked.append(folders) or {"x": 1}
+    )
     assert worker.main() == 0
     return _answers(stdout.getvalue()), locked
 
