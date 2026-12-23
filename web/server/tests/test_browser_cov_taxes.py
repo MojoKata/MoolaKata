@@ -12,6 +12,7 @@ from browser import (
     choices,
     choose,
     client,
+    drawn_row,
     expect_choice,
     made,
     press_in_dialog,
@@ -277,7 +278,9 @@ def test_a_document_added_with_its_file_is_removed_again_and_says_so(browser, ho
     wait(page, ".dialog", problems, state="detached")
     row = page.locator("[role=row]", has_text="Cov Credit Union")
     try:
-        row.locator(".row-tool").click()
+        # The household's book, whose documents its tests add to: the row is scrolled to.
+        grid = '[role=grid][aria-label="Documents received and expected"]'
+        drawn_row(page, grid, "Cov Credit Union").locator(".row-tool").click()
         wait(page, ".dialog footer .btn.danger", problems)
         page.locator(".dialog").get_by_role("button", name="Remove").click()
         ask = page.get_by_role("alertdialog", name="Remove This Document?")
