@@ -19,6 +19,7 @@ from test_copies import setup  # noqa: F401 - the fixture
 from test_link_worker import _jane_id, _set, _shared, _words
 
 from moolakata import paths
+from moolakata.dev.waits import until
 from moolakata.links import workers
 from moolakata.releases import catalog, this_arch
 from moolakata.ui import linked
@@ -103,11 +104,7 @@ def _served_by(client):
 def _reloaded_itself(page, answer) -> None:
     """Once the page asked to reload itself, held by `answer`: what its document ran taken
     (the reload's own wrapper, `jscoverage`), and the reload made."""
-    for _ in range(300):
-        if answer.held:
-            break
-        page.wait_for_timeout(100)
-    assert answer.held, "the page reloads itself"
+    until(page, lambda: answer.held, timeout=30, what="the page reloads itself")
     page.reload()
 
 
