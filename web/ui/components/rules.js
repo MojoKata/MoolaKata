@@ -18,7 +18,7 @@ import { FIELDS } from '../api/fields.js';
 import { Empty, Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
-import { TagsField } from './tags.js';
+import { TagChips, tagsById, TagsField } from './tags.js';
 import { CategoryField } from './categories.js';
 
 const DIRECTIONS = [['any', 'Money in or out'], ['out', 'Money out'], ['in', 'Money in']];
@@ -44,13 +44,19 @@ function when(r) {
   return parts.map((x, i) => html`${i ? ' · ' : ''}${x}`);
 }
 
-/** @param {any} r */
-function sets(r) {
+/**
+ * What a rule sets: its category, the payee shown, and its tags as chips (S2.6.1.5).
+ * @param {any} r @param {Map<string, any>} byId
+ */
+function sets(r, byId) {
+  /** @type {any[]} */
   const parts = [];
   if (r.categoryId) parts.push(`${r.categoryPath}${r.categoryDeleted ? ' (deleted)' : ''}`);
   if (r.payee) parts.push(`shown as ${r.payee}`);
-  if (r.tags.length) parts.push(r.tags.map((/** @type {string} */ t) => `#${t}`).join(' '));
-  return parts.join(' · ');
+  if (r.tags.length) {
+    parts.push(html`<${TagChips} ids=${r.tagIds} names=${r.tags} byId=${byId} />`);
+  }
+  return parts.map((x, i) => html`${i ? ' · ' : ''}${x}`);
 }
 
 /** A rule (S2.7), as its form's draft edits it. */
@@ -132,6 +138,7 @@ function SavedFirst({ children }) {
 export function RulesTab({ id }) {
   useGuide('transactions-rules');
   const res = useApi('/rules');
+  const tagList = useList('/tags');
   const v = /** @type {any} */ (res.data);
   const rows = v ? /** @type {any[]} */ (v.items) : null;
   const fresh = id === 'new';
@@ -178,7 +185,10 @@ export function RulesTab({ id }) {
                   <span class="dim small rule-n">${i + 1}</span>${' '}<a class="grow rule-link"
                     href=${RULES + '/' + r.id}
                     aria-current=${r.id === id ? 'true' : undefined}>${when(r)}<div
-                      class="small">${sets(r)}</div></a>${' '}<span class="rule-moves">${arrow(
+                      class="small">${sets(
+                        r,
+                        tagsById(tagList.data),
+                      )}</div></a>${' '}<span class="rule-moves">${arrow(
                         r,
                         i,
                         i - 1,
@@ -211,9 +221,9 @@ export function RulesTab({ id }) {
         `
         : html`
           <div class="card">
-            <p class="dim" style=${{ margin: 0 }}>${id
-              ? 'This rule is gone: deleted, here or elsewhere.'
-              : 'Choose a rule to see and change it, or Add rule.'}</p>
+            ${id
+              ? html`<${Empty}>This rule is gone: deleted, here or elsewhere</${Empty}>`
+              : html`<${Empty}>No rule chosen</${Empty}>`}
           </div>
         `}
     </div>

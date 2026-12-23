@@ -204,8 +204,10 @@
              that is none's stays in the box, for the caller to refuse or make. The caller
              supplies a component for a slot at the bottom of the list, which the picker draws
              under the options while what is typed is no item's name, handing it what is
-             typed: a record's tags put the **Private** switch and **New Tag** there
-             (S12.18.12.1).
+             typed and the names in it that are none's, in the order typed (a paste may leave
+             several, at commas); what it makes for them goes on as chips with the items the
+             box names, in that order: a record's tags put the **Private** switch and **New
+             Tag** there (S12.18.12.1).
 
           The picker knows nothing of the records behind its chips: each item comes in as its
           key, name and uses, and how its chip looks (a tag's colour and padlock, S2.6.1.5),

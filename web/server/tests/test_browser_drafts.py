@@ -494,7 +494,7 @@ def test_a_form_holding_changes_asks_before_discarding_them(browser, household):
     buttons = page.locator(".dialog-ask-buttons button")
     assert buttons.all_inner_texts() == ["Keep Editing", "Discard", "Save"]
     assert "danger" in (buttons.nth(1).get_attribute("class") or "")
-    assert page.evaluate("document.activeElement.textContent.trim()") == "Keep Editing"
+    expect(buttons.nth(0)).to_be_focused()
     page.keyboard.press("Escape")
     assert page.locator(".dialog-ask").count() == 0
     assert amount_shown(page) == "$12.00", "what was typed stays, at its places"
@@ -1753,7 +1753,14 @@ def test_tags_typed_are_made_with_the_save_and_a_rename_reaches_them(browser, ho
     )
     page.click(':is(tr, [role=row]):has-text("Grand Hotel") .row-tool')
     wait(page, "#f-tags", problems)
-    page.fill("#f-tags", "Travel, work trip")
+    # Names no tag has: each made by New Tag (S12.18.12.1), private as Private starts.
+    new_tag = page.locator(".dialog .tag-slot").get_by_role("button", name="New Tag")
+    page.click("#f-tags")
+    page.keyboard.type("Travel")
+    new_tag.click()
+    page.keyboard.type("work trip")
+    new_tag.click()
+    expect(page.locator(".dialog .tag-box .tag")).to_have_count(2)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     t = next(
