@@ -7,7 +7,7 @@ the arrow keys (S12.17); a tag typed and taken off again before the save is not 
 import json
 
 import pytest
-from browser import made, months_back, pass_on, signed_in, wait
+from browser import drawn_row, made, months_back, pass_on, signed_in, wait
 from edits import make
 from test_browser_rules import new_rule
 from test_budgets import save_plan
@@ -114,7 +114,10 @@ def test_the_tours_pane_is_widened_and_narrowed_by_the_arrow_keys(browser, house
     b = made(make(h.c, "Bdgt", name="Cov tour budget", accountIds=[h.checking["id"]]))
     made(save_plan(h.c, b, f"{months_back(2)}-01", [{"categoryId": cat["id"], "amount": "5.00"}]))
     tab = "/ui/budgets/none/categories"
-    page, problems = signed_in(browser, h, tab, 'button[aria-label="Edit Cov tour toys"]')
+    tree = "[role=grid][aria-label=Categories]"
+    page, problems = signed_in(browser, h, tab, tree)
+    # The household's categories grow with every test a worker runs: its row is scrolled to.
+    drawn_row(page, tree, "Cov tour toys")
     page.click('button[aria-label="Edit Cov tour toys"]')
     wait(page, ".dialog .in-use", problems)
     page.click('.dialog button:has-text("Find Them")')

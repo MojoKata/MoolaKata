@@ -4,10 +4,11 @@ where; any other change says Saved. With no public URL the toast says no invitat
 server's tests hold that case, which needs a server without one)."""
 
 import pytest
-from browser import Household, made, signed_in, wait
+from browser import Household, drawn_row, made, signed_in, wait
 from edits import make
 
 pytestmark = pytest.mark.browser
+USERS = '[role=grid][aria-label="Users"]'
 
 
 def invite(h: Household, username: str, email: str) -> dict:
@@ -17,8 +18,9 @@ def invite(h: Household, username: str, email: str) -> dict:
 
 def edit(browser, h: Household, name: str, fields: dict[str, str]) -> str:
     """The toast once the user's row is edited and saved."""
-    page, problems = signed_in(browser, h, "/ui/users", f'[role=row]:has-text("{name}")')
-    page.click(f'[role=row]:has-text("{name}") .row-tool')
+    page, problems = signed_in(browser, h, "/ui/users", USERS)
+    # The household's users grow with every test a worker runs: the row is scrolled to.
+    drawn_row(page, USERS, name).locator(".row-tool").click()
     dialog = page.locator(".dialog")
     wait(page, '.dialog :text("Email address")', problems)
     for label, value in fields.items():

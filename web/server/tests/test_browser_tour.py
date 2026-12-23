@@ -4,7 +4,7 @@ the page whose links move around the app while it stays; a step ticks itself as 
 it lasts through a reload, its width drags, and ✕ closes it."""
 
 import pytest
-from browser import choose, made, months_back, signed_in, wait
+from browser import choose, drawn_row, made, months_back, signed_in, wait
 from edits import change, make, remove, saved
 from test_budgets import save_plan
 
@@ -13,6 +13,7 @@ from moolakata.dev.waits import until
 pytestmark = pytest.mark.browser
 
 TAB = "/ui/budgets/none/categories"
+TREE = "[role=grid][aria-label=Categories]"
 TOUR = "aside.tour"
 
 
@@ -30,9 +31,11 @@ def test_find_them_starts_a_tour_that_stays_while_its_links_move_around(browser,
     b = made(make(h.c, "Bdgt", name="Browser toys budget", accountIds=[h.checking["id"]]))
     start = f"{months_back(2)}-01"
     made(save_plan(h.c, b, start, [{"categoryId": cat["id"], "amount": "20.00"}]))
-    page, problems = signed_in(browser, h, TAB, 'button[aria-label="Edit Browser toys"]')
+    page, problems = signed_in(browser, h, TAB, TREE)
 
-    # The dialog counts the uses, and Find them closes it and starts the tour.
+    # The dialog counts the uses, and Find them closes it and starts the tour. The household's
+    # categories grow with every test a worker runs: its row is scrolled to.
+    drawn_row(page, TREE, "Browser toys")
     page.click('button[aria-label="Edit Browser toys"]')
     wait(page, ".dialog .in-use", problems)
     until(page, "document.querySelector('.dialog .in-use').textContent.includes('3 uses')")
@@ -96,7 +99,8 @@ def test_a_tour_says_when_nothing_is_left(browser, household):
     cat = made(make(h.c, "Cat", name="Browser kites", kind="expense"))
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(1)}-13",
                   amount="-4.00", payee="Browser kite shop", categoryId=cat["id"]))  # fmt: skip
-    page, problems = signed_in(browser, h, TAB, 'button[aria-label="Edit Browser kites"]')
+    page, problems = signed_in(browser, h, TAB, TREE)
+    drawn_row(page, TREE, "Browser kites")
     page.click('button[aria-label="Edit Browser kites"]')
     wait(page, '.dialog button:has-text("Find Them")', problems)
     page.click('.dialog button:has-text("Find Them")')
