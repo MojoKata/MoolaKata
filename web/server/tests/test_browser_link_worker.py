@@ -7,7 +7,7 @@ it. The server's answers are changed in the page, so no release is fetched."""
 import json
 
 import pytest
-from browser import GRID_ROWS
+from browser import GRID_ROWS, pass_on
 from devapp import api_items, toast, visit, wait_guide
 from playwright.sync_api import expect
 
@@ -28,7 +28,7 @@ def _links(page, **copy) -> list[str]:
     posted: list[str] = []
 
     def listed(route):
-        r = route.fetch()
+        r = pass_on(route)
         body = r.json()
         for link in body["links"]:
             if link.get("linkedCopy") and link["peerName"] == "doe-parents":
@@ -84,7 +84,7 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     link = home["linkId"]
 
     def state(route):
-        r = route.fetch()
+        r = pass_on(route)
         body = r.json()
         body.update(release="1.6.0-dev", releaseMissing="it isn't a published release")
         route.fulfill(response=r, body=json.dumps(body))
@@ -123,7 +123,7 @@ def test_an_old_release_is_shown_with_its_notice_in_settings_and_its_window(page
     link = home["linkId"]
 
     def state(route):
-        r = route.fetch()
+        r = pass_on(route)
         body = r.json()
         body.update(release="1.2.0", releaseNotice=NOTICE)
         route.fulfill(response=r, body=json.dumps(body))
