@@ -10,7 +10,7 @@ from test_link_serve import _made, _paired, _to_bart, jane  # noqa: F401 - fixtu
 
 from moolakata import clock, exactjson
 from moolakata.links import changes, keys, parts, records, serve
-from moolakata.store import data_version
+from moolakata.store import data_version, migrate
 from moolakata.store.entities.links import Link, LinkSent
 
 
@@ -62,7 +62,7 @@ def test_a_first_change_sends_every_record_up_to_its_upto(server, jane):  # noqa
     assert part["full"] is True and part["from"] is None and part["upTo"] >= now
     assert [r["table"] for r in _rows([part])] == ["Account", "Transaction", "Transaction"]
     assert all(r["row"]["changeSeq"] <= part["upTo"] for r in _rows([part]))
-    assert part["release"] == {"version": server.version, "revision": "0096"}
+    assert part["release"] == {"version": server.version, "revision": migrate.head()}
 
 
 def test_only_records_written_after_the_have_cross(server, jane):  # noqa: F811
