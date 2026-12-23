@@ -132,7 +132,7 @@ def test_an_old_release_is_shown_with_its_notice_in_settings_and_its_window(page
     def drawn_by_it(route):
         # The window's page as 1.2.0's own would be (S11.10.1): this server's files, named
         # as that release's, so the page doesn't ask for its release's own page again.
-        r = route.fetch()
+        r = pass_on(route)
         html = re.sub(r'(name="mk-version" content=")[^"]*', r"\g<1>1.2.0", r.text())
         route.fulfill(response=r, body=html)
 
