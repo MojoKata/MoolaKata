@@ -121,7 +121,7 @@ def members(s: Session, budget: Budget, viewer: str | None = None) -> Members:
 
 def named(s: Session, budget: Budget) -> dict[str, Account]:
     """The accounts a budget is built from, which it names, with their kinds and ids, to everyone
-    it is shared with, shared with them or not (S10.3.3): the owner's own that its rows name,
+    it is shared with, shared with them or not (S10.3.4): the owner's own that its rows name,
     the accounts it counts, what pays or feeds one, where a reserve is held and a card a move
     pays. None of their transactions comes with them. Read as the server (`s`). Another's account
     shared with the owner is named only to one it is shared with too, as any account is (R3.4)."""

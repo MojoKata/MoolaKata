@@ -422,7 +422,7 @@ def _sourced(reader, b: str, screen: str, params=None):
 
 
 def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_source(server, jane):  # noqa: F811
-    """S11.3, S10.3.3: Bart's linked budget, which counts Jane's Checking, shared with him, and
+    """S11.3, S10.3.4: Bart's linked budget, which counts Jane's Checking, shared with him, and
     her card, not shared, shows what Lee, reading the same at the source, sees: the same
     figures, the card named with its id in the recurring payments, none of its transactions.
     (The month's lists to sort and of moves are compared on their own.)"""
@@ -487,7 +487,7 @@ def test_a_budgets_totals_leave_the_copy_with_the_budget(server, jane):  # noqa:
 
 
 def test_a_budgets_rows_name_the_accounts_it_is_built_from_by_their_ids(server, jane):  # noqa: F811
-    """S10.3.3, S11.3: a budget's own rows (the accounts it counts and what pays and feeds them,
+    """S10.3.4, S11.3: a budget's own rows (the accounts it counts and what pays and feeds them,
     a reserve's account, a payment to a card) name the owner's accounts by their ids, shared
     with its people or not; another's account shared with the owner only when it crosses as an
     item of its own, as the budget names it to no one else (R3.4): its row of the budget's
@@ -523,7 +523,7 @@ def test_a_budgets_rows_name_the_accounts_it_is_built_from_by_their_ids(server, 
 
 
 def test_a_budget_names_no_transaction_of_an_account_not_shared(server, jane):  # noqa: F811
-    """S10.3.3, S11.3: a transaction the budget leaves out crosses only when its account is
+    """S10.3.4, S11.3: a transaction the budget leaves out crosses only when its account is
     shared with the same people (the pair is its key); a move naming one (landed money) names
     it by a stand-in, so no id of that account's transactions appears in what crosses, though
     the account is named."""
@@ -550,7 +550,7 @@ def test_a_budget_names_no_transaction_of_an_account_not_shared(server, jane):  
 
 
 def test_a_tax_book_names_every_account_it_counts(server, jane):  # noqa: F811
-    """S10.3.3, S8.14.2: an account the book counts is named by its id, shared with the same
+    """S10.3.4, S8.14.2: an account the book counts is named by its id, shared with the same
     people or not, and so is a dependent's account, as its panels name them."""
     from moolakata.store.entities.education import Person
     from moolakata.store.entities.taxes import TaxBookAccount, TaxBookDependent, TaxDependentAccount

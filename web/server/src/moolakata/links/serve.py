@@ -329,7 +329,7 @@ def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[st
     """A budget's monthly totals for one of the peer's people (`viewer`), by key, each worked
     out from a Caller for them when wanted (S11.3.1.2): a month's, the rest its figures read
     (`plan`), and its recurring series. One the person can't read raises `Problem`. Each
-    account it counts is named by its id, shared with them or not (S10.3.3)."""
+    account it counts is named by its id, shared with them or not (S10.3.4)."""
     from ..budgets import totals as bt
     from ..store.entities.budgets import Budget
     from ..ui import budgets

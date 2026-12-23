@@ -479,7 +479,7 @@ def test_a_readers_projection_shows_its_inputs_read_and_run_off(browser, househo
     assert card.locator("#f-retirement-age").inner_text() == "62"
     assert card.locator("#f-contribution").inner_text() == "$30,000.00"
     # The portfolio it is built on isn't shared with the reader: named all the same, never by
-    # its id (S10.3.3).
+    # its id (S10.3.4).
     label = h.c.get(f"/ui/api/projections/{h.extra['retire']['id']}").json()["builtOnLabel"]
     assert label.startswith("Portfolio: ")
     assert card.locator("#f-built-on").inner_text() == label
@@ -490,7 +490,7 @@ def test_a_readers_projection_shows_its_inputs_read_and_run_off(browser, househo
 def test_a_writer_shared_none_of_its_accounts_sees_built_on_off_and_changes_the_rest(
     browser, household, reader
 ):
-    """S6.1, S12.19.1, S10.3.3: a writer shared a projection but none of the accounts it is
+    """S6.1, S12.19.1, S10.3.4: a writer shared a projection but none of the accounts it is
     built on sees Built on read, by the account's name, saying why, never as the first option;
     what they may change stays theirs to, and a save keeps what it is built on."""
     h = household
@@ -520,7 +520,7 @@ def test_a_writer_shared_none_of_its_accounts_sees_built_on_off_and_changes_the_
 def test_a_writer_not_shared_its_portfolio_sees_built_on_off_and_changes_the_rest(
     browser, household, reader
 ):
-    """S6.1, S12.19.1, S10.3.3: a writer shared a projection but not the portfolio it is built
+    """S6.1, S12.19.1, S10.3.4: a writer shared a projection but not the portfolio it is built
     on sees Built on read, by the portfolio's name, saying why, never as the first option; a
     save of the rest keeps the portfolio, never refused as one they didn't choose."""
     h = household
@@ -680,7 +680,7 @@ def test_a_group_and_a_written_email_open_from_their_tools(browser, household, r
 def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
     browser, household, reader
 ):
-    """S7.1.1, S12.19.1, S10.3.3: Rita writes an envelope budget counting a card and a savings
+    """S7.1.1, S12.19.1, S10.3.4: Rita writes an envelope budget counting a card and a savings
     account neither shared with her. The card's line owed, not backed, is hers to cover, the
     budget naming the card; in Where the money is, the money landed in the savings and moved in
     from the budget's checking, transactions she isn't shared, show Assign and Keep as

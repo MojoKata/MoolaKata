@@ -222,7 +222,7 @@ function ThisMonth({ b, month, reloadList }) {
   const canMove = !!b.moves;
   const moveWhy = whyNotAdd('BdgMv', b);
   // Every card the budget counts comes with its id, shared with the viewer or not, so its line
-  // can be covered (S10.3.3).
+  // can be covered (S10.3.4).
   const moveTo = (/** @type {string} */ to = '') =>
     openDialog(MoveDialog, { b, month, rows: v.rows, to, cards: v.cards }).then((x) =>
       x && res.reload()

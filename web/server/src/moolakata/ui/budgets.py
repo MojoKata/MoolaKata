@@ -398,7 +398,7 @@ def _visible(s, viewer: str, account_ids) -> dict[str, str]:
 
 def _names(s, viewer: str, account_ids, budget_id: str) -> dict[str, str]:
     """The names of the accounts a viewer may see, and of those the budget is built from,
-    shared with them or not (S10.3.3); never another account (S7.1.1, S11.3.1)."""
+    shared with them or not (S10.3.4); never another account (S7.1.1, S11.3.1)."""
     wanted = {x for x in account_ids if x}
     out = _visible(s, viewer, wanted)
     if wanted - set(out):
@@ -452,7 +452,7 @@ def shape(s, b: Budget, held: Perms, viewer: str | None = None) -> BudgetRow:
     owner = s.get(User, b.ownerId)
     shared = len(access.holders_of(s, Budget, b.id)) - 1 if held.shareable else 0
     # The accounts it counts and their roles, as the server works them out for the viewer: the
-    # budget names them to everyone it is shared with (S10.3.3).
+    # budget names them to everyone it is shared with (S10.3.4).
     with _as_server(s, b) as (srv, sb):
         accts = _accounts_of(srv, sb, viewer)
         rows = list(srv.scalars(ordered(select(Account).where(Account.id.in_(accts)), "default")))
@@ -655,7 +655,7 @@ def month_out(
     """A month's figures as the screen reads them, for a viewer: the accounts they may see and
     those the budget is built from by name and id (`names`), others as *an account not shared*;
     the transactions of only those they may see (`seen`), the others' added into one row each
-    way; and the projections they may read (S7.1.1, S7.2.1, S10.3.3). The same for a linked
+    way; and the projections they may read (S7.1.1, S7.2.1, S10.3.4). The same for a linked
     copy's figures (S11.3)."""
     return MonthView(
         month=m.month,
@@ -823,7 +823,7 @@ class PlanOut(Model):
 
 def _seen(s, viewer: str, account_ids, budget_id: str) -> set[str]:
     """Of these accounts, those the viewer may see or the budget is built from: a reserve held
-    in another's account they can't see is given to them with no account (S7.1.1, S10.3.3)."""
+    in another's account they can't see is given to them with no account (S7.1.1, S10.3.4)."""
     return set(_names(s, viewer, {x for x in account_ids if x}, budget_id))
 
 
@@ -1131,7 +1131,7 @@ def _move(s, c: Caller, b: Budget, body: MoveIn, move_id: str) -> BudgetMove:
             raise refuse(f, "category-unknown", "Choose a category.")
     if body.cardId is not None:
         # One of the budget's cards, shared with the one moving or not: the budget names it
-        # to everyone it is shared with (S10.3.3).
+        # to everyone it is shared with (S10.3.4).
         with scoping.as_server(s, "an envelope budget's card, to move to its line", False) as srv:
             card = srv.get(Account, body.cardId)
             counted = budgets.account_ids(srv, srv.get(Budget, b.id), c.id, body.month)
@@ -1242,7 +1242,7 @@ def where(budget_id: str, request: Request, c: Caller = Depends(caller), month: 
             held = reserves.held_in(srv, Source(srv, sb, c.id), m)
             owed = {a.id: _card_month(srv, a, m) for a in rows if a.type == "credit-card"}
         # Every account the view names: one reserves are still held in after it left the
-        # budget's accounts (S7.1.7) is named as any other the budget is built from (S10.3.3);
+        # budget's accounts (S7.1.7) is named as any other the budget is built from (S10.3.4);
         # what landed in one is shown only to whoever may see its transactions (S7.1.1).
         wanted = (
             {a.id for a in rows}
@@ -1888,7 +1888,7 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
         )
     ).all()
     # An entry names its account, one the budget counts, to everyone it is shared with
-    # (S10.3.3).
+    # (S10.3.4).
     names = _names(s, c.id, accts, b.id)
     return [
         RecurringRow(
@@ -2093,7 +2093,7 @@ def _ba_rows(s, b: Budget) -> list[BudgetAccount]:
 @router.get("/budgets/{budget_id}/accounts", response_model=list[BudgetAccountOut])
 def budget_accounts(budget_id: str, request: Request, c: Caller = Depends(caller)):
     """The budget's accounts over months, each a record: those the caller can see and those
-    it is built from (S7.1.1, S10.3.3)."""
+    it is built from (S7.1.1, S10.3.4)."""
     with server(request).db.read(user=c.id) as s:
         b, _ = access.budget(s, c.id, budget_id)
         rows = _ba_rows(s, b)

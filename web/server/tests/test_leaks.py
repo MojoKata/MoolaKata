@@ -150,9 +150,9 @@ KNOWN: dict[tuple[str, str], str] = {
         "S8.14.1: a filer named on a book sees it, its year and filers, to accept it"
     ),
     # A budget names the accounts it is built from, by name and id, to everyone it is shared
-    # with, and none of their transactions (S10.3.3).
+    # with, and none of their transactions (S10.3.4).
     **{
-        ("Account", f"/ui/api/budgets{tail}"): "S10.3.3: a budget names the accounts it counts"
+        ("Account", f"/ui/api/budgets{tail}"): "S10.3.4: a budget names the accounts it counts"
         for tail in (
             "",
             "/{budget_id}",

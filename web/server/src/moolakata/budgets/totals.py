@@ -15,7 +15,7 @@ version they were worked out from.
 
 `Basis` is what the second step reads: the budget's own rows and these totals. `Source` reads
 them here; `Copy` from what a link brought (S11.3.1.2), each account by its id, as the budget
-names the accounts it is built from to everyone it is shared with (S10.3.3)."""
+names the accounts it is built from to everyone it is shared with (S10.3.4)."""
 
 import datetime as dt
 from abc import ABC, abstractmethod
@@ -223,7 +223,7 @@ def _d(x) -> str | None:
 
 
 def crossing(mt: MonthTotals) -> dict:
-    """A month's totals as they cross: each account by its id (S10.3.3); the transfers to sort
+    """A month's totals as they cross: each account by its id (S10.3.4); the transfers to sort
     as their sums."""
     return {
         "month": mt.month.isoformat(),
@@ -271,7 +271,7 @@ def arrived(d: dict) -> MonthTotals:
 
 def plan_crossing(src: Source, months: list[dt.date], readable: set[str]) -> dict:
     """What else the figures read at the source (link-protocol.md §6): the accounts the budget
-    is built from, by id, name and kind, shared with the viewer or not (S10.3.3); the categories
+    is built from, by id, name and kind, shared with the viewer or not (S10.3.4); the categories
     the totals name with their parents, each year's Gifts and Giving, and the savings lines'
     projections the viewer may read (S7.2.1)."""
     from ..store.entities.accounts import Account
@@ -378,7 +378,7 @@ class Copy(Basis):
     months: dict[dt.date, MonthTotals]
     years: dict[int, dict[str, Decimal]] = field(default_factory=dict)
     projections: dict[str, tuple[str, Decimal]] = field(default_factory=dict)
-    # The accounts the budget is built from, by id: their names (S10.3.3).
+    # The accounts the budget is built from, by id: their names (S10.3.4).
     accounts: dict[str, str] = field(default_factory=dict)
 
     @classmethod

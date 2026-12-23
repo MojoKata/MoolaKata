@@ -689,7 +689,7 @@ def cash_short(s: Session, server) -> Iterable[Cause]:
         if b is None:
             continue
         # The owner's account not shared with this follower counts, named as the budget
-        # names every account it counts (S7.1.1, S10.3.3).
+        # names every account it counts (S7.1.1, S10.3.4).
         counted = budgets.account_ids(s, b, u.id, today)
         for aid in counted:
             a = s.get(Account, aid)

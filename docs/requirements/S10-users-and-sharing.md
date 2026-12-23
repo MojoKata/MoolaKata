@@ -164,6 +164,16 @@
          remote user has a person too, filled from its server and used only for gifts
          (S10.10.1).
       3. **Settings › Linked Servers** lists each link's users, read only.
+   4. **What an item is built from is named with it.** A budget, a portfolio, a tax book, a
+      gift plan and a projection are built from other items: accounts, for most, and a tax
+      book's dependents are people. Each shows the names, kinds and ids of the items it is
+      built from to everyone it is shared with, shared with them or not, here and on a linked
+      server, and nothing more of them: no transaction's id, date or payee, no balance beyond
+      the item's own figures. An account someone else shared with the owner is named only to
+      one it is shared with too (R3.4), and a portfolio is built, for each viewer, from the
+      accounts in it shared with them (S5.1.1). A name that shouldn't be seen stays home by not
+      sharing what is built on it; the Share dialog's guide says so (*sharing a budget shows the
+      names of the accounts it counts*).
 4. **The Share dialog** lists every active user, then every active group but the built-in
    Admins group, then the people on each linked server, each list alphabetical under a heading
    with a line on what sharing gives; a list with no one in it has no heading (no groups, no

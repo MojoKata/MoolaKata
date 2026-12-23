@@ -90,7 +90,7 @@ def _budget_doc(conn, viewer: str, budget_id: str, screen: str, query: str | Non
     if not rows.get("Budget") or "plan" not in totals:
         return None
     # The accounts shared with them here, whose transactions they see, and those the budget is
-    # built from, named (S10.3.3); any other is *an account not shared*.
+    # built from, named (S10.3.4); any other is *an account not shared*.
     seen = {
         it.id: it.name
         for it in conn.execute(select(copydb.Item).where(copydb.Item.c.kind == "account"))

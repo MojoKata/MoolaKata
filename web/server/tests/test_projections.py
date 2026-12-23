@@ -1086,7 +1086,7 @@ def test_a_viewer_tracks_only_the_accounts_shared_with_them(server, jane):
 
 @pytest.mark.parametrize("kind", ["portfolio", "accounts"])
 def test_one_shared_a_projection_sees_its_results_over_what_it_is_built_on(server, jane, kind):
-    # S6.1, S10.3.3: its results are the projection's, worked out over its owner's accounts,
+    # S6.1, S10.3.4: its results are the projection's, worked out over its owner's accounts,
     # though what it is built on isn't shared with them; named by its name all the same.
     own = new_account(jane, name="Jane's savings", type="savings")
     add(jane, own["id"], "9000.00", "2026-10-01")

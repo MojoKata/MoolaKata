@@ -258,7 +258,7 @@ def test_cash_before_payday_goes_to_each_who_follows_the_budget(server, frozen):
 
 
 def test_cash_before_payday_names_the_account_to_a_follower_not_shared_it(server, frozen):
-    """S7.1.1, S7.6.1, S10.3.3: John follows Jane's budget but doesn't read her Checking: his
+    """S7.1.1, S7.6.1, S10.3.4: John follows Jane's budget but doesn't read her Checking: his
     alert names the account the budget counts, as hers does, and none of its transactions."""
     c, acct, _, b = setup_budget(server)
     john, john_id = _user(server, "john")

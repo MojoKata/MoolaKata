@@ -353,7 +353,7 @@ def _alike(items, item_id: str) -> set[str]:
 def stand_in(item_id: str, transaction_id: str) -> str:
     """A transaction of an account not shared with every one of an item's people, as the
     item's rows name it: the same for that item and transaction every time, and nothing else
-    of it (S10.3.3, S11.3)."""
+    of it (S10.3.4, S11.3)."""
     return "~" + hashlib.sha256(f"{item_id}|{transaction_id}".encode()).hexdigest()[:12]
 
 
@@ -377,7 +377,7 @@ def _txn_account(table: str):
 def _txn_stood_in(col: str) -> Callable:
     """A budget's row naming a transaction (`col`, its account read with it): by its id only
     when its account is shared with the same people, else by a stand-in, so the copy learns no
-    id of a transaction it isn't shared (S10.3.3)."""
+    id of a transaction it isn't shared (S10.3.4)."""
 
     def mask(row: dict, items, m) -> dict:
         if row[col] and m[TXN_ACCOUNT] not in _alike(items, m["_i"]):
@@ -411,7 +411,7 @@ def _on_link(items) -> set[str]:
 
 def _accounts_named(*columns: str) -> Callable:
     """A budget's row naming accounts (`columns`): each by its id, the accounts it is built from
-    named to everyone it is shared with (S10.3.3); another's account shared with its owner
+    named to everyone it is shared with (S10.3.4); another's account shared with its owner
     only when it crosses the link as an item of its own, as the budget names it to no one else
     (R3.4)."""
 
@@ -443,7 +443,7 @@ def _then_extra(*extras: Callable) -> Callable:
 
 def _counted_here(items, item):
     """A budget's account crosses when it is its owner's own, or another's that crosses the
-    link as an item of its own (R3.4, S10.3.3)."""
+    link as an item of its own (R3.4, S10.3.4)."""
     t, acct, budget = T("BudgetAccount"), T("Account"), T("Budget")
     own = select(acct.c.id).where(
         acct.c.ownerId == select(budget.c.ownerId).where(budget.c.id == item).scalar_subquery()
@@ -693,7 +693,7 @@ SOURCES: tuple[Source, ...] = (
         match="instrumentId",
         keep=_benchmark_since,
     ),
-    # A budget's own rows, the accounts they name by their ids (S10.3.3), and the categories
+    # A budget's own rows, the accounts they name by their ids (S10.3.4), and the categories
     # they name; a transaction of an account not shared with the same people by a stand-in, or
     # not at all where it is a row's key. Its monthly totals cross apart.
     Source("budget", "Budget"),
@@ -724,7 +724,7 @@ SOURCES: tuple[Source, ...] = (
     ),
     Source("budget", "BudgetReview", "budgetId", "month"),
     Source("budget", "Category", reach=_BUDGET_CATEGORIES + _parents(_BUDGET_CATEGORIES)),
-    # A tax book's own rows, the accounts it counts and its dependents' by their ids (S10.3.3);
+    # A tax book's own rows, the accounts it counts and its dependents' by their ids (S10.3.4);
     # its documents' file names and files only with Include receipts (S11.5.1): without, a
     # document has no file name to cross, as its row holds none.
     Source("tax-book", "TaxBook"),

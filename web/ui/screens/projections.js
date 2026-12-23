@@ -1114,7 +1114,7 @@ function BuiltOn({ value, onChange: given, error, label }) {
   ]);
   // Shared none of the accounts it is built on, or not its portfolio, a writer can't choose
   // among them: shown off by name, saying why, never as the first option; a save keeps them
-  // (S6.1, S10.3.3).
+  // (S6.1, S10.3.4).
   const unseen = picked
     ? null
     : value.kind === 'accounts' && !value.ids?.length

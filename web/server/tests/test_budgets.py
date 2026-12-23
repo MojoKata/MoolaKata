@@ -553,7 +553,7 @@ def test_recurring_finds_series_and_flags_missed_and_changed():
 
 
 def test_a_shared_budget_names_the_accounts_it_counts_to_its_viewer(server, frozen):
-    # S7.1.1, S10.3.3: a receiver sees the owner's recurring payments, and the account behind
+    # S7.1.1, S10.3.4: a receiver sees the owner's recurring payments, and the account behind
     # one by its name and id, shared with them or not.
     c, acct, _, b = setup_budget(server)
     for m in (7, 8, 9, 10):

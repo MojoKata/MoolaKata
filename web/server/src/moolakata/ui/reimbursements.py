@@ -32,7 +32,7 @@ class Offer(Model):
 class AwaitingRow(Model):
     # No ids, date, payee, category, owed-by or age: an account not shared with the viewer,
     # named, as the budget names the accounts it counts, its rows added into one (S7.1.1,
-    # S10.3.3).
+    # S10.3.4).
     spendingId: str | None
     splitId: str | None
     date: dt.date | None
@@ -84,7 +84,7 @@ def awaiting(budget_id: str, request: Request, c: Caller = Depends(caller)):
     back among the caller's own accounts and those they can change. Once access to the budget
     is checked, read as the server reads it: every account `members` gives the caller, the
     owner's own among them; of one not shared with the caller, its name alone, never its rows'
-    ids, dates or payees, its rows added into one (S7.1.1, S10.3.3)."""
+    ids, dates or payees, its rows added into one (S7.1.1, S10.3.4)."""
     today = clock.today()
     with server(request).db.read(user=c.id) as s:
         b, _ = access.budget(s, c.id, budget_id)
@@ -92,7 +92,7 @@ def awaiting(budget_id: str, request: Request, c: Caller = Depends(caller)):
                                False) as srv:  # fmt: skip
             accts = budgets.account_ids(srv, srv.get(Budget, b.id), c.id, today)
             items = [x for x in reimbursements.marked(srv, accts) if x.awaited > 0]
-            # The budget names every account it counts (S10.3.3).
+            # The budget names every account it counts (S10.3.4).
             named = {
                 a.id: a.name for a in srv.scalars(select(Account).where(Account.id.in_(accts)))
             }

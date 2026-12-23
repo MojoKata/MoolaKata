@@ -196,7 +196,7 @@ def test_the_source_and_a_linked_copy_work_out_the_same_figures(unscoped, method
 def test_an_account_not_shared_is_named_by_its_id_and_name_and_the_figures_are_unchanged(
     unscoped,
 ):
-    """S10.3.3, S11.3: an account the budget counts that isn't shared with the viewer crosses
+    """S10.3.4, S11.3: an account the budget counts that isn't shared with the viewer crosses
     in the totals and the rows by its id, and in the plan by its name and kind; the figures
     worked out are the same, its card's amount owed among them, and none of its transactions
     crosses."""
@@ -223,7 +223,7 @@ def test_an_account_not_shared_is_named_by_its_id_and_name_and_the_figures_are_u
 
 
 def test_accounts_shared_with_the_viewer_alone_are_matched_up_by_their_ids_in_the_copy(unscoped):
-    """S10.3.3, S11.3: the budget's rows name its accounts by their ids, shared with both its
+    """S10.3.4, S11.3: the budget's rows name its accounts by their ids, shared with both its
     people or not, so a reserve's account and a payment to a card come out as at the source."""
     s, owner = unscoped
     w = _World(s, owner)

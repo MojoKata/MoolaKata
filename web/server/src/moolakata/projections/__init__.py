@@ -398,7 +398,7 @@ class Prepared:
 def base_of(s: Session, p: Projection, viewer: str) -> BuiltOn:
     """What it is built on today. Its owner reads their own; one it is shared with sees its
     results (S6.1), worked out as the server over the owner's accounts, and the portfolio or
-    accounts it is built on by name, shared with them or not (S10.3.3)."""
+    accounts it is built on by name, shared with them or not (S10.3.4)."""
     spec = json.loads(p.builtOn)
     if viewer == p.ownerId:
         return built_on(s, viewer, spec)

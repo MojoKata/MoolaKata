@@ -306,7 +306,7 @@ def _no_transactions(server, text: str, *hidden: dict) -> None:
 
 
 def test_a_receiver_sees_the_owners_figures_and_the_accounts_it_counts_by_name(server, frozen):
-    """S7.1.1, S10.3.3: Bob's month counts Jane's card and her Ally Savings as hers does, spent,
+    """S7.1.1, S10.3.4: Bob's month counts Jane's card and her Ally Savings as hers does, spent,
     To Budget and the reserve alike, and names both, with their ids, though neither is shared
     with him: as the card's payment line, in a move into it and where the reserve is held; none
     of their transactions. His change to the reserve's line keeps where it is held."""
@@ -349,7 +349,7 @@ def test_a_receiver_sees_the_owners_figures_and_the_accounts_it_counts_by_name(s
 
 
 def test_where_the_money_is_names_the_budgets_accounts_to_the_receiver(server, frozen):
-    """S7.1.1, S7.10.4, S10.3.3: Bob's Where the money is holds the reserve in Ally Savings,
+    """S7.1.1, S7.10.4, S10.3.4: Bob's Where the money is holds the reserve in Ally Savings,
     with the interest landed there, and the card's payments, as Jane's does, each account the
     budget counts named with its id though not shared with him, none of their transactions."""
     c, bob, b, _, card, ally = _household(server)
@@ -447,7 +447,7 @@ def test_a_receiver_sees_the_amounts_of_an_account_not_shared_but_not_its_transa
 def test_a_receivers_other_views_count_the_owners_accounts_not_shared_with_them(server, frozen):
     """S7.1.1: Bob's review, its loose ends and what changed since Jane reviewed it, his
     dashboard's budget card, cash flow, trends, a comparison and an estimate count Jane's card
-    and Ally Savings as hers do, and name them as hers do (S10.3.3)."""
+    and Ally Savings as hers do, and name them as hers do (S10.3.4)."""
     c, bob, b, cat, card, ally = _household(server)
     base = f"/ui/api/budgets/{b['id']}"
     assert c.post(f"{base}/review", json={"month": "2026-10-01"}).is_success

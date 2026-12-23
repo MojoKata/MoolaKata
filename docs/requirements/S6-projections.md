@@ -5,13 +5,14 @@
    sets, S6.3.2), and whether it is **active** (S6.7). It is shared like an account (S10.3): a
    viewer sees its results, worked out over its owner's accounts and set, and the values and
    tracking of only the accounts shared with them. What it is
-   built on, when it isn't shared with them, is named *a portfolio not shared with you* or
-   *an account not shared with you*. The value it starts from is one of its results; the mix
+   built on is named to them as its owner names it, shared with them or not (S10.3.4): the
+   portfolio's name, the account's, or how many accounts. The value it starts from is one of
+   its results; the mix
    of asset classes it starts from is what the accounts hold, shown only to one shared every
    account it is built on (S5.1.1): to another, *its mix: not shared with you*. One who may
    change it, its owner too, chooses among the accounts shared with them, and those that
    aren't stay as they are; shared none of them, or built on a portfolio not shared with them, they see what it
-   is built on as *not shared with you*, shown off, and change the rest, and it stays built on
+   is built on by its name, shown off, and change the rest, and it stays built on
    them.
    1. **Built on** chosen accounts, one or several, a portfolio, or a typed amount for a
       what-if. Built on accounts or a portfolio, it starts from their **current values** each
@@ -19,8 +20,9 @@
       portfolio its owner no longer reads (deleted, or no longer shared with them), it waits
       for them to choose again: it says *Choose a portfolio.* in place of its figures, and a
       save asks for that choice. It names a deleted portfolio, marked deleted (*Portfolio: Nest
-      egg (deleted)*), only to one who read it until it was deleted (R3.14); one no longer
-      shared with them, deleted since or not, is *a portfolio not shared with you*.
+      egg (deleted)*), only to one who read it until it was deleted (R3.14); to anyone else,
+      one its owner no longer reads, deleted since or not, is *a portfolio not shared with
+      you*.
    2. **Contributions**: an amount, a year for retirement and a month for education and a
       savings target, as their answers are worded; its growth per year (0% by default); and
       **until** when. By default they go on until retirement (the year the last of its people
