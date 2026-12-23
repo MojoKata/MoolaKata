@@ -219,12 +219,12 @@ preparer.
       for its removals and narrowings alone, so a share taken back, or someone taken off one,
       still crosses, as an end does (S11.4). The field starts empty, its **default** fills in
       `1d` and its **max** `52w` (R3.11); a blank is refused. *Resume now* ends it early. A paused link shows when it resumes, and isn't alerted as unreachable.
-   3. **The linked copy**: the changes waiting to be applied (*waiting for an unlock* at the
-      inbox's cap, S11.9.5.4), when its access key was made and by whom, whether it is
-      unlocked (by whom, and when it will lock), and the source's release with whether this
-      server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and the notice for a
-      release more than 12 months old, S11.10.4, S11.10.5), with *Create
-      the access key* (S11.9.2), **Allow downloads** (S11.10.2), *Lock now* and *Reset copy*
+   3. **The linked copy**: the changes waiting to be applied (*inbox full* at the inbox's
+      cap, waiting for an unlock, S11.9.5.4), when its access key was made and by whom,
+      whether it is unlocked (by whom, and when it will lock), and the source's release with
+      whether this server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and the
+      notice for a release more than 12 months old, S11.10.4, S11.10.5), with *Create the
+      access key* (S11.9.2), **Allow downloads** (S11.10.2), *Lock now* and *Reset copy*
       (S11.9.8). The section also sets **Release linked keys after** (S11.9.4), one hour
       unused by default.
 8. **Audit**: a link's records go to this household's Activity, where admins see them, a link
@@ -332,9 +332,9 @@ preparer.
          While a copy stays unlocked, new pulls are applied as they arrive.
       4. When the inbox reaches 1,000 changes or 500 MB, the server takes no more data for
          that link and keeps what it has: its pulls bring only what is shared and removed
-         (S11.4), and the link shows *waiting for an unlock*. Once the copy is unlocked and
-         its inbox applied, the next pull carries on from the last change it received, so
-         nothing is discarded or sent twice.
+         (S11.4), and the link shows *inbox full*, waiting for an unlock. Once the copy is
+         unlocked and its inbox applied, the next pull carries on from the last change it
+         received, so nothing is discarded or sent twice.
       5. A locked copy still shows its sync state from the main database: *synced 5 minutes
          ago · 12 changes waiting · locked*, or *synced 2 days ago · waiting for an unlock*
          at the cap.

@@ -1,8 +1,8 @@
 """A linked copy's release, as the screens show it, against the seeded dev server (requirements
 S11.7.3, S11.10, S12.10.6): Settings › Linked Servers says whether doe-parents' release runs
-here, with Allow Downloads while downloads aren't allowed, and *waiting for an unlock* at the
-inbox's cap; the household's window says what's missing while no worker can run it. The
-server's answers are changed in the page, so no release is fetched."""
+here, with Allow Downloads while downloads aren't allowed, and *inbox full* (waiting for an
+unlock) at the inbox's cap; the household's window says what's missing while no worker can run
+it. The server's answers are changed in the page, so no release is fetched."""
 
 import json
 
@@ -73,9 +73,7 @@ def test_settings_says_a_release_runs_here_and_a_full_inbox_waits_for_an_unlock(
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         expect(row.locator('[data-help="its-release"] .pill')).to_have_text("ready")
         expect(row.get_by_role("button", name="Allow Downloads")).to_have_count(0)
-        expect(row.locator('[data-help="waiting-for-an-unlock"] .pill')).to_have_text(
-            "waiting for an unlock"
-        )
+        expect(row.locator('[data-help="inbox-full"] .pill')).to_have_text("inbox full")
     finally:
         _unroute(page)
     assert page.problems == []

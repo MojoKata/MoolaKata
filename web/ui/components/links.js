@@ -227,8 +227,8 @@ const linkColumns = (rows, fmt, act, pause) => [
   },
 ];
 
-// The inbox at its cap while the copy is locked (S11.9.5.4).
-const WAITING_WHY = 'The inbox is full: no more data is pulled until someone unlocks the copy. ' +
+// The inbox at its cap while the copy is locked: *inbox full*, waiting for an unlock (S11.9.5.4).
+const WAITING_WHY = 'Waiting for an unlock: no more data is pulled until someone unlocks the copy. ' +
   'What is shared and removed still arrives, and the next pull after the unlock carries on from here.';
 
 /**
@@ -312,9 +312,9 @@ const copyColumns = (fmt, act, reload) => [
       }${
         c.waitingForUnlock
           ? html`
-            <div data-help="waiting-for-an-unlock">
+            <div data-help="inbox-full">
               <${StatePill} tone="warn"
-                why=${WAITING_WHY}>waiting for an unlock</${StatePill}></div>
+                why=${WAITING_WHY}>inbox full</${StatePill}></div>
           `
           : ''
       }</span>`;
