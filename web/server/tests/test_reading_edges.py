@@ -110,11 +110,48 @@ def sent(w: Worker) -> tuple[dict, bytes]:
     return head, rest[4:]
 
 
-def test_a_worker_that_never_says_it_is_ready_couldnt_start(started):
+def test_a_worker_that_never_says_it_is_ready_couldnt_start(started, caplog):
+    """S9.8.4.2: the person is told only that it couldn't; the log says why (See GH #703)."""
     started(frame({"ready": False}))
     w = Worker()
-    assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
     assert w.proc is None and w.user is None
+    [said] = caplog.messages
+    assert said.startswith(
+        "the reader couldn't start: OSError(\"the reader didn't start\"), exit code -9, after "
+    )
+    assert said.endswith(" s; its error output ends:\n(nothing)")
+
+
+def test_a_worker_that_cant_be_run_logs_no_exit_code(monkeypatch, caplog):
+    """Its command refused outright (no memory for it, its Python gone): no process, so no
+    exit code, and nothing it wrote."""
+
+    def refused(*a, **k):
+        raise OSError("no such file")
+
+    monkeypatch.setattr(subprocess, "Popen", refused)
+    w = Worker()
+    w.proc = SimpleNamespace(poll=lambda: 1, stdin=io.BytesIO(), stdout=io.BytesIO())
+    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+    [said] = caplog.messages
+    assert said.startswith("the reader couldn't start: OSError('no such file'), exit code None,")
+    assert w.proc is None and w._err is None
+
+
+def test_a_worker_with_no_room_for_its_error_output_logs_it_wrote_nothing(monkeypatch, caplog):
+    def full():
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(reading.tempfile, "TemporaryFile", full)
+    w = Worker()
+    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+    [said] = caplog.messages
+    assert said.startswith("the reader couldn't start: OSError('No space left on device'),")
+    assert said.endswith(" s; its error output ends:\n(nothing)")
 
 
 @pytest.mark.parametrize(("data_dir", "refused"), [(None, ""), ("/srv/data", "/srv/data")])
@@ -123,21 +160,24 @@ def test_the_worker_is_this_python_isolated_with_only_its_pipes(
 ):
     """S9.8.4.2: this Python in isolated mode (nothing of the server's directory or user site
     on its path), the worker's module and the data directory its sandbox refuses, or none; no
-    environment, no file descriptor but its pipes, and its error output thrown away."""
+    environment, no file descriptor but its pipes and its error output: a file of its own,
+    never a pipe nobody drains, let go once it is ready (See GH #703)."""
     started(frame(READY))
     made = subprocess.Popen
     asked = []
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: asked.append((a, k)) or made())
-    Worker(data_dir)._start()
+    w = Worker(data_dir)
+    w._start()
     [(args, kwargs)] = asked
     assert args == ([sys.executable, "-I", "-m", "moolakata.receipts.worker", refused],)
     assert kwargs.get("close_fds", True) is True, "Popen's own default closes them too"
+    err = kwargs.pop("stderr")
     assert {k: v for k, v in kwargs.items() if k != "close_fds"} == {
         "stdin": subprocess.PIPE,
         "stdout": subprocess.PIPE,
-        "stderr": subprocess.DEVNULL,
         "env": {},
     }
+    assert isinstance(err, io.BufferedRandom) and err.closed and w._err is None
 
 
 @pytest.mark.parametrize(("after", "ready"), [(120, True), (120.001, False)])

@@ -294,7 +294,6 @@ function PairDialog({ close, paired }) {
   }, []);
   return html`
     <${Dialog} title="Pair a Connector" close=${close} onSubmit=${() => close(true)}
-      note="The code works once, for 24 hours."
       footer=${html`
         <button type="button" class="btn" disabled=${!made} onClick=${() =>
           navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy

@@ -1,7 +1,7 @@
 // The Gifts screen's dialogs (requirements S7.7, S7.8, S10.10): a gift plan, a person, and a
 // gift; and what the screen and they share: the statuses, the people's names, and who may give
 // in a plan or read it.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
@@ -9,12 +9,16 @@ import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { useDialogGuide } from '../components/help.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
-import { Field, Input, Seg, Select, Switch } from '../kit/fields.js';
+import { Field, Input, NumberInput, Seg, Select, Switch } from '../kit/fields.js';
 import { Reads } from '../components/reads.js';
 import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
-import { ACCEPT, uploadAll } from '../components/receipt.js';
-import { dec } from '../kit/dec.js';
+import { ACCEPT, GiftLineRec, uploadAll } from '../components/receipt.js';
+import { addsUp, followed, giftCost, leftOf } from '../components/receipt-lines.js';
+import { ListGrid, useTyped } from '../components/listgrid.js';
+import { isTicked } from '../kit/grid/selection.js';
+import { Amt } from '../kit/amount.js';
+import { Dec, dec } from '../kit/dec.js';
 import { READ_ONLY, Record as Rec, whyNot, whyRead } from '../app/draft.js';
 import { birthYearDiffers } from '../app/warnings.js';
 import { FIELDS } from '../api/fields.js';
@@ -266,11 +270,11 @@ export function PersonDialog({ close, person: p }) {
                   ? html`<${RecField} rec=${who} name="private" label="Private" />`
                   : null}
               </div>
-              <div class="small">${p?.relation
-                ? html`<b>${
+              ${p?.relation
+                ? html`<div class="small"><b>${
                   p.relation[0].toUpperCase() + p.relation.slice(1)
-                }</b> to you, worked out from relationships.`
-                : 'How they’re related to you is worked out from relationships.'}</div>
+                }</b> to you</div>`
+                : null}
               ${relations.length
                 ? html`
                   <div class="small dim" data-help="their-relationships"
@@ -315,7 +319,7 @@ export const personOf = (out) => {
 /**
  * New Person… over the plan's dialog (S12.15.7): a person the plan's draft makes, filled in
  * here. **Done** keeps them in that draft, unsaved, and they are saved with the plan, or not;
- * **Cancel** puts back what this changed. A name already here shows that person instead, to
+ * **Discard** puts back what this changed. A name already here shows that person instead, to
  * use them (S10.10.3). Closes with `{ id }` of the person kept, `{ use }` of the one already
  * here, or nothing.
  * @param {{ close: (v?: any) => void, draft: import('../app/draft.js').Draft }} p
@@ -831,7 +835,9 @@ export function GiftDialog({ close, gift, start, fromRow }) {
   const hols = useList('/holidays');
   const buys = useList('/gifts/purchases');
   const who = useChoices();
-  const f = useDraft((draft) => {
+  // How many of each line the gift used as saved, which it may keep (S7.8.9.1).
+  const saved = useRef(/** @type {Map<string, any>} */ (new Map()));
+  const f = useDraft(async (draft) => {
     if (gift) {
       const r = draft.load(GiftRec, {
         id: gift.id,
@@ -845,6 +851,14 @@ export function GiftDialog({ close, gift, start, fromRow }) {
         receiptIds: gift.documents.map((/** @type {any} */ d) => d.id),
       });
       r.recorder = gift.madeBy;
+      // The lines its cost is made of, saved and taken away with it (S7.8.9.3).
+      const got = await api.get(`/gifts/${gift.id}/lines`);
+      saved.current = new Map();
+      for (const l of got.items) {
+        const { id, version, giftId, lineId, quantity } = l;
+        draft.load(GiftLineRec, { id, version, giftId, lineId, quantity });
+        saved.current.set(lineId, quantity);
+      }
       return;
     }
     const r = draft.add(GiftRec, {
@@ -921,6 +935,7 @@ export function GiftDialog({ close, gift, start, fromRow }) {
     }
   };
   const received = rec?.get('status') === 'received';
+  const fromLines = useLinesOffer(ids, saved.current);
   // Read from its row, what the row shows is left out (S12.18.6.5).
   const onRow = !!fromRow && !canWrite && !thanksOnly;
   const occasionOptions = /** @type {[string, string][]} */ ([
@@ -1034,6 +1049,16 @@ export function GiftDialog({ close, gift, start, fromRow }) {
                     ]} />
                     </${Field}>
                     </div>
+                    <div class="toolbar" style=${{ margin: '-6px 0 10px' }}>
+                      <${Action} class="btn sm" data-help="cost-from-lines"
+                        why=${canWrite ? fromLines.why : readWhy} onClick=${() =>
+                          fromLines.receipt && f.draft &&
+                          openDialog(CostFromLinesDialog, {
+                            draft: f.draft,
+                            gift: rec,
+                            receipt: fromLines.receipt,
+                            saved: saved.current,
+                          })}>Cost from Lines…</${Action}></div>
                     <${RecField} rec=${rec} name="cash" label="Given in money" />
                     <div class="row">
                       <${RecField} rec=${rec} name="store" label="Where bought" id="store" />
@@ -1073,6 +1098,193 @@ export function GiftDialog({ close, gift, start, fromRow }) {
         `
         : null}
     </${DraftDialog}>
+  `;
+}
+
+/**
+ * The receipt a gift's cost may be filled from (S7.8.9): of those kept with it, the first whose
+ * lines add up and leave some line for it; else why none does, Cost from Lines… shown off with
+ * it. `saved` is how many of each line the gift used as saved.
+ * @param {string[]} ids @param {Map<string, any>} saved
+ * @returns {{ receipt: any | null, why: string | null }}
+ */
+function useLinesOffer(ids, saved) {
+  const [got, setGot] = useState(/** @type {any[] | null} */ (null));
+  const key = ids.join();
+  useEffect(() => {
+    let live = true;
+    Promise.all(ids.map(async (id) => {
+      const [r, l] = await Promise.all([
+        api.get(`/receipts/${id}`),
+        api.get(`/receipts/${id}/lines`),
+      ]);
+      return { id, amount: r.amount, tax: r.tax, lines: l.items };
+    })).then((x) => live && setGot(x), () => live && setGot([]));
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  const withLines = (got || []).filter((r) => r.lines.length);
+  if (!withLines.length) return { receipt: null, why: 'No receipt with lines is attached' };
+  const adding = withLines.filter((r) => addsUp(r.lines, r.tax, r.amount));
+  if (!adding.length) {
+    return { receipt: null, why: "The receipt's lines don't add up to its total" };
+  }
+  const left = adding.find((r) =>
+    r.lines.some((/** @type {any} */ l) =>
+      !Dec.of(l.amount).isNegative() && leftOf(l, saved.get(l.id)).gt(Dec.parse('0'))
+    )
+  );
+  return left
+    ? { receipt: left, why: null }
+    : { receipt: null, why: "Every line is another gift's" };
+}
+
+/**
+ * Cost from Lines… over the gift's dialog (S7.8.9, S12.15.7): the receipt's lines that are
+ * left, each ticked as the gift and, on a line of several, how many of it; a discount goes with
+ * the line above it, in the same share. **Done** puts the cost in the gift's draft and makes the
+ * gift's lines there match what is ticked, saved with the gift, or not; **Discard** leaves the
+ * draft as it was.
+ * @param {{ close: (v?: any) => void, draft: import('../app/draft.js').Draft, gift: GiftRec,
+ *   receipt: { id: string, tax: any, lines: any[] }, saved: Map<string, any> }} p
+ */
+function CostFromLinesDialog({ close, draft, gift, receipt, saved }) {
+  useDialogGuide('dialog-cost-from-lines');
+  const lines = receipt.lines;
+  const by = followed(lines);
+  const ZERO = Dec.parse('0');
+  const left = (/** @type {any} */ l) => leftOf(l, saved.get(l.id));
+  const own =
+    () => /** @type {GiftLineRec[]} */ (draft.records.filter((/** @type {any} */ x) =>
+      x instanceof GiftLineRec && x.get('giftId') === gift.id &&
+      lines.some((/** @type {any} */ l) => l.id === x.get('lineId'))
+    ));
+  const [start] = useState(() =>
+    new Map(
+      own().filter((x) => !x.removed).map((x) => [x.get('lineId'), String(x.get('quantity'))]),
+    )
+  );
+  const [picked, setPicked] = useState(() => new Map(start));
+  const typed = useTyped();
+  // A line is offered while some of it is left for this gift; a discount with its line.
+  const shown = lines.filter((/** @type {any} */ _l, /** @type {number} */ i) => {
+    const owner = lines[by[i]];
+    return !Dec.of(owner.amount).isNegative() && left(owner).gt(ZERO);
+  });
+  const discount = (/** @type {any} */ l) => Dec.of(l.amount).isNegative();
+  /** @param {any} l */
+  const problem = (l) => {
+    const q = picked.get(l.id);
+    if (q == null) return null;
+    if (q === '' || !Dec.of(q).gt(ZERO)) return 'More than none.';
+    return Dec.of(q).gt(left(l)) ? `At most ${left(l)}: the rest is another gift's.` : null;
+  };
+  const cost = giftCost(lines, new Map([...picked].map(([k, v]) => [k, v || '0'])), receipt.tax);
+  const changed = () =>
+    picked.size !== start.size || [...picked].some(([k, v]) => start.get(k) !== v);
+  const done = () => {
+    if (shown.some((/** @type {any} */ l) => problem(l))) return false;
+    if (picked.size) gift.set('cost', cost.cost);
+    for (const x of own()) {
+      const q = picked.get(x.get('lineId'));
+      if (q == null) {
+        if (!x.removed) draft.remove(x);
+        continue;
+      }
+      if (x.removed) draft.unremove(x);
+      x.set('quantity', q);
+    }
+    for (const [lineId, quantity] of picked) {
+      if (!own().some((x) => x.get('lineId') === lineId)) {
+        draft.add(GiftLineRec, { giftId: gift.id, lineId, quantity });
+      }
+    }
+    close(true);
+    return true;
+  };
+  return html`
+    <${Dialog} title="Cost from Lines" wide close=${() => close(null)} changed=${changed}
+      save=${() => Promise.resolve(done())} onSubmit=${() => done()} footer=${html`
+        <button type="button" class="btn" data-cancel>Discard</button>
+        <button class="btn primary">Done</button>
+      `}>
+      <div data-help="tick" id="x-tick">
+        <${ListGrid} label="Lines left" name="gift-lines" rows=${shown} readonly=${false}
+          rowKey=${(/** @type {any} */ l) => l.id}
+          selection=${{ all: false, ids: new Set(picked.keys()) }}
+          canTick=${(/** @type {any} */ l) => !discount(l)}
+          onSelect=${(/** @type {any} */ sel) => {
+            const next = new Map();
+            for (const l of shown) {
+              if (discount(l) || !isTicked(sel, l.id)) continue;
+              next.set(l.id, picked.get(l.id) ?? String(left(l)));
+            }
+            setPicked(next);
+          }}
+          columns=${[
+            {
+              id: 'description',
+              header: 'Description',
+              grow: true,
+              min: 160,
+              cell: (/** @type {any} */ l) => (discount(l) ? `↳ ${l.description}` : l.description),
+            },
+            {
+              id: 'left',
+              header: 'Left',
+              width: 70,
+              num: true,
+              help: 'qty',
+              cell: (/** @type {any} */ l) => (discount(l) ? '' : String(left(l))),
+            },
+            {
+              id: 'qty',
+              header: 'Qty',
+              width: 90,
+              num: true,
+              help: 'qty',
+              cell: (/** @type {any} */ l) => picked.get(l.id) ?? '',
+              edit: {
+                can: (/** @type {any} */ l) =>
+                  !discount(l) && picked.has(l.id) && Dec.of(l.quantity).gt(Dec.parse('1')),
+                draw: (/** @type {any} */ l) =>
+                  html`
+                    <${NumberInput} aria-label=${`How many of ${l.description}`}
+                      value=${typed.has(l.id) ? typed.get(l.id) : picked.get(l.id)}
+                      onChange=${(/** @type {string | null} */ v) => typed.set(l.id, v ?? '')} />
+                  `,
+                keep: (/** @type {any} */ l) => {
+                  if (!typed.has(l.id)) return;
+                  const v = typed.take(l.id);
+                  setPicked((was) => new Map(was).set(l.id, v));
+                },
+                drop: (/** @type {any} */ l) => typed.take(l.id),
+                error: (/** @type {any} */ l) => problem(l),
+              },
+            },
+            {
+              id: 'amount',
+              header: 'Amount',
+              width: 100,
+              num: true,
+              cell: (/** @type {any} */ l) => html`<${Amt} v=${String(l.amount)} />`,
+            },
+          ]} />
+      </div>
+      <div data-help="cost" id="x-cost" role="status">
+        <div class="list-item small"><span class="grow">Lines</span><${Amt} v=${String(
+          cost.lines,
+        )} /></div>
+        <div
+          class="list-item small"><span class="grow">Share of the tax</span><${Amt} v=${String(
+            cost.tax,
+          )} /></div>
+        <div class="list-item"><b class="grow">Cost</b><b><${Amt} v=${String(
+          cost.cost,
+        )} /></b></div>
+      </div>
+      </${Dialog}>
   `;
 }
 

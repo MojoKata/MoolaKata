@@ -578,7 +578,10 @@ def test_the_loans_and_property_panel_shows_interest_and_sales(browser, world):
     assert "TP student loan · 1098-E Interest $83.33" in loans
     sold = _text(page, _card("Physical Assets Sold"))
     assert "TP coin May 1, 2021 · collectable +$2,000.00" in sold
-    assert "TP car May 1, 2021 · a loss on personal-use property, not deductible $0.00" in sold
+    assert "TP car May 1, 2021 · not deductible $0.00" in sold
+    # Why is the words' tooltip (R3.12).
+    why = page.locator(f'{_card("Physical Assets Sold")} .list-item:has-text("TP car") [data-tip]')
+    assert why.get_attribute("data-tip") == "A loss on property you used yourself isn't deductible."
     assert "TP cottage Jul 1, 2021 +$100,000.00" in sold
     assert (
         "TP cottage sold Jul 1, 2021 after 6.1 years (of the five before it, lived in: "

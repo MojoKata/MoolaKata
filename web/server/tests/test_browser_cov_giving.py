@@ -176,8 +176,8 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     page, problems = signed_in(browser, h, "/ui/giving/fund", "main .card.kpi")
     fund = page.locator("main .card.kpi", has_text="Giving fund")
     assert fund.locator(".delta").inner_text() == "the fund · not in net worth"
-    said = page.locator('main .card:has(h3:text-is("Grants")) p.small').inner_text()
-    assert said == "This plan counts the fund toward the target when it grants."
+    # How the plan counts the fund is the guide's, not a line on the card (R3.12).
+    assert not page.locator('main .card:has(h3:text-is("Grants")) p.small').count()
     page.goto(h.base + "/ui/giving/donations")
     wait(page, "main [role=grid]", problems)
     page.locator("main").get_by_role("button", name="Add Donation").click()

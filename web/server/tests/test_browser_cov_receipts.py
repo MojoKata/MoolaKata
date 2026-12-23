@@ -49,8 +49,10 @@ def test_one_file_chosen_is_uploaded_and_opens_its_receipt(browser, household, u
     page.locator("#f-receipt-files").set_input_files(
         {"name": "lunch.png", "mimeType": "image/png", "buffer": png((10, 200, 30))}
     )
-    wait(page, ".dialog", problems)
+    # The toast comes with the upload's answer and stays a few seconds; the dialog opens after
+    # it, and may take longer than that to load (its lines, S9.8.9), so the toast first.
     page.locator(".toast", has_text="Uploaded 1 receipt").wait_for()
+    wait(page, ".dialog", problems)
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.get_by_role("button", name="Receipt lunch.png").wait_for()

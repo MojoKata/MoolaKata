@@ -33,6 +33,7 @@ PARAMS = {
     "receipt_id": "Receipt",
     "person_id": "Person",
     "plan_id": "GiftPlan",
+    "gift_id": "Gift",
     "txn_id": "Transaction",
     "transaction_id": "Transaction",
     "item_id": "Item",

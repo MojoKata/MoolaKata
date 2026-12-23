@@ -18,6 +18,7 @@ class Receipt(Record):
     thumbnail: bytes | None = None
     date: dt.date | None = None
     amount: Decimal | None = None
+    tax: Decimal | None = None
     payee: str | None = None
     notes: str | None = None
     readStatus: str = "waiting"
@@ -34,6 +35,19 @@ class Receipt(Record):
     filePrunedAt: dt.datetime | None = None
     filePrunedById: str | None = None
     versionBackEnd: int = 1  # the reader's writes, counted (schema.md §2)
+
+
+@dataclass(kw_only=True, eq=False)
+class ReceiptLine(Record):
+    id: str = field(default_factory=lambda: new_id("RcLin"))
+    receiptId: str
+    position: int
+    description: str
+    quantity: Decimal = Decimal(1)
+    unitPrice: Decimal | None = None
+    amount: Decimal
+    fromReading: bool = False
+    splitId: str | None = None
 
 
 @dataclass(kw_only=True, eq=False)

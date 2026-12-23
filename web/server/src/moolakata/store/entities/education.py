@@ -133,6 +133,14 @@ class Gift(Record):
 
 
 @dataclass(kw_only=True, eq=False)
+class GiftLine(Record):
+    id: str
+    giftId: str
+    lineId: str
+    quantity: Decimal
+
+
+@dataclass(kw_only=True, eq=False)
 class GiftPerson(SoftDeleted):
     giftId: str
     personId: str
