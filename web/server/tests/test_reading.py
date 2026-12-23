@@ -4,6 +4,7 @@ worker process on drawn receipts."""
 import datetime as dt
 import io
 import json
+import re
 from decimal import Decimal
 
 import pytest
@@ -727,14 +728,65 @@ def test_the_reading_queue_reads_each_receipt_as_its_owners_file(server, monkeyp
     assert seen == [owners[rid] for rid in ids]
 
 
-def test_a_broken_file_fails_with_a_reason_and_the_worker_lives_on():
+def test_a_broken_file_fails_with_a_reason_and_the_worker_lives_on(caplog):
     w = Worker()
     try:
-        assert w.read(b"\x89PNG\r\n\x1a\nbroken", "image/png", user="User_a")[0] == "error"
+        with caplog.at_level("WARNING", logger="moolakata.receipts"):
+            assert w.read(b"\x89PNG\r\n\x1a\nbroken", "image/png", user="User_a")[0] == "error"
+        assert caplog.messages == [], "a worker that starts logs nothing of its start"
+        assert w._err is None, "its error output let go once it is ready"
         status = w.read(b"%PDF-1.4 nothing", "application/pdf", user="User_a")
         assert status == ("error", "the PDF can't be opened")
     finally:
         w.stop()
+
+
+def _a_worker_that(monkeypatch, tmp_path, script: str) -> Worker:
+    """A worker whose Python is a shell script: what it writes and how it ends, standing in for
+    one that can't start."""
+    from types import SimpleNamespace
+
+    from moolakata.receipts import reading
+
+    path = tmp_path / "python"
+    path.write_text("#!/bin/sh\nPATH=/usr/bin:/bin\n" + script)
+    path.chmod(0o700)
+    monkeypatch.setattr(reading, "sys", SimpleNamespace(executable=str(path)))
+    return Worker()
+
+
+def test_a_worker_that_cant_start_logs_why_and_the_person_is_told_it_couldnt(
+    monkeypatch, tmp_path, caplog
+):
+    """S9.8.4.2: the log has the error, its exit code, the last 4 KB it wrote and how long it
+    took; the person, only that it couldn't start (See GH #703)."""
+    w = _a_worker_that(
+        monkeypatch, tmp_path, "head -c 5000 /dev/zero | tr '\\0' x >&2\necho ' gone' >&2\nexit 3\n"
+    )
+    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+    [said] = caplog.messages
+    head, tail = said.split("\n", 1)
+    assert head.startswith("the reader couldn't start: EOFError(), exit code 3, after ")
+    assert head.endswith(" s; its error output ends:")
+    assert tail == "x" * (4096 - len(" gone\n")) + " gone"
+    assert w.proc is None and w._err is None
+
+
+def test_a_worker_that_never_says_it_is_ready_is_stopped_and_logged(monkeypatch, tmp_path, caplog):
+    from moolakata.receipts import reading
+
+    monkeypatch.setattr(reading, "START_LIMIT", 0.5)
+    w = _a_worker_that(monkeypatch, tmp_path, "echo 'still loading' >&2\nexec sleep 60\n")
+    with caplog.at_level("WARNING", logger="moolakata.receipts"):
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+    [said] = caplog.messages
+    found = re.fullmatch(
+        r"the reader couldn't start: TimeoutError\(\), exit code -9, after ([\d.]+) s; "
+        r"its error output ends:\nstill loading",
+        said,
+    )
+    assert found and 0.5 <= float(found[1]) < 30, said
 
 
 def test_the_worker_starts_when_the_server_holds_over_a_thousand_files():
