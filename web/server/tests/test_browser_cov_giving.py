@@ -104,8 +104,9 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     assert any("Upright piano to St. Mark's Parish is over $5,000" in x for x in said), said
     # Its row opens what changes after the fact; deleted, asked first.
     page.goto(h.base + "/ui/giving/donations")
-    row = 'main [role=row]:has-text("Goods")'
-    drawn_row(page, DONATIONS, "Goods").locator(".row-tool").click()
+    # Its row by its kind and value: the household's tests give other goods.
+    piano = re.compile(r"(?=.*Goods)(?=.*\$6,000\.00)")
+    drawn_row(page, DONATIONS, piano).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
     assert "Upright piano" in page.locator(DIALOG).inner_text()
     page.locator(DIALOG).get_by_role("button", name="Delete").click()
@@ -113,7 +114,7 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     page.locator(DIALOG).get_by_role("button", name="Delete").click()
     page.get_by_role("button", name="Yes", exact=True).click()
     wait(page, f'{SAVED_TOAST}:has-text("Donation deleted")', problems)
-    wait(page, row, problems, state="detached")
+    expect(page.locator(f"{DONATIONS} [role=row]", has_text=piano)).to_have_count(0)
     assert not [d for d in donations(h) if d["kind"] == "goods"]
     assert problems == []
     page.close()
@@ -163,7 +164,9 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
     page.fill(f"{DIALOG} #f-amount", "560")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
-    drawn_row(page, DONATIONS, "VTI").locator(".row-tool").click()
+    # Its row by the shares given: another of the household's donations may name VTI.
+    given = re.compile(r"(?<!\d)2 VTI")
+    drawn_row(page, DONATIONS, given).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary", problems)
     shares = page.locator(f'{DIALOG} .list-item:has-text("Shares")').inner_text()
     assert re.sub(r"\s+", " ", shares).startswith("Shares 2 VTI · basis $")
@@ -245,7 +248,9 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
               amount="120", description="Winter coats"))  # fmt: skip
     page, problems = signed_in_as(browser, h, "gail", "/ui/giving/donations", "main .chips")
     page.get_by_role("button", name="Admin’s", exact=True).click()
-    drawn_row(page, DONATIONS, "Goods").locator(".row-tool").click()
+    # Its row by its kind and value: the household's tests give other goods.
+    coats = re.compile(r"(?=.*Goods)(?=.*\$120\.00)")
+    drawn_row(page, DONATIONS, coats).locator(".row-tool").click()
     wait(page, f'{DIALOG}:has-text("Winter coats")', problems)
     text = page.locator(DIALOG).inner_text()
     assert "Date" not in text and "Deductible" not in text

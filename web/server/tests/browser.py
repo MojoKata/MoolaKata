@@ -960,10 +960,11 @@ _SCROLL_TO = (
     + _SCROLLER
     + """
   const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  // A row's words read as has_text reads them: each run of white space one space.
+  // A row's words read as has_text reads them: its text content, cells run together, each run
+  // of white space one space.
   const words = pattern === null ? null : new RegExp(pattern);
   const holds = (row) => {
-    const said = row.innerText.replace(/\\s+/g, ' ');
+    const said = row.textContent.replace(/\\s+/g, ' ');
     return words ? words.test(said) : said.includes(text);
   };
   const found = () => [...grid.querySelectorAll(rows)].find(holds);
