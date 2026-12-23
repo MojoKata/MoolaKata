@@ -6,6 +6,16 @@ The budgets shared with you, in tabs: **This Month** (its plan and spending by c
 from that household's monthly totals, worked out as its own screens work them out, so they are the
 figures that household sees.
 
+## Left or Entered the Budget
+
+Transfers between one of the budget's accounts and one it doesn't count, with no category yet, as
+that household lists them to sort: each one of an account shared with you by its day and payee,
+and those of an account not shared with you as one amount each way under its name.
+
+## Moves
+
+What was moved from one category to another this month, and who moved it.
+
 ## The header strip {#strip}
 
 Which server this comes from, that it is read only, when it last synced, and who unlocked it and

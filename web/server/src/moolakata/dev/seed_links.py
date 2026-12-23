@@ -533,6 +533,14 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
         rows.append(rec("BudgetLine", line, id=line, budgetId=bud, categoryId=cats[name],
                         fromMonth=month.isoformat(), amount=amount, out=False, cadence="month",
                         rollover=False, overspend="carry", deleted=False))  # fmt: skip
+    # A move from Groceries to Health, by Candace (S7.11).
+    candace, savings = "User_01m4parentscandace0000000", "Acct_01m4parentssavings0000000"
+    move = "BdgMv_01m4parentsgroceries0000"
+    rows.append(rec("BudgetMove", move, id=move, budgetId=bud, month=month.isoformat(),
+                    amount="40.00", fromCategoryId=cats["Groceries"],
+                    toCategoryId=cats["Health"], createdById=candace,
+                    createdAt=f"{month.isoformat()}T15:00:00+00:00", version=1,
+                    deleted=False))  # fmt: skip
     spent = [[cats[name], actual, month.replace(day=3).isoformat()] for name, _, actual in plan]
     figures = {
         "month": month.isoformat(),
@@ -540,6 +548,9 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
             {"account": chk, "card": False, "order": 0, "categories": spent, "movedOut": "0",
              "movedIn": "0", "uncategorised": 0, "balance": None, "paid": "0"}
         ],
+        # What entered from the parents' savings, which the budget names but doesn't share
+        # with Jane: one sum (S7.1.1).
+        "moved": [{"account": savings, "amount": "250.00"}],
     }  # fmt: skip
     stamp = {"version": 1, "day": today.isoformat()}
 
@@ -548,7 +559,19 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
 
     return rows, [
         total(f"month:{month.isoformat()[:7]}", figures),
-        total("plan", {"categories": [], "elsewhere": {}, "projections": {}}),
+        total(
+            "plan",
+            {
+                "categories": [],
+                "elsewhere": {},
+                "projections": {},
+                "accounts": [
+                    {"id": chk, "name": "Joint checking", "type": "checking"},
+                    {"id": savings, "name": "Candace's savings", "type": "savings"},
+                ],
+                "users": {candace: "Candace Doe"},
+            },
+        ),
         total("recurring", {"items": [], "total": 0, "offset": 0, "limit": 100}),
     ]
 

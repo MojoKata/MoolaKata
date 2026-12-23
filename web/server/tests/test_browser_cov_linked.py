@@ -118,6 +118,15 @@ def test_its_positions_and_a_budgets_tabs_show(page, link):
         page.wait_for_selector(
             '[role=tablist] a[aria-current="page"], [role=tab][aria-selected=true]'
         )
+        if tab == "month":
+            # What entered from an account not shared with Jane, one sum under its name, and
+            # the month's move, by who made it (S11.3, S7.1.1).
+            moved = page.locator(".card", has=page.locator("h3", has_text="Left or Entered"))
+            expect(moved.locator(".grid-row", has_text="Candace's savings")).to_contain_text(
+                "entered the budget"
+            )
+            moves = page.locator(".card", has=page.locator("h3", has_text="Moves"))
+            expect(moves.locator(".grid-row", has_text="Groceries")).to_contain_text("Candace Doe")
     page.get_by_role("button", name="Lock Now").click()
     page.wait_for_selector(".locked-card")
     # A tab the copy holds no answer for says it couldn't be loaded.
