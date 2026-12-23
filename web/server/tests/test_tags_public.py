@@ -178,6 +178,11 @@ def test_a_private_tag_made_public_is_the_households_with_its_colour(hh):
     work = saved(change(c["jane"], "Tag", work, colour=6))
     for kind, item in (("transaction", txn), ("receipt", rid)):
         assert tag_item(c["jane"], kind, item, [work["id"]]).status_code == 200
+    # Made public only by Make Public, never by a save of it.
+    r = change(c["jane"], "Tag", work, public=True)
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("tag-kind-fixed", "Make Public makes it public.")
+    ]
     r = make_public(c["jane"], work)
     assert r.status_code == 200, r.text
     out = r.json()
