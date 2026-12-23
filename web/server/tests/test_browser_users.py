@@ -35,9 +35,10 @@ def edit(browser, h: Household, name: str, fields: dict[str, str]) -> str:
 
 
 def test_a_corrected_address_says_where_the_invitation_went(browser, household):
-    invite(household, "zed", "zed@hme.lan")
-    assert edit(browser, household, "Zed", {"Email address": "zed@home.lan"}) == (
-        "Saved. Invitation sent to zed@home.lan"
+    # A name no other test's user holds within it: "Zed" alone matched "Zed Gifts".
+    invite(household, "zedmail", "zedmail@hme.lan")
+    assert edit(browser, household, "Zedmail", {"Email address": "zedmail@home.lan"}) == (
+        "Saved. Invitation sent to zedmail@home.lan"
     )
 
 
