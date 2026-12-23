@@ -540,7 +540,10 @@ database happens to read them.
    (`WalletAddress`, `by key`).
 5. **Named by every listing.** A query that lists rows names its sorting:
    `ordered(select(Account), "default")`, and the access helper's
-   `listing(..., sorting="default")`. No query passes columns to `order_by` itself. A query
+   `listing(..., sorting="default")`. No query passes columns to `order_by` itself. Rows of
+   several tables read as one shape, such as the records and files a link's change streams
+   (link-protocol.md §4.4), list by a sorting that shape declares, on the subquery's own
+   columns: `ordered(q, "default", model=STREAM, on=sub)`, oldest first, then key. A query
    reading one row, or totalling rows (`max`, `count`), needs none. A sort of rows in Python
    sorts by the same: `sorted(rows, key=sort_key(Person, "oldest first"))`. A test reads the
    code for any ordering that goes another way and any listing that names none (rows

@@ -12,14 +12,27 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import Text, cast, func, literal, or_, select, tuple_
+from sqlalchemy import Column, MetaData, Table, Text, cast, func, literal, or_, select, tuple_
 
 from ..store.data_version import STAMP
+from ..store.sortings import declare, ordered
 from ..store.tables import metadata
 
 # How many rows one query of a source reads at a time: tuning, so a part holds no more than a
 # few of these besides its own records.
 CHUNK = 200  # pragma: no mutate
+
+# The rows a change streams, a source's records: no table's, each read as a date (`_d`, blank
+# for none), a key (`_k`) and the item it is sent for (`_i`), listed oldest first, then by key
+# (docs/schema.md §9), as each part's `after` pages through them.
+STREAM = Table(
+    "ChangeRow",
+    MetaData(),
+    Column("_d", Text),
+    Column("_k", Text, primary_key=True),
+    Column("_i", Text, primary_key=True),
+    info={"sortings": declare({"default": ("_d", "_k", "_i")})},
+)
 
 
 @dataclass(frozen=True)
@@ -134,18 +147,24 @@ def read(
 ) -> Iterator[Record]:
     """A source's rows in the change, after `after` (date, key, item), oldest first, read a
     chunk at a time."""
-    d, k, i = src.date_col(), src.key_col(), src.item_col()
     cols = [c for c in src.t.c if not c.computed]
-    while True:
-        q = src.base(d.label("d"), k.label("k"), i.label("i"), *cols).where(
-            src.within(whole, changed, since, up_to)
+    q = (
+        src.base(
+            src.date_col().label("_d"), src.key_col().label("_k"), src.item_col().label("_i"), *cols
         )
+        .where(src.within(whole, changed, since, up_to))
+        .subquery()
+    )
+    at = tuple_(q.c._d, q.c._k, q.c._i)
+    while True:
+        page = select(q)
         if after is not None:
-            q = q.where(tuple_(d, k, i) > tuple_(*after))
-        rows = s.execute(q.order_by(d, k, i).limit(CHUNK)).all()
+            page = page.where(at > tuple_(*after))
+        rows = s.execute(ordered(page, "default", model=STREAM, on=q).limit(CHUNK)).all()
         for r in rows:
             m = r._mapping
-            yield Record(m["d"], m["k"], m["i"], src.table, {c.name: plain(m[c]) for c in cols})
+            row = {c.name: plain(m[c.name]) for c in cols}
+            yield Record(m["_d"], m["_k"], m["_i"], src.table, row)
         if len(rows) < CHUNK:
             return
         after = (rows[-1][0], rows[-1][1], rows[-1][2])
