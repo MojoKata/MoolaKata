@@ -22,7 +22,7 @@ from browser import (
 )
 from edits import change, make, saved
 from playwright.sync_api import expect
-from test_browser_positions import brokerage, open_rows, row, toast, trade
+from test_browser_positions import OPEN, brokerage, open_rows, row, toast, trade
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("trade_kinds")]
 
@@ -278,7 +278,7 @@ def test_a_positions_close_sells_all_it_holds_in_its_kind(browser, household, ch
     h = household
     acct = exchange(h, f"Closing {sym}") if chip == "Crypto" else brokerage(h, f"Closing {sym}")
     trade(h, acct, OLDER, "buy", sym, qty, 40)
-    page, problems = signed_in(browser, h, "/ui/positions/open", f"text={sym}")
+    page, problems = signed_in(browser, h, "/ui/positions/open", OPEN)
     row(page, sym).locator(".grid-toggle").click()
     page.get_by_role("button", name="Close…").click()
     wait(page, "#f-symbol", problems)
