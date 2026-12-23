@@ -841,10 +841,11 @@ def _unshare(server, kind: str, item_id: str, remote_id: str) -> None:
 def test_a_link_sends_each_change_once_naming_the_items_it_touches(server, jane):
     """S11.4, link-protocol.md §4.4: the first change carries every shared item, each with
     its kind, name, owner, when it was shared, its people, whether it includes receipts and
-    the data version it reaches (its `upTo`), and every document and file; then, once the peer
-    says it has it, nothing until something changes, and a change carries only what did: a person taken off an item sends that item's
-    row again and those of its documents worked out for them as removed, and a file taken off
-    sends its id as removed, never as a document."""
+    the data version it reaches (its `upTo`), and every document and file; then, once the
+    peer says it has it, nothing until something changes, and a change carries only what did:
+    a person taken off an item sends that item's row again and those of its documents worked
+    out for them as removed, and a file taken off sends its id as removed, never as a
+    document."""
     from edits import detach
 
     from moolakata.links import serve

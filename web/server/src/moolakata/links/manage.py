@@ -702,8 +702,9 @@ def _exchange(srv, link_id: str) -> None:
         raise
     with srv.db.tx(unscoped="links.manage: exchange") as s:
         link = _get(s, link_id)
-        # Paused here or there: removals alone, and no directory either way (§4.3.6).
-        removals = link.state == "paused" or out.get("registryOnly") is True
+        # Paused here or there: removals alone, and no directory either way (§4.3.6); a peer
+        # whose copy can't take data sends its directory and gets the registry alone (§4.4.6).
+        removals = link.state == "paused" or paused_there(out)
         if out.get("state") in ("active", "paused") and link.state != "paused":
             lifecycle.apply(link, "peer-active")  # a paused peer has approved the link too
         lifecycle.apply(link, "good-call")
@@ -786,7 +787,12 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
                     receive._given_up(_get(s, link_id))
         receive.fetch_missing(srv, link_id, tried)
     part = parts.change_for(
-        srv, link_id, out.get("have"), bool(out.get("wantFull")), out.get("cursor")
+        srv,
+        link_id,
+        out.get("have"),
+        bool(out.get("wantFull")),
+        out.get("cursor"),
+        registry_only=out.get("registryOnly") is True,
     )
     first, taken = part, part is None
     while part is not None:
@@ -832,6 +838,13 @@ def _removals_exchanged(srv, link_id: str, out: dict) -> None:
     _taken(srv, link_id)  # sent and not refused, or nothing to send
     if newly:
         _served(srv, link_id, {"removed": newly})
+
+
+def paused_there(body: dict) -> bool:
+    """Whether the other side's exchange, or its answer, is a paused link's: `registryOnly` and
+    no directory (link-protocol.md §4.3.6). `registryOnly` with its directory is a side whose
+    copy can't take data, which gets the registry alone (§4.4.6)."""
+    return body.get("registryOnly") is True and not ({"users", "household"} & set(body))
 
 
 def _spoken(value) -> int | None:
@@ -890,9 +903,11 @@ def answer_exchange(
 
     with srv.db.tx(unscoped="links.manage: answer exchange") as s:
         row = _get(s, link.id)
-        asked = body.get("registryOnly") is True
-        # Paused here or there: removals alone, and no directory either way (§4.3.6).
+        # Paused here or there: removals alone, and no directory either way (§4.3.6); a caller
+        # whose copy can't take data sends its directory and gets the registry alone (§4.4.6).
+        asked = paused_there(body)
         removals = row.state == "paused" or asked
+        blocked = body.get("registryOnly") is True and not removals
         if row.state != "paused":
             lifecycle.apply(row, "peer-active")  # only an approved link calls this way
         lifecycle.apply(row, "good-call")
@@ -929,7 +944,12 @@ def answer_exchange(
             _served(srv, link.id, {"removed": newly})
     elif active:
         part = parts.change_for(
-            srv, link.id, body.get("have"), bool(body.get("wantFull")), body.get("cursor")
+            srv,
+            link.id,
+            body.get("have"),
+            bool(body.get("wantFull")),
+            body.get("cursor"),
+            registry_only=blocked,
         )
         if part is not None:
             out["change"] = part

@@ -10,6 +10,7 @@ the data version and day it was worked out at and sent only when its hash differ
 the peer has. Nothing counts as sent until the peer says it has it: what a change sends waits
 in `LinkSent` as pending until a later `have` reaches its `upTo` (§4.4.5)."""
 
+import functools
 import hashlib
 import heapq
 from dataclasses import dataclass, field
@@ -194,15 +195,24 @@ def settle(srv, link_id: str, have, want_full: bool, cursor=None) -> Start:
     return Start(full, None if full else have, cursor if going is not None else None)
 
 
-def change_for(srv, link_id: str, have, want_full: bool, cursor=None) -> dict | None:
+def change_for(
+    srv, link_id: str, have, want_full: bool, cursor=None, registry_only: bool = False
+) -> dict | None:
     """An exchange's change for the peer: its first part, or, when the peer sent back the cursor
-    of the change under way, the part it names. None: nothing to send."""
+    of the change under way, the part it names. `registry_only`: the peer's copy can't take
+    data (link-protocol.md §4.4.6), so the registry alone, its `have` where it was. None:
+    nothing to send."""
     start = settle(srv, link_id, have, want_full, cursor)
+    # Everything, sent even with nothing in it when the peer asked or holds something this
+    # server can't name: it replaces what the peer has.
+    clears = start.full and (bool(want_full) or bool(have))
+    if registry_only:
+        return first_part(srv, link_id, start.full, start.since, registry_only=True)
     if start.going is not None:
         part = next_part(srv, link_id, start.since, start.going)
         if part is not None:
             return part
-    return first_part(srv, link_id, start.full, start.since)
+    return first_part(srv, link_id, start.full, start.since, clears=clears)
 
 
 def _pend(s, link_id: str, key: tuple[str, str, str], h: str, up_to: int, stamp=None, day=None):
@@ -238,15 +248,26 @@ class _Part:
         return self.used + n <= self.budget
 
     def room(self) -> bool:
-        return self.used < self.budget
+        """Whether more goes in: a part holding nothing yet takes at least one entry, however
+        large, so every part moves the change on."""
+        return self.used < self.budget or self.empty()
 
     def empty(self) -> bool:
         return not (self.rows or self.files or self.docs)
 
 
-def first_part(srv, link_id: str, full: bool, since: int | None) -> dict | None:
+def first_part(
+    srv,
+    link_id: str,
+    full: bool,
+    since: int | None,
+    registry_only: bool = False,
+    clears: bool = True,
+) -> dict | None:
     """The first part of the change from `since` (none: everything) to now, or None when there
-    is nothing to send."""
+    is nothing to send. `registry_only`: every item shared and what was removed, no data, and
+    nothing counted as sent, so the peer's first change with data catches up from its `have`
+    (link-protocol.md §4.4.6)."""
     items, _ = serve.shared_items(srv, link_id)
     with srv.db.read(unscoped="links.parts: first part") as s:
         up_to = data_version.read(s)
@@ -277,15 +298,20 @@ def first_part(srv, link_id: str, full: bool, since: int | None) -> dict | None:
     head = _head(srv, plan, full)
     head["items"] = [_item(items[i], up_to) for i in sorted(listed) if i in items]
     head["removed"] = removed
+    if registry_only:
+        head["items"] = [_item(items[i], up_to) for i in sorted(items)]
+        return _signed(srv, link_id, _Part(head=head, budget=0), None)
     if copy_key is None:
         # The peer's copy has no access key yet: the registry alone, which it keeps; making
         # the key asks for everything (link-protocol.md §4.4.4).
+        if not (head["items"] or removed or clears):
+            return None
         part = _Part(head=head, budget=0)
         _record(srv, link_id, plan, part, items, removed, last=True, docs={})
         return _signed(srv, link_id, part, None)
     part = _Part(head=head, budget=serve.PART_BYTES - _size(head))
     part.filesRemoved = files_removed
-    return _fill(srv, link_id, plan, part, items, copy_key, first=True)
+    return _fill(srv, link_id, plan, part, items, copy_key, first=True, clears=clears)
 
 
 def next_part(srv, link_id: str, have: int, cursor) -> dict | None:
@@ -310,15 +336,21 @@ def next_part(srv, link_id: str, have: int, cursor) -> dict | None:
 def _head(srv, plan: Plan, full: bool) -> dict:
     """What every part carries in the open: where the change starts and reaches, and the
     release and schema revision that draw it (link-protocol.md §4.4, §5.5)."""
-    from ..store import migrate
-
     return {
         "from": plan.since,
         "upTo": plan.upTo,
-        "release": {"version": srv.version, "revision": migrate.head()},
+        "release": {"version": srv.version, "revision": _revision()},
         "asOf": clock.now().isoformat(),
         "full": full,
     }
+
+
+@functools.cache
+def _revision() -> str:
+    """This release's schema revision, read once: it changes only with the release."""
+    from ..store import migrate
+
+    return migrate.head()
 
 
 def _item(it: serve.Item, up_to: int) -> dict:
@@ -388,7 +420,9 @@ def _files_due(srv, items, plan, sent) -> tuple[list[dict], list[str]]:
     return due, gone
 
 
-def _fill(srv, link_id: str, plan: Plan, part: _Part, items, copy_key, first: bool) -> dict | None:
+def _fill(
+    srv, link_id: str, plan: Plan, part: _Part, items, copy_key, first: bool, clears=False
+) -> dict | None:
     """Fill the part from where the plan has reached: records, then files, then documents,
     each oldest first, until it is full or the change is done."""
     done = False
@@ -402,6 +436,7 @@ def _fill(srv, link_id: str, plan: Plan, part: _Part, items, copy_key, first: bo
         done = _docs_part(srv, link_id, plan, part, items, docs)
     if (
         first
+        and not clears
         and done
         and part.empty()
         and not (
@@ -555,9 +590,9 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
             return False  # it starts the next part
         # Larger than a part on its own: in pieces of whole records, a piece a part.
         pieces = serve.pieces(entry, part.budget)
-        if plan.pieceHash != h:
-            plan.piece = 0  # it changed since its first piece: it starts again
-        piece = pieces[min(plan.piece, len(pieces) - 1)]
+        # Its pieces go on from the last sent, worked out again as it is now: one that changed
+        # since is sent whole by the next change, its hash differing from the one sent.
+        piece = pieces[min(plan.piece, len(pieces) - 1)] if pieces else entry
         part.docs.append(piece)
         part.used = part.budget
         if plan.piece + 1 < len(pieces):
@@ -634,7 +669,8 @@ def _signed(srv, link_id: str, part: _Part, copy_key) -> dict:
         "files": part.files,
         "filesRemoved": part.filesRemoved,
     }
-    with srv.db.read(unscoped="links.parts: signed") as s:
+    # This server's link key is made the first time it is needed.
+    with srv.db.tx(unscoped="links.parts: signed") as s:
         link = s.get(Link, link_id)
         own = keys.private_key(s, srv.keys.secrets)
         way = keys.direction(

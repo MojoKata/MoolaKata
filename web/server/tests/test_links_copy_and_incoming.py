@@ -348,7 +348,8 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
         ("peerName", "householdName", "householdAvatar", "address", "fingerprint", "peerVersion",
          "peerProtocol", "codeExpiresAt", "lastOkAt", "lastError", "failingSince", "refusal",
          "peerRefusal", "endedAt", "pausedUntil", "syncFrom", "syncThrough", "syncRecords",
-         "syncRecordsTotal", "syncFileBytes", "syncFileBytesTotal", "certificate", "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
+         "syncRecordsTotal", "syncFileBytes", "syncFileBytesTotal", "certificate",
+         "certificateOffered", "brokenAt", "linkedCopy"))  # fmt: skip
     want = {
         live.id: {
             "id": live.id, "state": "active", "role": "inviter", "peerName": "doe-parents",
