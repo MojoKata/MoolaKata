@@ -18,6 +18,7 @@ kind sends small (`columns`: a gift's transaction)."""
 
 import base64
 import datetime as dt
+import hashlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
@@ -337,6 +338,30 @@ def _account_not_shared(row: dict, items, item_id: str) -> dict:
     return row
 
 
+def stand_in(budget_id: str, account_id: str) -> str:
+    """An account not shared with the viewer, named in a budget's totals: the same for that
+    budget and account every month, and nothing else of it."""
+    return "~" + hashlib.sha256(f"{budget_id}|{account_id}".encode()).hexdigest()[:12]
+
+
+def _accounts_stood_in(*columns: str) -> Callable:
+    """A budget's own row naming accounts (`columns`): each by its id only when that account
+    is shared with the same people, else by the stand-in its totals name it by, so the copy
+    works its figures out alike and learns no id of an account not shared (S11.3.1)."""
+
+    def mask(row: dict, items, item_id: str) -> dict:
+        budget = items.get(item_id)
+        out = dict(row)
+        for c in columns:
+            acct = items.get(row[c]) if row[c] else None
+            shared = acct is not None and acct.kind == "account"
+            if row[c] and not (shared and budget is not None and budget.viewers <= acct.viewers):
+                out[c] = stand_in(item_id, row[c])
+        return out
+
+    return mask
+
+
 def _benchmark_since(items, item):
     """A portfolio's benchmark closes from the earliest day of its accounts (S11.3.1.1.5)."""
     pa, tx, price = T("PortfolioAccounts"), T("Transaction"), T("Price")
@@ -565,12 +590,18 @@ SOURCES: tuple[Source, ...] = (
         match="instrumentId",
         keep=_benchmark_since,
     ),
-    # A budget's own rows and the categories they name; its monthly totals cross apart.
+    # A budget's own rows, an account they name by its id only when it is shared with the same
+    # people, and the categories they name; its monthly totals cross apart.
     Source("budget", "Budget"),
-    Source("budget", "BudgetAccount", "budgetId"),
+    Source(
+        "budget",
+        "BudgetAccount",
+        "budgetId",
+        mask=_accounts_stood_in("accountId", "movedFromId", "paidFromId"),
+    ),
     Source("budget", "BudgetLeaveOuts", "budgetId"),
-    Source("budget", "BudgetLine", "budgetId", "fromMonth"),
-    Source("budget", "BudgetMove", "budgetId", "month"),
+    Source("budget", "BudgetLine", "budgetId", "fromMonth", mask=_accounts_stood_in("heldInId")),
+    Source("budget", "BudgetMove", "budgetId", "month", mask=_accounts_stood_in("cardId")),
     Source("budget", "BudgetReview", "budgetId", "month"),
     Source("budget", "Category", reach=_BUDGET_CATEGORIES + _parents(_BUDGET_CATEGORIES)),
     # A tax book's own rows; its documents' file names and files only with Include receipts
