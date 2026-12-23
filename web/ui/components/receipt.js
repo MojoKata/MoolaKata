@@ -240,9 +240,7 @@ function ReceiptLines({ draft, id, canEdit, why }) {
             cell: (/** @type {ReceiptLineRec} */ r) =>
               html`${r.get('description') ?? ''}${
                 read(r)
-                  ? html`
-                    <span class="pill info" title="Read from the receipt">read</span>
-                  `
+                  ? html`${' '}<span class="pill info" title="Read from the receipt">read</span>`
                   : null
               }`,
           }),

@@ -818,17 +818,17 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
         <button type="button" class="btn" data-cancel>Discard</button>
         <button class="btn primary">Done</button>
       `}>
-      <p class="small dim" style=${{ marginTop: 0 }}>${receipt.payee || receipt.fileName} ·
-        ${html`<${Amt} v=${receipt.amount} />`}${receipt.tax != null
-          ? html`
-            · tax <${Amt} v=${receipt.tax} />
-          `
+      <p class="small dim" style=${{ marginTop: 0 }}>${receipt.payee ||
+        receipt.fileName}${' · '}<${Amt}
+        v=${receipt.amount} />${receipt.tax != null
+          ? html`${' · tax '}<${Amt} v=${receipt.tax} />`
           : null}</p>
       ${lines.map((l, i) =>
         html`
           <div class="row" key=${l.id} style=${{ alignItems: 'end' }}>
-            <div class="grow small" style=${{ paddingBottom: '18px' }}>${l.description}
-              · <${Amt} v=${l.amount} /></div>
+            <div class="grow small" style=${{ paddingBottom: '18px' }}>${l
+              .description}${' · '}<${Amt}
+              v=${l.amount} /></div>
             ${isDiscount(l) && i > 0
               // A discount follows its line's category (S9.8.9.4.1): that category, shown.
               ? html`<div class="small dim" style=${{ flex: '0 0 220px', paddingBottom: '18px' }}>${
