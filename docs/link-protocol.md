@@ -293,8 +293,9 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    usable up to a date while the rest arrives, and the receiver shows how far it has come
    from the last part's `progress`, in three bars (S11.7.1): by date, `from` to today filled
    to `through`; by records, `records` of `recordsTotal`; and by file bytes, the bytes of the
-   files that have arrived of `fileBytesTotal`, shown only while some are due (*Up to Jul 1,
-   2024 · 412,300 of 1,904,112 records · 47 MB of 1.2 GB of files*).
+   files that have arrived of `fileBytesTotal`, shown only while some are due, and again for
+   a later exchange that sends files (*Up to Jul 1, 2024 · 412,300 of 1,904,112 records ·
+   47 MB of 1.2 GB of files*).
 4. The receiver checks the signature and that `from` is its `have` (or that the change is
    `full`); otherwise it asks for everything at its next exchange. A change without its
    `asOf`, or with an item without its `kind`, `ownerName` or `version`, is refused whole

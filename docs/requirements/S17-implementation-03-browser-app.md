@@ -211,3 +211,14 @@
           key, name and uses, and how its chip looks (a tag's colour and padlock, S2.6.1.5),
           and the keys chosen go out. Each mode has a demo of its own on the picker's kit page
           (S17.3.10.4), with the kit's tests of it.
+       9. **The colour picker button** (`ColourButton`): a button that shows either the palette
+          icon or a small swatch of the colour it holds, its caller's choice, and opens the one
+          popup menu (S12.1.3) of the colours its caller gives, each drawn as a swatch, in a
+          column, the one it holds marked. A click on a swatch, or Enter on the one ↑ and ↓
+          have reached, sets the colour and closes the menu; Escape, or a click or focus
+          outside it, closes it unchanged. Each swatch is named for a screen reader by its
+          colour (*teal*), and the menu by what it colours (*Colour for “work”*). It keeps no
+          palette of its own: a linked household's (S12.10.3.2) and a tag's (S2.6.1.5) are its
+          callers'. Off (`disabled`), it opens nothing, its tooltip the caller's reason. It has
+          its own page among the kit's pages (S17.3.10.4), with a demo of each look and of it
+          off, and the kit's tests of it.

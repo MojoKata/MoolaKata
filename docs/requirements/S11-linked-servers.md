@@ -211,7 +211,7 @@ preparer.
          of all it sends, exact, the source counting them at the first part too. It shows only
          while files are due: not for a change that sends none, and gone once they have all
          arrived, or once the change is taken and those still missing wait as *not arrived*
-         (S11.4).
+         (S11.4); a later exchange that sends files shows it again.
    2. **Pause** stops data and files crossing the link, both ways, for a **duration** the
       admin types (S12.13), at most 52 weeks, after which the link resumes on its own; a longer
       stop is what *End link* is for. A paused link still pulls, and answers the peer's pulls,

@@ -449,6 +449,13 @@ input.in.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tag-list [role=option] .pill.tagp { font-size: inherit; padding: 1px 8px; }
 .swatch.sm { width: 28px; height: 18px; border-radius: 6px; border: 1px solid var(--border-strong); vertical-align: middle; }
 .swatch.sm[aria-disabled=true] { opacity: .45; cursor: default; }
+/* The colour picker button's menu (S17.3.10.9): swatches in a column, the one held outlined. */
+.menu.colour-menu { min-width: 0; width: auto; padding: 6px; }
+.menu.colour-menu button { padding: 3px; border-radius: 9px; border: 2px solid transparent; }
+.menu.colour-menu button i { display: block; width: 40px; height: 22px; border-radius: 6px; }
+.menu.colour-menu button.on { border-color: var(--fg); }
+.menu.colour-menu button.on::after, .menu.colour-menu button[role='menuitemradio']::before { content: none; }
+.menu.colour-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pw .icon-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; }
 input.in:focus, select.in:focus, textarea.in:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 input.in.bad { border-color: var(--deny); }
@@ -3998,7 +4005,6 @@ DIALOGS.receipt = (d) => {
     ${r.text ? `<details class="mt"><summary class="small">Text read from the receipt (searchable)</summary><div class="ocr-text mt">${esc(r.text)}</div></details>` : ''}</div>
     <div style="flex:0 1 260px">${side}</div></div>`, ok: 'Save', after: d.after };
 };
-DIALOGS.householdColour = () => ({ title: 'Colour for Jeremy & Candace', body: `<div class="field"><label for="f-colour">Colour</label><div class="swatches">${Object.entries(PEER_HUES).map(([k, v], i) => `<button class="swatch ${state.peerHue[state.user] === k ? 'on' : ''}" ${i ? '' : 'id="f-colour"'} style="background:${v}" data-act="hue" data-v="${k}" title="${k}" aria-label="${k}"></button>`).join('')}</div></div>`, ok: null });
 DIALOGS.loanPayment = () => ({ title: 'Add Payment', body: `<div class="row">${field('Paid on', inp('2026-11-01', '', 'date'))}${field('Amount', inp('2,876.97'))}</div>${field('From account', sel(['Joint Household', 'Everyday Checking', 'None: recorded on the loan only'], 'Joint Household'))}
   <div class="row">${field('Principal', inp('1,059.52'))}${field('Interest', inp('1,351.25'))}</div><div class="row">${field('Escrow', inp('466.20'))}${field('PMI', inp('0.00'))}</div>`, ok: 'Save' });
 DIALOGS.typeBalance = () => ({ title: 'Type Today’s Balance', body: `<div class="row">${field('Balance', inp('', '', 'money'))}${field('As of', inp('2026-10-12', '', 'date'))}</div>`, ok: 'Save' });
@@ -4411,19 +4417,14 @@ function tagsTab() {
     // The tags one sees (S2.6.1), on the grid (S12.20): its worded actions stay in its last cell.
     { id: 'tag', h: 'Tag', grow: true, w: 142, kind: 'text', v: (t) => t.name, cell: (t) => tagPill(t) },
     { id: 'kind', h: 'Kind', kind: 'choice', choices: () => ['public', 'private'], v: (t) => t.kind, cell: (t) => `<span class="pill${t.kind === 'public' ? ' info' : ''}">${t.kind}</span>` },
-    // Its colour (S2.6.1.5.2): a swatch opening the palette; off, with who may, on another's.
-    { id: 'colour', h: 'Colour', v: (t) => TAG_HUES[t.c - 1], cell: (t) => `<button type="button" class="swatch sm" style="background:var(--c${t.c})" aria-label="Colour: ${TAG_HUES[t.c - 1]}" ${may(t) ? `title="Colour: ${TAG_HUES[t.c - 1]}" data-act="dlg" data-v="tagColour" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
+    // Its colour (S2.6.1.5.2): the colour picker button, a swatch; off, with who may, on another's.
+    { id: 'colour', h: 'Colour', v: (t) => TAG_HUES[t.c - 1], cell: (t) => `<button type="button" class="swatch sm" style="background:var(--c${t.c})" aria-label="Colour for ${esc(t.name)}: ${TAG_HUES[t.c - 1]}" ${may(t) ? `title="Colour: ${TAG_HUES[t.c - 1]}" aria-haspopup="menu" aria-expanded="false" data-help="colour" data-act="colourmenu" data-for="tag" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
     { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
     { id: 'rc', h: 'Receipts', num: true, kind: 'number', v: (t) => t.rc, cell: (t) => t.rc },
     { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="dlg" data-v="tagMakePublic">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="toast" data-v="Renamed (mock)"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', 'data-act="dlg" data-v="tagDelete"')}</span>` },
   ] })}</div>`;
 }
 DIALOGS.tagMakePublic = () => ({ title: 'Make “dining” Public?', body: `<p style="margin-top:0">A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.</p><div class="notice">${icon('info')}<div>A public <b>dining</b> is there already: your 23 transactions and your receipt take that one, and its colour, and your private tag goes.</div></div>`, ok: 'Make Public' });
-// A tag's colour (S2.6.1.5.2): the palette's eight, its own marked; a click sets it.
-DIALOGS.tagColour = (d) => {
-  const t = TAGS.find((x) => x.name === (d.name || 'work') && x.kind === (d.kind || 'public'));
-  return { title: `Colour for “${t.name}”`, body: `<div class="field"><label for="f-colour">Colour</label><div class="swatches">${TAG_HUES.map((h, i) => `<button type="button" class="swatch ${t.c === i + 1 ? 'on' : ''}" ${i ? '' : 'id="f-colour"'} style="background:var(--c${i + 1})" data-act="tagcolour" data-v="${i + 1}" data-name="${esc(t.name)}" data-kind="${t.kind}" title="${h}" aria-label="${h}"></button>`).join('')}</div></div>`, ok: null };
-};
 DIALOGS.tagDelete = () => ({ title: 'Delete “work”?', body: `<p style="margin:0">It comes off 41 transactions and 6 receipts, everyone’s, and can’t be put back.</p>`, ok: 'Delete' });
 function rulesTab() {
   const [, , pick = '', how = ''] = hashNow().split('/');
@@ -5001,7 +5002,7 @@ const GUIDES = {
     <h2 id="h-date-format">Date format</h2><p>How the file writes dates: <code>%m/%d/%Y</code> for 10/12/2026, <code>%Y-%m-%d</code> for 2026-10-12.</p>
     <h2 id="h-spending-is-positive">Spending is positive</h2><p>Card exports often show purchases as positive amounts: this flips them.</p>`,
   tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, each in its colour, with how many transactions and receipts each is on. A private tag is yours alone, and shows a padlock; a public one is the household’s, seen with the transaction or receipt by everyone who can see it, linked households among them, and set by anyone who can change it. Tags are made where you type them, in a transaction’s, receipt’s or rule’s <b>Tags</b>.</p>
-    <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn; the swatch opens the eight to choose from. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
+    <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn. Its swatch here opens the eight in a menu, its own marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it, and Escape leaves it as it was. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
     <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s, keeping its colour. It can’t be made private again. When a public tag has its name already, your transactions and receipts take that one, with its colour, and your private tag goes.</p>
     <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s.</p>`,
   rules: `<h1>Rules</h1><p>Your rules for the transactions you import: each says what a payee looks like and what to set when one matches. They are yours alone, never shared, and never sent to a linked server. The list is on the left; choose a rule to see and change it on the right.</p>
@@ -5353,7 +5354,7 @@ const GUIDES = {
     <h2>Who sees what</h2><p>The owner on the other server chooses who here sees each item, and a gift plan’s givers name its readers. Once it’s open, you see only what is shared with you: a portfolio’s accounts that aren’t shared with you are hidden and left out of its value, positions show only the investing accounts shared with you, and a budget is worked out on their server from accounts that may not be shared with you. Gifts they plan for you are never sent to this server.</p>
     <h2>Projections</h2><p>The projections shared with you, each as its owner sees it: its tracking, its chart with the assumptions under it, and its answer, worked out on their server with their assumptions. A projection is a model, not a forecast.</p>
      <h2>Lock Now</h2><p>Locks the copy for everyone at once. It also locks after an hour unused and when the server restarts.</p>
-    <h2 id="h-colour">Colour</h2><p>Tints this household’s window for you; other people choose their own. The name and avatar always come from their server.</p>
+    <h2 id="h-colour">Colour</h2><p>Tints this household’s window for you; other people choose their own. The palette button beside your name opens the colours in a menu, this household’s marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it at once, and Escape leaves it as it was. The name and avatar always come from their server.</p>
     <blockquote>A locked copy keeps syncing. Changes wait, encrypted, and are applied when it opens.</blockquote>
     <h2 id="h-cant-show">Can’t show yet</h2><p>This household’s copy is shown by their own MoolaKata release, run on this server. Until it can run, the window says why: an admin hasn’t allowed downloads for this link yet (Settings › Linked Servers), it is still downloading, or it was published more than 12 months ago. The copy keeps what it has, and once it can run it catches up.</p>
     <h2>Not arrived</h2><p>A receipt or document still on its way: asked for again at the next exchange, and opened once it has come.</p>`,
@@ -5410,7 +5411,6 @@ const HELP_ALIAS = {
   newTxTagUnmade: 'editTx',
   tagMakePublic: 'tags',
   tagDelete: 'tags',
-  tagColour: 'tags',
   editTxNewRule: 'editTx',
   viewTx: 'editTx',
   ownTx: 'editTx',
@@ -5498,7 +5498,6 @@ const HELP_ALIAS = {
   tokenShown: 'profile',
   sharePortfolio: 'share',
   shareNoGroups: 'share',
-  householdColour: 'linked',
   copyKey: 'settings',
   person: 'gifts',
   gift: 'gifts',
@@ -5714,6 +5713,7 @@ document.addEventListener('focusin', (e) => {
 /* ---------- render ---------- */
 function render() {
   applyTheme();
+  setTimeout(colourMenuFromState);
   const { screen, param } = route();
   // The screens outside the frame: the card alone, with the help pane beside it as in the frame.
   if (state.signedOut || AUTH_SCREENS.includes(screen)) {
@@ -5905,7 +5905,7 @@ function renderLinked() {
       <div class="brand">${hhAv(P)}<div class="brand-text"><div class="brand-name">${P.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">${P.id} · read only</div></div></div>
       <button class="collapse-btn" data-act="collapse" title="Collapse sidebar">${icon('chev')}</button>
       <nav aria-label="${P.name}">${closed ? '' : PEER_NAV.map(item).join('')}</nav>
-      <div class="user-tile"><span class="avatar av-${u.username}">${u.initials}</span><div class="user-text"><b>${u.name}</b><span>viewing ${P.id}</span></div><button class="icon-btn" data-act="dlg" data-v="householdColour" title="Colour for ${P.name}">${icon('palette')}</button><button class="icon-btn" data-act="theme" title="Theme: ${state.theme}">${icon(themeIcon)}</button></div>
+      <div class="user-tile"><span class="avatar av-${u.username}">${u.initials}</span><div class="user-text"><b>${u.name}</b><span>viewing ${P.id}</span></div><button class="icon-btn" data-act="colourmenu" data-for="household" data-help="colour" aria-haspopup="menu" aria-expanded="false" title="Colour for ${P.name}" aria-label="Colour for ${P.name}">${icon('palette')}</button><button class="icon-btn" data-act="theme" title="Theme: ${state.theme}">${icon(themeIcon)}</button></div>
     </aside>
     <main>
       <div class="help-corner" data-act="help" title="Show help (F1)"><span></span></div>
@@ -6030,7 +6030,6 @@ const MOCK_DIALOGS= [
   ['newTxTags', 'Add transaction: a tag typed, its matches listed (New Tag)'],
   ['newTxTagUnmade', 'Add transaction: a tag typed but not made (refused)'],
   ['tagDelete', 'Delete a public tag'],
-  ['tagColour', 'A tag’s colour (Transactions › Tags)'],
   ['tagMakePublic', 'Make a tag public (one of its name there already)'],
   ['editTxNewRule', 'Edit a transaction: Make a rule (New rule over it)'],
   ['newConnection', 'New connection (connector)'],
@@ -6086,7 +6085,6 @@ const MOCK_DIALOGS= [
   ['holdingPortfolio', 'A holding (a portfolio’s, its lots’ accounts)'],
   ['linkInvite', 'Invite a server'],
   ['copyKey', 'Linked copy access key (admin)'],
-  ['householdColour', 'Colour for a linked household'],
   ['sharePortfolio', 'Share a portfolio (some accounts hidden)'],
   ['shareNoGroups', 'Share, with no groups yet'],
   ['newProjection', 'New projection'],
@@ -6173,6 +6171,37 @@ function setsMenu(anchor) {
   m.style.left = Math.max(8, r.right - 200) + 'px'; m.style.top = r.bottom + 6 + 'px';
   m.querySelector('button')?.focus();
 }
+// The colour picker button's menu (S17.3.10.9): the one popup menu (S12.1.3), its colours as
+// swatches in a column, the one held marked; a click, or Enter on the one ↑ ↓ reach, sets it.
+// A linked household's colours are its own palette (S12.10.3.2), a tag's the theme's (S2.6.1.5).
+function colourMenu(anchor) {
+  closeMenu();
+  const tag = anchor.dataset.for === 'tag' ? TAGS.find((x) => x.name === anchor.dataset.name && x.kind === anchor.dataset.kind) : null;
+  const colours = tag ? TAG_HUES.map((h, i) => [String(i + 1), h, `var(--c${i + 1})`]) : Object.entries(PEER_HUES).map(([k, v]) => [k, k, v]);
+  const held = tag ? String(tag.c) : state.peerHue[state.user] || 'teal';
+  const m = document.createElement('div'); m.className = 'menu colour-menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
+  m.setAttribute('aria-label', tag ? `Colour for “${tag.name}”` : `Colour for ${PEERS[route().param]?.name || 'this household'}`);
+  m.innerHTML = colours.map(([k, name, css]) => `<button type="button" role="menuitemradio" aria-checked="${k === held}" class="${k === held ? 'on' : ''}" aria-label="${name}" title="${name}" data-act="colourpick" data-v="${k}"><i style="background:${css}"></i></button>`).join('');
+  m.dataset.for = anchor.dataset.for; m.dataset.name = anchor.dataset.name || ''; m.dataset.kind = anchor.dataset.kind || '';
+  document.body.append(m);
+  anchor.setAttribute('aria-expanded', 'true');
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + m.offsetHeight > innerHeight ? Math.max(8, r.top - 6 - m.offsetHeight) : r.bottom + 6) + 'px';
+  (m.querySelector('[aria-checked=true]') || m.querySelector('button')).focus();
+}
+function colourPick(item) {
+  const m = item.closest('.colour-menu');
+  if (m.dataset.for === 'tag') { const tg = TAGS.find((x) => x.name === m.dataset.name && x.kind === m.dataset.kind); if (tg) tg.c = +item.dataset.v; }
+  else state.peerHue[state.user] = item.dataset.v;
+  closeMenu(); render();
+}
+// The MOCK pill's states that show a colour menu open: work's on the Tags page, the household's.
+function colourMenuFromState() {
+  if ($('#menu')) return;
+  const a = state.tagColourMenu ? $('[data-act=colourmenu][data-for=tag][data-name="work"]') : state.hhColourMenu ? $('[data-act=colourmenu][data-for=household]') : null;
+  if (a) colourMenu(a);
+}
 function householdsMenu(anchor) {
   closeMenu();
   const m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
@@ -6203,6 +6232,7 @@ const MOCK_STATES = [
   ['update', 'Update available', 'States', () => state.update, (v) => { state.update = v; }],
   ['tour', 'Tour: Find uses of Pet › Dog', 'Budgets', () => !!state.tour, (v) => { state.tour = v ? 'uses' : null; }],
   ['tour-done', 'Tour: every use you can see cleared', 'Budgets', () => !!state.tourDone, (v) => { state.tourDone = v; if (v) state.tour = 'uses'; }],
+  ['tag-colour-menu', 'Transactions › Tags: a tag’s colour menu open (work)', 'Transactions', () => !!state.tagColourMenu, (v) => { state.tagColourMenu = v; }],
   ['cat-changed', 'Transactions: a category changed in its cell (Save, Discard)', 'Transactions', () => !!state.txCatChanged, (v) => { state.txCatChanged = v; }],
   ['unlocked', 'Linked data unlocked', 'Linked Households', () => !state.locked, (v) => { state.locked = !v; }],
   ['spouse', 'A marriage waiting to be confirmed', 'Profile', () => !!state.spouseWaiting, (v) => { state.spouseWaiting = v; }],
@@ -6215,6 +6245,7 @@ const MOCK_STATES = [
   ['link-cap', 'A locked copy’s inbox full: waiting for an unlock', 'Settings', () => !!state.linkCap, (v) => { state.linkCap = v; }],
   ['link-no-files', 'A pull with no files due: two progress bars', 'Settings', () => !!state.linkNoFiles, (v) => { state.linkNoFiles = v; }],
   ['link-no-consent', 'A linked server’s release not allowed yet: can’t show yet', 'Linked Households', () => !!state.linkNoConsent, (v) => { state.linkNoConsent = v; }],
+  ['household-colour-menu', 'A linked household’s colour menu open (its user tile)', 'Linked Households', () => !!state.hhColourMenu, (v) => { state.hhColourMenu = v; }],
   ['link-too-old', 'A linked server’s release over 12 months old: can’t show yet', 'Linked Households', () => !!state.linkTooOld, (v) => { state.linkTooOld = v; }],
   ['connector-moved', 'The connector reports from a new address', 'Settings', () => !!state.connectorMoved, (v) => { state.connectorMoved = v; }],
   ['connector-code-out', 'A replacement pairing code out beside the paired connector', 'Settings', () => !!state.connectorCodeOut, (v) => { state.connectorCodeOut = v; }],
@@ -6374,7 +6405,7 @@ function gfAct(t) {
   } else if (t.dataset.act === 'gfsave') { if (t.getAttribute('aria-disabled') === 'true') return; closeMenu(); showDialog('saveFilter', { k: key }); return; }
   if (item) gridSub(item, key, id, 'Filters');
 }
-function closeMenu() { const m = $('#menu'); if (m) m.remove(); $('#menu-sub')?.remove(); $('#menu-sub2')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+function closeMenu() { const m = $('#menu'); if (m?.classList.contains('colour-menu')) { state.tagColourMenu = false; state.hhColourMenu = false; $$('[data-act=colourmenu][aria-expanded=true]').forEach((b) => { b.setAttribute('aria-expanded', 'false'); setTimeout(() => b.isConnected && b.focus()); }); } if (m) m.remove(); $('#menu-sub')?.remove(); $('#menu-sub2')?.remove(); $$('.dg-menu[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
 
 /* ---------- events ---------- */
 document.addEventListener('click', (e) => {
@@ -6417,6 +6448,8 @@ document.addEventListener('click', (e) => {
     case 'tag-x': { const box = t.closest('.tag-box'); t.closest('.tag').remove(); box.querySelector('input').focus(); break; }
     case 'tag-first': t.closest('.tag-box').scrollLeft = 0; break;
     case 'households': e.stopPropagation(); $('#menu') ? closeMenu() : householdsMenu(t); break;
+    case 'colourmenu': e.stopPropagation(); $('#menu.colour-menu') ? closeMenu() : colourMenu(t); break;
+    case 'colourpick': e.stopPropagation(); colourPick(t); break;
     case 'setsMenu': e.stopPropagation(); $('#menu') ? closeMenu() : setsMenu(t); break;
     case 'collapse': state.collapsed = !state.collapsed; render(); break;
     case 'help': state.help = !state.help; try { localStorage.setItem('mk-help', state.help ? '1' : '0'); } catch { /* private window */ } render(); break;
@@ -6466,8 +6499,6 @@ document.addEventListener('click', (e) => {
     case 'taxbook-go': { const b = TAX_BOOKS.find((x) => x.id === v); state.taxBook = b.id; state.year = b.year; render(); break; }
     case 'lock': state.locked = true; render(); toast('doe-parents locked for everyone'); break;
     case 'unlock': state.locked = false; state.unlockedBy = USERS[state.user].name.split(' ')[0]; render(); toast('Unlocked for everyone it shares with'); break;
-    case 'hue': state.peerHue[state.user] = v; closeDialog(); render(); break;
-    case 'tagcolour': { const tg = TAGS.find((x) => x.name === t.dataset.name && x.kind === t.dataset.kind); if (tg) tg.c = +v; closeDialog(); render(); break; }
     case 'mlock': state.locked = !state.locked; render(); break;
     case 'mspouse': state.spouseWaiting = !state.spouseWaiting; render(); break;
     case 'mconfirm': e.stopPropagation(); state.spouseWaiting = false; toast('Confirmed'); render(); break;
@@ -6752,6 +6783,14 @@ document.addEventListener('keydown', (e) => {
   if (!e.target.classList?.contains('tour-split')) return;
   if (e.key === 'ArrowLeft') tourWidth($('.tour').offsetWidth + 20);
   if (e.key === 'ArrowRight') tourWidth($('.tour').offsetWidth - 20);
+});
+document.addEventListener('keydown', (e) => {
+  const m = e.target.closest?.('.colour-menu');
+  if (!m || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const items = [...m.querySelectorAll('button')], i = items.indexOf(e.target);
+  const to = { ArrowDown: Math.min(items.length - 1, i + 1), ArrowUp: Math.max(0, i - 1), Home: 0, End: items.length - 1 }[e.key];
+  items[to].focus();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F1') { e.preventDefault(); state.help = !state.help; render(); }

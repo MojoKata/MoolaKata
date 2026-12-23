@@ -123,7 +123,8 @@
             turn: the count of tags its maker sees then (their private tags and the
             household's public ones), modulo the palette's size, so tags made one after another
             differ.
-         2. **Changed on the Tags page** (S12.2.3.3), by whoever may rename the tag (above): a
+         2. **Changed on the Tags page** (S12.2.3.3), with the tag's colour picker button
+            (S17.3.10.9), by whoever may rename the tag (above): a
             public tag's by its maker or an admin, so everyone sees the colour they chose; a
             private one's by its user. Making a private tag public keeps its colour, and one
             that takes a public tag of its name instead takes that tag's.
