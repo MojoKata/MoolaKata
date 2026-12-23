@@ -95,13 +95,13 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
 
 def test_a_projection_names_its_set(browser, household):
     h = household
-    join(h, "nia", "Nia Named")
-    c = their_client(h, "nia")
+    join(h, "nyla", "Nyla Named")
+    c = their_client(h, "nyla")
     p = made(make(c, "Prjct", name="Mine", goal="savings",
                   builtOn={"kind": "typed", "amount": 1000, "allocation": {"bonds": 100}},
                   inputs=SAVE))  # fmt: skip
     c.close()
-    page, problems = signed_in_as(browser, h, "nia", "/ui/profile", "#f-assumption-set")
+    page, problems = signed_in_as(browser, h, "nyla", "/ui/profile", "#f-assumption-set")
     _new_set(page, "Bold")
     page.goto(h.base + f"/ui/projections/{p['id']}")
     wait(page, "#f-assumption-set", problems)
@@ -111,11 +111,11 @@ def test_a_projection_names_its_set(browser, household):
         "Bold",
         "My assumptions",
     ]
-    bold = next(x for x in _sets(h, "nia") if x["name"] == "Bold")
+    bold = next(x for x in _sets(h, "nyla") if x["name"] == "Bold")
     choose(page, "#f-assumption-set", bold["id"])
     page.get_by_role("button", name="Run").click()
     wait(page, '.toast:has-text("Recomputed"), .toast:has-text("Saved")', problems)
-    c = their_client(h, "nia")
+    c = their_client(h, "nyla")
     got = c.get(f"/ui/api/projections/{p['id']}").json()
     c.close()
     assert (got["inputs"]["assumptionSetId"], got["assumptionSet"]) == (bold["id"], "Bold")
