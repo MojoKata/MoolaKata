@@ -36,6 +36,7 @@ BACKGROUND = {
     "links.copies: sweep",
     "links.manage: announce certificate",
     "links.manage: answer certificate",
+    "links.manage: answer deliver",
     "links.manage: answer end",
     "links.manage: answer exchange",
     "links.manage: answer join",
