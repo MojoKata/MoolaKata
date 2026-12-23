@@ -222,3 +222,76 @@ def test_an_open_list_keeps_home_and_end_and_a_closed_one_gives_them_to_the_care
     page.keyboard.press("Escape")
     page.keyboard.press("Home")
     assert b.evaluate("e => e.selectionStart") == 0
+
+
+# ---- Confirmed-add (S17.3.10.8) ----
+
+
+def test_confirmed_add_takes_only_an_exact_name_and_leaves_part_of_one_in_the_box(page, kit):
+    """Typed in part, the name is never taken for the first it matches: it stays in the box,
+    heard by the caller, and none is highlighted until the arrows reach one."""
+    open_page(page, kit, "tags")
+    d = "[data-demo='confirmed']"
+    b = box(page, "confirmed")
+    b.click()
+    page.keyboard.type("wo")
+    expect(page.locator(f"{d} [role='option']").first).to_be_visible()
+    assert b.get_attribute("aria-activedescendant") is None
+    page.keyboard.press("Enter")
+    assert chips(page, "confirmed") == ["work"]
+    expect(b).to_have_value("wo")
+    expect(report(page, "confirmed")).to_have_text('["work"]; typed "wo"')
+    page.keyboard.press("Tab")
+    expect(b).to_have_value("wo")
+    assert chips(page, "confirmed") == ["work"], "left, the field keeps it in the box"
+    b.fill("")
+    b.click()
+    page.keyboard.type("Dining,")
+    assert chips(page, "confirmed") == ["work", "dining"]
+    expect(b).to_have_value("")
+
+
+def test_confirmed_add_draws_the_callers_slot_while_the_text_is_no_items_name(page, kit):
+    """The slot is the caller's (here Private and New Tag): it makes the item, and the chip
+    takes its look, a padlock while private."""
+    open_page(page, kit, "tags")
+    d = "[data-demo='confirmed']"
+    b = box(page, "confirmed")
+    b.click()
+    page.keyboard.type("wood")
+    slot = page.locator(f"{d} .tag-slot")
+    expect(slot).to_be_visible()
+    page.keyboard.type("working")
+    expect(slot).to_have_count(0)
+    page.keyboard.press("Backspace")
+    expect(slot).to_be_visible()
+    expect(page.locator(f"{d} .tag-list .none")).to_have_count(0)
+    # Into the slot by the pointer: its switch, then its button; the list stays for them.
+    slot.get_by_role("switch", name="Private").click()
+    expect(slot.get_by_role("switch", name="Private")).to_have_attribute("aria-checked", "false")
+    slot.get_by_role("button", name="New Tag").click()
+    assert chips(page, "confirmed") == ["work", "woodworkin"]
+    expect(b).to_have_value("")
+    expect(b).to_be_focused()
+    expect(page.locator(f"{d} .tag").nth(1).locator(".tag-lock")).to_have_count(0)
+    page.keyboard.type("old")
+    slot.get_by_role("button", name="New Tag").click()
+    expect(page.locator(f"{d} .tag").nth(2).locator(".tag-lock")).to_have_attribute(
+        "aria-label", "Private"
+    )
+
+
+def test_an_items_look_is_its_chips_and_its_options(page, kit):
+    """S2.6.1.5: each chip and each option in its item's colour, a padlock on a private one,
+    its name always shown."""
+    open_page(page, kit, "tags")
+    d = "[data-demo='confirmed']"
+    work = page.locator(f"{d} .tag").first
+    expect(work).to_have_attribute("data-hue", "")
+    assert "var(--c1)" in (work.get_attribute("style") or "")
+    expect(work.locator(".tag-lock")).to_have_count(0)
+    box(page, "confirmed").click()
+    page.keyboard.type("din")
+    option = page.locator(f"{d} [role='option']").first
+    expect(option.locator(".pill.chip .tag-lock")).to_have_attribute("data-tip", "Private")
+    expect(option).to_contain_text("dining")

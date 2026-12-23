@@ -16,24 +16,38 @@ import { MAX_ROWS, withMark } from './typing.js';
  * @typedef {{ label?: string, onSelect?: () => void, href?: string, target?: string,
  *   content?: any, on?: boolean, head?: boolean, divider?: boolean, icon?: string,
  *   check?: boolean, radio?: boolean, onToggle?: () => void, disabled?: boolean, why?: string,
- *   sub?: () => Item[], remove?: () => void, removeLabel?: string,
+ *   sub?: () => Item[], remove?: () => void, removeLabel?: string, swatch?: string,
  *   field?: { kind?: string, value: string, onInput: (v: string) => void, onEnter?: () => void,
  *     label: string, placeholder?: string, negative?: boolean, prefix?: string,
  *     entry?: string } }} Item
+ * A `swatch` (a CSS colour) is a colour to choose, drawn as itself and named by its `label`;
+ * `on` marks the one held. Chosen, it closes the menu as a button does.
  */
 
-/** @type {import('@preact/signals').Signal<{ x: number, y: number, above: number, items: Item[] | (() => Item[]), back: any } | null>} */
+/**
+ * How a menu is drawn besides its items: its name for a screen reader, a class of its own (a
+ * colour picker's column of swatches), and the item the focus starts on.
+ * @typedef {{ label?: string, cls?: string, focus?: number }} MenuOptions
+ */
+
+/** @type {import('@preact/signals').Signal<{ x: number, y: number, above: number, items: Item[] | (() => Item[]), back: any, o: MenuOptions } | null>} */
 const open = signal(null);
 
 /**
  * @param {MouseEvent | KeyboardEvent} e  the event on the button that opens it
  * @param {Item[] | (() => Item[])} items  a function where a check changes what the menu shows:
  *   it is asked again after each
+ * @param {MenuOptions} [o]
  */
-export function openMenu(e, items) {
+export function openMenu(e, items, o = {}) {
   const el = /** @type {HTMLElement} */ (e.currentTarget);
   const r = el.getBoundingClientRect();
-  open.value = { x: r.left, y: r.bottom + 4, above: r.top - 4, items, back: el };
+  open.value = { x: r.left, y: r.bottom + 4, above: r.top - 4, items, back: el, o };
+}
+
+/** Whether a menu is open (a colour picker button says so, `aria-expanded`). */
+export function menuOpenFor(/** @type {Element | null} */ el) {
+  return !!el && open.value?.back === el;
 }
 
 /**
@@ -160,7 +174,7 @@ export function MenuHost() {
   // keep a press from it; its Escape is its own, never also a dialog's under it.
   useLayoutEffect(() => {
     if (!m) return;
-    stops(root.current)[0]?.focus();
+    stops(root.current)[m.o?.focus ?? 0]?.focus();
     const outside = (/** @type {Event} */ e) => {
       if (ref.current && !ref.current.contains(/** @type {Node} */ (e.target))) open.value = null;
     };
@@ -481,6 +495,21 @@ export function MenuHost() {
               )}<span class="menu-more" aria-hidden="true">›</span></button>
         `;
       }
+      if (it.swatch) {
+        // A colour, drawn as itself and named by its words (S17.3.10.9): chosen, the menu closes.
+        return html`
+          <button type="button" role="menuitemradio" key=${at} data-at=${at}
+            aria-checked=${it.on ? 'true' : 'false'} class=${it.on
+              ? 'swatch-item on'
+              : 'swatch-item'}
+            aria-label=${it.label} data-tip=${it.label}
+            onMouseMove=${(/** @type {MouseEvent} */ e) => moved(e) && leave(depth)}
+            onClick=${() => {
+              close();
+              it.onSelect?.();
+            }}><i style=${{ background: it.swatch }}></i></button>
+        `;
+      }
       if (it.check !== undefined) {
         return html`
           <button type="button" role=${it.radio
@@ -513,7 +542,10 @@ export function MenuHost() {
     });
 
   return html`<div class="menus" ref=${ref} onKeyDown=${keys}>
-    <div class=${list.length > MANY ? 'menu long' : 'menu'} role="menu" ref=${root} onScroll=${(
+    <div class=${
+    (list.length > MANY ? 'menu long' : 'menu') + (m.o?.cls ? ` ${m.o.cls}` : '')
+  } role="menu"
+      aria-label=${m.o?.label} ref=${root} onScroll=${(
     /** @type {Event} */ e,
   ) => scrolled(-1, e)} style=${{
     left: m.x + 'px',
