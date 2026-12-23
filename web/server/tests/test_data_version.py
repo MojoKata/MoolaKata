@@ -227,12 +227,15 @@ def test_an_insert_moves_the_version_once(server, frozen):
     t = metadata.tables["Category"]
     cols = [c.name for c in t.c if c.name not in ("id", "changeSeq") and not c.computed]
     listed = ", ".join(f'"{c}"' for c in cols)
+    # A copy of any row but for its name, which is unique beside its siblings: whichever row the
+    # read finds first (CI's reversed run finds another), the copy breaks no constraint.
+    copied = ", ".join("'Made outside the ORM'" if c == "name" else f'"{c}"' for c in cols)
     new_id = "Cat_00000000000000000000000000"
     with server.db.tx(unscoped="test") as w:
         before = data_version.read(w)
         w.connection().exec_driver_sql(
             f'INSERT INTO "Category" (id, {listed}) '
-            f"SELECT '{new_id}', {listed} FROM \"Category\" LIMIT 1"
+            f"SELECT '{new_id}', {copied} FROM \"Category\" LIMIT 1"
         )
         assert data_version.read(w) == before + 1
         assert _stamp(w, "Category", new_id) == before + 1
