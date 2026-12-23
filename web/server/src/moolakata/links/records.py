@@ -18,7 +18,6 @@ kind sends small (`columns`: a gift's transaction)."""
 
 import base64
 import datetime as dt
-import hashlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
@@ -40,6 +39,7 @@ from sqlalchemy import (
     union_all,
 )
 
+from ..budgets.totals import stand_in
 from ..store.data_version import STAMP
 from ..store.sortings import declare, ordered
 from ..store.tables import metadata
@@ -346,12 +346,6 @@ def _account_not_shared(row: dict, items, m) -> dict:
     if not (same and plan.viewers <= acct.viewers):
         row = {**row, "accountId": None}
     return row
-
-
-def stand_in(budget_id: str, account_id: str) -> str:
-    """An account not shared with the viewer, named in a budget's totals: the same for that
-    budget and account every month, and nothing else of it."""
-    return "~" + hashlib.sha256(f"{budget_id}|{account_id}".encode()).hexdigest()[:12]
 
 
 def _alike(items, item_id: str) -> set[str]:

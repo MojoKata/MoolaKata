@@ -20,7 +20,6 @@ from . import (
     Members,
     Tree,
     _actual,
-    _monthly,
     add_months,
     in_force,
     line_of,
@@ -95,22 +94,16 @@ class Reserve:
         return self.balance >= self.target
 
 
-def reserve(
-    s: Session,
-    tr: Tree,
-    mem: Members,
-    every: list[BudgetLine],
-    moved: dict[MoveKey, Decimal],
-    cat_id: str,
-    month: dt.date,
-) -> Reserve | None:
+def reserve(basis, moved: dict[MoveKey, Decimal], cat_id: str, month: dt.date) -> Reserve | None:
     """A reserve's month: the balance it began with, what it put in, what was spent and moved.
-    A month without a line, or with a line without a target, sets it back to nothing."""
+    A month without a line, or with a line without a target, sets it back to nothing. `basis`:
+    the budget's rows and monthly totals (`totals.Basis`)."""
+    tr, every = basis.tree, basis.lines
     mine = [ln for ln in every if ln.categoryId == cat_id]
     if not mine:
         return None
     first = mine[0].fromMonth
-    totals = _monthly(s, mem, first, month, tr)
+    totals = basis.monthly(first, month)
     bal, began = ZERO, first
     m = first
     while m <= month:
@@ -233,26 +226,21 @@ class HeldIn:
         return self.short - mine + theirs
 
 
-def held_in(
-    s: Session,
-    mem: Members,
-    tr: Tree,
-    every: list[BudgetLine],
-    move_rows: list[BudgetMove],
-    month: dt.date,
-) -> list[HeldIn]:
+def held_in(s: Session, basis, month: dt.date) -> list[HeldIn]:
     """Each account reserves are held in, its transactions since its reserves began classified
     once each (`classify`), and what is to move: the reserves' total less what the account holds
-    for them, moved in, paid for them here, and given (S7.10.4, S7.10.5)."""
+    for them, moved in, paid for them here, and given (S7.10.4, S7.10.5). `basis`: the budget
+    as it is here (`totals.Source`), since this reads its transactions."""
     from ..store.repos import ledger
 
+    mem, tr, every, move_rows = basis.mem, basis.tree, basis.lines, basis.moves
     moved = net_moves(move_rows)
     now = in_force(every, month)
     by_account: dict[str, list[Reserve]] = defaultdict(list)
     for cat_id, ln in now.items():
         if ln.target is None or not ln.heldInId:
             continue
-        r = reserve(s, tr, mem, every, moved, cat_id, month)
+        r = reserve(basis, moved, cat_id, month)
         if r is not None:
             by_account[ln.heldInId].append(r)
     plans: dict[dt.date, dict[str, BudgetLine]] = {}

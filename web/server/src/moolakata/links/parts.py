@@ -249,6 +249,8 @@ class _Part:
     docs: list = field(default_factory=list)
     docsRemoved: list = field(default_factory=list)
     filesRemoved: list = field(default_factory=list)
+    totals: list = field(default_factory=list)
+    totalsRemoved: list = field(default_factory=list)
     used: int = 0
 
     def fits(self, n: int) -> bool:
@@ -260,7 +262,7 @@ class _Part:
         return self.used < self.budget or self.empty()
 
     def empty(self) -> bool:
-        return not (self.rows or self.files or self.docs)
+        return not (self.rows or self.files or self.docs or self.totals)
 
 
 def first_part(
@@ -453,7 +455,11 @@ def _fill(
         and done
         and part.empty()
         and not (
-            part.head["items"] or part.head["removed"] or part.filesRemoved or part.docsRemoved
+            part.head["items"]
+            or part.head["removed"]
+            or part.filesRemoved
+            or part.docsRemoved
+            or part.totalsRemoved
         )
     ):
         _record(srv, link_id, plan, part, items, [], last=False, docs=docs)
@@ -541,15 +547,15 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
     if not plan.docsStarted:
         plan.docsStarted = True
         known = set(keyed)
-        part.docsRemoved = [
-            {"itemId": k[0], "path": k[1], "viewer": k[2]}
-            for k, r in sent.items()
-            if k[1] not in (ITEM, RECEIPTS)
-            and not k[1].startswith(FILE)
-            and k[0] in items
-            and k not in known
-            and r.hash != serve.REMOVED
-        ]
+        for k, r in sent.items():
+            if (
+                k[1] not in (ITEM, RECEIPTS)
+                and not k[1].startswith(FILE)
+                and k[0] in items
+                and k not in known
+                and r.hash != serve.REMOVED
+            ):
+                _removed(part, k)
         for k in sent:
             if (
                 k[1] not in (ITEM, RECEIPTS)
@@ -571,20 +577,27 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
             body = keyed[k]()
         except Problem:
             if had and had.hash and had.hash != serve.REMOVED:
-                part.docsRemoved.append({"itemId": k[0], "path": k[1], "viewer": k[2]})
+                _removed(part, k)
                 docs[k] = (serve.REMOVED, None, None, True)
             continue
         h = _hash(body)
         if not plan.full and had and had.hash == h:
             docs[k] = (h, stamp, today, False)  # the same as the peer has: its stamp moves on
             continue
-        entry = {
-            "itemId": k[0],
-            "path": k[1],
-            "viewer": k[2],
-            "body": body,
-            "stamp": {"version": stamp, "day": today.isoformat()},
-        }
+        stamped = {"version": stamp, "day": today.isoformat()}
+        if k[1].startswith(serve.TOTALS):
+            # A budget's monthly totals, a key at a time, each small: never in pieces.
+            entry = {"itemId": k[0], "viewer": k[2], "key": k[1][len(serve.TOTALS) :]}
+            entry |= {"figures": body, "stamp": stamped}
+            n = _size(entry)
+            if not part.fits(n) and not part.empty():
+                return False
+            part.totals.append(entry)
+            part.used += n
+            docs[k] = (h, stamp, today, True)
+            plan.at, plan.piece, plan.pieceHash = list(k), 0, None
+            continue
+        entry = {"itemId": k[0], "path": k[1], "viewer": k[2], "body": body, "stamp": stamped}
         n = _size(entry)
         if part.fits(n):
             part.docs.append(entry)
@@ -608,6 +621,15 @@ def _docs_part(srv, link_id: str, plan: Plan, part: _Part, items, docs: dict) ->
         plan.at, plan.piece, plan.pieceHash = list(k), 0, None
         return False
     return True
+
+
+def _removed(part: _Part, k: tuple[str, str, str]) -> None:
+    """A document or a budget's totals the peer has that it no longer should."""
+    if k[1].startswith(serve.TOTALS):
+        key = k[1][len(serve.TOTALS) :]
+        part.totalsRemoved.append({"itemId": k[0], "viewer": k[2], "key": key})
+    else:
+        part.docsRemoved.append({"itemId": k[0], "path": k[1], "viewer": k[2]})
 
 
 def _record(srv, link_id: str, plan: Plan, part: _Part, items, removed, last: bool, docs: dict):
@@ -680,7 +702,8 @@ def _signed(srv, link_id: str, part: _Part, copy_key) -> dict:
     change = {
         **part.head,
         "rows": part.rows,
-        "totals": [],
+        "totals": part.totals,
+        "totalsRemoved": part.totalsRemoved,
         "docs": part.docs,
         "docsRemoved": part.docsRemoved,
         "files": part.files,

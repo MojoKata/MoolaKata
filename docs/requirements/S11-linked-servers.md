@@ -93,12 +93,18 @@ preparer.
             accounts, so a holding is valued at the source's prices.
       2. **A budget** as its own rows (the budget, the accounts it counts by month, the
          transactions it leaves out, its plan lines, moves and reviews, and the categories they
-         name) and **monthly totals** of the accounts it counts, which may
-         not be shared themselves: for each month and category, the signed total, what moved
-         out and how many are uncategorised; for each month and account, its month-end
-         balance and a card's amount owed; and for each recurring series, its payee, amount
-         and schedule. The source's own screens are worked out from the same totals (S7.3.10),
-         so both sides show the same figures.
+         name) and **monthly totals** of the accounts it counts, which may not be shared
+         themselves (S7.3.10): for each month, account and category, the signed total and the
+         first day it was counted; for each month and account, what moved out to or in from
+         accounts the budget doesn't count, how many of its transactions are uncategorised,
+         and in an envelope budget its month-end balance and what was paid to it as a card;
+         the categories they name, with their parents; each year's Gifts and Giving amounts
+         (S7.3.6) and its savings lines' projections, named only when the viewer may read
+         them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5).
+         An account not shared with the same people is named in the totals by a stand-in of
+         its own, never by its id. The source's own screens are worked out from the same
+         totals, so both sides show the same figures. A plan from history (S7.1.5) is
+         proposed at the source alone, and a linked copy shows none.
       3. **A tax book** as its own rows (the book, its filers, the accounts it counts, its
          dependents, filings, changes, estimated payments and documents) and **each panel as
          the source works it out** (S8).
