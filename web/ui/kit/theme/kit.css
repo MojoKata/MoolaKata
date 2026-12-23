@@ -1678,6 +1678,12 @@
   .tag-list .tag-slot .spacer {
     flex: 1;
   }
+  .tag-list .tag-slot label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
   /* A chip in its item's colour (S2.6.1.5), its name always beside it, and a padlock. */
   .tag[data-hue],
   .pill.chip[data-hue] {

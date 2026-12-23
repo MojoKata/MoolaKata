@@ -16,6 +16,20 @@ const LOOKED = [
 ];
 
 /**
+ * The slot: Private, on to start, and New Tag, which makes the tag typed.
+ * @param {{ text: string, add: (key: string) => void,
+ *   make: (text: string, priv: boolean) => string }} p
+ */
+function Slot({ text, add, make }) {
+  const [priv, setPriv] = useState(true);
+  return html`
+    <${Switch} on=${priv} onChange=${setPriv} label="Private" />
+    <span>Private</span><span class="spacer"></span>
+    <button type="button" class="btn sm" onClick=${() => add(make(text, priv))}>New Tag</button>
+  `;
+}
+
+/**
  * Confirmed-add (S17.3.10.8): the field adds only an item's exact name; the rest stays in the
  * box, and the slot under the list makes it, private or not.
  * @param {{ id: string, title: string, note?: string }} p
@@ -26,28 +40,20 @@ function Confirmed({ id, title, note }) {
   const [typed, setTyped] = useState('');
   const all = [...LOOKED, ...made];
   const names = (/** @type {string[]} */ k) => k.map((x) => all.find((i) => i.key === x)?.label);
-  /** The slot: Private, on to start, and New Tag, which makes the tag typed. @param {any} p */
-  const Slot = ({ text, add }) => {
-    const [priv, setPriv] = useState(true);
-    return html`
-      <${Switch} on=${priv} onChange=${setPriv} label="Private" />
-      <span>Private</span><span class="spacer"></span>
-      <button type="button" class="btn sm" onClick=${() => {
-        const key = `Tag_new_${made.length + 1}`;
-        setMade((m) => [
-          ...m,
-          { key, label: text.toLowerCase(), uses: 0, padlock: priv ? 'Private' : undefined },
-        ]);
-        add(key);
-      }}>New Tag</button>
-    `;
+  const make = (/** @type {string} */ text, /** @type {boolean} */ priv) => {
+    const key = `Tag_new_${made.length + 1}`;
+    setMade((m) => [
+      ...m,
+      { key, label: text.toLowerCase(), uses: 0, padlock: priv ? 'Private' : undefined },
+    ]);
+    return key;
   };
   return html`
     <${Demo} id=${id} title=${title} note=${note}
       report=${`${show(names(keys))}; typed ${JSON.stringify(typed)}`}>
       <${Field} label="Tags" id=${id}>
         <${TagInput} value=${keys} items=${all} onChange=${setKeys} confirmed=${true}
-          slot=${Slot} onText=${setTyped} placeholder="ex: dining" />
+          slot=${Slot} slotProps=${{ make }} onText=${setTyped} placeholder="ex: dining" />
         </${Field}>
         </${Demo}>
   `;
@@ -159,7 +165,8 @@ export default function TagsPage() {
         ['allowNew', 'boolean', 'Auto-add: a name matching none is made, through onCreate.'],
         ['onCreate', '(name: string) => string', 'Makes a new item, giving its key.'],
         ['confirmed', 'boolean', 'Confirmed-add: only an exact name becomes a chip.'],
-        ['slot', '({ text, add }) => any', 'Under the list while the text is no name.'],
+        ['slot', '({ text, add }) => any', 'A component under the list while the text is no name.'],
+        ['slotProps', 'object', 'What the slot is given besides.'],
         ['onText', '(text: string) => void', 'Hears what the box holds.'],
         ['noun', '[one, many]', 'What one item is called: Remove work, 3 tags before.'],
         ['autoGrow', 'boolean', 'Grows to maxRows rows (default); off, one line.'],

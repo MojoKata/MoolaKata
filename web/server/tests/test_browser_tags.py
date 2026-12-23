@@ -1,0 +1,261 @@
+"""Tags in headless Chromium (requirements S2.6.1, S12.2.3.3, S12.18.12.1): Transactions › Tags
+with each tag as its chip, its kind, its colour and its counts, Make Public, Rename and Delete
+asked first, a colour chosen from the tag's colour picker button, another's public tag shown
+off; and a record's tag box, which adds only a tag's whole name, refuses at Save a name no tag
+has, and makes one with New Tag, private while Private is on."""
+
+import re
+
+import httpx
+import pytest
+from browser import PASSWORD, RESET_RETRIES, choose, made, open_page, signed_in, wait
+from edits import make, new_id
+from playwright.sync_api import expect
+
+pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("tags")]
+
+TESS_PW = "a long passphrase for tess"
+ROWS = ".grid-item > .grid-row:not(.loading)"
+
+
+def new_tag(c, name: str, public: bool = False) -> dict:
+    op = {"op": "create", "entity": "Tag", "id": new_id("Tag"), "fields": {"name": name,
+          "public": public}}  # fmt: skip
+    r = c.post("/ui/api/save", json={"ops": [op]})
+    assert r.status_code == 200, r.text
+    return r.json()["saved"][0]["record"]
+
+
+def tags_of(c) -> dict[str, dict]:
+    return {
+        f"{t['name']}:{'public' if t['public'] else 'private'}": t
+        for t in c.get("/ui/api/tags").json()["items"]
+    }
+
+
+@pytest.fixture(scope="module")
+def tagged(household):
+    """The admin's private cov-desk and public cov-trip, both on a transaction of theirs."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    desk, trip = new_tag(h.c, "cov-desk"), new_tag(h.c, "cov-trip", public=True)
+    t = made(make(h.c, "Txn", accountId=h.checking["id"], date="2026-11-02", amount="-9.00",
+                  payee="Cov stationer", tagIds=[desk["id"], trip["id"]]))  # fmt: skip
+    return {"desk": desk, "trip": trip, "txn": t}
+
+
+@pytest.fixture(scope="module")
+def tess(household):
+    """Tess, invited by the admin, who has joined: no admin."""
+    h = household
+    made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
+    user = made(make(h.c, "User", displayName="Tess Ray", username="tess",
+                     email="tess@home.lan", sex="female"))  # fmt: skip
+    written = h.c.get("/ui/api/settings/email/written").json()["items"]
+    [mail] = [m for m in written if "tess@home.lan" in m["to"]]
+    text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
+    token = re.search(r"https?://\S+#(\S+)", text).group(1)
+    with httpx.Client(base_url=h.base, headers={"Origin": h.base}) as anon:
+        made(anon.post("/ui/api/invitations/accept", json={"token": token, "password": TESS_PW}))
+    return user
+
+
+def tags_page(browser, h, login: str = "admin", password: str = PASSWORD):
+    page, problems = open_page(browser, h.base + "/ui/")
+    r = page.request.post(h.base + "/ui/api/session",
+                          data={"login": login, "password": password},
+                          headers={"Origin": h.base}, max_retries=RESET_RETRIES)  # fmt: skip
+    assert r.ok, r.text()
+    page.goto(h.base + "/ui/transactions/tags")
+    wait(page, ROWS, problems)
+    return page, problems
+
+
+def row(page, name: str):
+    return page.locator(ROWS, has=page.locator(".pill.chip", has_text=re.compile(f"^{name}$")))
+
+
+def test_each_tag_is_its_chip_with_its_kind_colour_and_counts(browser, household, tagged):
+    """S12.2.3.3: a private tag's chip shows its padlock, a public one's none; each in its
+    colour, with how many transactions and receipts it is on."""
+    page, problems = tags_page(browser, household)
+    desk, trip = row(page, "cov-desk"), row(page, "cov-trip")
+    expect(desk.locator(".tag-lock")).to_have_attribute("aria-label", "Private: only you see it")
+    expect(trip.locator(".tag-lock")).to_have_count(0)
+    expect(desk).to_contain_text("private")
+    expect(trip).to_contain_text("public")
+    colour = trip.locator("button.colour-btn")
+    hue = ["blue", "green", "purple", "yellow", "teal", "pink", "orange", "grey"]
+    expect(colour).to_have_attribute(
+        "aria-label", f"Colour for “cov-trip”: {hue[tagged['trip']['colour']]}"
+    )
+    expect(trip.locator(".pill.chip")).to_have_attribute(
+        "style", re.compile(rf"--tc:\s*var\(--c{tagged['trip']['colour'] + 1}\)")
+    )
+    expect(trip).to_contain_text("1")
+    # Make Public is a private tag's alone.
+    expect(desk.get_by_role("button", name="Make Public…")).to_be_visible()
+    expect(trip.get_by_role("button", name="Make Public…")).to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+def test_a_colour_chosen_from_the_menu_is_the_tags(browser, household, tagged):
+    """S2.6.1.5.2, S17.3.10.9: the swatch opens the palette, the tag's own marked; a click on
+    another sets it, everywhere the tag shows."""
+    h = household
+    page, problems = tags_page(browser, h)
+    trip = row(page, "cov-trip")
+    trip.locator("button.colour-btn").click()
+    menu = page.get_by_role("menu", name="Colour for “cov-trip”")
+    expect(menu.get_by_role("menuitemradio")).to_have_count(8)
+    expect(menu.locator("[aria-checked=true]")).to_have_count(1)
+    held = tags_of(h.c)["cov-trip:public"]["colour"]
+    pick = "orange" if held != 6 else "pink"
+    with page.expect_response(lambda r: r.url.endswith("/ui/api/save")) as saved:
+        menu.get_by_role("menuitemradio", name=pick, exact=True).click()
+    assert saved.value.ok, saved.value.text()
+    expect(row(page, "cov-trip").locator("button.colour-btn")).to_have_attribute(
+        "aria-label", f"Colour for “cov-trip”: {pick}"
+    )
+    assert tags_of(h.c)["cov-trip:public"]["colour"] == {"orange": 6, "pink": 5}[pick]
+    assert problems == []
+    page.close()
+
+
+def test_make_public_asks_first_and_the_tag_is_then_the_households(browser, household, tagged):
+    """S2.6.1.1: asked first, saying it can't be made private again; then public, its padlock
+    gone."""
+    h = household
+    new_tag(h.c, "cov-mine")
+    page, problems = tags_page(browser, h)
+    row(page, "cov-mine").get_by_role("button", name="Make Public…").click()
+    ask = page.get_by_role("alertdialog")
+    expect(ask).to_contain_text("Make “cov-mine” Public?")
+    expect(ask).to_contain_text("It can’t be made private again.")
+    ask.get_by_role("button", name="No").click()
+    expect(row(page, "cov-mine").locator(".tag-lock")).to_have_count(1)
+    row(page, "cov-mine").get_by_role("button", name="Make Public…").click()
+    page.get_by_role("alertdialog").get_by_role("button", name="Yes").click()
+    expect(row(page, "cov-mine").locator(".tag-lock")).to_have_count(0)
+    expect(row(page, "cov-mine")).to_contain_text("public")
+    assert "cov-mine:public" in tags_of(h.c)
+    assert problems == []
+    page.close()
+
+
+def test_rename_saves_a_new_name_and_delete_asks_naming_what_it_comes_off(
+    browser, household, tagged
+):
+    """S12.2.3.3: Rename's dialog saves the name; Delete asks first, naming how many
+    transactions and receipts it comes off, everyone's for a public tag."""
+    h = household
+    gone = new_tag(h.c, "cov-old", public=True)
+    made(make(h.c, "Txn", accountId=h.checking["id"], date="2026-11-03", amount="-3.00",
+              payee="Cov kiosk", tagIds=[gone["id"]]))  # fmt: skip
+    page, problems = tags_page(browser, h)
+    row(page, "cov-old").get_by_role("button", name="Rename…").click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-name", problems)
+    dialog.locator("#f-name").fill("Cov-Older")
+    dialog.locator("footer button.primary").click()
+    wait(page, ".dialog", problems, state="detached")
+    expect(row(page, "cov-older")).to_have_count(1)
+    row(page, "cov-older").get_by_role("button", name="Delete…").click()
+    ask = page.get_by_role("alertdialog")
+    expect(ask).to_contain_text("Delete “cov-older”?")
+    expect(ask).to_contain_text(
+        "It comes off 1 transaction and 0 receipts, everyone’s, and can’t be put back."
+    )
+    ask.get_by_role("button", name="Yes").click()
+    expect(row(page, "cov-older")).to_have_count(0)
+    assert "cov-older:public" not in tags_of(h.c)
+    assert problems == []
+    page.close()
+
+
+def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, household, tagged, tess):
+    """S2.6.1.3: Tess reads the admin's public tag; its Rename, Delete and colour are off, each
+    naming who may. The admin's private tag isn't hers to see."""
+    page, problems = tags_page(browser, household, "tess", TESS_PW)
+    trip = row(page, "cov-trip")
+    rename = trip.get_by_role("button", name="Rename…")
+    expect(rename).to_have_attribute("aria-disabled", "true")
+    expect(rename).to_have_attribute("data-tip", "Only Admin or an admin renames it")
+    expect(trip.get_by_role("button", name="Delete…")).to_have_attribute(
+        "data-tip", "Only Admin or an admin deletes it"
+    )
+    colour = trip.locator("button.colour-btn")
+    expect(colour).to_have_attribute("aria-disabled", "true")
+    expect(colour).to_have_attribute("data-tip", "Only Admin or an admin changes its colour")
+    colour.click(force=True)
+    expect(page.locator(".menu.colour-menu")).to_have_count(0)
+    expect(row(page, "cov-desk")).to_have_count(0)
+    assert problems == []
+    page.close()
+
+
+def test_the_transactions_grid_draws_each_tag_as_its_chip(browser, household, tagged):
+    """S2.6.1.5: the Tags column's chips, in their colours, a private one's padlock."""
+    page, problems = signed_in(browser, household, "/ui/transactions", ROWS)
+    page.locator("#f-search").fill("Cov stationer")
+    line = page.locator(ROWS, has_text="Cov stationer")
+    line.wait_for()
+    chips = line.locator(".pill.chip")
+    expect(chips).to_have_count(2)
+    expect(line.locator(".pill.chip", has_text="cov-desk").locator(".tag-lock")).to_have_count(1)
+    expect(line.locator(".pill.chip", has_text="cov-trip").locator(".tag-lock")).to_have_count(0)
+    expect(chips.first).to_have_attribute("data-hue", "")
+    assert problems == []
+    page.close()
+
+
+def test_the_tag_box_adds_only_a_whole_name_and_new_tag_makes_one(browser, household, tagged):
+    """S12.18.12.1: part of a tag's name stays in the box and is refused at Save; New Tag makes
+    the tag, private while Private is on and public once it is off, saved with the
+    transaction."""
+    h = household
+    page, problems = signed_in(browser, h, "/ui/transactions", ROWS)
+    page.get_by_role("button", name="Add", exact=True).click()
+    dialog = page.locator(".dialog")
+    wait(page, ".dialog #f-amount", problems)
+    choose(dialog.locator("#f-account"), None, h.checking["id"])
+    dialog.locator("#f-amount").fill("-5.00")
+    dialog.locator("#f-payee").fill("Cov bakery")
+    box = dialog.locator(".tag-box input")
+    box.click()
+    page.keyboard.type("cov-tr")
+    expect(page.locator(".tag-list [role=option]", has_text="cov-trip")).to_be_visible()
+    # The bar at the list's foot, Private on to start.
+    bar = page.locator(".tag-list .tag-slot")
+    expect(bar.get_by_role("switch", name="Private")).to_have_attribute("aria-checked", "true")
+    expect(bar.get_by_role("button", name="New Tag")).to_be_visible()
+    page.keyboard.press("Enter")
+    expect(box).to_have_value("cov-tr")
+    expect(dialog.locator(".tag-box .tag")).to_have_count(0)
+    dialog.locator("footer button.primary").click()
+    expect(
+        dialog.locator(".field .err", has_text="Not a tag yet: New Tag makes it.")
+    ).to_be_visible()
+    # A whole name is the tag; a new one made by New Tag, public with Private off.
+    box.fill("")
+    box.click()
+    page.keyboard.type("cov-trip,")
+    page.keyboard.type("cov-oven")
+    bar.get_by_role("switch", name="Private").click()
+    bar.get_by_role("button", name="New Tag").click()
+    page.keyboard.type("cov-loaf")
+    bar.get_by_role("button", name="New Tag").click()
+    chips = dialog.locator(".tag-box .tag")
+    expect(chips).to_have_count(3)
+    expect(chips.nth(1).locator(".tag-lock")).to_have_count(0)
+    expect(chips.nth(2).locator(".tag-lock")).to_have_count(1)
+    dialog.locator("footer button.primary").click()
+    wait(page, ".dialog", problems, state="detached")
+    have = tags_of(h.c)
+    assert "cov-oven:public" in have and "cov-loaf:private" in have
+    [t] = [x for x in h.c.get("/ui/api/transactions", params={"payee": "Cov bakery"}).json()[
+        "items"]]  # fmt: skip
+    assert sorted(t["tags"]) == ["cov-loaf", "cov-oven", "cov-trip"]
+    assert problems == []
+    page.close()

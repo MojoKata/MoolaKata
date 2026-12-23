@@ -28,7 +28,8 @@ whole; **Reset › Filters** clears them all.
 
 ## Tags
 
-Your own tags; others who share the account don't see them.
+Each in its colour. A private tag is yours alone, and shows a padlock; a public one is the
+household's, seen with the transaction by everyone who can see it. The **Tags** tab lists them.
 
 ## Rules
 

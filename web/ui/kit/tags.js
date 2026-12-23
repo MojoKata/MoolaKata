@@ -154,14 +154,16 @@ let seq = 0;
  * The field. `value` holds the chosen items' keys, `items` every item that may be chosen.
  * `allowNew` (auto-add): a name matching none is made, through `onCreate`, which gives its key.
  * `confirmed` (confirmed-add): only an item's exact name becomes a chip; another stays in the
- * box, and `slot` is drawn at the list's foot while what is typed is no item's name. `onText`
+ * box, and `slot` (a component, given `slotProps` too) is drawn at the list's foot while what
+ * is typed is no item's name. `onText`
  * hears what the box holds as it changes, for a caller to refuse it. `noun` names one item in
  * what is said (*Remove work*, *3 tags before*). `autoGrow` (on unless false) grows the field
  * to `maxRows` rows of chips; off, it keeps to one line.
  * @param {{ value: readonly string[], items: readonly Item[],
  *   onChange: (keys: string[]) => void, allowNew?: boolean,
  *   onCreate?: (name: string) => string, confirmed?: boolean,
- *   slot?: (p: SlotProps) => any, onText?: (text: string) => void,
+ *   slot?: (p: SlotProps & { [k: string]: any }) => any, slotProps?: { [k: string]: any },
+ *   onText?: (text: string) => void,
  *   noun?: [string, string], autoGrow?: boolean,
  *   maxRows?: number, placeholder?: string, id?: string, readonly?: boolean,
  *   disabled?: boolean, bad?: boolean, [k: string]: any }} p
@@ -174,6 +176,7 @@ export function TagInput({
   onCreate,
   confirmed = false,
   slot,
+  slotProps,
   onText,
   noun = ['tag', 'tags'],
   autoGrow = true,
@@ -470,8 +473,11 @@ export function TagInput({
           </ul>
           ${slotted && slot
             ? html`
-              <div class="tag-slot">
-                <${slot} text=${text.trim()} add=${slotAdd} />
+              <div class="tag-slot" onMouseDown=${(/** @type {MouseEvent} */ e) =>
+                // A press keeps the focus in the box, as an option's does: the list stays,
+                // and a click still reaches the slot's controls.
+                e.preventDefault()}>
+                <${slot} ...${slotProps} text=${text.trim()} add=${slotAdd} />
               </div>
             `
             : null}

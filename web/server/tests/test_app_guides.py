@@ -44,6 +44,7 @@ def screens(page) -> list[str]:
         "/ui/transactions",
         "/ui/transactions/rules",
         "/ui/transactions/rules/new",
+        "/ui/transactions/tags",
         "/ui/portfolios",
         "/ui/positions/open",
         "/ui/positions/closed",

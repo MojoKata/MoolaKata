@@ -29,6 +29,9 @@ export function ColourButton(
   const ref = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const held = colours.find((c) => c.key === value);
   const open = (/** @type {MouseEvent | KeyboardEvent} */ e) => {
+    // Its click is its own: a grid's cell under it takes neither it nor the focus, which
+    // would close the menu (S12.20.15).
+    e.stopPropagation();
     if (disabled) return;
     const at = Math.max(0, colours.findIndex((c) => c.key === value));
     openMenu(

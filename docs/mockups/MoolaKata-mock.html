@@ -4421,11 +4421,20 @@ function tagsTab() {
     { id: 'colour', h: 'Colour', v: (t) => TAG_HUES[t.c - 1], cell: (t) => `<button type="button" class="swatch sm" style="background:var(--c${t.c})" aria-label="Colour for ${esc(t.name)}: ${TAG_HUES[t.c - 1]}" ${may(t) ? `title="Colour: ${TAG_HUES[t.c - 1]}" aria-haspopup="menu" aria-expanded="false" data-help="colour" data-act="colourmenu" data-for="tag" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
     { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
     { id: 'rc', h: 'Receipts', num: true, kind: 'number', v: (t) => t.rc, cell: (t) => t.rc },
-    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="dlg" data-v="tagMakePublic">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="toast" data-v="Renamed (mock)"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', 'data-act="dlg" data-v="tagDelete"')}</span>` },
+    { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="confirm" data-v="${esc(makePublicAsk(t))}">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="dlg" data-v="tagRename"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', `data-act="confirm" data-v="${esc(deleteAsk(t))}"`)}</span>` },
   ] })}</div>`;
 }
-DIALOGS.tagMakePublic = () => ({ title: 'Make “dining” Public?', body: `<p style="margin-top:0">A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.</p><div class="notice">${icon('info')}<div>A public <b>dining</b> is there already: your 23 transactions and your receipt take that one, and its colour, and your private tag goes.</div></div>`, ok: 'Make Public' });
-DIALOGS.tagDelete = () => ({ title: 'Delete “work”?', body: `<p style="margin:0">It comes off 41 transactions and 6 receipts, everyone’s, and can’t be put back.</p>`, ok: 'Delete' });
+const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+// Make Public and Delete ask first (S12.16): the question, Yes and No, and what it does.
+function makePublicAsk(t) {
+  const twin = TAGS.find((x) => x.kind === 'public' && x.name === t.name);
+  const detail = twin ? `A public ${t.name} is there already: your ${counted(t.uses, 'transaction')} and ${counted(t.rc, 'receipt')} take that one, and its colour, and your private tag goes. It can’t be undone.` : 'A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.';
+  return `Make “${t.name}” Public?||“${t.name}” is public (mock)|${detail}`;
+}
+function deleteAsk(t) {
+  return `Delete “${t.name}”?||“${t.name}” deleted (mock)|It comes off ${counted(t.uses, 'transaction')} and ${counted(t.rc, 'receipt')}${t.kind === 'public' ? ', everyone’s,' : ''} and can’t be put back.`;
+}
+DIALOGS.tagRename = () => ({ title: 'Rename “work”', body: field('Name', inp('work')), ok: 'Save' });
 function rulesTab() {
   const [, , pick = '', how = ''] = hashNow().split('/');
   const isNew = pick === 'new', i = isNew ? RULES.length : +pick - 1;
@@ -5004,7 +5013,8 @@ const GUIDES = {
   tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, each in its colour, with how many transactions and receipts each is on. A private tag is yours alone, and shows a padlock; a public one is the household’s, seen with the transaction or receipt by everyone who can see it, linked households among them, and set by anyone who can change it. Tags are made where you type them, in a transaction’s, receipt’s or rule’s <b>Tags</b>.</p>
     <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn. Its swatch here opens the eight in a menu, its own marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it, and Escape leaves it as it was. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
     <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s, keeping its colour. It can’t be made private again. When a public tag has its name already, your transactions and receipts take that one, with its colour, and your private tag goes.</p>
-    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s.</p>`,
+    <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s. Make Public and Delete ask first.</p>
+    <h2 ${hid('Name')}>Name</h2><p>A tag of up to 40 characters, without a comma, kept in lower case. A private tag isn’t named as a public one is; a public one may share its name with private tags.</p>`,
   rules: `<h1>Rules</h1><p>Your rules for the transactions you import: each says what a payee looks like and what to set when one matches. They are yours alone, never shared, and never sent to a linked server. The list is on the left; choose a rule to see and change it on the right.</p>
     <h2 id="h-first-match">First match wins</h2><p>Rules apply to what you import, and to the uncategorised when you choose. A transaction takes the first rule, top to bottom, that it matches, so a narrow rule goes above a broad one: <code>re:^KROGER FUEL</code> above <code>kroger</code>. Move a rule with <b>↑</b> and <b>↓</b>. While the rule you’re changing has changes, they and <b>Apply</b> are off: save changes first.</p><p>Rules set a category only where there is none, and never touch a split, a transfer between your accounts or a trade. They run on every file, statement and connector fetch you import, and on the receipts you add: a rule that renames a payee renames the merchant a receipt names.</p>
     <h2>Add Rule</h2><p>Adds a rule at the end of the list and shows it on the right; <b>Discard</b> takes it away again. A transaction’s own dialog offers <b>Make Rule</b>, which opens <b>New Rule</b> over it with its payee and category filled in.</p>
@@ -5409,8 +5419,7 @@ const HELP_ALIAS = {
   newTxCalendar: 'editTx',
   newTxTags: 'editTx',
   newTxTagUnmade: 'editTx',
-  tagMakePublic: 'tags',
-  tagDelete: 'tags',
+  tagRename: 'tags',
   editTxNewRule: 'editTx',
   viewTx: 'editTx',
   ownTx: 'editTx',
@@ -6029,8 +6038,7 @@ const MOCK_DIALOGS= [
   ['alertTimes', 'A time of day’s list open (Settings › Alerts)'],
   ['newTxTags', 'Add transaction: a tag typed, its matches listed (New Tag)'],
   ['newTxTagUnmade', 'Add transaction: a tag typed but not made (refused)'],
-  ['tagDelete', 'Delete a public tag'],
-  ['tagMakePublic', 'Make a tag public (one of its name there already)'],
+  ['tagRename', 'Rename a tag'],
   ['editTxNewRule', 'Edit a transaction: Make a rule (New rule over it)'],
   ['newConnection', 'New connection (connector)'],
   ['connectionCreds', 'Change credentials (an OFX connection)'],
