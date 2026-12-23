@@ -14,7 +14,6 @@ from urllib.parse import urlsplit
 
 import pytest
 from browser import browser  # noqa: F401 - the fixture
-from jscoverage import keep
 from playwright.sync_api import expect
 from test_copies import setup  # noqa: F401 - the fixture
 from test_link_worker import _jane_id, _set, _shared, _words
@@ -60,17 +59,22 @@ def release(server, monkeypatch):
 
 
 def _served_by(client):
-    """A route handler answering every request from `client`, as the server would."""
+    """A route handler answering every request from `client`, as the server would, but the
+    page's reload of itself (S11.10.1) while `answer.hold` is set: that is answered 204, so its
+    document stays for the test to take what it ran (`_reloaded_itself`). Nothing of the page
+    can be read from here: a page's call made in the handler of its own navigation waits on
+    that navigation, which waits on the handler."""
     pages = []
 
     def answer(route):
         req = route.request
         url = urlsplit(req.url)
         if req.is_navigation_request():
-            if pages:
-                # The page reloading itself (S11.10.1) leaves its document, and what it ran
-                # with it: taken first.
-                keep(req.frame.page)
+            if pages and answer.hold:
+                answer.hold = False
+                answer.held.append(url.path)
+                route.fulfill(status=204)
+                return
             pages.append(url.path)
         if url.path == "/ui/api/events":
             # The live stream's hello alone: a test client answers a whole response, never
@@ -92,7 +96,19 @@ def _served_by(client):
         kept = {k: v for k, v in r.headers.items() if k.lower() not in DROPPED}
         route.fulfill(status=r.status_code, headers=kept, body=r.content)
 
+    answer.hold, answer.held = False, []
     return answer
+
+
+def _reloaded_itself(page, answer) -> None:
+    """Once the page asked to reload itself, held by `answer`: what its document ran taken
+    (the reload's own wrapper, `jscoverage`), and the reload made."""
+    for _ in range(300):
+        if answer.held:
+            break
+        page.wait_for_timeout(100)
+    assert answer.held, "the page reloads itself"
+    page.reload()
 
 
 def test_an_opened_window_is_drawn_by_its_sources_release(server, setup, release, browser):  # noqa: F811
@@ -110,7 +126,8 @@ def test_an_opened_window_is_drawn_by_its_sources_release(server, setup, release
             r.resource_type in ("script", "stylesheet", "font", "image") and loaded.append(r.url)
         ),
     )
-    page.route("**/*", _served_by(jane))
+    served = _served_by(jane)
+    page.route("**/*", served)
     try:
         page.goto(f"{ORIGIN}/ui/linked/{link_id}/")
         card = page.locator(".locked-card")
@@ -119,8 +136,9 @@ def test_an_opened_window_is_drawn_by_its_sources_release(server, setup, release
         expect(version).to_have_attribute("content", server.version)
         loaded.clear()
         page.fill("#f-access-key", words)
-        with page.expect_navigation():
-            card.get_by_role("button", name="Open").click()
+        served.hold = True
+        card.get_by_role("button", name="Open").click()
+        _reloaded_itself(page, served)
         expect(page.locator(".peer-strip")).to_be_visible()
         expect(version).to_have_attribute("content", FIXTURE)
         expect(page.locator('meta[name="mk-fixture"]')).to_have_count(1)
@@ -153,9 +171,12 @@ def test_a_window_its_release_couldnt_draw_says_so(server, setup, release, brows
     problems, asked = [], []
     page.on("pageerror", lambda e: problems.append(f"page error: {e}"))
     page.on("request", lambda r: "/items" in r.url and asked.append(r.url))
-    page.route("**/*", _served_by(jane))
+    served = _served_by(jane)
+    served.hold = True
+    page.route("**/*", served)
     try:
         page.goto(f"{ORIGIN}/ui/linked/{link_id}/")
+        _reloaded_itself(page, served)
         failed = page.locator(".content .notice.bad")
         expect(failed).to_have_text("MoolaKata 1.6.0 couldn’t draw this window: reload the page.")
         expect(page.locator('meta[name="mk-version"]')).to_have_attribute("content", server.version)
