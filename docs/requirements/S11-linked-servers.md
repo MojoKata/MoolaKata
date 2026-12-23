@@ -118,7 +118,10 @@ preparer.
       transfer's other half, a gift's transaction. A budget's or tax book's own rows name
       such an account, or a transaction of one, by a stand-in of their own, and a row that only
       pairs the item with one (a transaction a budget leaves out, a dependent's account)
-      doesn't cross. An account shared as well arrives as its own item. The receiving server shows what arrived, drawn by the source's release, with
+      doesn't cross. A tax book's panels are the exception: those it sends its readers on a
+      linked server (a preparer, S8.14.3) name every account the book counts, shared or not,
+      since a return needs them; the book's own rows still name such an account by its
+      stand-in. An account shared as well arrives as its own item. The receiving server shows what arrived, drawn by the source's release, with
       its age.
 4. **How data moves**: the receiving server **pulls what changed** in each linked share every
    hour, and on demand (*Pull now*), **one pull of a link at a time**: a second
