@@ -11,6 +11,7 @@ from browser import (
     GRID_ROWS,
     Household,
     choose,
+    drawn_row,
     made,
     months_back,
     pass_on,
@@ -29,6 +30,8 @@ pytestmark = pytest.mark.browser
 TAB = "/ui/budgets/none/categories"
 TREE = "[role=grid][aria-label=Categories]"
 CELL = f"{TREE} [role=gridcell]"  # the tree on the grid (#932)
+# The tree drawn: a row is scrolled to before it is looked for (`drawn_row`).
+ROWS = f"{TREE} {GRID_ROWS}"
 
 
 def cats(h: Household) -> dict[str, dict]:
@@ -41,7 +44,9 @@ def new(h: Household, name: str, **kw) -> dict:
 
 def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
     h = household
-    page, problems = signed_in(browser, h, TAB, f'{CELL}:has-text("Groceries")')
+    page, problems = signed_in(browser, h, TAB, ROWS)
+    drawn_row(page, TREE, "Groceries")
+    wait(page, f'{CELL}:has-text("Groceries")', problems)
     assert page.locator("[role=tab][aria-selected=true]").inner_text().strip() == "Categories"
     page.click('main button:has-text("Add Category")')
     wait(page, ".dialog #f-name", problems)
@@ -49,6 +54,7 @@ def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
     choose(page, ".dialog #f-tax-tag", "medical")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
+    drawn_row(page, TREE, "Browser pets")
     wait(page, f'{CELL}:has-text("Browser pets")', problems)
     got = cats(h)["Browser pets"]
     assert got["taxTag"] == "medical" and got["parentId"] is None and not got["shipped"]
@@ -60,7 +66,9 @@ def test_the_tab_lists_the_tree_and_adds_a_category(browser, household):
 
 def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
     h = household
-    page, problems = signed_in(browser, h, TAB, f'{CELL}:has-text("Gifts")')
+    page, problems = signed_in(browser, h, TAB, ROWS)
+    drawn_row(page, TREE, "Gifts")
+    wait(page, f'{CELL}:has-text("Gifts")', problems)
     # The server counts in Gifts by its own rules: its kind stays, even for an admin.
     page.click('button[aria-label="Edit Gifts"]')
     wait(page, ".dialog #f-name", problems)
@@ -70,12 +78,15 @@ def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
     wait(page, ".dialog", problems, state="detached")
     mine = new(h, "Browser hobbies")
     page.reload()
+    wait(page, ROWS, problems)
+    drawn_row(page, TREE, "Browser hobbies")
     wait(page, 'button[aria-label="Edit Browser hobbies"]', problems)
     page.click('button[aria-label="Edit Browser hobbies"]')
     wait(page, ".dialog #f-name", problems)
     page.fill(".dialog #f-name", "Browser crafts")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
+    drawn_row(page, TREE, "Browser crafts")
     wait(page, f'{CELL}:has-text("Browser crafts")', problems)
     assert cats(h)["Browser crafts"]["id"] == mine["id"]
     assert problems == []
@@ -85,7 +96,9 @@ def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
 def test_a_category_nothing_uses_is_deleted_from_its_dialog(browser, household):
     h = household
     new(h, "Browser spare")
-    page, problems = signed_in(browser, h, TAB, 'button[aria-label="Edit Browser spare"]')
+    page, problems = signed_in(browser, h, TAB, ROWS)
+    drawn_row(page, TREE, "Browser spare")
+    wait(page, 'button[aria-label="Edit Browser spare"]', problems)
     page.click('button[aria-label="Edit Browser spare"]')
     wait(page, '.dialog button:has-text("Delete")', problems)
     page.click('.dialog button:has-text("Delete")')
@@ -181,7 +194,9 @@ def test_a_merge_maps_each_of_its_categories(browser, household):
     pets = new(h, "Browser pets two")
     dogs = new(h, "dog", parentId=pets["id"])
     new(h, "Birds", parentId=pets["id"])
-    page, problems = signed_in(browser, h, TAB, 'button[aria-label="Merge Browser pet"]')
+    page, problems = signed_in(browser, h, TAB, ROWS)
+    drawn_row(page, TREE, "Browser pet")
+    wait(page, 'button[aria-label="Merge Browser pet"]', problems)
     page.click('button[aria-label="Merge Browser pet"]')
     wait(page, ".dialog #f-merge-into", problems)
     choose(page, ".dialog #f-merge-into", label="Browser pets two")

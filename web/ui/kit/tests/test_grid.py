@@ -1220,11 +1220,16 @@ def test_a_row_put_in_order_stays_at_the_lists_ends_and_a_drag_past_the_last_end
     open_page(page, kit, "grid")
     grid(page, "order").scroll_into_view_if_needed()
     cell(page, "order", 0, 1).click()
+    # At the list's ends the row stays, and the key is the grid's still: the browser would take
+    # Alt+↑ and Alt+↓ for a page up or down, and the page scroll away from the list.
+    page.evaluate("addEventListener('keydown', (e) => (window.lastKey = e), true)")
     page.keyboard.press("Alt+ArrowUp")
+    assert page.evaluate("lastKey.defaultPrevented")
     page.keyboard.press("Control+End")
     last = cell(page, "order", 11, 2)
     expect(last).to_be_focused()
     page.keyboard.press("Alt+ArrowDown")
+    assert page.evaluate("lastKey.defaultPrevented")
     expect(last).to_be_focused()
     expect(report(page, "order")).to_have_text("nothing yet")
     # The list scrolled to its foot, a row let go below the last one goes last.

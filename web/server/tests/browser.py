@@ -968,6 +968,14 @@ def scrolled_to(page, grid: str, text: str):
     return page.locator(f"{grid} {GRID_ROWS}", has_text=text)
 
 
+def drawn_row(page, grid: str, text: str):
+    """`scrolled_to`, once the grid holds the row (a list read again after a save may come
+    later). A list the household's tests all add to (its users, its categories) grows with every
+    test a worker runs before, so a row a test looks for may be past the window."""
+    until(page, lambda: scrolled_to(page, grid, text).count() > 0, what=f"{grid}: {text}")
+    return page.locator(f"{grid} {GRID_ROWS}", has_text=text)
+
+
 def column_of(grid, header: str) -> int:
     """A column's place among a grid's cells, by its header's words (the tick box's and a
     tool's columns, which have none, counted); once that header is drawn."""

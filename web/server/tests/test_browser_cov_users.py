@@ -11,6 +11,7 @@ from browser import (
     SAVED_TOAST,
     choose,
     client,
+    drawn_row,
     grid_cell,
     signed_in,
     wait,
@@ -54,7 +55,7 @@ def test_a_new_user_is_invited_into_the_groups_ticked_and_a_taken_name_refused(b
     dialog.get_by_label("Username", exact=True).fill("nia")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Invitation sent to nia@home.lan")', problems)
-    wait(page, row(USERS, "Nia New"), problems)
+    drawn_row(page, USERS, "Nia New")
     assert page.locator(row(USERS, "Nia New")).locator(".pill").all_inner_texts() == [
         "Household",
         "invited",
@@ -72,12 +73,13 @@ def test_a_new_user_is_invited_into_the_groups_ticked_and_a_taken_name_refused(b
 def test_the_active_switch_ends_a_users_sessions_and_brings_them_back(browser, household):
     h = household
     join(h, "otto", "Otto Off")
-    page, problems = signed_in(browser, h, "/ui/users", row(USERS, "Otto Off"))
+    page, problems = signed_in(browser, h, "/ui/users", USERS)
+    drawn_row(page, USERS, "Otto Off")
     page.click("#x-active-otto")
     wait(page, f'{SAVED_TOAST}:has-text("Otto Off is inactive: their sessions ended")', problems)
     wait(page, row(USERS, "Otto Off"), problems, state="detached")
     page.get_by_role("button", name="All, with inactive").click()
-    wait(page, row(USERS, "Otto Off"), problems)
+    drawn_row(page, USERS, "Otto Off")
     assert page.get_attribute("#x-active-otto", "aria-checked") == "false"
     # Turned away at sign-in, they ask to be made active again.
     with client(h.base) as anon:
@@ -93,7 +95,7 @@ def test_the_active_switch_ends_a_users_sessions_and_brings_them_back(browser, h
     wait(page, asked, problems, state="detached")
     assert user(h, "otto")["active"] is True
     # Put into a group from their own dialog.
-    page.locator(row(USERS, "Otto Off")).locator(".row-tool").click()
+    drawn_row(page, USERS, "Otto Off").locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     page.locator(DIALOG).get_by_label("Household").check()
     page.click(f"{DIALOG} footer button.primary")
@@ -107,7 +109,8 @@ def test_the_active_switch_ends_a_users_sessions_and_brings_them_back(browser, h
 
 def test_the_last_admin_cant_be_switched_off(browser, household):
     h = household
-    page, problems = signed_in(browser, h, "/ui/users", "#x-active-admin")
+    page, problems = signed_in(browser, h, "/ui/users", USERS)
+    drawn_row(page, USERS, "admin@home.lan")
     page.click("#x-active-admin")
     words = "This is the last active admin. Make someone else an admin first."
     wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
@@ -201,7 +204,8 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
     r = c.post("/ui/api/profile/two-step/confirm", json={"code": code})
     assert r.status_code == 200, r.text
     c.close()
-    page, problems = signed_in(browser, h, "/ui/users", row(USERS, "Tess Twostep"))
+    page, problems = signed_in(browser, h, "/ui/users", USERS)
+    drawn_row(page, USERS, "Tess Twostep")
     assert page.locator(row(USERS, "Tess Twostep")).locator(".pill.ok").inner_text() == "two-step"
     page.locator(row(USERS, "Tess Twostep")).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
@@ -251,7 +255,7 @@ def test_a_group_is_made_switched_off_and_the_admins_keep_an_admin(browser, hous
     dialog.get_by_label("John Doe").check()
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
-    wait(page, row(GROUPS, "Cousins"), problems)
+    drawn_row(page, GROUPS, "Cousins")
     assert grid_cell(page.locator(row(GROUPS, "Cousins")), 3).inner_text() == "yes"
     # Switched off from its own dialog.
     page.locator(row(GROUPS, "Cousins")).locator(".row-tool").click()
@@ -261,7 +265,7 @@ def test_a_group_is_made_switched_off_and_the_admins_keep_an_admin(browser, hous
     wait(page, DIALOG, problems, state="detached")
     expect(grid_cell(page.locator(row(GROUPS, "Cousins")), 3)).to_have_text("no")
     # The built-in Admins group: its name fixed, no switch, and its last admin kept.
-    page.locator(row(GROUPS, "Admins")).locator(".row-tool").click()
+    drawn_row(page, GROUPS, "Admins").locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     expect(page.locator(DIALOG).get_by_label("Name", exact=True)).to_be_disabled()
     expect(page.locator(DIALOG).get_by_role("switch", name="Active")).to_have_count(0)

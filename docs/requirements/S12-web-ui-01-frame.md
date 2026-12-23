@@ -80,7 +80,9 @@
       help pane beside it shows the dialog's guide and stays in reach, its links and terms
       working. A dialog opened over another, and the question over a dialog, darken the page
       once: only the top one's mask is drawn, and Escape or the browser's Back closes the top
-      one alone. The dialog is centred over the content; Tab goes round its fields and then
+      one alone. The dialog is centred over the content; its first field takes the focus as
+      it is drawn (once what the dialog reads has come), unless the focus was moved
+      meanwhile, into the guide or elsewhere in the dialog; Tab goes round its fields and then
       the guide's, Escape or a click on the dimmed content closes it (unless it holds changes
       not saved, S12.15.6), and focus returns to where it was.
    4. An orange **update** pill under the brand when the server was upgraded since the page
