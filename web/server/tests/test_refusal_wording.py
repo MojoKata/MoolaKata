@@ -1,0 +1,389 @@
+"""A refusal says what is wrong and what is needed (requirements R3.11, S12.15.4): "Must be a
+whole number.", "At most 2 places.", "Unsupported segwit version (0 and 1 are supported).",
+never the bare form that only names what is wanted ("A name.", "One of the palette's colors.").
+Every refusal is gathered from the source: the server's by its syntax tree (each `refuse(…)`,
+`FieldError(…)`, `Refused(…)`, setting's `Invalid(…)`, duration's `DurationError(…)` and save
+rule's refusal, followed to the constant, the variable, the dict or the helper's return that
+holds them), and the browser's by the places a refusal is written (an `error:` or `refused:`, a
+record's `refuse(…)`, a mark set, and the checks of the kinds of value and of notes). Each holds
+one of the words that point at a problem, and none names the product: a refusal says what isn't
+accepted, not who refuses it. A problem that is no field's (a file that can't be read, a copy
+that is locked) is a problem's detail, not a refusal, and isn't read here."""
+
+import ast
+import re
+from pathlib import Path
+
+import pytest
+
+from moolakata import errors, paths
+from moolakata.auth import passwords
+
+# The words that point at a problem, as whole words in any case. Each is here because good
+# refusals need it; a new one is a choice made here.
+PROBLEM_WORDS = (
+    "must",  # what is needed: "Must be a whole number."
+    "at most",  # a limit: "At most 2 places."
+    "at least",  # a limit: "At least 8."
+    "too",  # past a limit: "Too large: …", "Too many: …"
+    "invalid",  # what doesn't read: "Invalid characters (allowed: …)"
+    "unsupported",  # what reads but isn't taken: "Unsupported segwit version (…)"
+    "not",  # "Not a setting.", "Not now: …"
+    "no",  # "No such transaction."
+    "can't",  # an action refused: "Can't change an account's type."
+    "already",  # a clash: "Already taken: …"
+    "only",  # who or what may: "Only admins merge categories."
+    "empty",  # "Empty file: choose one with something in it."
+)
+PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS) + r")\b|n't\b")
+PRODUCT = "MoolaKata"
+
+
+def fault(text: str) -> str | None:
+    """Why a refusal's words are wrong, or None. Words made only of what is put in them (`…:
+    …`) are checked where those are written."""
+    if PRODUCT in text:
+        return "names the product"
+    if re.search(r"[A-Za-z]{2}", text.replace("…", "")) and not PROBLEM.search(text):
+        return "names no problem"
+    return None
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("Must be a whole number.", None),
+        ("At most 2 places.", None),
+        ("Unsupported segwit version (0 and 1 are supported).", None),
+        ("Bitcoin testnet keys are unsupported: use mainnet only.", None),
+        ("Can't change an account's type.", None),
+        ("That code isn't right.", None),
+        ("…: …", None),  # all its words are put in: checked where they are written
+        ("A name.", "names no problem"),
+        ("One of the palette's colors.", "names no problem"),
+        ("Zero or more.", "names no problem"),
+        ("Nothing of it is held here.", "names no problem"),  # "no" is a whole word only
+        ("A key MoolaKata can't read.", "names the product"),
+    ],
+)
+def test_fault(text, want):
+    assert fault(text) == want
+
+
+# ---------- the server's ----------
+
+SERVER = paths.PACKAGE
+CALLS = {"refuse", "FieldError", "Refused", "Invalid"}
+RULES = {"Via", "ByKind"}
+WORDS_FIRST = {"DurationError"}  # a typed duration's refusal, handed on as its words (S12.13)
+SAID = {"said", "Said"}
+
+
+class Source:
+    """The server's modules, read once: their constants and functions by name, for following a
+    refusal's words to where they are written."""
+
+    def __init__(self, root: Path):
+        self.texts = {f: f.read_text() for f in sorted(root.rglob("*.py"))}
+        self.trees = {f: ast.parse(t) for f, t in self.texts.items()}
+        self.consts: dict[str, list[tuple[Path, ast.expr]]] = {}
+        self.funcs: dict[str, list[tuple[Path, ast.AST]]] = {}
+        for f, tree in self.trees.items():
+            for n in tree.body:
+                if (
+                    isinstance(n, ast.Assign)
+                    and len(n.targets) == 1
+                    and isinstance(n.targets[0], ast.Name)
+                ):
+                    self.consts.setdefault(n.targets[0].id, []).append((f, n.value))
+                # A module's helper, never a method: a method's name (get, read) is no clue.
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.funcs.setdefault(n.name, []).append((f, n))
+
+    def leaves(self, f: Path, n: ast.AST, fn: ast.AST | None, depth: int = 0) -> list:
+        """The string nodes the words `n` may be: a literal, an f-string or a sum of them, through
+        a ternary, an `or`, `said(…)`, `.format(…)`, a dict's `.get(…)`, a variable of its
+        function, a constant, or a module's helper's returns."""
+        if depth > 3:
+            return []
+        if isinstance(n, (ast.JoinedStr, ast.BinOp)) or (
+            isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ):
+            return [(f, n)]
+        if isinstance(n, ast.IfExp):
+            return self.leaves(f, n.body, fn, depth) + self.leaves(f, n.orelse, fn, depth)
+        if isinstance(n, ast.BoolOp):
+            return [x for v in n.values for x in self.leaves(f, v, fn, depth)]
+        if isinstance(n, ast.Dict):
+            return [x for v in n.values for x in self.leaves(f, v, fn, depth)]
+        if isinstance(n, ast.Subscript):
+            # Words by a key: message[word], where message is a dict of them.
+            return self.leaves(f, n.value, fn, depth)
+        if isinstance(n, ast.Call):
+            name = n.func.id if isinstance(n.func, ast.Name) else getattr(n.func, "attr", None)
+            if name in SAID and n.args:
+                return self.leaves(f, n.args[0], fn, depth)
+            if name == "format" and isinstance(n.func, ast.Attribute):
+                return self.leaves(f, n.func.value, fn, depth)
+            if name == "get" and isinstance(getattr(n.func, "value", None), ast.Dict):
+                # Words by a key, with a default: {"wedding": "…"}.get(kind, "…")
+                return [
+                    x
+                    for v in n.func.value.values + n.args[1:]
+                    for x in self.leaves(f, v, fn, depth)
+                ]
+            return [
+                x
+                for g, d in self.funcs.get(name, [])
+                for r in ast.walk(d)
+                if isinstance(r, ast.Return) and r.value is not None
+                for x in self.leaves(g, r.value, d, depth + 1)
+            ]
+        if isinstance(n, ast.Name):
+            out = []
+            for a in ast.walk(fn) if fn is not None else ():
+                if isinstance(a, ast.Assign) and any(
+                    isinstance(t, ast.Name) and t.id == n.id for t in a.targets
+                ):
+                    out += self.leaves(f, a.value, fn, depth + 1)
+                if isinstance(a, ast.NamedExpr) and a.target.id == n.id:  # if (why := …)
+                    out += self.leaves(f, a.value, fn, depth + 1)
+            for g, v in self.consts.get(n.id, []) if not out else ():
+                if g == f:
+                    out += self.leaves(g, v, None, depth + 1)
+            if not out and isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                out = self.passed(f, fn, n.id, depth)
+            return out
+        if isinstance(n, ast.Attribute) and n.attr.isupper():
+            return [x for g, v in self.consts.get(n.attr, []) for x in self.leaves(g, v, None)]
+        return []
+
+    def passed(self, f: Path, fn, param: str, depth: int) -> list:
+        """The words a helper's caller passes as its parameter `param`, at each call of it in
+        its module: `_num(inputs, "fees", 0, 10, e, "Must be …")`."""
+        names = [a.arg for a in fn.args.posonlyargs + fn.args.args]
+        at = names.index(param) if param in names else None
+        # Its default, when it has one: `words: str = "Must be …"`
+        a = fn.args
+        defaults = dict(zip(names[len(names) - len(a.defaults) :], a.defaults, strict=True))
+        defaults |= {
+            k.arg: d for k, d in zip(a.kwonlyargs, a.kw_defaults, strict=True) if d is not None
+        }
+        out = self.leaves(f, defaults[param], fn, depth + 1) if param in defaults else []
+        for caller, call in _calls(self.trees[f]):
+            if getattr(call.func, "id", getattr(call.func, "attr", None)) != fn.name:
+                continue
+            given = [k.value for k in call.keywords if k.arg == param]
+            if not given and at is not None and at < len(call.args):
+                given = [call.args[at]]
+            for v in given:
+                out += self.leaves(f, v, caller, depth + 1)
+        return out
+
+    def refusals(self):
+        """(file, line, words) of each refusal's words, each written place once."""
+        seen = set()
+        for f, tree in self.trees.items():
+            for fn, call in _calls(tree, (ast.Call, ast.Dict)):
+                if isinstance(call, ast.Dict):
+                    # A refusal as data, before it is a FieldError: {"field": …, "message": …}
+                    keys = {
+                        k.value: v
+                        for k, v in zip(call.keys, call.values, strict=True)
+                        if isinstance(k, ast.Constant)
+                    }
+                    args = [keys["message"]] if {"field", "message"} <= keys.keys() else []
+                    name = None
+                else:
+                    name = (
+                        call.func.id
+                        if isinstance(call.func, ast.Name)
+                        else getattr(call.func, "attr", None)
+                    )
+                if name is None:
+                    pass
+                elif name in RULES:
+                    # A save's access rule: its refusal and its answer for what isn't there,
+                    # each (code, words).
+                    args = [
+                        k.value.elts[1]
+                        for k in call.keywords
+                        if k.arg in ("missing", "refused") and isinstance(k.value, ast.Tuple)
+                    ]
+                elif name in WORDS_FIRST:
+                    args = call.args[:1]
+                elif name in CALLS:
+                    # (field, code, words) or (code, words, …); a setting's (what it must be,
+                    # words)
+                    args = (
+                        call.args[1:2]
+                        if name == "Invalid"
+                        else call.args[1:3] + [k.value for k in call.keywords if k.arg == "message"]
+                    )
+                else:
+                    continue
+                for a in args:
+                    for g, leaf in self.leaves(f, a, fn):
+                        words = _text(leaf)
+                        if id(leaf) in seen or CODE.fullmatch(words):
+                            continue
+                        seen.add(id(leaf))
+                        yield g.relative_to(SERVER), leaf.lineno, words
+
+
+CODE = re.compile(r"[a-z0-9-]+|invalid-…")  # a refusal's code, not its words
+
+
+def _calls(tree, kinds=ast.Call):
+    """Each call (or node of `kinds`) with the function it is in (None at a module's top)."""
+
+    def walk(n, fn):
+        for ch in ast.iter_child_nodes(n):
+            inner = ch if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
+            if isinstance(ch, kinds):
+                yield inner, ch
+            yield from walk(ch, inner)
+
+    yield from walk(tree, None)
+
+
+def _text(n) -> str:
+    """The words, each value put in them `…`."""
+    if isinstance(n, ast.Constant):
+        return n.value if isinstance(n.value, str) else "…"
+    if isinstance(n, ast.JoinedStr):
+        return "".join(v.value if isinstance(v, ast.Constant) else "…" for v in n.values)
+    if isinstance(n, ast.BinOp):
+        return _text(n.left) + _text(n.right)
+    return "…"
+
+
+@pytest.fixture(scope="module")
+def server_refusals():
+    return list(Source(SERVER).refusals())
+
+
+def test_the_server_refusals_are_gathered(server_refusals):
+    """Every kind of place a refusal's words are written is read: a literal at the call, a
+    variable, a constant of another module, a helper's return, said(…)."""
+    got = {(str(f), w) for f, _, w in server_refusals}
+    assert len(got) > 500
+    for f, w in [
+        ("ui/accounts.py", "Can't change an account's type."),  # at the call
+        ("people/__init__.py", "Must be a name on one line, without tabs or control characters."),
+        ("palette.py", "Must be one of the palette's colors."),  # a constant, by module.NAME
+        ("ui/options.py", "Doesn't match: the trade comes to {0}."),  # said(…)
+        (
+            "store/repos/ledger.py",
+            "A closed account's transaction can't be dated after it closed (…).",
+        ),
+        ("settings.py", "At least …."),  # a setting's words
+    ]:
+        assert (f, w) in got, (f, w)
+
+
+def test_every_server_refusal_names_the_problem(server_refusals):
+    wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in server_refusals if (why := fault(w))]
+    assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
+
+
+def test_every_refusal_of_a_new_password_names_the_problem():
+    """A new password's refusals, each (code, words), handed on whole (`*password.problem`)."""
+    common = next(iter(passwords.common()))
+    for p in ("short", "x" * 1025, common):
+        code, words = passwords.problem(p, 12)
+        assert not fault(words), (code, words)
+
+
+def test_every_refusal_of_the_request_model_names_the_problem():
+    """The words a field the request model refuses shows, kind by kind (R3.7)."""
+    wrong = [f"{k}: {w!r}" for k, w in errors.REFUSED.items() if fault(w)]
+    assert not wrong, wrong
+    assert not fault(errors.refused_words("any other kind"))
+
+
+# ---------- the browser's ----------
+
+LIT = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)"""
+# The places a refusal is written: a value's or a key's refusal, a record's refusal at a field,
+# a mark set, a note's problem, a value's kind's check of its form.
+PLACES = [
+    re.compile(rf"\b(?:error|refused)\s*:\s*{LIT}"),
+    re.compile(rf"\.refuse\(\s*[^,()]+,\s*(?:{LIT}|(?P<name>[A-Z][A-Z_]+)\b)"),
+    re.compile(rf"\b(?:setMark|problems\.push)\(\s*{LIT}"),
+    re.compile(rf"\bsetError\(\{{\s*message:\s*{LIT}"),
+    re.compile(rf"\b(?:shaped|decimal)\([^,\n]+,\s*{LIT}"),
+]
+# The checks that return a refusal's words: every sentence written in them is one.
+CHECKS = (
+    "kit/kinds.js",
+    "kit/duration.js",
+    "kit/note-links.js",
+    "kit/note-check.js",
+    "kit/numbers.js",
+    "app/draft.js",
+)
+SENTENCE = re.compile(LIT)
+
+
+def _code(src: str) -> str:
+    """The source without its comments, each comment's lines kept as blank ones."""
+    src = re.sub(r"/\*.*?\*/", lambda m: "\n" * m[0].count("\n"), src, flags=re.S)
+    return re.sub(r"(?m)^[ \t]*//.*$|[ \t]//[ \t].*$", "", src)
+
+
+def _ui_sources():
+    for f in sorted(paths.UI.rglob("*.js")):
+        rel = f.relative_to(paths.UI).as_posix()
+        if rel.startswith(("vendor/", "tests/", "kit/tests/", "kit/pages/", "mockup/", "api/")):
+            continue
+        yield rel, _code(f.read_text())
+
+
+def _words(lit: str) -> str:
+    return re.sub(r"\$\{[^}]*\}", "…", lit[1:-1])
+
+
+def browser_refusals():
+    """(file, line, words) of each refusal the browser writes."""
+    sources = list(_ui_sources())
+    consts = {
+        m["n"]: _words(m["v"])
+        for _, src in sources
+        for m in re.finditer(rf"\bconst (?P<n>[A-Z][A-Z_]+) = (?P<v>{LIT});", src)
+    }
+    for rel, src in sources:
+        found = {}
+        for p in PLACES:
+            for m in p.finditer(src):
+                if m.groupdict().get("name"):
+                    words = consts.get(m["name"])
+                    if words is None:
+                        continue
+                else:
+                    words = _words(m[1])
+                found[m.start(1) if m[1] else m.start()] = words
+        if rel in CHECKS:
+            for m in SENTENCE.finditer(src):
+                w = _words(m[1])
+                if w.rstrip("”").endswith(".") and " " in w:
+                    found.setdefault(m.start(1), w)
+        for at, words in sorted(found.items()):
+            yield rel, src.count("\n", 0, at) + 1, words
+
+
+def test_the_browser_refusals_are_gathered():
+    got = {(f, w) for f, _, w in browser_refusals()}
+    for f, w in [
+        ("app/draft.js", "Must be a whole number."),  # shaped(…)
+        ("app/draft.js", "At most … places."),  # error:
+        ("kit/numbers.js", "Must be a whole number."),  # refused:
+        ("kit/kinds.js", "At least …."),  # a check's sentence
+        ("screens/profile.js", "Must be a PNG, JPEG or WebP image."),  # refuse(…, A_CONSTANT)
+    ]:
+        assert (f, w) in got, (f, w)
+
+
+def test_every_browser_refusal_names_the_problem():
+    wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in browser_refusals() if (why := fault(w))]
+    assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)

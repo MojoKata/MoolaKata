@@ -147,13 +147,13 @@ def main(out: Path) -> int:
             return least.get_attribute("title") if "bad" in least.get_attribute("class") else ""
 
         least.press_sequentially("a")
-        if least.input_value() != "" or mark() != "Digits, - and . only.":
+        if least.input_value() != "" or mark() != "Invalid characters (allowed: digits, - and .).":
             errors.append("typed input: a letter in an amount wasn't refused and marked")
         least.press_sequentially("1.2.3")
         if mark():
             errors.append("typed input: a change didn't clear the mark, or it was checked as typed")
         page.keyboard.press("Tab")
-        if mark() != "Type an amount, such as -1234.50.":
+        if mark() != "Must be an amount, such as -1234.50.":
             errors.append("typed input: what doesn't read wasn't marked when the field was left")
         shot("typed-input-marked")
         least.fill("5")
