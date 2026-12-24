@@ -113,7 +113,7 @@ an earlier one between releases.
    git diff --stat        # 14 files
    ```
 
-   Then read the diff for two lines that need a person's judgement:
+   Then read the diff for two lines that need a person's judgment:
    - `DEPLOY.md`'s second paragraph says which release its steps were run with. Put the old
      version back there until §10 has run them with the new one.
    - The README's **Release** line still says *a pre-release for testers*. Keep that

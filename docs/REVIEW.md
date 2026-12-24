@@ -109,7 +109,7 @@ These hold in every phase, and keep each session inside its context with room to
 1. **Start from the work pad.** Read `log.md`, the brief for the piece, and only the files it
    names. Never rely on another session's memory.
 2. **Write as you go.** Each claim goes into the work pad when it is made, not at the end, so
-   a long session that is summarised loses nothing.
+   a long session that is summarized loses nothing.
 3. **Read what you judge whole; search for the rest.** The sections and code a piece reviews
    are read whole. An Explore agent may locate callers or uses elsewhere, but its excerpts
    are never the evidence for a claim.
@@ -141,7 +141,7 @@ These hold in every phase, and keep each session inside its context with room to
 web/dev.sh uv run python -m moolakata.dev.doccheck --cites "$PWD/<pad>/cites.tsv" > <pad>/doccheck.txt
 ```
 
-It reports what needs no judgement: requirement ids cited in the documents or the code that
+It reports what needs no judgment: requirement ids cited in the documents or the code that
 no section numbers; gaps, questions and later items cited that are not open; the README's
 tables against the files; section files past 500 lines; the schema's table of prefixes out of
 order; the next free G, Q and L numbers; and the first-level items no code cites. It also
@@ -188,7 +188,7 @@ Three sessions, one after another, each reading one block whole:
 | `docs-3-protocols` | `schema.md`, `link-protocol.md`, `connector-protocol.md`, `operations.md`, `api.md`, `DEPLOY.md`, `RELEASE.md`, `test-plan.md`, `dependencies.md` |
 
 Each looks for: contradictions within its block; terms used other than R2 defines them;
-behaviour named and never specified (a candidate gap); the same thing specified twice,
+behavior named and never specified (a candidate gap); the same thing specified twice,
 differently; references to removed or renumbered items; rules in CLAUDE.md the documents
 break; and what the mockup shows against what its sections say, for the screens its block
 covers (from the mockup's text, not screenshots). It turns `doccheck.txt`'s problems for its
@@ -207,7 +207,7 @@ end of its session.
 
 ## 6. The gate
 
-A High claim from Phase 1 that two documents disagree on behaviour the code will be checked
+A High claim from Phase 1 that two documents disagree on behavior the code will be checked
 against is decided before the units that depend on it: the user and the reviewer walk through
 each, and the decision is written into the requirements (with the mockup, if the user sees
 it) and into the review's decisions. A unit waits only while such a claim touches its own
@@ -300,10 +300,10 @@ Sweep <n> (H<n>)"):
    need not repeat it) and *where things stand* (what was left unread or read lightly, and
    where to start).
 2. **A step issue per area to sweep**, "H<n>.<step> Sweep <areas>", in the order they are to
-   be done, labelled `hardening` and with each area's `area:` label; one more for the
+   be done, labeled `hardening` and with each area's `area:` label; one more for the
    requirement and document findings, and one for the tooling's.
 3. **A sub-issue per finding** under its area's step, "H<n>.<step>-<k> <description>": one
-   sentence, at most a line; a finding that needs more is two. Labelled `hardening`, its
+   sentence, at most a line; a finding that needs more is two. Labeled `hardening`, its
    area's `area:` label, and `question` when it is a choice for the user. Its body starts with
    its severity ("severity Med", which the hardening page reads) and holds all of it: kind,
    requirements, code with the quoted lines, what goes wrong, how it was run, remedy,
@@ -455,7 +455,7 @@ missed; two runs together found all 16, or 15. Hence:
    severity it raises is a correction like any other, and Med or High privacy and security
    claims it raises go to `withheld.md`.
 6. **Filing**: the scripts (§10), then Opus 5.5 at default effort for the parts that need
-   judgement and for the withholding.
+   judgment and for the withholding.
 
 One unit is one sample, and no Phase 1 block, checker or filing was compared. Review 4
 measures again on a Phase 1 block and a security unit, and this section changes with what it

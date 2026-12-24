@@ -175,9 +175,9 @@ inside the page.
 
 Code adapted into MoolaKata from an open-source project, rather than loaded as a library: it is
 the repository's own from then on, tested with it, and never updated by itself; a later fix
-there is copied as a change of its own (S17.3.10.5). Its licence and what was taken where are
+there is copied as a change of its own (S17.3.10.5). Its license and what was taken where are
 in the notice beside it.
 
-| Source | Commit | Licence | Into | What | Notice | Revisit |
+| Source | Commit | License | Into | What | Notice | Revisit |
 |---|---|---|---|---|---|---|
 | preact-components (the fork MojoKata/preact-components, of spy4x/preact-components) | `5be54c4` (14.6.0) | MIT | `web/ui/kit/listbox.js`, `web/ui/kit/tags.js` | the list's key table; the tag box's rules (names split at commas, case aside, the keys) | `web/ui/kit/NOTICE.md` | when a fix to those rules lands there |

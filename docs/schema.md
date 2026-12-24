@@ -144,7 +144,7 @@ and each prefix is unique.
 | Cntrb  | Contribution     | Who a deposit into a 529 came from, and whether it is a five-year election.                           |
 | Conn   | Connection       | One sign-in at one institution, kept by the connector and owned by a user (S18.6).                    |
 | CorpA  | CorporateAction  | A split, symbol change, spin-off or merger of a holding, the transactions it makes named by it.       |
-| Dnatn  | Donation         | One charitable gift to an organisation, into a donor-advised fund, or a grant from one.               |
+| Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
 | Email  | QueuedEmail      | An email waiting to go out through SMTP, until it is sent, its link expires, or, with no link, a day. |
 | EstPy  | EstimatedPayment | A filing's estimated tax payment for a quarter, matched to its transaction.                           |
@@ -165,7 +165,7 @@ and each prefix is unique.
 | Item   | Item             | A physical asset: metals, a collectable, a property or a vehicle, with how it is valued.              |
 | LItem  | LinkedItem       | An item a link brings in, as the main database knows it: kind, owner and who it names.                |
 | Link   | Link             | A link with another MoolaKata server: its state, address and key.                                     |
-| LkCol  | LinkColour       | The colour a user chose for a linked household's window.                                              |
+| LkCol  | LinkColour       | The color a user chose for a linked household's window.                                               |
 | LkFil  | LinkFile         | A receipt file a linked server's change named that hasn't reached the copy yet.                       |
 | LkSnt  | LinkSent         | What this server last sent a linked server of a shared item, as a hash: a cache.                      |
 | Loan   | Loan             | A loan account's terms: principal, rate, term, escrow, PMI, resets and recasts.                       |
@@ -176,7 +176,7 @@ and each prefix is unique.
 | MdlFg  | ModelFigure      | An admin's correction of a bitcoin model's shipped figure, kept once (S16.19).                        |
 | OTTkn  | OneTimeToken     | An emailed link's token, as its hash: an invitation, a reset, an email change.                        |
 | OptCt  | OptionContract   | An option's contract: underlying, call or put, strike, expiry, multiplier, root and deliverable.      |
-| Orgzn  | Organisation     | An organisation given to: its EIN, whether gifts to it are deductible, causes, pledges.               |
+| Orgzn  | Organisation     | An organization given to: its EIN, whether gifts to it are deductible, causes, pledges.               |
 | Persn  | Person           | Someone in the household's life: every user, and people who never sign in.                            |
 | PfShr  | PortfolioShare   | A grant of a portfolio to a user or a group, at an access class.                                      |
 | PjShr  | ProjectionShare  | A grant of a projection to a user or a group, at an access class.                                     |
@@ -195,7 +195,7 @@ and each prefix is unique.
 | Rltn   | Relationship     | A dated link between two people: spouse, couple, child, friend, colleague, family.                    |
 | Rmbrs  | Reimbursement    | A deposit paired with reimbursable spending: how much of it pays that spending back.                 |
 | RsPrd  | ResidencePeriod  | One person's span of a home as their main home, for each person's years lived in at its sale.         |
-| Rule   | Rule             | One of a user's categorisation and payee rules: what a transaction matches and what the rule sets.    |
+| Rule   | Rule             | One of a user's categorization and payee rules: what a transaction matches and what the rule sets.    |
 | Secr   | Secret           | A secret sealed on its own: an API key, a password or a private key.                                  |
 | Sessn  | Session          | A signed-in browser's session, its token kept as a hash.                                              |
 | Setng  | Setting          | One setting an admin saved, by its key; a key with none stands at its default.                        |
@@ -546,7 +546,7 @@ database happens to read them.
    several tables read as one shape, such as the records and files a link's change streams
    (link-protocol.md §4.4), list by a sorting that shape declares, on the subquery's own
    columns: `ordered(q, "default", model=STREAM, on=sub)`, oldest first, then key. A query
-   reading one row, or totalling rows (`max`, `count`), needs none. A sort of rows in Python
+   reading one row, or totaling rows (`max`, `count`), needs none. A sort of rows in Python
    sorts by the same: `sorted(rows, key=sort_key(Person, "oldest first"))`. A test reads the
    code for any ordering that goes another way and any listing that names none (rows
    gathered into a set or a dict keep no order, and need none), and another checks each

@@ -96,7 +96,7 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
    host does. The compose file gives the container the host's time zone (`/etc/localtime` and
    `TZ`), which backups follow, and each user's daily summary while their time zone is **Auto**
    (S14.9); a user who sets their own gets it in theirs (S12.11.5).
-4. **Open it: the welcome.** With no keyring, the server starts uninitialised and its page
+4. **Open it: the welcome.** With no keyring, the server starts uninitialized and its page
    welcomes the first admin (S15.4.4): **Show my recovery phrase** shows the 12 words once,
    three typed back make the key, and **Set up the admin account** makes `admin`, signed in at
    once (S10.1.2). The phrase is the key: nothing of it is written, and nothing shows it again.
@@ -219,7 +219,7 @@ unlock with a `refusing to unlock:` line, staying locked (§5.1).
   household do): signed calls between servers and from the connector are refused when the
   clocks differ by more than a minute, and two-step codes drift with them.
 - **Health**: the image checks itself every 30 seconds (`moolakata health`, which asks
-  `/healthz`): it is healthy whenever the server answers, ready, locked or uninitialised, so
+  `/healthz`): it is healthy whenever the server answers, ready, locked or uninitialized, so
   `docker compose ps` (and an orchestrator waiting for healthy containers) shows `healthy`
   while the server waits for its phrase, and `unhealthy` only when nothing answers (S13.6).
   Whether it is ready is `/healthz`'s own answer. From outside,
@@ -249,7 +249,7 @@ causes:
 
 | The line says                         | Do                                                      |
 |---------------------------------------|---------------------------------------------------------|
-| the keyring can't be read              | restore it with a backup (§6); a new server has no keyring at all, and starts uninitialised |
+| the keyring can't be read              | restore it with a backup (§6); a new server has no keyring at all, and starts uninitialized |
 | the database has no keyring beside it  | restore a backup, which brings its keyring (§6); a new server whose welcome someone else finished is emptied instead (§2 step 4) |
 | the config file has a problem, or a key it doesn't know | fix `moolakata.toml` as the line says |
 | the data directory is in use          | another server, or a host command, is using the same `data/`: stop it |
