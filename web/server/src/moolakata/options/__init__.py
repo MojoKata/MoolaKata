@@ -144,9 +144,7 @@ def settle(
     replay = repo.load(s, account).replay()
     held = replay.quantity(inst.id)
     if not held:
-        raise refuse(
-            "instrumentId", "nothing-open", "Not open: nothing of it is open in this account."
-        )
+        raise refuse("instrumentId", "nothing-open", "Not open in this account.")
     # All of them only when the caller says nothing (an automatic expiry); a count given is
     # 1 to those held, a whole number, and 0 or none is refused, not taken for all (R3.11).
     n = abs(held) if contracts is None else Decimal(contracts)

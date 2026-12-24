@@ -652,7 +652,7 @@ def _adjusted(cash, *symbols):
     [
         ("shares", "assign", "1", ("instrumentId", "not-an-option", "That isn't an option.")),
         ("closed", "expired", None,
-         ("instrumentId", "nothing-open", "Not open: nothing of it is open in this account.")),
+         ("instrumentId", "nothing-open", "Not open in this account.")),
         ("short", "assign", "3", ("contracts", "contracts-invalid", "At most 2 contracts.")),
         ("short", "assign", "0", ("contracts", "contracts-invalid", "At most 2 contracts.")),
         ("short", "exercise", "1",
