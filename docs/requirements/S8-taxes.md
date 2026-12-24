@@ -41,7 +41,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
    so two at one institution are two payers), named by its institution and its name, with its
    form (1099-INT, 1099-DIV, or both) and its figures by box: interest (1099-INT box 1),
    ordinary dividends (1099-DIV box 1a, qualified ones in it), qualified dividends (1b),
-   capital-gain distributions (2a) and return of capital (3), totalled below. Foreign tax is a transaction of its own kind (`foreign-tax`, money
+   capital-gain distributions (2a) and return of capital (3), totaled below. Foreign tax is a transaction of its own kind (`foreign-tax`, money
    out, of the fund that paid it), shown by payer as box 7; a broker's file brings it on its
    own line (Fidelity's *Foreign Tax Paid*), and it can be typed. Coins received as income are
    a `reward`: a quantity at the day's price (typed, else the owner's price that day), no
@@ -75,18 +75,18 @@ produces worksheets and exports. It never files, and says so (R1.16).
    asks), $1,000 more at 55, and the employer's money counts against it with the owner's.
 7. **Deductions and credits**: totals of tax-tagged categories (S7.2) with their
    transactions and how many of them have a **receipt** attached; a charitable gift's
-   written acknowledgement, which any single gift of $250 or more needs, shows on the
+   written acknowledgment, which any single gift of $250 or more needs, shows on the
    Giving panel (S8.9). Medical, childcare, education, HSA, and estimated tax payments by
    quarter.
 8. **Documents checklist**: the 1099s, W-2s and statements expected for the year from the
    accounts held, each marked received (attach the PDF, S9) or missing (S8.16). A received 1099-B can
    be **reconciled** against MoolaKata's own totals, with the differences listed.
-9. **Charitable giving** (S7.9): deductible donations by organisation and type (cash,
+9. **Charitable giving** (S7.9): deductible donations by organization and type (cash,
    goods, appreciated securities, DAF contributions; QCDs apart, since they are not
-   deducted), each with its acknowledgement: a written acknowledgement is flagged as
+   deducted), each with its acknowledgment: a written acknowledgment is flagged as
    missing for any single gift of $250 or more, goods over $500 in a year note Form 8283,
    and an item over $5,000 notes that it needs an appraisal. Grants from a DAF and gifts to
-   non-deductible organisations are listed apart, as not deductible.
+   non-deductible organizations are listed apart, as not deductible.
 10. **Education (529)** (S1.8): contributions per beneficiary and per contributor (with what
     the owner noted about the state deduction), distributions from Form 1099-Q against the
     qualified expenses and their receipts and what was rolled over (S1.8.3), and the part not
@@ -205,7 +205,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
        property-tax bills. They make up the checklist of S8.8, expected from the accounts
        held and last year's documents, each received or missing.
     2. **Filed**, kept in a filing: the return as filed with its schedules, the e-file
-       acknowledgement, an extension, the preparer's copy and worksheets, and what the tax
+       acknowledgment, an extension, the preparer's copy and worksheets, and what the tax
        authority sends, such as notices, letters, the reply and transcripts. MoolaKata
        doesn't produce these. It keeps them because next year's preparation often needs
        them.
@@ -225,7 +225,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
     loss forward (more than 0), its Issues ask for it. A book has one share: when both its
     filers bring a joint return to split, the share they type is of both, counted once.
 18. **What MoolaKata does not do**: compute the tax owed, choose a filing status, apply state
-    rules, or decide questions of judgement (substantially identical, cost-basis elections).
+    rules, or decide questions of judgment (substantially identical, cost-basis elections).
     It shows the numbers and their sources.
 19. **Bitcoin network fees**: paying a network fee in bitcoin disposes of that bitcoin, and
     is recorded as a **sale** of the fee's sats at their market value that day, taken from

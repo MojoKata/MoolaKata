@@ -79,7 +79,7 @@
       at any hour. A quote is the latest price only, replacing the one before: it is never kept
       as history or as a close, values nothing, and goes once no Watchlist holds its
       instrument. One that can't be taken leaves the one before, which turns stale (S4.7). A
-      day the market never opens (a holiday, an unplanned close) is learnt from the quotes:
+      day the market never opens (a holiday, an unplanned close) is learned from the quotes:
       once a share's quote taken that day, past the open and its source's delay, carries an
       earlier day's trade and none carries that day's, SPY is quoted from the same source,
       once that day, and only if its quote also carries an earlier day's trade is the market

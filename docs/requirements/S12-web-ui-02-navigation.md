@@ -6,7 +6,7 @@
       budget's month (S7.12), upcoming recurring transactions (those due in the next 30 days,
       at most five), occasions inside their reminder time (S7.7.3), giving against its
       target, the **Plans** card of active projections (S6.8), and transactions to
-      categorise, receipts in the inbox (opening Receipts on its Inbox), lots still held,
+      categorize, receipts in the inbox (opening Receipts on its Inbox), lots still held,
       whole or in part, without a cost basis (opening Positions on them, S12.2.5; one sold
       is its sale's, on the Taxes badge, S12.1.1.1), stale prices, stale valuations, or
       sources and imports that need attention;
@@ -30,17 +30,17 @@
    3. **Transactions**, with the tabs *Transactions*, *Rules* and *Tags*:
       1. *Transactions* (`/ui/transactions`): every account's transactions together, searched
          by payee or memo above the grid and filtered by its columns (S12.20.17): Date, Payee,
-         Category, Account, Tags and Amount, with bulk categorise, split, attach receipt, and
+         Category, Account, Tags and Amount, with bulk categorize, split, attach receipt, and
          **Import**; `?category=<id>` opens it with the Category column filtered to it. The
          list is a data grid (S12.20): Date, Payee, Category, Account, Tags (each a chip,
          S2.6.1.5), Receipt, Amount, and each
          row's ✎ (👁 on a row read through a share) at its end; sorted by Date, Payee or Amount.
-         Rows ticked, every row of the list included (S12.20.10), are categorised together by
-         **Categorise…**, the count ticked beside it. A row's category changes in its cell
+         Rows ticked, every row of the list included (S12.20.10), are categorized together by
+         **Categorize…**, the count ticked beside it. A row's category changes in its cell
          (S12.20.13): a split, a trade or a transfer has none to change. The Receipt column
          shows a clip where receipts are attached, the count its tooltip, and on a row the
          person may change, a dim clip that attaches one. **Attach Receipt…**, beside
-         **Categorise…**, attaches receipts to the rows ticked, every row included, those the
+         **Categorize…**, attaches receipts to the rows ticked, every row included, those the
          person may change, and Activity says how many transactions they went on. These and
          a transaction's dialog attach receipts already uploaded (S9.3), and never upload one:
          the **receipt picker** is the Receipts list in small, its search and its **Inbox** /
@@ -50,9 +50,9 @@
          transaction's dialog marks it reimbursable (S2.9), and its **In budgets** line names
          each budget counting it, what it counts as there, and that budget's **Leave out**
          switch (S7.3.5).
-      2. *Rules* (`/ui/transactions/rules`): the user's categorisation rules (S2.7), in two
+      2. *Rules* (`/ui/transactions/rules`): the user's categorization rules (S2.7), in two
          parts. On the left, **Add rule**, and beside it, while any transaction in the
-         accounts the user can change is uncategorised, **Apply to N uncategorised**, which
+         accounts the user can change is uncategorized, **Apply to N uncategorized**, which
          runs the saved rules (S2.7.4); under them the rules in order, each with its number,
          its conditions, what it sets, and **↑** and **↓**. On the right, the rule chosen
          (`/ui/transactions/rules/<id>`): its fields, which edit a draft (S12.15), and
@@ -65,11 +65,11 @@
          3. **Leaving a rule with changes**: choosing another rule, **Add rule**, the other
             tab, moving elsewhere in the app or the browser's Back asks first (S12.15.6).
          4. While the rule chosen holds changes, what acts on the saved rules (**↑**, **↓**,
-            **Apply to N uncategorised**) is disabled, its tooltip saying *Save changes
+            **Apply to N uncategorized**) is disabled, its tooltip saying *Save changes
             first*;
       3. *Tags* (`/ui/transactions/tags`): the user's private tags and the household's public
          ones (S2.6.1), by name, each as its chip (S2.6.1.5) with its kind (*public* or
-         *private*), its colour, and how many of the transactions and receipts the user sees
+         *private*), its color, and how many of the transactions and receipts the user sees
          it is on, and what may be done with it:
          1. **Make Public**, on a private tag, asks first and says it can't be undone; when a
             public tag has its name, it says the private tag's transactions and receipts take
@@ -79,11 +79,11 @@
             off, the tooltip naming who may (*Only Jane or an admin renames it*). Delete asks
             first, naming how many transactions and receipts it comes off; a public tag comes
             off everyone's.
-         3. **Colour**: the tag's colour picker button (S17.3.10.9), a small swatch of its
-            colour, whose menu holds the palette's twelve colours (S12.8.1), the tag's own
+         3. **Color**: the tag's color picker button (S17.3.10.9), a small swatch of its
+            color, whose menu holds the palette's twelve colors (S12.8.1), the tag's own
             marked; a click on one sets it (S2.6.1.5.2). On a tag the user may not change, the
             button is off,
-            its tooltip naming who may (*Only Jane or an admin changes its colour*).
+            its tooltip naming who may (*Only Jane or an admin changes its color*).
    4. **Portfolios**: the user's portfolios and those shared with them; a portfolio page with
       the charts of S5.2, its holdings (a data grid, S12.20: each instrument, loan and item a row,
       with its weight; a holding opening to its lots across the portfolio's accounts and its 👁
@@ -137,7 +137,7 @@
       its parts), and the refused delete says the same; **Find them**, while there are any
       the reader can see, closes the dialog (asking first if it holds changes, S12.15.6)
       and starts the *Find uses* tour (S12.17.6). Every list
-      of categories to choose from (a transaction's and its parts', bulk categorise, a
+      of categories to choose from (a transaction's and its parts', bulk categorize, a
       rule's, a plan line's, a loan's) ends with **New category…**, which opens **New
       category** over the dialog (S12.15.7) and chooses the one it makes;
    7. **Projections**: active projections first, with their tracking, then the scenarios;
@@ -147,7 +147,7 @@
       occasion and year (S7.7, S7.8). A plan's page holds its receivers, givers, gifts and
       spending per year against its budget; a person's page their details, the plans they
       receive in, the ideas for them and what was given to them over the years;
-   9. **Giving**: the year's target and progress, donations, organisations and the DAF
+   9. **Giving**: the year's target and progress, donations, organizations and the DAF
       (S7.9);
    10. **Taxes**: the tax-book picker (year and filers), **New tax book** and **Share**, then
        the panels of S8, with *Filings* and *Documents* (received and filed, S8.14–S8.17);

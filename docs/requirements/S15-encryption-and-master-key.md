@@ -132,7 +132,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       made under a key opens with that key for as long as the copy exists.
 4. **Entering the phrase: the locked start.**
    1. **The server starts locked.** It holds no key until an admin enters the recovery phrase.
-      (With no keyring yet, it starts **uninitialised** and welcomes its first admin, S15.4.4.)
+      (With no keyring yet, it starts **uninitialized** and welcomes its first admin, S15.4.4.)
       Locked, it serves only what unlocking needs: `/healthz` answers 503 `locked`, `/ui` shows
       the locked screen (S12.14), and every other path answers 503 (S13.6). Nothing runs: no
       prices, no backups, no link exchanges, and the connector's reports are refused until the
@@ -157,7 +157,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       the host. Python cannot promise that no copy lingers in memory until it is reclaimed, the
       caveat of S11.9.4.2.
    4. **Made by the welcome** (S12.14), on a new server. With no keyring the server starts
-      **uninitialised**, and its page welcomes the household's first admin: **Show my recovery
+      **uninitialized**, and its page welcomes the household's first admin: **Show my recovery
       phrase** makes a master key from the operating system's random source, in the server's
       memory only, and shows its 12 words with the fingerprint. Every visit makes a new one,
       and none is written until it is confirmed, so whoever only looked at a phrase knows
@@ -168,11 +168,11 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       the connector's welcome holds its own (S18.11.2). The welcome is the only way to make a
       key: no host command makes one, since a terminal, and the log Docker keeps of a
       container's, would hold the phrase. It refuses where a keyring exists: a backup brings
-      its own keyring back with `db restore`. Whoever reaches an uninitialised server first
+      its own keyring back with `db restore`. Whoever reaches an uninitialized server first
       can make its key: a household that finds its new server asking for words nobody wrote
       down empties its data directory (or reinstalls) and starts again, with nothing lost.
-   5. **Uninitialised, refused and locked.** With no keyring the server is uninitialised:
-      `/healthz` answers 503 `uninitialised`, `/ui` shows only the welcome, and every other
+   5. **Uninitialized, refused and locked.** With no keyring the server is uninitialized:
+      `/healthz` answers 503 `uninitialized`, `/ui` shows only the welcome, and every other
       path answers 503 (S13.6). It **refuses to start** (exit 78, S13.6) when the keyring
       cannot be read, and when the database is there without its keyring: a key made then
       could not open it, so the welcome makes none, and the refusal
@@ -233,7 +233,7 @@ replica holds only the right-hand side, and a backup can be made of the whole ho
       name and the date, and will not finish until three words chosen at random are typed
       back. Nothing shows it
       again afterwards: the phrase is not stored, so a copy lost is a copy gone, and a phrase
-      with no copy left is replaced by rotating (S15.5.2). Each word is recognised by its first
+      with no copy left is replaced by rotating (S15.5.2). Each word is recognized by its first
       four letters, and the last word's checksum catches most mistakes when the phrase is typed
       back in.
    2. **Keep at least two copies in two places**, at least one of them offline. For example:

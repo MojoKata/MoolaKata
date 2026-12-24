@@ -3,9 +3,9 @@
 8. **529 plans.** A `529` account holds funds and cash like a brokerage account, plus:
    1. **The plan**: its state and name, the **beneficiary** (a person, S10.10), the
       opening date, and the state tax deduction the owner expects per year (typed: state
-      rules are not modelled, S8.18).
+      rules are not modeled, S8.18).
    2. **Contributions** record who contributed (the owner, or a named relative), so gifts to
-      the beneficiary can be totalled per contributor per year against the **annual gift
+      the beneficiary can be totaled per contributor per year against the **annual gift
       exclusion** (in the tax tables, S16.11). A **five-year election** (superfunding)
       spreads one contribution over five years of exclusions and is shown that way: up to
       five times the exclusion of its year, a fifth in that year and each of the next four;

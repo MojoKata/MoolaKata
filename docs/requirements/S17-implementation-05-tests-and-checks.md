@@ -165,7 +165,7 @@
          1. **The headline**: line and branch coverage of every area as one, with the counts
             behind them, the line coverage of each side (the server, the browser app, the
             ui-kit and the connector), and the number of files.
-         2. **By area**: each area's lines and branches as a bar in its band's colour with a
+         2. **By area**: each area's lines and branches as a bar in its band's color with a
             tick at its floor (striped below it), with a key to both, the percentage, the change since the merge before and the counts
             reached; its files and floor; and, last, the rows that sum the areas as the
             job summary does. Clicking an area opens its files, each with the same bars and
@@ -193,14 +193,14 @@
             and publishes nothing.
       6. **The hardening page** (`hardening.html` on the coverage site, linked from its
          page): how far a hardening sweep has come, area by area, and the path to its end. Its
-         findings and steps are the sweep's GitHub issues, labelled `hardening`, read from
+         findings and steps are the sweep's GitHub issues, labeled `hardening`, read from
          GitHub's API at each build (with CI's token; a build in CI fails when they can't be
          read, a preview goes on without them): each step an issue titled "H<n>.<step> …",
          each finding a sub-issue of its step, in the area its `area:` label names, its
          severity in its body, open (a question with the `question` label), fixed when closed
          as completed, else closed. The sweep began at the first merge the page measured.
          Its headline is the sweep's gains: the findings closed; the server's line and branch
-         coverage, each figure in its band's colour (the top band's gold), with its gain since
+         coverage, each figure in its band's color (the top band's gold), with its gain since
          the sweep began; the mutation score, the share of changes the tests catch (timeouts
          caught, crashed and unrun changes left out) over each module's latest run (its
          settled run's while the module is unchanged since, else its first run's), with its

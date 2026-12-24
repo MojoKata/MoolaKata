@@ -102,7 +102,7 @@ preparer.
          an account it counts to this month, each sent once and again only when it changes:
          for each month, account and category, the signed total and the
          first day it was counted; for each month and account, what moved out to or in from
-         accounts the budget doesn't count, how many of its transactions are uncategorised,
+         accounts the budget doesn't count, how many of its transactions are uncategorized,
          and in an envelope budget its month-end balance and what was paid to it as a card;
          for each month, what is listed to sort as the viewer sees it there: a transfer of an
          account shared with them by its transaction, which the copy holds with that account,
@@ -121,7 +121,7 @@ preparer.
       3. **A tax book** as its own rows (the book, its filers, the accounts it counts, its
          dependents and their accounts, filings, changes, estimated payments and documents)
          and **each panel as the source works it out** (S8).
-      4. **A giving plan** as its own rows (the plan, its organisations and donations) and
+      4. **A giving plan** as its own rows (the plan, its organizations and donations) and
          **the year's giving and its donations as the source works them out** (S7.9).
       5. **A projection as the source works it out**: its answer, its fan and the balance by
          age (S6.4), so the figures shown are the source's own.
@@ -200,7 +200,7 @@ preparer.
       the same way (a W-2, a 1099), each named by its form and issuer, opened from the linked
       book's **Documents** tab; without it they stay home, and the tab lists the documents
       alone.
-   2. **Never**: secrets, categorisation rules, imports and their mappings and layouts,
+   2. **Never**: secrets, categorization rules, imports and their mappings and layouts,
       groups, private tags (S2.6.1), a self-custody wallet's keys and addresses, a gift plan
       for a person who is a user of that server, and one to anyone there it doesn't name as a
       linked reader (S7.8.5), the accounts behind a shared item's figures, beyond their names,
@@ -451,7 +451,7 @@ preparer.
           (`/ui/linked/<link-id>/v/<version>/`) and a policy that loads no script, style or font
           from anywhere else (S17.3.3), so a browser never mixes this server's files with the
           release's. The page asks this server only for what is this server's: who is signed
-          in, the copy's lock and unlock, and the colour chosen for the window; those answers
+          in, the copy's lock and unlock, and the color chosen for the window; those answers
           keep their shape from release to release, gaining fields only, as the link protocol's
           messages do (link-protocol.md §5.2).
        2. **This server's own pages** draw the rest: signing in, the request for the access key

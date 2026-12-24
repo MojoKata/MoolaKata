@@ -8,7 +8,7 @@ the numbers a tax return needs. Several people use one server. They share accoun
 portfolios with each other, at **read** or **write**, and share at **read** with people on
 **other MoolaKata servers** on other LANs.
 
-**How the requirements are organised.** This file holds what applies everywhere: the
+**How the requirements are organized.** This file holds what applies everywhere: the
 decisions (R1), the terminology (R2) and the design principles (R3). Each subject has its own
 section file, S1 to S18, listed below. A reference names a part by its id and number:
 `R1.16` is item 16 of the decisions here, `S9.8.7` item 8.7 of the receipts section and `Q8`
@@ -60,11 +60,11 @@ opens the dialogs.
 ## Gaps, later work and out of scope
 
 Areas named but not yet specified are
-[issues labelled `gap`](https://github.com/MojoKata/MoolaKata/issues?q=is%3Aissue+is%3Aopen+label%3Agap),
+[issues labeled `gap`](https://github.com/MojoKata/MoolaKata/issues?q=is%3Aissue+is%3Aopen+label%3Agap),
 each ranked High, Medium or Low in its body. Work planned for after the first release is
-[issues labelled `future`](https://github.com/MojoKata/MoolaKata/issues?q=is%3Aissue+is%3Aopen+label%3Afuture).
+[issues labeled `future`](https://github.com/MojoKata/MoolaKata/issues?q=is%3Aissue+is%3Aopen+label%3Afuture).
 What MoolaKata does not do is
-[closed issues labelled `no`](https://github.com/MojoKata/MoolaKata/issues?q=is%3Aissue+label%3Ano).
+[closed issues labeled `no`](https://github.com/MojoKata/MoolaKata/issues?q=is%3Aissue+label%3Ano).
 A section cites one as `[G#n]`, `[F#n]` or `[NO#n]`, linked to the issue.
 
 ## Open questions
@@ -307,7 +307,7 @@ The rulings the rest of the requirements apply.
    category of 3 transactions", and amounts stay out of the log.
 9. **The contract is generated.** OpenAPI comes from the routes, the UI's JSDoc types come
    from it, and a check fails on drift (S17.5).
-10. **History reads as it was.** Past figures are left as they were, so they are recognised
+10. **History reads as it was.** Past figures are left as they were, so they are recognized
     when looked back on. A record that is **closed** (an account closed, an item sold, a loan
     paid off) changes what comes after the day it closed, never what came before: past budget
     months, returns and taxes keep it, shown by its name and marked *(closed)*. **Deleting**
@@ -328,7 +328,7 @@ The rulings the rest of the requirements apply.
     **min** fills in the least, **default** puts back its default, **max** (an amount) or
     **all** (a count) fills in the most, each named with the value (*Min: $0.00*, *Use the
     default: 30 days*, *All: 2 contracts*), which is its tooltip. Each is a button reached by
-    keyboard; while the field already holds its value it is greyed out, and stays in its
+    keyboard; while the field already holds its value it is grayed out, and stays in its
     place; a click on one fills the field in and leaves the focus in it. Each kind of value has its own input (S12.18), which takes only that kind's
     characters: a key or a paste outside them is not taken, and the field is marked. What is
     typed is checked when the field is left and at Save, never while it is being typed: a value
@@ -351,7 +351,7 @@ The rulings the rest of the requirements apply.
     Words that explain a value in its situation (why it is so, here) are its field's tooltip,
     never a line on the screen: Keep's on a receipt says how long its file is kept and what
     sets it (S14.10.3). A warning that matters as the person acts shows by its field only while
-    it applies: *A written acknowledgement is needed* once a single gift is $250 or more,
+    it applies: *A written acknowledgment is needed* once a single gift is $250 or more,
     *Marked basis missing until you add it* while a lot moved in has no cost, *Expires Dec
     2026* by a receipt's Keep within 90 days of its file's expiry.
 13. **Text case.** Title Case for buttons, column, panel and card headers, page headings,
@@ -367,11 +367,11 @@ The rulings the rest of the requirements apply.
     person…*), and so may the name a screen reader hears. Title
     Case is Chicago's: articles, coordinating conjunctions, prepositions and *as* are lowercase
     unless first or last, or first after a colon, a dot (·) or a chevron (›); a word that
-    belongs to its verb is capitalised (*Sign In*, *Tick Off against Statement*); each part
+    belongs to its verb is capitalized (*Sign In*, *Tick Off against Statement*); each part
     of a hyphenated word follows the rule but after a prefix (*Two-Step Sign-In*,
     *Re-encrypt Now*); acronyms and names stay as written (*MoolaKata*, *IRA*). Words are
     changed to the case and no further: a header that reads as a phrase keeps its words. A list
-    row's name is in the text's own weight and full colour, standing out only from the row's
+    row's name is in the text's own weight and full color, standing out only from the row's
     other parts, which are dimmed, never competing with its card's heading; one style in the kit
     draws every such row.
 14. **Private and inactive keep people out of new choices, never out of records.** A private

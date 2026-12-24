@@ -32,7 +32,7 @@
       headings, paragraphs, lists, tables, code, quotes (shown as notes), images, links, bold,
       italic; raw HTML is shown as text.
    5. **Screenshots** are the app's own, made from the mockup generated from it (S12.9): dark
-      theme, 1280 px, PNG quantized to 256 colours. A release carries them; without them a guide
+      theme, 1280 px, PNG quantized to 256 colors. A release carries them; without them a guide
       shows no picture, and asks for none. The generated mockup doesn't draw the linked
       household's window or the pages before signing in, so their guides show none
       ([G#691](https://github.com/MojoKata/MoolaKata/issues/691)).

@@ -23,9 +23,9 @@
           marked stale;
        3. **depreciation**, for vehicles: a yearly percentage from the purchase price, until a
           valuation replaces it.
-    3. **Precious metals** are summarised by metal (gold, silver, platinum, palladium): fine
+    3. **Precious metals** are summarized by metal (gold, silver, platinum, palladium): fine
        ounces held, average cost per ounce, value at spot, and gain. Forms: coin, bar, round
-       and jewellery. A numismatic coin worth more than its metal is a collectable instead.
+       and jewelry. A numismatic coin worth more than its metal is a collectable instead.
     4. **Real estate** keeps the address (optional), purchase price and closing costs,
        **improvements** (each added to the basis with its receipts), valuations, the loans
        secured by it (S1.9.5), and its **residence periods**: each one of the household's

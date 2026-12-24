@@ -31,7 +31,7 @@
       its spending per year against its budget, and each receiver's against theirs. A gift
       counts in its own year, the same for whoever reads it; linking its purchase offers that
       purchase's year. Per year: gift spending by person, everyone it was spent on with a
-      row, and by occasion. Gift transactions are categorised *Gifts* in budgets (S7.2).
+      row, and by occasion. Gift transactions are categorized *Gifts* in budgets (S7.2).
    5. **Who sees what**: a gift plan and the gifts in it are its givers', their makers among
       them only while they give in it; a direct gift is its maker's alone, and a received one
       its receivers'. **A

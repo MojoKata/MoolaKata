@@ -138,7 +138,7 @@
       table of yearly returns per asset class over a span of years the user chooses, comes
       later ([F#673](https://github.com/MojoKata/MoolaKata/issues/673)).
       1. **Each year**, the balance grows by its mix of asset classes' returns, each drawn
-         log-normal on its own (correlation between classes is not modelled), less fees;
+         log-normal on its own (correlation between classes is not modeled), less fees;
          contributions are added, rising by their growth, until their end (S6.1.2): an age
          ends them the year the person reaches it, a date part-way through its year; after
          retirement the withdrawal is taken, less what other income covers. A couple's
@@ -212,7 +212,7 @@
    returns percentiles per year. It uses NumPy, in floats: the one exception to R1.9, since its
    figures are estimates. Its percentiles are rounded to cents and sent as exact numbers
    (S13.8.2.1), and the start value and the tracking figures stay exact. The screen states its
-   assumptions in full under the chart, each a labelled line, and its guide says plainly that it
+   assumptions in full under the chart, each a labeled line, and its guide says plainly that it
    is a model, not a forecast (R3.12).
 10. **Loan payoff planner** (on each loan's *Payoff* tab, S1.9.5). It compares the schedule
     with the user's **overpayment** plans:

@@ -16,16 +16,16 @@
     3. **The window** is the same frame, read only, drawn by the source's own release, its
        pages and its reads alike, which a worker on this server runs (S11.10, S11.10.1.1):
        1. the household's **avatar and name** in place of this household's, always as the
-          source server sets them (S16.1), the avatar's colour on this server's palette; a
-          colour that is no key here never stops the link (S12.8.1.3, S12.8.1.4);
-       2. the sidebar tinted with **a colour each user chooses** for that household, from the
-          palette (S12.8.1), which a household's avatar takes its colour from too (S16.1.1),
-          kept as its key, with the palette button in the user tile: the colour picker button
-          (S17.3.10.9), whose menu holds the palette's colours, that household's marked, and a
-          click on one tints the window at once. A new household gets the first colour, from teal
+          source server sets them (S16.1), the avatar's color on this server's palette; a
+          color that is no key here never stops the link (S12.8.1.3, S12.8.1.4);
+       2. the sidebar tinted with **a color each user chooses** for that household, from the
+          palette (S12.8.1), which a household's avatar takes its color from too (S16.1.1),
+          kept as its key, with the palette button in the user tile: the color picker button
+          (S17.3.10.9), whose menu holds the palette's colors, that household's marked, and a
+          click on one tints the window at once. A new household gets the first color, from teal
           (`c6`) on through `c12` and round from `c1` to `c5`, that none of the user's other
           households has; once all are taken, the next in turn in that order. The name, avatar and a header strip always show as well,
-          so colour is never the only sign;
+          so color is never the only sign;
        3. a **header strip**: *doe-parents · read only · synced 41 min ago · unlocked by
           Jane at 14:05 · Lock now*;
        4. the screens for the kinds shared with you, **every screen and tab of each**, as its
@@ -33,7 +33,7 @@
           Portfolios, Positions (an account's holdings), Transactions, Projections (with their
           charts), Budgets (with cash flow and recurring payments, and the month list its
           source has, `?month=YYYY-MM` opening one further back, S12.2.6), Gifts, Giving (with its
-          months and organisations), Taxes and Receipts. The source sends what each screen
+          months and organizations), Taxes and Receipts. The source sends what each screen
           needs (S11.3.1). A receipt still on its way (S11.4) is listed, *not arrived*, with
           what came with it (its date, amount and payee), and opens once it has. Positions with their gains and option trades, a loan's view and a
           physical-asset account's items come later ([F#562](https://github.com/MojoKata/MoolaKata/issues/562)). The

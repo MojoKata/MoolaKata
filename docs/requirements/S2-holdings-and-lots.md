@@ -92,7 +92,7 @@
       keeps a corporate action: the income's figures are the reinvestment's, changing it
       changes them, the income is never paired as a transfer, and deleting either deletes
       both. One read from a broker's file is its transactions as the file gives them.
-6. **Bank transactions** have a payee (normalised by **payee rules**), a category (S7.2), an
+6. **Bank transactions** have a payee (normalized by **payee rules**), a category (S7.2), an
    optional split across categories (its parts listed in the order they were added, typed
    or made by **Split by Lines…** from a receipt's lines, S9.8.9.4), a memo, tags, receipts,
    and a reimbursable mark (S2.9).
@@ -115,27 +115,27 @@
          naming how many: *On 3 transactions you can only read: take it off them first*.
       2. **Names.** A public tag may share its name with users' private tags; a private tag
          isn't made while a public one has its name, case aside.
-      3. **Renamed, given another colour or deleted** by whoever made it, and by an admin,
+      3. **Renamed, given another color or deleted** by whoever made it, and by an admin,
          when public; a private one by its user.
       4. **Transactions › Tags** (S12.2.3.3) lists them: the user's private tags and the
-         household's public ones, each with its kind, its colour and how many transactions and
+         household's public ones, each with its kind, its color and how many transactions and
          receipts it is on.
       5. **How a tag looks.** Wherever a tag shows as a chip (a tag box, a list's Tags column,
-         a rule, the Tags page), the chip is drawn in the tag's colour, its name always beside
-         it, so colour is never the only sign. A private tag's chip also shows a small padlock,
+         a rule, the Tags page), the chip is drawn in the tag's color, its name always beside
+         it, so color is never the only sign. A private tag's chip also shows a small padlock,
          its tooltip *Private: only you see it*.
-         1. **Its colour** is one of the palette's (S12.8.1), the colours charts draw with
+         1. **Its color** is one of the palette's (S12.8.1), the colors charts draw with
             too, so it reads in the dark and the light theme alike. It is stored on the tag, as
             its key, and given when the tag is made: the one it is made with, or, made without
             one, the next in turn: the count of tags its maker sees then (their private tags and the household's public ones), modulo the palette's
-            size, so tags made one after another differ. A colour that is none of the palette's
-            keys is refused, at the colour (*One of the palette's colours.*).
-         2. **Changed on the Tags page** (S12.2.3.3), with the tag's colour picker button
+            size, so tags made one after another differ. A color that is none of the palette's
+            keys is refused, at the color (*One of the palette's colors.*).
+         2. **Changed on the Tags page** (S12.2.3.3), with the tag's color picker button
             (S17.3.10.9), by whoever may rename the tag (above): a
-            public tag's by its maker or an admin, so everyone sees the colour they chose; a
-            private one's by its user. Making a private tag public keeps its colour, and one
+            public tag's by its maker or an admin, so everyone sees the color they chose; a
+            private one's by its user. Making a private tag public keeps its color, and one
             that takes a public tag of its name instead takes that tag's.
-7. **Categorisation rules**, which are also the **payee rules** of S2.6: an ordered list per
+7. **Categorization rules**, which are also the **payee rules** of S2.6: an ordered list per
    user, in **Transactions › Rules**, first match wins.
    1. **What a rule matches**: the payee as the institution wrote it, by text it contains (case
       aside) or, after `re:`, a regular expression (RE2's syntax, with no back-references,
@@ -151,7 +151,7 @@
       imports are applied to each new row that is a bank transaction (not a trade) and not a
       transfer between the owner's accounts (S1.7). A row's category is set only when it has
       none, and a split is never touched.
-   4. **On demand**, *Apply to the uncategorised* runs the user's rules over the uncategorised
+   4. **On demand**, *Apply to the uncategorized* runs the user's rules over the uncategorized
       transactions in the accounts they can change, and says how many it set; Activity records
       that count, never an amount (S10.8).
    5. **The list**, on the *Rules* tab (S12.2.3.2), shows each rule's conditions and what it

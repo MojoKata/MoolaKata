@@ -13,9 +13,9 @@
       button on its edge collapses it to icons and opens it again; the browser remembers which.
       1. **Count badges**: an entry's badge counts what waits on the person to act on, never
          what is new since they looked, and shows only while there is any:
-         1. **Transactions**: the transactions to categorise (S7.3.1) in the accounts the
+         1. **Transactions**: the transactions to categorize (S7.3.1) in the accounts the
             person may change, as the Dashboard's line counts them (S12.2.1); those of an
-            account shared with them to read are another's to categorise;
+            account shared with them to read are another's to categorize;
          2. **Gifts**: the occasions inside their lead time with a receiver nothing is bought
             for yet (S7.7.3);
          3. **Taxes**: in the tax books the person may change, each filing past its due date,
@@ -42,7 +42,7 @@
          (S12.2.1), since no return waits on them until they are sold and old lots moved in
          would keep the badge high; and Issues that only inform (an account left out of a
          book, Form 8615, a gift's carried-over basis). A write that moves a person's counts
-         (a transaction categorised, a receipt uploaded, attached, detached or deleted, a
+         (a transaction categorized, a receipt uploaded, attached, detached or deleted, a
          filing saved, a change after filing settled, an alert dismissed) reaches the badges
          of every page they have open through the live stream (S12.6), without a reload; so
          does a count the clock alone moves (a filing falling due, an occasion entering its
@@ -66,7 +66,7 @@
       readers, and the **data grid** for the lists of records (S12.20). Every password field
       (a password, an API key, the SMTP or node password) carries an **eye** button at its
       right end that shows what was typed and hides it again (the eye struck through while
-      shown), labelled for screen readers. A secret that isn't the person's own sign-in (a
+      shown), labeled for screen readers. A secret that isn't the person's own sign-in (a
       recovery phrase, an API key, a bank's password for the connector) is plain text drawn as
       discs (blurred past reading where a browser draws no discs) until the eye shows it, so a
       password manager neither offers to fill it nor fills the person's MoolaKata password
@@ -80,7 +80,7 @@
       help pane beside it shows the dialog's guide and stays in reach, its links and terms
       working. A dialog opened over another, and the question over a dialog, darken the page
       once: only the top one's mask is drawn, and Escape or the browser's Back closes the top
-      one alone. The dialog is centred over the content; its first field takes the focus as
+      one alone. The dialog is centered over the content; its first field takes the focus as
       it is drawn (once what the dialog reads has come), unless the focus was moved
       meanwhile, into the guide or elsewhere in the dialog; Tab goes round its fields and then
       the guide's, Escape or a click on the dimmed content closes it (unless it holds changes

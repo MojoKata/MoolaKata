@@ -71,7 +71,7 @@
       its rolls and its P/L from open to close, closed legs included); it opened when its
       first leg did, and closes when its last option leg does, however it ends: closed,
       expired, assigned or exercised.
-   3. **The shapes recognised** (anything else is *Custom*): long call, long put, short call
+   3. **The shapes recognized** (anything else is *Custom*): long call, long put, short call
       (naked), short put (*cash-secured* is the owner's tick); covered call, protective put,
       collar; bull and bear call spreads and put spreads; long and short straddles and
       strangles; iron condor, iron butterfly, butterfly; calendar and diagonal.
@@ -119,7 +119,7 @@
    value or trade decides it; without it, the user is asked too. A close exactly at the strike
    counts as out of the money.
 7. **Valuation**: an open option's mark is the price source's daily option close where there is
-   one (S4.5), otherwise the user's manual mark, otherwise intrinsic value, labelled as such.
+   one (S4.5), otherwise the user's manual mark, otherwise intrinsic value, labeled as such.
 8. **Wash sales**: a loss sale with a purchase of the same or a *substantially identical*
    instrument within 30 days either side is flagged, its disallowed loss computed and added to
    the replacement lot's basis. This covers the user's own accounts, IRAs included, and the

@@ -89,7 +89,7 @@
             confirmed, is listed on its tax book (S2.8.2). A transaction recorded before its
             moment was kept is given it by the next read, its date unchanged. Where its time is
             shown, it is in the viewer's time zone (S14.9.1).
-      7. **A reorganised chain**: a recorded transaction that the explorer or node no longer
+      7. **A reorganized chain**: a recorded transaction that the explorer or node no longer
          has is never deleted silently. Once two reads in a row miss it, it is marked *no
          longer on the chain* and the owner alerted, to keep or delete it; a transaction kept
          stays kept. One that reappears, in another block, is unmarked and keeps the moment

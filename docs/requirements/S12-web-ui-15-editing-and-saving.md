@@ -52,7 +52,7 @@
        session that ends, or a server that locks, while a dialog holds changes loses them, and
        the sign-in or locked screen says so.
     7. **A dialog opened from a dialog** opens over it, and the first, as it was, is back when
-       it closes. One that makes a record on the way (a person for a gift, an organisation
+       it closes. One that makes a record on the way (a person for a gift, an organization
        for a donation, a category with **New category…**, S12.2.6, a rule with **Make
        Rule**, S2.7.6) saves it with its own **Save**, and the first dialog then refers to it
        where it asked (the category chosen in the field that offered it); discarding the
@@ -73,7 +73,7 @@
           linked copy's access key) asks that it was kept with a checkbox carrying the
           promise (*I've saved the recovery codes*) and its button, off until the box is
           ticked, its tooltip saying why: **Continue** where a step follows (a phrase's words
-          typed back), **Done** where the dialog closes. An acknowledgement that is ticked is a checkbox; a
+          typed back), **Done** where the dialog closes. An acknowledgment that is ticked is a checkbox; a
           setting that is on or off stays a switch.
        5. **A dialog that only shows something** closes with **Done**, or **Close** for a
           record shown to read (S12.18.6).

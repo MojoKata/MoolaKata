@@ -6,16 +6,16 @@ Backups, Connector (18), which follows Linked servers, and Bitcoin models (19), 
 tables; 15 is not a section:
 
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
-   PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a colour; shown at the top of the sidebar here, and sent to linked servers,
+   PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a color; shown at the top of the sidebar here, and sent to linked servers,
    which always show them as set here, S12.10), public URL (links in emails are built from
    it, never from the request), and the server's time zone, read from the host (S14.9).
-   1. **The avatar's colour** is one of the palette's (S12.8.1), the colours a linked
+   1. **The avatar's color** is one of the palette's (S12.8.1), the colors a linked
       household's window is tinted from too (S12.10.3.2), kept as its key: its letters are in
-      the text colour the theme sets for it, so they read on each in the dark and the light
-      theme alike. It is picked with the colour picker button (S17.3.10.9) beside the
+      the text color the theme sets for it, so they read on each in the dark and the light
+      theme alike. It is picked with the color picker button (S17.3.10.9) beside the
       initials, which shows a small swatch of it; a new server's avatar is on green (`c5`). A
-      colour that is none of the palette's keys is refused at Save, at the colour (*Must be
-      one of the palette's colours.*). A linked server sends the key (S11), shown here on
+      color that is none of the palette's keys is refused at Save, at the color (*Must be
+      one of the palette's colors.*). A linked server sends the key (S11), shown here on
       this server's palette: a key past it taken as S12.8.1.3 says, and anything that is no
       key as S12.8.1.4 says, never refused.
 2. **Email (SMTP)**: host, port, security (STARTTLS, TLS or none), username, password (a
