@@ -21,7 +21,7 @@ Gold, silver, platinum or palladium: the spot price that values it.
 
 ## Form {#category}
 
-A coin, bar, round or jewellery. A numismatic coin worth more than its metal belongs in a
+A coin, bar, round or jewelry. A numismatic coin worth more than its metal belongs in a
 collectables account instead.
 
 ## Category

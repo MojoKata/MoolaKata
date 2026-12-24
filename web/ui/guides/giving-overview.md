@@ -15,7 +15,7 @@ The year shown.
 ## Plan
 
 Shown when someone shares their giving plan for the year with you: **Mine** shows your own giving
-and plan, which you may keep in any year; their name shows theirs. A donation or organisation you
+and plan, which you may keep in any year; their name shows theirs. A donation or organization you
 add goes into the plan shown; into one shared with you to read, you can't add.
 
 ## Target
@@ -36,7 +36,7 @@ Where an even pace to the target would be by today, and how far ahead or behind 
 ## Projected Year End {#projected}
 
 What's given, plus the pledges still expected this year: a monthly pledge for this month, less
-what was given to its organisation this month, and for each month after; a yearly pledge, less
+what was given to its organization this month, and for each month after; a yearly pledge, less
 what was given to it this year.
 
 ## Given against the Target
@@ -45,13 +45,13 @@ What was given by each month's end, against the even pace.
 
 ## By Cause
 
-What was given to each cause, from the organisations' causes; a gift to several causes is shared
+What was given to each cause, from the organizations' causes; a gift to several causes is shared
 between them.
 
 ## Percent of Income
 
 What was given each year as a percentage of income, over the last five years.
 
-## By Organisation
+## By Organization
 
-What each organisation received this year.
+What each organization received this year.

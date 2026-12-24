@@ -15,7 +15,7 @@ quarter of an hour. Every attempt is logged.
 
 Opens the server. On the host, `docker compose exec moolakata moolakata keys unlock` does the
 same: the two are equal ways in. Nothing of the phrase is kept once the data key is unwrapped.
-The field doesn't autocorrect, capitalise, spell-check or remember what is typed, and masks it
+The field doesn't autocorrect, capitalize, spell-check or remember what is typed, and masks it
 until the eye shows it.
 
 ## Re-encrypting

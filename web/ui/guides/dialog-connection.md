@@ -30,7 +30,7 @@ the new one. Changed any other way, the connection asks for the sign-in again.
 
 ## ORG {#ofx-org}
 
-The institution's OFX organisation name, as the directory lists it.
+The institution's OFX organization name, as the directory lists it.
 
 ## FID {#ofx-fid}
 

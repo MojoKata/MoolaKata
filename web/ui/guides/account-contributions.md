@@ -1,6 +1,6 @@
 # Account: Contributions
 
-Deposits into a 529 and who made them, totalled per contributor per year against the annual gift
+Deposits into a 529 and who made them, totaled per contributor per year against the annual gift
 exclusion.
 
 ![A 529's Contributions](shots/account-contributions.png)
@@ -49,7 +49,7 @@ Who a deposit came from; change it for an imported one.
 ## State Tax Deduction
 
 What you expect to deduct on your state return, typed in the plan's settings. State rules aren't
-modelled.
+modeled.
 
 ## Rollover to a Roth IRA
 

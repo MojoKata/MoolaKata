@@ -22,9 +22,9 @@ Adds a rule at the end of the list, the first one while there are none, and show
 transaction's own dialog offers **Make Rule**, which opens **New Rule** over it with its payee
 and category filled in.
 
-## Apply to the uncategorised
+## Apply to the uncategorized
 
-Beside **Add Rule** while any are uncategorised: runs your saved rules now over the uncategorised
+Beside **Add Rule** while any are uncategorized: runs your saved rules now over the uncategorized
 transactions in the accounts you can change. Activity records how many it set, never an amount.
 
 ## Save and Discard

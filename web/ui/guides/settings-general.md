@@ -19,17 +19,17 @@ At the top of the sidebar, and sent to linked servers with the avatar.
 ## Household avatar
 
 An image, made a small square in your browser before it's saved. **Remove**
-goes back to initials on a colour. Shown at the top of the sidebar, and sent to linked servers.
+goes back to initials on a color. Shown at the top of the sidebar, and sent to linked servers.
 
 ## Household initials
 
 The household's avatar while it has no image: one to three letters.
 
-## Household colour
+## Household color {#household-colour}
 
-The colour behind the initials, picked from the swatch's menu: one of the palette's twelve, the
-same colours tags, charts and a linked household's window take. The initials are drawn in the
-text colour that reads on each, in the dark and the light theme alike.
+The color behind the initials, picked from the swatch's menu: one of the palette's twelve, the
+same colors tags, charts and a linked household's window take. The initials are drawn in the
+text color that reads on each, in the dark and the light theme alike.
 
 ## Public URL
 

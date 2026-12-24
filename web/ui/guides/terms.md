@@ -67,7 +67,7 @@ contribution the year you make it, then recommend grants from it to charities ov
 ## EIN: Employer Identification Number
 
 The nine-digit number the IRS gives a business or a charity, written 12-3456789. It identifies an
-organisation on tax forms as a Social Security number does a person.
+organization on tax forms as a Social Security number does a person.
 
 [IRS: Employer identification number](https://www.irs.gov/businesses/employer-identification-number)
 
@@ -211,7 +211,7 @@ transaction carries an id of its own, so importing the same file again adds only
 
 [OFX specification (Financial Data Exchange)](https://financialdataexchange.org/about-fdx/ofx-work-group/)
 
-## ORG: Organisation
+## ORG: Organization
 
 The name that identifies a bank or broker to OFX servers, sent with its FID when signing in. Both
 come from the OFX directory.
@@ -220,7 +220,7 @@ come from the OFX directory.
 
 ## PCGS: Professional Coin Grading Service
 
-A company that grades coins and seals each in a labelled holder. Its grade, such as PCGS MS-64,
+A company that grades coins and seals each in a labeled holder. Its grade, such as PCGS MS-64,
 moves a coin's value.
 
 [pcgs.com](https://www.pcgs.com/)

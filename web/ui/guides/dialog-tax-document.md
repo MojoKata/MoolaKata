@@ -3,7 +3,7 @@
 ## Kind {#direction}
 
 **Received**: a W-2, a 1099, a 1098 and the like. **Filed**: the return as filed, an
-acknowledgement, a notice or a reply.
+acknowledgment, a notice or a reply.
 
 ## Document {#form}
 

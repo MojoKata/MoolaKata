@@ -16,7 +16,7 @@ is chosen in the dialog, whatever **Show** is set to.
 ## Open Positions
 
 Each instrument in each account: long or short, the quantity, its cost (for a short position, the
-credit), the market value at the latest close (an option's labelled when it is a typed mark or its
+credit), the market value at the latest close (an option's labeled when it is a typed mark or its
 intrinsic value), the unrealized gain or loss, and whether its lots are
 short or long term. **▸** at one, or Enter on its instrument, opens its lots: when each was bought,
 how long held, its term and its basis; what it has realized so far; and **Close…**, which starts

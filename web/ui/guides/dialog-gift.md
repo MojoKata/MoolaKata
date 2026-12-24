@@ -26,7 +26,7 @@ What a named occasion is called.
 
 ## Description
 
-What it is: a watercolour set.
+What it is: a watercolor set.
 
 ## Year
 
@@ -56,7 +56,7 @@ purchase can pay for several gifts.
 ## Paid with {#paid-with}
 
 The purchase that paid for it, from the last 90 days; one purchase can pay for several gifts. It's
-then categorised Gifts in budgets, unless it already had a category.
+then categorized Gifts in budgets, unless it already had a category.
 
 ## Cost from Lines… {#cost-from-lines}
 
@@ -73,7 +73,7 @@ receipt's dialog if they don't add up.
 
 ## Given in money
 
-Cash or a cheque. Money given to one person above the annual gift exclusion in a year is flagged
+Cash or a check. Money given to one person above the annual gift exclusion in a year is flagged
 for Form 709.
 
 ## Where bought {#store}

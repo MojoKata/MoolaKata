@@ -8,7 +8,7 @@ the strategy can lose at expiry; for a loss with no limit, the margin you type.
 
 Legs opened together are offered here as a strategy; or tick legs on the Open tab and group them.
 **▸** at a strategy, or Enter on its name, opens its legs: each one's side and quantity, or when it
-closed. A closed strategy is drawn dim; the open ones' P/L and capital at risk are totalled at the
+closed. A closed strategy is drawn dim; the open ones' P/L and capital at risk are totaled at the
 foot.
 
 ## Proposed

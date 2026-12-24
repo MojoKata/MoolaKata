@@ -103,7 +103,7 @@ Opens the transfer to give it a category.
 The amount per category from this month on. Anyone the budget is shared with at **Write** can change
 the plan; only its owner chooses its accounts or shares it.
 
-## Uncategorised
+## Uncategorized
 
 Transactions in the budget's accounts with no category yet, or with a split that has none. One left
 out of this budget isn't counted. Sort them on the Transactions screen, and they count.

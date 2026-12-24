@@ -12,9 +12,9 @@ Adds a file's transactions to this account. Rows already here are matched, not d
 
 Types a transaction by hand.
 
-## Categorise as
+## Categorize as
 
-Select rows with their boxes, choose a category, and **Categorise** them together.
+Select rows with their boxes, choose a category, and **Categorize** them together.
 
 ## Category
 
