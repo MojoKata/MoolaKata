@@ -6,7 +6,7 @@ How the portfolio grew, apart from the money you put in.
 
 ## Value
 
-What the portfolio's accounts you can see are worth now.
+What the portfolio's accounts shared with you are worth now, and how many accounts it holds.
 
 ## Time-weighted return
 
@@ -42,4 +42,6 @@ is enabled in Settings › Prices; until then the chart says it has none yet.
 ## Returns by Period
 
 The time-weighted return of each account and the portfolio. Three and five years are shown a year
-(annualised); a dash means the history doesn't go back that far.
+(annualised); a dash means the history doesn't go back that far. An account marked **not shared**
+is in the portfolio but not shared with you: it is named, with no figures, and left out of the
+portfolio's.

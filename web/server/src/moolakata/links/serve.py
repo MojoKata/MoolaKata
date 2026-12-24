@@ -328,13 +328,12 @@ TOTALS = "totals:"  # a budget's monthly totals, by key (link-protocol.md §6)
 def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[str, callable]:
     """A budget's monthly totals for one of the peer's people (`viewer`), by key, each worked
     out from a Caller for them when wanted (S11.3.1.2): a month's, the rest its figures read
-    (`plan`), and its recurring series. One the person can't read raises `Problem`. An account
-    is named by its id only when it is shared with them too."""
+    (`plan`), and its recurring series. One the person can't read raises `Problem`. Each
+    account it counts is named by its id, shared with them or not (S10.3.4)."""
     from ..budgets import totals as bt
     from ..store.entities.budgets import Budget
     from ..ui import budgets
 
-    shared = {i for i, x in items.items() if x.kind == "account" and viewer in x.viewers}
     with srv.db.read(unscoped="links.serve: a budget's months") as s:
         b = s.get(Budget, it.id)
         if b is None or b.deleted:
@@ -352,7 +351,7 @@ def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[st
         def work(c, _us):
             with srv.db.read(unscoped="links.serve: a budget's totals") as s:
                 src = bt.Source(s, s.get(Budget, it.id), c.id)
-                return bt.crossing(src.month(m), it.id, shared)
+                return bt.crossing(src.month(m))
 
         return lambda c: readable_by(c, lambda us: work(c, us))
 

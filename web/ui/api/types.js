@@ -582,6 +582,17 @@
  */
 
 /**
+ * An account a portfolio is built from, named to everyone it is shared with (S10.3.4); its
+ * figures count only when it is shared with the viewer too (`shared`, S5.1.1).
+ * @typedef {Object} BuiltFrom
+ * @property {string} id
+ * @property {string} name
+ * @property {string} type
+ * @property {string} typeLabel
+ * @property {boolean} shared
+ */
+
+/**
  * @typedef {Object} Candidate
  * @property {string} transactionId
  * @property {string} accountName
@@ -3590,6 +3601,7 @@
  * @property {Access} access
  * @property {string} benchmark
  * @property {Array<string>} accountIds
+ * @property {Array<BuiltFrom>} builtFrom
  * @property {import('../kit/dec.js').Dec} value
  * @property {number} sharedWith
  * @property {(string | null)} notes
@@ -5164,16 +5176,19 @@
  */
 
 /**
+ * A recurring series (S7.5), or, for an account not shared with the viewer, one entry of
+ * what its series come to a month, by its name alone: no payee, date, count or flag
+ * (S7.5.3, S10.3.4).
  * @typedef {Object} RecurringRow
- * @property {string} payee
+ * @property {(string | null)} payee
  * @property {(string | null)} accountId
  * @property {string} accountName
  * @property {string} every
- * @property {string} last
- * @property {string} next
+ * @property {(string | null)} last
+ * @property {(string | null)} next
  * @property {import('../kit/dec.js').Dec} usual
- * @property {import('../kit/dec.js').Dec} lastAmount
- * @property {number} count
+ * @property {(import('../kit/dec.js').Dec | null)} lastAmount
+ * @property {(number | null)} count
  * @property {boolean} missed
  * @property {boolean} changed
  */

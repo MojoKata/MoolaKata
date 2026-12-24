@@ -71,11 +71,12 @@ A portfolio, chosen accounts, or a typed amount for a what-if. Built on accounts
 value today and their mix of asset classes; each class follows your assumptions in Profile. You
 choose among the accounts shared with you, in your own projection too, and the others it is built
 on stay. In a projection shared with you to change, shared none of them, or built on a portfolio
-not shared with you, it reads **Not shared with you**, and it stays built on them. Your own, built
+not shared with you, it reads as the portfolio's or the account's name, shown off, and it stays
+built on them. Your own, built
 on a portfolio you no longer see (deleted, or no longer shared with you), says *Choose a
 portfolio.* in place of its figures until you choose again. A deleted one you saw until then is
-named, *Portfolio: Nest egg (deleted)*; one no longer shared with you, deleted since or not, is
-*a portfolio not shared with you*.
+named, *Portfolio: Nest egg (deleted)*; one its owner no longer sees, deleted since or not, is
+*a portfolio not shared with you* to anyone else.
 
 ## Accounts {#built-on-accounts}
 

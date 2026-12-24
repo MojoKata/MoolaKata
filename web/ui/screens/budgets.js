@@ -45,7 +45,6 @@ const UNCATEGORISED = 'Transactions without a category count nowhere until sorte
 
 /** Why an action on an account not shared with the viewer is off (S7.1.1, S12.19.1). */
 const NOT_SHARED_SORT = 'Only someone this account is shared with can sort its transfers';
-const NOT_SHARED_COVER = "Only someone this account is shared with can cover its card's line";
 const NOT_SHARED_ASSIGN = 'Only someone this account is shared with can give what landed in it';
 const NOT_SHARED_KEEP =
   'Only someone this account is shared with can keep what moved into it as its own';
@@ -222,11 +221,10 @@ function ThisMonth({ b, month, reloadList }) {
   // Moves are the budget's own setting; one who may not make them sees them off (S12.19.1).
   const canMove = !!b.moves;
   const moveWhy = whyNotAdd('BdgMv', b);
-  // A card not shared with the viewer comes with no id, so nothing is moved to its line: its
-  // Cover from… is off (S7.1.1).
-  const movable = v.cards.filter((/** @type {any} */ x) => x.accountId);
+  // Every card the budget counts comes with its id, shared with the viewer or not, so its line
+  // can be covered (S10.3.4).
   const moveTo = (/** @type {string} */ to = '') =>
-    openDialog(MoveDialog, { b, month, rows: v.rows, to, cards: movable }).then((x) =>
+    openDialog(MoveDialog, { b, month, rows: v.rows, to, cards: v.cards }).then((x) =>
       x && res.reload()
     );
   const envelope = b.method === 'envelope';
@@ -368,7 +366,7 @@ function ThisMonth({ b, month, reloadList }) {
                         ? html`
                           <div>
                             <${Action} class="linklike" data-help="cover-from"
-                              why=${x.accountId ? moveWhy : NOT_SHARED_COVER} onClick=${() =>
+                              why=${moveWhy} onClick=${() =>
                                 moveTo('card:' + x.accountId)}>Cover from…</${Action}></div>
                         `
                         : null
@@ -571,8 +569,7 @@ function Review({ b }) {
   const moveWhy = whyNotAdd('BdgMv', b);
   const cover = async (/** @type {string} */ to) => {
     const mv = await api.get(`/budgets/${b.id}/month`, { month });
-    const cards = mv.cards.filter((/** @type {any} */ x) => x.accountId);
-    const done = await openDialog(MoveDialog, { b, month, rows: mv.rows, to, cards });
+    const done = await openDialog(MoveDialog, { b, month, rows: mv.rows, to, cards: mv.cards });
     if (done) res.reload();
   };
   return html`
@@ -1040,8 +1037,8 @@ function WhereMoneyIs({ b, month }) {
   if (!w.heldIn.length && !w.cards.length) {
     return html`<${Empty}>No reserve held in an account, and no card</${Empty}>`;
   }
-  // An account not shared with the viewer comes with no id: what landed there is shown, not
-  // theirs to give or keep, its actions off (S7.1.1). A transfer in kept as the account's own:
+  // What landed in an account not shared with the viewer comes with no transaction: it is
+  // shown, not theirs to give or keep, its actions off (S7.1.1). A transfer in kept as the account's own:
   // a move to no category (S7.10.4).
   const keepOwn = async (/** @type {any} */ x) => {
     try {
@@ -1097,7 +1094,7 @@ function WhereMoneyIs({ b, month }) {
                     'a transfer',
                   )}</div></span>${x.kept ? null : html`
                   <${Action} class="btn sm" data-help="keep-own"
-                    why=${h.accountId ? moveWhy : NOT_SHARED_KEEP} onClick=${() =>
+                    why=${x.transactionId ? moveWhy : NOT_SHARED_KEEP} onClick=${() =>
                       keepOwn(x)}>Keep as Account's Own</${Action}>
                 `}</div>
             `
@@ -1108,7 +1105,7 @@ function WhereMoneyIs({ b, month }) {
                 class="list-item"><span class="grow">Unassigned<div class="small dim">${shownMoney(
                   x.free,
                 )} ${what(x, 'landed')}</div></span><${Action} class="btn sm"
-                  data-help="unassigned" why=${h.accountId ? moveWhy : NOT_SHARED_ASSIGN}
+                  data-help="unassigned" why=${x.transactionId ? moveWhy : NOT_SHARED_ASSIGN}
                   onClick=${() => assign(h, x)}>Assign</${Action}></div>
             `
           )}
@@ -1348,6 +1345,19 @@ const changedBy = (r) =>
     dec(r.lastAmount).abs().gt(dec(r.usual).abs()) ? 'higher' : 'lower'
   }`;
 
+/**
+ * A recurring row's payee and account; an account not shared with the viewer is one row, by its
+ * name, of what its series come to a month (S7.5.3). The linked window draws it alike.
+ * @param {any} r
+ */
+export const recurringPayee = (r) =>
+  r.payee == null
+    ? html`
+      <div>${r.accountName} <${StatePill}
+          why="Not shared with you: what its recurring payments come to a month">not shared</${StatePill}></div>
+    `
+    : html`<div>${r.payee}<div class="small dim">${r.accountName}</div></div>`;
+
 /** What is recurring (S7.5), on the grid (S12.20, #932). */
 const RECURRING_COLUMNS = [
   {
@@ -1356,10 +1366,9 @@ const RECURRING_COLUMNS = [
     width: 260,
     grow: true,
     sortable: true,
-    value: (/** @type {any} */ r) => r.payee,
-    filter: { kind: 'text', value: (/** @type {any} */ r) => r.payee },
-    cell: (/** @type {any} */ r) =>
-      html`<div>${r.payee}<div class="small dim">${r.accountName}</div></div>`,
+    value: (/** @type {any} */ r) => r.payee ?? r.accountName,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.payee ?? r.accountName },
+    cell: (/** @type {any} */ r) => recurringPayee(r),
   },
   {
     id: 'every',
@@ -1508,7 +1517,8 @@ function Recurring({ b }) {
 
 /**
  * What the budget's accounts await being paid back (S2.9), oldest first, with the deposits that
- * may pay each back. An account not shared with the viewer is one row, unnamed (S7.1.1).
+ * may pay each back. An account not shared with the viewer is one row, by its name alone
+ * (S7.1.1).
  * @param {{ b: any }} p
  */
 function Reimbursements({ b }) {

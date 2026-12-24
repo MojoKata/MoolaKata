@@ -3245,6 +3245,41 @@
         },
         "x-entity": "BdShr"
       },
+      "BuiltFrom": {
+        "additionalProperties": false,
+        "description": "An account a portfolio is built from, named to everyone it is shared with (S10.3.4); its\nfigures count only when it is shared with the viewer too (`shared`, S5.1.1).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "shared": {
+            "title": "Shared",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "typeLabel": {
+            "title": "Typelabel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "typeLabel",
+          "shared"
+        ],
+        "title": "BuiltFrom",
+        "type": "object"
+      },
       "Candidate": {
         "additionalProperties": false,
         "properties": {
@@ -20935,6 +20970,13 @@
             "title": "Benchmark",
             "type": "string"
           },
+          "builtFrom": {
+            "items": {
+              "$ref": "#/components/schemas/BuiltFrom"
+            },
+            "title": "Builtfrom",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -21004,6 +21046,7 @@
           "access",
           "benchmark",
           "accountIds",
+          "builtFrom",
           "value",
           "sharedWith",
           "notes",
@@ -24718,6 +24761,7 @@
       },
       "RecurringRow": {
         "additionalProperties": false,
+        "description": "A recurring series (S7.5), or, for an account not shared with the viewer, one entry of\nwhat its series come to a month, by its name alone: no payee, date, count or flag\n(S7.5.3, S10.3.4).",
         "properties": {
           "accountId": {
             "anyOf": [
@@ -24739,38 +24783,73 @@
             "type": "boolean"
           },
           "count": {
-            "title": "Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
           },
           "every": {
             "title": "Every",
             "type": "string"
           },
           "last": {
-            "format": "date",
-            "title": "Last",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
           },
           "lastAmount": {
-            "examples": [
-              1234.5
+            "anyOf": [
+              {
+                "examples": [
+                  1234.5
+                ],
+                "format": "money",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "format": "money",
-            "title": "Lastamount",
-            "type": "number"
+            "title": "Lastamount"
           },
           "missed": {
             "title": "Missed",
             "type": "boolean"
           },
           "next": {
-            "format": "date",
-            "title": "Next",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
           },
           "payee": {
-            "title": "Payee",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payee"
           },
           "usual": {
             "examples": [
@@ -36407,7 +36486,7 @@
     },
     "/ui/api/budgets/{budget_id}/accounts": {
       "get": {
-        "description": "The budget's accounts over months, each a record: those the caller can see (S7.1.1).",
+        "description": "The budget's accounts over months, each a record: those the caller can see and those\nit is built from (S7.1.1, S10.3.4).",
         "operationId": "budget_accounts_ui_api_budgets__budget_id__accounts_get",
         "parameters": [
           {
@@ -37006,7 +37085,7 @@
     },
     "/ui/api/budgets/{budget_id}/reimbursements": {
       "get": {
-        "description": "What the budget's accounts await, oldest first, each with the deposits that may pay it\nback among the caller's own accounts and those they can change. Once access to the budget\nis checked, read as the server reads it: every account `members` gives the caller, the\nowner's own among them; one not shared with the caller is never named, nor its rows' ids,\ndates or payees given, its rows added into one (S7.1.1).",
+        "description": "What the budget's accounts await, oldest first, each with the deposits that may pay it\nback among the caller's own accounts and those they can change. Once access to the budget\nis checked, read as the server reads it: every account `members` gives the caller, the\nowner's own among them; of one not shared with the caller, its name alone, never its rows'\nids, dates or payees, its rows added into one (S7.1.1, S10.3.4).",
         "operationId": "awaiting_ui_api_budgets__budget_id__reimbursements_get",
         "parameters": [
           {

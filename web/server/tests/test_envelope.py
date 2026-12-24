@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 from conftest import make_user, sign_in
 from edits import budget_accounts, make
+from sqlalchemy import select
 from test_accounts import add, new_account
 from test_budgets import _envelope_budget, cats, month, plan, row
 from test_reserves import landed, put_plan, reserves_on
@@ -293,16 +294,22 @@ def _household(server):
     return c, bob, b, cat, card, ally
 
 
-def _unnamed(text: str, *hidden: dict) -> None:
-    for a in hidden:
-        assert a["id"] not in text and a["name"] not in text
+def _no_transactions(server, text: str, *hidden: dict) -> None:
+    """None of these accounts' transactions is named: no id, no payee (S7.1.1)."""
+    with server.db.read(unscoped="test") as s:
+        txns = s.scalars(
+            select(Transaction).where(Transaction.accountId.in_([a["id"] for a in hidden]))
+        ).all()
+    assert txns
+    for t in txns:
+        assert t.id not in text and (t.payee is None or t.payee not in text)
 
 
-def test_a_receiver_sees_the_owners_figures_but_no_account_not_shared_with_them(server, frozen):
-    """S7.1.1, S11.3.1: Bob's month counts Jane's card and her Ally Savings as hers does, spent,
-    To Budget and the reserve alike, but names neither, nor gives either's id: not as the
-    card's payment line, nor in a move into it, nor where the reserve is held; and his change
-    to the reserve's line keeps where it is held."""
+def test_a_receiver_sees_the_owners_figures_and_the_accounts_it_counts_by_name(server, frozen):
+    """S7.1.1, S10.3.4: Bob's month counts Jane's card and her Ally Savings as hers does, spent,
+    To Budget and the reserve alike, and names both, with their ids, though neither is shared
+    with him: as the card's payment line, in a move into it and where the reserve is held; none
+    of their transactions. His change to the reserve's line keeps where it is held."""
     from edits import new_id
 
     c, bob, b, cat, card, ally = _household(server)
@@ -315,20 +322,20 @@ def test_a_receiver_sees_the_owners_figures_but_no_account_not_shared_with_them(
     totals = ("spent", "income", "toBudget", "assigned", "assignedByMoves", "available", "left")
     assert mine["spent"] == "150.00"
     assert [theirs[k] for k in totals] == [mine[k] for k in totals]
-    assert [{**x, "heldInId": None} for x in mine["rows"]] == theirs["rows"]
+    assert mine["rows"] == theirs["rows"]
     assert row(mine, "Housing › Maintenance")["heldInId"] == ally["id"]
     assert [(x["accountId"], x["name"]) for x in mine["cards"]] == [(card["id"], card["name"])]
-    assert [(x["accountId"], x["name"]) for x in theirs["cards"]] == [(None, NOT_SHARED)]
+    assert [(x["accountId"], x["name"]) for x in theirs["cards"]] == [(card["id"], card["name"])]
     figures = ("setAside", "owed", "paid", "notBacked")
     assert [[x[k] for k in figures] for x in theirs["cards"]] == [
         [x[k] for k in figures] for x in mine["cards"]
     ]
+    assert [x["toLabel"] for x in theirs["moves"]] == ["Chase Sapphire's payment"]
     assert [x["toLabel"] for x in mine["moves"]] == ["Chase Sapphire's payment"]
-    assert [x["toLabel"] for x in theirs["moves"]] == [f"the payment of {NOT_SHARED}"]
     plan_path = f"/ui/api/budgets/{b['id']}/plan"
     lines = bob.get(plan_path, params={"month": "2026-10"}).json()["lines"]
-    assert [x["heldInId"] for x in lines] == [None, None]
-    _unnamed(str(theirs) + str(lines), card, ally)
+    assert [x["heldInId"] for x in lines] == [None, ally["id"]]
+    _no_transactions(server, str(theirs) + str(lines), card, ally)
     # Bob's draft sends only what he changed: the reserve stays held in Ally.
     (line,) = [x for x in lines if x["categoryId"] == roof]
     op = {"op": "update", "entity": "BdgLn", "id": line["id"], "version": line["version"],
@@ -341,10 +348,10 @@ def test_a_receiver_sees_the_owners_figures_but_no_account_not_shared_with_them(
     ]
 
 
-def test_where_the_money_is_names_no_account_not_shared_with_the_receiver(server, frozen):
-    """S7.1.1, S7.10.4: Bob's Where the money is holds the reserve in Ally Savings, with the
-    interest landed there, and the card's payments, as Jane's does, each account not shared
-    with him unnamed and without its id."""
+def test_where_the_money_is_names_the_budgets_accounts_to_the_receiver(server, frozen):
+    """S7.1.1, S7.10.4, S10.3.4: Bob's Where the money is holds the reserve in Ally Savings,
+    with the interest landed there, and the card's payments, as Jane's does, each account the
+    budget counts named with its id though not shared with him, none of their transactions."""
     c, bob, b, _, card, ally = _household(server)
     path = f"/ui/api/budgets/{b['id']}/where"
     mine = c.get(path, params={"month": "2026-10"}).json()
@@ -352,20 +359,27 @@ def test_where_the_money_is_names_no_account_not_shared_with_the_receiver(server
     assert [(h["accountId"], h["accountName"]) for h in mine["heldIn"]] == [
         (ally["id"], ally["name"])
     ]
-    assert [(h["accountId"], h["accountName"]) for h in theirs["heldIn"]] == [(None, NOT_SHARED)]
+    assert [(h["accountId"], h["accountName"]) for h in theirs["heldIn"]] == [
+        (ally["id"], ally["name"])
+    ]
     kept = ("reserves", "total", "movedIn", "given", "balance", "toMove")
     assert [[h[k] for k in kept] for h in theirs["heldIn"]] == [
         [h[k] for k in kept] for h in mine["heldIn"]
     ]
-    assert [x["free"] for x in theirs["heldIn"][0]["unassigned"]] == ["40.00"]
-    assert [(x["accountId"], x["accountName"]) for x in theirs["cards"]] == [(None, NOT_SHARED)]
+    assert [(x["transactionId"], x["free"]) for x in theirs["heldIn"][0]["unassigned"]] == [
+        (None, "40.00")
+    ]
+    assert [(x["accountId"], x["accountName"]) for x in theirs["cards"]] == [
+        (card["id"], card["name"])
+    ]
     assert [x["owed"] for x in theirs["cards"]] == [x["owed"] for x in mine["cards"]] == ["150.00"]
-    _unnamed(str(theirs), card, ally)
-    # Nor do the budget and its accounts name Ally as where Checking's money moves from.
+    _no_transactions(server, str(theirs), card, ally)
+    # The budget and its accounts name Ally as where Checking's money moves from, to him too.
     base = f"/ui/api/budgets/{b['id']}"
     mine, theirs = c.get(base).json(), bob.get(base).json()
     assert ally["id"] in [r["movedFromId"] for r in mine["roles"]]
-    _unnamed(str(theirs) + bob.get(f"{base}/accounts").text, card, ally)
+    assert theirs["roles"] == mine["roles"]
+    assert bob.get(f"{base}/accounts").json() == c.get(f"{base}/accounts").json()
 
 
 def test_a_receiver_sees_the_amounts_of_an_account_not_shared_but_not_its_transactions(
@@ -374,8 +388,9 @@ def test_a_receiver_sees_the_amounts_of_an_account_not_shared_but_not_its_transa
     """S7.1.1: money landed in Ally, moved in from Checking, and sent between Ally and Jane's
     brokerage with no category reaches Bob's month and Where the money is as amounts only,
     each list's rows from Ally added into one row (left and entered apart, kept and moved in
-    apart) with no payee, date or transaction id; his own Checking's rows keep theirs, and
-    the totals are Jane's."""
+    apart) under Ally's name, with no payee, date or transaction id; his own Checking's rows
+    keep theirs, the brokerage the budget doesn't count stays unnamed, and the totals are
+    Jane's."""
     c, bob, b, _, card, ally = _household(server)
     chk = b["accountIds"][0]
     brokerage = new_account(c, name="Fidelity", type="brokerage", mask="3333")
@@ -399,11 +414,11 @@ def test_a_receiver_sees_the_amounts_of_an_account_not_shared_but_not_its_transa
     assert [x["amount"] for x in mine["moved"]] == ["-200.00", "-25.00", "-100.00", "60.00"]
     # Each added row stands where its first one did.
     assert theirs["moved"] == [
-        {"transactionId": None, "date": None, "accountName": NOT_SHARED,
+        {"transactionId": None, "date": None, "accountName": "Ally Savings",
          "otherAccountName": None, "amount": "-300.00", "payee": None},
         {"transactionId": out["id"], "date": "2026-10-11", "accountName": "Checking",
          "otherAccountName": NOT_SHARED, "amount": "-25.00", "payee": "To Fidelity"},
-        {"transactionId": None, "date": None, "accountName": NOT_SHARED,
+        {"transactionId": None, "date": None, "accountName": "Ally Savings",
          "otherAccountName": None, "amount": "60.00", "payee": None},
     ]  # fmt: skip
     totals = ("spent", "income", "saved", "toBudget", "available")
@@ -425,14 +440,14 @@ def test_a_receiver_sees_the_amounts_of_an_account_not_shared_but_not_its_transa
     text = str(theirs) + str(theirs_h)
     for t in hidden:
         assert t["id"] not in text and t["payee"] not in text
-    assert "Interest" not in text
-    _unnamed(text, card, ally)
+    assert "Interest" not in text and brokerage["id"] not in text
+    _no_transactions(server, text, card, ally)
 
 
 def test_a_receivers_other_views_count_the_owners_accounts_not_shared_with_them(server, frozen):
     """S7.1.1: Bob's review, its loose ends and what changed since Jane reviewed it, his
     dashboard's budget card, cash flow, trends, a comparison and an estimate count Jane's card
-    and Ally Savings as hers do, and name neither."""
+    and Ally Savings as hers do, and name them as hers do (S10.3.4)."""
     c, bob, b, cat, card, ally = _household(server)
     base = f"/ui/api/budgets/{b['id']}"
     assert c.post(f"{base}/review", json={"month": "2026-10-01"}).is_success
@@ -448,8 +463,8 @@ def test_a_receivers_other_views_count_the_owners_accounts_not_shared_with_them(
     assert theirs["toBudget"] == mine["toBudget"]
     assert [x["toMove"] for x in theirs["toMove"]] == [x["toMove"] for x in mine["toMove"]]
     assert {x["accountName"] for x in mine["toMove"]} == {ally["name"]}
-    assert {x["accountName"] for x in theirs["toMove"]} == {NOT_SHARED}
-    _unnamed(str(theirs), card, ally)
+    assert theirs["toMove"] == mine["toMove"]
+    _no_transactions(server, str(theirs), card, ally)
     card_ = c.get("/ui/api/dashboard").json()["budget"]
     assert bob.get("/ui/api/dashboard").json()["budget"] == card_
     assert card_["spent"] == "170.00"

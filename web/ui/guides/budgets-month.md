@@ -49,8 +49,8 @@ accounts never count.
 
 ## Cover from… {#cover-from}
 
-An overspent category, covered by a move from one with money left this month. On a card's line it
-is off when the card isn't shared with you: only someone it is shared with covers its line.
+An overspent category, covered by a move from one with money left this month. A card's line is
+covered the same way, whether or not the card is shared with you.
 
 ## Cards
 
@@ -91,7 +91,8 @@ move in a past month changes that month and what carries after it.
 
 Transfers between one of the budget's accounts and one it doesn't count. With a category they count
 like any transaction: to a brokerage account as _Savings › Investing_, in from savings as income.
-Without one they count nowhere until you sort them.
+Without one they count nowhere until you sort them. Those of an account not shared with you are
+one amount each way under its name, and **Sort** is off: only someone it is shared with sorts them.
 
 ## Sort
 

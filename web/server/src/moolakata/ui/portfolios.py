@@ -1,13 +1,14 @@
 """Portfolios (requirements S5.1): named sets of accounts, owned by a user and shared like an
-account. A viewer sees only the accounts in it that are shared with them, and every figure
-counts only those. *All my accounts* is everyone's implicit first portfolio."""
+account. A viewer sees every account it is built from by name, and every figure counts only
+those shared with them (S5.1.1, S10.3.4). *All my accounts* is everyone's implicit first
+portfolio."""
 
 import datetime as dt
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
-from sqlalchemy import false, select
+from sqlalchemy import false, or_, select
 
 from .. import access, activity, clock, figures, valuation
 from ..access import Perms
@@ -40,6 +41,17 @@ ALL = "all"
 BENCHMARKS = ("VT", "SPY", "60-40")
 
 
+class BuiltFrom(Model):
+    """An account a portfolio is built from, named to everyone it is shared with (S10.3.4); its
+    figures count only when it is shared with the viewer too (`shared`, S5.1.1)."""
+
+    id: str
+    name: str
+    type: str
+    typeLabel: str
+    shared: bool
+
+
 class PortfolioRow(Model):
     id: str
     name: str
@@ -49,7 +61,8 @@ class PortfolioRow(Model):
     ownerAvatar: str | None
     access: Access
     benchmark: str
-    accountIds: list[str]
+    accountIds: list[str]  # those whose figures the viewer sees (S5.1.1)
+    builtFrom: list[BuiltFrom]
     value: Money
     sharedWith: int
     notes: str | None
@@ -93,6 +106,33 @@ def value_of(s, accounts: list[Account], day: dt.date | None = None) -> Decimal:
     return total
 
 
+def _named(a: Account, shared: bool) -> BuiltFrom:
+    return BuiltFrom(id=a.id, name=a.name, type=a.type, typeLabel=atypes.LABELS[a.type],
+                     shared=shared)  # fmt: skip
+
+
+def built_from(s, p: Portfolio, seen: list[Account]) -> list[BuiltFrom]:
+    """Every account a portfolio is built from, by name, kind and id, shared with its viewer
+    or not (S10.3.4): its owner's own, and another's shared with the owner only when it is
+    shared with the viewer too (R3.4)."""
+    shown = {a.id for a in seen}
+    ids = member_ids(s, p.id)
+    with scoping.as_server(s, "the accounts a portfolio is built from, by name", False) as srv:
+        return [
+            _named(a, a.id in shown)
+            for a in srv.scalars(
+                ordered(
+                    select(Account).where(
+                        Account.id.in_(ids),
+                        Account.deleted == false(),
+                        or_(Account.ownerId == p.ownerId, Account.id.in_(shown)),
+                    ),
+                    "default",
+                )
+            )
+        ]
+
+
 # "All my accounts": the reader's own, made of their accounts, never changed, shared or
 # deleted (S5.1).
 IMPLICIT = Perms(False, False, False, False, True)
@@ -111,6 +151,7 @@ def shape(s, user: User, p: Portfolio | None, held: Perms) -> PortfolioRow:
             access=Access.of(IMPLICIT),
             benchmark="VT",
             accountIds=[a.id for a in seen],
+            builtFrom=[_named(a, True) for a in seen],
             value=value_of(s, seen),
             sharedWith=0,
             notes=None,
@@ -128,6 +169,7 @@ def shape(s, user: User, p: Portfolio | None, held: Perms) -> PortfolioRow:
         access=Access.of(held),
         benchmark=p.benchmark,
         accountIds=[a.id for a in seen],
+        builtFrom=built_from(s, p, seen),
         value=value_of(s, seen),
         sharedWith=shared,
         notes=p.notes,

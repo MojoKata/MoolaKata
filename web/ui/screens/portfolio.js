@@ -16,7 +16,7 @@ import { ShareDialog } from '../components/share.js';
 import { AllocationChart, RANGES, TimeChart } from '../charts/chart.js';
 import { BENCHMARKS, PortfolioDialog } from './portfolio-dialog.js';
 import { whyNot, whyRead } from '../app/draft.js';
-import { Action } from '../kit/state.js';
+import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
 
 const TABS = /** @type {[string, string][]} */ ([
@@ -80,7 +80,7 @@ const RETURN_COLUMNS = [
     header: 'Account',
     grow: true,
     value: (/** @type {any} */ r) => r.name,
-    cell: (/** @type {any} */ r) => r.name,
+    cell: (/** @type {any} */ r) => accountCell(r),
   },
   ...PERIODS.map(([k, header]) => ({
     id: k,
@@ -91,10 +91,37 @@ const RETURN_COLUMNS = [
     filter: { kind: 'number', value: (/** @type {any} */ r) => asNumber(r.periods[k]) },
     cell: (/** @type {any} */ r) =>
       html`<${Pct} v=${r.periods[k]} why=${
-        r.empty.includes(k) ? 'Nothing was invested in this period' : undefined
+        r.unshared
+          ? NOT_SHARED
+          : r.empty.includes(k)
+          ? 'Nothing was invested in this period'
+          : undefined
       } />`,
   })),
 ];
+
+export const NOT_SHARED = 'Not shared with you: left out of the figures';
+
+/**
+ * The accounts a portfolio is built from that aren't shared with the viewer, as rows of its
+ * returns: by name, with no figures (S5.1.1, S10.3.4). The linked window draws them alike.
+ * @param {any} p
+ */
+export const unsharedRows = (p) =>
+  /** @type {any[]} */ (p.builtFrom || []).filter((a) => !a.shared).map((a) => ({
+    id: a.id,
+    name: a.name,
+    periods: {},
+    empty: [],
+    unshared: true,
+  }));
+
+/**
+ * A returns row's account, one not shared with the viewer marked so.
+ * @param {any} r
+ */
+export const accountCell = (r) =>
+  r.unshared ? html`${r.name} <${StatePill} why=${NOT_SHARED}>not shared</${StatePill}>` : r.name;
 
 /** @param {{ p: any }} props */
 function Performance({ p }) {
@@ -114,7 +141,7 @@ function Performance({ p }) {
         <div class="value">
           <${Amt} v=${s?.end ?? p.value} cents=${false} />
         </div>
-        <div class="delta dim">${p.accountIds.length} account${p.accountIds.length === 1
+        <div class="delta dim">${p.builtFrom.length} account${p.builtFrom.length === 1
           ? ''
           : 's'}</div>
       </div>
@@ -167,8 +194,8 @@ function Performance({ p }) {
     <div class="card mt"><h3>Returns by Period</h3>
       ${!rows ? html`<${Loading} />` : html`
         <${ListGrid} label="Time-weighted returns by period" name="portfolio-returns"
-          rows=${rows.slice(0, -1)} foot=${rows.slice(-1)} columns=${RETURN_COLUMNS}
-          rowKey=${(/** @type {any} */ r) => r.name} />
+          rows=${[...rows.slice(0, -1), ...unsharedRows(p)]} foot=${rows.slice(-1)}
+          columns=${RETURN_COLUMNS} rowKey=${(/** @type {any} */ r) => r.id} />
       `}</div>
   `;
 }

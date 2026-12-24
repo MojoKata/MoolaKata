@@ -110,6 +110,31 @@ def test_count_in_my_totals_and_all_my_accounts(server):
              "Your own accounts count by their Count in net worth setting.")  # fmt: skip
 
 
+def test_a_portfolio_names_anothers_account_only_to_one_it_is_shared_with_too(server):
+    """R3.4, S10.3.4: Bart shares his IRA with Jane, who puts it in her portfolio; John, reading
+    the portfolio, never sees it named, until Bart shares it with him too. Jane's own accounts
+    are all named to him, and every one to Jane."""
+    u, c = setup(server)
+    mine = new_account(c["jane"], name="Jane's IRA", type="ira")
+    theirs = new_account(c["bart"], name="Bart's IRA", type="ira")
+    share(c["bart"], "account", theirs["id"], users={u["jane"].id: "read"})
+    p = make(c["jane"], "Portf", name="Both", accountIds=[mine["id"], theirs["id"]]).json()
+    share(c["jane"], "portfolio", p["id"], users={u["john"].id: "read"})
+    path = f"/ui/api/portfolios/{p['id']}"
+
+    def named(who):
+        return [(a["name"], a["shared"]) for a in c[who].get(path).json()["builtFrom"]]
+
+    assert named("jane") == [("Bart's IRA", True), ("Jane's IRA", True)]
+    assert named("john") == [("Jane's IRA", False)]
+    assert theirs["id"] not in c["john"].get(path).text
+    share(c["bart"], "account", theirs["id"], users={u["jane"].id: "read", u["john"].id: "read"})
+    assert named("john") == [("Bart's IRA", True), ("Jane's IRA", False)]
+    # All my accounts names what it counts, each shared.
+    every = c["jane"].get("/ui/api/portfolios/all").json()["builtFrom"]
+    assert [(a["name"], a["shared"]) for a in every] == [("Jane's IRA", True)]
+
+
 def test_portfolio_viewers_see_only_their_accounts(server):
     u, c = setup(server)
     checking = new_account(c["jane"], openingBalance="100.00", openingDate="2026-01-01")
@@ -128,10 +153,24 @@ def test_portfolio_viewers_see_only_their_accounts(server):
     assert saved["view"]["hidden"] == {u["john"].id: [brokerage["id"]]}
     seen = c["john"].get(f"/ui/api/portfolios/{p['id']}").json()
     assert seen["accountIds"] == [checking["id"]] and seen["value"] == "100.00"
+    # S10.3.4: every account it is built from is named, with its kind and id; the brokerage's
+    # figures are in none of John's.
+    assert [(a["id"], a["name"], a["type"], a["shared"]) for a in seen["builtFrom"]] == [
+        (brokerage["id"], "Brokerage", "brokerage", False),
+        (checking["id"], checking["name"], "checking", True),
+    ]
+    base = f"/ui/api/portfolios/{p['id']}"
+    returns = c["john"].get(f"{base}/returns").json()["items"]
+    assert [r["id"] for r in returns] == [checking["id"], p["id"]]
+    assert brokerage["id"] not in c["john"].get(f"{base}/holdings").text
+    listed = next(
+        x for x in c["john"].get("/ui/api/portfolios").json()["items"] if x["id"] == p["id"]
+    )
+    assert listed["builtFrom"] == seen["builtFrom"]
     saved = share(c["jane"], "portfolio", p["id"], users={u["john"].id: "read"}, too=True)
     assert saved["alsoShared"] == 1 and saved["view"]["hidden"] == {}
     seen = c["john"].get(f"/ui/api/portfolios/{p['id']}").json()
-    assert seen["value"] == "600.00"
+    assert seen["value"] == "600.00" and all(a["shared"] for a in seen["builtFrom"])
     r = change(c["john"], "Portf", seen, name="Mine now")
     assert r.status_code == 403
     r = make(c["jane"], "Portf", name="Not mine", accountIds=["Acct_00000000000000000000000000"])

@@ -119,6 +119,41 @@ def members(s: Session, budget: Budget, viewer: str | None = None) -> Members:
     return Members(tuple(spans))
 
 
+def named(s: Session, budget: Budget) -> dict[str, Account]:
+    """The accounts a budget is built from, which it names, with their kinds and ids, to everyone
+    it is shared with, shared with them or not (S10.3.4): the owner's own that its rows name,
+    the accounts it counts, what pays or feeds one, where a reserve is held and a card a move
+    pays. None of their transactions comes with them. Read as the server (`s`). Another's account
+    shared with the owner is named only to one it is shared with too, as any account is (R3.4)."""
+    from ..store.entities.budgets import BudgetMove
+
+    live = BudgetAccount.budgetId == budget.id, BudgetAccount.deleted == false()
+    wanted: set[str | None] = set()
+    for col in (BudgetAccount.accountId, BudgetAccount.paidFromId, BudgetAccount.movedFromId):
+        wanted |= set(s.scalars(select(col).where(*live)))
+    wanted |= {ln.heldInId for ln in lines(s, budget)}
+    wanted |= set(
+        s.scalars(
+            select(BudgetMove.cardId).where(
+                BudgetMove.budgetId == budget.id, BudgetMove.deleted == false()
+            )
+        )
+    )
+    wanted.discard(None)
+    if not wanted:
+        return {}
+    return {
+        a.id: a
+        for a in s.scalars(
+            select(Account).where(
+                Account.id.in_(wanted),
+                Account.ownerId == budget.ownerId,
+                Account.deleted == false(),
+            )
+        )
+    }
+
+
 def account_ids(s: Session, budget: Budget, viewer: str | None, month: dt.date) -> list[str]:
     """The accounts the budget counts in a month, for a viewer."""
     return members(s, budget, viewer).at(month_of(month))

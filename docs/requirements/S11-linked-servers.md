@@ -52,7 +52,11 @@ preparer.
 3. **What a link carries**: only what a user on one server has shared with named people on the
    other (S10.3.3), and the gift plans that name them as linked readers (S7.8.5), always
    **read**, never write. The shares travel with the data, and the
-   receiving server shows each item only to the people it names. The receiving admin does not
+   receiving server shows each item only to the people it names. **A linked view of a shared
+   item is what a user on its source sees of it with the same shares at Read**: the same
+   figures and names, and anything refused to that user there is absent here. The equivalence
+   tests hold it, comparing the copy with the source for one viewer (`test_link_kinds`' and
+   `test_budget_totals`' copy-and-source comparisons). The receiving admin does not
    choose who sees what. They see each share only as its kind, its owner's display name, who it
    names and the date it was shared: its name and figures stay inside the encrypted linked copy
    (S11.9). A linked share cannot be re-shared on the other side, not even with another link.
@@ -98,30 +102,33 @@ preparer.
          first day it was counted; for each month and account, what moved out to or in from
          accounts the budget doesn't count, how many of its transactions are uncategorised,
          and in an envelope budget its month-end balance and what was paid to it as a card;
-         the categories they name, with their parents; each year's Gifts and Giving amounts
+         the accounts it is built from, by id, name and kind (S10.3.4); the categories they
+         name, with their parents; each year's Gifts and Giving amounts
          (S7.3.6) and its savings lines' projections, named only when the viewer may read
-         them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5).
-         An account not shared with the same people is named in the totals by a stand-in of
-         its own, never by its id. The source's own screens are worked out from the same
+         them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5), but
+         of an account not shared with the viewer only one entry, its name and what its series
+         come to a month (S7.5.3).
+         The source's own screens are worked out from the same
          totals, so both sides show the same figures. A plan from history (S7.1.5) is
          proposed at the source alone, and a linked copy shows none.
       3. **A tax book** as its own rows (the book, its filers, the accounts it counts, its
-         dependents, filings, changes, estimated payments and documents) and **each panel as
-         the source works it out** (S8).
+         dependents and their accounts, filings, changes, estimated payments and documents)
+         and **each panel as the source works it out** (S8).
       4. **A giving plan** as its own rows (the plan, its organisations and donations) and
          **the year's giving and its donations as the source works them out** (S7.9).
       5. **A projection as the source works it out**: its answer, its fan and the balance by
          age (S6.4), so the figures shown are the source's own.
 
-      A row or figure names an account, by name or id, only when that account is shared with
-      the same people, and otherwise says *an account not shared*: an entry's account, a
-      transfer's other half, a gift's transaction. A budget's or tax book's own rows name
-      such an account, or a transaction of one, by a stand-in of their own, and a row that only
-      pairs the item with one (a transaction a budget leaves out, a dependent's account)
-      doesn't cross. A tax book's panels are the exception: those it sends its readers on a
-      linked server (a preparer, S8.14.3) name every account the book counts, shared or not,
-      since a return needs them; the book's own rows still name such an account by its
-      stand-in. An account shared as well arrives as its own item. The receiving server shows what arrived, drawn by the source's release, with
+      The accounts an item is built from (a budget's, a portfolio's, a tax book's and its
+      dependents', a projection's) cross by their ids and are named as the source names them
+      (S10.3.4); of another's account shared with the owner, only one that crosses as an item
+      of its own (R3.4). Any other account a row or figure names, by name or id, is named only when it
+      is shared with the same people, and otherwise says *an account not shared*: an entry's
+      account, a transfer's other half, a gift's transaction. None of the transactions of
+      an account not shared with the same people crosses: a budget's own rows name one by a
+      stand-in of their own (a move of landed money), and a row whose key is the pair (a
+      transaction a budget leaves out) doesn't cross. An account shared as well arrives as its
+      own item. The receiving server shows what arrived, drawn by the source's release, with
       its age.
 4. **How data moves**: the receiving server **pulls what changed** in each linked share every
    hour, and on demand (*Pull now*), **one pull of a link at a time**: a second
@@ -189,7 +196,8 @@ preparer.
    2. **Never**: secrets, categorisation rules, imports and their mappings and layouts,
       groups, private tags (S2.6.1), a self-custody wallet's keys and addresses, a gift plan
       for a person who is a user of that server, and one to anyone there it doesn't name as a
-      linked reader (S7.8.5), the accounts behind a shared item's figures unless they are shared too, and
+      linked reader (S7.8.5), the accounts behind a shared item's figures, beyond their names,
+      kinds and ids (S10.3.4), unless they are shared too, and
       anything not shared with someone on that server. Of the source's users, only the
       active-user list (S11.3) crosses. Prices travel as the source's own stored closes
       (S11.3.1.1.5), never fetched for the other side (S4.9).

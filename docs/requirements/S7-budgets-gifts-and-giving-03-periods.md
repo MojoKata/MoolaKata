@@ -21,7 +21,8 @@
       never money moved in (S7.1.6, S7.10.4).
       Whether the other side is one of the budget's accounts is judged by the accounts the
       budget counted that month (S7.1.7), whether or not the viewer can see that account: one
-      they can't is named *an account not shared*, a payment to a loan they can't see counts
+      of the budget's is named all the same (S10.3.4), any other they can't see is named *an
+      account not shared*, a payment to a loan they can't see counts
       whole in its category, and one whose account was deleted since still left the budget
       (*a deleted account*).
       Making or editing a budget names the accounts it leaves out that often receive transfers

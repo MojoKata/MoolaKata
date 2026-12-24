@@ -1,7 +1,7 @@
 // The Share dialog (requirements S10.4): every active user, then every active group, each with
 // None · Read · Write, then each linked server's people with None · Read; who has access through a group is shown "via" it. Nothing changes until
 // Save, which saves the item's grants as records of a draft (S12.15). For a portfolio, it names
-// the accounts each person can't see (S5.1.2).
+// the accounts each person sees by name alone (S5.1.2).
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
@@ -211,9 +211,9 @@ export function ShareDialog({ close, kind, id, name }) {
                 <${Icon} name="alert" />
                 <div>
                         ${hiddenNames.map((h) =>
-                          html`<div><b>${h.who}</b> can't see ${
+                          html`<div><b>${h.who}</b> sees ${
                             h.accounts.join(', ')
-                          }: left out of the portfolio's figures ${
+                          } by name alone: left out of the portfolio's figures ${
                             h.group ? 'its members see' : 'they see'
                           }.</div>`
                         )}

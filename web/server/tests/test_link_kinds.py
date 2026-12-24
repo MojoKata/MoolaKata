@@ -305,6 +305,53 @@ def test_a_portfolio_sends_its_accounts_and_its_benchmarks_closes_from_their_fir
     assert not _rows(opened, "Transaction")  # its accounts cross as accounts of their own
 
 
+def test_a_linked_portfolio_is_what_a_reader_with_the_same_shares_sees_at_its_source(
+    server,
+    jane,  # noqa: F811
+):
+    """S11.3, S10.3.4, S5.1.1: Bart's linked portfolio, built from Jane's Checking, shared with
+    him, and her Brokerage, not shared, is what Lee, reading the same at the source, sees: both
+    accounts named, the Brokerage marked not shared, and every figure the Checking's alone.
+    Another's account shared with Jane, in it too, crosses in no row of it (R3.4)."""
+    from conftest import make_user, sign_in
+    from edits import share
+    from test_link_serve import _documents
+
+    from moolakata import exactjson
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.sharing import PortfolioAccount
+
+    a = _account(jane, openingBalance="500.00", openingDate="2026-01-01")
+    hidden = _made(make(jane, "Acct", name="Brokerage", type="brokerage",
+                        openingBalance="900.00", openingDate="2026-01-01"))["id"]  # fmt: skip
+    p = _made(make(jane, "Portf", name="Mine", accountIds=[a, hidden]))["id"]
+    bob = make_user(server, "bob")
+    theirs = _add(server, Account, ownerId=bob.id, name="Bob's IRA", type="ira")
+    with server.db.tx(unscoped="test") as s:
+        s.add(PortfolioAccount(portfolioId=p, accountId=theirs, createdAt=dt.datetime.now(dt.UTC)))
+    lee = make_user(server, "lee")
+    for kind, item in (("portfolio", p), ("account", a)):
+        assert share(jane, kind, item, users={lee.id: "read"}).status_code == 200
+    link = _to_bart(server, ("portfolio", p), ("account", a))
+    docs = _documents(server, link)[p]
+    reader = sign_in(server, "lee")
+    for path in (f"/portfolios/{p}", f"/portfolios/{p}/holdings", f"/portfolios/{p}/returns",
+                 f"/portfolios/{p}/series?range=All"):  # fmt: skip
+        got, want = docs[path], exactjson.loads(reader.get("/ui/api" + path).content)
+        if "items" in want:  # a list's paging is the page's own; what it lists is the same
+            got, want = got["items"], want["items"]
+        assert got == want, path
+    row = docs[f"/portfolios/{p}"]
+    assert [(x["id"], x["name"], x["shared"]) for x in row["builtFrom"]] == [
+        (hidden, "Brokerage", False),
+        (a, "Checking", True),
+    ]
+    assert row["accountIds"] == [a] and row["value"] == Decimal("500.00")
+    opened = _change(server, ("portfolio", p))
+    assert {r["row"]["accountId"] for r in _rows(opened, "PortfolioAccounts")} == {a, hidden}
+    assert theirs not in str(opened)
+
+
 def test_a_budget_sends_its_own_rows_and_the_categories_its_lines_name(server, jane):  # noqa: F811
     """S11.3.1.2: the budget, the accounts it counts and its plan lines, with the categories they
     name; never the counted accounts' transactions, which cross as its totals."""
@@ -392,6 +439,77 @@ def test_a_budgets_linked_screens_are_worked_out_from_its_totals_as_its_own_are(
         assert _budget_doc(conn, viewer, b, "month", None) is None
 
 
+def _reader_and_copy(server, jane, *budget_accounts: str, shared: tuple[str, ...]):  # noqa: F811
+    """A budget over `budget_accounts`, shared with Lee here and Bart on a link, each reading
+    the accounts `shared` too: the budget's id, Lee, and Bart's copy."""
+    from conftest import make_user, sign_in
+    from edits import share
+
+    b = _made(make(jane, "Bdgt", name="Household", accountIds=list(budget_accounts)))["id"]
+    lee = make_user(server, "lee")
+    for kind, item in (("budget", b), *(("account", a) for a in shared)):
+        assert share(jane, kind, item, users={lee.id: "read"}).status_code == 200
+    opened = _change(server, ("budget", b), *(("account", a) for a in shared))
+    return b, sign_in(server, "lee"), _copy_of(opened)
+
+
+def _linked(conn, b: str, screen: str, query: str | None = None):
+    from moolakata import exactjson
+    from moolakata.links.window import _budget_doc
+
+    got = exactjson.loads(_budget_doc(conn, "bart", b, screen, query))
+    return got["items"] if isinstance(got, dict) and "limit" in got else got
+
+
+def _sourced(reader, b: str, screen: str, params=None):
+    from moolakata import exactjson
+
+    got = exactjson.loads(reader.get(f"/ui/api/budgets/{b}/{screen}", params=params).content)
+    return got["items"] if isinstance(got, dict) and "limit" in got else got
+
+
+def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_source(server, jane):  # noqa: F811
+    """S11.3, S10.3.4: Bart's linked budget, which counts Jane's Checking, shared with him, and
+    her card, not shared, shows what Lee, reading the same at the source, sees: the same
+    figures, the card named with its id in the recurring payments as one entry of what they
+    come to a month, with no payee or date (S7.5.3), none of its transactions. (The month's
+    lists to sort and of moves are compared on their own.)"""
+    from moolakata import clock
+
+    food = _category(server, "Food")
+    pay = _add(server, Category, name="Pay", kind="income")
+    a = _account(jane, openingBalance="500.00", openingDate="2026-01-01")
+    card = _made(make(jane, "Acct", name="Visa", type="credit-card"))["id"]
+    month = clock.today().replace(day=1)
+    for m in range(4):
+        day = (month - dt.timedelta(days=28 * m)).replace(day=2).isoformat()
+        _txn(jane, a, day, amount="2000.00", categoryId=pay, payee="Payroll")
+        _txn(jane, card, day, amount="-15.49", categoryId=food, payee="Netflix")
+    b, lee, engine = _reader_and_copy(server, jane, a, card, shared=(a,))
+    with engine.connect() as conn:
+        for screen in ("month", "trends", "cash-flow", "recurring"):
+            got, want = _linked(conn, b, screen), _sourced(lee, b, screen)
+            if screen == "month":
+                for d in (got, want):
+                    d.pop("moved"), d.pop("moves")
+            assert got == want, screen
+        recurring = _linked(conn, b, "recurring")
+        month_doc = str(_linked(conn, b, "month"))
+    assert [
+        (r["payee"], r["accountName"], r["every"], r["usual"], r["next"])
+        for r in recurring
+        if r["accountId"] == card
+    ] == [(None, "Visa", "month", Decimal("-15.49"), None)]
+    assert "Netflix" not in str(recurring) and "Payroll" in str(recurring)
+    with server.db.read(unscoped="test") as s:
+        from sqlalchemy import select
+
+        from moolakata.store.entities.accounts import Transaction
+
+        hidden = s.scalars(select(Transaction.id).where(Transaction.accountId == card)).all()
+    assert hidden and not any(t in month_doc for t in hidden)
+
+
 def test_a_budgets_totals_leave_the_copy_with_the_budget(server, jane):  # noqa: F811
     """S11.4: a budget no longer shared takes its totals with it, and a key the source no
     longer sends is taken out."""
@@ -421,39 +539,47 @@ def test_a_budgets_totals_leave_the_copy_with_the_budget(server, jane):  # noqa:
         assert not conn.execute(select(copydb.Totals)).all()
 
 
-def test_a_budgets_rows_name_an_account_not_shared_by_its_stand_in_never_its_id(server, jane):  # noqa: F811
-    """S11.3.1: a budget's own rows (the accounts it counts and what pays and feeds them, a
-    reserve's account, a payment to a card) name an account by its id only when it is shared
-    with the same people; any other by the stand-in its totals name it by, the same in every
-    row, and its id appears nowhere in what crosses."""
+def test_a_budgets_rows_name_the_accounts_it_is_built_from_by_their_ids(server, jane):  # noqa: F811
+    """S10.3.4, S11.3: a budget's own rows (the accounts it counts and what pays and feeds them,
+    a reserve's account, a payment to a card) name the owner's accounts by their ids, shared
+    with its people or not; another's account shared with the owner only when it crosses as an
+    item of its own, as the budget names it to no one else (R3.4): its row of the budget's
+    accounts stays home, and a row naming it crosses without it."""
+    from conftest import make_user
+
+    from moolakata.store.entities.accounts import Account
     from moolakata.store.entities.budgets import BudgetAccount, BudgetLine, BudgetMove
 
     food = _category(server, "Food")
     a, hidden = _account(jane), _account(jane, "Card")
+    bob = make_user(server, "bob")
+    theirs = _add(server, Account, ownerId=bob.id, name="Bob's card", type="credit-card")
     b = _made(make(jane, "Bdgt", name="Household", method="envelope", accountIds=[a]))["id"]
     month = dt.date(2026, 3, 1)
     counted = _add(server, BudgetAccount, budgetId=b, accountId=hidden, paidFromId=a)
     fed = _add(server, BudgetAccount, budgetId=b, accountId=a, movedFromId=hidden)
+    another = _add(server, BudgetAccount, budgetId=b, accountId=theirs, paidFromId=hidden)
     line = _add(server, BudgetLine, budgetId=b, categoryId=food, fromMonth=month,
                 amount=Decimal(100), target=Decimal(500), heldInId=hidden)  # fmt: skip
     paid = _add(server, BudgetMove, budgetId=b, month=month, amount=Decimal(20), cardId=hidden)
+    lent = _add(server, BudgetMove, budgetId=b, month=month, amount=Decimal(5), cardId=theirs)
     opened = _change(server, ("budget", b), ("account", a))
     rows = {r["key"]: r["row"] for r in _rows(opened) if r["itemId"] == b}
-    other = records.stand_in(b, hidden)
-    assert other.startswith("~") and len(other) == 13 and hidden not in str(opened)
-    assert (rows[counted]["accountId"], rows[counted]["paidFromId"]) == (other, a)
-    assert (rows[fed]["accountId"], rows[fed]["movedFromId"]) == (a, other)
-    assert rows[line]["heldInId"] == other and rows[paid]["cardId"] == other
-    # Not shared with the same people: one shared with Bart alone names it no more.
+    assert (rows[counted]["accountId"], rows[counted]["paidFromId"]) == (hidden, a)
+    assert (rows[fed]["accountId"], rows[fed]["movedFromId"]) == (a, hidden)
+    assert rows[line]["heldInId"] == hidden and rows[paid]["cardId"] == hidden
+    assert another not in rows and rows[lent]["cardId"] is None
+    assert theirs not in str(opened)
+    # Shared with the same people or not, the same.
     alone = _change(server, ("budget", b))
-    assert a not in {r["row"]["accountId"] for r in _rows(alone, "BudgetAccount")}
-    assert records.stand_in(b, a) in {r["row"]["accountId"] for r in _rows(alone, "BudgetAccount")}
+    assert {r["row"]["accountId"] for r in _rows(alone, "BudgetAccount")} == {a, hidden}
 
 
 def test_a_budget_names_no_transaction_of_an_account_not_shared(server, jane):  # noqa: F811
-    """S11.3.1: a transaction the budget leaves out crosses only when its account is shared with
-    the same people (the pair is its key); a move naming one (landed money) names it by a
-    stand-in, so no id of that account or its transactions appears in what crosses."""
+    """S10.3.4, S11.3: a transaction the budget leaves out crosses only when its account is
+    shared with the same people (the pair is its key); a move naming one (landed money) names
+    it by a stand-in, so no id of that account's transactions appears in what crosses, though
+    the account is named."""
     from moolakata.store.entities.budgets import BudgetLeaveOut, BudgetMove
 
     a, hidden = _account(jane), _account(jane, "Savings")
@@ -471,13 +597,14 @@ def test_a_budget_names_no_transaction_of_an_account_not_shared(server, jane):  
     assert {r["row"]["transactionId"] for r in _rows(opened, "BudgetLeaveOuts")} == {t}
     moves = {r["key"]: r["row"]["transactionId"] for r in _rows(opened, "BudgetMove")}
     assert moves == {landed[0]: t, landed[1]: records.stand_in(b, h)}
-    assert hidden not in str(opened) and h not in str(opened)
+    stood = records.stand_in(b, h)
+    assert stood.startswith("~") and len(stood) == 13 and h not in str(opened)
+    assert hidden in {r["row"]["accountId"] for r in _rows(opened, "BudgetAccount")}
 
 
-def test_a_tax_book_names_no_account_not_shared(server, jane):  # noqa: F811
-    """S11.3.1: an account the book counts is named by its id only when it is shared with the
-    same people, else by a stand-in; a dependent's account crosses only then (the pair is its
-    key)."""
+def test_a_tax_book_names_every_account_it_counts(server, jane):  # noqa: F811
+    """S10.3.4, S8.14.2: an account the book counts is named by its id, shared with the same
+    people or not, and so is a dependent's account, as its panels name them."""
     from moolakata.store.entities.education import Person
     from moolakata.store.entities.taxes import TaxBookAccount, TaxBookDependent, TaxDependentAccount
 
@@ -497,10 +624,8 @@ def test_a_tax_book_names_no_account_not_shared(server, jane):  # noqa: F811
             )
     opened = _change(server, ("tax-book", book), ("account", a))
     rows = {r["key"]: r["row"]["accountId"] for r in _rows(opened, "TaxBookAccount")}
-    assert rows == {counted[a]: a, counted[hidden]: records.stand_in(book, hidden)}
-    assert {r["row"]["accountId"] for r in _rows(opened, "TaxDependentAccounts")} == {a}
-    # Its rows name it nowhere; its panels cross as the source works them out (S11.3.1).
-    assert hidden not in str(_rows(opened))
+    assert rows == {counted[a]: a, counted[hidden]: hidden}
+    assert {r["row"]["accountId"] for r in _rows(opened, "TaxDependentAccounts")} == {a, hidden}
 
 
 def test_a_giving_plan_sends_its_organisations_and_its_years_donations(server, jane):  # noqa: F811

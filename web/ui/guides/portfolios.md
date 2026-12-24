@@ -11,5 +11,5 @@ A name, the accounts in it and the benchmark it's compared with.
 
 ## Shared portfolios
 
-A portfolio shared with you shows only the accounts in it that are also shared with you; the rest
-are left out of every figure.
+A portfolio shared with you names every account in it; those not also shared with you are left out
+of every figure.
