@@ -14,7 +14,7 @@ Deno.test("a slice's tooltip names its class, value and share", () => {
       { assetClass: 'gold-coins', value: '4000', weight: '40' },
     ],
   })).props;
-  equal(p.legend, [['US stocks 60%', '--c1'], ['Other 40%', '--c7']]);
+  equal(p.legend, [['US stocks 60%', '--c8'], ['Other 40%', '--c2']]);
   const o = p.option(t);
   const [us, other] = o.series[0].data;
   const tip = o.tooltip.formatter;

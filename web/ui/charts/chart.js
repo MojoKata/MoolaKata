@@ -240,14 +240,14 @@ function Chart({ label, option, head, rows, legend, deps }) {
 
 /** Each asset class as an allocation names it (S5.2.4), in its order, with its colour. */
 export const ASSET_CLASSES = /** @type {[string, string, string][]} */ ([
-  ['usStocks', 'US stocks', '--c1'],
-  ['intlStocks', 'International stocks', '--c5'],
-  ['bonds', 'Bonds', '--c3'],
-  ['cash', 'Cash', '--c2'],
-  ['crypto', 'Crypto', '--c4'],
-  ['realEstate', 'Real estate', '--c8'],
-  ['metals', 'Metals', '--c6'],
-  ['other', 'Other', '--c7'],
+  ['usStocks', 'US stocks', '--c8'],
+  ['intlStocks', 'International stocks', '--c6'],
+  ['bonds', 'Bonds', '--c10'],
+  ['cash', 'Cash', '--c5'],
+  ['crypto', 'Crypto', '--c3'],
+  ['realEstate', 'Real estate', '--c4'],
+  ['metals', 'Metals', '--c12'],
+  ['other', 'Other', '--c2'],
 ]);
 
 /**
@@ -257,7 +257,7 @@ export const ASSET_CLASSES = /** @type {[string, string, string][]} */ ([
  */
 export function AllocationChart({ label, slices }) {
   const meta = new Map(ASSET_CLASSES.map(([k, name, color]) => [k, { name, color }]));
-  const other = { name: 'Other', color: '--c7' };
+  const other = { name: 'Other', color: '--c2' };
   const rows = slices.map((s) => ({ ...(meta.get(s.assetClass) || other), ...s }));
   return html`
     <${Chart} label=${label}
@@ -341,7 +341,7 @@ export function BarChart({ label, periods, series: given }) {
  */
 export function FlowChart({ label, sources: s0, uses: u0 }) {
   const sources = floats(s0), uses = floats(u0);
-  const colors = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7', '--c8'];
+  const colors = ['--c8', '--c5', '--c10', '--c3', '--c6', '--c12', '--c2', '--c4'];
   const total = sources.reduce((a, s) => a + num(s.amount), 0);
   return html`
     <${Chart} label=${label} head=${['', 'Amount']}
@@ -405,7 +405,7 @@ export function FanChart({ label, years, p: p0, paths: paths0, marks = [] }) {
   return html`
     <${Chart} label=${label}
       legend=${lines
-        ? [['Bear', '--c4'], ['Base', '--accent'], ['Bull', '--c2']]
+        ? [['Bear', '--c3'], ['Base', '--accent'], ['Bull', '--c5']]
         : [['Median', '--accent'], ['25th–75th percentile', '--accent'], [
           '10th–90th percentile',
           '--fg-muted',
@@ -465,9 +465,9 @@ export function FanChart({ label, years, p: p0, paths: paths0, marks = [] }) {
           },
           series: lines
             ? [
-              ['Bear', lines.bear, '--c4'],
+              ['Bear', lines.bear, '--c3'],
               ['Base', lines.base, '--accent'],
-              ['Bull', lines.bull, '--c2'],
+              ['Bull', lines.bull, '--c5'],
             ].map(([name, data, color]) => ({
               name,
               type: 'line',
@@ -567,7 +567,7 @@ const yearOf = (/** @type {string} */ day) => {
 export function ModelsChart({ rows: given, history: closes, names }) {
   const rows = floats(given);
   const history = closes.map(([day, v]) => /** @type {[number, number]} */ ([yearOf(day), num(v)]));
-  const colors = ['--c1', '--c5', '--c4', '--c3', '--c2'];
+  const colors = ['--c8', '--c6', '--c3', '--c10', '--c5'];
   // A path's first point is today's price: drawn where the history ends.
   const last = history.length ? history[history.length - 1][0] : 0;
   const shift = last ? last - Math.floor(last) : 0;
@@ -680,7 +680,7 @@ export function PriceChart({ label, closes, marks }) {
   });
   return html`
     <${Chart} label=${label}
-      legend=${[['Price', '--c1'], ['▲ Buys', '--ok'], ['▼ Sells', '--deny']]}
+      legend=${[['Price', '--c8'], ['▲ Buys', '--ok'], ['▼ Sells', '--deny']]}
       head=${['Date', 'Trade', 'Quantity', 'Price', 'Account']}
       rows=${marks.map((m) => [
         date(m.date),
@@ -716,8 +716,8 @@ export function PriceChart({ label, closes, marks }) {
             type: 'line',
             showSymbol: false,
             data: line,
-            lineStyle: { color: t('--c1'), width: 2 },
-            itemStyle: { color: t('--c1') },
+            lineStyle: { color: t('--c8'), width: 2 },
+            itemStyle: { color: t('--c8') },
           },
           side('buy', t),
           side('sell', t),

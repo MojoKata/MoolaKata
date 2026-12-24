@@ -6,6 +6,7 @@ import { html } from '../app/html.js';
 import { canAdd, whyNot } from '../app/draft.js';
 import { useList } from '../app/hooks.js';
 import { ago } from '../kit/format.js';
+import { onColour } from '../kit/palette.js';
 import { AVATAR_COLOUR, useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Amt } from '../kit/amount.js';
@@ -213,9 +214,10 @@ function LinkedHouseholds() {
     rows.map((h) =>
       html`
         <a class="list-item" href=${`/ui/linked/${h.linkId}/`} target=${`mk-linked-${h.linkId}`}
-          style=${{ color: 'inherit' }}><span class="brand-av" style=${{
-            background: h.avatar?.color || AVATAR_COLOUR,
-          }}>${h.avatar?.initials || '?'}</span><span class="grow"><span class="row-name">${h
+          style=${{ color: 'inherit' }}><span class="brand-av" style=${onColour(
+            h.avatar?.color,
+            AVATAR_COLOUR,
+          )}>${h.avatar?.initials || '?'}</span><span class="grow"><span class="row-name">${h
             .name}</span><div
                   class="row-more">${h.items} item${h.items === 1
                     ? ''

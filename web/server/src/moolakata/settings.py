@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import false, select
 from sqlalchemy.orm import Session
 
-from . import duration, ids
+from . import duration, ids, palette
 from .errors import FieldError, Problem
 from .store import scoping
 from .store.entities.core import Setting
@@ -198,24 +198,17 @@ AVATAR_MUST = "a PNG, JPEG or WebP image of up to 192 KB"
 AVATAR_REFUSED = f"Use {AVATAR_MUST}."
 
 
-# The household palette (S12.10.3.2): fixed colours that read in the dark and the light theme
-# alike, the avatar's dark letters on each (S16.1). A linked household's window takes one by
-# its name; the household's avatar keeps one as its colour.
-HOUSEHOLD_PALETTE = {
-    "teal": "#4fc6d6",
-    "violet": "#a98bff",
-    "amber": "#e0a93a",
-    "rose": "#e9799f",
-    "green": "#5fbf86",
-    "blue": "#6f9cf2",
-}
-AVATAR_COLOUR = HOUSEHOLD_PALETTE["green"]
+# The household's avatar is on a colour of the palette, kept as its key (S12.8.1, S16.1.1); a
+# new server's is on green.
+AVATAR_COLOUR = "c5"
 
 
 def avatar(v: Any) -> dict:
     """The household's avatar: initials with a colour, or an image. A linked server's is
-    checked the same way before it is kept (link-protocol.md §4.2), its colour any the source
-    set, since it is always shown as the source sets it (S12.10.3.1)."""
+    checked the same way before it is kept (link-protocol.md §4.2), since it is always shown as
+    the source sets it (S12.10.3.1). Its colour never stops a link (S12.8.1.4): any key the
+    source set is folded onto this server's palette, a colour an older release sent as its
+    value is the key nearest it, and anything else is green."""
     if not isinstance(v, dict) or v.get("kind") not in ("initials", "image"):
         raise Invalid("initials or an image")
     if v["kind"] == "initials":
@@ -223,9 +216,8 @@ def avatar(v: Any) -> dict:
         initials = initials.strip() if isinstance(initials, str) else ""
         if not 1 <= len(initials) <= 3:
             raise Invalid("one to three letters")
-        color = v.get("color", AVATAR_COLOUR)
-        if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
-            raise Invalid(f"a colour such as {AVATAR_COLOUR}")
+        sent = v.get("color", AVATAR_COLOUR)
+        color = palette.folded(sent) or palette.nearest(sent) or AVATAR_COLOUR
         return {"kind": "initials", "initials": initials, "color": color}
     image = v.get("image")
     if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image) or len(image) > AVATAR_MAX:
@@ -234,14 +226,15 @@ def avatar(v: Any) -> dict:
 
 
 def household_avatar(v: Any) -> dict:
-    """The household's avatar as an admin saves it (S16.1): its colour one of the household
-    palette's, its digits in either case, kept in lower case. The colour is checked before the
-    letters, so a refusal of both is said at the colour first."""
-    if isinstance(v, dict) and v.get("kind") == "initials":
-        color = v.get("color", AVATAR_COLOUR)
-        if not isinstance(color, str) or color.lower() not in HOUSEHOLD_PALETTE.values():
-            raise Invalid("one of the palette's colours")
-        v = {**v, "color": color.lower()}
+    """The household's avatar as an admin saves it (S16.1.1): its colour one of the palette's
+    own keys. The colour is checked before the letters, so a refusal of both is said at the
+    colour first."""
+    if (
+        isinstance(v, dict)
+        and v.get("kind") == "initials"
+        and v.get("color", AVATAR_COLOUR) not in palette.KEYS
+    ):
+        raise Invalid("one of the palette's colours")
     return avatar(v)
 
 

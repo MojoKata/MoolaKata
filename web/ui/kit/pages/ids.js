@@ -94,7 +94,7 @@ export const DEMOS = /** @type {Record<string, (string | null)[]>} */ ({
     'flow',
   ],
   theme: ['tokens', 'icons'],
-  colour: ['colour-icon', 'colour-swatch', 'colour-off'],
+  colour: ['colour-icon', 'colour-swatch', 'colour-off', 'colour-past'],
 });
 
 /** A demo's id (G3), or '' for one not listed. @param {string} page @param {string} demo */

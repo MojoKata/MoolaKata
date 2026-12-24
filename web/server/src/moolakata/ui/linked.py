@@ -8,7 +8,7 @@ import re
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import false, select
 
-from .. import activity, exactjson, settings
+from .. import activity, exactjson, palette, settings
 from ..errors import Problem, refuse
 from ..links import copies
 from ..links.changes import waiting
@@ -24,13 +24,9 @@ from .deps import Caller, caller, caller_of_files, server
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["linked"])
 
 
-# The window's colours (S12.10.3.2), the household palette's names, in its order.
-PALETTE = tuple(settings.HOUSEHOLD_PALETTE)
-
-
 class Household(Model):
     linkId: str
-    colour: str  # the colour you chose for its window
+    colour: str  # the palette's key you chose for its window (S12.8.1)
     # Your choice, a record of the save (LinkColour): none while it takes the next free one.
     colourId: str | None = None
     colourVersion: int = 0
@@ -102,7 +98,7 @@ def _colours(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
         if lid in chosen:
             out[lid] = chosen[lid]
         else:
-            out[lid] = next((c for c in PALETTE if c not in used), PALETTE[len(out) % 6])
+            out[lid] = next((c for c in palette.KEYS if c not in used), palette.in_turn(len(out)))
             used.add(out[lid])
     return out
 
@@ -225,8 +221,7 @@ class ColourRecord(Model):
 
 
 def _colour_check(ctx, body: ColourRecord) -> None:
-    if body.colour not in PALETTE:
-        raise refuse("colour", "colour-invalid", "One of the palette's colours.")
+    palette.check("colour", body.colour)
     _state(server(ctx.request), ctx.s, ctx.caller, body.linkId)
 
 
