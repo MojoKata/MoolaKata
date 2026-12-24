@@ -238,14 +238,17 @@ function Chart({ label, option, head, rows, legend, deps }) {
   </div>`;
 }
 
-/** Each asset class as an allocation names it (S5.2.4), in its order, with its colour. */
+/**
+ * Each asset class as an allocation names it (S5.2.4), in its order, with its colour. Real
+ * estate is drawn in the theme's neutral rather than a palette key (S12.8.1).
+ */
 export const ASSET_CLASSES = /** @type {[string, string, string][]} */ ([
   ['usStocks', 'US stocks', '--c8'],
   ['intlStocks', 'International stocks', '--c6'],
   ['bonds', 'Bonds', '--c10'],
   ['cash', 'Cash', '--c5'],
   ['crypto', 'Crypto', '--c3'],
-  ['realEstate', 'Real estate', '--c4'],
+  ['realEstate', 'Real estate', '--fg-muted'],
   ['metals', 'Metals', '--c12'],
   ['other', 'Other', '--c2'],
 ]);

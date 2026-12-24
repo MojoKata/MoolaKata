@@ -32,7 +32,7 @@ from browser import (
 from edits import change, make, plan529, remove, saved, share
 from playwright.sync_api import expect
 
-from moolakata.dev.waits import idle
+from moolakata.dev.waits import eventually, idle
 
 # One after another on one worker: the reader and what it is given are undone after them, so
 # the household the other browser tests share is as it was.
@@ -814,3 +814,53 @@ def test_landed_moneys_actions_are_off_for_one_who_reads_the_budget(browser, hou
         for a in accounts:
             gone = h.c.get(f"/ui/api/accounts/{a['id']}").json()
             made(remove(h.c, "Acct", gone, confirm=True))
+
+
+def test_a_receipt_its_owner_deletes_leaves_the_readers_receipts_with_no_404(
+    browser, household, reader
+):
+    """S12.6, S9.6: Rita reads the checking account, so its transaction's receipt shows in her
+    Receipts; the owner detaches and deletes it in one save, and her open page drops its card
+    at once, never asking for its picture once it is gone."""
+    from edits import attach
+    from test_receipts import png
+
+    h = household
+    t = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(1)}-09",
+                  amount="-6.40", payee="Reader's receipt", kind="withdrawal"))  # fmt: skip
+    r = h.c.post(
+        "/ui/api/receipts",
+        files={"file": ("readers.png", png((40, 160, 90)), "application/octet-stream")},
+    )
+    assert r.status_code in (200, 201), r.text
+    rid = r.json()["id"]
+    path = f"/ui/api/receipts/{rid}"
+    try:
+        saved(attach(h.c, rid, t["id"]))
+        eventually(
+            lambda: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
+            timeout=60,
+            what="the uploaded receipt read",
+        )
+        page, problems = signed_in_as_reader(browser, h, "/ui/receipts", ".gallery .receipt")
+        card = page.locator(f'.gallery [data-id="{rid}"]')
+        expect(card).to_have_count(1)
+        pictures = []
+        page.on("request", lambda q: rid in q.url and "thumbnail" in q.url and pictures.append(q))
+        rec = h.c.get(path).json()
+        (link,) = rec["links"]
+        ops = [
+            {"op": "delete", "entity": "RcLnk", "id": link["id"], "version": link["version"]},
+            {"op": "delete", "entity": "Rcpt", "id": rid, "version": rec["version"]},
+        ]
+        assert h.c.post("/ui/api/save", json={"ops": ops}).status_code == 200
+        expect(card).to_have_count(0)
+        assert pictures == [], "its picture asked for once it was gone"
+        assert problems == []
+        page.close()
+    finally:
+        if h.c.get(path).status_code == 200:
+            for x in h.c.get(path).json()["links"]:
+                made(remove(h.c, "RcLnk", x))
+            made(remove(h.c, "Rcpt", h.c.get(path).json()))
+        made(remove(h.c, "Txn", h.c.get(f"/ui/api/transactions/{t['id']}").json(), confirm=True))

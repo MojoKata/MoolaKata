@@ -22,3 +22,11 @@ Deno.test("a slice's tooltip names its class, value and share", () => {
   equal(tip({ name: us.name, data: us }), 'US stocks: $6,000.00 · 60%');
   equal(tip({ name: other.name, data: other }), 'Other: $4,000.00 · 40%');
 });
+
+Deno.test('real estate is drawn in the neutral, not a palette key', () => {
+  const p = /** @type {any} */ (AllocationChart({
+    label: 'Allocation',
+    slices: [{ assetClass: 'realEstate', value: '1000', weight: '100' }],
+  })).props;
+  equal(p.legend, [['Real estate 100%', '--fg-muted']]);
+});

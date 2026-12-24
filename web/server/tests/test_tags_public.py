@@ -23,12 +23,12 @@ def hh(server, admin_client):
     return u, c, acct, t["id"], rid
 
 
-def new_tag(c, name: str, public: bool = False):
+def new_tag(c, name: str, public: bool = False, **fields):
     op = {
         "op": "create",
         "entity": "Tag",
         "id": new_id("Tag"),
-        "fields": {"name": name, "public": public},
+        "fields": {"name": name, "public": public, **fields},
     }
     return c.post("/ui/api/save", json={"ops": [op]})
 
@@ -307,6 +307,28 @@ def test_a_colour_that_is_no_key_of_the_palette_is_refused_at_the_colour(hh, col
         [("colour", "invalid-string-type")],
     )
     assert listed(c["jane"])["work:private"]["colour"] == t["colour"]
+
+
+@pytest.mark.parametrize("public", [False, True])
+def test_a_tag_made_with_a_colour_keeps_it_and_one_made_without_takes_the_next_in_turn(hh, public):
+    """S2.6.1.5.1: the colour a tag is made with is its own, out of turn; the next one made
+    without a colour takes the next in turn, the count of tags its maker then sees."""
+    _, c, *_ = hh
+    assert saved(new_tag(c["jane"], "work", public, colour="c9"))["colour"] == "c9"
+    assert saved(new_tag(c["jane"], "home", public))["colour"] == "c2"
+
+
+@pytest.mark.parametrize("colour", ["c0", "c13", "C1", "c01", "#b2403d", "blue", "", 3])
+def test_a_tag_made_with_a_colour_that_is_no_key_is_refused_at_the_colour(hh, colour):
+    """S2.6.1.5.1, S12.8.1.2: refused as a change of colour is, and no tag is made."""
+    _, c, *_ = hh
+    r = new_tag(c["jane"], "work", colour=colour)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] in (
+        [("colour", "colour-invalid")],
+        [("colour", "invalid-string-type")],
+    )
+    assert listed(c["jane"]) == {}
 
 
 @pytest.mark.parametrize("key", ["c1", "c12"])

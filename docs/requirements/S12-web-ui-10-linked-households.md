@@ -22,9 +22,9 @@
           palette (S12.8.1), which a household's avatar takes its colour from too (S16.1.1),
           kept as its key, with the palette button in the user tile: the colour picker button
           (S17.3.10.9), whose menu holds the palette's colours, that household's marked, and a
-          click on one tints the window at once. A new household gets the first colour, in
-          the palette's order, that none of the user's other households has; once all are
-          taken, the next in turn. The name, avatar and a header strip always show as well,
+          click on one tints the window at once. A new household gets the first colour, from teal
+          (`c6`) on through `c12` and round from `c1` to `c5`, that none of the user's other
+          households has; once all are taken, the next in turn in that order. The name, avatar and a header strip always show as well,
           so colour is never the only sign;
        3. a **header strip**: *doe-parents · read only · synced 41 min ago · unlocked by
           Jane at 14:05 · Lock now*;

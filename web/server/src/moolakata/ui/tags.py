@@ -43,8 +43,8 @@ class TagOut(Model):
 
 class TagRecord(Model):
     """A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
-    made; and its colour, a key of the palette, the next in turn when it is made (S2.6.1.5.1),
-    changed after."""
+    made; and its colour, a key of the palette, the one chosen or else the next in turn when it
+    is made (S2.6.1.5.1), changed after."""
 
     name: str
     public: bool = False
@@ -174,7 +174,10 @@ def make_public(
 
 
 def _create(ctx, record_id: str, body: TagRecord) -> None:
-    tags.make(ctx.s, ctx.caller.id, body.name, record_id, public=body.public)
+    """A tag made in the colour chosen, a key of the palette as an update's is, or without one
+    the next in turn (S2.6.1.5.1)."""
+    colour = None if body.colour is None else palette.check("colour", body.colour)
+    tags.make(ctx.s, ctx.caller.id, body.name, record_id, public=body.public, colour=colour)
 
 
 def _editable(ctx, record_id: str) -> Tag:

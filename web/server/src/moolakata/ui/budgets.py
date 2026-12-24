@@ -369,9 +369,9 @@ class TrendPoint(Model):
 
 
 class RecurringRow(Model):
-    """A recurring series (S7.5), or, for an account not shared with the viewer, one entry of
-    what its series come to a month, by its name alone: no payee, date, count or flag
-    (S7.5.3, S10.3.4)."""
+    """A recurring series (S7.5), or, for an account not shared with the viewer, an entry of
+    what its series of money in, or of money out, come to a month, by its name alone: no
+    payee, date, count or flag (S7.5.3, S10.3.4)."""
 
     payee: str | None
     accountId: str | None  # None for another's account the viewer can't see (S11.3.1)
@@ -1900,14 +1900,16 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
     ).all()
     # An entry names its account, one the budget counts, to everyone it is shared with
     # (S10.3.4); of one not shared with the viewer, nothing more than what its series come to
-    # a month, one entry for the account (S7.5.3).
+    # a month, an entry for the money coming in and one for the money going out (S7.5.3).
     names = _names(s, c.id, accts, b.id)
     seen = set(_visible(s, c.id, accts))
     found = recurring.detect(txns, today)
-    withheld: dict[str, Decimal] = {}
+    withheld: dict[tuple[str, bool], Decimal] = {}
     for x in found:
         if x.accountId not in seen:
-            withheld[x.accountId] = withheld.get(x.accountId, Decimal(0)) + x.a_month()
+            way = (x.accountId, x.usual < 0)
+            withheld[way] = withheld.get(way, Decimal(0)) + x.a_month()
+    unshared = {account_id for account_id, _ in withheld}
     return [
         RecurringRow(
             payee=x.payee,
@@ -1932,13 +1934,16 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
             every="month",
             last=None,
             next=None,
-            usual=to_cent(withheld[a.id]),
+            usual=to_cent(withheld[a.id, out]),
             lastAmount=None,
             count=None,
             missed=False,
             changed=False,
         )
-        for a in s.scalars(ordered(select(Account).where(Account.id.in_(withheld)), "default"))
+        for a in s.scalars(ordered(select(Account).where(Account.id.in_(unshared)), "default"))
+        # Money in first, then money out; a way it has no series in has no entry.
+        for out in (False, True)
+        if (a.id, out) in withheld
     ]
 
 

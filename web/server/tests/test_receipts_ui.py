@@ -487,3 +487,43 @@ def test_a_link_to_an_id_of_another_kind_or_a_link_changed_is_refused_in_words(s
         "link-unchanged",
         "A link is made or taken away, never changed.",
     )
+
+
+def test_a_receipt_deleted_is_named_to_everyone_who_read_it_and_no_one_else(server, monkeypatch):
+    """S12.6, S9.6: its id, so a receipts list showing it drops it at once, to everyone its
+    access view lets read it: its owner, and John, who reads it through the transaction it was
+    kept with, shared with him, though the same save detached it first; not Dave, who reads
+    nothing of it. One kept with nothing is its owner's alone to hear."""
+    from edits import attach, saved, share
+    from test_receipts import png, upload
+
+    jane, john, dave = (make_user(server, n) for n in ("jane", "john", "dave"))
+    c, j, d = (sign_in(server, n) for n in ("jane", "john", "dave"))
+    acct = new_account(c)
+    t = add(c, acct["id"], "-5.00", "2026-10-02")
+    kept, alone = (upload(c, png(rgb)).json()["id"] for rgb in ((7, 3, 9), (9, 3, 7)))
+    saved(attach(c, kept, t["id"]))
+    assert share(c, "account", acct["id"], users={john.id: "read"}).status_code == 200
+    assert j.get(f"/ui/api/receipts/{kept}").status_code == 200
+    assert d.get(f"/ui/api/receipts/{kept}").status_code == 404
+    told = []
+    monkeypatch.setattr(
+        server.events, "publish", lambda kind, data=None, **kw: told.append((kind, data, kw))
+    )
+
+    def deleted(rid: str) -> list:
+        return [kw["users"] for kind, data, kw in told if data == {"id": rid, "deleted": True}]
+
+    rec = c.get(f"/ui/api/receipts/{kept}").json()
+    (link,) = rec["links"]
+    ops = [
+        {"op": "delete", "entity": "RcLnk", "id": link["id"], "version": link["version"]},
+        {"op": "delete", "entity": "Rcpt", "id": kept, "version": rec["version"]},
+    ]
+    assert c.post("/ui/api/save", json={"ops": ops}).status_code == 200
+    assert deleted(kept) == [sorted([jane.id, john.id])]
+    assert dave.id not in str(told)
+    one = c.get(f"/ui/api/receipts/{alone}").json()
+    op = {"op": "delete", "entity": "Rcpt", "id": alone, "version": one["version"]}
+    assert c.post("/ui/api/save", json={"ops": [op]}).status_code == 200
+    assert deleted(alone) == [[jane.id]]

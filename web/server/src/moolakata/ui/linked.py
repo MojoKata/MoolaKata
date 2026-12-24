@@ -78,8 +78,14 @@ def _chosen(s, user_id: str) -> dict:
     return {r.linkId: r for r in rows}
 
 
+# The order a new household's window takes the palette's colours (S12.10.3.2): from teal, c6,
+# on to c12 and round from c1 to c5.
+TINTS = palette.KEYS[5:] + palette.KEYS[:5]
+
+
 def _colours(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
-    """Each household's colour for this user: chosen, or the next one not yet used."""
+    """Each household's colour for this user: chosen, or the next one not yet used, in the
+    order households take them (S12.10.3.2)."""
     from ..store.entities.links import LinkColour
 
     chosen = {
@@ -98,7 +104,7 @@ def _colours(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
         if lid in chosen:
             out[lid] = chosen[lid]
         else:
-            out[lid] = next((c for c in palette.KEYS if c not in used), palette.in_turn(len(out)))
+            out[lid] = next((c for c in TINTS if c not in used), TINTS[len(out) % len(TINTS)])
             used.add(out[lid])
     return out
 
