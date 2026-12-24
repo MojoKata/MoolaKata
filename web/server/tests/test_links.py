@@ -604,7 +604,7 @@ def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(adm
     assert bart.get(f"/ui/api/linked/{b_id}/doc", params={"path": "/accounts"}).status_code == 404
     assert dave.get(f"/ui/api/linked/{b_id}/items").status_code == 404
     homes = bart.get("/ui/api/linked").json()["items"]
-    assert homes[0]["colour"] == "c1" and not homes[0]["locked"]
+    assert homes[0]["colour"] == "c6" and not homes[0]["locked"]
     r = create(bart, "LkCol", linkId=b_id, colour="c3")
     assert saved(r)["household"]["colour"] == "c3"
     bart.post(f"/ui/api/linked/{b_id}/lock")

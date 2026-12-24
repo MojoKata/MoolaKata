@@ -36,9 +36,9 @@ def _households(server, n: int, items: dict[int, list[list[str]]]) -> list[str]:
 def test_each_household_counts_your_items_in_your_colour_the_next_free_one_until_you_choose(
     server,
 ):
-    """S12.10.3.2: a household takes the colour you chose; the others, by link, the next of the
-    palette you haven't used, and past the palette's twelve they start again from its first.
-    Each counts only the items that name you."""
+    """S12.10.3.2: a household takes the colour you chose; the others, by link, the next you
+    haven't used from teal (c6) on round to c5, and past the palette's twelve they start again
+    from teal. Each counts only the items that name you."""
     make_user(server, "jane")
     make_user(server, "john")
     jane, john = sign_in(server, "jane"), sign_in(server, "john")
@@ -46,7 +46,7 @@ def test_each_household_counts_your_items_in_your_colour_the_next_free_one_until
     him = john.get("/ui/api/session").json()["user"]["id"]
     every = {i: [[me]] for i in range(13)}
     links = _households(server, 13, {**every, 0: [[me], [me, him]], 1: [[me], [him]]})
-    saved(create(jane, "LkCol", linkId=links[2], colour="c3"))
+    saved(create(jane, "LkCol", linkId=links[2], colour="c8"))
     with server.db.read(unscoped="test") as s:
         chose = s.scalars(select(LinkColour)).one()
         chose = {"id": chose.id, "version": chose.version}
@@ -55,12 +55,13 @@ def test_each_household_counts_your_items_in_your_colour_the_next_free_one_until
         h["linkId"]: (h["colour"], h["colourId"], h["colourVersion"], h["items"])
         for h in jane.get("/ui/api/linked").json()["items"]
     }
-    # The palette's keys in order (S12.8.1), c3 chosen; the thirteenth starts again from c1.
+    # From teal round to green, c8 chosen and so passed over by the others; once all twelve are
+    # taken, the thirteenth starts again from teal.
+    free = ["c6", "c7", None, "c9", "c10", "c11", "c12", "c1", "c2", "c3", "c4", "c5", "c6"]
     assert got == {
-        **{links[i]: (f"c{i + 1}", None, 0, 1) for i in range(13)},
-        links[0]: ("c1", None, 0, 2),
-        links[2]: ("c3", chose["id"], chose["version"], 1),
-        links[12]: ("c1", None, 0, 1),
+        **{links[i]: (c, None, 0, 1) for i, c in enumerate(free)},
+        links[0]: ("c6", None, 0, 2),
+        links[2]: ("c8", chose["id"], chose["version"], 1),
     }
 
 
@@ -294,7 +295,7 @@ def test_a_colour_choice_is_made_changed_found_stale_and_taken_back_through_the_
         row = s.get(LinkColour, first["id"])
         assert (row.deletedAt, row.deletedById) == (T0, me)
     household = jane.get(page).json()["household"]
-    assert (household["colour"], household["colourId"]) == ("c1", None)
+    assert (household["colour"], household["colourId"]) == ("c6", None)
 
 
 def test_a_locked_copys_items_documents_and_files_are_refused_until_its_key_is_entered(
@@ -356,7 +357,7 @@ def test_a_colour_taken_back_is_no_households_colour_whatever_session_reads_it(s
         gone.mark_deleted(me)
         s.add(gone)
     with server.db.read(unscoped="test: a choice taken back, read as the server") as s:
-        assert linked._colours(s, me, [first, second]) == {first: "c1", second: "c2"}
+        assert linked._colours(s, me, [first, second]) == {first: "c6", second: "c7"}
 
 
 def test_a_users_chosen_colours_are_their_own_live_choices_whatever_session_reads_them(server):
@@ -383,5 +384,5 @@ def test_a_users_chosen_colours_are_their_own_live_choices_whatever_session_read
         unscoped="test: another's choice and one taken back, read as the server"
     ) as s:
         assert linked._chosen(s, me) == {}
-        assert linked._colours(s, me, [first, second]) == {first: "c1", second: "c2"}
+        assert linked._colours(s, me, [first, second]) == {first: "c6", second: "c7"}
         assert linked._chosen(s, him)[first].colour == "c3"
