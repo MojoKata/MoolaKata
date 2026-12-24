@@ -5912,8 +5912,8 @@
 
 /**
  * A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
- * made; and its colour, a key of the palette, the next in turn when it is made (S2.6.1.5.1),
- * changed after.
+ * made; and its colour, a key of the palette, the one chosen or else the next in turn when it
+ * is made (S2.6.1.5.1), changed after.
  * @typedef {Object} TagRecord
  * @property {string} name
  * @property {boolean} [public]
