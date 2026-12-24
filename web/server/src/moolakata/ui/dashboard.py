@@ -247,7 +247,7 @@ def _attention(
                     kind="uncategorised",
                     count=uncategorised,
                     text=f"{uncategorised} transaction"
-                    f"{'' if uncategorised == 1 else 's'} to categorise",
+                    f"{'' if uncategorised == 1 else 's'} to categorize",
                     link="/ui/transactions?category=none",
                 )
             )

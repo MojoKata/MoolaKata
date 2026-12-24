@@ -1019,7 +1019,7 @@ def test_tools_sit_at_a_places_start_its_end_and_beside_its_content(page, kit):
     assert _x(payee_head.get_by_role("img", name="Who was paid"))[1] <= _x(label)[0]
     ends = [
         _x(payee_head.get_by_role("button", name=n))[0]
-        for n in ["Copy the payees", "Menu of Payee", "Favourites first"]
+        for n in ["Copy the payees", "Menu of Payee", "Favorites first"]
     ]
     assert ends == sorted(ends) and ends[0] > _x(label)[1]
     # Beside a column of figures' content, before them; the header's words end where they do.
@@ -1045,7 +1045,7 @@ def test_tools_sit_at_a_places_start_its_end_and_beside_its_content(page, kit):
     )
     # A favourite's passive star at its start; the row's actions, Remind me at the start.
     fav = cell(page, "tools", 3, PAYEE)
-    assert _x(fav.get_by_role("img", name="A favourite"))[1] <= _x(fav.locator(".grid-text"))[0]
+    assert _x(fav.get_by_role("img", name="A favorite"))[1] <= _x(fav.locator(".grid-text"))[0]
     acts = cell(page, "tools", 2, ACTIONS)
     xs = [
         _x(acts.get_by_role("button", name=n))[0] for n in ["Remind me", "Edit", "Copy", "Delete"]
@@ -1144,7 +1144,7 @@ def test_a_header_a_groups_header_and_the_frozen_rows_tools_are_reached_too(page
         page.keyboard.press("ArrowUp")
         expect(cell(page, "tools", row, PAYEE)).to_be_focused()
     head = cell(page, "tools", -1, PAYEE)
-    for name in ["Copy the payees", "Menu of Payee", "Favourites first"]:
+    for name in ["Copy the payees", "Menu of Payee", "Favorites first"]:
         page.keyboard.press("ArrowRight")
         expect(head.get_by_role("button", name=name)).to_be_focused()
     page.keyboard.press("ArrowRight")
@@ -1180,7 +1180,7 @@ def test_a_tools_click_is_its_own_and_takes_the_keyboard_to_it(page, kit):
     open_page(page, kit, "grid")
     grid(page, "tools").scroll_into_view_if_needed()
     head = cell(page, "tools", -1, PAYEE)
-    head.get_by_role("button", name="Favourites first").click()
+    head.get_by_role("button", name="Favorites first").click()
     expect(report(page, "tools")).to_contain_text('"tool":"star","of":"payees"')
     expect(head).not_to_have_attribute("aria-sort", re.compile("."))
     tool = cell(page, "tools", 4, ACTIONS).get_by_role("button", name="Edit")

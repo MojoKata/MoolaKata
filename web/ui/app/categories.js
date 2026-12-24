@@ -12,7 +12,7 @@ export const NEW = 'new-category';
  * @param {any[]} list @param {[string, string] | null} [first]
  * @returns {({ value: string, label: string, shown?: string, children?: any[] })[]}
  */
-export function categoryOptions(list, first = ['', 'Uncategorised']) {
+export function categoryOptions(list, first = ['', 'Uncategorized']) {
   const ids = new Set(list.map((c) => c.id));
   const one = (/** @type {any} */ c) => ({ value: c.id, label: c.name ?? c.path, shown: c.path });
   /** @type {({ value: string, label: string, shown?: string, children?: any[] })[]} */

@@ -261,12 +261,12 @@ def test_to_categorise_counts_each_money_in_or_out_left_without_a_category(serve
     assert _kinds(jane, "uncategorised") == []
     add(jane, bank["id"], "-12.00", "2026-09-05", payee="Kiosk")
     assert _kinds(jane, "uncategorised") == [
-        {"kind": "uncategorised", "count": 1, "text": "1 transaction to categorise",
+        {"kind": "uncategorised", "count": 1, "text": "1 transaction to categorize",
          "link": "/ui/transactions?category=none"},
     ]  # fmt: skip
     add(jane, bank["id"], "25.00", "2026-09-06", kind="deposit", payee="Refund")
     assert _kinds(jane, "uncategorised") == [
-        {"kind": "uncategorised", "count": 2, "text": "2 transactions to categorise",
+        {"kind": "uncategorised", "count": 2, "text": "2 transactions to categorize",
          "link": "/ui/transactions?category=none"},
     ]  # fmt: skip
 

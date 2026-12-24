@@ -36,7 +36,7 @@ date is counted from when what it is attached to ended: a transaction's date, a 
 gift's occasion; over everything it is kept with, the latest end and the longest period win.
 Where several share the longest period, the tooltip names the one that ends latest, then the first
 category by name; while some are still open, the first open one by category name. A transfer, an
-uncategorised transaction or a category with no period keeps it for ever, as does being attached
+uncategorized transaction or a category with no period keeps it for ever, as does being attached
 to nothing. A statement is kept for the statements' period after its own last day;
 a loan's other documents (a closing disclosure) are kept while the loan is open, then the
 statements' period from the day it is paid off. The category that sets the date is named only when

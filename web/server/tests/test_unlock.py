@@ -83,7 +83,7 @@ def test_every_state_healthz_answers_is_in_operations_and_deploy():
         for n in ast.walk(assign.value)
         if isinstance(n, ast.Constant) and isinstance(n.value, str)
     }
-    assert {"ok", "starting", "locked", "uninitialised", "re-encrypting"} == states
+    assert {"ok", "starting", "locked", "uninitialized", "re-encrypting"} == states
     for doc in ("operations.md", "DEPLOY.md"):
         text = (paths.ROOT / "docs" / doc).read_text()
         missing = [s for s in states if not re.search(rf'[`"]{s}[`"]', text)]

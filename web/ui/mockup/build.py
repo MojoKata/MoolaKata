@@ -109,7 +109,7 @@ DIALOGS = (
     ("/ui/giving/donations", "Add donation", "dialog-donation"),
     ("/ui/positions/open", "Add trade", "dialog-option-trade"),
     ("/ui/positions/strategies", "An underlying was adjusted…", "dialog-option-adjust"),
-    ("/ui/giving/organisations", "Add organisation", "dialog-organisation"),
+    ("/ui/giving/organisations", "Add organization", "dialog-organisation"),
     ("/ui/taxes/summary", "New tax book", "dialog-tax-book"),
     ("/ui/taxes/filings", "Add filing", "dialog-filing"),
     ("/ui/profile", "Compare models", "dialog-bitcoin-models"),

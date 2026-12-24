@@ -291,7 +291,7 @@ FORMS = [
     row_form(
         "an organisation with causes and a monthly pledge",
         lambda h: "/ui/giving/organisations",
-        "Organisations",
+        "Organizations",
         "St. Mark",
         giving_of,
     ),
@@ -1414,7 +1414,7 @@ def test_a_donations_acknowledgement_is_kept_with_save(browser, household):
     page.set_input_files("#f-ack-files", files=[
         {"name": "ack.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 thank you"}
     ])  # fmt: skip
-    wait(page, "text=1 acknowledgement to keep on Save", problems)
+    wait(page, "text=1 acknowledgment to keep on Save", problems)
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     (d,) = [d for d in giving_of(h)[2] if d["id"] == mine["id"]]

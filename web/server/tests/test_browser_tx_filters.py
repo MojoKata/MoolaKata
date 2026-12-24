@@ -97,8 +97,8 @@ def test_a_link_to_those_needing_a_category_filters_its_column(browser, househol
     assert urlparse(page.url).query == "category=none"
     funnel = page.locator(".grid-hcell", has_text="Category").locator(".grid-funnel")
     assert funnel.get_attribute("data-tip") == "Category: no value"
-    wait(page, ".pill.warn:has-text('uncategorised')", problems)
+    wait(page, ".pill.warn:has-text('uncategorized')", problems)
     for row in page.locator(f"{ROWS} >> nth=0").all():
-        assert "Uncategorised" in row.inner_text()
+        assert "Uncategorized" in row.inner_text()
     assert problems == []
     page.close()

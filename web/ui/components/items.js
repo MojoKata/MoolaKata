@@ -31,7 +31,7 @@ export const METALS = /** @type {[string, string][]} */ ([
   ['platinum', 'Platinum'],
   ['palladium', 'Palladium'],
 ]);
-const FORMS = ['Coin', 'Bar', 'Round', 'Jewellery'];
+const FORMS = ['Coin', 'Bar', 'Round', 'Jewelry'];
 const UNITS = /** @type {[string, string][]} */ ([
   ['ozt', 'troy oz'],
   ['g', 'grams'],
@@ -44,7 +44,7 @@ const CATEGORIES = [
   'Wine and spirits',
   'Trading cards',
   'Stamps',
-  'Jewellery',
+  'Jewelry',
   'Other',
 ];
 const HOW = /** @type {[string, string][]} */ ([

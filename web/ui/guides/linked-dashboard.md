@@ -8,9 +8,9 @@ out again here.
 Which server this comes from, that it is read only, when it last synced, and who unlocked it and
 when it locks. **Lock Now** locks it for everyone at once.
 
-## Colour
+## Color
 
 Tints this household's window for you; other people choose their own. The palette button beside
-your name opens the colours in a menu, this household's marked: a click on one, or Enter on the
+your name opens the colors in a menu, this household's marked: a click on one, or Enter on the
 one ↑ and ↓ reach, sets it at once, and Escape leaves it as it was. The name and avatar always
 come from their server.

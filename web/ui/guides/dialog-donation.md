@@ -6,7 +6,7 @@
 (counted, but not deducted), money **into a donor-advised fund**, or a **grant** from one (not
 deducted again).
 
-## Organisation
+## Organization {#organisation}
 
 Who received it.
 
@@ -22,7 +22,7 @@ owner's funds you can change.
 ## From account {#from-account}
 
 Where the money or shares came from: its side is recorded too. For cash, its withdrawal is
-recorded, categorised Giving. Leave it for a gift already in an imported account.
+recorded, categorized Giving. Leave it for a gift already in an imported account.
 
 Into a plan shared with you, it is one of the plan owner's accounts you can change, or none: the
 donation is then recorded without a transaction.
@@ -50,11 +50,11 @@ $5,000 needs a qualified appraisal.
 
 A grant from a donor-advised fund is pending until the fund pays it.
 
-## Acknowledgement received
+## Acknowledgment received
 
-The organisation's written acknowledgement, needed for any single gift of $250 or more: the dialog
+The organization's written acknowledgment, needed for any single gift of $250 or more: the dialog
 says so once the amount reaches $250.
 
-## Acknowledgement
+## Acknowledgment {#acknowledgement}
 
-The acknowledgement letter or email, kept as a receipt.
+The acknowledgment letter or email, kept as a receipt.

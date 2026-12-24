@@ -109,7 +109,7 @@ const SERVER = {
 
 /** A list in groups: a category's subcategories under it, opened with → (S12.18.16.2). */
 const CATEGORIES = [
-  { value: '', label: 'Uncategorised' },
+  { value: '', label: 'Uncategorized' },
   {
     value: 'food',
     label: 'Food',
@@ -144,7 +144,7 @@ const KINDS = /** @type {[string, string][]} */ ([
  * @param {{ v: string, set: (v: string) => void }} p
  */
 function Arriving({ v, set }) {
-  const [options, setOptions] = useState(/** @type {any[]} */ ([['', 'Uncategorised']]));
+  const [options, setOptions] = useState(/** @type {any[]} */ ([['', 'Uncategorized']]));
   return html`
     <${Field} label="Category" id="select-arriving">
       <span onFocusCapture=${() => setTimeout(() => setOptions(CATEGORIES), 400)}>

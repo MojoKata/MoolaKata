@@ -583,7 +583,7 @@ def export_pdf(book_id: str, request: Request, c: Caller = Depends(caller)):
                 "Charitable giving",
                 [
                     f"Deductible: {grouped(p.giving.deductibleTotal)}; "
-                    f"{p.giving.missingAcks} acknowledgements missing.",
+                    f"{p.giving.missingAcks} acknowledgments missing.",
                     *(plain(n) for n in p.giving.notes),
                 ],
             ),

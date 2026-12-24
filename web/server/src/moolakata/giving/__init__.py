@@ -121,7 +121,7 @@ def gift(s: Session, d: Donation, orgs: dict[str, Organisation]) -> Gift:
     elif org is not None:
         name = org.name
     else:
-        name = _kept_name(s, Organisation, d.organisationId or "", "An organisation")
+        name = _kept_name(s, Organisation, d.organisationId or "", "An organization")
         to = _kept_deductible(s, d)
     return Gift(d.id, d.date, d.kind, d.amount, org, name, d.transactionId, d.acknowledged, d, to)
 

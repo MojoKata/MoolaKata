@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build both images for one platform and run them once, as the release gate asks
 # (requirements S17.8.1, docs/test-plan.md): the server refuses a keyring it can't read; starts
-# uninitialised, locked down as compose runs it, and alive to its health check; makes its key
+# uninitialized, locked down as compose runs it, and alive to its health check; makes its key
 # and first admin through the welcome's routes; stops cleanly, starts again locked, is unlocked
 # with `keys unlock`, answers /healthz and a sign-in, reads an uploaded receipt as a running
 # server does (its worker, in that worker's sandbox), and stops cleanly; the
@@ -65,12 +65,12 @@ docker run --rm "${PF[@]}" "${LOCKED[@]}" "${SOCK[@]}" "${MOUNTS[@]}" "moolakata
 [[ $? -eq 78 ]] || { echo "FAILED: expected exit 78"; exit 1; }
 set -e
 rm -f "$WORK/data/keyring"
-echo "== the server: new, uninitialised; the welcome makes its key and its first admin"
+echo "== the server: new, uninitialized; the welcome makes its key and its first admin"
 docker run -d --name mk-smoke "${PF[@]}" "${LOCKED[@]}" "${SOCK[@]}" "${MOUNTS[@]}" \
   -p 127.0.0.1:37399:37373 "moolakata:$TAG" >/dev/null
-wait_for uninitialised 240
-echo "   uninitialised after ${i}s"
-docker exec mk-smoke moolakata health >/dev/null || { echo "FAILED: not alive while uninitialised"; exit 1; }
+wait_for uninitialized 240
+echo "   uninitialized after ${i}s"
+docker exec mk-smoke moolakata health >/dev/null || { echo "FAILED: not alive while uninitialized"; exit 1; }
 OFFER="$(curl -s -X POST "${JSON[@]}" "$URL/ui/api/welcome/phrase")"
 PHRASE="$(printf '%s' "$OFFER" | python3 -c 'import json, sys; print(" ".join(json.load(sys.stdin)["words"]))')"
 BACK="$(printf '%s' "$OFFER" | python3 -c 'import json, sys

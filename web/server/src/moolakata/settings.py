@@ -233,7 +233,7 @@ def household_avatar(v: Any) -> dict:
         and v.get("kind") == "initials"
         and v.get("color", AVATAR_COLOUR) not in palette.KEYS
     ):
-        raise Invalid("one of the palette's colours")
+        raise Invalid("one of the palette's colors")
     return avatar(v)
 
 

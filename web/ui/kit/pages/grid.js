@@ -674,11 +674,11 @@ export default function GridPage() {
       headTools: [
         { at: 'start', glyph: 'info', passive: true, tip: 'Who was paid' },
         { glyph: 'copy', tip: 'Copy the payees', onClick: said('copy', 'payees') },
-        { glyph: 'star', tip: 'Favourites first', order: 200, onClick: said('star', 'payees') },
+        { glyph: 'star', tip: 'Favorites first', order: 200, onClick: said('star', 'payees') },
       ],
       tools: (/** @type {any} */ t) => [
         ...(t.favourite
-          ? [{ at: 'start', glyph: 'star', passive: true, cls: 'tone-ask', tip: 'A favourite' }]
+          ? [{ at: 'start', glyph: 'star', passive: true, cls: 'tone-ask', tip: 'A favorite' }]
           : []),
         { at: 'content', glyph: 'external', tip: `Open ${t.payee}`, onClick: said('open', t.id) },
         ...(t.receipt
@@ -772,7 +772,7 @@ export default function GridPage() {
       grouped, frozen, sized, moved and hidden; given a name, the grid keeps its sort and layout in
       the browser, and its menu resets them to the screen's own. Rows are
       ticked, all of a list included, and put in order by hand; cells are selected in ranges and
-      merged where neighbours are equal. One cell is in the tab order; the keys move it.`}
+      merged where neighbors are equal. One cell is in the tab order; the keys move it.`}
       keys=${[
         ['Arrows', 'Move the active cell; ↑ from the first row reaches the header.'],
         ['Home, End', "The row's first or last cell; with Ctrl or Cmd, the first or last row."],

@@ -31,7 +31,7 @@ def test_a_donations_acknowledgement_is_asked_for_from_250(browser, household):
     )
     page.click('button:has-text("Add Donation")')
     amount = ".dialog #f-amount"
-    hint = '.dialog .list-item:has-text("Acknowledgement received") .small.dim'
+    hint = '.dialog .list-item:has-text("Acknowledgment received") .small.dim'
     wait(page, amount, problems)
     assert page.locator(hint).count() == 0, "nothing typed, nothing needed"
     typed(page, amount, "249.99", problems)
@@ -39,7 +39,7 @@ def test_a_donations_acknowledgement_is_asked_for_from_250(browser, household):
     assert page.locator(hint).count() == 0
     typed(page, amount, "250", problems)
     assert page.input_value(amount) == "250.00"
-    wait(page, f'{hint}:text-is("A written acknowledgement is needed.")', problems)
+    wait(page, f'{hint}:text-is("A written acknowledgment is needed.")', problems)
     typed(page, amount, "249.99", problems)
     wait(page, hint, problems, state="detached")
     discard(page, problems)

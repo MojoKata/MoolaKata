@@ -145,11 +145,11 @@ function CategoriseDialog({ close, count }) {
     if (made) setChosen(made.id);
   };
   return html`
-    <${Dialog} title=${`Categorise ${count} Transaction${count === 1 ? '' : 's'}`} close=${close}
+    <${Dialog} title=${`Categorize ${count} Transaction${count === 1 ? '' : 's'}`} close=${close}
       footer=${html`
         <button type="button" class="btn" data-cancel onClick=${() => close()}>Cancel</button>
         <button type="button" class="btn primary" onClick=${() =>
-          close({ categoryId: chosen })}>Categorise</button>
+          close({ categoryId: chosen })}>Categorize</button>
       `}>
       <${Field} label="Category">
         <${Select} value=${making ? NEW : chosen} onChange=${pick}
@@ -167,14 +167,14 @@ export function TxActions({ result }) {
   const n = tickedCount(result.selection, result.source.count);
   return html`
     <span class="small dim" role="status">${n ? `${n} ticked` : ''}</span>
-    <${Action} class="btn sm" why=${n ? null : 'Tick the transactions to categorise first'}
+    <${Action} class="btn sm" why=${n ? null : 'Tick the transactions to categorize first'}
       onClick=${async () => {
         const got = await openDialog(CategoriseDialog, { count: n });
         if (!got) return;
         const changed = await categoriseTicked(result, got.categoryId);
-        toast(`${changed} transaction${changed === 1 ? '' : 's'} categorised`);
+        toast(`${changed} transaction${changed === 1 ? '' : 's'} categorized`);
         result.reload();
-      }}>Categorise…</${Action}>
+      }}>Categorize…</${Action}>
     <${Action} class="btn sm" why=${n ? null : 'Tick the transactions to attach it to first'}
       onClick=${async () => {
         const got = await openDialog(ReceiptPicker, { count: n });
@@ -341,7 +341,7 @@ export function TxGrid(
         const id = categoryOf(t);
         return id
           ? html`<span class="pill">${cats.byId[id]?.path}</span>`
-          : html`<span class="pill warn">Uncategorised</span>`;
+          : html`<span class="pill warn">Uncategorized</span>`;
       },
       edit: {
         can: canCategorise,

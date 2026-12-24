@@ -30,7 +30,7 @@ DIALOG = ".dialog"
 YEAR = dt.date.today().year
 # The household's donations and organisations, which its tests add to: a row is scrolled to.
 DONATIONS = '[role=grid][aria-label="Donations"]'
-ORGANISATIONS = '[role=grid][aria-label="Organisations"]'
+ORGANISATIONS = '[role=grid][aria-label="Organizations"]'
 
 
 def donations(h) -> list[dict]:
@@ -175,7 +175,7 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
         "#f-ack-files",
         files=[{"name": "ack.png", "mimeType": "image/png", "buffer": png((10, 140, 60))}],
     )
-    wait(page, f'{DIALOG} label:has-text("1 acknowledgement to keep on Save")', problems)
+    wait(page, f'{DIALOG} label:has-text("1 acknowledgment to keep on Save")', problems)
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     [d] = [x for x in donations(h) if x.get("symbol") == "VTI"]
@@ -253,7 +253,7 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
     wait(page, f'{DIALOG}:has-text("Winter coats")', problems)
     text = page.locator(DIALOG).inner_text()
     assert "Date" not in text and "Deductible" not in text
-    attach = page.locator(DIALOG).get_by_role("button", name="Attach Acknowledgement")
+    attach = page.locator(DIALOG).get_by_role("button", name="Attach Acknowledgment")
     assert attach.get_attribute("data-tip") == "Shared with you to read"
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")

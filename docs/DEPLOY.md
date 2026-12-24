@@ -300,7 +300,7 @@ for backups and emails.
   locked or open alike. Whatever restarts the app locks it: the NAS restarting (a TrueNAS
   update among them), the Apps service stopping or moving to another pool, and every **Edit**
   of the app's YAML, upgrades included (§6). `https://192.168.1.20:37373/healthz` says which
-  it is, `uninitialised`, `locked`, `re-encrypting` or `starting` (each for a while at the
+  it is, `uninitialized`, `locked`, `re-encrypting` or `starting` (each for a while at the
   unlock) or `ok`, and an uptime monitor pointed at it notices a lock (operations.md §5).
 - Deleting the app (the app's **Delete**) offers **Remove Images**, ticked. Either way the
   datasets stay as they are, and the image is pulled again by the next install.

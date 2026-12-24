@@ -20,10 +20,10 @@ def report(page, demo: str):
 def test_a_click_opens_the_colours_the_held_one_marked_and_a_click_sets_one(page, kit):
     open_page(page, kit, "colour")
     b = button(page, "colour-swatch")
-    expect(b).to_have_attribute("aria-label", "Colour for “work”: blue")
+    expect(b).to_have_attribute("aria-label", "Color for “work”: blue")
     expect(b.locator("i")).to_have_attribute("style", re.compile(r"background:\s*var\(--c8\)"))
     b.click()
-    menu = page.get_by_role("menu", name="Colour for “work”")
+    menu = page.get_by_role("menu", name="Color for “work”")
     expect(menu).to_be_visible()
     swatches = menu.get_by_role("menuitemradio")
     expect(swatches).to_have_count(12)
@@ -43,7 +43,7 @@ def test_a_click_opens_the_colours_the_held_one_marked_and_a_click_sets_one(page
     menu.get_by_role("menuitemradio", name="teal").click()
     expect(menu).to_have_count(0)
     expect(report(page, "colour-swatch")).to_have_text("c6 teal")
-    expect(b).to_have_attribute("aria-label", "Colour for “work”: teal")
+    expect(b).to_have_attribute("aria-label", "Color for “work”: teal")
     expect(b).to_be_focused()
 
 
@@ -53,7 +53,7 @@ def test_the_arrows_and_enter_set_a_colour_and_escape_leaves_it(page, kit):
     expect(b.locator("svg")).to_have_count(1)
     b.focus()
     page.keyboard.press("Enter")
-    menu = page.get_by_role("menu", name="Colour for this household")
+    menu = page.get_by_role("menu", name="Color for this household")
     expect(menu.get_by_role("menuitemradio", name="teal")).to_be_focused()
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Escape")
@@ -72,11 +72,11 @@ def test_a_key_past_the_palette_is_held_as_the_one_it_folds_onto(page, kit):
     """S12.8.1.3: c14 is the palette's second colour, orange; one chosen is this palette's key."""
     open_page(page, kit, "colour")
     b = button(page, "colour-past")
-    expect(b).to_have_attribute("aria-label", "Colour for “home”: orange")
+    expect(b).to_have_attribute("aria-label", "Color for “home”: orange")
     expect(b.locator("i")).to_have_attribute("style", re.compile(r"background:\s*var\(--c2\)"))
     expect(report(page, "colour-past")).to_have_text("c14 orange")
     b.click()
-    menu = page.get_by_role("menu", name="Colour for “home”")
+    menu = page.get_by_role("menu", name="Color for “home”")
     orange = menu.get_by_role("menuitemradio", name="orange")
     expect(orange).to_have_attribute("aria-checked", "true")
     expect(orange).to_be_focused()
@@ -89,7 +89,7 @@ def test_off_it_opens_nothing_and_says_why(page, kit):
     open_page(page, kit, "colour")
     b = button(page, "colour-off")
     expect(b).to_have_attribute("aria-disabled", "true")
-    expect(b).to_have_attribute("data-tip", "Only John or an admin changes its colour")
+    expect(b).to_have_attribute("data-tip", "Only John or an admin changes its color")
     b.click(force=True)  # aria-disabled: a click is heard, and opens nothing
     expect(page.locator(".menu.colour-menu")).to_have_count(0)
     expect(report(page, "colour-off")).to_have_text("c3 yellow")

@@ -103,8 +103,8 @@ function TransactionList() {
       ${needing && result.source.count
         ? html`
           <${StatePill} tone="warn"
-            why="Tick rows to categorise them together.">${result
-              .source.count} uncategorised</${StatePill}>
+            why="Tick rows to categorize them together.">${result
+              .source.count} uncategorized</${StatePill}>
         `
         : null}
       <span class="spacer"></span>

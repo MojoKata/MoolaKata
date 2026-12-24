@@ -45,7 +45,7 @@ def _typed_back(offer: dict, upper=False) -> dict:
 def test_a_new_server_is_uninitialised_and_answers_only_the_welcome(new_server):
     _, c = new_server
     r = c.get("/healthz")
-    assert r.status_code == 503 and r.json()["status"] == "uninitialised"
+    assert r.status_code == 503 and r.json()["status"] == "uninitialized"
     for path in ("/ui/api/session", "/mcp", "/link/v1/hello", "/connector/v1/hello"):
         assert c.get(path).status_code == 503, path
     assert c.get("/ui/").status_code == 200
@@ -269,7 +269,7 @@ def test_the_health_check_counts_any_answer_as_alive(config, monkeypatch, capsys
     for code, body, alive in (
         (200, {"status": "ok"}, True),
         (503, {"status": "locked"}, True),
-        (503, {"status": "uninitialised"}, True),
+        (503, {"status": "uninitialized"}, True),
         (502, None, False),
     ):
         answer = httpx.Response(code, json=body) if body else httpx.Response(code, text="bad")

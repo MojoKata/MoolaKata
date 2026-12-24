@@ -15,7 +15,7 @@ day's growth chained together. Use it to compare with a benchmark or a fund.
 
 ## Money-weighted return (IRR) {#money-weighted-return}
 
-Your own return, a year (annualised), for your timing: it counts when your money went in, so money
+Your own return, a year (annualized), for your timing: it counts when your money went in, so money
 added before a rise earns more of it. It differs from the time-weighted return when you added or
 took money out.
 
@@ -42,6 +42,6 @@ is enabled in Settings › Prices; until then the chart says it has none yet.
 ## Returns by Period
 
 The time-weighted return of each account and the portfolio. Three and five years are shown a year
-(annualised); a dash means the history doesn't go back that far. An account marked **not shared**
+(annualized); a dash means the history doesn't go back that far. An account marked **not shared**
 is in the portfolio but not shared with you: it is named, with no figures, and left out of the
 portfolio's.

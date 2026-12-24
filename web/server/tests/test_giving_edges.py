@@ -143,7 +143,7 @@ def test_a_plan_chosen_that_isnt_there_is_not_found(jane):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"name": "  "}, "name", "name-missing", "The organisation's name."),
+        ({"name": "  "}, "name", "name-missing", "The organization's name."),
         ({"ein": "36-21670"}, "ein", "ein-invalid", "Nine digits, such as 36-2167053."),
         ({"ein": "36-216705X"}, "ein", "ein-invalid", "Nine digits, such as 36-2167053."),
         ({"pledge": "-1"}, "pledge", "amount-invalid", "More than zero."),
@@ -183,7 +183,7 @@ def test_an_organisation_keeps_its_ein_causes_and_pledge_tidy(jane):
         None,
     )
     refused(change(jane, "Orgzn", o, name=""), "name", "name-missing",
-            "The organisation's name.")  # fmt: skip
+            "The organization's name.")  # fmt: skip
 
 
 # ---- Donations (S7.9.3) ----
@@ -244,7 +244,7 @@ def test_a_donation_names_a_fund_an_organisation_and_a_transaction_that_are_ther
     refused(make(jane, "Dnatn", **{**cash, "kind": "daf-grant", "dafAccountId": bank["id"]}),
             "dafAccountId", "not-a-fund", "Choose a donor-advised fund.")  # fmt: skip
     refused(make(jane, "Dnatn", **{**cash, "organisationId": his["id"]}), "organisationId",
-            "organisation-unknown", "Choose an organisation.")  # fmt: skip
+            "organisation-unknown", "Choose an organization.")  # fmt: skip
     gone = add(jane, bank["id"], "-50.00", "2026-04-01")
     assert remove(jane, "Txn", gone).status_code == 200
     for missing in (gone["id"], new_id("Txn")):
@@ -390,7 +390,7 @@ def test_a_gift_is_named_by_its_fund_or_organisation_and_kept_once_that_is_delet
     organisation; deleting either keeps the gift. A deleted fund keeps its name, marked
     deleted, for its owner and read as the server (schema.md §6.4, the walk of Dec 3); one who
     reads the plan and was never shown the fund sees "Donor-advised fund" (S7.9.1). A deleted
-    organisation keeps its name alike, and one never shown it sees "An organisation"."""
+    organisation keeps its name alike, and one never shown it sees "An organization"."""
     fund = new_account(jane, name="Giving fund", type="daf", institution="Fidelity Charitable")
     bank = new_account(jane, name="Checking")
     add(jane, bank["id"], "20000.00", "2026-01-02")
@@ -421,7 +421,7 @@ def test_a_gift_is_named_by_its_fund_or_organisation_and_kept_once_that_is_delet
     plan = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", plan["id"], users={john_id: "read"})
     rows = john.get("/ui/api/giving/donations", params={"plan": plan["id"]}).json()["items"]
-    assert [d["name"] for d in rows] == ["An organisation", "Donor-advised fund"]
+    assert [d["name"] for d in rows] == ["An organization", "Donor-advised fund"]
 
 
 def test_a_gift_to_a_deleted_organisation_keeps_its_tax_treatment(server, jane):
@@ -455,8 +455,8 @@ def test_a_gift_to_a_deleted_organisation_keeps_its_tax_treatment(server, jane):
     share(jane, "giving-plan", plan["id"], users={john_id: "read"})
     rows = john.get("/ui/api/giving/donations", params={"plan": plan["id"]}).json()["items"]
     assert sorted((Decimal(d["amount"]), d["name"], d["deductible"]) for d in rows) == [
-        (50, "An organisation", True),
-        (300, "An organisation", False),
+        (50, "An organization", True),
+        (300, "An organization", False),
     ]
 
 
@@ -838,7 +838,7 @@ def test_a_refused_plan_or_organisation_is_its_first_refusals_code_and_words():
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "name-missing",
-        "The organisation's name.",
+        "The organization's name.",
     )
     assert [x.code for x in e.value.errors] == ["name-missing", "ein-invalid"]
 

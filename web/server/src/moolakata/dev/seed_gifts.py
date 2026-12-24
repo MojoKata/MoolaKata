@@ -78,7 +78,7 @@ def seed_gifts(s, people: dict) -> None:
             s.add(GiftPerson(giftId=g.id, personId=p.id, createdAt=now))
         return g
 
-    gift([lisa], "Watercolour set", "idea", gp=birthday)
+    gift([lisa], "Watercolor set", "idea", gp=birthday)
     gift([lisa], "Riding lessons, a block of five", "planned", year, "180", birthday, by=john)
     gift([lisa], "Horse encyclopedia", "idea")
     gift([lisa], "LEGO castle", "given", year - 1, "89.99", birthday)

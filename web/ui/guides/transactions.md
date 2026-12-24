@@ -17,7 +17,7 @@ you check **Exact case**; an amount equals, is at least, at most or between what
 is on, after, before or between, or in a period (*Last 30 days*, *This month*) that moves with
 the day; an account, a category or a tag is one of those you check, a category with its
 subcategories. **Negate** keeps the rest. Nothing given keeps the rows with no value: a
-Category filter with nothing checked keeps the **uncategorised**, to sort. Filter's box turns it
+Category filter with nothing checked keeps the **uncategorized**, to sort. Filter's box turns it
 off and on again, keeping what you gave; a column filtered shows a funnel by its name, which
 says the filter. The search above the list holds as well: a row must match both.
 
@@ -28,14 +28,14 @@ whole; **Reset › Filters** clears them all.
 
 ## Tags
 
-Each in its colour. A private tag is yours alone, and shows a padlock; a public one is the
+Each in its color. A private tag is yours alone, and shows a padlock; a public one is the
 household's, seen with the transaction by everyone who can see it. In the column's Filter a private
 tag shows its padlock too, apart from a public one of its name. The **Tags** tab lists them.
 
 ## Rules
 
-The **Rules** tab holds your categorisation rules: what a payee looks like, and the category,
-payee and tags to set. They run on what you import, and on the uncategorised when you choose. A
+The **Rules** tab holds your categorization rules: what a payee looks like, and the category,
+payee and tags to set. They run on what you import, and on the uncategorized when you choose. A
 transaction's own dialog offers **Make Rule** from it.
 
 ## Import
@@ -46,10 +46,10 @@ OFX, QFX or CSV into one of your accounts.
 
 Types a transaction by hand.
 
-## Categorise
+## Categorize
 
 Tick rows with their boxes (the box in the header ticks every row of the list, those not shown
-yet too), then **Categorise…** and choose the category. One row's category changes in its cell:
+yet too), then **Categorize…** and choose the category. One row's category changes in its cell:
 Enter or a double click opens the list; **Save** keeps what you changed, **Discard** puts it
 back.
 

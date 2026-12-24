@@ -221,7 +221,7 @@ function Beyond({ t, parts, type }) {
     parts.length
       ? 'split: ' +
         parts.map((p) =>
-          `${cats.byId[p.get('categoryId')]?.path || 'uncategorised'} ${money(p.get('amount'))}`
+          `${cats.byId[p.get('categoryId')]?.path || 'uncategorized'} ${money(p.get('amount'))}`
         ).join(', ')
       : null,
     t.get('reimbursable') != null
@@ -597,7 +597,7 @@ function InBudgets({ txn, rec }) {
             class="list-item"><span class="grow">${r.name}<div class="small dim">${left
               ? 'left out: counts nowhere in it'
               : `counts in ${
-                r.countsAs || 'nothing yet: uncategorised'
+                r.countsAs || 'nothing yet: uncategorized'
               }`}</div></span> <span class="small dim">Leave out</span>
                     <${Switch} on=${left} onChange=${(/** @type {boolean} */ on) => flip(r, on)}
                       label=${`Leave out of ${r.name}`} help="leave-out"
@@ -839,7 +839,7 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
             ${isDiscount(l) && i > 0
               // A discount follows its line's category (S9.8.9.4.1): that category, shown.
               ? html`<div class="small dim" style=${{ flex: '0 0 220px', paddingBottom: '18px' }}>${
-                cats.byId[choices[above[i]]?.get('categoryId') || '']?.path || 'Uncategorised'
+                cats.byId[choices[above[i]]?.get('categoryId') || '']?.path || 'Uncategorized'
               }</div>`
               : choices[i]
               ? html`
@@ -857,7 +857,7 @@ function SplitByLinesDialog({ close, t, draft, parts, receipt }) {
         html`
           <div
             class="list-item small"><span class="grow">${cats.byId[p.categoryId || '']?.path ||
-              'Uncategorised'}</span><${Amt} v=${String(p.amount)} /></div>
+              'Uncategorized'}</span><${Amt} v=${String(p.amount)} /></div>
         `
       )}
     </${Dialog}>

@@ -35,7 +35,7 @@ export const PAGES = [
   ['overlays', 'Dialogs, menus and the rest', OverlaysPage],
   ['notes', 'Notes', NotesPage],
   ['grid', 'Data grid', GridPage],
-  ['colour', 'Colour picker button', ColourPage],
+  ['colour', 'Color picker button', ColourPage],
   ['theme', 'Theme', ThemePage],
 ];
 

@@ -84,13 +84,13 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "green"},
-            "one of the palette's colours",
+            "one of the palette's colors",
         ),
         ("householdAvatar", {"kind": "initials", "initials": ["MK"]}, "one to three letters"),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": 3881815},
-            "one of the palette's colours",
+            "one of the palette's colors",
         ),
         # S16.1.1, S12.8.1.2: a colour that is none of the palette's own keys is refused, a
         # colour's value or a key past the palette alike, and before the letters, so both wrong
@@ -98,22 +98,22 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "#3b7a57"},
-            "one of the palette's colours",
+            "one of the palette's colors",
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "c13"},
-            "one of the palette's colours",
+            "one of the palette's colors",
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "C5"},
-            "one of the palette's colours",
+            "one of the palette's colors",
         ),
         (
             "householdAvatar",
             {"kind": "initials", "initials": "ABCD", "color": "c0"},
-            "one of the palette's colours",
+            "one of the palette's colors",
         ),
     ],
 )

@@ -463,7 +463,7 @@ def test_a_server_stopped_while_locked_or_uninitialised_has_nothing_to_stop(
     monkeypatch.setattr(listener, "run", serve)
     caplog.set_level(logging.INFO, "moolakata")
     assert asyncio.run(runtime.start(config)) == runtime.RESTART
-    assert "uninitialised, the page makes the key (S15.4.4)" in caplog.text
+    assert "uninitialized, the page makes the key (S15.4.4)" in caplog.text
 
 
 def test_the_certificate_task_loads_a_renewed_one_on_the_listeners_loop(server, monkeypatch):
@@ -1147,4 +1147,4 @@ def test_the_start_names_the_address_the_server_is_reached_at(
     monkeypatch.setattr(listener, "run", serve)
     caplog.set_level(logging.INFO, "moolakata")
     assert asyncio.run(runtime.start(config)) == 0
-    assert f"listening on {scheme}://10.0.0.5:37373: uninitialised" in caplog.text
+    assert f"listening on {scheme}://10.0.0.5:37373: uninitialized" in caplog.text

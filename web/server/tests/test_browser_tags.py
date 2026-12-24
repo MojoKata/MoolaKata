@@ -102,7 +102,7 @@ def test_each_tag_is_its_chip_with_its_kind_colour_and_counts(browser, household
     expect(trip).to_contain_text("public")
     colour = trip.locator("button.colour-btn")
     key = tagged["trip"]["colour"]
-    expect(colour).to_have_attribute("aria-label", f"Colour for “cov-trip”: {HUES[key]}")
+    expect(colour).to_have_attribute("aria-label", f"Color for “cov-trip”: {HUES[key]}")
     expect(trip.locator(".pill.chip")).to_have_attribute(
         "style", re.compile(rf"--tc:\s*var\(--{key}\)")
     )
@@ -121,7 +121,7 @@ def test_a_colour_chosen_from_the_menu_is_the_tags(browser, household, tagged):
     page, problems = tags_page(browser, h)
     trip = row(page, "cov-trip")
     trip.locator("button.colour-btn").click()
-    menu = page.get_by_role("menu", name="Colour for “cov-trip”")
+    menu = page.get_by_role("menu", name="Color for “cov-trip”")
     expect(menu.get_by_role("menuitemradio")).to_have_count(12)
     expect(menu.locator("[aria-checked=true]")).to_have_count(1)
     held = tags_of(h.c)["cov-trip:public"]["colour"]
@@ -130,7 +130,7 @@ def test_a_colour_chosen_from_the_menu_is_the_tags(browser, household, tagged):
         menu.get_by_role("menuitemradio", name=pick, exact=True).click()
     assert saved.value.ok, saved.value.text()
     expect(row(page, "cov-trip").locator("button.colour-btn")).to_have_attribute(
-        "aria-label", f"Colour for “cov-trip”: {pick}"
+        "aria-label", f"Color for “cov-trip”: {pick}"
     )
     assert tags_of(h.c)["cov-trip:public"]["colour"] == {"cyan": "c7", "magenta": "c12"}[pick]
     expect(row(page, "cov-trip").locator(".pill.chip")).to_have_attribute(
@@ -177,7 +177,7 @@ def test_make_public_beside_a_public_tag_of_its_name_says_the_private_one_joins_
     ask = page.get_by_role("alertdialog")
     expect(ask).to_contain_text(
         "A public cov-pair is there already: your 0 transactions and 0 receipts take that one,"
-        " and its colour, and your private tag goes. It can’t be undone."
+        " and its color, and your private tag goes. It can’t be undone."
     )
     ask.get_by_role("button", name="Yes").click()
     expect(pair).to_have_count(1)
@@ -263,7 +263,7 @@ def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, househo
     )
     colour = trip.locator("button.colour-btn")
     expect(colour).to_have_attribute("aria-disabled", "true")
-    expect(colour).to_have_attribute("data-tip", "Only Admin or an admin changes its colour")
+    expect(colour).to_have_attribute("data-tip", "Only Admin or an admin changes its color")
     colour.click(force=True)
     expect(page.locator(".menu.colour-menu")).to_have_count(0)
     expect(row(page, "cov-desk")).to_have_count(0)

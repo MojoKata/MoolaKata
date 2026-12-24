@@ -316,10 +316,10 @@ def test_a_households_colour_is_one_of_the_palette_one_per_person_and_stays_with
         return r.status_code, e["code"], e["field"], e["message"]
 
     r = create(jane, "LkCol", linkId=link_id, colour="c13")
-    assert refusal(r) == (422, "colour-invalid", "colour", "One of the palette's colours.")
+    assert refusal(r) == (422, "colour-invalid", "colour", "One of the palette's colors.")
     assert saved(create(jane, "LkCol", linkId=link_id, colour="c3"))
     r = create(jane, "LkCol", linkId=link_id, colour="c12")
-    assert refusal(r) == (409, "colour-chosen", "linkId", "A colour is chosen: change it.")
+    assert refusal(r) == (409, "colour-chosen", "linkId", "A color is chosen: change it.")
     with server.db.read(unscoped="test") as s:
         row = s.query(LinkColour).one()
         record = {"id": row.id, "version": row.version}

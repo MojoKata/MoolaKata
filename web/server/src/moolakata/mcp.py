@@ -237,7 +237,7 @@ def _gifts(srv, w, args):
 
 @tool(
     "get_giving",
-    "A year's giving: donations by organisation, the giving plan and what is left of it. "
+    "A year's giving: donations by organization, the giving plan and what is left of it. "
     "The user's own plan, or with `plan` the id of one shared with them for that year "
     "(listed under `shared`); one they can't read is refused.",
     {"year": {"type": "integer", "minimum": 1900, "maximum": 2200}, "plan": {"type": "string"}},

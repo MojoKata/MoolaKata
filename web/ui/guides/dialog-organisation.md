@@ -1,4 +1,4 @@
-# An Organisation
+# An Organization
 
 ## Name
 

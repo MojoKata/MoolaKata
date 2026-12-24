@@ -74,7 +74,7 @@ def test_a_donation_names_none_of_its_owners_organisations_once_deleted(jane):
     assert remove(jane, "Orgzn", food).status_code == 200
     refused(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
                  amount="50"), "organisationId", "organisation-unknown",
-            "Choose an organisation.")  # fmt: skip
+            "Choose an organization.")  # fmt: skip
 
 
 def test_a_donation_names_an_organisation_of_its_own_giving_not_one_of_a_plan_it_reads(
@@ -89,10 +89,10 @@ def test_a_donation_names_an_organisation_of_its_own_giving_not_one_of_a_plan_it
     shelter = org(john, "Night Shelter")
     cash = {"date": "2026-03-01", "kind": "cash", "amount": "25"}
     refused(make(john, "Dnatn", organisationId=food["id"], **cash), "organisationId",
-            "organisation-unknown", "Choose an organisation.")  # fmt: skip
+            "organisation-unknown", "Choose an organization.")  # fmt: skip
     d = made(make(john, "Dnatn", organisationId=shelter["id"], **cash))
     refused(change(john, "Dnatn", d, organisationId=food["id"]), "organisationId",
-            "organisation-unknown", "Choose an organisation.")  # fmt: skip
+            "organisation-unknown", "Choose an organization.")  # fmt: skip
 
 
 def test_a_plan_changed_is_one_the_caller_reads_and_not_deleted_whatever_the_session(server, jane):

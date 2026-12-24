@@ -130,7 +130,7 @@ A note.
 
 A private tag is yours alone, its padlock saying so; a public one is the household's, seen by
 everyone who can see the transaction and set by anyone who can change it. Each shows in its
-colour, set on **Transactions › Tags**. Type and the tags holding what you typed are listed, the
+color, set on **Transactions › Tags**. Type and the tags holding what you typed are listed, the
 most used first; ↓ and ↑ move to one, and Enter or a comma adds it, or the tag whose name is
 what you typed. Only a tag's whole name adds it: part of one stays in the box. A name no tag
 has: **New Tag** at the list's foot makes it, private while **Private** is on, public when you

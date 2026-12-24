@@ -63,9 +63,9 @@ def test_the_colour_chosen_for_the_window_is_kept(page, link):
     record, and the window reads its state again and takes it. The window's colour is what it
     reads, so each step waits for it there, never for the menu alone."""
     opened(page, link)
-    tile = page.locator(".user-tile").get_by_role("button", name="Colour for Jeremy & Candace")
+    tile = page.locator(".user-tile").get_by_role("button", name="Color for Jeremy & Candace")
     window = page.locator(".app.peer")
-    menu = page.get_by_role("menu", name="Colour for Jeremy & Candace")
+    menu = page.get_by_role("menu", name="Color for Jeremy & Candace")
 
     def chosen(colour: str) -> None:
         tile.click()
@@ -82,7 +82,7 @@ def test_the_colour_chosen_for_the_window_is_kept(page, link):
     if tinted(HUE["violet"]).search(window.get_attribute("style") or ""):
         chosen("teal")
     chosen("violet")
-    expect(tile).to_have_attribute("aria-label", "Colour for Jeremy & Candace: violet")
+    expect(tile).to_have_attribute("aria-label", "Color for Jeremy & Candace: violet")
     tile.click()
     expect(menu.get_by_role("menuitemradio")).to_have_count(12)
     on = menu.get_by_role("menuitemradio", name="violet", exact=True)

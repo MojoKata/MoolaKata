@@ -107,7 +107,7 @@ def test_a_reviewed_month_names_late_money_outside_the_plan_and_what_is_to_sort(
 
     assert changes() == []
     add(c, acct["id"], "-50.00", "2026-11-10", payee="Kiosk")
-    assert changes() == ["Uncategorised: 0 then, 1 now"]
+    assert changes() == ["Uncategorized: 0 then, 1 now"]
     add(c, acct["id"], "-900.00", "2026-11-12", payee="Vet", categoryId=cat["Entertainment"])
     assert "Entertainment: spent 0.00 then, 900.00 now, outside the plan" in changes()
     ally = new_account(c, name="Ally", type="savings", mask="2222")

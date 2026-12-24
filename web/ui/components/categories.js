@@ -143,7 +143,7 @@ export function CategoryField(p) {
       reset=${fallback ? { value: fallback.id, label: fallback.path } : undefined}
       options=${categoryOptions(
         p.only ? cats.list.filter(p.only) : cats.list,
-        p.first === undefined ? ['', 'Uncategorised'] : p.first,
+        p.first === undefined ? ['', 'Uncategorized'] : p.first,
       )}
       ...${own} />
   `;

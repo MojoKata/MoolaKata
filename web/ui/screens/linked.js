@@ -157,7 +157,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
         <${Avatar} name=${me.displayName} image=${me.avatar} id=${me.id} />
         <div class="user-text"><b>${me.displayName}</b><span>viewing ${h.serverName}</span></div>
         <${ColourButton} value=${h.colour}
-          label=${`Colour for ${h.name}`} onChange=${(/** @type {string} */ k) =>
+          label=${`Color for ${h.name}`} onChange=${(/** @type {string} */ k) =>
     chooseColour(id, h, k).then(reload)} />
       </div>
     </aside>
@@ -700,7 +700,7 @@ const DONATION_COLUMNS = [
   },
   {
     id: 'organisation',
-    header: 'Organisation',
+    header: 'Organization',
     width: 260,
     grow: true,
     sortable: true,

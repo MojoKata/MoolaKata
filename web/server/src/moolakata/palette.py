@@ -11,7 +11,7 @@ from .errors import refuse
 SIZE = 12
 KEYS = tuple(f"c{n}" for n in range(1, SIZE + 1))
 KEY = re.compile(r"c([1-9][0-9]*)")
-REFUSED = "One of the palette's colours."
+REFUSED = "One of the palette's colors."
 
 
 def in_turn(n: int) -> str:

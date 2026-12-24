@@ -1,6 +1,6 @@
 # Taxes: Giving
 
-Charitable donations for Schedule A, with their acknowledgements.
+Charitable donations for Schedule A, with their acknowledgments.
 
 ![Giving](shots/taxes-giving.png)
 
@@ -12,9 +12,9 @@ out.
 ## Deductible
 
 Deductible donations: cash, goods, appreciated shares and donor-advised-fund contributions, each
-with its acknowledgement. One is needed for any single gift of $250 or more.
+with its acknowledgment. One is needed for any single gift of $250 or more.
 
 ## Not Deducted
 
-QCDs (excluded from income instead), grants from a donor-advised fund, and gifts to organisations
+QCDs (excluded from income instead), grants from a donor-advised fund, and gifts to organizations
 that aren't deductible.
