@@ -477,6 +477,25 @@ def test_a_read_grid_edits_nothing_and_marks_a_refused_value(page, kit):
     expect(g.locator(".grid-resize")).to_have_count(0)
 
 
+def test_a_gallery_card_still_coming_is_a_placeholder_with_no_id(page, kit):
+    """A gallery's card carries its record's id as data-id (S17.3.10.6), row.id where no rowKey
+    is given; one whose block hasn't come is the placeholder, and carries none."""
+    open_page(page, kit, "grid")
+    demo = page.locator("[data-demo='gallery']")
+    demo.scroll_into_view_if_needed()
+    cards = demo.locator(".gallery [role='listitem']")
+    expect(cards).to_have_count(12)
+    expect(demo.locator(".gallery [role='listitem'][data-id]")).to_have_count(4)
+    expect(cards.nth(0)).to_have_attribute("data-id", "c0")
+    waiting = demo.locator(".gallery [role='listitem']:not([data-id])")
+    expect(waiting).to_have_count(8)
+    expect(waiting.first).to_have_text("Loading…")
+    demo.get_by_role("button", name="Load the Rest").click()
+    expect(waiting).to_have_count(0)
+    expect(cards.nth(11)).to_have_attribute("data-id", "c11")
+    expect(cards.nth(11)).to_have_text("Receipt 12")
+
+
 def test_the_grids_name_their_parts_for_screen_readers(page, kit):
     open_page(page, kit, "grid")
     g = grid(page, "held")

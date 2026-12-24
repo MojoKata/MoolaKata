@@ -92,6 +92,7 @@ export const DEMOS = /** @type {Record<string, (string | null)[]>} */ ({
     'edit',
     'tools',
     'flow',
+    'gallery',
   ],
   theme: ['tokens', 'icons'],
   colour: ['colour-icon', 'colour-swatch', 'colour-off', 'colour-past'],
