@@ -245,7 +245,48 @@ def amounts(
         return {}
     inside = set(accounts) | (inside or set())
     out = _Totals(first, by_txn)
-    txns = s.scalars(
+    _count(s, _read(s, accounts, start, end), tr, lambda t: (out, moved, inside))
+    return dict(out)
+
+
+@dataclass
+class Counted:
+    """One part's amounts (`amounts_by`): the signed total per category, the first day each
+    was counted on, and the transfers to sort."""
+
+    totals: dict[str, Decimal] = field(default_factory=dict)
+    first: dict[str, dt.date] = field(default_factory=dict)
+    moved: list[Moved] = field(default_factory=list)
+
+
+def amounts_by(
+    s: Session, accounts: list[str], start: dt.date, end: dt.date, part, *, tr: Tree
+) -> dict:
+    """`amounts` in parts, the accounts' transactions between two dates read once: `part(t)`
+    names a transaction's part and every account the budget counts with it then (`inside`,
+    S7.3.2), or gives None to pass it by. A part has what `amounts` gives for its transactions
+    alone."""
+    parts: dict = {}
+
+    def place(t):
+        got = part(t)
+        if got is None:
+            return None
+        k, inside = got
+        if k not in parts:
+            c = Counted()
+            parts[k] = (c, _Totals(c.first))
+        c, out = parts[k]
+        return out, c.moved, inside
+
+    _count(s, _read(s, accounts, start, end), tr, place)
+    for c, out in parts.values():
+        c.totals = dict(out)
+    return {k: c for k, (c, _) in parts.items()}
+
+
+def _read(s: Session, accounts: list[str], start: dt.date, end: dt.date) -> list[Transaction]:
+    return s.scalars(
         ordered(
             select(Transaction).where(
                 Transaction.accountId.in_(accounts),
@@ -256,6 +297,13 @@ def amounts(
             "oldest first",
         )
     ).all()
+
+
+def _count(s: Session, txns: list[Transaction], tr: Tree, place) -> None:
+    """Each transaction counted into the totals `place(t)` gives it with the transfers to sort
+    and every account counted with it (`inside`), or passed by when it gives None."""
+    placed = [(t, at) for t in txns if (at := place(t)) is not None]
+    txns = [t for t, _ in placed]
     others = other_halves(s, [t.transferId for t in txns if t.transferId])
     ids = [t.id for t in txns]
     splits: dict[str, list[Split]] = defaultdict(list)
@@ -274,7 +322,7 @@ def amounts(
     # Spending awaited or paid back isn't counted, nor the part of a deposit that paid it (S2.9).
     paying = reimbursements.paired_out(s, ids)
     loans_seen: dict[str, dict] = {}
-    for t in txns:
+    for t, (out, moved, inside) in placed:
         out.day, out.txn = t.date, t.id
         if t.id in tr.skip:
             continue  # left out of this budget (S7.3.5)
@@ -314,7 +362,6 @@ def amounts(
             moved.append(
                 Moved(t.id, t.date, t.accountId, other.accountId, t.amount, t.payee, other.deleted)
             )
-    return dict(out)
 
 
 class _Totals(defaultdict):
@@ -427,16 +474,16 @@ def uncategorised(
     start: dt.date,
     end: dt.date,
     skip: frozenset[str] = frozenset(),
-) -> int:
+) -> dict[tuple[str, dt.date], int]:
     """The transactions in the accounts between two dates that still need a category, less
-    those the budget leaves out (`skip`, S7.3.5)."""
+    those the budget leaves out (`skip`, S7.3.5), counted by account and month."""
     from ..categories import needs_category
 
     if not accounts:
-        return 0
-    ids = s.scalars(
+        return {}
+    rows = s.execute(
         ordered(
-            select(Transaction.id).where(
+            select(Transaction.accountId, Transaction.date, Transaction.id).where(
                 Transaction.accountId.in_(accounts),
                 Transaction.deleted == false(),
                 Transaction.date >= start,
@@ -447,7 +494,11 @@ def uncategorised(
             model=Transaction,
         )
     )
-    return sum(1 for x in ids if x not in skip)
+    out: dict[tuple[str, dt.date], int] = defaultdict(int)
+    for account_id, day, txn_id in rows:
+        if txn_id not in skip:
+            out[(account_id, month_of(day))] += 1
+    return dict(out)
 
 
 def lines(s: Session, budget: Budget) -> list[BudgetLine]:

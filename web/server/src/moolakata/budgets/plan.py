@@ -75,14 +75,12 @@ def main_account(
     basis = Source(s, b, viewer)
     got: dict[str, Decimal] = defaultdict(lambda: ZERO)
     last = month_of(today)
-    m = add_months(last, -11)
-    while m <= last:
-        for a in basis.month(m).accounts:
+    for mt in basis.span(add_months(last, -11), last).values():
+        for a in mt.accounts:
             for cid, amt in a.totals.items():
                 c = basis.tree.by_id.get(cid)
                 if c is not None and c.kind == "income":
                     got[a.accountId] += amt
-        m = add_months(m, 1)
     best, most = None, ZERO
     for a in accounts:
         if got[a] > most:

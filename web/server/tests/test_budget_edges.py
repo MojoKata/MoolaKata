@@ -348,6 +348,38 @@ def test_two_databases_at_one_version_never_share_a_kept_month(monkeypatch):
     assert len(cache._months) == 2
 
 
+def test_months_not_kept_are_worked_out_together_and_each_kept(monkeypatch):
+    """S7.3.10: of the months' totals asked for, the kept are handed back and the rest worked
+    out in one call, in their order, each then kept, the least recently used dropped past the
+    limit; with CHECK, a kept one is worked out again on its own and fails on a difference."""
+    from moolakata.budgets import cache
+
+    _kept_by_one_version(monkeypatch, cache)
+    monkeypatch.setattr(cache, "_totals", type(cache._totals)())
+    monkeypatch.setattr(cache, "_database", lambda s: 1)
+    monkeypatch.setattr(cache, "CHECK", False)
+    asked = []
+
+    def work(keys):
+        asked.append(list(keys))
+        return [k[-1].upper() for k in keys]
+
+    assert cache.totals(None, [("B", "b")], work) == ["B"]
+    assert cache.totals(None, [("B", "a"), ("B", "b"), ("B", "c")], work) == ["A", "B", "C"]
+    assert asked == [[("B", "b")], [("B", "a"), ("B", "c")]]
+    assert list(cache._totals.values()) == ["B", "A", "C"]
+    monkeypatch.setattr(cache, "CHECK", True)
+    asked.clear()
+    assert cache.totals(None, [("B", "a"), ("B", "b")], work) == ["A", "B"]
+    assert asked == [[("B", "a")], [("B", "b")]]
+    with pytest.raises(cache.Stale):
+        cache.totals(None, [("B", "a")], lambda keys: ["other"])
+    monkeypatch.setattr(cache, "KEEP_TOTALS", 2)
+    monkeypatch.setattr(cache, "CHECK", False)
+    cache.totals(None, [("B", "d")], work)
+    assert list(cache._totals.values()) == ["A", "D"]  # "a" the last asked for
+
+
 def test_refresh_forgets_only_its_own_budgets_months(monkeypatch):
     """S7.3.10: Refresh works a budget's months out again on their next read; another budget's
     stay kept."""

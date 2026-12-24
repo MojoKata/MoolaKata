@@ -1299,8 +1299,9 @@ def test_a_split_loan_payment_counts_only_the_parts_it_has(server, frozen):
 
 
 def test_a_month_counts_what_still_needs_a_category_in_its_accounts_and_dates(unscoped):
-    """S7.3.1, S7.4: between two dates inclusive, in the accounts asked about, never a deleted
-    transaction nor one the budget leaves out (S7.3.5); with no accounts, none."""
+    """S7.3.1, S7.4: between two dates inclusive, in the accounts asked about, by account and
+    month, never a deleted transaction nor one the budget leaves out (S7.3.5); with no
+    accounts, none."""
     s, owner = unscoped
     w = _figures_world(s, owner)
     _txn(s, w, "-1", SEP1)
@@ -1315,9 +1316,17 @@ def test_a_month_counts_what_still_needs_a_category_in_its_accounts_and_dates(un
                             kind="withdrawal", amount=Decimal("-8"))  # fmt: skip
     s.add(elsewhere)
     s.flush()
-    assert uncategorised(s, [w.Checking], SEP1, SEP30, frozenset({left_out.id})) == 2
-    assert uncategorised(s, [w.Checking], SEP1, SEP30) == 3
-    assert uncategorised(s, [], SEP1, SEP30) == 0
+    sep = (w.Checking, SEP1)
+    assert uncategorised(s, [w.Checking], SEP1, SEP30, frozenset({left_out.id})) == {sep: 2}
+    assert uncategorised(s, [w.Checking], SEP1, SEP30) == {sep: 3}
+    assert uncategorised(s, [], SEP1, SEP30) == {}
+    aug, oct = dt.date(2026, 8, 1), dt.date(2026, 10, 1)
+    assert uncategorised(s, [w.Checking, w.Savings], aug, dt.date(2026, 10, 31)) == {
+        (w.Checking, aug): 1,
+        sep: 3,
+        (w.Checking, oct): 1,
+        (w.Savings, SEP1): 1,
+    }
 
 
 def _budget(s, owner):

@@ -33,6 +33,7 @@ from . import (
     in_force,
     line_of,
     month_end,
+    month_of,
     other_halves,
 )
 
@@ -94,9 +95,10 @@ def month(basis, target: dt.date) -> EnvelopeMonth:
     line: dict[str, Decimal] = defaultdict(lambda: ZERO)
     m = first
     out = None
+    every_month = basis.span(first, target)
     while m <= target:
         # The accounts the budget counted that month (S7.1.7).
-        this = basis.month(m)
+        this = every_month[m]
         cards = [a for a in this.accounts if a.card]
         cash_accts = [a for a in this.accounts if not a.card]
         plan: dict = in_force(every, m)
@@ -186,9 +188,12 @@ def _covered_first(tr: Tree, plan: dict, cards: list, cat_id: str) -> list[str]:
     return [a.accountId for a in sorted(cards, key=charged)]
 
 
-def _payments(s: Session, card_ids: list[str], inside: set[str], m: dt.date) -> dict[str, Decimal]:
-    """Payments to each card in the month: transfers in from the budget's other accounts."""
-    if not card_ids:
+def _payments(
+    s: Session, card_ids: list[str], inside: dict[dt.date, set[str]]
+) -> dict[tuple[str, dt.date], Decimal]:
+    """Payments to each card in each month `inside` names, by card and month: transfers in
+    from the accounts the budget counts that month."""
+    if not card_ids or not inside:
         return {}
     ins = s.scalars(
         ordered(
@@ -197,15 +202,16 @@ def _payments(s: Session, card_ids: list[str], inside: set[str], m: dt.date) -> 
                 Transaction.deleted == false(),
                 Transaction.transferId.is_not(None),
                 Transaction.amount > 0,
-                Transaction.date >= m,
-                Transaction.date <= month_end(m),
+                Transaction.date >= min(inside),
+                Transaction.date <= month_end(max(inside)),
             ),
             "oldest first",
         )
     ).all()
     others = {k: o.accountId for k, o in other_halves(s, [t.transferId for t in ins]).items()}
-    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    out: dict[tuple[str, dt.date], Decimal] = defaultdict(lambda: ZERO)
     for t in ins:
-        if others.get(t.transferId) in inside:
-            out[t.accountId] += t.amount
+        m = month_of(t.date)
+        if m in inside and others.get(t.transferId) in inside[m]:
+            out[(t.accountId, m)] += t.amount
     return dict(out)
