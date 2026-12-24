@@ -472,8 +472,9 @@ def _sourced(reader, b: str, screen: str, params=None):
 def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_source(server, jane):  # noqa: F811
     """S11.3, S10.3.4: Bart's linked budget, which counts Jane's Checking, shared with him, and
     her card, not shared, shows what Lee, reading the same at the source, sees: the same
-    figures, the card named with its id in the recurring payments as one entry of what they
-    come to a month, with no payee or date (S7.5.3), none of its transactions. (The month's
+    figures, the card named with its id in the recurring payments as an entry of what its money
+    in comes to a month and one of its money out, with no payee or date (S7.5.3), none of its
+    transactions. (The month's
     lists to sort and of moves are compared on their own.)"""
     from moolakata import clock
 
@@ -486,6 +487,7 @@ def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_sourc
         day = (month - dt.timedelta(days=28 * m)).replace(day=2).isoformat()
         _txn(jane, a, day, amount="2000.00", categoryId=pay, payee="Payroll")
         _txn(jane, card, day, amount="-15.49", categoryId=food, payee="Netflix")
+        _txn(jane, card, day, amount="20.00", categoryId=pay, payee="Cashback")
     b, lee, engine = _reader_and_copy(server, jane, a, card, shared=(a,))
     with engine.connect() as conn:
         for screen in ("month", "trends", "cash-flow", "recurring"):
@@ -500,8 +502,12 @@ def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_sourc
         (r["payee"], r["accountName"], r["every"], r["usual"], r["next"])
         for r in recurring
         if r["accountId"] == card
-    ] == [(None, "Visa", "month", Decimal("-15.49"), None)]
-    assert "Netflix" not in str(recurring) and "Payroll" in str(recurring)
+    ] == [
+        (None, "Visa", "month", Decimal("20.00"), None),
+        (None, "Visa", "month", Decimal("-15.49"), None),
+    ]
+    assert "Netflix" not in str(recurring) and "Cashback" not in str(recurring)
+    assert "Payroll" in str(recurring)
     with server.db.read(unscoped="test") as s:
         from sqlalchemy import select
 

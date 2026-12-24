@@ -170,6 +170,28 @@ export class PagedRows {
     this.#changed();
   }
 
+  /**
+   * A row the caller heard was deleted, taken out at once by its key, so nothing of it is drawn
+   * or asked for again. The rows after it move up one: its block is read again, the last place
+   * held until it comes, and the blocks after it are let go, to be read again as they come into
+   * view, since the server's offsets moved too. One not held is nothing to take out.
+   * @param {string} k
+   */
+  drop(k) {
+    if (!this.key) return;
+    const key = this.key;
+    for (const [b, rows] of this.blocks) {
+      const at = rows.findIndex((r) => key(r) === k);
+      if (at < 0) continue;
+      this.blocks.set(b, [...rows.slice(0, at), ...rows.slice(at + 1)]);
+      for (const later of [...this.blocks.keys()]) if (later > b) this.blocks.delete(later);
+      this.count = Math.max(0, this.count - 1);
+      this.#changed();
+      if (!this.pending.has(b)) this.#load(b);
+      return;
+    }
+  }
+
   /** Ask again after a failure: the rows in view are fetched when next wanted. */
   retry() {
     this.failed = null;

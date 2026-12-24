@@ -10,6 +10,11 @@ import { parseJson } from '../kit/dec.js';
 export const changes = signal(/** @type {Record<string, number>} */ ({}));
 /** The navigation's counts, from the server. */
 export const badges = signal(/** @type {Record<string, number>} */ ({}));
+/**
+ * The records the stream said were deleted while this page was open, by id: a list showing one
+ * drops it at once, before it asks for anything of it (S12.6).
+ */
+export const deleted = signal(/** @type {Set<string>} */ (new Set()));
 /** True once the server says it runs another version than this page (S12.1.4). */
 export const updated = signal(false);
 
@@ -21,6 +26,11 @@ let onEnded = () => {};
 /** @param {string} kind */
 function bump(kind) {
   changes.value = { ...changes.value, [kind]: (changes.value[kind] || 0) + 1 };
+}
+
+/** @param {string} id a record the stream said was deleted */
+export function gone(id) {
+  if (!deleted.value.has(id)) deleted.value = new Set([...deleted.value, id]);
 }
 
 /** The navigation's counts again, after something that changes them. */
@@ -57,6 +67,10 @@ export function connect(ended) {
   ) {
     source.addEventListener(kind, () => bump(kind));
   }
+  source.addEventListener('receipt', (e) => {
+    const data = parseJson(/** @type {MessageEvent} */ (e).data || '{}');
+    if (data?.deleted && data.id) gone(data.id);
+  });
   // A new alert shows at once, with its count on the badge (S12.11.4). The event names no
   // alert (S12.6): the newest is read through the API.
   source.addEventListener('alert', () => {

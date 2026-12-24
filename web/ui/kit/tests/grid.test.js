@@ -408,6 +408,46 @@ Deno.test('a block fetched before its neighbour is checked when the neighbour co
   equal(s.stale, true);
 });
 
+Deno.test('a row heard deleted goes at once, its block read again and the later ones let go', async () => {
+  const sv = server(300);
+  const s = new PagedRows({ fetch: sv.fetch, block: 100, key: String });
+  let told = 0;
+  s.listen(() => told++);
+  s.want(0, 10);
+  sv.asked[0].answer();
+  await settle();
+  s.want(100, 210);
+  sv.asked[1].answer();
+  sv.asked[2].answer();
+  await settle();
+  equal([[...s.blocks.keys()].sort(), told], [[0, 1, 2], 3]);
+  // Deleted at the server, and heard: the rows after it move up one, the block's last place
+  // held until it is read again.
+  sv.rows.splice(sv.rows.indexOf(150), 1);
+  s.drop('150');
+  equal([s.count, s.row(149), s.row(150), s.row(199), [...s.blocks.keys()], told], [
+    299,
+    149,
+    151,
+    undefined,
+    [0, 1],
+    4,
+  ]);
+  equal(sv.asked.map((a) => [a.offset, a.limit]).slice(3), [[99, 102]]);
+  sv.asked[3].answer();
+  await settle();
+  equal([s.row(199), s.stale, s.pending.size], [200, false, 0]);
+  // One not held, or a source with no key, is nothing to take out.
+  s.drop('999');
+  equal([s.count, sv.asked.length], [299, 4]);
+  const keyless = new PagedRows({ fetch: sv.fetch, block: 100 });
+  keyless.want(0, 10);
+  sv.asked[4].answer();
+  await settle();
+  keyless.drop('3');
+  equal([keyless.count, keyless.row(3)], [299, 3]);
+});
+
 Deno.test('a total that moves makes the result stale; out of date by the check too; a reset reads afresh', async () => {
   const sv = server(300);
   const s = new PagedRows({ fetch: sv.fetch, block: 100 });

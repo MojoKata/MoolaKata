@@ -126,8 +126,8 @@
          its tooltip *Private: only you see it*.
          1. **Its colour** is one of the palette's (S12.8.1), the colours charts draw with
             too, so it reads in the dark and the light theme alike. It is stored on the tag, as
-            its key, and given when the tag is made, in turn: the count of tags its maker sees
-            then (their private tags and the household's public ones), modulo the palette's
+            its key, and given when the tag is made: the one it is made with, or, made without
+            one, the next in turn: the count of tags its maker sees then (their private tags and the household's public ones), modulo the palette's
             size, so tags made one after another differ. A colour that is none of the palette's
             keys is refused, at the colour (*One of the palette's colours.*).
          2. **Changed on the Tags page** (S12.2.3.3), with the tag's colour picker button

@@ -112,8 +112,8 @@ preparer.
          name, with their parents; each year's Gifts and Giving amounts
          (S7.3.6) and its savings lines' projections, named only when the viewer may read
          them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5), but
-         of an account not shared with the viewer only one entry, its name and what its series
-         come to a month (S7.5.3).
+         of an account not shared with the viewer only its name and what its series of money in,
+         and of money out, come to a month, an entry each (S7.5.3).
          The source's own screens are worked out from the same
          totals, so both sides show the same figures, and the linked window draws the month's
          lists to sort and of moves as a reader there sees them. A plan from history (S7.1.5) is

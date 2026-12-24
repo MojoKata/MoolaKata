@@ -8,8 +8,12 @@
    alert (its count, never its title), the badges' counts (S12.1.1.1; to each user a write
    or the clock moved them for), a save, bulk
    categorise or rules applied (to the user who made it, so their other pages read again),
-   transactions written, by anyone or anything (to everyone who can read their accounts), an
+   transactions written, by anyone or anything (to everyone who can read their accounts), a
+   receipt read, by its id (to its owner), a receipt deleted, by its id (to everyone who could
+   read it as the save began, through whatever it was kept with: its access, S9.6), an
    Activity entry made (to everyone it shows to), and the server's version. A long list asks its
-   out-of-date check when one of these says its data changed (S12.20.1.1). A screen whose data changed reloads it through its usual routes. The stream never
+   out-of-date check when one of these says its data changed (S12.20.1.1); a receipt the
+   stream says was deleted goes from a receipts list at once, in either view, before its card
+   asks for anything of it. A screen whose data changed reloads it through its usual routes. The stream never
    extends the session, ends after a few minutes (the browser reconnects), and takes the page
    to sign-in or *account is disabled* when the session ends.

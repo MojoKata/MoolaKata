@@ -1374,15 +1374,18 @@ const changedBy = (r) =>
   }`;
 
 /**
- * A recurring row's payee and account; an account not shared with the viewer is one row, by its
- * name, of what its series come to a month (S7.5.3). The linked window draws it alike.
+ * A recurring row's payee and account; an account not shared with the viewer is a row, by its
+ * name, of what its series of money in come to a month, and one of its money out (S7.5.3). The
+ * linked window draws it alike.
  * @param {any} r
  */
 export const recurringPayee = (r) =>
   r.payee == null
     ? html`
       <div>${r.accountName} <${StatePill}
-          why="Not shared with you: what its recurring payments come to a month">not shared</${StatePill}></div>
+          why=${`Not shared with you: what its recurring money ${
+            dec(r.usual).lt(0) ? 'out' : 'in'
+          } comes to a month`}>not shared</${StatePill}></div>
     `
     : html`<div>${r.payee}<div class="small dim">${r.accountName}</div></div>`;
 
