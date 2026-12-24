@@ -339,7 +339,7 @@ def test_a_secondary_line_is_found():
       <${Empty}>No saved plans yet, so far, in this book</${Empty}>
       <div class="notice"><span class="small">Nothing is backed up first for this one.</span></div>
       <${Dialog} title="A" note="It works once, for twenty-four hours." />
-      <${Field} label="B" hint=${big ? 'A written acknowledgement is needed for it.' : null} />`;
+      <${Field} label="B" hint=${big ? 'A written acknowledgment is needed for it.' : null} />`;
 const WHY = 'Its latest valuation is over a year old now.';"""
     assert [w for _, w in uitext.secondary_lines(src)] == [
         "What this dialog is for, in a sentence here.",
@@ -348,7 +348,7 @@ const WHY = 'Its latest valuation is over a year old now.';"""
         "Its latest valuation is over a year old now.",
         "Due on …, and paid from the joint account.",
         "It works once, for twenty-four hours.",
-        "A written acknowledgement is needed for it.",
+        "A written acknowledgment is needed for it.",
     ]
 
 

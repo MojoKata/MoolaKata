@@ -372,9 +372,9 @@ def test_every_password_field_has_an_eye_that_reveals_it(page):
     assert page.input_value("#f-current-password") == "secret words"
 
 
-def test_categorise_and_share_through_the_app(page):
+def test_categorize_and_share_through_the_app(page):
     visit(page, "/ui/transactions?category=none")
-    # The grid's rows (S12.20): two ticked, then Categorise… asks the category.
+    # The grid's rows (S12.20): two ticked, then Categorize… asks the category.
     page.wait_for_selector(".grid-item > .grid-row:not(.loading) .grid-tick")
     boxes = page.locator(".grid-item > .grid-row:not(.loading) .grid-tick")
     boxes.nth(0).click()

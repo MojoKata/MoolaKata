@@ -227,17 +227,17 @@ def test_upcoming_finds_a_series_in_the_last_fifteen_months_of_live_transactions
     ]  # Pool's, all deleted: none
 
 
-# ---- To categorise and lots without a basis (S12.2.1) ----
+# ---- To categorize and lots without a basis (S12.2.1) ----
 
 
 def _kinds(c, *kinds: str) -> list[dict]:
     return [a for a in dash(c)["attention"] if a["kind"] in kinds]
 
 
-def test_to_categorise_counts_each_money_in_or_out_left_without_a_category(server, jane):
+def test_to_categorize_counts_each_money_in_or_out_left_without_a_category(server, jane):
     """S12.2.1: what needs a category is each deposit or withdrawal in an account the reader
-    may change, with no category, not a transfer and not split into categorised parts; one
-    the reader may only read is another's to categorise."""
+    may change, with no category, not a transfer and not split into categorized parts; one
+    the reader may only read is another's to categorize."""
     from test_budgets import cats
 
     make_user(server, "john", sex="male")
@@ -258,36 +258,36 @@ def test_to_categorise_counts_each_money_in_or_out_left_without_a_category(serve
     add(jane, bank["id"], "-175.00", "2026-09-04", payee="City Utilities",
         splits=[{"amount": "-100.00", "categoryId": cat["Food › Dining out"]},
                 {"amount": "-75.00", "categoryId": cat["Food › Groceries"]}])  # fmt: skip
-    assert _kinds(jane, "uncategorised") == []
+    assert _kinds(jane, "uncategorized") == []
     add(jane, bank["id"], "-12.00", "2026-09-05", payee="Kiosk")
-    assert _kinds(jane, "uncategorised") == [
-        {"kind": "uncategorised", "count": 1, "text": "1 transaction to categorize",
+    assert _kinds(jane, "uncategorized") == [
+        {"kind": "uncategorized", "count": 1, "text": "1 transaction to categorize",
          "link": "/ui/transactions?category=none"},
     ]  # fmt: skip
     add(jane, bank["id"], "25.00", "2026-09-06", kind="deposit", payee="Refund")
-    assert _kinds(jane, "uncategorised") == [
-        {"kind": "uncategorised", "count": 2, "text": "2 transactions to categorize",
+    assert _kinds(jane, "uncategorized") == [
+        {"kind": "uncategorized", "count": 2, "text": "2 transactions to categorize",
          "link": "/ui/transactions?category=none"},
     ]  # fmt: skip
 
 
-def _listed_to_categorise(c) -> list[str]:
+def _listed_to_categorize(c) -> list[str]:
     r = c.get("/ui/api/transactions", params={"filter": '{"category": null}'})
     assert r.status_code == 200, r.text
     return sorted(t["payee"] for t in r.json()["items"])
 
 
-def test_to_categorise_counts_interest_left_without_a_category_as_its_list_does(jane):
+def test_to_categorize_counts_interest_left_without_a_category_as_its_list_does(jane):
     """S7.3.1, S12.2.1: the Dashboard's count is of what its link lists: interest left
-    without a category is to categorise as a withdrawal is (GH #852)."""
+    without a category is to categorize as a withdrawal is (GH #852)."""
     bank = new_account(jane, openingBalance="1000.00", openingDate="2026-01-01")
     add(jane, bank["id"], "1.25", "2026-09-01", kind="interest", payee="Interest paid")
-    assert _listed_to_categorise(jane) == ["Interest paid"]
-    assert [a["count"] for a in _kinds(jane, "uncategorised")] == [1]
+    assert _listed_to_categorize(jane) == ["Interest paid"]
+    assert [a["count"] for a in _kinds(jane, "uncategorized")] == [1]
 
 
-def test_to_categorise_counts_a_split_with_a_part_left_without_a_category(jane):
-    """S7.3.1: a transaction is uncategorised while a split of it has no category (GH #852)."""
+def test_to_categorize_counts_a_split_with_a_part_left_without_a_category(jane):
+    """S7.3.1: a transaction is uncategorized while a split of it has no category (GH #852)."""
     from test_budgets import cats
 
     bank = new_account(jane, openingBalance="1000.00", openingDate="2026-01-01")
@@ -295,16 +295,16 @@ def test_to_categorise_counts_a_split_with_a_part_left_without_a_category(jane):
     add(jane, bank["id"], "-175.00", "2026-09-04", payee="City Utilities",
         splits=[{"amount": "-100.00", "categoryId": cat["Food › Dining out"]},
                 {"amount": "-75.00"}])  # fmt: skip
-    assert _listed_to_categorise(jane) == ["City Utilities"]
-    assert [a["count"] for a in _kinds(jane, "uncategorised")] == [1]
+    assert _listed_to_categorize(jane) == ["City Utilities"]
+    assert [a["count"] for a in _kinds(jane, "uncategorized")] == [1]
 
 
-def test_to_categorise_and_a_missing_basis_leave_out_what_was_deleted(server, jane):
+def test_to_categorize_and_a_missing_basis_leave_out_what_was_deleted(server, jane):
     """What needs a category or a basis counts nothing deleted: a deleted transaction, a
     deleted lot; and a transaction whose parts were all deleted needs its category again.
     Read as the server, where only `_attention`'s own filters keep deleted rows out and an
     account the reader may only read is left to its writers; a cash line holding an
-    instrument is never to categorise, whatever its kind."""
+    instrument is never to categorize, whatever its kind."""
     from types import SimpleNamespace
 
     from moolakata.store.entities.accounts import Lot, Split, Transaction
@@ -351,8 +351,8 @@ def test_to_categorise_and_a_missing_basis_leave_out_what_was_deleted(server, ja
         s.flush()
         caller = SimpleNamespace(id=jane_id, admin=False)
         got = dashboard._attention(s, caller, [], [bank["id"]], T0.date(), False)
-    assert [(a.kind, a.count) for a in got if a.kind in ("uncategorised", "basis-missing")] == [
-        ("uncategorised", 2),  # `live` and `unsplit`
+    assert [(a.kind, a.count) for a in got if a.kind in ("uncategorized", "basis-missing")] == [
+        ("uncategorized", 2),  # `live` and `unsplit`
         ("basis-missing", 1),  # `held`'s live one
     ]
 
@@ -490,7 +490,7 @@ def test_giving_on_pace_or_without_a_plan_needs_nothing(server, jane):
     assert attention(jane, "giving-behind") == []
     _plan(jane, amount="100")
     org = made(make(jane, "Orgzn", name="Food Bank"))
-    made(make(jane, "Dnatn", organisationId=org["id"], date="2026-09-01", kind="cash",
+    made(make(jane, "Dnatn", organizationId=org["id"], date="2026-09-01", kind="cash",
                 amount="80"))  # fmt: skip
     assert attention(jane, "giving-behind") == []
 
@@ -502,7 +502,7 @@ def test_giving_a_dollar_behind_its_pace_needs_attention_and_on_it_nothing(jane)
     org = made(make(jane, "Orgzn", name="Food Bank"))
 
     def give(amount):
-        made(make(jane, "Dnatn", organisationId=org["id"], date="2026-09-01", kind="cash",
+        made(make(jane, "Dnatn", organizationId=org["id"], date="2026-09-01", kind="cash",
                   amount=amount))  # fmt: skip
 
     give("864")  # the pace on Sep 20 is $865

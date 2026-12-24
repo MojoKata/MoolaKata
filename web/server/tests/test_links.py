@@ -309,8 +309,8 @@ def test_a_peers_avatar_on_a_key_past_this_palette_is_kept_on_the_one_it_folds_o
 
 
 @pytest.mark.parametrize("color", ["#a98bff", "#808080", "teal", "c0", None])
-def test_a_peers_avatar_colour_that_is_no_key_never_stops_the_link(admins, color):
-    """S12.8.1.4: an avatar's colour that isn't a key (a colour's value, a name, malformed or
+def test_a_peers_avatar_color_that_is_no_key_never_stops_the_link(admins, color):
+    """S12.8.1.4: an avatar's color that isn't a key (a color's value, a name, malformed or
     none) is kept as green. The directory is never refused for it."""
     from moolakata.store.entities.core import Setting
 
@@ -601,9 +601,9 @@ def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(adm
     assert bart.get(f"/ui/api/linked/{b_id}/doc", params={"path": "/accounts"}).status_code == 404
     assert dave.get(f"/ui/api/linked/{b_id}/items").status_code == 404
     homes = bart.get("/ui/api/linked").json()["items"]
-    assert homes[0]["colour"] == "c6" and not homes[0]["locked"]
-    r = create(bart, "LkCol", linkId=b_id, colour="c3")
-    assert saved(r)["household"]["colour"] == "c3"
+    assert homes[0]["color"] == "c6" and not homes[0]["locked"]
+    r = create(bart, "LkCol", linkId=b_id, color="c3")
+    assert saved(r)["household"]["color"] == "c3"
     bart.post(f"/ui/api/linked/{b_id}/lock")
     assert bart.get(f"/ui/api/linked/{b_id}/items").status_code == 423
     bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)})

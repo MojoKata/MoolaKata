@@ -1,6 +1,6 @@
 """The connector's core (requirements S18.1–S18.5): the vault and its words, the keys, signed
 calls, sealed credentials, the egress allowlist, the socket's commands, and S18.1.2 (no
-import from MoolaKata, each driver's size listed with its colour)."""
+import from MoolaKata, each driver's size listed with its color)."""
 
 import ast
 import inspect
@@ -209,12 +209,12 @@ def _code_lines(path: Path) -> int:
     )
 
 
-def _colour(lines: int) -> str:
+def _color(lines: int) -> str:
     return "🟢" if lines < 1000 else "🟡" if lines < 2000 else "🔴"
 
 
-def test_each_drivers_size_is_listed_with_its_colour_and_nothing_imports_moolakata():
-    """S18.1.2: each driver's lines of code and colour as the connector protocol's table of
+def test_each_drivers_size_is_listed_with_its_color_and_nothing_imports_moolakata():
+    """S18.1.2: each driver's lines of code and color as the connector protocol's table of
     drivers lists them (§6), whatever the size; no limit on the core; no import from
     MoolaKata."""
     doc = (PACKAGE.parents[1] / "docs" / "connector-protocol.md").read_text()
@@ -223,7 +223,7 @@ def test_each_drivers_size_is_listed_with_its_colour_and_nothing_imports_moolaka
     drivers = registry()
     for name, driver in drivers.items():
         lines = _code_lines(Path(inspect.getfile(type(driver))))
-        size = f"{_colour(lines)} {lines:,}"
+        size = f"{_color(lines)} {lines:,}"
         assert listed.get(name) == size, f"connector-protocol.md §6: {name}'s size is {size}"
     assert set(listed) == set(drivers), "the table of drivers lists one that isn't a driver"
     for p in PACKAGE.rglob("*.py"):

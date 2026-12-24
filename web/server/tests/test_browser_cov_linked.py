@@ -1,6 +1,6 @@
 """A linked household's window driven in headless Chromium against the seeded dev server
 (requirements S12.10): its copy refused with words that aren't its key, then opened; the
-colour chosen for it, a record of the chooser's; its sidebar folded; its positions and a
+color chosen for it, a record of the chooser's; its sidebar folded; its positions and a
 shared budget's tabs and months; and its Lock Now."""
 
 import re
@@ -48,37 +48,37 @@ def test_a_locked_copy_refuses_words_that_arent_its_key_then_opens(page, link):
     assert page.problems == []
 
 
-# Two of the palette's colours, by name and key (S12.8.1).
+# Two of the palette's colors, by name and key (S12.8.1).
 HUE = {"teal": "c6", "violet": "c10"}
 
 
 def tinted(key: str):
-    """The window's style, tinted by the key's colour."""
+    """The window's style, tinted by the key's color."""
     return re.compile(rf"--peer:\s*var\(--{key}\)")
 
 
-def test_the_colour_chosen_for_the_window_is_kept(page, link):
+def test_the_color_chosen_for_the_window_is_kept(page, link):
     """S12.10.3.2, S17.3.10.9, S12.8.1: the palette button's menu holds the palette's twelve
-    colours, the household's marked; a swatch chosen is saved as its key, the chooser's own
-    record, and the window reads its state again and takes it. The window's colour is what it
+    colors, the household's marked; a swatch chosen is saved as its key, the chooser's own
+    record, and the window reads its state again and takes it. The window's color is what it
     reads, so each step waits for it there, never for the menu alone."""
     opened(page, link)
     tile = page.locator(".user-tile").get_by_role("button", name="Color for Jeremy & Candace")
     window = page.locator(".app.peer")
     menu = page.get_by_role("menu", name="Color for Jeremy & Candace")
 
-    def chosen(colour: str) -> None:
+    def chosen(color: str) -> None:
         tile.click()
         expect(menu).to_be_visible()
         with page.expect_response(
             lambda r: r.url.endswith("/ui/api/save") and r.request.method == "POST"
         ) as saved:
-            menu.get_by_role("menuitemradio", name=colour, exact=True).click()
+            menu.get_by_role("menuitemradio", name=color, exact=True).click()
         assert saved.value.ok, saved.value.text()
         expect(menu).to_have_count(0)
-        expect(window).to_have_attribute("style", tinted(HUE[colour]))
+        expect(window).to_have_attribute("style", tinted(HUE[color]))
 
-    # A colour the same as the window's saves nothing: the test starts from another.
+    # A color the same as the window's saves nothing: the test starts from another.
     if tinted(HUE["violet"]).search(window.get_attribute("style") or ""):
         chosen("teal")
     chosen("violet")

@@ -36,7 +36,7 @@ def new(h, name: str, **kw) -> dict:
 def as_seen(page, name: str, **shape) -> None:
     """The categories list with `name`'s row changed to `shape`."""
 
-    def fulfil(route):
+    def fulfill(route):
         got = pass_on(route)
         body = got.json()
         for c in body["items"]:
@@ -46,7 +46,7 @@ def as_seen(page, name: str, **shape) -> None:
                 shape["allowed"] = allowed
         route.fulfill(response=got, body=json.dumps(body))
 
-    page.route("**/ui/api/categories", fulfil)
+    page.route("**/ui/api/categories", fulfill)
 
 
 @pytest.mark.parametrize(

@@ -76,12 +76,12 @@ def issues(p):
 def test_a_panels_rows_draw_as_their_shape(browser, household, tab, change, said):
     h = household
 
-    def fulfil(route):
+    def fulfill(route):
         got = pass_on(route)
         route.fulfill(response=got, body=json.dumps(change(got.json())))
 
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
-    page.route("**/ui/api/tax-books/*/panels", fulfil)
+    page.route("**/ui/api/tax-books/*/panels", fulfill)
     page.goto(h.base + f"/ui/taxes/{tab}")
     wait(page, "#f-tax-book", problems)
     for words in said:

@@ -92,9 +92,9 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
             {"kind": "initials", "initials": "MK", "color": 3881815},
             "one of the palette's colors",
         ),
-        # S16.1.1, S12.8.1.2: a colour that is none of the palette's own keys is refused, a
-        # colour's value or a key past the palette alike, and before the letters, so both wrong
-        # are said at the colour first.
+        # S16.1.1, S12.8.1.2: a color that is none of the palette's own keys is refused, a
+        # color's value or a key past the palette alike, and before the letters, so both wrong
+        # are said at the color first.
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "#3b7a57"},
@@ -353,7 +353,7 @@ def test_an_address_loses_only_its_trailing_slashes():
 @pytest.mark.parametrize("key", palette.KEYS)
 @pytest.mark.parametrize("initials", ["A", "AB", "ABC"])
 def test_initials_are_one_to_three_letters_on_a_key_of_the_palette(initials, key):
-    # S16.1.1: the household's avatar on each of the palette's colours, kept as its key.
+    # S16.1.1: the household's avatar on each of the palette's colors, kept as its key.
     value = {"kind": "initials", "initials": initials, "color": key}
     assert settings.coerce("householdAvatar", value) == value
 
@@ -376,8 +376,8 @@ MALFORMED = [
 
 
 @pytest.mark.parametrize("sent", MALFORMED)
-def test_a_linked_servers_avatar_colour_that_is_no_key_is_green(sent):
-    # S12.8.1.4: an avatar's colour never stops a link: a colour's value, or anything else that
+def test_a_linked_servers_avatar_color_that_is_no_key_is_green(sent):
+    # S12.8.1.4: an avatar's color never stops a link: a color's value, or anything else that
     # isn't a key, is the default, green; one left out too.
     value = {"kind": "initials", "initials": "JC", "color": sent}
     assert settings.avatar(value) == {**value, "color": "c5"}
@@ -385,7 +385,7 @@ def test_a_linked_servers_avatar_colour_that_is_no_key_is_green(sent):
 
 
 def test_a_new_servers_avatar_is_on_green():
-    # S16.1.1: green, the palette's fifth colour.
+    # S16.1.1: green, the palette's fifth color.
     assert settings.DEFINITIONS["householdAvatar"].default["color"] == "c5"
 
 

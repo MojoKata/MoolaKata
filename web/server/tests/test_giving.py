@@ -1,5 +1,5 @@
 """Charitable giving (requirements S7.9, S8.9): the plan and target, donations of each type,
-what is deductible and needs an acknowledgement, shares from a lot, and the donor-advised fund
+what is deductible and needs an acknowledgment, shares from a lot, and the donor-advised fund
 counted once."""
 
 import datetime as dt
@@ -49,7 +49,7 @@ def test_the_target_pace_and_pledges(jane):
         pledge="200",
         pledgeEvery="month",
     )
-    donate(jane, date="2026-02-01", kind="cash", organisationId=church["id"], amount="2000")
+    donate(jane, date="2026-02-01", kind="cash", organizationId=church["id"], amount="2000")
     v = jane.get("/ui/api/giving").json()
     assert v["target"] == "18500.00" and v["given"] == "2000.00"
     assert v["pace"] == str(round(18500 * 286 / 365)) + ".00"
@@ -62,18 +62,18 @@ def test_the_target_pace_and_pledges(jane):
 
 def test_this_months_pledge_is_expected_less_what_was_given_to_it(jane):
     """S7.9.6, S7.9.5: the projected year end expects this month's monthly pledge less what
-    was given to its organisation this month, never below nothing, and the year's yearly one
+    was given to its organization this month, never below nothing, and the year's yearly one
     less what was given to it this year."""
     saved(giving_plan(jane, 2026, targetKind="amount", amount="5000"))
     food = org(jane, "Food Bank", pledge="100", pledgeEvery="month")
     library = org(jane, "Library", pledge="300", pledgeEvery="year")
-    donate(jane, date="2026-09-30", kind="cash", organisationId=food["id"], amount="100")
-    donate(jane, date="2026-02-01", kind="cash", organisationId=library["id"], amount="120")
+    donate(jane, date="2026-09-30", kind="cash", organizationId=food["id"], amount="100")
+    donate(jane, date="2026-02-01", kind="cash", organizationId=library["id"], amount="120")
     v = jane.get("/ui/api/giving").json()
     assert v["pledged"] == "480.00", "100 for October, 200 after it, and the library's 180"
-    donate(jane, date="2026-10-02", kind="cash", organisationId=food["id"], amount="40")
+    donate(jane, date="2026-10-02", kind="cash", organizationId=food["id"], amount="40")
     assert jane.get("/ui/api/giving").json()["pledged"] == "440.00"
-    donate(jane, date="2026-10-05", kind="cash", organisationId=food["id"], amount="90")
+    donate(jane, date="2026-10-05", kind="cash", organizationId=food["id"], amount="90")
     v = jane.get("/ui/api/giving").json()
     assert v["pledged"] == "380.00", "October met (over by 30, not carried)"
     assert v["projected"] == "730.00"
@@ -112,9 +112,9 @@ def test_a_missed_month_stays_due_until_made_up_a_late_gift_paying_the_oldest(se
     _on(2026, 10, 26)
     c = sign_in(server, "jane")
     assert _due(server) == [("Your pledge to Food Bank is due", "for September to October")]
-    donate(c, date="2026-10-26", kind="cash", organisationId=food["id"], amount="100")
+    donate(c, date="2026-10-26", kind="cash", organizationId=food["id"], amount="100")
     assert _due(server) == [("Your pledge to Food Bank is due", "for October")]
-    donate(c, date="2026-10-26", kind="cash", organisationId=food["id"], amount="100")
+    donate(c, date="2026-10-26", kind="cash", organizationId=food["id"], amount="100")
     assert _due(server) == []
     with server.db.read(unscoped="test") as s:
         assert s.query(Alert).filter(Alert.kind == "pledge-due").count() == 1
@@ -141,7 +141,7 @@ def test_a_pledge_changed_counts_from_its_period_and_cleared_ends_its_alert(serv
 
 def test_a_yearly_pledge_is_met_by_a_giving_transaction_to_its_name_the_next_year(server, frozen):
     """S7.9.5, S7.9.3: 2025's pledge, due from December 1, stays due into 2026, and is met by a
-    card payment filed under Giving to the organisation's name, as the Giving screen counts it."""
+    card payment filed under Giving to the organization's name, as the Giving screen counts it."""
     make_user(server, "jane")
     _on(2025, 6, 2)
     org(sign_in(server, "jane"), "Library", pledge="300", pledgeEvery="year")
@@ -157,7 +157,7 @@ def test_a_yearly_pledge_is_met_by_a_giving_transaction_to_its_name_the_next_yea
     assert _due(server) == []
 
 
-def test_giving_transactions_count_and_acknowledgements_are_flagged(jane):
+def test_giving_transactions_count_and_acknowledgments_are_flagged(jane):
     saved(giving_plan(jane, 2026, percent="10"))
     org(jane, "Red Cross")
     bank = new_account(jane, name="Checking")
@@ -177,12 +177,12 @@ def test_giving_transactions_count_and_acknowledgements_are_flagged(jane):
     v = jane.get("/ui/api/giving").json()
     assert v["income"] == "9000.00" and v["target"] == "900.00" and v["missingAcks"] == 1
     # Recorded, then acknowledged.
-    red = jane.get("/ui/api/giving/organisations").json()["items"][0]
+    red = jane.get("/ui/api/giving/organizations").json()["items"][0]
     d = donate(
         jane,
         date="2026-03-01",
         kind="cash",
-        organisationId=red["id"],
+        organizationId=red["id"],
         transactionId=rows[0]["transactionId"],
     )
     assert d["amount"] == "300.00"
@@ -228,7 +228,7 @@ def test_shares_from_a_lot_without_a_gain(jane):
         jane,
         date="2026-10-01",
         kind="securities",
-        organisationId=food["id"],
+        organizationId=food["id"],
         fromAccountId=brk["id"],
         lotId=old["lotId"],
         quantity="4",
@@ -240,7 +240,7 @@ def test_shares_from_a_lot_without_a_gain(jane):
         jane,
         date="2026-10-01",
         kind="securities",
-        organisationId=food["id"],
+        organizationId=food["id"],
         fromAccountId=brk["id"],
         lotId=new["lotId"],
         quantity="2",
@@ -255,7 +255,7 @@ def test_shares_from_a_lot_without_a_gain(jane):
         "Dnatn",
         date="2026-10-02",
         kind="securities",
-        organisationId=food["id"],
+        organizationId=food["id"],
         fromAccountId=brk["id"],
         lotId=old["lotId"],
         quantity="60",
@@ -284,7 +284,7 @@ def test_a_donor_advised_fund_counts_once(jane):
         date="2026-06-01",
         kind="daf-grant",
         dafAccountId=fund["id"],
-        organisationId=library["id"],
+        organizationId=library["id"],
         amount="1000",
         granted=True,
     )
@@ -302,17 +302,17 @@ def test_qcds_goods_and_what_they_need(jane):
     church = org(jane, "Parish")
     shop = org(jane, "Goodwill")
     campaign = org(jane, "Friends of a candidate", deductible=False)
-    q = donate(jane, date="2026-04-01", kind="qcd", organisationId=church["id"], amount="3000")
+    q = donate(jane, date="2026-04-01", kind="qcd", organizationId=church["id"], amount="3000")
     assert not q["deductible"] and q["counted"]
     donate(
         jane,
         date="2026-05-01",
         kind="goods",
-        organisationId=shop["id"],
+        organizationId=shop["id"],
         amount="6000",
         description="A piano",
     )
-    p = donate(jane, date="2026-05-02", kind="cash", organisationId=campaign["id"], amount="500")
+    p = donate(jane, date="2026-05-02", kind="cash", organizationId=campaign["id"], amount="500")
     assert not p["deductible"] and not p["needsAck"]
     notes = [plain(n) for n in jane.get("/ui/api/giving").json()["notes"]]
     assert any("Form 8283" in n for n in notes) and any("appraisal" in n for n in notes)
@@ -393,8 +393,8 @@ def test_a_reader_gives_from_his_own_and_adds_nothing_to_the_plan_he_reads(serve
     share(jane, "giving-plan", hers["id"], users={john_id: "read"})
     shelter = org(john, "Night Shelter")
     assert shelter["access"]["writable"]
-    d = donate(john, date="2026-03-01", kind="cash", organisationId=shelter["id"], amount="250")
-    assert d["organisationId"] == shelter["id"] and d["access"]["writable"]
+    d = donate(john, date="2026-03-01", kind="cash", organizationId=shelter["id"], amount="250")
+    assert d["organizationId"] == shelter["id"] and d["access"]["writable"]
     assert [x["id"] for x in john.get("/ui/api/giving/donations").json()["items"]] == [d["id"]]
     assert john.get("/ui/api/giving").json()["given"] == "250.00"
     assert jane.get("/ui/api/giving/donations").json()["items"] == []
@@ -405,7 +405,7 @@ def test_a_reader_gives_from_his_own_and_adds_nothing_to_the_plan_he_reads(serve
         "Dnatn",
         date="2026-03-02",
         kind="cash",
-        organisationId=shelter["id"],
+        organizationId=shelter["id"],
         amount="10",
         planId=hers["id"],
     )
@@ -419,17 +419,17 @@ def test_a_writer_adds_to_the_plan_shown_as_its_owners(server, jane):
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "write"})
     food = org(john, "Food Bank", planId=hers["id"])
-    assert [o["id"] for o in jane.get("/ui/api/giving/organisations").json()["items"]] == [
+    assert [o["id"] for o in jane.get("/ui/api/giving/organizations").json()["items"]] == [
         food["id"]
     ]
-    assert john.get("/ui/api/giving/organisations").json()["items"] == []
-    listed = john.get("/ui/api/giving/organisations", params={"plan": hers["id"]}).json()
+    assert john.get("/ui/api/giving/organizations").json()["items"] == []
+    listed = john.get("/ui/api/giving/organizations", params={"plan": hers["id"]}).json()
     assert [o["id"] for o in listed["items"]] == [food["id"]]
     d = donate(
         john,
         date="2026-04-01",
         kind="cash",
-        organisationId=food["id"],
+        organizationId=food["id"],
         amount="300",
         planId=hers["id"],
     )
@@ -443,7 +443,7 @@ def test_a_writer_adds_to_the_plan_shown_as_its_owners(server, jane):
         "Dnatn",
         date="2025-12-01",
         kind="cash",
-        organisationId=food["id"],
+        organizationId=food["id"],
         amount="5",
         planId=hers["id"],
     )
@@ -469,7 +469,7 @@ def test_a_writer_pays_into_the_plan_shown_from_its_owners_accounts_or_none(serv
     add(john, his_brk["id"], "-1000.00", "2024-01-05", kind="buy", symbol="VTI", quantity="10",
         price="100")  # fmt: skip
     lot = john.get(f"/ui/api/accounts/{his_brk['id']}/holdings").json()["holdings"][0]["lots"][0]
-    cash = {"date": "2026-04-01", "kind": "cash", "organisationId": food["id"], "amount": "300"}
+    cash = {"date": "2026-04-01", "kind": "cash", "organizationId": food["id"], "amount": "300"}
     for refused in (
         {**cash, "fromAccountId": his_bank["id"]},
         {**cash, "fromAccountId": her_savings["id"]},
@@ -511,7 +511,7 @@ def test_a_writer_records_the_owners_transactions_and_funds_only(server, jane):
     hers_paid = add(jane, her_bank["id"], "-40.00", "2026-04-02", categoryId=giving_cat)
     hers_read = add(jane, her_savings["id"], "-50.00", "2026-04-03", categoryId=giving_cat)
     his_paid = add(john, his_bank["id"], "-60.00", "2026-04-04", categoryId=_cat(john, "Giving"))
-    cash = {"date": "2026-04-05", "kind": "cash", "organisationId": food["id"]}
+    cash = {"date": "2026-04-05", "kind": "cash", "organizationId": food["id"]}
     grant = {**cash, "kind": "daf-grant", "amount": "70"}
     for refused, field in (
         ({**cash, "transactionId": his_paid["id"]}, "transactionId"),
@@ -538,27 +538,27 @@ def test_a_writer_records_the_owners_transactions_and_funds_only(server, jane):
 
 def test_a_writer_changes_and_deletes_the_plans_entries_a_reader_cant(server, jane):
     """S10.3.2: a giving plan shared to write lets John change its donations and
-    organisations, Jane's or those he added; at read he can't."""
+    organizations, Jane's or those he added; at read he can't."""
     john, john_id = _john(server)
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "write"})
     church = org(jane, "Parish")
     food = org(jane, "Food Bank")
-    d = donate(jane, date="2026-03-01", kind="cash", organisationId=church["id"], amount="500")
+    d = donate(jane, date="2026-03-01", kind="cash", organizationId=church["id"], amount="500")
     seen = john.get("/ui/api/giving/donations", params={"plan": hers["id"]}).json()["items"]
     assert seen[0]["access"]["writable"]
-    d = saved(change(john, "Dnatn", d, acknowledged=True, organisationId=food["id"]))
+    d = saved(change(john, "Dnatn", d, acknowledged=True, organizationId=food["id"]))
     assert d["acknowledged"] and d["name"] == "Food Bank"
     food = saved(change(john, "Orgzn", food, pledge="50", pledgeEvery="month"))
     assert food["pledge"] == "50.00" and food["access"]["writable"]
     assert remove(john, "Dnatn", d).status_code == 200
     assert remove(john, "Orgzn", food).status_code == 200
     assert jane.get("/ui/api/giving/donations").json()["items"] == []
-    assert [o["name"] for o in jane.get("/ui/api/giving/organisations").json()["items"]] == [
+    assert [o["name"] for o in jane.get("/ui/api/giving/organizations").json()["items"]] == [
         "Parish"
     ]
     share(jane, "giving-plan", hers["id"], users={john_id: "read"})
-    d = donate(jane, date="2026-03-02", kind="cash", organisationId=church["id"], amount="20")
+    d = donate(jane, date="2026-03-02", kind="cash", organizationId=church["id"], amount="20")
     seen = john.get("/ui/api/giving/donations", params={"plan": hers["id"]}).json()["items"]
     assert not seen[0]["access"]["writable"]
     assert change(john, "Dnatn", d, acknowledged=True).status_code in (403, 404)
@@ -582,7 +582,7 @@ def test_a_donated_replacement_is_held_from_the_sold_shares_purchase(jane):
         jane,
         date="2026-10-01",
         kind="securities",
-        organisationId=org(jane, "Food Depository")["id"],
+        organizationId=org(jane, "Food Depository")["id"],
         fromAccountId=brk["id"],
         lotId=lot["lotId"],
         quantity="4",
@@ -656,7 +656,7 @@ def test_a_donation_is_any_charitable_part_wherever_its_category_sits(jane):
         jane,
         date="2026-04-01",
         kind="cash",
-        organisationId=food["id"],
+        organizationId=food["id"],
         transactionId=auction["id"],
         amount="80",
     )
@@ -674,12 +674,12 @@ def test_a_pledge_without_the_period_it_was_set_in_is_refused_by_the_database(se
     from sqlalchemy.exc import IntegrityError
 
     from moolakata import ids
-    from moolakata.store.entities.giving import Organisation
+    from moolakata.store.entities.giving import Organization
 
     owner = make_user(server, "joan").id
     with pytest.raises(IntegrityError), server.db.tx(unscoped="test") as s:
         s.add(
-            Organisation(
+            Organization(
                 id=ids.new_id("Orgzn"), ownerId=owner, name="Food Bank", pledge=25,
                 pledgeEvery="month",
             )

@@ -47,13 +47,13 @@ ASK = ".dialog-ask-box"
 
 
 def answered(page, pattern: str, change) -> None:
-    def fulfil(route):
+    def fulfill(route):
         if route.request.method != "GET":
             return route.continue_()
         got = pass_on(route)
         return route.fulfill(response=got, body=json.dumps(change(got.json())))
 
-    page.route(pattern, fulfil)
+    page.route(pattern, fulfill)
 
 
 def done(page) -> None:

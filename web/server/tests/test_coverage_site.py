@@ -226,8 +226,8 @@ def test_the_site_is_the_repositorys_own_pages(monkeypatch):
     assert cs.site_url() == "http://localhost:8000/"
 
 
-def test_a_bar_takes_its_band_s_colour_and_stripes_below_its_floor():
-    """S17.5.8: how well a figure is tested is its colour; below its area's floor, striped."""
+def test_a_bar_takes_its_band_s_color_and_stripes_below_its_floor():
+    """S17.5.8: how well a figure is tested is its color; below its area's floor, striped."""
     assert "class='meter lines good'" in cs.meter("lines", 92.0, 90.0)
     assert "class='meter branches fair below'" in cs.meter("branches", 70.0, 71.0)
     # From 95% the bar stays green and the figure takes a star, its one mark (S17.5.8).

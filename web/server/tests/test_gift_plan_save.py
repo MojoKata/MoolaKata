@@ -70,7 +70,7 @@ def read(c, plan_id: str) -> dict:
 
 
 def gift(c, **kw) -> dict:
-    r = make(c, "Gift", **{"description": "Watercolour set", **kw})
+    r = make(c, "Gift", **{"description": "Watercolor set", **kw})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -215,7 +215,7 @@ def test_changing_a_plans_occasion_and_receivers_keeps_its_gifts(doe):
         )
     )
     assert p["title"] == "Christmas: Bart Doe and Lisa Doe"
-    assert gifts_of(doe.jane, plan=p["id"]) == ["Watercolour set"]
+    assert gifts_of(doe.jane, plan=p["id"]) == ["Watercolor set"]
 
 
 def test_a_receiver_with_gifts_in_the_plan_is_not_taken_away(doe):

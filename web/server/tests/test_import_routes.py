@@ -1042,7 +1042,7 @@ def test_forgetting_an_ignored_line_of_an_institution_with_none_changes_nothing(
 
 
 def test_rows_added_from_those_left_out_take_the_importers_rules(server):
-    """S2.7.3, S1.9.3: a row Add Them adds is categorised by the rules of who adds it, as a row
+    """S2.7.3, S1.9.3: a row Add Them adds is categorized by the rules of who adds it, as a row
     the import added would have been."""
     from edits import make, saved, terms
     from test_loans_routes import BEFORE, _kept, _mortgage_and_checking, loan_ofx
@@ -1124,7 +1124,7 @@ def test_an_import_reads_its_file_as_its_person_once_running_and_says_what_it_di
         "matched": 0,
         "changed": 0,
         "transfers": 0,
-        "categorised": 0,
+        "categorized": 0,
         "coveredFrom": "2026-09-01",
         "coveredTo": "2026-09-30",
         "warnings": [],

@@ -114,7 +114,7 @@ def test_a_transaction_is_split_by_its_receipts_lines(browser, household):
 
 def test_a_discount_shows_the_category_of_the_line_it_follows(browser, household):
     """S9.8.9.4.1: a discount has no category of its own to choose: it shows its line's,
-    Uncategorised while that line has none, and the one chosen for the line once chosen."""
+    Uncategorized while that line has none, and the one chosen for the line once chosen."""
     h = household
     made(make(h.c, "Cat", name="Lines Office", kind="expense"))
     t = made(make(h.c, "Txn", accountId=h.checking["id"], date="2026-10-06", amount="-2.00",

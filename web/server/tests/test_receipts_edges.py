@@ -378,7 +378,7 @@ def test_a_receipts_name_is_its_files_own_cut_at_200_or_receipt_when_it_has_none
 
 
 def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(server, jane):
-    """S9.3: each link is named in the receipt's dialog, a donation by its organisation, its
+    """S9.3: each link is named in the receipt's dialog, a donation by its organization, its
     description or *a cause*; a link to a record deleted, or kept in an account deleted, or a
     tax document of a deleted book, is left out."""
     import datetime as dt
@@ -390,7 +390,7 @@ def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(serve
     from moolakata.store.entities.accounts import Account, Transaction
     from moolakata.store.entities.assets import Item
     from moolakata.store.entities.education import Gift, QualifiedExpense
-    from moolakata.store.entities.giving import Donation, Organisation
+    from moolakata.store.entities.giving import Donation, Organization
     from moolakata.store.entities.taxes import TaxBook, TaxDocument
     from moolakata.store.entities.users import User
 
@@ -403,12 +403,12 @@ def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(serve
     rid = upload(jane, png((3, 1, 4))).json()["id"]
     with server.db.tx(unscoped="test") as s:
         me = s.query(User).filter_by(username="jane").one().id
-        red = Organisation(id=new_id("Orgzn"), ownerId=me, name="Red Cross")
+        red = Organization(id=new_id("Orgzn"), ownerId=me, name="Red Cross")
         gift = Gift(id=new_id("Gift"), ownerId=me, description="Scarf")
         day, cash = dt.date(2026, 3, 1), Decimal("25")
         gifts = [
             Donation(id=new_id("Dnatn"), ownerId=me, date=day, kind="cash", amount=cash, **kw)
-            for kw in ({"organisationId": red.id}, {"description": "Food bank"}, {})
+            for kw in ({"organizationId": red.id}, {"description": "Food bank"}, {})
         ]
         book = TaxBook(id=new_id("TaxBk"), ownerId=me, year=2026)
         books = QualifiedExpense(id=new_id("QExpn"), accountId=acct["id"], date=day, year=2026,
@@ -609,7 +609,7 @@ def test_a_link_to_an_item_or_a_donation_is_taken_away_by_who_changes_it(server,
     coll = new_account(jane, name="Collectables", type="collectables")
     watch = item(jane, coll["id"], name="Watch")
     given = donate(jane, date="2026-04-01", kind="cash",
-                   organisationId=org(jane, "Food Bank")["id"], amount="50")  # fmt: skip
+                   organizationId=org(jane, "Food Bank")["id"], amount="50")  # fmt: skip
     rid = upload(jane, png((6, 3, 1))).json()["id"]
     for kind, item_id in (("item", watch["id"]), ("donation", given["id"])):
         saved(attach(jane, rid, item_id, kind=kind))
@@ -747,7 +747,7 @@ def test_a_receipt_shared_to_read_is_kept_with_none_of_the_readers_gifts_or_dona
     r = change(john, "Gift", g, receiptIds={"add": [rid], "remove": []})
     refused(r, "receiptIds", "receipt-read-only", words, 403)
     r = make(john, "Dnatn", date="2026-04-01", kind="cash", amount="50",
-             organisationId=org(john, "Food Bank")["id"], receiptIds=[rid])  # fmt: skip
+             organizationId=org(john, "Food Bank")["id"], receiptIds=[rid])  # fmt: skip
     refused(r, "receiptIds", "receipt-read-only", words, 403)
 
 

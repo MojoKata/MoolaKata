@@ -394,7 +394,7 @@ def _giving(jane, year: int, amount: str) -> tuple[str, dict[int, str]]:
     plan = saved(giving_plan(jane, year, targetKind="amount", amount=amount))["id"]
     bank = _made(make(jane, "Orgzn", name="Food Bank"))["id"]
     gifts = {
-        y: _made(make(jane, "Dnatn", date=f"{y}-03-01", kind="cash", organisationId=bank,
+        y: _made(make(jane, "Dnatn", date=f"{y}-03-01", kind="cash", organizationId=bank,
                       amount="100"))["id"]
         for y in (2025, 2026)
     }  # fmt: skip

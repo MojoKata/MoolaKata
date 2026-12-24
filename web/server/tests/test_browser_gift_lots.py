@@ -23,7 +23,7 @@ def test_a_gift_of_shares_shows_the_lot_it_gave_in_its_dialog(browser, household
     (lot,) = [x for x in lots if x["acquiredOn"] == older]
     org = made(make(h.c, "Orgzn", name="Gift Lots Food Pantry"))
     r = make(h.c, "Dnatn", date=f"{months_back(1)}-03", kind="securities",
-             organisationId=org["id"], fromAccountId=acct["id"], lotId=lot["lotId"],
+             organizationId=org["id"], fromAccountId=acct["id"], lotId=lot["lotId"],
              quantity="4", amount="1200")  # fmt: skip
     assert r.status_code == 200, r.text
     path = f"/ui/accounts/{acct['id']}/transactions"

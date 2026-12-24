@@ -43,7 +43,7 @@ from moolakata.budgets import (
     recurring,
     tree,
     trends,
-    uncategorised,
+    uncategorized,
 )
 from moolakata.ids import SYSTEM
 from moolakata.store.entities.accounts import Account, Category, Split, Transaction
@@ -198,7 +198,7 @@ def test_planned_actual_and_remaining(server, frozen):
     assert [(u["label"], u["spent"]) for u in v["unplanned"]] == [
         ("Transportation › Fuel", "80.00")
     ]
-    assert v["uncategorised"] == 1 and v["daysLeft"] == 12
+    assert v["uncategorized"] == 1 and v["daysLeft"] == 12
 
 
 def test_a_plan_change_keeps_past_months(server, frozen):
@@ -256,7 +256,7 @@ def test_matched_transfers_and_splits(server, frozen):
 def test_what_needs_a_category_is_what_the_pill_lists(server, frozen):
     """A split transaction counts through its splits, so it needs a category only where a part
     has none; a transaction left out of the budget counts nowhere in it (S7.3.1, S7.3.5). The
-    month's count and the Transactions screen's *Uncategorised* list read one rule."""
+    month's count and the Transactions screen's *Uncategorized* list read one rule."""
     c, acct, cat, b = setup_budget(server)
     split = [
         {"amount": "-60.00", "categoryId": cat["Food › Groceries"]},
@@ -275,10 +275,10 @@ def test_what_needs_a_category_is_what_the_pill_lists(server, frozen):
         ]
     }
     assert listed == {part["id"], car["id"], plain["id"]}
-    assert month(c, b, "2026-10")["uncategorised"] == 3
+    assert month(c, b, "2026-10")["uncategorized"] == 3
     txn = c.get(f"/ui/api/transactions/{car['id']}").json()
     saved(change(c, "Txn", txn, leftOutOf={"add": [b["id"]], "remove": []}))
-    assert month(c, b, "2026-10")["uncategorised"] == 2
+    assert month(c, b, "2026-10")["uncategorized"] == 2
 
 
 def test_plan_checks_its_lines(server, frozen):
@@ -1348,11 +1348,11 @@ def test_a_month_counts_what_still_needs_a_category_in_its_accounts_and_dates(un
     s.add(elsewhere)
     s.flush()
     sep = (w.Checking, SEP1)
-    assert uncategorised(s, [w.Checking], SEP1, SEP30, frozenset({left_out.id})) == {sep: 2}
-    assert uncategorised(s, [w.Checking], SEP1, SEP30) == {sep: 3}
-    assert uncategorised(s, [], SEP1, SEP30) == {}
+    assert uncategorized(s, [w.Checking], SEP1, SEP30, frozenset({left_out.id})) == {sep: 2}
+    assert uncategorized(s, [w.Checking], SEP1, SEP30) == {sep: 3}
+    assert uncategorized(s, [], SEP1, SEP30) == {}
     aug, oct = dt.date(2026, 8, 1), dt.date(2026, 10, 1)
-    assert uncategorised(s, [w.Checking, w.Savings], aug, dt.date(2026, 10, 31)) == {
+    assert uncategorized(s, [w.Checking, w.Savings], aug, dt.date(2026, 10, 31)) == {
         (w.Checking, aug): 1,
         sep: 3,
         (w.Checking, oct): 1,

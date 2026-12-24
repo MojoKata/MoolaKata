@@ -1,8 +1,8 @@
 """Giving (requirements S7.9, S12.2.9), in headless Chromium: last year without a plan, its
 target set as a fixed amount and then a percent of the AGI; the plan shared; goods worth an
 appraisal noted on Overview; a donation recorded from a transaction, from shares, and deleted;
-a donor-advised fund's grant recorded and paid, and one funded from shares; an acknowledgement
-attached; a donation read by one who reads the plan; the organisations listed and failed."""
+a donor-advised fund's grant recorded and paid, and one funded from shares; an acknowledgment
+attached; a donation read by one who reads the plan; the organizations listed and failed."""
 
 import datetime as dt
 import re
@@ -28,9 +28,9 @@ pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov-giving")]
 
 DIALOG = ".dialog"
 YEAR = dt.date.today().year
-# The household's donations and organisations, which its tests add to: a row is scrolled to.
+# The household's donations and organizations, which its tests add to: a row is scrolled to.
 DONATIONS = '[role=grid][aria-label="Donations"]'
-ORGANISATIONS = '[role=grid][aria-label="Organizations"]'
+ORGANIZATIONS = '[role=grid][aria-label="Organizations"]'
 
 
 def donations(h) -> list[dict]:
@@ -93,7 +93,7 @@ def test_goods_worth_an_appraisal_are_noted_and_a_donation_is_deleted(browser, h
     choose(page, f"{DIALOG} #f-kind", "goods")
     wait(page, f'{DIALOG} label[for=f-amount]:text-is("Fair market value")', problems)
     expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
-    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-organization", label="St. Mark's Parish")
     page.fill(f"{DIALOG} #f-amount", "6,000")
     page.fill(f"{DIALOG} #f-description", "Upright piano")
     page.click(f"{DIALOG} footer button.primary")
@@ -134,7 +134,7 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
     assert kinds == ["cash"]
     expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
     assert page.input_value(f"{DIALOG} #f-amount") == "75.00"
-    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-organization", label="St. Mark's Parish")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Donation recorded")', problems)
     wait(page, row, problems, state="detached")
@@ -144,8 +144,8 @@ def test_a_transaction_filed_under_giving_is_recorded_as_a_donation(browser, hou
     page.close()
 
 
-def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household):
-    from test_receipts import png  # a colour of its own: the same file is the same receipt
+def test_shares_are_given_from_a_lot_with_an_acknowledgment(browser, household):
+    from test_receipts import png  # a color of its own: the same file is the same receipt
 
     h = household
     page, problems = signed_in(browser, h, "/ui/giving/donations", "main [role=grid]")
@@ -154,7 +154,7 @@ def test_shares_are_given_from_a_lot_with_an_acknowledgement(browser, household)
     choose(page, f"{DIALOG} #f-kind", "qcd")
     expect_choice(page, f"{DIALOG} #f-from-account", "Choose…")
     choose(page, f"{DIALOG} #f-kind", "securities")
-    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-organization", label="St. Mark's Parish")
     choose(page, f"{DIALOG} #f-from-account", label="Brokerage")
     expect_choice(page, f"{DIALOG} #f-lot", "VTI")
     lot = next(x for x in choices(page, f"{DIALOG} #f-lot") if "VTI" in x)
@@ -202,7 +202,7 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     choose(page, f"{DIALOG} #f-from-account", label="Brokerage")
     choose(page, f"{DIALOG} #f-kind", "daf-grant")
     expect(page.locator(f"{DIALOG} #f-from-account")).to_have_count(0)
-    choose(page, f"{DIALOG} #f-organisation", label="St. Mark's Parish")
+    choose(page, f"{DIALOG} #f-organization", label="St. Mark's Parish")
     choose(page, f"{DIALOG} #f-fund", label="Giving fund")
     page.fill(f"{DIALOG} #f-amount", "250")
     page.click(f"{DIALOG} footer button.primary")
@@ -225,12 +225,12 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
     page.close()
 
 
-def test_an_organisation_without_causes_shows_none_and_a_failed_list_says_so(browser, household):
+def test_an_organization_without_causes_shows_none_and_a_failed_list_says_so(browser, household):
     h = household
     bank = made(make(h.c, "Orgzn", name="Food Bank", causes=[]))
-    page, problems = signed_in(browser, h, "/ui/giving/organisations", ORGANISATIONS)
-    assert grid_cell(row_by_id(page, ORGANISATIONS, bank["id"]), 3).inner_text() == "—"
-    page.route("**/ui/api/giving/organisations*", lambda r: r.fulfill(status=500, json={}))
+    page, problems = signed_in(browser, h, "/ui/giving/organizations", ORGANIZATIONS)
+    assert grid_cell(row_by_id(page, ORGANIZATIONS, bank["id"]), 3).inner_text() == "—"
+    page.route("**/ui/api/giving/organizations*", lambda r: r.fulfill(status=500, json={}))
     page.reload()
     wait(page, "main .notice.bad", problems)
     assert [p for p in problems if "500 for" not in p] == []
@@ -245,7 +245,7 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
     plan = h.c.get("/ui/api/giving", params={"year": YEAR}).json()["plan"]
     made(share(h.c, "giving-plan", plan["id"], users={gail["id"]: "read"}))
     church = h.extra["church"]["id"]
-    coats = made(make(h.c, "Dnatn", date=f"{YEAR}-02-03", kind="goods", organisationId=church,
+    coats = made(make(h.c, "Dnatn", date=f"{YEAR}-02-03", kind="goods", organizationId=church,
                       amount="120", description="Winter coats"))  # fmt: skip
     page, problems = signed_in_as(browser, h, "gail", "/ui/giving/donations", "main .chips")
     page.get_by_role("button", name="Admin’s", exact=True).click()
@@ -270,7 +270,7 @@ def test_a_fund_funded_from_an_investing_account_takes_shares_from_a_lot(browser
     page.locator("main").get_by_role("button", name="Add Donation").click()
     wait(page, f"{DIALOG} #f-kind", problems)
     choose(page, f"{DIALOG} #f-kind", "daf-contribution")
-    expect(page.locator(f"{DIALOG} #f-organisation")).to_have_count(0)
+    expect(page.locator(f"{DIALOG} #f-organization")).to_have_count(0)
     choose(page, f"{DIALOG} #f-from-account", label="Brokerage")
     expect_choice(page, f"{DIALOG} #f-lot", "VTI")
     assert page.locator(f"{DIALOG} label[for=f-amount]").inner_text() == "Market value"

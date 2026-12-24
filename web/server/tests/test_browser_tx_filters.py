@@ -92,7 +92,7 @@ def test_a_link_to_those_needing_a_category_filters_its_column(browser, househol
     needing = saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(1)}-04",
                            amount="-9.00", payee="Filt Needing"))  # fmt: skip
     page, problems = signed_in(browser, h, "/ui/transactions?category=none", ".grid-hcell")
-    # Every account's uncategorised transactions, which the household's tests add to.
+    # Every account's uncategorized transactions, which the household's tests add to.
     row_by_id(page, TXNS, needing["id"])
     assert urlparse(page.url).query == "category=none"
     funnel = page.locator(".grid-hcell", has_text="Category").locator(".grid-funnel")

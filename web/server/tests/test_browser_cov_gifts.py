@@ -588,7 +588,7 @@ def test_an_idea_given_a_year_is_planned_and_planned_again_as_an_idea_has_none(b
 
 
 def test_a_gift_is_paid_with_a_purchase_given_a_receipt_and_deleted(browser, household, max_plan):
-    from test_receipts import png  # a colour of its own: the same file is the same receipt
+    from test_receipts import png  # a color of its own: the same file is the same receipt
 
     h = household
     made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{TODAY - dt.timedelta(days=2)}",

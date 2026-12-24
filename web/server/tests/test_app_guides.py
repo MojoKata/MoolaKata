@@ -63,7 +63,7 @@ def screens(page) -> list[str]:
         "/ui/gifts/spending",
         "/ui/giving/overview",
         "/ui/giving/donations",
-        "/ui/giving/organisations",
+        "/ui/giving/organizations",
         "/ui/giving/fund",
         "/ui/taxes/summary",
         "/ui/taxes/filings",
@@ -170,7 +170,7 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ("/ui/giving/donations", "Add Donation", "dialog-donation"),
         ("/ui/positions/open", "Add Trade", "dialog-option-trade"),
         ("/ui/positions/open", "Add Corporate Action", "dialog-corporate-action"),
-        ("/ui/giving/organisations", "Add Organization", "dialog-organisation"),
+        ("/ui/giving/organizations", "Add Organization", "dialog-organization"),
         ("/ui/taxes/summary", "New Tax Book", "dialog-tax-book"),
         ("/ui/taxes/filings", "Add Filing", "dialog-filing"),
         ("/ui/taxes/documents", "Add Document", "dialog-tax-document"),
@@ -290,7 +290,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     wait_guide(page, "dialog-gift")
     check_guide(page, ".dialog", "a planned gift")
     close_dialog(page)
-    # The giving plan, a donation of shares, a recorded donation and an organisation.
+    # The giving plan, a donation of shares, a recorded donation and an organization.
     visit(page, "/ui/giving/overview")
     page.get_by_role("button", name="Edit").click()
     wait_guide(page, "dialog-giving-plan")
@@ -307,10 +307,10 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     wait_guide(page, "dialog-donation")
     check_guide(page, ".dialog", "a recorded donation")
     close_dialog(page)
-    visit(page, "/ui/giving/organisations")
+    visit(page, "/ui/giving/organizations")
     page.get_by_role("row", name=re.compile("Goodwill")).locator(".row-tool").click()
-    wait_guide(page, "dialog-organisation")
-    check_guide(page, ".dialog", "an organisation")
+    wait_guide(page, "dialog-organization")
+    check_guide(page, ".dialog", "an organization")
     close_dialog(page)
     # A filed return, with its payments and carried figures; a filed document.
     visit(page, "/ui/taxes/filings")

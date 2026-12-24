@@ -43,7 +43,7 @@ def ids(srv) -> dict[str, str]:
     from moolakata.store.entities.accounts import Account, Instrument, Lot, Transaction
     from moolakata.store.entities.assets import Item
     from moolakata.store.entities.education import Person
-    from moolakata.store.entities.giving import Organisation
+    from moolakata.store.entities.giving import Organization
     from moolakata.store.entities.taxes import TaxBook
     from moolakata.store.entities.users import User
 
@@ -77,7 +77,7 @@ def ids(srv) -> dict[str, str]:
                 Transaction.instrumentId.is_(None),
             )
         ).first()
-        org = s.scalars(select(Organisation)).first()
+        org = s.scalars(select(Organization)).first()
         return {
             **{f"acct:{k}": v for k, v in acct.items()},
             "instrument": held.id,

@@ -321,7 +321,7 @@ def test_confirmed_add_a_paste_of_new_names_is_each_made_by_the_slot_in_the_orde
 
 
 def test_an_items_look_is_its_chips_and_its_options(page, kit):
-    """S2.6.1.5: each chip and each option in its item's colour, a padlock on a private one,
+    """S2.6.1.5: each chip and each option in its item's color, a padlock on a private one,
     its name always shown."""
     open_page(page, kit, "tags")
     d = "[data-demo='confirmed']"

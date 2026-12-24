@@ -5,7 +5,7 @@ import { ackNeeded, birthYearDiffers, keptUnderSeven, transferLotsLine } from '.
 import { Dec } from '../kit/dec.js';
 import { equal } from '../kit/tests/assert.js';
 
-Deno.test('a written acknowledgement is needed from $250, read exactly (S8.9)', () => {
+Deno.test('a written acknowledgment is needed from $250, read exactly (S8.9)', () => {
   const amounts = [null, undefined, '', '0', '249.99', '250', '250.00', '250.01', '1000000000.00'];
   equal(amounts.map(ackNeeded), [false, false, false, false, false, true, true, true, true]);
   // As the record holds it once read: a Dec, at its own places.

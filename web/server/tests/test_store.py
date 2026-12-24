@@ -1392,7 +1392,7 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
                 mediaType="application/pdf", fileId="f", amount=500)  # fmt: skip
         _insert(conn, "Transaction", id=txn, accountId=acct, date="2026-09-04", kind="reinvest",
                 amount=-5000, quantity="1")  # fmt: skip
-        _insert(conn, "Organisation", id=org, ownerId=uid, name="Food bank", pledge=5000,
+        _insert(conn, "Organization", id=org, ownerId=uid, name="Food bank", pledge=5000,
                 pledgeEvery="month", pledgeFrom="2026-09-01")  # fmt: skip
         _insert(conn, "QualifiedExpense", id=qexp, accountId=acct, date="2026-12-28", year=2027,
                 kind="tuition", amount=400000)  # fmt: skip
@@ -1406,15 +1406,15 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
         q = conn.exec_driver_sql
         # What a row is given when nothing is said (S9.8.9, S12.8.1).
         assert q('SELECT quantity, "fromReading" FROM "ReceiptLine"').one() == ("1", 0)
-        assert q('SELECT colour FROM "Tag"').scalar_one() == "c1"
-        _insert(conn, "LinkColour", id=ids.new_id("LkCol"), userId=uid, linkId=link, colour="c12")
+        assert q('SELECT color FROM "Tag"').scalar_one() == "c1"
+        _insert(conn, "LinkColor", id=ids.new_id("LkCol"), userId=uid, linkId=link, color="c12")
     refused = (
         ("ck_Price_source", "Price", {"id": ids.new_id("Price"), "instrumentId": inst,
          "date": "2026-09-03", "close": "1", "source": "manual",
          "fetchedAt": "2026-09-03T00:00:00.000000Z"}),
         ("ck_Relationship_label", "Relationship", {"id": ids.new_id("Rltn"), "person1Id": a,
          "person2Id": b, "relation": "friend", "label": "godmother"}),
-        ("ck_Organisation_pledge_from", "Organisation", {"id": ids.new_id("Orgzn"),
+        ("ck_Organization_pledge_from", "Organization", {"id": ids.new_id("Orgzn"),
          "ownerId": uid, "name": "Shelter", "pledge": 100, "pledgeEvery": "year"}),
         ("ck_Receipt_scan_total", "Receipt", {"id": ids.new_id("Rcpt"), "ownerId": uid,
          "fileName": "s.pdf", "mediaType": "application/pdf", "size": 1, "sha256": "s",
@@ -1433,10 +1433,10 @@ def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
          "amount": 1}),
         ("ck_ReceiptLine_id", "ReceiptLine", {"id": "Rcpt_x", "receiptId": rid, "position": 1,
          "description": "X", "amount": 1}),
-        ("ck_Tag_colour", "Tag", {"id": ids.new_id("Tag"), "ownerId": uid, "name": "odd",
-         "colour": "c13"}),
-        ("ck_LinkColour_colour", "LinkColour", {"id": ids.new_id("LkCol"), "userId": SYSTEM,
-         "linkId": link, "colour": "teal"}),
+        ("ck_Tag_color", "Tag", {"id": ids.new_id("Tag"), "ownerId": uid, "name": "odd",
+         "color": "c13"}),
+        ("ck_LinkColor_color", "LinkColor", {"id": ids.new_id("LkCol"), "userId": SYSTEM,
+         "linkId": link, "color": "teal"}),
     )  # fmt: skip
     for match, table, values in refused:
         with pytest.raises(IntegrityError, match=match), engine.begin() as conn:

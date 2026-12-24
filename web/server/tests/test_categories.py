@@ -976,7 +976,7 @@ def test_a_refused_delete_counts_both(people):
 
 
 def test_a_save_tells_the_savers_own_pages(people, server, monkeypatch):
-    """S12.6: a save, a bulk categorise and rules applied each tell the pages of the user who
+    """S12.6: a save, a bulk categorize and rules applied each tell the pages of the user who
     made them, so a tour's counts follow (S12.17.4); nothing at all, or nothing changed, tells
     no one."""
     jane = people["jane"]
@@ -996,11 +996,11 @@ def test_a_save_tells_the_savers_own_pages(people, server, monkeypatch):
     pets = new(jane, "Pets")
     told.clear()
     r = jane.post(
-        "/ui/api/transactions/categorise", json={"ids": [t["id"]], "categoryId": pets["id"]}
+        "/ui/api/transactions/categorize", json={"ids": [t["id"]], "categoryId": pets["id"]}
     )
     assert r.json() == {"changed": 1} and told == [("saved", None, me)]
     told.clear()
-    jane.post("/ui/api/transactions/categorise", json={"ids": [t["id"]], "categoryId": pets["id"]})
+    jane.post("/ui/api/transactions/categorize", json={"ids": [t["id"]], "categoryId": pets["id"]})
     assert told == [], "nothing changed"
     make(jane, "Rule", payeeMatch="toy", categoryId=pets["id"])
     add(jane, acct["id"], "-4.00", payee="Toy barn")

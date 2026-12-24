@@ -55,7 +55,7 @@ def test_a_count_of_transactions_is_plural_except_for_one(added, said):
 @pytest.mark.parametrize(("count", "said"), [(1, "1 transaction"), (3, "3 transactions")])
 def test_a_count_without_an_adjective_reads_plainly(count, said):
     """A count with no adjective has a single space between the number and the noun."""
-    assert _say("transaction.categorised", count=count) == (
+    assert _say("transaction.categorized", count=count) == (
         f"Jane changed the category of {said} in Checking"
     )
 

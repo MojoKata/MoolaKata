@@ -37,11 +37,11 @@ def sold(h, item_id: str, proceeds: str, fees: str = "0") -> None:
 def answered(page, pattern: str, change) -> None:
     """The server's answer at `pattern`, changed by `change` (its body in, a body out)."""
 
-    def fulfil(route):
+    def fulfill(route):
         got = pass_on(route)
         route.fulfill(response=got, body=json.dumps(change(got.json())))
 
-    page.route(pattern, fulfil)
+    page.route(pattern, fulfill)
 
 
 @pytest.mark.parametrize(

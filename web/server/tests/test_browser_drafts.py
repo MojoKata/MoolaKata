@@ -126,10 +126,10 @@ def filings(h: Household) -> list:
 
 
 def giving_of(h: Household) -> tuple:
-    """The year's giving as read: the plan, the organisations, the donations."""
+    """The year's giving as read: the plan, the organizations, the donations."""
     c = h.c
     return (c.get("/ui/api/giving").json()["plan"],
-            c.get("/ui/api/giving/organisations").json()["items"],
+            c.get("/ui/api/giving/organizations").json()["items"],
             c.get("/ui/api/giving/donations").json()["items"],
             c.get("/ui/api/gifts").json()["items"])  # fmt: skip
 
@@ -289,8 +289,8 @@ FORMS = [
         giving_of,
     ),
     row_form(
-        "an organisation with causes and a monthly pledge",
-        lambda h: "/ui/giving/organisations",
+        "an organization with causes and a monthly pledge",
+        lambda h: "/ui/giving/organizations",
         "Organizations",
         "St. Mark",
         giving_of,
@@ -1399,14 +1399,14 @@ def test_a_kept_document_opens_to_change_it_and_to_remove_it(browser, household)
 # ---------- what the gifts' and giving's dialogs alone do ----------
 
 
-def test_a_donations_acknowledgement_is_kept_with_save(browser, household):
-    """Its file uploaded, the acknowledgement counts as received once the dialog saves."""
+def test_a_donations_acknowledgment_is_kept_with_save(browser, household):
+    """Its file uploaded, the acknowledgment counts as received once the dialog saves."""
     h = household
     # The household is shared with other tests, which add and acknowledge donations of their
     # own: this one makes its own, by an amount no other has, and judges that one alone.
     church = next(o for o in giving_of(h)[1] if o["name"].startswith("St. Mark"))
     mine = made(make(h.c, "Dnatn", date=f"{months_back(1)}-03", kind="cash",
-                     organisationId=church["id"], amount="417.23"))  # fmt: skip
+                     organizationId=church["id"], amount="417.23"))  # fmt: skip
     assert not mine["acknowledged"]
     page, problems = signed_in(browser, h, "/ui/giving/donations", DONATIONS)
     row_by_id(page, DONATIONS, mine["id"]).locator(".row-tool").click()

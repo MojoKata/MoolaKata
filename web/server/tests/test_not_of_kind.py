@@ -2,7 +2,7 @@
 field, never taken and dropped, in the words every such refusal says; the same field left out
 or sent empty is no field at all. Kind by kind, each of its foreign fields: an account's type, an
 item's acquisition, valuation and account, a loan's type, a giving plan's target and income, an
-organisation's pledge, a transaction's kind and what it pays back."""
+organization's pledge, a transaction's kind and what it pays back."""
 
 import datetime as dt
 from decimal import Decimal as D
@@ -189,7 +189,7 @@ def test_points_on_another_loan_are_refused_each_at_its_field():
     assert got(errors) == [x for f in sent for x in refused(f)]
 
 
-# A giving plan's target and income, an organisation's pledge (S7.9.1, S7.9.5)
+# A giving plan's target and income, an organization's pledge (S7.9.1, S7.9.5)
 
 
 @pytest.mark.parametrize(
@@ -212,9 +212,9 @@ def test_an_amounts_plan_leaving_the_percentage_unsaid_is_taken():
 
 
 def test_how_often_without_a_pledge_is_refused_at_it():
-    body = UG.OrganisationIn(name="Food bank", pledgeEvery="month")
+    body = UG.OrganizationIn(name="Food bank", pledgeEvery="month")
     assert got(raised(lambda: UG._org_values(body))) == refused("pledgeEvery")
-    assert UG._org_values(UG.OrganisationIn(name="Food bank"))["pledgeEvery"] is None
+    assert UG._org_values(UG.OrganizationIn(name="Food bank"))["pledgeEvery"] is None
 
 
 # A transaction's kind, and what it pays back (S2.2, S2.5, S2.9, S8.6)
@@ -294,6 +294,6 @@ def test_a_setting_another_driver_reads_is_refused_at_it_and_one_none_reads_too(
 
     errors = raised(lambda: UC._check_settings("schwab", {"appKey": "k", "url": "https://x"}))
     assert got(errors) == refused("settings.url")
-    errors = raised(lambda: UC._check_settings("schwab", {"appKey": "k", "colour": "red"}))
-    assert [(e.field, e.code) for e in errors] == [("settings.colour", "invalid-extra-forbidden")]
+    errors = raised(lambda: UC._check_settings("schwab", {"appKey": "k", "color": "red"}))
+    assert [(e.field, e.code) for e in errors] == [("settings.color", "invalid-extra-forbidden")]
     assert UC._check_settings("schwab", {"appKey": " k ", "url": None}) == {"appKey": "k"}

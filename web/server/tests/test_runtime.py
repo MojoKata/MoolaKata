@@ -445,10 +445,10 @@ def test_stopping_an_unlocked_server_stops_its_tasks_and_reader_and_closes_its_s
     assert "stopped" in caplog.messages
 
 
-def test_a_server_stopped_while_locked_or_uninitialised_has_nothing_to_stop(
+def test_a_server_stopped_while_locked_or_uninitialized_has_nothing_to_stop(
     config, monkeypatch, caplog
 ):
-    """S15.4.4: with no keyring the server starts uninitialised, the page making the key; a stop
+    """S15.4.4: with no keyring the server starts uninitialized, the page making the key; a stop
     before any unlock ends the streams alone, and a restart asked for is answered as one."""
     import asyncio
     import logging

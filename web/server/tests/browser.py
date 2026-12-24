@@ -129,7 +129,7 @@ def server_log_tail(lines: int = 80, paths=()) -> str:
 
 def start(tmp, keyed: bool, mode: str = "proxy", server: str = "", more: str = ""):
     """A server from this checkout, as the image runs it: with a keyring, locked; without,
-    uninitialised (S15.4.4). In `proxy` mode by default; `server` adds lines to [server] and
+    uninitialized (S15.4.4). In `proxy` mode by default; `server` adds lines to [server] and
     `more` sections of its own. Its base address, its process and its key (None without)."""
     port = reserved_port()
     config = tmp / "moolakata.toml"
@@ -602,7 +602,7 @@ def gift_plans(h: Household) -> dict:
             "Dnatn",
             date=f"{months_back(1)}-02",
             kind="cash",
-            organisationId=church["id"],
+            organizationId=church["id"],
             amount="300",
             notes="the harvest appeal",
         )

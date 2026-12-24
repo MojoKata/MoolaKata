@@ -49,8 +49,8 @@ def test_a_reviewed_month_is_a_pill_saying_by_whom(browser, household):
     page.close()
 
 
-def test_uncategorised_transactions_are_a_pill_that_opens_them(browser, household):
-    """S12.19.3: the month's uncategorised count is a pill, what it means its tooltip, and it
+def test_uncategorized_transactions_are_a_pill_that_opens_them(browser, household):
+    """S12.19.3: the month's uncategorized count is a pill, what it means its tooltip, and it
     opens Transactions filtered to them."""
     h = household
     txn = made(make(h.c, "Txn", accountId=h.checking["id"], date=f"{months_back(0)}-02",

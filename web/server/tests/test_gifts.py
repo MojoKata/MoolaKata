@@ -317,7 +317,7 @@ def test_a_received_gifts_receivers_are_its_recorder_and_local_users(doe):
 # ---- A purchase and receipts (S7.8.1, S7.8.4) ----
 
 
-def test_a_linked_purchase_is_categorised_recorded_once_and_read_with_its_account(doe):
+def test_a_linked_purchase_is_categorized_recorded_once_and_read_with_its_account(doe):
     card = new_account(doe.jane, name="Card", type="credit-card")
     t = add(doe.jane, card["id"], "-35.00", "2026-10-09", payee="Michaels")
     g = gift(doe.jane, people=[doe.lisa], status="bought", occasionYear=2026, cost="35",
@@ -644,7 +644,7 @@ def test_recent_purchases_are_offered_from_the_accounts_one_writes(doe):
     assert doe.john.get("/ui/api/gifts/purchases").json()["items"] == []
 
 
-def test_a_purchase_already_categorised_keeps_its_category_and_one_not_there_is_refused(doe):
+def test_a_purchase_already_categorized_keeps_its_category_and_one_not_there_is_refused(doe):
     card = new_account(doe.jane, name="Card", type="credit-card")
     cats = {c["name"]: c["id"] for c in doe.jane.get("/ui/api/categories").json()["items"]}
     t = add(doe.jane, card["id"], "-35.00", "2026-10-09", categoryId=cats["Groceries"])
@@ -1158,12 +1158,12 @@ def test_a_gifts_receipt_is_read_with_what_each_reader_holds_of_it_and_its_link(
         "jane": (
             {"mine": True, "writable": True, "deletable": True, "shareable": False,
              "configurable": False},
-            [("The gift Watercolour set", link)],
+            [("The gift Watercolor set", link)],
         ),
         "john": (
             {"mine": False, "writable": True, "deletable": False, "shareable": False,
              "configurable": False},
-            [("The gift Watercolour set", link)],
+            [("The gift Watercolor set", link)],
         ),
     }  # fmt: skip
 
@@ -1311,7 +1311,7 @@ def test_a_gifts_purchase_needs_write_on_its_account_when_linked_and_not_after(d
 
     card = new_account(doe.jane, name="Card", type="credit-card")
     cats = {c["name"]: c["id"] for c in doe.jane.get("/ui/api/categories").json()["items"]}
-    # Already categorised, so linking it writes nothing to it: the check is the save's own.
+    # Already categorized, so linking it writes nothing to it: the check is the save's own.
     t = add(doe.jane, card["id"], "-35.00", "2026-10-09", payee="Michaels",
             categoryId=cats["Gifts"])  # fmt: skip
     assert share(doe.jane, "account", card["id"], users={doe.john_id: "read"}).status_code == 200

@@ -1,5 +1,5 @@
 """The transactions' grid driven in headless Chromium (requirements S12.2.3, S12.20): rows ticked
-and unticked, every row of the list too, categorised together into one made there with New
+and unticked, every row of the list too, categorized together into one made there with New
 category… or into none; a row's category changed in its cell, kept by Save or put back by
 Discard, a New category… left keeping its choice; a receipt attached from its row; a
 transaction gone from the chain kept, or the refusal said."""
@@ -55,23 +55,23 @@ def tick(page, payee: str) -> None:
     page.locator(ROW.format(payee)).locator(".grid-tick").click()
 
 
-def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
+def test_rows_ticked_are_categorized_together_into_a_new_category_or_none(
     browser, household, table
 ):
     h = household
     a, path = table
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
-    categorise = page.get_by_role("button", name="Categorize…")
+    categorize = page.get_by_role("button", name="Categorize…")
     expect_off = "Tick the transactions to categorize first"
-    assert categorise.get_attribute("aria-disabled") == "true"
-    assert categorise.get_attribute("data-tip") == expect_off
+    assert categorize.get_attribute("aria-disabled") == "true"
+    assert categorize.get_attribute("data-tip") == expect_off
     tick(page, "Cov baker")
     tick(page, "Cov butcher")
     tick(page, "Cov butcher")
     wait(page, '[role="status"]:has-text("1 ticked")', problems)
     tick(page, "Cov butcher")
     wait(page, '[role="status"]:has-text("2 ticked")', problems)
-    categorise.click()
+    categorize.click()
     wait(page, f"{TOP} #f-category", problems)
     # New category… left: the choice is as it was.
     choose(page, f"{TOP} #f-category", "new-category")
@@ -98,7 +98,7 @@ def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
     wait(page, '[role="status"]:has-text("2 ticked")', problems)
     tick(page, "Cov butcher")
     wait(page, '[role="status"]:has-text("1 ticked")', problems)
-    categorise.click()
+    categorize.click()
     wait(page, f"{TOP} #f-category", problems)
     choose(page, f"{TOP} #f-category", "")
     page.get_by_role("button", name="Categorize", exact=True).click()
@@ -146,9 +146,9 @@ def test_a_rows_category_changes_in_its_cell_and_save_keeps_it(browser, househol
     page.close()
 
 
-def uploaded(h, name: str, colour) -> dict:
+def uploaded(h, name: str, color) -> dict:
     """A receipt uploaded on Receipts, into the inbox: Transactions never upload one (S9.3)."""
-    return made(h.c.post("/ui/api/receipts", files={"file": (name, png(colour), "image/png")}))
+    return made(h.c.post("/ui/api/receipts", files={"file": (name, png(color), "image/png")}))
 
 
 def test_a_receipt_is_attached_from_its_row(browser, household, table):

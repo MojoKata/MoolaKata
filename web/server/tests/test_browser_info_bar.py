@@ -43,14 +43,14 @@ def item_dialog(browser, h, account: str, name: str):
 def refusing(page, errors_of, status: int = 403, code: str = "share-read-only") -> None:
     """Each save refused with the errors `errors_of` gives for its ops."""
 
-    def fulfil(route):
+    def fulfill(route):
         errors = errors_of(json.loads(route.request.post_data)["ops"])
         body = {"status": status, "code": code, "detail": errors[0]["message"],
                 "errorId": "err_t", "errors": errors}  # fmt: skip
         route.fulfill(status=status, content_type="application/problem+json", body=json.dumps(body))
 
     page.unroute_all(behavior="ignoreErrors")
-    page.route("**/ui/api/save", fulfil)
+    page.route("**/ui/api/save", fulfill)
 
 
 def whole(message: str):

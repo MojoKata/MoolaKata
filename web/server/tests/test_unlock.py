@@ -575,7 +575,7 @@ def test_the_locked_screen_shows_a_reencryptions_progress_and_why_the_unlock_fai
     srv.unlock_error = "the keyring cannot be read"
     assert unlock.state(srv).model_dump() == {
         "locked": True,
-        "uninitialised": False,
+        "uninitialized": False,
         "needsAdmin": False,
         "fingerprint": master.fingerprint(master_key),
         "version": srv.version,

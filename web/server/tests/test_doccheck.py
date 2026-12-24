@@ -1,4 +1,4 @@
-"""How the documents cite issues (requirements README, how the requirements are organised), and
+"""How the documents cite issues (requirements README, how the requirements are organized), and
 what they must name."""
 
 import re

@@ -1,5 +1,5 @@
 """Public and private tags through the API (requirements S2.6.1, S9.6.1, S12.2.3.3): who sees a
-tag, who renames, recolours, deletes and makes it public, and what each does to the transactions
+tag, who renames, recolors, deletes and makes it public, and what each does to the transactions
 and receipts carrying it. Jane makes the tags; John reads and writes her account through a share
 (the other user); the admin is the third."""
 
@@ -58,7 +58,7 @@ def names_on(c, kind: str, item_id: str) -> list[str]:
 
 
 def test_the_list_is_the_users_private_tags_and_the_households_public_ones(hh):
-    """S2.6.1.4: each with its kind, its colour, its maker and what the reader may do."""
+    """S2.6.1.4: each with its kind, its color, its maker and what the reader may do."""
     u, c, *_ = hh
     saved(new_tag(c["jane"], "mine"))
     saved(new_tag(c["jane"], "home", public=True))
@@ -74,8 +74,8 @@ def test_the_list_is_the_users_private_tags_and_the_households_public_ones(hh):
     assert admin["home:public"]["access"]["writable"]
     assert jane["mine:private"]["access"]["deletable"]
     # In turn: Jane's first two are c1 and c2; John's his sees home, so it is c2 too.
-    assert (jane["mine:private"]["colour"], jane["home:public"]["colour"]) == ("c1", "c2")
-    assert john["his:private"]["colour"] == "c2"
+    assert (jane["mine:private"]["color"], jane["home:public"]["color"]) == ("c1", "c2")
+    assert john["his:private"]["color"] == "c2"
 
 
 # Who changes a tag (S2.6.1.3): a private one its user alone, whom no one else even reads; a
@@ -90,15 +90,15 @@ WHO = [
 ]
 
 
-@pytest.mark.parametrize("what", ["rename", "colour", "delete"])
+@pytest.mark.parametrize("what", ["rename", "color", "delete"])
 @pytest.mark.parametrize(("public", "who", "status"), WHO)
-def test_who_renames_recolours_and_deletes_a_tag(hh, public, who, status, what):
+def test_who_renames_recolors_and_deletes_a_tag(hh, public, who, status, what):
     _, c, *_ = hh
     t = saved(new_tag(c["jane"], "work", public=public))
     if what == "rename":
         r = change(c[who], "Tag", t, name="office")
-    elif what == "colour":
-        r = change(c[who], "Tag", t, colour="c12")
+    elif what == "color":
+        r = change(c[who], "Tag", t, color="c12")
     else:
         r = remove(c[who], "Tag", t)
     assert r.status_code == status, r.text
@@ -107,11 +107,11 @@ def test_who_renames_recolours_and_deletes_a_tag(hh, public, who, status, what):
     if status != 200:
         code = "tag-not-yours" if status == 403 else "not-found"
         assert [e["code"] for e in r.json()["errors"]] == [code]
-        assert mine[key]["colour"] == t["colour"]
+        assert mine[key]["color"] == t["color"]
     elif what == "rename":
         assert key not in mine and f"office:{key.split(':')[1]}" in mine
-    elif what == "colour":
-        assert mine[key]["colour"] == "c12"
+    elif what == "color":
+        assert mine[key]["color"] == "c12"
     else:
         assert key not in mine
 
@@ -191,11 +191,11 @@ def make_public(c, t: dict):
     return c.post(f"/ui/api/tags/{t['id']}/public", headers={"If-Match": str(t["version"])})
 
 
-def test_a_private_tag_made_public_is_the_households_with_its_colour(hh):
+def test_a_private_tag_made_public_is_the_households_with_its_color(hh):
     """S2.6.1.1: John then sees it with what carries it; it is never made private again."""
     _, c, _, txn, rid = hh
     work = saved(new_tag(c["jane"], "work"))
-    work = saved(change(c["jane"], "Tag", work, colour="c7"))
+    work = saved(change(c["jane"], "Tag", work, color="c7"))
     for kind, item in (("transaction", txn), ("receipt", rid)):
         assert tag_item(c["jane"], kind, item, [work["id"]]).status_code == 200
     # Made public only by Make Public, never by a save of it.
@@ -206,7 +206,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_colour(hh):
     r = make_public(c["jane"], work)
     assert r.status_code == 200, r.text
     out = r.json()
-    assert (out["id"], out["public"], out["colour"]) == (work["id"], True, "c7")
+    assert (out["id"], out["public"], out["color"]) == (work["id"], True, "c7")
     assert names_on(c["john"], "transaction", txn) == ["work"]
     assert names_on(c["john"], "receipt", rid) == ["work"]
     again = make_public(c["jane"], out)
@@ -219,7 +219,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_colour(hh):
 
 def test_a_private_tag_made_public_where_a_public_one_has_its_name_takes_that_one(hh):
     """S2.6.1.1, S2.6.1.5.2: its transactions and receipts take John's public dining, and its
-    colour, and the private one goes."""
+    color, and the private one goes."""
     _, c, _, txn, rid = hh
     saved(new_tag(c["john"], "dining", public=True))
     # A private one isn't made while the public one has the name: made before it.
@@ -236,7 +236,7 @@ def test_a_private_tag_made_public_where_a_public_one_has_its_name_takes_that_on
     have = listed(c["jane"])
     assert set(have) == {"dining:public"}
     assert (have["dining:public"]["transactions"], have["dining:public"]["receipts"]) == (1, 1)
-    assert have["dining:public"]["colour"] == public["colour"]
+    assert have["dining:public"]["color"] == public["color"]
 
 
 @pytest.mark.parametrize("merged", [False, True])
@@ -294,50 +294,50 @@ def test_a_public_tag_deleted_comes_off_everyones_transactions_and_receipts(hh):
         assert names_on(c[who], "receipt", rid) == []
 
 
-@pytest.mark.parametrize("colour", ["c0", "c13", "C1", "c01", "#b2403d", "blue", "", 3])
-def test_a_colour_that_is_no_key_of_the_palette_is_refused_at_the_colour(hh, colour):
-    """S2.6.1.5.1, S12.8.1.2: a tag keeps its colour's key; a colour's value, a key past the
-    palette or anything else is refused at the colour, and the tag keeps the one it had."""
+@pytest.mark.parametrize("color", ["c0", "c13", "C1", "c01", "#b2403d", "blue", "", 3])
+def test_a_color_that_is_no_key_of_the_palette_is_refused_at_the_color(hh, color):
+    """S2.6.1.5.1, S12.8.1.2: a tag keeps its color's key; a color's value, a key past the
+    palette or anything else is refused at the color, and the tag keeps the one it had."""
     _, c, *_ = hh
     t = saved(new_tag(c["jane"], "work"))
-    r = change(c["jane"], "Tag", t, colour=colour)
+    r = change(c["jane"], "Tag", t, color=color)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] in (
-        [("colour", "colour-invalid")],
-        [("colour", "invalid-string-type")],
+        [("color", "color-invalid")],
+        [("color", "invalid-string-type")],
     )
-    assert listed(c["jane"])["work:private"]["colour"] == t["colour"]
+    assert listed(c["jane"])["work:private"]["color"] == t["color"]
 
 
 @pytest.mark.parametrize("public", [False, True])
-def test_a_tag_made_with_a_colour_keeps_it_and_one_made_without_takes_the_next_in_turn(hh, public):
-    """S2.6.1.5.1: the colour a tag is made with is its own, out of turn; the next one made
-    without a colour takes the next in turn, the count of tags its maker then sees."""
+def test_a_tag_made_with_a_color_keeps_it_and_one_made_without_takes_the_next_in_turn(hh, public):
+    """S2.6.1.5.1: the color a tag is made with is its own, out of turn; the next one made
+    without a color takes the next in turn, the count of tags its maker then sees."""
     _, c, *_ = hh
-    assert saved(new_tag(c["jane"], "work", public, colour="c9"))["colour"] == "c9"
-    assert saved(new_tag(c["jane"], "home", public))["colour"] == "c2"
+    assert saved(new_tag(c["jane"], "work", public, color="c9"))["color"] == "c9"
+    assert saved(new_tag(c["jane"], "home", public))["color"] == "c2"
 
 
-@pytest.mark.parametrize("colour", ["c0", "c13", "C1", "c01", "#b2403d", "blue", "", 3])
-def test_a_tag_made_with_a_colour_that_is_no_key_is_refused_at_the_colour(hh, colour):
-    """S2.6.1.5.1, S12.8.1.2: refused as a change of colour is, and no tag is made."""
+@pytest.mark.parametrize("color", ["c0", "c13", "C1", "c01", "#b2403d", "blue", "", 3])
+def test_a_tag_made_with_a_color_that_is_no_key_is_refused_at_the_color(hh, color):
+    """S2.6.1.5.1, S12.8.1.2: refused as a change of color is, and no tag is made."""
     _, c, *_ = hh
-    r = new_tag(c["jane"], "work", colour=colour)
+    r = new_tag(c["jane"], "work", color=color)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"]) for e in r.json()["errors"]] in (
-        [("colour", "colour-invalid")],
-        [("colour", "invalid-string-type")],
+        [("color", "color-invalid")],
+        [("color", "invalid-string-type")],
     )
     assert listed(c["jane"]) == {}
 
 
 @pytest.mark.parametrize("key", ["c1", "c12"])
-def test_each_key_of_the_palette_is_a_tags_colour(hh, key):
+def test_each_key_of_the_palette_is_a_tags_color(hh, key):
     """S2.6.1.5.2: its first and last keys, kept as given."""
     _, c, *_ = hh
     t = saved(new_tag(c["jane"], "work"))
-    assert saved(change(c["jane"], "Tag", t, colour=key))
-    assert listed(c["jane"])["work:private"]["colour"] == key
+    assert saved(change(c["jane"], "Tag", t, color=key))
+    assert listed(c["jane"])["work:private"]["color"] == key
 
 
 def test_a_rename_onto_a_public_tags_name_is_refused_and_a_public_one_onto_a_private_one_isnt(hh):

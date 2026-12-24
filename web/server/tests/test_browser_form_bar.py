@@ -19,12 +19,12 @@ PROFILE = "form.card:has(h3:text-is('Profile'))"
 def answering(page, status: int, body_of) -> None:
     """Each save answered with `status` and the body `body_of` gives for its ops."""
 
-    def fulfil(route):
+    def fulfill(route):
         body = body_of(json.loads(route.request.post_data)["ops"])
         route.fulfill(status=status, content_type="application/problem+json", body=json.dumps(body))
 
     page.unroute_all(behavior="ignoreErrors")
-    page.route("**/ui/api/save", fulfil)
+    page.route("**/ui/api/save", fulfill)
 
 
 def refused(errors, code: str = "save-refused", detail: str = "Nothing was saved."):

@@ -1,5 +1,5 @@
 """Warnings that show by their field only while they apply (requirements R3.12), in headless
-Chromium: a donation's acknowledgement from $250 (S8.9), the line under lots moved in while
+Chromium: a donation's acknowledgment from $250 (S8.9), the line under lots moved in while
 one has no cost (S2.2), and a new person's birth year for a different person by the name of one
 already here (S10.10.3). Each dialog is left unsaved. Each condition's every data point is in
 the unit tests (`web/ui/tests/warnings.test.js`); these see each warning come and go."""
@@ -24,8 +24,8 @@ def typed(page, selector: str, value: str, problems: list) -> None:
     wait(page, selector, problems)
 
 
-def test_a_donations_acknowledgement_is_asked_for_from_250(browser, household):
-    """S8.9: Acknowledgement received says one is needed at $250, not at $249.99."""
+def test_a_donations_acknowledgment_is_asked_for_from_250(browser, household):
+    """S8.9: Acknowledgment received says one is needed at $250, not at $249.99."""
     page, problems = signed_in(
         browser, household, "/ui/giving/donations", 'button:has-text("Add Donation")'
     )

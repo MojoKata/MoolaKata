@@ -56,15 +56,15 @@ def test_a_coverage_page_opens_without_an_error_and_stars_its_top_figures(browse
     page.close()
 
 
-def test_the_hardening_banner_shows_the_sweep_s_gains_in_the_key_s_colours(browser, site):
+def test_the_hardening_banner_shows_the_sweep_s_gains_in_the_key_s_colors(browser, site):
     """The headline is the sweep's gains (S17.5.8.6): the server's coverage since the sweep's
-    first merge, each figure in its band's colour, and the mutation score; the findings closed
+    first merge, each figure in its band's color, and the mutation score; the findings closed
     in the page's blue."""
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.goto((site / "hardening.html").as_uri())
 
     def color(selector, var=None):
-        """An element's colour; with `var`, the colour that token gives it instead."""
+        """An element's color; with `var`, the color that token gives it instead."""
         return page.evaluate(
             "([s, v]) => { const e = document.querySelector(s); if (v) e.style.color = `var(${v})`;"
             " return getComputedStyle(e).color; }",

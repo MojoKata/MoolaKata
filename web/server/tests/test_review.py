@@ -31,7 +31,7 @@ def test_a_reviewed_month_is_flagged_when_it_changes(server, frozen):
     v = r.json()
     assert v["month"] == "2026-09-01" and v["reviewed"] is None
     assert [(x["label"], x["over"]) for x in v["overspent"]] == [("Food", "40.00")]
-    assert v["uncategorised"] == 1
+    assert v["uncategorized"] == 1
     r = c.post(f"/ui/api/budgets/{b['id']}/review", json={"month": "2026-09-01"})
     assert r.status_code == 200, r.text
     assert r.json()["reviewed"]["changes"] == []

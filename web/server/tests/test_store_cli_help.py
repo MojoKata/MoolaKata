@@ -9,7 +9,7 @@ from moolakata.main import parser
 @pytest.fixture
 def shown(monkeypatch, capsys):
     """What `moolakata <argv> --help` prints, as one line however argparse wraps it, and
-    without colour codes."""
+    without color codes."""
     monkeypatch.setenv("NO_COLOR", "1")
 
     def show(*argv: str) -> str:

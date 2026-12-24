@@ -45,9 +45,9 @@ def attention(c, kind: str) -> list[int]:
 # ---- Transactions ----
 
 
-def test_transactions_counts_those_to_categorise_in_accounts_the_person_may_change(two):
+def test_transactions_counts_those_to_categorize_in_accounts_the_person_may_change(two):
     """Her own accounts and one shared with her to write count; one shared to read is its
-    owner's to categorise; a categorised one, a transfer and a deleted one never count; the
+    owner's to categorize; a categorized one, a transfer and a deleted one never count; the
     badge and the Dashboard's line count the same."""
     from test_budgets import cats
 
@@ -61,7 +61,7 @@ def test_transactions_counts_those_to_categorise_in_accounts_the_person_may_chan
     savings = new_account(jane, name="Savings", type="savings")
     add(jane, mine["id"], "-300.00", "2026-09-03", payee="To savings")
     add(jane, savings["id"], "300.00", "2026-09-03", kind="deposit", payee="From checking")
-    assert badges(jane)["transactions"] == 2 and attention(jane, "uncategorised") == [2]
+    assert badges(jane)["transactions"] == 2 and attention(jane, "uncategorized") == [2]
     saved(remove(jane, "Txn", jane.get(f"/ui/api/transactions/{gone['id']}").json()))
     assert badges(jane)["transactions"] == 1
     writes = new_account(john, name="John's checking")
@@ -70,11 +70,11 @@ def test_transactions_counts_those_to_categorise_in_accounts_the_person_may_chan
     add(john, reads["id"], "-7.00", "2026-09-02", payee="Bakery")
     share(john, "account", writes["id"], users={ids_["jane"]: "write"})
     share(john, "account", reads["id"], users={ids_["jane"]: "read"})
-    assert badges(jane)["transactions"] == 2 and attention(jane, "uncategorised") == [2]
+    assert badges(jane)["transactions"] == 2 and attention(jane, "uncategorized") == [2]
     assert badges(john)["transactions"] == 2
 
 
-def test_nothing_to_categorise_leaves_the_entry_without_a_badge(two):
+def test_nothing_to_categorize_leaves_the_entry_without_a_badge(two):
     c, _ = two
     new_account(c["jane"], openingBalance="1000.00", openingDate="2026-01-01")
     assert "transactions" not in badges(c["jane"])
@@ -381,8 +381,8 @@ def heard(server, two, monkeypatch):
 
 
 def test_a_write_sends_badges_to_those_whose_counts_it_moved_and_no_one_else(two, heard):
-    """A transaction to categorise moves its owner's count and that of whoever may change its
-    account, never a reader's; one categorised moves them back; a memo changed moves nothing,
+    """A transaction to categorize moves its owner's count and that of whoever may change its
+    account, never a reader's; one categorized moves them back; a memo changed moves nothing,
     so nothing is sent."""
     from test_budgets import cats
 

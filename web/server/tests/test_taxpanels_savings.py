@@ -1500,16 +1500,16 @@ def test_the_panels_list_each_estimated_payment_by_where_quarter_and_amount(db):
     assert got == QUARTERS
 
 
-def test_the_giving_panel_sets_apart_what_isnt_deductible_and_counts_acknowledgements_missing(
+def test_the_giving_panel_sets_apart_what_isnt_deductible_and_counts_acknowledgments_missing(
     db,
 ):
-    """S8.9: gifts to deductible organisations, totalled; a QCD apart; a written
-    acknowledgement wanted for each deductible gift of $250 or more, missing until marked."""
-    from moolakata.store.entities.giving import Donation, Organisation
+    """S8.9: gifts to deductible organizations, totalled; a QCD apart; a written
+    acknowledgment wanted for each deductible gift of $250 or more, missing until marked."""
+    from moolakata.store.entities.giving import Donation, Organization
 
     with db.tx(unscoped="test") as s:
         u = _user(s, "Ann", 1980)
-        org = Organisation(id=ids.new_id("Orgzn"), ownerId=u, name="Food bank")
+        org = Organization(id=ids.new_id("Orgzn"), ownerId=u, name="Food bank")
         s.add(org)
         s.flush()
         for day, kind, amount, acked in (
@@ -1520,7 +1520,7 @@ def test_the_giving_panel_sets_apart_what_isnt_deductible_and_counts_acknowledge
             (d(2026, 6, 1), "qcd", "1000", False),
         ):
             s.add(Donation(id=ids.new_id("Dnatn"), ownerId=u, date=day, kind=kind,
-                           amount=D(amount), organisationId=org.id,
+                           amount=D(amount), organizationId=org.id,
                            acknowledged=acked))  # fmt: skip
         s.flush()
         b = _book(s, u)

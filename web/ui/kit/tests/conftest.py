@@ -29,7 +29,7 @@ PAGES_IN_ORDER = [
     "overlays",
     "notes",
     "grid",
-    "colour",
+    "color",
     "theme",
 ]
 SHOTS = UI.parent / ".dev" / "kit-shots"
@@ -141,7 +141,7 @@ def page(chromium, kit, request):
 
 
 def shot(page, name: str) -> None:
-    """The page as it is, kept as a PNG of 256 colours for the run's artifact."""
+    """The page as it is, kept as a PNG of 256 colors for the run's artifact."""
     from io import BytesIO
 
     from PIL import Image

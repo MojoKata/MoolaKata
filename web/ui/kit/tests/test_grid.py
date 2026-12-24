@@ -998,7 +998,7 @@ def test_a_cells_calendar_goes_above_it_with_no_room_below_and_follows_a_scroll(
 
 
 # G10's rows: Card ••9087's header (0), its rows Summit Pharmacy (1, reconciled), Cedar Market
-# (2), Global Fuel (3, a favourite), Harbor Hardware (4, over $200); Checking's header (5) …;
+# (2), Global Fuel (3, a favorite), Harbor Hardware (4, over $200); Checking's header (5) …;
 # 17 rows in all, the Planned row frozen above (-2) and the Total at the foot (17). Its columns:
 # Payee, Amount, Actions.
 PAYEE, AMT, ACTIONS = 0, 1, 2
@@ -1014,7 +1014,7 @@ def test_tools_sit_at_a_places_start_its_end_and_beside_its_content(page, kit):
     grid(page, "tools").scroll_into_view_if_needed()
     payee_head = cell(page, "tools", -1, PAYEE)
     label = payee_head.locator(".grid-hlabel")
-    # A passive tool at the header's start; the caller's Copy before the ⋮, and Favourites first
+    # A passive tool at the header's start; the caller's Copy before the ⋮, and Favorites first
     # (ordered after it) last.
     assert _x(payee_head.get_by_role("img", name="Who was paid"))[1] <= _x(label)[0]
     ends = [
@@ -1043,7 +1043,7 @@ def test_tools_sit_at_a_places_start_its_end_and_beside_its_content(page, kit):
         _x(payee.get_by_role("button", name="Open Summit Pharmacy"))[0]
         >= _x(payee.locator(".grid-text"))[1]
     )
-    # A favourite's passive star at its start; the row's actions, Remind me at the start.
+    # A favorite's passive star at its start; the row's actions, Remind me at the start.
     fav = cell(page, "tools", 3, PAYEE)
     assert _x(fav.get_by_role("img", name="A favorite"))[1] <= _x(fav.locator(".grid-text"))[0]
     acts = cell(page, "tools", 2, ACTIONS)
@@ -1123,7 +1123,7 @@ def test_left_and_right_go_through_a_rows_tools_and_enter_or_space_presses_one(p
     # Up and down go cell to cell, from a tool too.
     page.keyboard.press("ArrowDown")
     at(cell(page, "tools", 3, ACTIONS))
-    # A passive tool is no stop: left from a favourite's words stays there.
+    # A passive tool is no stop: left from a favorite's words stays there.
     cell(page, "tools", 3, PAYEE).click()
     page.keyboard.press("ArrowLeft")
     at(cell(page, "tools", 3, PAYEE))

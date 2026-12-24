@@ -539,7 +539,7 @@ def _block(css: str, start: str) -> dict[str, str]:
     return dict(re.findall(r"--([a-z0-9-]+):\s*([^;]+);", body))
 
 
-def test_its_stylesheet_keeps_moolakatas_colours_and_type():
+def test_its_stylesheet_keeps_moolakatas_colors_and_type():
     """S18.11.5: the page reads as MoolaKata does, dark and light; a token changed on one side
     only fails here."""
     ours = page.STYLE.read_text()

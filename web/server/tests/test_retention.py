@@ -78,7 +78,7 @@ def test_a_file_expires_after_its_record_ended_and_its_categorys_period(server, 
         "Kept until May 2033: Health keeps receipts 3 years",
         "Expires May 2033",
     )
-    # Uncategorised, attached to nothing, or Keep on: kept for ever.
+    # Uncategorized, attached to nothing, or Keep on: kept for ever.
     loose = add(c, acct["id"], "-5.00", "2020-01-01", payee="Shop")
     assert kept(c, receipt_on(c, loose["id"], png((7, 8, 9))))[0] == "forever"
     assert kept(c, upload(c, png((9, 9, 9))).json()["id"])[0] == "forever"
