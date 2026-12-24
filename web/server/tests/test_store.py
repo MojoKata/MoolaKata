@@ -12,7 +12,6 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import Column, ForeignKey, MetaData, Table, Text, select, text
 
 from moolakata import ids, paths, settings
-from moolakata import loans as L
 from moolakata.config import RefuseStart
 from moolakata.ids import SYSTEM
 from moolakata.keys import master
@@ -1256,6 +1255,22 @@ def _clauses(sql: str) -> list[str]:
     return sorted(line.strip().rstrip(",").strip() for line in sql.splitlines() if line.strip())
 
 
+def _insert(conn, table: str, **values) -> None:
+    """A row written as of the revision the database is at, its times and who did what it
+    records (System) filled in where its table needs them and they aren't given."""
+    stamp = "2026-10-01T00:00:00.000000Z"
+    for _, name, _, needed, default, *_ in conn.exec_driver_sql(f'PRAGMA table_xinfo("{table}")'):
+        if needed and default is None and name not in values:
+            if name in ("createdAt", "updatedAt"):
+                values[name] = stamp
+            elif name.endswith("ById"):
+                values[name] = SYSTEM
+    names = ", ".join(f'"{k}"' for k in values)
+    marks = ", ".join("?" for _ in values)
+    sql = f'INSERT INTO "{table}" ({names}) VALUES ({marks})'
+    conn.exec_driver_sql(sql, tuple(values.values()))
+
+
 def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
     """Every revision after 0001, run as the server runs them: rows written at 0001 are kept,
     a deleted one stays deleted, rows referring to a rebuilt table keep their references with
@@ -1264,42 +1279,30 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
     from alembic import command
 
     engine = make_engine(tmp_path / "old.db", None)
-    stamp = "'2026-10-01 00:00:00'"
+    stamp = "2026-10-01T00:00:00.000000Z"
     uid, gone = ids.new_id("User"), ids.new_id("User")
     pa, pb = ids.new_id("Persn"), ids.new_id("Persn")
     aid, iid, tid = ids.new_id("Acct"), ids.new_id("Imprt"), ids.new_id("Txn")
+    tag = ids.new_id("Tag")
     with engine.connect() as conn:
         command.upgrade(migrate.alembic_config(conn), "0001")
         conn.commit()
-        for statement in (
-            'INSERT INTO "Person" (id, name, sex, version, "createdAt", "updatedAt", deleted) '
-            f"VALUES ('{pa}', 'Jane', 'female', 1, {stamp}, {stamp}, 0)",
-            'INSERT INTO "Person" (id, name, sex, version, "createdAt", "updatedAt", deleted) '
-            f"VALUES ('{pb}', 'John', 'male', 1, {stamp}, {stamp}, 0)",
-            'INSERT INTO "User" (id, "personId", username, "displayName", version, '
-            f"\"createdAt\", \"updatedAt\", deleted) VALUES ('{uid}', '{pa}', 'jane', "
-            f"'Jane', 1, {stamp}, {stamp}, 0)",
-            'INSERT INTO "User" (id, "personId", username, "displayName", version, '
-            f'"createdAt", "updatedAt", deleted, "deletedAt", "deletedById") VALUES '
-            f"('{gone}', '{pb}', 'john', 'John', 1, {stamp}, {stamp}, 1, {stamp}, '{uid}')",
-            # Closed: 0046 takes the day of its last transaction as its closed date.
-            'INSERT INTO "Account" (id, "ownerId", name, type, active, version, "createdAt", '
-            f"\"updatedAt\", deleted) VALUES ('{aid}', '{uid}', 'Checking', 'checking', 0, 1, "
-            f"{stamp}, {stamp}, 0)",
-            'INSERT INTO "Import" (id, "accountId", "userId", format, "fileName", "fileHash", '
-            f"version, \"createdAt\", \"updatedAt\", deleted) VALUES ('{iid}', '{aid}', '{uid}', "
-            f"'ofx', 'a.ofx', 'h', 1, {stamp}, {stamp}, 0)",
-            'INSERT INTO "Transaction" (id, "accountId", date, kind, amount, "importId", '
-            f"version, \"createdAt\", \"updatedAt\", deleted) VALUES ('{tid}', '{aid}', "
-            f"'2026-10-01', 'deposit', '10.00', '{iid}', 1, {stamp}, {stamp}, 0)",
-            'INSERT INTO "OneTimeToken" ("tokenHash", purpose, "userId", "createdAt", '
-            f"\"expiresAt\") VALUES ('h1', 'invitation', '{uid}', {stamp}, '2030-01-01 00:00:00')",
-            'INSERT INTO "Setting" ("key", value, "updatedById", version, "updatedAt", deleted) '
-            f"VALUES ('householdName', '\"The Does\"', '{uid}', 3, {stamp}, 0)",
-            'INSERT INTO "TransactionTags" ("transactionId", "userId", tag, "createdAt", deleted) '
-            f"VALUES ('{tid}', '{uid}', 'coffee', {stamp}, 0)",
-        ):
-            conn.exec_driver_sql(statement)
+        _insert(conn, "Person", id=pa, ownerId=SYSTEM, name="Jane", sex="female", deleted=0)
+        _insert(conn, "Person", id=pb, ownerId=SYSTEM, name="John", sex="male", deleted=0)
+        _insert(conn, "User", id=uid, personId=pa, username="jane", displayName="Jane", deleted=0)
+        _insert(conn, "User", id=gone, personId=pb, username="john", displayName="John",
+                deleted=1, deletedAt=stamp, deletedById=uid)  # fmt: skip
+        _insert(conn, "Account", id=aid, ownerId=uid, name="Checking", type="checking", deleted=0)
+        _insert(conn, "Import", id=iid, accountId=aid, userId=uid, format="ofx",
+                fileName="a.ofx", fileHash="h", deleted=0)  # fmt: skip
+        _insert(conn, "Transaction", id=tid, accountId=aid, date="2026-10-01", kind="deposit",
+                amount=1000, importId=iid, deleted=0)  # fmt: skip
+        _insert(conn, "OneTimeToken", id=ids.new_id("OTTkn"), tokenHash="h1",
+                purpose="invitation", userId=uid, expiresAt="2030-01-01T00:00:00Z")  # fmt: skip
+        _insert(conn, "Setting", id=ids.new_id("Setng"), key="householdName",
+                value='"The Does"', updatedById=uid, version=3, deleted=0)  # fmt: skip
+        _insert(conn, "Tag", id=tag, ownerId=uid, name="coffee", deleted=0)
+        _insert(conn, "TransactionTags", transactionId=tid, tagId=tag, deleted=0)
         conn.commit()
         before = {
             name: conn.exec_driver_sql(f'SELECT count(*) FROM "{name}"').scalar_one()
@@ -1315,13 +1318,12 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
         assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
         assert conn.exec_driver_sql("PRAGMA integrity_check").scalar() == "ok"
-        # System is seeded (S10.1.10); every other table keeps its rows.
+        # Every table keeps its rows, System's seed among them (S10.1.10); the data version's
+        # one row is made with its triggers, after the revisions (schema.md §8).
         for name, count in before.items():
             if name in metadata.tables:
-                seeded = name == "User"
-                assert conn.exec_driver_sql(f'SELECT count(*) FROM "{name}"').scalar() == (
-                    count + seeded
-                )
+                made = count + (name == "DataVersion")
+                assert conn.exec_driver_sql(f'SELECT count(*) FROM "{name}"').scalar() == made
         users = conn.exec_driver_sql(
             'SELECT username, "effectiveDeleted", "deletedById" FROM "UserEffective" ORDER BY 1'
         ).all()
@@ -1330,21 +1332,14 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
             ("john", 1, uid),
             ("system", 0, None),
         ]
-        # A who written before System, left empty, names System; one named stays.
-        made = conn.exec_driver_sql(f'SELECT "createdById" FROM "Transaction" WHERE id = \'{tid}\'')
-        assert made.scalar_one() == ids.SYSTEM
-        owners = conn.exec_driver_sql('SELECT DISTINCT "ownerId" FROM "Person"').all()
-        assert owners == [(ids.SYSTEM,)]
-        closed = conn.exec_driver_sql(f'SELECT "closedOn" FROM "Account" WHERE id = \'{aid}\'')
-        assert closed.scalar_one() == "2026-10-01"
         txn = conn.exec_driver_sql(f'SELECT "importId" FROM "Transaction" WHERE id = \'{tid}\'')
         assert txn.scalar_one() == iid
         tagged = conn.exec_driver_sql(
             'SELECT t."ownerId", t.name FROM "TransactionTags" x JOIN "Tag" t ON t.id = x."tagId"'
         ).one()
         assert tuple(tagged) == (uid, "coffee")
-        setting = conn.exec_driver_sql('SELECT id, value, version FROM "Setting"').one()
-        assert setting[0].startswith("Setng_") and setting[1:] == ('"The Does"', 3)
+        setting = conn.exec_driver_sql('SELECT key, value, version FROM "Setting"').one()
+        assert tuple(setting) == ("householdName", '"The Does"', 3)
         migrated = dict(
             conn.exec_driver_sql("SELECT name, sql FROM sqlite_master WHERE type = 'table'").all()
         )
@@ -1364,6 +1359,97 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
     # An index on an expression, which the comparison of tables and revisions can't reflect.
     flat = lambda sql: " ".join(sql.split())  # noqa: E731
     assert {n: flat(x) for n, x in migrated_ix.items()} == {n: flat(x) for n, x in made_ix.items()}
+
+
+def test_the_tables_checks_and_unique_indexes_refuse_what_each_says(tmp_path):
+    """The declarations' own refusals, at head: a close from no fetching source (S4.2), a
+    label on a relation other than family (S10.10.4), a pledge with no period (S7.9.5), a
+    scan's total without whether it was checked (S9.8.2.1.1), two accounts with one Bitcoin node
+    wallet (S1.6.2.3), two time zones from one day (S14.9.2), a listed symbol twice (S4.2.2), a
+    statement link to anything but an account (S9.3), a reinvestment of no transaction (S2.4.8),
+    an expense's year more than one off its date's (S1.8.3), a receipt line's id of another form
+    (S9.8.9), and a color that isn't the palette's (S12.8.1)."""
+    from sqlalchemy.exc import IntegrityError
+
+    engine = make_engine(tmp_path / "head.db", None)
+    migrate.upgrade(engine, None, None)
+    uid, pid, acct, link = (ids.new_id(p) for p in ("User", "Persn", "Acct", "Link"))
+    a, b = sorted(ids.new_id("Persn") for _ in range(2))
+    inst, rid, txn, tag = (ids.new_id(p) for p in ("Instr", "Rcpt", "Txn", "Tag"))
+    org, wallet, qexp = ids.new_id("Orgzn"), ids.new_id("Acct"), ids.new_id("QExpn")
+    rlink = ids.new_id("RcLnk")
+    with engine.begin() as conn:
+        _insert(conn, "Person", id=pid, ownerId=SYSTEM, name="Jane", sex="female")
+        _insert(conn, "User", id=uid, personId=pid, username="jane", displayName="Jane")
+        for p, name in ((a, "Ann"), (b, "Bea")):
+            _insert(conn, "Person", id=p, ownerId=SYSTEM, name=name, sex="female")
+        node = "moolakata-0123456789abcdef"
+        _insert(conn, "Account", id=acct, ownerId=uid, name="A", type="529")
+        _insert(conn, "Account", id=wallet, ownerId=uid, name="W", type="crypto-wallet",
+                bitcoinNodeWallet=node)  # fmt: skip
+        _insert(conn, "Instrument", id=inst, symbol="VTI", instrumentClass="etf")
+        _insert(conn, "Receipt", id=rid, ownerId=uid, fileName="r.pdf", size=3, sha256="h",
+                mediaType="application/pdf", fileId="f", amount=500)  # fmt: skip
+        _insert(conn, "Transaction", id=txn, accountId=acct, date="2026-09-04", kind="reinvest",
+                amount=-5000, quantity="1")  # fmt: skip
+        _insert(conn, "Organisation", id=org, ownerId=uid, name="Food bank", pledge=5000,
+                pledgeEvery="month", pledgeFrom="2026-09-01")  # fmt: skip
+        _insert(conn, "QualifiedExpense", id=qexp, accountId=acct, date="2026-12-28", year=2027,
+                kind="tuition", amount=400000)  # fmt: skip
+        _insert(conn, "ReceiptLink", id=rlink, receiptId=rid, kind="transaction", itemId=txn)
+        _insert(conn, "Tag", id=tag, ownerId=uid, name="new")
+        _insert(conn, "Link", id=link, state="invited", role="inviter")
+        _insert(conn, "UserTimeZone", id=ids.new_id("UsrTz"), userId=uid,
+                timeZone="America/Denver", since="2026-09-01")  # fmt: skip
+        _insert(conn, "ReceiptLine", id=ids.new_id("RcLin"), receiptId=rid, position=0,
+                description="Latte", amount=500)  # fmt: skip
+        q = conn.exec_driver_sql
+        # What a row is given when nothing is said (S9.8.9, S12.8.1).
+        assert q('SELECT quantity, "fromReading" FROM "ReceiptLine"').one() == ("1", 0)
+        assert q('SELECT colour FROM "Tag"').scalar_one() == "c1"
+        _insert(conn, "LinkColour", id=ids.new_id("LkCol"), userId=uid, linkId=link, colour="c12")
+    refused = (
+        ("ck_Price_source", "Price", {"id": ids.new_id("Price"), "instrumentId": inst,
+         "date": "2026-09-03", "close": "1", "source": "manual",
+         "fetchedAt": "2026-09-03T00:00:00.000000Z"}),
+        ("ck_Relationship_label", "Relationship", {"id": ids.new_id("Rltn"), "person1Id": a,
+         "person2Id": b, "relation": "friend", "label": "godmother"}),
+        ("ck_Organisation_pledge_from", "Organisation", {"id": ids.new_id("Orgzn"),
+         "ownerId": uid, "name": "Shelter", "pledge": 100, "pledgeEvery": "year"}),
+        ("ck_Receipt_scan_total", "Receipt", {"id": ids.new_id("Rcpt"), "ownerId": uid,
+         "fileName": "s.pdf", "mediaType": "application/pdf", "size": 1, "sha256": "s",
+         "fileId": "g", "scanTotal": 1234}),
+        ("UNIQUE", "Account", {"id": ids.new_id("Acct"), "ownerId": uid, "name": "B",
+         "type": "crypto-wallet", "bitcoinNodeWallet": node}),
+        ("UNIQUE", "UserTimeZone", {"id": ids.new_id("UsrTz"), "userId": uid,
+         "timeZone": "America/Chicago", "since": "2026-09-01"}),
+        ("UNIQUE", "Instrument", {"id": ids.new_id("Instr"), "symbol": "VTI",
+         "instrumentClass": "equity"}),
+        ("FOREIGN KEY", "Transaction", {"id": ids.new_id("Txn"), "accountId": acct,
+         "date": "2026-09-04", "kind": "dividend", "amount": 5000,
+         "reinvestmentId": "Txn_" + "0" * 26}),
+        ("ck_QualifiedExpense_year", "QualifiedExpense", {"id": ids.new_id("QExpn"),
+         "accountId": acct, "date": "2026-12-28", "year": 2029, "kind": "tuition",
+         "amount": 1}),
+        ("ck_ReceiptLine_id", "ReceiptLine", {"id": "Rcpt_x", "receiptId": rid, "position": 1,
+         "description": "X", "amount": 1}),
+        ("ck_Tag_colour", "Tag", {"id": ids.new_id("Tag"), "ownerId": uid, "name": "odd",
+         "colour": "c13"}),
+        ("ck_LinkColour_colour", "LinkColour", {"id": ids.new_id("LkCol"), "userId": SYSTEM,
+         "linkId": link, "colour": "teal"}),
+    )  # fmt: skip
+    for match, table, values in refused:
+        with pytest.raises(IntegrityError, match=match), engine.begin() as conn:
+            _insert(conn, table, **values)
+    with pytest.raises(IntegrityError, match="CHECK"), engine.begin() as conn:
+        conn.exec_driver_sql('UPDATE "ReceiptLink" SET statement = 1 WHERE id = ?', (rlink,))
+    # A listed symbol is a coin's apart from a fund's (S4.2.2); a node wallet none share.
+    with engine.begin() as conn:
+        _insert(conn, "Instrument", id=ids.new_id("Instr"), symbol="VTI", instrumentClass="crypto")
+        _insert(conn, "Account", id=ids.new_id("Acct"), ownerId=uid, name="C", type="checking")
+        q = conn.exec_driver_sql
+        assert q("SELECT count(*) FROM \"Instrument\" WHERE symbol = 'VTI'").scalar_one() == 2
+    engine.dispose()
 
 
 INDEXES = "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL"
@@ -1657,852 +1743,6 @@ def test_an_offline_backup_needs_the_server_stopped_and_changes_nothing(
         conn.exec_driver_sql("PRAGMA query_only = 1")
         conn.exec_driver_sql('DELETE FROM "User"')
     st.db.dispose()
-
-
-def test_0017_writes_money_in_cents_and_leaves_the_premium_to_the_replay(tmp_path):
-    """Decimal text becomes integer cents; a stock trade settled before keeps the
-    strike's cash, its premium worked out at replay; a sale made before records its method."""
-    from alembic import command
-
-    def insert(conn, table: str, **values) -> None:
-        values |= {"createdAt": "2026-10-01 00:00:00", "updatedAt": "2026-10-01 00:00:00"}
-        names = ", ".join(f'"{k}"' for k in values)
-        marks = ", ".join("?" for _ in values)
-        conn.exec_driver_sql(
-            f'INSERT INTO "{table}" ({names}) VALUES ({marks})', tuple(values.values())
-        )
-
-    engine = make_engine(tmp_path / "old.db", None)
-    uid, pid, aid = ids.new_id("User"), ids.new_id("Persn"), ids.new_id("Acct")
-    inst, lot, loan = ids.new_id("Instr"), ids.new_id("Lot"), ids.new_id("Loan")
-    end, buy, end2, sell = (ids.new_id("Txn") for _ in range(4))
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0016")
-        conn.commit()
-        insert(conn, "Person", id=pid, name="A", sex="female")
-        insert(conn, "User", id=uid, personId=pid, username="a", displayName="A")
-        insert(conn, "Account", id=aid, ownerId=uid, name="B", type="brokerage", lotMethod="lifo")
-        insert(conn, "Instrument", id=inst, symbol="MSFT", instrumentClass="equity")
-        day = "2026-09-18"
-        insert(conn, "Transaction", id=end, accountId=aid, date=day, kind="assign", amount=0)
-        insert(
-            conn,
-            "Transaction",
-            id=buy,
-            accountId=aid,
-            date=day,
-            kind="buy",
-            amount=-4800000,
-            instrumentId=inst,
-            quantity="100",
-            optionTransactionId=end,
-        )
-        # Settled before: the put's $640 credit taken off the lot's basis.
-        insert(
-            conn,
-            "Lot",
-            id=lot,
-            accountId=aid,
-            instrumentId=inst,
-            transactionId=buy,
-            acquiredOn=day,
-            quantity="100",
-            costBasis=4736000,
-        )
-        insert(conn, "Transaction", id=end2, accountId=aid, date=day, kind="assign", amount=0)
-        insert(
-            conn,
-            "Transaction",
-            id=sell,
-            accountId=aid,
-            date=day,
-            kind="sell",
-            amount=4800000,
-            instrumentId=inst,
-            quantity="100",
-            optionTransactionId=end2,
-            proceedsAdjustment="640.00",
-        )
-        insert(
-            conn,
-            "Loan",
-            id=loan,
-            accountId=aid,
-            principal="300000.50",
-            startDate="2026-01-01",
-            termMonths=360,
-            rate="6.875",
-        )
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        assert tuple(q(f"SELECT principal, rate FROM \"Loan\" WHERE id = '{loan}'").one()) == (
-            30000050,
-            "6.875",
-        )
-        assert q(f'SELECT "costBasis" FROM "Lot" WHERE id = \'{lot}\'').scalar_one() == 4800000
-        row = q(
-            f'SELECT "proceedsAdjustment", "lotMethod" FROM "Transaction" WHERE id = \'{sell}\''
-        )
-        assert tuple(row.one()) == (None, "lifo")
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-    engine.dispose()
-
-
-def test_0056_leaves_no_close_to_the_manual_source_and_refuses_one(tmp_path):
-    """A close is a fetching source's: a `manual` one left from before goes, a fetched one
-    stays, and a `manual` one is refused from then on: the shape the price code's branches
-    for it (removed) would have handled."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    inst = ids.new_id("Instr")
-    fetched, manual = ids.new_id("Price"), ids.new_id("Price")
-    stamp = "2026-10-01 00:00:00"
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0055")
-        conn.commit()
-        q = conn.exec_driver_sql
-        q('INSERT INTO "Instrument" (id, symbol, "instrumentClass", "createdAt", "updatedAt") '
-          "VALUES (?, 'MSFT', 'equity', ?, ?)", (inst, stamp, stamp))  # fmt: skip
-        for pid, source in ((fetched, "tiingo"), (manual, "manual")):
-            q('INSERT INTO "Price" (id, "instrumentId", date, close, source, "fetchedAt", '
-              '"createdAt", "updatedAt") VALUES (?, ?, ?, \'400\', ?, ?, ?, ?)',
-              (pid, inst, "2026-09-0" + ("1" if source == "tiingo" else "2"), source, stamp,
-               stamp, stamp))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        assert [r[0] for r in q('SELECT id FROM "Price"')] == [fetched]
-        assert "enteredById" not in [r[1] for r in q('PRAGMA table_xinfo("Price")')]
-        with pytest.raises(Exception, match="ck_Price_source"):
-            q('INSERT INTO "Price" (id, "instrumentId", date, close, source, "fetchedAt", '
-              '"createdAt", "updatedAt") VALUES (?, ?, \'2026-09-03\', \'1\', \'manual\', ?, ?, ?)',
-              (ids.new_id("Price"), inst, stamp, stamp, stamp))  # fmt: skip
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-    engine.dispose()
-
-
-def test_0057_clears_a_label_on_any_relation_but_family_and_refuses_one(tmp_path):
-    """Only a family relationship carries a label (S10.10.4): one left on another relation is
-    cleared, a family one stays, and a label on another relation is refused from then on: the
-    shape the dependents' relation words (which read only the word) would have shown."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    stamp = "2026-10-01 00:00:00"
-    a, b = sorted(ids.new_id("Persn") for _ in range(2))
-    friend, family = ids.new_id("Rltn"), ids.new_id("Rltn")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0056")
-        conn.commit()
-        q = conn.exec_driver_sql
-        for pid, name in ((a, "Ann"), (b, "Bea")):
-            q('INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-              "VALUES (?, ?, 'female', ?, ?)", (pid, name, stamp, stamp))  # fmt: skip
-        for rid, relation in ((friend, "friend"), (family, "family")):
-            q('INSERT INTO "Relationship" (id, "person1Id", "person2Id", relation, label, '
-              '"createdAt", "updatedAt") VALUES (?, ?, ?, ?, \'godmother\', ?, ?)',
-              (rid, a, b, relation, stamp, stamp))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        assert dict(q('SELECT relation, label FROM "Relationship"').fetchall()) == {
-            "friend": None,
-            "family": "godmother",
-        }
-        with pytest.raises(Exception, match="ck_Relationship_label"):
-            q("UPDATE \"Relationship\" SET label = 'aunt' WHERE id = ?", (friend,))
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-    engine.dispose()
-
-
-def test_0065_counts_a_pledge_from_the_period_it_was_last_changed_in(tmp_path):
-    """S7.9.5: a pledge made before counts from the month (or year) of its last change; an
-    organisation without one has no period, and a pledge without one is refused from then on."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    stamp = "2026-10-01 00:00:00"
-    uid, pid = ids.new_id("User"), ids.new_id("Persn")
-    monthly, yearly, none = (ids.new_id("Orgzn") for _ in range(3))
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0064")
-        conn.commit()
-        q = conn.exec_driver_sql
-        q('INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-          "VALUES (?, 'Jane', 'female', ?, ?)", (pid, stamp, stamp))  # fmt: skip
-        q('INSERT INTO "User" (id, "personId", username, "displayName", "createdAt", '
-          "\"updatedAt\") VALUES (?, ?, 'jane', 'Jane', ?, ?)",
-          (uid, pid, stamp, stamp))  # fmt: skip
-        for oid, pledge, every, changed in (
-            (monthly, 5000, "month", "2026-09-14T08:00:00.000000Z"),
-            (yearly, 30000, "year", "2025-06-02T08:00:00.000000Z"),
-            (none, None, None, stamp),
-        ):
-            q('INSERT INTO "Organisation" (id, "ownerId", name, pledge, "pledgeEvery", '
-              '"createdAt", "updatedAt") VALUES (?, ?, ?, ?, ?, ?, ?)',
-              (oid, uid, oid, pledge, every, stamp, changed))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        assert dict(q('SELECT id, "pledgeFrom" FROM "Organisation"').fetchall()) == {
-            monthly: "2026-09-01",
-            yearly: "2025-01-01",
-            none: None,
-        }
-        with pytest.raises(Exception, match="ck_Organisation_pledge_from"):
-            q('UPDATE "Organisation" SET "pledgeFrom" = NULL WHERE id = ?', (monthly,))
-    engine.dispose()
-
-
-def test_0066_gives_each_row_its_version_and_times_from_its_own(tmp_path):
-    """schema.md §2: a row of a table that had no version or times gets version 1, made when
-    its own time says and changed at the latest it keeps; one that keeps none, the
-    migration's time."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made, seen, last = (
-        "2026-09-01T08:00:00.000000Z",
-        "2026-09-14T08:00:00.000000Z",
-        "2026-10-02T08:00:00.000000Z",
-    )
-    uid, pid = ids.new_id("User"), ids.new_id("Persn")
-    act, alert, state, sess = (ids.new_id(p) for p in ("Actv", "Alert", "AlSt", "Sessn"))
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0065")
-        conn.commit()
-        q = conn.exec_driver_sql
-        q('INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-          "VALUES (?, 'Jane', 'female', ?, ?)", (pid, made, made))  # fmt: skip
-        q('INSERT INTO "User" (id, "personId", username, "displayName", "createdAt", '
-          "\"updatedAt\") VALUES (?, ?, 'jane', 'Jane', ?, ?)", (uid, pid, made, made))  # fmt: skip
-        q("INSERT INTO \"Activity\" (id, at, kind) VALUES (?, ?, 'x')", (act, seen))
-        q('INSERT INTO "Alert" (id, kind, "causeKey", title, "seenSince", "openedAt") '
-          "VALUES (?, 'k', 'c', 't', ?, ?)", (alert, made, last))  # fmt: skip
-        q(
-            'INSERT INTO "AlertState" (id, "alertId", "userId") VALUES (?, ?, ?)',
-            (state, alert, uid),
-        )
-        q('INSERT INTO "Session" (id, "tokenHash", "userId", "createdAt", "lastSeenAt", '
-          '"expiresAt", "authAt") VALUES (?, \'h\', ?, ?, ?, ?, ?)',
-          (sess, uid, made, last, "2027-01-01T00:00:00.000000Z", seen))  # fmt: skip
-        conn.commit()
-
-    before = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        row = lambda t, i: tuple(  # noqa: E731
-            conn.exec_driver_sql(
-                f'SELECT version, "createdAt", "updatedAt" FROM "{t}" WHERE id = ?', (i,)
-            ).one()
-        )
-        assert row("Activity", act) == (1, seen, seen)
-        assert row("Alert", alert) == (1, made, last)
-        assert row("Session", sess) == (1, made, last)
-        version, created, updated = row("AlertState", state)
-        assert version == 1 and created == updated and created >= before
-    engine.dispose()
-
-
-def test_0070_gives_a_receipt_the_scans_total_and_whether_it_was_checked(tmp_path):
-    """S9.8.2.1.1: `Receipt.scanTotal` and `totalChecked` start empty on every receipt read
-    before (nothing checked), and a scan's total is never kept without whether it was checked."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    uid, pid, rid = ids.new_id("User"), ids.new_id("Persn"), ids.new_id("Rcpt")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0069")
-        conn.commit()
-        q = conn.exec_driver_sql
-        q('INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-          "VALUES (?, 'Jane', 'female', ?, ?)", (pid, made, made))  # fmt: skip
-        q('INSERT INTO "User" (id, "personId", username, "displayName", "createdAt", '
-          "\"updatedAt\") VALUES (?, ?, 'jane', 'Jane', ?, ?)", (uid, pid, made, made))  # fmt: skip
-        q('INSERT INTO "Receipt" (id, "ownerId", "fileName", "mediaType", size, sha256, '
-          '"fileId", amount, "createdAt", "updatedAt") VALUES (?, ?, \'r.pdf\', '
-          "'application/pdf', 3, 'h', 'f', 7234, ?, ?)", (rid, uid, made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        got = q('SELECT amount, "scanTotal", "totalChecked" FROM "Receipt"').one()
-        assert tuple(got) == (7234, None, None)
-        with pytest.raises(Exception, match="ck_Receipt_scan_total"):
-            q('UPDATE "Receipt" SET "scanTotal" = 1234 WHERE id = ?', (rid,))
-        q('UPDATE "Receipt" SET "scanTotal" = 1234, "totalChecked" = 0 WHERE id = ?', (rid,))
-    engine.dispose()
-
-
-def test_0071_names_each_keyed_wallets_bitcoin_node_wallet_at_random(tmp_path):
-    """S1.6.2.3: a wallet account whose keys were saved is given its Bitcoin node wallet's
-    name, `moolakata-` and a random one, never its id; any other account none; no two share
-    one. A transaction's moment and a user's time zones start empty."""
-    import re
-
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    uid, pid = ids.new_id("User"), ids.new_id("Persn")
-    keyed, other, bare, bank = (ids.new_id("Acct") for _ in range(4))
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0070")
-        conn.commit()
-        q = conn.exec_driver_sql
-        q('INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-          "VALUES (?, 'Jane', 'female', ?, ?)", (pid, made, made))  # fmt: skip
-        q('INSERT INTO "User" (id, "personId", username, "displayName", "createdAt", '
-          "\"updatedAt\") VALUES (?, ?, 'jane', 'Jane', ?, ?)", (uid, pid, made, made))  # fmt: skip
-        for a, kind in ((keyed, "crypto-wallet"), (other, "crypto-wallet"),
-                        (bare, "crypto-wallet"), (bank, "checking")):  # fmt: skip
-            q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
-              "VALUES (?, ?, 'A', ?, ?, ?)", (a, uid, kind, made, made))  # fmt: skip
-        for a in (keyed, other, bank):
-            q('INSERT INTO "WalletKey" (id, "accountId", kind, value, script, "createdAt", '
-              "\"updatedAt\") VALUES (?, ?, 'address', ?, 'p2wpkh', ?, ?)",
-              (ids.new_id("WKey"), a, f"bc1q{a[-8:]}", made, made))  # fmt: skip
-        txn = ids.new_id("Txn")
-        q('INSERT INTO "Transaction" (id, "accountId", date, kind, amount, "fitId", '
-          "\"createdAt\", \"updatedAt\") VALUES (?, ?, '2026-08-31', 'transfer-in', 0, ?, ?, ?)",
-          (txn, keyed, "btc:" + "a" * 64, made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        got = dict(conn.exec_driver_sql('SELECT id, "bitcoinNodeWallet" FROM "Account"').all())
-        named = [got[keyed], got[other]]
-        assert all(re.fullmatch(r"moolakata-[0-9a-f]{16}", n) for n in named)
-        assert named[0] != named[1] and (got[bare], got[bank]) == (None, None)
-        # No two accounts share one; any number have none.
-        with pytest.raises(Exception, match="UNIQUE"):
-            conn.exec_driver_sql(
-                'UPDATE "Account" SET "bitcoinNodeWallet" = ? WHERE id = ?', (named[0], other)
-            )
-        # S1.6.2.6.1: a transaction recorded before has no moment until its next read; S14.9.2:
-        # no user has a time zone history until they change their time zone.
-        q = conn.exec_driver_sql
-        assert q('SELECT date, "confirmedAt" FROM "Transaction"').one() == ("2026-08-31", None)
-        assert q('SELECT count(*) FROM "UserTimeZone"').scalar_one() == 0
-        tz = (ids.new_id("UsrTz"), uid, made, made)
-        sql = ('INSERT INTO "UserTimeZone" (id, "userId", "timeZone", since, "createdAt", '
-               "\"updatedAt\") VALUES (?, ?, 'America/Denver', '2026-09-01', ?, ?)")  # fmt: skip
-        q(sql, tz)
-        with pytest.raises(Exception, match="UNIQUE"):
-            q(sql, (ids.new_id("UsrTz"), *tz[1:]))
-    engine.dispose()
-
-
-def test_0072_gives_every_instrument_no_price_miss(tmp_path):
-    """S4.2.2: `Instrument.priceMissedAt` starts empty on every instrument, its rows and its
-    unique symbol kept; the next refresh records each one no source knows."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    vti = ids.new_id("Instr")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0071")
-        conn.commit()
-        conn.exec_driver_sql(
-            'INSERT INTO "Instrument" (id, symbol, "instrumentClass", cusip, "createdAt", '
-            "\"updatedAt\") VALUES (?, 'VTI', 'etf', '922908769', ?, ?)",
-            (vti, made, made),
-        )
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        got = q('SELECT id, symbol, cusip, "priceMissedAt" FROM "Instrument"').one()
-        assert tuple(got) == (vti, "VTI", "922908769", None)
-        with pytest.raises(Exception, match="UNIQUE"):
-            q('INSERT INTO "Instrument" (id, symbol, "instrumentClass", "createdAt", '
-              "\"updatedAt\") VALUES (?, 'VTI', 'equity', ?, ?)",
-              (ids.new_id("Instr"), made, made))  # fmt: skip
-    engine.dispose()
-
-
-def test_0073_gives_every_tax_book_no_magi(tmp_path):
-    """S8.6: `TaxBook.magi` starts empty on every book, its rows and its other figures kept;
-    a Roth IRA contribution is read against it once typed."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    book = ids.new_id("TaxBk")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0072")
-        conn.commit()
-        person, user = ids.new_id("Persn"), ids.new_id("User")
-        conn.exec_driver_sql(
-            'INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-            "VALUES (?, 'Jane', 'female', ?, ?)",
-            (person, made, made),
-        )
-        conn.exec_driver_sql(
-            'INSERT INTO "User" (id, "personId", username, "displayName", "createdAt", '
-            "\"updatedAt\") VALUES (?, ?, 'jane', 'Jane', ?, ?)",
-            (user, person, made, made),
-        )
-        conn.exec_driver_sql(
-            'INSERT INTO "TaxBook" (id, "ownerId", year, "carryoverShareLong", "createdAt", '
-            '"updatedAt") VALUES (?, ?, 2026, 210000, ?, ?)',
-            (book, user, made, made),
-        )
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        got = conn.exec_driver_sql(
-            'SELECT id, year, "carryoverShareLong", magi FROM "TaxBook"'
-        ).one()
-        assert tuple(got) == (book, 2026, 210000, None)
-    engine.dispose()
-
-
-def _jane_at(conn, made: str) -> str:
-    """A user written in an old revision's terms, for the rows that need an owner."""
-    person, user = ids.new_id("Persn"), ids.new_id("User")
-    conn.exec_driver_sql(
-        'INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-        "VALUES (?, 'Jane', 'female', ?, ?)",
-        (person, made, made),
-    )
-    conn.exec_driver_sql(
-        'INSERT INTO "User" (id, "personId", username, "displayName", "createdAt", '
-        "\"updatedAt\") VALUES (?, ?, 'jane', 'Jane', ?, ?)",
-        (user, person, made, made),
-    )
-    return user
-
-
-def test_0074_keeps_every_sign_up_request_and_lets_its_hash_go(tmp_path):
-    """S10.1.4.2, schema.md §4.4.1: `SignupRequest.passwordHash` takes null, each request kept
-    as it was; a decided one is then written with none."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    req = ids.new_id("Sgnup")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0073")
-        conn.commit()
-        conn.exec_driver_sql(
-            'INSERT INTO "SignupRequest" (id, "displayName", username, email, "passwordHash", '
-            'sex, "confirmBy", "createdAt", "updatedAt") VALUES (?, \'Erin\', \'erin\', '
-            "'erin@shaw.family', 'h', 'female', ?, ?, ?)",
-            (req, made, made, made),
-        )
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        got = q('SELECT id, username, "passwordHash", status FROM "SignupRequest"').one()
-        assert tuple(got) == (req, "erin", "h", "confirming")
-        q('UPDATE "SignupRequest" SET "passwordHash" = NULL, status = \'rejected\'')
-        assert q('SELECT "passwordHash" FROM "SignupRequest"').scalar_one() is None
-    engine.dispose()
-
-
-def test_0075_names_each_loans_parts_in_the_shipped_categories_they_counted_in(tmp_path):
-    """S1.9.7: each loan's split parts take the shipped Loan payments categories they counted
-    in, whether it counts split or whole; one counting whole in no category named takes Loan
-    payments, which that blank meant, and one naming its own keeps it."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    shipped = {k: ids.new_id("Cat") for k in ("loans", *L.BUDGET_PARTS.values())}
-    own = ids.new_id("Cat")
-    loans = {how: ids.new_id("Loan") for how in ("split", "whole", "own")}
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0074")
-        conn.commit()
-        q = conn.exec_driver_sql
-        user = _jane_at(conn, made)
-        for key, cid in shipped.items():
-            kind = "savings" if key == "loans.principal" else "expense"
-            q('INSERT INTO "Category" (id, name, kind, "builtIn", "createdAt", "updatedAt") '
-              "VALUES (?, ?, ?, ?, ?, ?)", (cid, key, kind, key, made, made))  # fmt: skip
-        # A deleted twin of a shipped one is passed over for the live one.
-        q('INSERT INTO "Category" (id, name, kind, "builtIn", "createdAt", "updatedAt", '
-          "\"deletedAt\") VALUES (?, 'old', 'expense', 'loans.escrow', ?, ?, ?)",
-          (ids.new_id("Cat"), made, made, made))  # fmt: skip
-        q('INSERT INTO "Category" (id, name, kind, "createdAt", "updatedAt") '
-          "VALUES (?, 'Car', 'expense', ?, ?)", (own, made, made))  # fmt: skip
-        for how, lid in loans.items():
-            acct = ids.new_id("Acct")
-            q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
-              "VALUES (?, ?, ?, 'mortgage', ?, ?)", (acct, user, how, made, made))  # fmt: skip
-            q('INSERT INTO "Loan" (id, "accountId", principal, "startDate", "termMonths", rate, '
-              '"budgetCounting", "budgetCategoryId", "createdAt", "updatedAt") '
-              "VALUES (?, ?, 100000, '2026-01-01', 360, '6', ?, ?, ?, ?)",
-              (lid, acct, "split" if how == "split" else "whole", own if how == "own" else None,
-               made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        parts = ", ".join(f'"{f}"' for f in L.BUDGET_PARTS)
-        rows = conn.exec_driver_sql(f'SELECT id, "budgetCategoryId", {parts} FROM "Loan"')
-        got = {r[0]: tuple(r[1:]) for r in rows}
-        named = tuple(shipped[k] for k in L.BUDGET_PARTS.values())
-        assert got == {
-            loans["split"]: (None, *named),
-            loans["whole"]: (shipped["loans"], *named),
-            loans["own"]: (own, *named),
-        }
-        assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
-    engine.dispose()
-
-
-def test_0076_marks_every_account_link_a_statement_and_no_other(tmp_path):
-    """S9.3, S14.10.1.2: the links made so far on an account are statements, which an import or
-    the connector made; a link to anything else is none, and can't be marked one."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    rid, acct, txn = ids.new_id("Rcpt"), ids.new_id("Acct"), ids.new_id("Txn")
-    links = {"account": ids.new_id("RcLnk"), "transaction": ids.new_id("RcLnk")}
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0075")
-        conn.commit()
-        q = conn.exec_driver_sql
-        uid = _jane_at(conn, made)
-        q('INSERT INTO "Receipt" (id, "ownerId", "fileName", "mediaType", size, sha256, '
-          '"fileId", "createdAt", "updatedAt") VALUES (?, ?, \'r.pdf\', '
-          "'application/pdf', 3, 'h', 'f', ?, ?)", (rid, uid, made, made))  # fmt: skip
-        for kind, lid in links.items():
-            q('INSERT INTO "ReceiptLink" (id, "receiptId", kind, "itemId", "createdAt", '
-              '"updatedAt") VALUES (?, ?, ?, ?, ?, ?)',
-              (lid, rid, kind, acct if kind == "account" else txn, made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        got = dict(q('SELECT kind, statement FROM "ReceiptLink"').all())
-        assert got == {"account": 1, "transaction": 0}
-        with pytest.raises(Exception, match="CHECK"):
-            q('UPDATE "ReceiptLink" SET statement = 1 WHERE id = ?', (links["transaction"],))
-    engine.dispose()
-
-
-def test_0077_keeps_a_loans_rows_an_import_left_out_beside_the_imports_made_before(tmp_path):
-    """S1.9.3: the imports made so far are as they were, keeping no rows left out; a row kept is
-    its import's, and goes with it."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    imp, acct = ids.new_id("Imprt"), ids.new_id("Acct")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0076")
-        conn.commit()
-        q = conn.exec_driver_sql
-        uid = _jane_at(conn, made)
-        q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
-          "VALUES (?, ?, 'Home', 'mortgage', ?, ?)", (acct, uid, made, made))  # fmt: skip
-        q('INSERT INTO "Import" (id, "accountId", "userId", format, "fileName", "fileHash", '
-          'added, "createdAt", "updatedAt") VALUES (?, ?, ?, \'ofx\', \'h.ofx\', \'h\', 3, ?, ?)',
-          (imp, acct, uid, made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        assert [tuple(r) for r in q('SELECT id, added FROM "Import"').all()] == [(imp, 3)]
-        assert q('SELECT count(*) FROM "ImportLeftOut"').scalar_one() == 0
-        q('INSERT INTO "ImportLeftOut" (id, "importId", date, kind, amount, reason, "createdAt", '
-          '"updatedAt") VALUES (?, ?, \'2025-12-15\', \'deposit\', 50000, \'before\', ?, ?)',
-          (ids.new_id("ImpLO"), imp, made, made))  # fmt: skip
-        q("PRAGMA foreign_keys = ON")
-        q('DELETE FROM "Import"')
-        assert q('SELECT count(*) FROM "ImportLeftOut"').scalar_one() == 0, "with its import"
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-    engine.dispose()
-
-
-def test_0078_drops_a_users_theme_and_keeps_the_rest_of_them(tmp_path):
-    """S12.1.1, S17.3.7: the theme is each browser's, so a user's record keeps none; every user
-    is kept with everything else they had, and their indexes and references with them."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0077")
-        conn.commit()
-        q = conn.exec_driver_sql
-        uid = _jane_at(conn, made)
-        q("UPDATE \"User\" SET theme = 'light', \"bitcoinUnit\" = 'sats', avatar = 'a'")
-        acct = ids.new_id("Acct")
-        q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
-          "VALUES (?, ?, 'Checking', 'checking', ?, ?)", (acct, uid, made, made))  # fmt: skip
-        before = q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User"').all()
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        cols = [r[1] for r in q('PRAGMA table_xinfo("User")').all()]
-        assert "theme" not in cols and "bitcoinUnit" in cols
-        # Everyone kept as they were, beside System, seeded since (S10.1.10).
-        assert q('SELECT id, username, "personId", "bitcoinUnit", avatar FROM "User" '
-                 f"WHERE id != '{SYSTEM}'").all() == before  # fmt: skip
-        indexes = {r[0] for r in q("SELECT name FROM sqlite_master WHERE type = 'index' "
-                                   "AND tbl_name = 'User'").all()}  # fmt: skip
-        assert {"ux_User_username", "ux_User_email", "ux_User_personId"} <= indexes
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-    engine.dispose()
-
-
-def test_0079_names_each_projection_person_by_their_household_person(tmp_path):
-    """S6.2.1, S10.10: a retirement's people kept as a name and a birth year take the id of
-    the one person of that name and birth year, keeping their retirement age; one matching
-    none, or two, keeps only its age, for its owner to choose; other goals are as they were."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0078")
-        conn.commit()
-        q = conn.exec_driver_sql
-        uid = _jane_at(conn, made)
-        jane = q('SELECT "personId" FROM "User" WHERE id = ?', (uid,)).scalar_one()
-        q('UPDATE "Person" SET "birthYear" = 1979 WHERE id = ?', (jane,))
-        for name in ("Sam", "Sam"):
-            q('INSERT INTO "Person" (id, name, sex, "birthYear", "createdAt", "updatedAt") '
-              "VALUES (?, ?, 'male', 1980, ?, ?)",
-              (ids.new_id("Persn"), name, made, made))  # fmt: skip
-        people = [{"name": "Jane", "birthYear": 1979, "retireAge": 62},
-                  {"name": "Sam", "birthYear": 1980, "retireAge": 65}]  # fmt: skip
-        rows = {
-            "ret": ("retirement", {"people": people, "fees": 0.1}),
-            "gone": (
-                "retirement",
-                {"people": [{"name": "Ann", "birthYear": 1950, "retireAge": 60}]},
-            ),
-            "car": ("savings", {"people": people, "monthly": 1}),
-        }
-        pids = {}
-        for key, (goal, inputs) in rows.items():
-            pids[key] = ids.new_id("Prjct")
-            q('INSERT INTO "Projection" (id, "ownerId", name, goal, "builtOn", inputs, '
-              '"createdAt", "updatedAt") VALUES (?, ?, ?, ?, \'{"kind": "typed"}\', ?, ?, ?)',
-              (pids[key], uid, key, goal, json.dumps(inputs), made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-
-        def inputs(key):
-            return json.loads(
-                q('SELECT inputs FROM "Projection" WHERE id = ?', (pids[key],)).scalar_one()
-            )
-
-        assert inputs("ret") == {
-            "people": [{"retireAge": 62, "personId": jane}, {"retireAge": 65}],
-            "fees": 0.1,
-        }, "Jane is one; two people are Sam"
-        assert inputs("gone")["people"] == [{"retireAge": 60}]
-        assert inputs("car") == {"people": people, "monthly": 1}
-    engine.dispose()
-
-
-def test_0080_drops_the_setup_step_and_leaves_a_waiting_admin_no_way_in(tmp_path):
-    """S10.1.2: no one waits for a setup step, so `needsSetup` goes from users and sessions; a
-    user still waiting, with the once-published password, keeps no password and no session,
-    and everyone else is as they were."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    later = "2026-09-02T08:00:00.000000Z"
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0079")
-        conn.commit()
-        q = conn.exec_driver_sql
-        jane = _jane_at(conn, made)
-        person, waiting = ids.new_id("Persn"), ids.new_id("User")
-        q('INSERT INTO "Person" (id, name, sex, "createdAt", "updatedAt") '
-          "VALUES (?, 'Admin', 'female', ?, ?)", (person, made, made))  # fmt: skip
-        q('INSERT INTO "User" (id, "personId", username, "displayName", "passwordHash", '
-          '"needsSetup", "createdAt", "updatedAt") VALUES (?, ?, \'admin\', \'Admin\', '
-          "'old', 1, ?, ?)", (waiting, person, made, made))  # fmt: skip
-        q('UPDATE "User" SET "passwordHash" = \'hers\' WHERE id = ?', (jane,))
-        for uid, n in ((jane, "a"), (waiting, "b")):
-            row = (ids.new_id("Sessn"), n, uid, made, made, made, later, made, uid == waiting)
-            q('INSERT INTO "Session" (id, "tokenHash", "userId", "createdAt", "updatedAt", '
-              '"lastSeenAt", "expiresAt", "authAt", "needsSetup") '
-              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", row)  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        for table in ("User", "Session"):
-            cols = [r[1] for r in q(f'PRAGMA table_xinfo("{table}")').all()]
-            assert "needsSetup" not in cols, table
-        hashes = dict(q(f'SELECT id, "passwordHash" FROM "User" WHERE id != \'{SYSTEM}\'').all())
-        assert hashes == {jane: "hers", waiting: None}
-        assert [r[0] for r in q('SELECT "userId" FROM "Session"').all()] == [jane]
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-    engine.dispose()
-
-
-def test_0084_gives_every_transaction_no_reinvestment_and_keys_one_to_a_transaction(tmp_path):
-    """S2.4.8, S2.5: `Transaction.reinvestmentId` starts empty on every transaction, its rows
-    kept; a typed reinvestment's income row names it, and only a transaction there."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    acct, buy = ids.new_id("Acct"), ids.new_id("Txn")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0083")
-        conn.commit()
-        q = conn.exec_driver_sql
-        jane = _jane_at(conn, made)
-        q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
-          "VALUES (?, ?, 'A', 'brokerage', ?, ?)", (acct, jane, made, made))  # fmt: skip
-        q('INSERT INTO "Transaction" (id, "accountId", date, kind, amount, quantity, '
-          "\"createdAt\", \"updatedAt\") VALUES (?, ?, '2026-09-04', 'reinvest', -5000, '1', ?, ?)",
-          (buy, acct, made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        got = q('SELECT id, kind, amount, quantity, "reinvestmentId" FROM "Transaction"').one()
-        assert tuple(got) == (buy, "reinvest", -5000, "1", None)
-        income = ids.new_id("Txn")
-        q('INSERT INTO "Transaction" (id, "accountId", date, kind, amount, "reinvestmentId", '
-          "\"createdAt\", \"updatedAt\", \"createdById\") "
-          "VALUES (?, ?, '2026-09-04', 'dividend', 5000, ?, ?, ?, ?)",
-          (income, acct, buy, made, made, SYSTEM))  # fmt: skip
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-        with pytest.raises(Exception, match="FOREIGN KEY"):
-            q('UPDATE "Transaction" SET "reinvestmentId" = ? WHERE id = ?',
-              ("Txn_" + "0" * 26, income))  # fmt: skip
-        indexes = [r[1] for r in q('PRAGMA index_list("Transaction")').fetchall()]
-        assert "ix_Transaction_reinvestmentId" in indexes
-    engine.dispose()
-
-
-def test_0093_keeps_an_expenses_year_only_one_either_side_of_the_year_paid(tmp_path):
-    """S1.8.3: a year written as the date's (a blank, before) becomes none, so it follows the
-    date; one a year either side is kept; one further off is cleared, counting in the year
-    paid; and a year further off is refused from then on."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    acct = ids.new_id("Acct")
-    years = {"same": 2026, "before": 2025, "after": 2027, "far": 2029}
-    rows = {k: ids.new_id("QExpn") for k in years}
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0092")
-        conn.commit()
-        q = conn.exec_driver_sql
-        # System, which the revisions before seed, owns it: a person then needs an owner too.
-        q('INSERT INTO "Account" (id, "ownerId", name, type, "createdAt", "updatedAt") '
-          "VALUES (?, ?, 'A', '529', ?, ?)", (acct, SYSTEM, made, made))  # fmt: skip
-        for k, year in years.items():
-            q('INSERT INTO "QualifiedExpense" (id, "accountId", date, year, kind, amount, '
-              "\"createdAt\", \"updatedAt\") VALUES (?, ?, '2026-12-28', ?, 'tuition', 400000, "
-              "?, ?)", (rows[k], acct, year, made, made))  # fmt: skip
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        got = dict(q('SELECT id, year FROM "QualifiedExpense"').fetchall())
-        assert got == {
-            rows["same"]: None,
-            rows["before"]: 2025,
-            rows["after"]: 2027,
-            rows["far"]: None,
-        }
-        with pytest.raises(Exception, match="ck_QualifiedExpense_year"):
-            q('UPDATE "QualifiedExpense" SET year = 2028 WHERE id = ?', (rows["same"],))
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-        indexes = [r[1] for r in q('PRAGMA index_list("QualifiedExpense")').fetchall()]
-        assert "ix_QualifiedExpense_account" in indexes
-    engine.dispose()
-
-
-def test_0094_gives_receipts_a_tax_and_their_lines_tables_of_their_own(tmp_path):
-    """S9.8.9: a receipt kept before has no tax and no lines; its lines and a gift's are
-    records of their own, each with its id's form."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    rid = ids.new_id("Rcpt")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0093")
-        conn.commit()
-        conn.exec_driver_sql(
-            'INSERT INTO "Receipt" (id, "ownerId", "fileName", "mediaType", size, sha256, '
-            '"fileId", amount, "createdAt", "updatedAt") VALUES (?, ?, \'r.png\', '
-            "'image/png', 1, 'x', 'f', 500, ?, ?)",
-            (rid, SYSTEM, made, made),
-        )
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        assert q('SELECT amount, tax FROM "Receipt"').fetchall() == [(500, None)]
-        q('INSERT INTO "ReceiptLine" (id, "receiptId", position, description, amount, '
-          '"createdAt", "updatedAt") VALUES (?, ?, 0, \'Latte\', 500, ?, ?)',
-          (ids.new_id("RcLin"), rid, made, made))  # fmt: skip
-        assert q('SELECT quantity, "fromReading" FROM "ReceiptLine"').fetchall() == [("1", 0)]
-        with pytest.raises(Exception, match="ck_ReceiptLine_id"):
-            q('INSERT INTO "ReceiptLine" (id, "receiptId", position, description, amount, '
-              '"createdAt", "updatedAt") VALUES (\'Rcpt_x\', ?, 1, \'X\', 1, ?, ?)',
-              (rid, made, made))  # fmt: skip
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-        indexes = [r[1] for r in q('PRAGMA index_list("GiftLine")').fetchall()]
-        assert "ux_GiftLine_giftId_lineId" in indexes
-    engine.dispose()
 
 
 def test_a_failed_write_names_no_value_it_was_given(store):
@@ -3228,52 +2468,3 @@ def test_a_moment_is_stored_in_utc_whatever_the_servers_time_zone(monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
-
-
-def test_0098_keeps_tag_and_window_colours_as_the_palettes_keys(tmp_path):
-    """S12.8.1.2: from 0098 a tag's colour and a linked household's window are kept as keys of
-    the palette: a tag's place in the old eight on the key of its colour, a new tag's on c1,
-    nothing else taken, the rows and indexes kept."""
-    from alembic import command
-
-    engine = make_engine(tmp_path / "old.db", None)
-    made = "2026-09-01T08:00:00.000000Z"
-    link, old = ids.new_id("Link"), ids.new_id("Tag")
-    with engine.connect() as conn:
-        command.upgrade(migrate.alembic_config(conn), "0097")
-        conn.commit()
-        conn.exec_driver_sql(
-            'INSERT INTO "Link" (id, state, role, "createdById", "createdAt", "updatedAt") '
-            "VALUES (?, 'invited', 'inviter', ?, ?, ?)",
-            (link, SYSTEM, made, made),
-        )
-        conn.exec_driver_sql(
-            'INSERT INTO "Tag" (id, "ownerId", name, colour, "createdAt", "updatedAt") '
-            "VALUES (?, ?, 'teal', 4, ?, ?)",
-            (old, SYSTEM, made, made),
-        )
-        conn.commit()
-
-    migrate.upgrade(engine, None, None)
-
-    with engine.connect() as conn:
-        q = conn.exec_driver_sql
-        assert q('SELECT colour FROM "Tag" WHERE id = ?', (old,)).scalar_one() == "c6"
-        tag = ids.new_id("Tag")
-        q('INSERT INTO "Tag" (id, "ownerId", name, "createdAt", "updatedAt") '
-          "VALUES (?, ?, 'new', ?, ?)", (tag, SYSTEM, made, made))  # fmt: skip
-        assert q("SELECT colour FROM \"Tag\" WHERE name = 'new'").scalar_one() == "c1"
-        window = ids.new_id("LkCol")
-        q('INSERT INTO "LinkColour" (id, "userId", "linkId", colour, "createdAt", "updatedAt") '
-          "VALUES (?, ?, ?, 'c12', ?, ?)", (window, SYSTEM, link, made, made))  # fmt: skip
-        with pytest.raises(Exception, match="ck_Tag_colour"):
-            q("UPDATE \"Tag\" SET colour = 'c13' WHERE id = ?", (tag,))
-        with pytest.raises(Exception, match="ck_LinkColour_colour"):
-            q("UPDATE \"LinkColour\" SET colour = 'teal'")
-        assert q('SELECT count(*) FROM "Link"').scalar_one() == 1
-        assert q("PRAGMA foreign_key_check").fetchall() == []
-        indexes = [r[1] for r in q('PRAGMA index_list("Tag")').fetchall()]
-        assert {"ux_Tag_ownerId_name", "ux_Tag_name"} <= set(indexes)
-        indexes = [r[1] for r in q('PRAGMA index_list("LinkColour")').fetchall()]
-        assert any(i.startswith("ux_LinkColour") for i in indexes), indexes
-    engine.dispose()
