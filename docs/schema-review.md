@@ -8,7 +8,7 @@ id (§2) except a pure relation: a many-to-many table of two keys and nothing of
    the job's name as the code registers it (`backups`, `pruning`, `mail`, …). It carries
    values of its own, so it falls under the id rule; it was left as it is because the code
    finds a job's row by its name. Give it an id, the name a unique column?
-2. **An organization's causes** (`Organisation.causes`): a JSON list of words describing a
+2. **An organization's causes** (`Organization.causes`): a JSON list of words describing a
    charity ("education, health"), used like tags on the giving screens (S7.9). Should causes be
    records of their own, shared across organizations, as tags are records (`Tag`)?
 3. **Tags shared in a household**: a `Tag` is its owner's, as S2.6 says (the user's own). A
@@ -28,7 +28,7 @@ records are still changed by an action, an upload, a flow or the server itself. 
 question for the review: keep it outside the save, or move it in.
 
 5. **Actions that change fields of records**, the first candidates for the save:
-   1. `Transaction`: bulk categorize (`POST /transactions/categorise`, up to 1,000 at once,
+   1. `Transaction`: bulk categorize (`POST /transactions/categorize`, up to 1,000 at once,
       no versions); *both real* (`duplicateAnswer` on each twin); *keep off chain*
       (`offChainAt`, `offChainKeptAt`, with its version); *apply rules* (`POST /rules/apply`,
       the uncategorized in every account the user writes).
