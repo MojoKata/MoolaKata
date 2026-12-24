@@ -601,6 +601,10 @@ def _receipt_delete(ctx, r: Receipt) -> None:
     receipts.get(s, c.id, r.id, "deletable")
     receipts.delete(s, c.id, r)
     activity.record(s, "receipt.deleted", actor=c.id, owner=c.id)
+    # Its id, so a gallery showing it drops its card at once, before it asks for a picture
+    # that is gone (S12.6).
+    srv, gone, owner = server(ctx.request), {"id": r.id, "deleted": True}, r.ownerId
+    ctx.after(f"receipt:{r.id}", lambda: srv.events.publish("receipt", gone, users=[owner]))
 
 
 def _receipt_read(ctx, record_id: str) -> ReceiptDetail:

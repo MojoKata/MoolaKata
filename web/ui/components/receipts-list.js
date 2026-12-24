@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
+import { deleted } from '../app/stream.js';
 import { TagChips, tagChoices, tagsById } from './tags.js';
 import { useResult } from './result.js';
 import { ApiImg, KIND, ReceiptCard } from './receipt.js';
@@ -81,6 +82,12 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
   // Drawn again as rows arrive: the toolbar counts those being read among them.
   const [, redraw] = useState(0);
   useEffect(() => source.listen(() => redraw((n) => n + 1)), [source]);
+  // A receipt the live stream says was deleted goes from the list at once, in either view,
+  // before its card asks for a picture that is gone (S12.6).
+  const gone = deleted.value;
+  useEffect(() => {
+    for (const id of gone) source.drop(id);
+  }, [gone, source]);
   const tags = useList('/tags');
   const tagMap = tagsById(tags.data);
   useEffect(() => {

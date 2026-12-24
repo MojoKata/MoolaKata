@@ -487,3 +487,19 @@ def test_a_link_to_an_id_of_another_kind_or_a_link_changed_is_refused_in_words(s
         "link-unchanged",
         "A link is made or taken away, never changed.",
     )
+
+
+def test_a_receipt_deleted_is_named_to_its_owners_streams(server, monkeypatch):
+    """S12.6: its id, so a receipts list showing it drops it at once; to its owner alone."""
+    from edits import drop
+    from test_receipts import png, upload
+
+    jane = make_user(server, "jane")
+    c = sign_in(server, "jane")
+    rid = upload(c, png((7, 3, 9))).json()["id"]
+    told = []
+    monkeypatch.setattr(
+        server.events, "publish", lambda kind, data=None, **kw: told.append((kind, data, kw))
+    )
+    assert drop(c, "Rcpt", f"/ui/api/receipts/{rid}").status_code == 200
+    assert ("receipt", {"id": rid, "deleted": True}, {"users": [jane.id]}) in told
