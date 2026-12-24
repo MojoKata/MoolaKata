@@ -6,6 +6,11 @@ The budgets shared with you, in tabs: **This Month** (its plan and spending by c
 from that household's monthly totals, worked out as its own screens work them out, so they are the
 figures that household sees.
 
+## The header strip {#strip}
+
+Which server this comes from, that it is read only, when it last synced, and who unlocked it and
+when it locks. **Lock Now** locks it for everyone at once.
+
 ## Month
 
 Which month the tabs show: next month and the twelve before it, as that household's own Budgets
@@ -20,8 +25,3 @@ and those of an account not shared with you as one amount each way under its nam
 ## Moves
 
 What was moved from one category to another this month, and who moved it.
-
-## The header strip {#strip}
-
-Which server this comes from, that it is read only, when it last synced, and who unlocked it and
-when it locks. **Lock Now** locks it for everyone at once.
