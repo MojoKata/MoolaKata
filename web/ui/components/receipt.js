@@ -207,7 +207,10 @@ const WHAT = ['description', 'quantity', 'unitPrice', 'amount'];
  */
 function ReceiptLines({ draft, id, canEdit, why }) {
   const edit = useRecEdit();
-  const info = useList(`/receipts/${id}/lines`, {}, ['receipt']);
+  // Not read again once Delete has the receipt, as the receipt itself isn't: the stream's word
+  // of its own delete may come before the dialog closes, and the lines are gone by then.
+  const gone = !!(/** @type {ReceiptRec | undefined} */ (draft?.get(id)))?.removed;
+  const info = useList(gone ? null : `/receipts/${id}/lines`, {}, ['receipt']);
   /** @type {Map<string, any>} */
   const known = new Map((info.data || []).map((l) => [l.id, l]));
   const rows = linesIn(draft, id);

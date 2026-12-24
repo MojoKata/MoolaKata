@@ -7,7 +7,7 @@ import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from browser import drawn_row, made, months_back, signed_in, wait
+from browser import made, months_back, row_by_id, signed_in, wait
 from edits import create, make, saved, tag
 
 pytestmark = pytest.mark.browser
@@ -89,11 +89,11 @@ def test_a_link_to_those_needing_a_category_filters_its_column(browser, househol
     the transactions still needing one, the address as the link had it."""
     h = household
     acct = made(make(h.c, "Acct", name="Needing", type="checking"))
-    saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(1)}-04",
-                 amount="-9.00", payee="Filt Needing"))  # fmt: skip
+    needing = saved(create(h.c, "Txn", accountId=acct["id"], date=f"{months_back(1)}-04",
+                           amount="-9.00", payee="Filt Needing"))  # fmt: skip
     page, problems = signed_in(browser, h, "/ui/transactions?category=none", ".grid-hcell")
     # Every account's uncategorised transactions, which the household's tests add to.
-    drawn_row(page, TXNS, "Filt Needing")
+    row_by_id(page, TXNS, needing["id"])
     assert urlparse(page.url).query == "category=none"
     funnel = page.locator(".grid-hcell", has_text="Category").locator(".grid-funnel")
     assert funnel.get_attribute("data-tip") == "Category: no value"

@@ -3228,3 +3228,87 @@ def test_a_moment_is_stored_in_utc_whatever_the_servers_time_zone(monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_0098_keeps_each_colour_as_the_key_of_the_palettes_nearest_one(tmp_path):
+    """S12.8.1.2: a tag's colour, a linked household's window and the avatars, the household's
+    own and a peer's as it last sent it, each kept as its key, the nearest of the old colours;
+    a grey or no colour, green. Only the palette's keys are taken after."""
+    from alembic import command
+
+    engine = make_engine(tmp_path / "old.db", None)
+    made = "2026-09-01T08:00:00.000000Z"
+    tags = {n: ids.new_id("Tag") for n in range(8)}
+    links = [ids.new_id("Link") for _ in range(8)]
+    names = ("teal", "violet", "amber", "rose", "green", "blue")
+    avatars = {
+        links[0]: {"kind": "initials", "initials": "JC", "color": "#A98BFF"},
+        links[1]: {"kind": "initials", "initials": "JC", "color": "#7a4b9c"},
+        links[2]: {"kind": "image", "image": "data:image/png;base64,AAAA"},
+        links[3]: {"kind": "initials", "initials": "JC"},
+        links[5]: {"kind": "initials", "initials": "JC", "color": "#808080"},
+    }
+    with engine.connect() as conn:
+        command.upgrade(migrate.alembic_config(conn), "0097")
+        conn.commit()
+        q = conn.exec_driver_sql
+        for n, tid in tags.items():
+            q('INSERT INTO "Tag" (id, "ownerId", name, colour, "createdAt", "updatedAt") '
+              "VALUES (?, ?, ?, ?, ?, ?)", (tid, SYSTEM, f"t{n}", n, made, made))  # fmt: skip
+        for i, lid in enumerate(links):
+            avatar = json.dumps(avatars[lid]) if lid in avatars else None
+            q('INSERT INTO "Link" (id, state, role, "createdById", "householdAvatar", '
+              '"createdAt", "updatedAt") VALUES (?, \'invited\', \'inviter\', ?, ?, ?, ?)',
+              (lid, SYSTEM, avatar, made, made))  # fmt: skip
+            if i < len(names):
+                q('INSERT INTO "LinkColour" (id, "userId", "linkId", colour, "createdAt", '
+                  '"updatedAt") VALUES (?, ?, ?, ?, ?, ?)',
+                  (ids.new_id("LkCol"), SYSTEM, lid, names[i], made, made))  # fmt: skip
+        own = {"kind": "initials", "initials": "MK", "color": "#5fbf86"}
+        q('INSERT INTO "Setting" (id, key, value, "updatedById", "createdAt", "updatedAt") '
+          "VALUES (?, 'householdAvatar', ?, ?, ?, ?)",
+          (ids.new_id("Setng"), json.dumps(own), SYSTEM, made, made))  # fmt: skip
+        conn.commit()
+
+    migrate.upgrade(engine, None, None)
+
+    with engine.connect() as conn:
+        q = conn.exec_driver_sql
+        got = dict(q('SELECT id, colour FROM "Tag"').all())
+        assert [got[tags[n]] for n in range(8)] == [
+            "c8",
+            "c5",
+            "c10",
+            "c3",
+            "c6",
+            "c12",
+            "c2",
+            "c4",
+        ]
+        chose = dict(q('SELECT "linkId", colour FROM "LinkColour"').all())
+        assert [chose[lid] for lid in links[:6]] == ["c7", "c10", "c3", "c12", "c5", "c8"]
+        peers = {
+            lid: a and json.loads(a) for lid, a in q('SELECT id, "householdAvatar" FROM "Link"')
+        }
+        assert peers[links[0]]["color"] == "c10", "the household palette's violet"
+        assert peers[links[1]]["color"] == "c10", "the key nearest its hue"
+        assert peers[links[2]] == avatars[links[2]], "an image as it was"
+        assert peers[links[3]]["color"] == "c5"
+        assert peers[links[4]] is None
+        assert peers[links[5]]["color"] == "c5", "a grey has no hue: green"
+        (value,) = q("SELECT value FROM \"Setting\" WHERE key = 'householdAvatar'").one()
+        assert json.loads(value) == {**own, "color": "c5"}
+        # Only the palette's own keys are taken after, a new tag on c1.
+        with pytest.raises(Exception, match="ck_Tag_colour"):
+            q("UPDATE \"Tag\" SET colour = 'c13' WHERE id = ?", (tags[0],))
+        with pytest.raises(Exception, match="ck_LinkColour_colour"):
+            q("UPDATE \"LinkColour\" SET colour = 'teal'")
+        q('INSERT INTO "Tag" (id, "ownerId", name, "createdAt", "updatedAt") '
+          "VALUES (?, ?, 'new', ?, ?)", (ids.new_id("Tag"), SYSTEM, made, made))  # fmt: skip
+        assert q("SELECT colour FROM \"Tag\" WHERE name = 'new'").scalar_one() == "c1"
+        assert q("PRAGMA foreign_key_check").fetchall() == []
+        indexes = [r[1] for r in q('PRAGMA index_list("Tag")').fetchall()]
+        assert {"ux_Tag_ownerId_name", "ux_Tag_name"} <= set(indexes)
+        indexes = [r[1] for r in q('PRAGMA index_list("LinkColour")').fetchall()]
+        assert any(i.startswith("ux_LinkColour") for i in indexes), indexes
+    engine.dispose()

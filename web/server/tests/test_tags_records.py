@@ -85,20 +85,20 @@ def test_a_private_tag_isnt_made_while_a_public_one_has_its_name_nor_twice(world
 
 def test_a_new_tags_colour_is_the_count_of_tags_its_maker_sees_modulo_the_palette(world):
     """S2.6.1.5.1: in turn, the count of tags its maker sees then (their private tags and the
-    household's public ones), modulo eight; another's private tags and deleted ones count for
-    nothing."""
+    household's public ones), modulo the palette's twelve, as its key (S12.8.1); another's
+    private tags and deleted ones count for nothing."""
     s, jane, john, _, _ = world
-    assert tags.make(s, jane, "a").colour == 0
-    assert tags.make(s, john, "b").colour == 0, "Jane's private tag isn't John's to see"
-    assert tags.make(s, john, "c", public=True).colour == 1
-    assert tags.make(s, jane, "d").colour == 2, "her a and John's public c"
+    assert tags.make(s, jane, "a").colour == "c1"
+    assert tags.make(s, john, "b").colour == "c1", "Jane's private tag isn't John's to see"
+    assert tags.make(s, john, "c", public=True).colour == "c2"
+    assert tags.make(s, jane, "d").colour == "c3", "her a and John's public c"
     tags.make(s, jane, "gone").mark_deleted(jane)
     s.flush()
-    assert tags.make(s, jane, "e").colour == 3
-    for n in "fghi":
+    assert tags.make(s, jane, "e").colour == "c4"
+    for n in "fghijklm":
         tags.make(s, jane, n)
-    assert tags.make(s, jane, "j").colour == 0, "eight seen: round again"
-    assert tags.make(s, jane, "k", colour=5).colour == 5
+    assert tags.make(s, jane, "n").colour == "c1", "twelve seen: round again"
+    assert tags.make(s, jane, "o", colour="c6").colour == "c6"
 
 
 def test_tags_named_are_taken_only_as_those_the_user_sees_and_refused_at_tag_ids(world):
@@ -150,12 +150,12 @@ def test_a_private_tag_made_public_keeps_its_colour_and_what_carries_it(world, k
     it was on."""
     s, jane, john, a, _ = world
     item = _item(s, kind, jane, a)
-    work = tags.make(s, jane, "work", colour=6)
+    work = tags.make(s, jane, "work", colour="c7")
     tags.add_on(s, kind, item, work.id)
     s.flush()
     assert tags.made_public(s, work, jane) is work
     s.flush()
-    assert (work.public, work.colour, work.deleted) == (True, 6, False)
+    assert (work.public, work.colour, work.deleted) == (True, "c7", False)
     assert tags.of(s, kind, john, [item]) == {item: [work]}
 
 
@@ -165,8 +165,8 @@ def test_a_private_tag_made_public_where_one_has_its_name_moves_into_it(world, k
     colour too, and the private one goes; one already carrying both keeps the one."""
     s, jane, john, a, b = world
     one, two = _item(s, kind, jane, a), _item(s, kind, jane, b)
-    dining = tags.make(s, jane, "dining", colour=2)
-    public = tags.make(s, john, "dining", public=True, colour=5)
+    dining = tags.make(s, jane, "dining", colour="c3")
+    public = tags.make(s, john, "dining", public=True, colour="c6")
     for item in (one, two):
         tags.add_on(s, kind, item, dining.id)
     tags.add_on(s, kind, two, public.id)
@@ -175,7 +175,7 @@ def test_a_private_tag_made_public_where_one_has_its_name_moves_into_it(world, k
     s.flush()
     assert dining.deleted and dining.deletedById == jane and not dining.public
     assert tags.of(s, kind, jane, [one, two]) == {one: [public], two: [public]}
-    assert public.colour == 5
+    assert public.colour == "c6"
 
 
 def _item(s, kind: str, owner: str, txn: str) -> str:

@@ -25,7 +25,31 @@
   --info-bg: #7aa7ff1f;
   --r: 10px;
   --control: 38px;
-  --c1: #7aa7ff;
+  /* The palette (S12.8.1): every key and the colour of text on it. */
+  --c1: #b2403d;
+  --c1-text: #ffffff;
+  --c2: #a35303;
+  --c2-text: #ffffff;
+  --c3: #886602;
+  --c3-text: #ffffff;
+  --c4: #6a7300;
+  --c4-text: #ffffff;
+  --c5: #1f812d;
+  --c5-text: #ffffff;
+  --c6: #03aa8e;
+  --c6-text: #0e1013;
+  --c7: #07a1cb;
+  --c7-text: #0e1013;
+  --c8: #226bc0;
+  --c8-text: #ffffff;
+  --c9: #5a5ec0;
+  --c9-text: #ffffff;
+  --c10: #7a53b4;
+  --c10-text: #ffffff;
+  --c11: #93499e;
+  --c11-text: #ffffff;
+  --c12: #a84078;
+  --c12-text: #ffffff;
 }
 
 @media (prefers-color-scheme: light) {
@@ -50,7 +74,30 @@
     --deny-bg: #c4334514;
     --ask-bg: #9a6a0014;
     --info-bg: #2f5fd014;
-    --c1: #2f6fd0;
+    --c1: #b2403d;
+    --c1-text: #ffffff;
+    --c2: #a35303;
+    --c2-text: #ffffff;
+    --c3: #886602;
+    --c3-text: #ffffff;
+    --c4: #6a7300;
+    --c4-text: #ffffff;
+    --c5: #1f812d;
+    --c5-text: #ffffff;
+    --c6: #03aa8e;
+    --c6-text: #0e1013;
+    --c7: #07a1cb;
+    --c7-text: #0e1013;
+    --c8: #226bc0;
+    --c8-text: #ffffff;
+    --c9: #5a5ec0;
+    --c9-text: #ffffff;
+    --c10: #7a53b4;
+    --c10-text: #ffffff;
+    --c11: #93499e;
+    --c11-text: #ffffff;
+    --c12: #a84078;
+    --c12-text: #ffffff;
   }
 }
 
@@ -113,7 +160,7 @@ code,
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: linear-gradient(135deg, var(--accent), var(--c1));
+  background: linear-gradient(135deg, var(--accent), var(--c8));
   display: grid;
   place-items: center;
   color: var(--on-accent);

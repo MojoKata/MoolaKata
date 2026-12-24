@@ -175,7 +175,7 @@ function Performance({ p }) {
           },
           {
             name: `Benchmark: ${bench}`,
-            color: '--c3',
+            color: '--c10',
             dash: true,
             points: s.points.filter((/** @type {any} */ x) => x.benchmark != null)
               .map((/** @type {any} */ x) => [x.date, x.benchmark]),

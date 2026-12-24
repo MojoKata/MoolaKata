@@ -156,7 +156,7 @@ its bound:
 |---|---|
 | `household` | an object |
 | `serverName`, `name` | text of up to 60 characters |
-| `avatar` | as requirements S16.1 holds it: `{"kind": "initials", "initials", "color"}`, one to three letters and a colour `#rrggbb`, or `{"kind": "image", "image"}`, a PNG, JPEG or WebP image of up to 192 KB, as a base64 `data:` URL (up to 256 KB of text) |
+| `avatar` | as requirements S16.1 holds it: `{"kind": "initials", "initials", "color"}`, one to three letters and a colour, its key in the palette (requirements S12.8.1): `c` and a whole number from 1, such as `c5`; a key past the receiver's palette is kept as the key it folds onto, `((k − 1) mod N) + 1`; a colour sent as `#rrggbb` (an older release) as the key nearest its hue; a grey, or anything neither, as `c5`: the colour never refuses the directory; or `{"kind": "image", "image"}`, a PNG, JPEG or WebP image of up to 192 KB, as a base64 `data:` URL (up to 256 KB of text) |
 | `users` | a list of at most 200 objects |
 | `id` | text of up to 64 characters, never absent |
 | `username`, `displayName` | text, cut as above, never absent or empty |

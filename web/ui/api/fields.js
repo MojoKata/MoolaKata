@@ -559,7 +559,7 @@ export const FIELDS = {
   TagRecord: {
     name: {"type": "text"},
     public: {"type": "bool"},
-    colour: {"type": "int", "nullable": true},
+    colour: {"type": "text", "nullable": true},
   },
   TaxBookShareRecord: {
     targetId: {"type": "ref", "prefix": "TaxBk"},

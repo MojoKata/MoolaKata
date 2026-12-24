@@ -49,34 +49,43 @@ def _database(s: Session) -> int:
 def month(s: Session, key: tuple, work):
     """The month `key` names: kept, or worked out by `work()` and kept when the session is a
     read."""
-    return _kept(s, _months, KEEP, key, work)
+    return _kept(s, _months, KEEP, [key], lambda _: [work()])[0]
 
 
-def totals(s: Session, key: tuple, work):
-    """A month's totals (`totals.py`), kept as a month's figures are: the budget's id first in
-    `key`."""
-    return _kept(s, _totals, KEEP_TOTALS, key, work)
+def totals(s: Session, keys: list[tuple], work) -> list:
+    """Months' totals (`totals.py`), each kept as a month's figures are, the budget's id first
+    in its key: those not kept worked out together by `work(missing)`, which gives one for each
+    key it is given, in their order."""
+    return _kept(s, _totals, KEEP_TOTALS, keys, work)
 
 
-def _kept(s: Session, store: OrderedDict, most: int, key: tuple, work):
-    full = (_database(s), data_version.read(s), *key)
+def _kept(s: Session, store: OrderedDict, most: int, keys: list[tuple], work) -> list:
+    """What `keys` name: the kept, and the rest worked out together by `work`, kept when the
+    session is a read. With `CHECK`, each kept one is worked out again on its own, so one worked
+    out with others is proved the same as one alone."""
+    version = (_database(s), data_version.read(s))
+    out: dict[tuple, object] = {}
     with _lock:
-        hit = store.get(full)
-        if hit is not None:
-            store.move_to_end(full)
-    if hit is not None:
-        if CHECK:
-            fresh = work()
-            if fresh != hit:
+        for key in keys:
+            hit = store.get((*version, *key))
+            if hit is not None:
+                store.move_to_end((*version, *key))
+                out[key] = hit
+    if CHECK:
+        for key, hit in out.items():
+            if work([key])[0] != hit:
                 raise Stale(f"the kept {key} differs from its data")
-        return hit
-    value = work()
-    if data_version.read_only(s):
-        with _lock:
-            store[full] = value
-            while len(store) > most:
-                store.popitem(last=False)
-    return value
+    missing = [k for k in keys if k not in out]
+    if missing:
+        got = work(missing)
+        out.update(zip(missing, got, strict=True))
+        if data_version.read_only(s):
+            with _lock:
+                for key, value in zip(missing, got, strict=True):
+                    store[(*version, *key)] = value
+                while len(store) > most:
+                    store.popitem(last=False)
+    return [out[k] for k in keys]
 
 
 def forget(budget_id: str) -> None:
