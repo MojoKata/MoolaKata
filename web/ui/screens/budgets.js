@@ -510,7 +510,7 @@ function ThisMonth({ b, month, reloadList }) {
       : null}
     ${v.uncategorised
       ? html`<p class="small"><a class="pill warn" href="/ui/transactions?category=none"
-        data-tip=${UNCATEGORISED} aria-description=${UNCATEGORISED}>${v.uncategorised} uncategorised</a></p>`
+        data-tip=${UNCATEGORISED} aria-description=${UNCATEGORISED}>${v.uncategorised} uncategorized</a></p>`
       : null}
   `;
 }
@@ -653,7 +653,7 @@ function Review({ b }) {
         ? html`
           <div
             class="list-item"><${Icon} name="tx" /><div class="grow">${v
-              .uncategorised} uncategorised transaction${v.uncategorised === 1 ? '' : 's'}</div><a
+              .uncategorised} uncategorized transaction${v.uncategorised === 1 ? '' : 's'}</div><a
                     href="/ui/transactions?category=none">Sort</a></div>
         `
         : null}
@@ -1320,7 +1320,7 @@ function CashFlow({ b, month }) {
           <${FlowChart} label=${`Cash flow, ${monthLabel(month)}`} sources=${f.sources}
             uses=${f.uses} />
         `
-        : html`<${Empty}>No categorised income or spending this month</${Empty}>`}
+        : html`<${Empty}>No categorized income or spending this month</${Empty}>`}
       <p class="small dim">In ${shownMoney(f.income)} · out ${shownMoney(f.spending)}</p>
     </div>
   `;

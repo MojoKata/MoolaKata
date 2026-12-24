@@ -129,7 +129,7 @@ def test_a_discount_shows_the_category_of_the_line_it_follows(browser, household
     expect(split.locator("[id$=x-line-0-category]:not(label)")).to_have_count(1)
     expect(split.locator("[id$=x-line-1-category]")).to_have_count(0)
     follows = split.locator(".row", has_text="OFF").locator(".small.dim")
-    expect(follows).to_have_text("Uncategorised")
+    expect(follows).to_have_text("Uncategorized")
     choose(split, "[id$=x-line-0-category]:not(label)", label="Lines Office")
     expect(follows).to_have_text("Lines Office")
     assert problems == []

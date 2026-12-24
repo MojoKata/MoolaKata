@@ -89,7 +89,7 @@ def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts,
     page.route("**/ui/api/rules", some)
     page.route("**/ui/api/rules/apply", closed)
     page.goto(h.base + "/ui/transactions/rules")
-    page.click('button:has-text("Apply to 2 Uncategorised")')
+    page.click('button:has-text("Apply to 2 Uncategorized")')
     ask = page.get_by_role("alertdialog", name="Change a Filed Year?")
     ask.wait_for()
     said = " ".join(ask.inner_text().split())

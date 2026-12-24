@@ -61,8 +61,8 @@ def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
     h = household
     a, path = table
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
-    categorise = page.get_by_role("button", name="Categorise…")
-    expect_off = "Tick the transactions to categorise first"
+    categorise = page.get_by_role("button", name="Categorize…")
+    expect_off = "Tick the transactions to categorize first"
     assert categorise.get_attribute("aria-disabled") == "true"
     assert categorise.get_attribute("data-tip") == expect_off
     tick(page, "Cov baker")
@@ -89,8 +89,8 @@ def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
         c for c in h.c.get("/ui/api/categories").json()["items"] if c["name"] == "Cov bulk bakery"
     )
     until(page, f"document.querySelector('#f-category')?.dataset.value === {cat['id']!r}")
-    page.get_by_role("button", name="Categorise", exact=True).click()
-    page.locator(".toast", has_text="2 transactions categorised").wait_for()
+    page.get_by_role("button", name="Categorize", exact=True).click()
+    page.locator(".toast", has_text="2 transactions categorized").wait_for()
     assert {t["categoryId"] for t in rows_of(h, a).values()} == {cat["id"]}
     # Every row of the list, the header's box, all but one unticked: into none.
     wait(page, ROW.format("Cov baker"), problems)
@@ -101,8 +101,8 @@ def test_rows_ticked_are_categorised_together_into_a_new_category_or_none(
     categorise.click()
     wait(page, f"{TOP} #f-category", problems)
     choose(page, f"{TOP} #f-category", "")
-    page.get_by_role("button", name="Categorise", exact=True).click()
-    page.locator(".toast", has_text="1 transaction categorised").wait_for()
+    page.get_by_role("button", name="Categorize", exact=True).click()
+    page.locator(".toast", has_text="1 transaction categorized").wait_for()
     got = rows_of(h, a)
     assert got["Cov baker"]["categoryId"] is None and got["Cov butcher"]["categoryId"] == cat["id"]
     assert problems == []
@@ -117,7 +117,7 @@ def test_a_rows_category_changes_in_its_cell_and_save_keeps_it(browser, househol
     page, problems = signed_in(browser, h, path, ROW.format("Cov baker"))
     row = page.locator(ROW.format("Cov baker"))
     assert row.locator(".picker").count() == 0  # no field until the cell is changed
-    category = row.locator('[role="gridcell"]', has_text="Uncategorised")
+    category = row.locator('[role="gridcell"]', has_text="Uncategorized")
     category.dblclick()
     picker = page.get_by_label("Category of Cov baker")
     picker.wait_for()
@@ -126,7 +126,7 @@ def test_a_rows_category_changes_in_its_cell_and_save_keeps_it(browser, househol
     wait(page, ".dialog #f-name", problems)
     press_in_dialog(page, "Escape")
     until(page, "document.querySelectorAll('.dialog').length === 0")
-    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorised")', problems)
+    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorized")', problems)
     business = h.cats["Business"]
     category.dblclick()
     choose(picker, None, business)
@@ -134,7 +134,7 @@ def test_a_rows_category_changes_in_its_cell_and_save_keeps_it(browser, househol
     wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Business")', problems)
     assert rows_of(h, a)["Cov baker"]["categoryId"] is None  # the draft's until Save
     page.get_by_role("button", name="Discard").click()
-    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorised")', problems)
+    wait(page, f'{ROW.format("Cov baker")} .pill:has-text("Uncategorized")', problems)
     category.click()
     page.keyboard.press("F2")
     choose(page.get_by_label("Category of Cov baker"), None, business)

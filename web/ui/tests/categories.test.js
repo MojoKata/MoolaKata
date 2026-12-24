@@ -33,7 +33,7 @@ const list = [pet, dog, toy, pets, dogs, dogLower, vet, wage, lonely];
 
 Deno.test('a list starts with its none, groups subcategories, ends with New category…', () => {
   equal(categoryOptions([pet, dog]), [
-    { value: '', label: 'Uncategorised' },
+    { value: '', label: 'Uncategorized' },
     {
       value: 'pet',
       label: 'Pet',

@@ -58,13 +58,13 @@ function columnItems(column, o) {
       step(
         'Move left',
         'arrow-left',
-        at > 0 ? null : 'First among its neighbours',
+        at > 0 ? null : 'First among its neighbors',
         () => o.move(column.id, -1),
       ),
       step(
         'Move right',
         'arrow-right',
-        at >= 0 && at < sib.length - 1 ? null : 'Last among its neighbours',
+        at >= 0 && at < sib.length - 1 ? null : 'Last among its neighbors',
         () => o.move(column.id, 1),
       ),
       { divider: true },

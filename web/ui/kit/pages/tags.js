@@ -140,7 +140,7 @@ export default function TagsPage() {
       name that matches none becomes a new item; and confirmed-add, where only an item's exact
       name becomes a chip, the rest staying in the box while the caller's slot at the list's
       foot offers to make it. Where the list can't grow (people), a name that matches none is
-      refused. An item may carry its chip's look, a colour and a padlock. The field grows a
+      refused. An item may carry its chip's look, a color and a padlock. The field grows a
       row at a time to <code>maxRows</code> rows of chips and then scrolls; kept to one line,
       it scrolls sideways behind a count of the chips out of sight.`}
       keys=${[
@@ -194,7 +194,7 @@ export default function TagsPage() {
       <${Tags} id="tags-read" title="Read" first=${['Tag_work', 'Tag_medical']}
         readonly=${true} />
       <${Confirmed} id="confirmed" title="Confirmed-add: only an exact name, a slot to make one"
-        note="confirmed, slot and onText: the tags in their colours, a private one's padlock" />
+        note="confirmed, slot and onText: the tags in their colors, a private one's padlock" />
       </${Page}>
   `;
 }

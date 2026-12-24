@@ -103,7 +103,7 @@ export function SummaryFigures({ b }) {
         </div>
         <div class="delta">${p.giving
             .missingAcks
-          ? html`<${Icon} name="alert" /> ${p.giving.missingAcks} acknowledgement${
+          ? html`<${Icon} name="alert" /> ${p.giving.missingAcks} acknowledgment${
             p.giving
                 .missingAcks === 1
               ? ''
@@ -588,7 +588,7 @@ const DONATION_COLUMNS = [
   },
   {
     id: 'organisation',
-    header: 'Organisation',
+    header: 'Organization',
     width: 220,
     grow: true,
     sortable: true,
@@ -617,7 +617,7 @@ const DONATION_COLUMNS = [
   },
   {
     id: 'ack',
-    header: 'Acknowledgement',
+    header: 'Acknowledgment',
     width: 150,
     sortable: true,
     value: (/** @type {any} */ d) => acked(d) ?? '',

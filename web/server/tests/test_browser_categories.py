@@ -172,7 +172,7 @@ def test_a_new_category_from_a_rows_list_opens_its_own_dialog(browser, household
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
     row = row_by_id(page, CHECKING_TXNS, t["id"])
     # The row's category changed in its cell (S12.20.13), made there with New category….
-    row.locator("[role=gridcell]", has_text="Uncategorised").dblclick()
+    row.locator("[role=gridcell]", has_text="Uncategorized").dblclick()
     choose(page.get_by_label("Category of Browser florist"), None, "new-category")
     wait(page, ".dialog #f-name", problems)
     page.fill(".dialog #f-name", "Browser flowers")

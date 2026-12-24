@@ -171,7 +171,7 @@ export function RulesTab({ id }) {
           ${v?.uncategorised
             ? html`<${SavedFirst}><button type="button" class="btn"
               disabled=${changed || apply.busy} onClick=${() => apply.run().catch(() => {})}>
-              Apply to ${v.uncategorised} Uncategorised</button></${SavedFirst}>`
+              Apply to ${v.uncategorised} Uncategorized</button></${SavedFirst}>`
             : null}
         </div>
         ${res.error

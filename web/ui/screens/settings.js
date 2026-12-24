@@ -258,11 +258,11 @@ function Plain({ section }) {
                     value=${av.initials || ''} onInput=${(/** @type {string} */ x) =>
                       setF({ ...f, householdAvatar: { ...av, kind: 'initials', initials: x } })} />
                   </${Field}>
-                  <${Field} label="Household colour" id="household-colour" error=${offPalette
+                  <${Field} label="Household color" id="household-colour" error=${offPalette
                     ? avErr
                     : undefined}>
                     <${ColourButton} look="swatch" value=${av.color}
-                      label="Household colour" onChange=${(/** @type {string} */ k) =>
+                      label="Household color" onChange=${(/** @type {string} */ k) =>
                         setF({ ...f, householdAvatar: { ...av, kind: 'initials', color: k } })} />
                     </${Field}>
                     </div>

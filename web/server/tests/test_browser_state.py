@@ -57,12 +57,12 @@ def test_uncategorised_transactions_are_a_pill_that_opens_them(browser, househol
                     amount="-12.34", payee="Pill Corner"))  # fmt: skip
     try:
         page, problems = signed_in(
-            browser, h, f"/ui/budgets/{h.budget['id']}/month", "a.pill:has-text('uncategorised')"
+            browser, h, f"/ui/budgets/{h.budget['id']}/month", "a.pill:has-text('uncategorized')"
         )
-        pill = page.locator("a.pill:has-text('uncategorised')")
+        pill = page.locator("a.pill:has-text('uncategorized')")
         assert pill.get_attribute("href") == "/ui/transactions?category=none"
         assert pill.get_attribute("data-tip").startswith("Transactions without a category")
-        assert re.fullmatch(r"\d+ uncategorised", pill.inner_text().strip())
+        assert re.fullmatch(r"\d+ uncategorized", pill.inner_text().strip())
         assert problems == []
         page.close()
     finally:

@@ -170,7 +170,7 @@ def dialogs(page) -> list[tuple[str, str, str]]:
         ("/ui/giving/donations", "Add Donation", "dialog-donation"),
         ("/ui/positions/open", "Add Trade", "dialog-option-trade"),
         ("/ui/positions/open", "Add Corporate Action", "dialog-corporate-action"),
-        ("/ui/giving/organisations", "Add Organisation", "dialog-organisation"),
+        ("/ui/giving/organisations", "Add Organization", "dialog-organisation"),
         ("/ui/taxes/summary", "New Tax Book", "dialog-tax-book"),
         ("/ui/taxes/filings", "Add Filing", "dialog-filing"),
         ("/ui/taxes/documents", "Add Document", "dialog-tax-document"),

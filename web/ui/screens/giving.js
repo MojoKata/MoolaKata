@@ -26,16 +26,16 @@ import { asNumber, choicesOf, editTool, ListGrid } from '../components/listgrid.
 
 /** What a grant's pill and a missing acknowledgement's pill mean (S12.19.3). */
 const GRANT_WHY = 'Not deducted again: its money was deducted when it went into the fund.';
-const ACK_WHY = 'A gift this size needs a written acknowledgement.';
+const ACK_WHY = 'A gift this size needs a written acknowledgment.';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['overview', 'Overview'],
   ['donations', 'Donations'],
-  ['organisations', 'Organisations'],
+  ['organisations', 'Organizations'],
   ['fund', 'Donor-Advised Fund'],
 ]);
 const KINDS = /** @type {[string, string][]} */ ([
-  ['cash', 'Cash (card, cheque, transfer)'],
+  ['cash', 'Cash (card, check, transfer)'],
   ['goods', 'Goods, at fair value'],
   ['securities', 'Appreciated shares'],
   ['qcd', 'QCD from an IRA'],
@@ -202,7 +202,7 @@ function Overview({ v, shown, reload }) {
               .missingAcks} donation${v.missingAcks === 1
               ? ''
               : 's'} of <span class="amt">$250</span> or more without a
-          written acknowledgement</${Attention}>
+          written acknowledgment</${Attention}>
         </div>
       `
       : null}
@@ -248,7 +248,7 @@ function Overview({ v, shown, reload }) {
                 : `${h.percent}%`}</span></div>
           `
         )}</div>
-        <div class="card"><h3>By Organisation</h3>${v.byOrganisation.map((/** @type {any} */ o) =>
+        <div class="card"><h3>By Organization</h3>${v.byOrganisation.map((/** @type {any} */ o) =>
           html`<div class="list-item"><span class="grow">${o.label}</span><${Amt} v=${o.amount}
             cents=${false} /></div>`
         )}</div>
@@ -315,7 +315,7 @@ const donationColumns = (open) => [
   },
   {
     id: 'organisation',
-    header: 'Organisation',
+    header: 'Organization',
     width: 220,
     grow: true,
     sortable: true,
@@ -370,7 +370,7 @@ const donationColumns = (open) => [
   },
   {
     id: 'ack',
-    header: 'Acknowledgement',
+    header: 'Acknowledgment',
     width: 150,
     sortable: true,
     value: (/** @type {any} */ d) => acked(d) ?? '',
@@ -413,11 +413,11 @@ function Organisations({ shown }) {
     <div
       class="toolbar"><span class="spacer"></span><${Action} class="btn primary"
         why=${shown.why} onClick=${() => open(null)}><${Icon} name="plus" /> Add
-        Organisation</${Action}></div>
+        Organization</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
-      <${ListGrid} label="Organisations" name="organisations" rows=${rows}
+      <${ListGrid} label="Organizations" name="organisations" rows=${rows}
         columns=${organisationColumns(rows, open)} rowKey=${(/** @type {any} */ o) => o.id}
-        sort=${[{ id: 'organisation', desc: false }]} empty="No organisations yet" />
+        sort=${[{ id: 'organisation', desc: false }]} empty="No organizations yet" />
     </div>
   `;
 }
@@ -430,7 +430,7 @@ function Organisations({ shown }) {
 const organisationColumns = (rows, open) => [
   {
     id: 'organisation',
-    header: 'Organisation',
+    header: 'Organization',
     width: 240,
     grow: true,
     sortable: true,
@@ -744,7 +744,7 @@ function DonationDialog({ close, from, shown }) {
           <${RecField} rec=${rec} name="kind" label="Type" id="kind"
             options=${from ? KINDS.filter(([k]) => k === 'cash') : KINDS} />
           <div class="row">
-            <${RecField} rec=${rec} name="organisationId" label="Organisation"
+            <${RecField} rec=${rec} name="organisationId" label="Organization"
               id="organisation" options=${[
                 ['', 'Choose…'],
                 ...(/** @type {any[]} */ (orgs.data) || []).map((o) => [o.id, o.name]),
@@ -790,8 +790,8 @@ function DonationDialog({ close, from, shown }) {
                 label=${kind === 'goods' ? 'Fair market value' : 'Amount'} />
             `}
           <${RecField} rec=${rec} name="description" label="What was given" id="description" />
-          <${RecField} rec=${rec} name="acknowledged" label="Acknowledgement received"
-            hint=${ackNeeded(rec.get('amount')) ? 'A written acknowledgement is needed.' : null} />
+          <${RecField} rec=${rec} name="acknowledged" label="Acknowledgment received"
+            hint=${ackNeeded(rec.get('amount')) ? 'A written acknowledgment is needed.' : null} />
         `
         : null}
     </${DraftDialog}>
@@ -867,21 +867,21 @@ function DonationView({ close, d }) {
         ? html`<${RecField} rec=${rec} name="granted" label="Paid by the fund" />`
         : null}
       ${rec
-        ? html`<${RecField} rec=${rec} name="acknowledged" label="Acknowledgement received" />`
+        ? html`<${RecField} rec=${rec} name="acknowledged" label="Acknowledgment received" />`
         : null}
       ${!rec ? null : !d.access.writable
         ? html`
           <div class="toolbar">
             <${Action} class="btn sm" why=${whyRead(d)}><${Icon}
-                    name="clip" /> Attach Acknowledgement</${Action}></div>
+                    name="clip" /> Attach Acknowledgment</${Action}></div>
         `
         : html`
           <div
             class="toolbar"><label class="btn sm" for="f-ack-files"><${Icon} name="clip" /> ${busy
               ? 'Uploading…'
               : kept
-              ? `${kept} acknowledgement${kept === 1 ? '' : 's'} to keep on Save`
-              : 'Attach Acknowledgement'}</label><input id="f-ack-files" class="sr-only"
+              ? `${kept} acknowledgment${kept === 1 ? '' : 's'} to keep on Save`
+              : 'Attach Acknowledgment'}</label><input id="f-ack-files" class="sr-only"
               type="file" accept=${ACCEPT} data-help="acknowledgement" onChange=${(
                 /** @type {any} */ ev,
               ) => {
@@ -930,9 +930,9 @@ function OrganisationDialog({ close, o, shown }) {
   const rec = /** @type {OrganisationRec | undefined} */ (f.draft?.records[0]);
   const canWrite = !o || o.access.writable;
   return html`
-    <${DraftDialog} f=${f} title=${o ? o.name : 'Add Organisation'} close=${close}
+    <${DraftDialog} f=${f} title=${o ? o.name : 'Add Organization'} close=${close}
       row=${o ? ORG_ROW : []}
-      what="This organisation" done="Saved" read=${!canWrite}>
+      what="This organization" done="Saved" read=${!canWrite}>
       ${rec
         ? html`
           <${RecField} rec=${rec} name="name" label="Name" />

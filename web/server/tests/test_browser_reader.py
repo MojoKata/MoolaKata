@@ -42,7 +42,7 @@ READER_PW = "a long reader passphrase"
 # Lists of the household every test adds to: a row is scrolled to before it is used (`drawn_row`).
 BROKERAGE_TXNS = '[role=grid][aria-label="Transactions of Brokerage"]'
 GIFTS = '[role=grid][aria-label="Gifts"]'
-ORGANISATIONS = '[role=grid][aria-label="Organisations"]'
+ORGANISATIONS = '[role=grid][aria-label="Organizations"]'
 CATEGORIES = "[role=grid][aria-label=Categories]"
 DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
 GROUPS = '[role=grid][aria-label="Groups"]'
@@ -352,7 +352,7 @@ def test_a_readers_giving_plan_shows_its_changes_off(browser, household, reader)
     wait(page, '.chips[aria-label="Plan"]', problems)
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
     wait(page, "[role=grid]", problems)
-    off(page, "Add Organisation")
+    off(page, "Add Organization")
     assert problems == []
     page.close()
 

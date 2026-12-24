@@ -627,14 +627,14 @@ def test_the_summary_shows_the_years_figures_and_exports(browser, world):
     """S8.1–S8.2, S8.5, S8.9, S12.2.10: the gains, dividends, interest and charitable gifts;
     the exports, with the sales TXF leaves out counted by why; the book's filers, filings,
     documents, last year's figures, dependents and Form 8615."""
-    page, problems = opened(browser, world, YEAR, "summary", 'text="2 acknowledgements missing"')
+    page, problems = opened(browser, world, YEAR, "summary", 'text="2 acknowledgments missing"')
     kpis = [" ".join(x.split()) for x in page.locator(".card.kpi").all_inner_texts()]
     assert kpis[:4] == [
         # Last year's capital-loss carryover applied to the net, and named (S8.17).
         "Net Capital Gain or Loss +$100,890 short +$300 · long +$102,290 · carried −$1,700",
         "Dividends $350 qualified $300",
         "Interest $3,121 2 payers",
-        "Charitable Gifts $6,800 2 acknowledgements missing",
+        "Charitable Gifts $6,800 2 acknowledgments missing",
     ]
     book = world.book(YEAR)
     have = sum(1 for e in book["expected"] if e["document"])

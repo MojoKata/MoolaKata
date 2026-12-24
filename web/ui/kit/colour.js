@@ -39,7 +39,7 @@ export function ColourButton({ value, onChange, label, look = 'icon', disabled, 
     );
   };
   const named = held ? `${label}: ${held.name}` : label;
-  const tip = disabled ? why : look === 'swatch' && held ? `Colour: ${held.name}` : label;
+  const tip = disabled ? why : look === 'swatch' && held ? `Color: ${held.name}` : label;
   return html`
     <button type="button" ...${rest} ref=${ref}
       class=${look === 'swatch' ? 'colour-btn swatch-look' : 'icon-btn colour-btn'}

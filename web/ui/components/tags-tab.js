@@ -62,7 +62,7 @@ export function TagsTab() {
       detail: twin
         ? `A public ${t.name} is there already: your ${count(t.transactions, 'transaction')} and ${
           count(t.receipts, 'receipt')
-        } take that one, and its colour, and your private tag goes. It can’t be undone.`
+        } take that one, and its color, and your private tag goes. It can’t be undone.`
         : 'A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.',
     });
     if (sure) {
@@ -108,13 +108,13 @@ export function TagsTab() {
     },
     {
       id: 'colour',
-      header: 'Colour',
+      header: 'Color',
       width: 80,
       cell: (/** @type {any} */ t) =>
         html`
           <${ColourButton} look="swatch" value=${t.colour}
-            label=${`Colour for “${t.name}”`} data-help="colour"
-            disabled=${!t.access.writable} why=${notYours(t, 'changes its colour')}
+            label=${`Color for “${t.name}”`} data-help="colour"
+            disabled=${!t.access.writable} why=${notYours(t, 'changes its color')}
             onChange=${(/** @type {string} */ k) => colour(t, k)} />
         `,
     },
