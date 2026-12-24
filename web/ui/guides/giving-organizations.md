@@ -2,7 +2,7 @@
 
 The organizations you give to, with what each received this year.
 
-![Organizations](shots/giving-organisations.png)
+![Organizations](shots/giving-organizations.png)
 
 Add the charities, churches and causes you give to, with their EIN, and any pledges.
 

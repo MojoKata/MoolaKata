@@ -1,5 +1,5 @@
 // Giving (requirements S7.9, S12.2.9): the year's target and progress, donations,
-// organisations, and the donor-advised fund.
+// organizations, and the donor-advised fund.
 import { useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useApi, useList } from '../app/hooks.js';
@@ -24,14 +24,14 @@ import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
 import { asNumber, choicesOf, editTool, ListGrid } from '../components/listgrid.js';
 
-/** What a grant's pill and a missing acknowledgement's pill mean (S12.19.3). */
+/** What a grant's pill and a missing acknowledgment's pill mean (S12.19.3). */
 const GRANT_WHY = 'Not deducted again: its money was deducted when it went into the fund.';
 const ACK_WHY = 'A gift this size needs a written acknowledgment.';
 
 const TABS = /** @type {[string, string][]} */ ([
   ['overview', 'Overview'],
   ['donations', 'Donations'],
-  ['organisations', 'Organizations'],
+  ['organizations', 'Organizations'],
   ['fund', 'Donor-Advised Fund'],
 ]);
 const KINDS = /** @type {[string, string][]} */ ([
@@ -90,8 +90,8 @@ export default function Giving({ tab }) {
       ? html`<${Overview} v=${v} shown=${shown} reload=${res.reload} />`
       : current === 'donations'
       ? html`<${Donations} year=${year} shown=${shown} reload=${res.reload} />`
-      : current === 'organisations'
-      ? html`<${Organisations} shown=${shown} />`
+      : current === 'organizations'
+      ? html`<${Organizations} shown=${shown} />`
       : html`<${Fund} v=${v} year=${year} shown=${shown} />`}
     </${PageBody}>
   `;
@@ -248,7 +248,7 @@ function Overview({ v, shown, reload }) {
                 : `${h.percent}%`}</span></div>
           `
         )}</div>
-        <div class="card"><h3>By Organization</h3>${v.byOrganisation.map((/** @type {any} */ o) =>
+        <div class="card"><h3>By Organization</h3>${v.byOrganization.map((/** @type {any} */ o) =>
           html`<div class="list-item"><span class="grow">${o.label}</span><${Amt} v=${o.amount}
             cents=${false} /></div>`
         )}</div>
@@ -290,7 +290,7 @@ function Donations({ year, shown, reload }) {
 const deducted = (d) =>
   d.kind === 'daf-grant' ? 'Grant' : d.deductible ? 'Deductible' : 'Not deductible';
 /**
- * A donation's acknowledgement: received, missing where the tax rules need one (S8.9), or none.
+ * A donation's acknowledgment: received, missing where the tax rules need one (S8.9), or none.
  * @param {any} d
  */
 const acked = (d) => d.acknowledged ? 'Received' : d.needsAck ? 'Missing' : null;
@@ -299,7 +299,7 @@ const asChoices = (words) => () => words.map((v) => ({ value: v, label: v }));
 
 /**
  * The year's donations (S7.9.3), on the grid (S12.20, #932): those recorded, and those a
- * transaction categorised charitable suggests.
+ * transaction categorized charitable suggests.
  * @param {(d: any) => void} open
  */
 const donationColumns = (open) => [
@@ -314,7 +314,7 @@ const donationColumns = (open) => [
       html`<span class="small dim" style=${{ whiteSpace: 'nowrap' }}>${date(d.date)}</span>`,
   },
   {
-    id: 'organisation',
+    id: 'organization',
     header: 'Organization',
     width: 220,
     grow: true,
@@ -402,11 +402,11 @@ const donationColumns = (open) => [
 ];
 
 /** @param {{ shown: Shown }} p */
-function Organisations({ shown }) {
-  const res = useList('/giving/organisations', withPlan(shown));
+function Organizations({ shown }) {
+  const res = useList('/giving/organizations', withPlan(shown));
   const rows = /** @type {any[]} */ (res.data);
   const open = (/** @type {any} */ o) =>
-    openDialog(OrganisationDialog, { o, shown }).then((x) => x && res.reload());
+    openDialog(OrganizationDialog, { o, shown }).then((x) => x && res.reload());
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} />`;
   return html`
@@ -415,21 +415,21 @@ function Organisations({ shown }) {
         why=${shown.why} onClick=${() => open(null)}><${Icon} name="plus" /> Add
         Organization</${Action}></div>
     <div class="card" style=${{ padding: '4px 8px' }}>
-      <${ListGrid} label="Organizations" name="organisations" rows=${rows}
-        columns=${organisationColumns(rows, open)} rowKey=${(/** @type {any} */ o) => o.id}
-        sort=${[{ id: 'organisation', desc: false }]} empty="No organizations yet" />
+      <${ListGrid} label="Organizations" name="organizations" rows=${rows}
+        columns=${organizationColumns(rows, open)} rowKey=${(/** @type {any} */ o) => o.id}
+        sort=${[{ id: 'organization', desc: false }]} empty="No organizations yet" />
     </div>
   `;
 }
 
 /**
- * The organisations given to (S7.9.5), on the grid (S12.20, #932): each with its EIN, whether
+ * The organizations given to (S7.9.5), on the grid (S12.20, #932): each with its EIN, whether
  * gifts to it are deductible, its causes, its pledge and what was given it this year.
  * @param {any[]} rows @param {(o: any) => void} open
  */
-const organisationColumns = (rows, open) => [
+const organizationColumns = (rows, open) => [
   {
-    id: 'organisation',
+    id: 'organization',
     header: 'Organization',
     width: 240,
     grow: true,
@@ -645,7 +645,7 @@ class DonationRec extends Rec {
   static fields = FIELDS.DonationRecord;
   /** @override */
   static defaults = {
-    organisationId: null,
+    organizationId: null,
     amount: null,
     description: null,
     transactionId: null,
@@ -661,7 +661,7 @@ class DonationRec extends Rec {
   };
   /** @override */
   static rules = {
-    organisationId: {
+    organizationId: {
       when: (/** @type {DonationRec} */ r) => r.get('kind') !== 'daf-contribution',
     },
     dafAccountId: {
@@ -687,7 +687,7 @@ class DonationRec extends Rec {
 function DonationDialog({ close, from, shown }) {
   const fmt = useFormats();
   useDialogGuide('dialog-donation');
-  const orgs = useList('/giving/organisations', withPlan(shown));
+  const orgs = useList('/giving/organizations', withPlan(shown));
   const accounts = useList('/accounts');
   const f = useDraft((draft) => {
     const d = draft.add(DonationRec, {
@@ -744,8 +744,8 @@ function DonationDialog({ close, from, shown }) {
           <${RecField} rec=${rec} name="kind" label="Type" id="kind"
             options=${from ? KINDS.filter(([k]) => k === 'cash') : KINDS} />
           <div class="row">
-            <${RecField} rec=${rec} name="organisationId" label="Organization"
-              id="organisation" options=${[
+            <${RecField} rec=${rec} name="organizationId" label="Organization"
+              id="organization" options=${[
                 ['', 'Choose…'],
                 ...(/** @type {any[]} */ (orgs.data) || []).map((o) => [o.id, o.name]),
               ]} />
@@ -799,7 +799,7 @@ function DonationDialog({ close, from, shown }) {
 }
 
 /**
- * A recorded donation: what changes after the fact, its acknowledgement and a grant paid,
+ * A recorded donation: what changes after the fact, its acknowledgment and a grant paid,
  * edited in a draft and saved with Save.
  * @param {{ close: (v?: any) => void, d: any }} p
  */
@@ -882,7 +882,7 @@ function DonationView({ close, d }) {
               : kept
               ? `${kept} acknowledgment${kept === 1 ? '' : 's'} to keep on Save`
               : 'Attach Acknowledgment'}</label><input id="f-ack-files" class="sr-only"
-              type="file" accept=${ACCEPT} data-help="acknowledgement" onChange=${(
+              type="file" accept=${ACCEPT} data-help="acknowledgment" onChange=${(
                 /** @type {any} */ ev,
               ) => {
                 send(ev.currentTarget.files);
@@ -893,12 +893,12 @@ function DonationView({ close, d }) {
   `;
 }
 
-/** An organisation given to (S7.9.5). */
-class OrganisationRec extends Rec {
+/** An organization given to (S7.9.5). */
+class OrganizationRec extends Rec {
   /** @override */
   static prefix = 'Orgzn';
   /** @override */
-  static fields = FIELDS.OrganisationRecord;
+  static fields = FIELDS.OrganizationRecord;
   /** @override */
   static defaults = {
     ein: null,
@@ -911,23 +911,23 @@ class OrganisationRec extends Rec {
   };
   /** @override */
   static rules = {
-    pledgeEvery: { when: (/** @type {OrganisationRec} */ r) => r.get('pledge') != null },
+    pledgeEvery: { when: (/** @type {OrganizationRec} */ r) => r.get('pledge') != null },
   };
 }
 
-/** What an organisation's row shows: read from it, the dialog leaves them out (S12.18.6.5). */
+/** What an organization's row shows: read from it, the dialog leaves them out (S12.18.6.5). */
 const ORG_ROW = ['name', 'ein', 'deductible', 'causes', 'pledge', 'pledgeEvery'];
 /** What a donation's row shows. */
 const DONATION_ROW = ['acknowledged'];
 
 /** @param {{ close: (v?: any) => void, o: any, shown: Shown }} p */
-function OrganisationDialog({ close, o, shown }) {
-  useDialogGuide('dialog-organisation');
+function OrganizationDialog({ close, o, shown }) {
+  useDialogGuide('dialog-organization');
   const f = useDraft((draft) => {
-    if (o) draft.load(OrganisationRec, o);
-    else draft.add(OrganisationRec, { name: '', planId: shown.planId });
+    if (o) draft.load(OrganizationRec, o);
+    else draft.add(OrganizationRec, { name: '', planId: shown.planId });
   }, [o?.id]);
-  const rec = /** @type {OrganisationRec | undefined} */ (f.draft?.records[0]);
+  const rec = /** @type {OrganizationRec | undefined} */ (f.draft?.records[0]);
   const canWrite = !o || o.access.writable;
   return html`
     <${DraftDialog} f=${f} title=${o ? o.name : 'Add Organization'} close=${close}

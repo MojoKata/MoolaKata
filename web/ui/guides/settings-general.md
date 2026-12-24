@@ -25,7 +25,7 @@ goes back to initials on a color. Shown at the top of the sidebar, and sent to l
 
 The household's avatar while it has no image: one to three letters.
 
-## Household color {#household-colour}
+## Household color
 
 The color behind the initials, picked from the swatch's menu: one of the palette's twelve, the
 same colors tags, charts and a linked household's window take. The initials are drawn in the

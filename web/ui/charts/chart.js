@@ -239,7 +239,7 @@ function Chart({ label, option, head, rows, legend, deps }) {
 }
 
 /**
- * Each asset class as an allocation names it (S5.2.4), in its order, with its colour. Real
+ * Each asset class as an allocation names it (S5.2.4), in its order, with its color. Real
  * estate is drawn in the theme's neutral rather than a palette key (S12.8.1).
  */
 export const ASSET_CLASSES = /** @type {[string, string, string][]} */ ([
@@ -505,7 +505,7 @@ export function FanChart({ label, years, p: p0, paths: paths0, marks = [] }) {
 }
 
 /**
- * Several paths by year on one chart, each its own colour: projections' median paths side by
+ * Several paths by year on one chart, each its own color: projections' median paths side by
  * side (S6.6). A year a path has no figure for (it runs shorter) is left blank.
  * @param {{ label: string, years: number[],
  *   paths: { name: string, color: string, values: (number | string | null)[] }[] }} p

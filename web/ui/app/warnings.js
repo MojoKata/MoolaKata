@@ -4,7 +4,7 @@
 import { Dec, dec } from '../kit/dec.js';
 
 /**
- * Whether a single gift of this amount needs a written acknowledgement: $250 or more (S8.9),
+ * Whether a single gift of this amount needs a written acknowledgment: $250 or more (S8.9),
  * read exactly. Nothing typed needs none.
  * @param {Dec | string | number | null | undefined} amount
  */

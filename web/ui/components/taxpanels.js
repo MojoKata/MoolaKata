@@ -569,12 +569,12 @@ const DEDUCTION_COLUMNS = [
   },
 ];
 
-/** A donation's acknowledgement: received, missing where one is needed, or none. @param {any} d */
+/** A donation's acknowledgment: received, missing where one is needed, or none. @param {any} d */
 const acked = (d) => d.acknowledged ? 'Received' : d.needsAck ? 'Missing' : null;
 
 /**
  * The year's donations, deducted or not (S8.9), on the grid (S12.20, #932): each with its
- * organisation, type, amount and whether its acknowledgement came.
+ * organization, type, amount and whether its acknowledgment came.
  */
 const DONATION_COLUMNS = [
   {
@@ -587,7 +587,7 @@ const DONATION_COLUMNS = [
     cell: (/** @type {any} */ d) => html`<span class="small dim">${date(d.date)}</span>`,
   },
   {
-    id: 'organisation',
+    id: 'organization',
     header: 'Organization',
     width: 220,
     grow: true,

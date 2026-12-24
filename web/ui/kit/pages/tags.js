@@ -6,13 +6,13 @@ import { Field, Switch } from '../fields.js';
 import { TagInput } from '../tags.js';
 import { Demo, Page, show } from './parts.js';
 
-// Tags with a look of their own, as a caller gives them (S2.6.1.5): a colour, and a private
+// Tags with a look of their own, as a caller gives them (S2.6.1.5): a color, and a private
 // one's padlock.
 const LOOKED = [
-  { key: 'Tag_work', label: 'work', uses: 41, colour: 'var(--c1)' },
-  { key: 'Tag_dining', label: 'dining', uses: 23, colour: 'var(--c3)', padlock: 'Private' },
-  { key: 'Tag_trips', label: 'work trips', uses: 6, colour: 'var(--c2)' },
-  { key: 'Tag_wood', label: 'woodworking', uses: 2, colour: 'var(--c5)', padlock: 'Private' },
+  { key: 'Tag_work', label: 'work', uses: 41, color: 'var(--c1)' },
+  { key: 'Tag_dining', label: 'dining', uses: 23, color: 'var(--c3)', padlock: 'Private' },
+  { key: 'Tag_trips', label: 'work trips', uses: 6, color: 'var(--c2)' },
+  { key: 'Tag_wood', label: 'woodworking', uses: 2, color: 'var(--c5)', padlock: 'Private' },
 ];
 
 /**
@@ -161,7 +161,7 @@ export default function TagsPage() {
         ['value', 'string[]', 'The keys of the chosen items.'],
         [
           'items',
-          '{ key, label, uses?, colour?, padlock? }[]',
+          '{ key, label, uses?, color?, padlock? }[]',
           'Every item that may be chosen, and its chip’s look.',
         ],
         ['onChange', '(keys: string[]) => void', 'Hears the keys after each change.'],

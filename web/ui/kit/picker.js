@@ -211,7 +211,7 @@ export function Picker(p) {
             minWidth: `${at.width}px`,
             ...(up ? { bottom: `${innerHeight - at.top + 2}px` } : { top: `${at.bottom + 2}px` }),
           }}>
-            <${Rows} id=${listId} role="listbox" labelledBy=${fieldId}
+            <${Rows} id=${listId} role="listbox" labeledBy=${fieldId}
               source=${heldRows(rows)} rowKey=${(/** @type {Row} */ r) => r.o.value}
               active=${active} room=${room} mark=${markAt}
               chosen=${(/** @type {Row} */ r) => r.o.value === String(value ?? '')}
@@ -416,7 +416,7 @@ export function ServerPicker(p) {
             minWidth: `${box.width}px`,
             ...(up ? { bottom: `${innerHeight - box.top + 2}px` } : { top: `${box.bottom + 2}px` }),
           }}>
-            <${Rows} id=${listId} role="listbox" labelledBy=${fieldId} source=${rows}
+            <${Rows} id=${listId} role="listbox" labeledBy=${fieldId} source=${rows}
               rowKey=${(/** @type {Option} */ o) => o.value} active=${active} room=${room}
               mark=${typed.mark} chosen=${(/** @type {Option} */ o) => o.value === v}
               onHover=${(/** @type {number} */ i) => setActive(i)}

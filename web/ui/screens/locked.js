@@ -89,7 +89,7 @@ export default function Locked() {
         </${AuthCard}>
     `;
   }
-  if (lock?.uninitialised) return html`<${NewServer} refresh=${poll} />`;
+  if (lock?.uninitialized) return html`<${NewServer} refresh=${poll} />`;
   if (lock?.reencrypting) {
     const r = lock.reencrypting;
     const pct = r.total ? Math.round((r.done / r.total) * 100) : 0;

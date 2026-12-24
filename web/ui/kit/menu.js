@@ -21,13 +21,13 @@ import { MAX_ROWS, withMark } from './typing.js';
  *     label: string, placeholder?: string, negative?: boolean, prefix?: string,
  *     entry?: string } }} Item
  * A `padlock` (its tooltip) draws a padlock before a check's words: a private tag's (S2.6.1.5).
- * A `swatch` (a CSS colour) is a colour to choose, drawn as itself and named by its `label`;
+ * A `swatch` (a CSS color) is a color to choose, drawn as itself and named by its `label`;
  * `on` marks the one held. Chosen, it closes the menu as a button does.
  */
 
 /**
  * How a menu is drawn besides its items: its name for a screen reader, a class of its own (a
- * colour picker's column of swatches), and the item the focus starts on.
+ * color picker's column of swatches), and the item the focus starts on.
  * @typedef {{ label?: string, cls?: string, focus?: number }} MenuOptions
  */
 
@@ -46,7 +46,7 @@ export function openMenu(e, items, o = {}) {
   open.value = { x: r.left, y: r.bottom + 4, above: r.top - 4, items, back: el, o };
 }
 
-/** Whether a menu is open (a colour picker button says so, `aria-expanded`). */
+/** Whether a menu is open (a color picker button says so, `aria-expanded`). */
 export function menuOpenFor(/** @type {Element | null} */ el) {
   return !!el && open.value?.back === el;
 }
@@ -506,7 +506,7 @@ export function MenuHost() {
         `;
       }
       if (it.swatch) {
-        // A colour, drawn as itself and named by its words (S17.3.10.9): chosen, the menu closes.
+        // A color, drawn as itself and named by its words (S17.3.10.9): chosen, the menu closes.
         return html`
           <button type="button" role="menuitemradio" key=${at} data-at=${at}
             aria-checked=${it.on ? 'true' : 'false'} class=${it.on

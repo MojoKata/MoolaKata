@@ -1,6 +1,6 @@
 """Makes the screenshots of the app (requirements S12.7.5) from the generated mockup,
 docs/mockups/MoolaKata-app.html opened from disk in headless Chromium, each saved as PNG
-quantized to 256 colours. CI makes them on every run and publishes main's; they aren't
+quantized to 256 colors. CI makes them on every run and publishes main's; they aren't
 committed.
 
     guides    each help guide's screen, dark, 1280 px wide: web/ui/guides/shots/<key>.png
@@ -162,7 +162,7 @@ def routes(page) -> dict[str, str]:
         "gifts-spending": "/ui/gifts/spending",
         "giving-overview": "/ui/giving/overview",
         "giving-donations": "/ui/giving/donations",
-        "giving-organisations": "/ui/giving/organisations",
+        "giving-organizations": "/ui/giving/organizations",
         "giving-fund": "/ui/giving/fund",
         "taxes-summary": "/ui/taxes/summary",
         "taxes-filings": "/ui/taxes/filings",

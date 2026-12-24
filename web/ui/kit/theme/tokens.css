@@ -1,4 +1,4 @@
-/* Colours and sizes (requirements S17.3.6): dark first, then light. The system theme picks
+/* Colors and sizes (requirements S17.3.6): dark first, then light. The system theme picks
    one of the two from prefers-color-scheme (app/main.js sets data-theme). The ui-kit's
    (S17.3.10); the app's styles draw from them. */
 @layer tokens, base, kit, components, note;
@@ -45,8 +45,8 @@
     --hue-linked: #4fc6d6;
     --hue-education: #ff9f5a;
     --hue-giving: #f27fb8;
-    /* The palette (requirements S12.8.1): every key's colour and the colour of text on it, the
-       same keys in every theme, each text at 4.5:1 or better on its colour. What takes a colour
+    /* The palette (requirements S12.8.1): every key's color and the color of text on it, the
+       same keys in every theme, each text at 4.5:1 or better on its color. What takes a color
        keeps its key, so a theme may tune a key's shade and nothing kept changes. */
     --c1: #b2403d;
     --c1-text: #ffffff;
@@ -81,7 +81,7 @@
     --av-6: #b48cff;
     --av-7: #f5913e;
     --on-hue: #0b0d10;
-    /* Text on the update colour, and what a QR code is printed on, in both themes. */
+    /* Text on the update color, and what a QR code is printed on, in both themes. */
     --on-update: #1a0d00;
     --qr-bg: #fff;
     /* A note's own look (theme/note.css): the person's writing, set apart from the app's. */

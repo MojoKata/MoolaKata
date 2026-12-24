@@ -1,5 +1,5 @@
 // Amounts (requirements S12.4): tabular, the dollar sign, gains green and losses red and signed,
-// so colour is never the only cue; blurred in privacy mode (S12.3).
+// so color is never the only cue; blurred in privacy mode (S12.3).
 import { signal } from '@preact/signals';
 import { html } from './html.js';
 import { isNegative, money, pct } from './format.js';

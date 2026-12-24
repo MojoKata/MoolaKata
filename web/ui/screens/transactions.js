@@ -1,5 +1,5 @@
 // Transactions (requirements S12.2.3): the Transactions tab, every account's transactions
-// together, searched by payee or memo and filtered by the grid's columns, with bulk categorise
+// together, searched by payee or memo and filtered by the grid's columns, with bulk categorize
 // and Import; the Rules tab (S12.2.3.2); and the Tags tab (S12.2.3.3), each at its own address.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';

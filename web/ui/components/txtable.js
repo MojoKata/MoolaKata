@@ -1,7 +1,7 @@
 // The transactions' grid that the Transactions screen and an account's Transactions tab share
 // (requirements S12.2.3, S12.20): one result of the list's filters, read a block at a time
 // through its cursor (S13.8.5) and reloaded once out of date (S12.20.1.1); rows ticked, every row
-// of the list included, to categorise together or to attach receipts to; a category changed in
+// of the list included, to categorize together or to attach receipts to; a category changed in
 // its cell (S12.20.13); a receipt attached from its row; a row opened in its dialog. Receipts
 // are attached from those already uploaded, never uploaded here (S9.3).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -94,11 +94,11 @@ export function useTxResult(given, name) {
 /** @typedef {ReturnType<typeof useTxResult>} TxResult */
 
 /**
- * Categorise the rows ticked: those ticked one by one, or every row of the result but those
+ * Categorize the rows ticked: those ticked one by one, or every row of the result but those
  * unticked, by the result itself (S12.20.10). Resolves with how many changed.
  * @param {TxResult} result @param {string} categoryId
  */
-async function categoriseTicked(result, categoryId) {
+async function categorizeTicked(result, categoryId) {
   const { selection, source, filters } = result;
   const body = selection.all
     ? {
@@ -106,12 +106,12 @@ async function categoriseTicked(result, categoryId) {
       categoryId: categoryId || null,
     }
     : { ids: [...selection.ids], categoryId: categoryId || null };
-  const r = await api.post('/transactions/categorise', body);
+  const r = await api.post('/transactions/categorize', body);
   return r.changed;
 }
 
 /**
- * Attach receipts already uploaded to the rows ticked, as `categoriseTicked` takes them
+ * Attach receipts already uploaded to the rows ticked, as `categorizeTicked` takes them
  * (S12.2.3). Resolves with how many rows took one.
  * @param {TxResult} result @param {string[]} receiptIds
  */
@@ -131,7 +131,7 @@ async function attachTicked(result, receiptIds) {
 const howMany = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
 
 /** @param {{ close: (v?: any) => void, count: number }} p */
-function CategoriseDialog({ close, count }) {
+function CategorizeDialog({ close, count }) {
   const cats = useCategories();
   const [chosen, setChosen] = useState('');
   // While New category is open over it, the list shows the choice that opened it; left, the
@@ -169,9 +169,9 @@ export function TxActions({ result }) {
     <span class="small dim" role="status">${n ? `${n} ticked` : ''}</span>
     <${Action} class="btn sm" why=${n ? null : 'Tick the transactions to categorize first'}
       onClick=${async () => {
-        const got = await openDialog(CategoriseDialog, { count: n });
+        const got = await openDialog(CategorizeDialog, { count: n });
         if (!got) return;
-        const changed = await categoriseTicked(result, got.categoryId);
+        const changed = await categorizeTicked(result, got.categoryId);
         toast(`${changed} transaction${changed === 1 ? '' : 's'} categorized`);
         result.reload();
       }}>Categorize…</${Action}>
@@ -191,7 +191,7 @@ export function TxActions({ result }) {
 }
 
 /** A transaction's category cell may change: the reader's, one category, no trade or transfer. */
-const canCategorise = (/** @type {any} */ t) =>
+const canCategorize = (/** @type {any} */ t) =>
   t.access.writable && !t.splits.length && !t.transferId && !t.symbol;
 
 /**
@@ -344,7 +344,7 @@ export function TxGrid(
           : html`<span class="pill warn">Uncategorized</span>`;
       },
       edit: {
-        can: canCategorise,
+        can: canCategorize,
         draw: (/** @type {any} */ t) =>
           html`
             <${Select} value=${typed.current.get(t.id) ?? categoryOf(t) ?? ''} keepsEnter=${true}

@@ -58,10 +58,10 @@ export default function ThemePage() {
         <h3><span class="demo-tag">${tagOf('theme', 'tokens')}</span>Tokens</h3>
         <div class="tokens">${names.map((n) => {
           const v = css.getPropertyValue(n).trim();
-          const colour = /^#|^rgb|^hsl/.test(v);
+          const color = /^#|^rgb|^hsl/.test(v);
           return html`
             <div
-              class="token">${colour
+              class="token">${color
                 ? html`<span class="swatch" style=${{ background: `var(${n})` }}></span>`
                 : html`<span class="swatch none"></span>`}<code>${n}</code><span class="small dim">${v}</span></div>
           `;

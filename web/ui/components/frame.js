@@ -14,7 +14,7 @@ import { applyTheme, collapsed, helpOpen, privacy, theme } from '../store/prefs.
 import { Icon } from '../kit/icon.js';
 import { Avatar } from '../kit/bits.js';
 import { openMenu } from '../kit/menu.js';
-import { onColour } from '../kit/palette.js';
+import { onColor } from '../kit/palette.js';
 import { HelpCorner, HelpPane } from './help.js';
 import { tour } from '../store/tour.js';
 
@@ -113,12 +113,12 @@ const THEMES = /** @type {const} */ ({
   system: { next: 'dark', icon: 'palette', label: "Theme: the system's" },
 });
 
-/** The avatar's colour while none is set, as the server's default: green (S16.1.1). */
-export const AVATAR_COLOUR = 'c5';
+/** The avatar's color while none is set, as the server's default: green (S16.1.1). */
+export const AVATAR_COLOR = 'c5';
 
 /**
- * A household's avatar: its image, or its initials on its colour, a key of the palette, in the
- * text colour that reads on it (S12.8.1, S16.1.1).
+ * A household's avatar: its image, or its initials on its color, a key of the palette, in the
+ * text color that reads on it (S12.8.1, S16.1.1).
  * @param {{ house: any }} p
  */
 export function HouseholdAvatar({ house }) {
@@ -126,7 +126,7 @@ export function HouseholdAvatar({ house }) {
   if (av.kind === 'image') {
     return html`<span class="brand-av"><img src=${av.image} alt="" /></span>`;
   }
-  return html`<span class="brand-av" style=${onColour(av.color, AVATAR_COLOUR)}>${
+  return html`<span class="brand-av" style=${onColor(av.color, AVATAR_COLOR)}>${
     av.initials ||
     initials(house.name)
   }</span>`;
