@@ -441,14 +441,19 @@ def _then_extra(*extras: Callable) -> Callable:
     return lambda: [c for e in extras for c in e()]
 
 
-def _counted_here(items, item):
-    """A budget's account crosses when it is its owner's own, or another's that crosses the
-    link as an item of its own (R3.4, S10.3.4)."""
-    t, acct, budget = T("BudgetAccount"), T("Account"), T("Budget")
-    own = select(acct.c.id).where(
-        acct.c.ownerId == select(budget.c.ownerId).where(budget.c.id == item).scalar_subquery()
-    )
-    return or_(t.c.accountId.in_(own), t.c.accountId.in_(sorted(_on_link(items))))
+def _built_from_here(table: str, parent: str) -> Callable:
+    """A row pairing a budget or portfolio (`parent`) with an account it is built from crosses
+    when the account is its owner's own, or another's that crosses the link as an item of its
+    own (R3.4, S10.3.4)."""
+
+    def keep(items, item):
+        t, acct, up = T(table), T("Account"), T(parent)
+        own = select(acct.c.id).where(
+            acct.c.ownerId == select(up.c.ownerId).where(up.c.id == item).scalar_subquery()
+        )
+        return or_(t.c.accountId.in_(own), t.c.accountId.in_(sorted(_on_link(items))))
+
+    return keep
 
 
 def _transactions_alike(items, item):
@@ -680,10 +685,15 @@ SOURCES: tuple[Source, ...] = (
         columns=("id", "fileName", "size", "date", "amount", "payee", "notes", "deleted"),
         needs=_receipts,
     ),
-    # A portfolio: which accounts it holds, and its benchmark's closes from the earliest day of
-    # its accounts (S11.3.1.1.4, S11.3.1.1.5).
+    # A portfolio: which accounts it holds, by their ids (S10.3.4), and its benchmark's closes
+    # from the earliest day of its accounts (S11.3.1.1.4, S11.3.1.1.5).
     Source("portfolio", "Portfolio"),
-    Source("portfolio", "PortfolioAccounts", "portfolioId"),
+    Source(
+        "portfolio",
+        "PortfolioAccounts",
+        "portfolioId",
+        keep=_built_from_here("PortfolioAccounts", "Portfolio"),
+    ),
     Source("portfolio", "Instrument", reach=(_benchmark(),)),
     Source(
         "portfolio",
@@ -701,7 +711,7 @@ SOURCES: tuple[Source, ...] = (
         "budget",
         "BudgetAccount",
         "budgetId",
-        keep=_counted_here,
+        keep=_built_from_here("BudgetAccount", "Budget"),
         mask=_accounts_named("movedFromId", "paidFromId"),
         extra=_owned("BudgetAccount", "movedFromId", "paidFromId"),
     ),

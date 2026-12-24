@@ -1345,6 +1345,19 @@ const changedBy = (r) =>
     dec(r.lastAmount).abs().gt(dec(r.usual).abs()) ? 'higher' : 'lower'
   }`;
 
+/**
+ * A recurring row's payee and account; an account not shared with the viewer is one row, by its
+ * name, of what its series come to a month (S7.5.3). The linked window draws it alike.
+ * @param {any} r
+ */
+export const recurringPayee = (r) =>
+  r.payee == null
+    ? html`
+      <div>${r.accountName} <${StatePill}
+          why="Not shared with you: what its recurring payments come to a month">not shared</${StatePill}></div>
+    `
+    : html`<div>${r.payee}<div class="small dim">${r.accountName}</div></div>`;
+
 /** What is recurring (S7.5), on the grid (S12.20, #932). */
 const RECURRING_COLUMNS = [
   {
@@ -1353,10 +1366,9 @@ const RECURRING_COLUMNS = [
     width: 260,
     grow: true,
     sortable: true,
-    value: (/** @type {any} */ r) => r.payee,
-    filter: { kind: 'text', value: (/** @type {any} */ r) => r.payee },
-    cell: (/** @type {any} */ r) =>
-      html`<div>${r.payee}<div class="small dim">${r.accountName}</div></div>`,
+    value: (/** @type {any} */ r) => r.payee ?? r.accountName,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.payee ?? r.accountName },
+    cell: (/** @type {any} */ r) => recurringPayee(r),
   },
   {
     id: 'every',

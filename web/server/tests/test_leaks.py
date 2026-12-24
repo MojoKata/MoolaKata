@@ -163,6 +163,12 @@ KNOWN: dict[tuple[str, str], str] = {
             "/{budget_id}/recurring",
         )
     },
+    # A portfolio names the accounts it is built from, by name, kind and id, with no figures
+    # of those not shared (S5.1.1, S10.3.4).
+    **{
+        ("Account", f"/ui/api/portfolios{tail}"): "S10.3.4: a portfolio names its accounts"
+        for tail in ("", "/{portfolio_id}")
+    },
 }
 
 

@@ -170,8 +170,10 @@
       built from to everyone it is shared with, shared with them or not, here and on a linked
       server, and nothing more of them: no transaction's id, date or payee, no balance beyond
       the item's own figures. An account someone else shared with the owner is named only to
-      one it is shared with too (R3.4), and a portfolio is built, for each viewer, from the
-      accounts in it shared with them (S5.1.1). A name that shouldn't be seen stays home by not
+      one it is shared with too (R3.4). A portfolio lists the accounts it is built from, and its
+      figures, for each viewer, count only those shared with them (S5.1.1); a budget's recurring
+      payments in an account not shared with the viewer are one entry for that account, its
+      name and amount a month (S7.5.3). A name that shouldn't be seen stays home by not
       sharing what is built on it; the Share dialog's guide says so (*sharing a budget shows the
       names of the accounts it counts*).
 4. **The Share dialog** lists every active user, then every active group but the built-in

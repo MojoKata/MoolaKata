@@ -35,6 +35,9 @@ INTERVALS = [  # (days, label, tolerance in days)
     (91.3, "quarter", 8),
     (365.25, "year", 12),
 ]
+# How many times a year a series at each interval comes: what it comes to a month is its usual
+# amount times this, over 12 (S7.5.3).
+A_YEAR = {"week": 52, "2 weeks": 26, "twice a month": 24, "month": 12, "quarter": 4, "year": 1}
 CHANGED = Decimal("0.05")  # the last amount 5% or more from the usual
 FIXED = Decimal("0.02")  # amounts this close to the usual are a fixed price, such as a plan
 STEADY = Decimal("0.5")  # most amounts within half of the usual: a utility bill varies
@@ -134,6 +137,10 @@ class Series:
     categoryId: str | None = None  # its latest transaction's, for a plan from history
     schedule: Schedule | None = None
     tolerance: int = 0  # days early or late a payment still comes on its date
+
+    def a_month(self) -> Decimal:
+        """What it comes to a month, exactly: its usual amount at its interval (S7.5.3)."""
+        return self.usual * A_YEAR[self.every] / 12
 
     def due(self, today: dt.date, until: dt.date) -> list[dt.date]:
         """Its payments expected from today to `until`: each date of the schedule after its last

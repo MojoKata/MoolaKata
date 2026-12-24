@@ -105,7 +105,9 @@ preparer.
          the accounts it is built from, by id, name and kind (S10.3.4); the categories they
          name, with their parents; each year's Gifts and Giving amounts
          (S7.3.6) and its savings lines' projections, named only when the viewer may read
-         them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5).
+         them (S7.2.1); and for each recurring series, its payee, amount and schedule (S7.5), but
+         of an account not shared with the viewer only one entry, its name and what its series
+         come to a month (S7.5.3).
          The source's own screens are worked out from the same
          totals, so both sides show the same figures. A plan from history (S7.1.5) is
          proposed at the source alone, and a linked copy shows none.
@@ -117,10 +119,10 @@ preparer.
       5. **A projection as the source works it out**: its answer, its fan and the balance by
          age (S6.4), so the figures shown are the source's own.
 
-      The accounts an item is built from (a budget's, a tax book's and its dependents', a
-      projection's) cross by their ids and are named as the source names them (S10.3.4); of
-      another's account shared with the owner, only one that crosses as an item of its own
-      (R3.4). Any other account a row or figure names, by name or id, is named only when it
+      The accounts an item is built from (a budget's, a portfolio's, a tax book's and its
+      dependents', a projection's) cross by their ids and are named as the source names them
+      (S10.3.4); of another's account shared with the owner, only one that crosses as an item
+      of its own (R3.4). Any other account a row or figure names, by name or id, is named only when it
       is shared with the same people, and otherwise says *an account not shared*: an entry's
       account, a transfer's other half, a gift's transaction. None of the transactions of
       an account not shared with the same people crosses: a budget's own rows name one by a

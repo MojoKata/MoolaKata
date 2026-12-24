@@ -26,6 +26,8 @@ import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
+import { accountCell, NOT_SHARED, unsharedRows } from './portfolio.js';
+import { recurringPayee } from './budgets.js';
 import { AVATAR_COLOUR, HOUSEHOLD_HUES as HUES, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
@@ -559,7 +561,7 @@ const TREND_COLUMNS = [
 
 /**
  * What recurs in a budget's accounts (S7.5): each payee and its account, how often, when next,
- * and its usual amount.
+ * and its usual amount; an account not shared with the viewer as one row a month (S7.5.3).
  * @param {any[]} rows
  */
 const recurringColumns = (rows) => [
@@ -569,9 +571,12 @@ const recurringColumns = (rows) => [
     width: 260,
     grow: true,
     sortable: true,
-    value: (/** @type {any} */ r) => r.payee,
-    filter: { kind: 'text', value: (/** @type {any} */ r) => `${r.payee} ${r.accountName || ''}` },
-    cell: (/** @type {any} */ r) => html`${r.payee}<div class="small dim">${r.accountName}</div>`,
+    value: (/** @type {any} */ r) => r.payee ?? r.accountName,
+    filter: {
+      kind: 'text',
+      value: (/** @type {any} */ r) => `${r.payee ?? ''} ${r.accountName || ''}`,
+    },
+    cell: (/** @type {any} */ r) => recurringPayee(r),
   },
   {
     id: 'every',
@@ -829,8 +834,9 @@ function Portfolio({ pid }) {
       ? html`
         <div class="card">
           <h3>Returns by Period</h3>
-          <${ListGrid} label="Returns" name="linked-returns" rows=${ret}
-            rowKey=${(/** @type {any} */ x) => x.name} columns=${returnColumns(ret)} />
+          <${ListGrid} label="Returns" name="linked-returns"
+            rows=${[...ret.slice(0, -1), ...unsharedRows(pf), ...ret.slice(-1)]}
+            rowKey=${(/** @type {any} */ x) => x.id} columns=${returnColumns(ret)} />
         </div>
       `
       : null}
@@ -856,7 +862,7 @@ const returnColumns = (ret) => [
     header: 'Account',
     grow: true,
     value: (/** @type {any} */ x) => x.name,
-    cell: (/** @type {any} */ x) => x.name,
+    cell: (/** @type {any} */ x) => accountCell(x),
   },
   ...Object.keys(ret[0].periods).map((k) => ({
     id: k,
@@ -865,7 +871,10 @@ const returnColumns = (ret) => [
     num: true,
     value: (/** @type {any} */ x) => asNumber(x.periods[k]),
     filter: { kind: 'number', value: (/** @type {any} */ x) => asNumber(x.periods[k]) },
-    cell: (/** @type {any} */ x) => (x.periods[k] == null ? '—' : `${x.periods[k]}%`),
+    cell: (/** @type {any} */ x) =>
+      x.periods[k] == null
+        ? html`<span title=${x.unshared ? NOT_SHARED : undefined}>—</span>`
+        : `${x.periods[k]}%`,
   })),
 ];
 

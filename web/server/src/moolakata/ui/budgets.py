@@ -18,7 +18,7 @@ from ..access import Perms
 from ..budgets import plan, recurring
 from ..budgets.totals import Source
 from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
-from ..money import grouped
+from ..money import grouped, to_cent
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
 from ..store.entities.budgets import Budget, BudgetAccount, BudgetLine, BudgetMove
@@ -369,15 +369,19 @@ class TrendPoint(Model):
 
 
 class RecurringRow(Model):
-    payee: str
-    accountId: str | None  # None for an account not shared with the viewer (S11.3.1)
+    """A recurring series (S7.5), or, for an account not shared with the viewer, one entry of
+    what its series come to a month, by its name alone: no payee, date, count or flag
+    (S7.5.3, S10.3.4)."""
+
+    payee: str | None
+    accountId: str | None  # None for another's account the viewer can't see (S11.3.1)
     accountName: str
     every: str
-    last: dt.date
-    next: dt.date
+    last: dt.date | None
+    next: dt.date | None
     usual: Money
-    lastAmount: Money
-    count: int
+    lastAmount: Money | None
+    count: int | None
     missed: bool
     changed: bool
 
@@ -1888,13 +1892,20 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
         )
     ).all()
     # An entry names its account, one the budget counts, to everyone it is shared with
-    # (S10.3.4).
+    # (S10.3.4); of one not shared with the viewer, nothing more than what its series come to
+    # a month, one entry for the account (S7.5.3).
     names = _names(s, c.id, accts, b.id)
+    seen = set(_visible(s, c.id, accts))
+    found = recurring.detect(txns, today)
+    withheld: dict[str, Decimal] = {}
+    for x in found:
+        if x.accountId not in seen:
+            withheld[x.accountId] = withheld.get(x.accountId, Decimal(0)) + x.a_month()
     return [
         RecurringRow(
             payee=x.payee,
-            accountId=x.accountId if x.accountId in names else None,
-            accountName=names.get(x.accountId, NOT_SHARED),
+            accountId=x.accountId,
+            accountName=names[x.accountId],
             every=x.every,
             last=x.last,
             next=x.next,
@@ -1904,7 +1915,23 @@ def _recurring(s, c: Caller, b: Budget) -> list[RecurringRow]:
             missed=x.missed,
             changed=x.changed,
         )
-        for x in recurring.detect(txns, today)
+        for x in found
+        if x.accountId in seen
+    ] + [
+        RecurringRow(
+            payee=None,
+            accountId=a.id,
+            accountName=a.name,
+            every="month",
+            last=None,
+            next=None,
+            usual=to_cent(withheld[a.id]),
+            lastAmount=None,
+            count=None,
+            missed=False,
+            changed=False,
+        )
+        for a in s.scalars(ordered(select(Account).where(Account.id.in_(withheld)), "default"))
     ]
 
 

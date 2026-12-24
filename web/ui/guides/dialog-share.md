@@ -3,8 +3,8 @@
 Who else has this item, and at which level. Nothing changes until **Save**. When someone loses
 access, it ends on their next request.
 
-Sharing a budget shows the names of the accounts it counts; a tax book, a gift plan or a
-projection shows the names of what it is built from the same way, to everyone you share it with,
+Sharing a budget shows the names of the accounts it counts; a portfolio, a tax book, a gift plan
+or a projection shows the names of what it is built from the same way, to everyone you share it with,
 here and on a linked server. Nothing more of them shows: no transactions, no balances beyond the
 item's own figures. If an account's name shouldn't be seen, don't share what counts it.
 
@@ -43,6 +43,6 @@ to send, and only for a linked server's people: a user here or a group has none.
 
 ## Share These Accounts Too
 
-A portfolio's viewers see only the accounts in it that are shared with them. This shares the missing
-ones you own, at Read, with the group or person the portfolio is shared with: a group's members hold
+A portfolio's viewers see every account in it by name, and the figures of only those shared with
+them. This shares the others you own, at Read, with the group or person the portfolio is shared with: a group's members hold
 them while they are in it, and lose them when they leave.

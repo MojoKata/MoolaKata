@@ -2,16 +2,21 @@
 
 1. **A portfolio** is a named set of accounts, owned by a user and shareable like an account
    (S10). A portfolio may include an account shared with its owner at `read`.
-   1. **Viewers see only the accounts in it that are shared with them.** The others are
-      hidden, and left out of every figure, chart and holding the viewer sees, so the
-      portfolio's value is the value of what they can see. This holds across a link too.
+   1. **Viewers see the figures of only the accounts in it that are shared with them.** It
+      names every account it is built from, by name, kind and id, to everyone it is shared
+      with (S10.3.4): its value's count of accounts counts them all, and its returns by period
+      list each, one not shared with the viewer marked *not shared*, with no figures. Such an
+      account is left out of every figure, chart and holding the viewer sees, so the
+      portfolio's value is the value of what is shared with them. Another's account shared
+      with the owner is named only to one it is shared with too (R3.4). This holds across a
+      link too (S11.3).
    2. **Sharing a portfolio** whose accounts are not all shared with the people chosen: the
-      Share dialog names the accounts each of them can't see, by the group or person the
+      Share dialog names the accounts each of them sees by name alone, by the group or person the
       portfolio is shared with (a group by its name, not its members), and offers **Share these
       accounts too** (at read, and only for accounts the owner may share), each with the
       group or person the portfolio is shared with, so a group's members hold the accounts
       while they are in it (S10.5); a person gets a share of their own only for what no group
-      of theirs gets. Declining keeps them hidden from those people.
+      of theirs gets. Declining keeps their figures from those people.
    3. A portfolio never includes an account from a linked server: linked data is shown only
       in its own window (S12.10).
 2. **Charts each portfolio has:**

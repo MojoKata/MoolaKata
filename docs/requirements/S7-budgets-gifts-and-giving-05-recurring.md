@@ -17,3 +17,8 @@
    2. **Missed**: the next one is more than a few days late. **Changed**: the last amount
       moved 5% or more from the usual, flagged only where the amounts are otherwise fixed
       (a subscription, rent), since a utility bill varies anyway.
+   3. **An account not shared with the viewer** of a shared budget (S7.1.1) is one entry, by
+      its name (S10.3.4), of what its series come to a month: each series' usual amount at its
+      interval, added up (a weekly one 52 times a year, over 12), to the cent. It has no
+      payee, date or flag, and is listed after the series, by the account's name; the same in
+      a linked copy (S11.3.1.2).
