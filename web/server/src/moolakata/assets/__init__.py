@@ -17,7 +17,7 @@ from ..store.entities.assets import Improvement, Item, ItemValuation, ResidenceP
 from ..store.repos import ledger as repo
 from ..store.sortings import ordered, sort_key
 
-TYPES = ("precious-metals", "collectables", "real-estate", "vehicle", "other-asset")
+TYPES = ("precious-metals", "collectibles", "real-estate", "vehicle", "other-asset")
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 METAL_SYMBOLS = {"gold": "XAU", "silver": "XAG", "platinum": "XPT", "palladium": "XPD"}
@@ -208,9 +208,9 @@ def gain(item: Item, d: Detail) -> Decimal | None:
     return item.proceeds - (item.saleFees or ZERO) - basis(item, d, item.soldOn)
 
 
-def is_collectable(account_type: str, item: Item) -> bool:
-    """Taxed at the collectables rate: metals and collectables (S1.10.5)."""
-    return account_type in ("precious-metals", "collectables") or item.valuation == "spot"
+def is_collectible(account_type: str, item: Item) -> bool:
+    """Taxed at the collectibles rate: metals and collectibles (S1.10.5)."""
+    return account_type in ("precious-metals", "collectibles") or item.valuation == "spot"
 
 
 def find_metal(s: Session, metal: str) -> Instrument | None:

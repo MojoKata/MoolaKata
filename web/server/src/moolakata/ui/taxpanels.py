@@ -28,7 +28,7 @@ class RowOut(Model):
     longTerm: bool
     box: str
     account: str
-    collectable: bool
+    collectible: bool
     kind: Literal["holding", "return-of-capital", "option", "item"]
     lotMissing: bool  # sold without a lot to match: `acquired` is missing, not VARIOUS
     inherited: bool  # column (b) reads INHERITED; `acquired` is the day it came (S8.13)
@@ -62,7 +62,7 @@ class ScheduleDOut(Model):
     boxes: list[BoxTotal]
     shortTerm: Money
     longTerm: Money
-    collectables: Money
+    collectibles: Money
     carryoverShort: Money
     carryoverLong: Money
     net: Money
@@ -252,7 +252,7 @@ class TxfLeftOut(Model):
     """The sales the TXF file leaves out, by why, to be entered from the CSV (S8.2)."""
 
     digital: int  # in a digital asset's box, G to L
-    collectable: int  # code C
+    collectible: int  # code C
     noLot: int  # sold without a lot to match: no day bought to write
     noBasis: int  # sold from a lot without its basis: no basis to write
     personalUse: int  # code L, a loss on personal-use property
@@ -336,7 +336,7 @@ def _build(s, b) -> Panels:
             ],
             shortTerm=d.shortTerm,
             longTerm=d.longTerm,
-            collectables=d.collectables,
+            collectibles=d.collectibles,
             carryoverShort=d.carryoverShort,
             carryoverLong=d.carryoverLong,
             net=d.net,

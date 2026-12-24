@@ -98,7 +98,7 @@ def test_a_digital_asset_from_2025_has_boxes_of_its_own():
 # ---------- Schedule D (S8.1, S8.17) ----------
 
 
-def row(box, proceeds, basis, adjustment="0", long_term=False, collectable=False, account="a1"):
+def row(box, proceeds, basis, adjustment="0", long_term=False, collectible=False, account="a1"):
     return panels.Row(
         description="x",
         acquired=None,
@@ -111,7 +111,7 @@ def row(box, proceeds, basis, adjustment="0", long_term=False, collectable=False
         box=box,
         account="Brokerage",
         accountId=account,
-        collectable=collectable,
+        collectible=collectible,
     )
 
 
@@ -131,10 +131,10 @@ def test_schedule_d_totals_each_box_and_term(carryover):
     rows = [
         row("D", "1000", "400", long_term=True),
         row("A", "100", "250", adjustment="50"),
-        row("D", "500", "100", long_term=True, collectable=True),
+        row("D", "500", "100", long_term=True, collectible=True),
         row("C", "80", None),  # no basis: its proceeds count, its gain is not known
         row("A", "10", "5"),
-        row("C", "60", "90", collectable=True),  # a short-term collectable: not the 28% rate
+        row("C", "60", "90", collectible=True),  # a short-term collectible: not the 28% rate
         row("F", "20", "30", long_term=True),
     ]
     d = panels.schedule_d(S, BOOK, rows)
@@ -145,7 +145,7 @@ def test_schedule_d_totals_each_box_and_term(carryover):
     assert d.byBox["F"] == (D("20"), D("30"), D("0"), D("-10.00"))
     assert d.shortTerm == D("-125.00")
     assert d.longTerm == D("990.00")
-    assert d.collectables == D("400.00"), "the long-term collectables' gain only"
+    assert d.collectibles == D("400.00"), "the long-term collectibles' gain only"
     assert (d.carryoverShort, d.carryoverLong) == (D("300"), D("70"))
     assert d.net == D("-125") + D("990") - D("300") - D("70")
 
@@ -153,8 +153,8 @@ def test_schedule_d_totals_each_box_and_term(carryover):
 def test_schedule_d_of_no_sales_is_zero(carryover):
     d = panels.schedule_d(S, BOOK, [])
     assert d.byBox == {}
-    assert (d.shortTerm, d.longTerm, d.collectables) == (0, 0, 0)
-    for total in (d.shortTerm, d.longTerm, d.collectables):
+    assert (d.shortTerm, d.longTerm, d.collectibles) == (0, 0, 0)
+    for total in (d.shortTerm, d.longTerm, d.collectibles):
         assert isinstance(total, Decimal)
 
 
@@ -281,7 +281,7 @@ def rows_of(server, book_id):
 
 
 def test_physical_items_sold_in_the_year_are_8949_rows(server, jane):
-    coll = new_account(jane, name="Coins", type="collectables")
+    coll = new_account(jane, name="Coins", type="collectibles")
     metal = new_account(jane, name="Vault", type="precious-metals")
     cars = new_account(jane, name="Cars", type="vehicle")
     other = new_account(jane, name="Stuff", type="other-asset")
@@ -315,7 +315,7 @@ def test_physical_items_sold_in_the_year_are_8949_rows(server, jane):
     rows = {r["description"]: r for r in read_panels(jane, b)["rows"]}
     assert set(rows) == {"Coin", "Bar", "Car", "Bike", "Loom", "Cabin"}
     want = {
-        # name: proceeds, basis, code, adjustment, gain, long term, box, collectable
+        # name: proceeds, basis, code, adjustment, gain, long term, box, collectible
         "Coin": ("2900.00", "1000.00", "C", "0.00", "1900.00", False, "C", True),
         "Bar": ("500.00", "800.00", "C", "0.00", "-300.00", True, "F", True),
         "Car": ("18000.00", "30000.00", "L", "12000.00", "0.00", True, "F", False),
@@ -324,7 +324,7 @@ def test_physical_items_sold_in_the_year_are_8949_rows(server, jane):
         # The improvement made after the sale is not in its basis.
         "Cabin": ("144000.00", "107000.00", "", "0.00", "37000.00", True, "F", False),
     }
-    fields = ("proceeds", "basis", "code", "adjustment", "gain", "longTerm", "box", "collectable")
+    fields = ("proceeds", "basis", "code", "adjustment", "gain", "longTerm", "box", "collectible")
     got = {k: tuple(r[f] for f in fields) for k, r in rows.items()}
     assert got == want
     accounts = {a["name"]: a["id"] for a in (coll, metal, cars, other, homes)}
@@ -346,7 +346,7 @@ def test_an_inherited_item_is_long_term_and_a_gift_counts_the_givers_holding(ser
     """S1.10.1, S8.13: property from someone who died is long-term on any sale; a gift kept at
     the giver's basis is held from the giver's day (its row's date acquired), and without one
     from the day it was given. Bought, a day short of a year stays short-term."""
-    coll = new_account(jane, name="Coins", type="collectables")
+    coll = new_account(jane, name="Coins", type="collectibles")
     for name, how, extra in (
         ("Inherited", "inherited", {}),
         ("Given", "gift", {"heldFrom": "2019-06-01"}),

@@ -12,7 +12,7 @@ Item = record(
     "Item",
     Column("accountId", Text, ForeignKey("Account.id", ondelete="CASCADE"), nullable=False),
     Column("name", Text, nullable=False),
-    Column("category", Text),  # a collectable's kind (watch, art, wine…), or the metal's form
+    Column("category", Text),  # a collectible's kind (watch, art, wine…), or the metal's form
     Column("description", Text),
     Column("acquiredOn", Day, nullable=False),
     Column("acquiredHow", Text, nullable=False, server_default=text("'bought'")),

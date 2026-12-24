@@ -28,8 +28,8 @@ LONG = " ".join(
 
 
 def item_dialog(browser, h, account: str, name: str):
-    """The item dialog of a new collectable, opened from its row."""
-    coll = made(make(h.c, "Acct", name=account, type="collectables"))
+    """The item dialog of a new collectible, opened from its row."""
+    coll = made(make(h.c, "Acct", name=account, type="collectibles"))
     it = made(make(h.c, "Item", accountId=coll["id"], name=name, acquiredOn="2020-01-01",
                    costBasis="100"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"

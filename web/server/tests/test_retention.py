@@ -188,7 +188,7 @@ def test_an_items_receipt_is_kept_for_ever_sold_or_not(server, frozen):
     with server.db.tx(unscoped="test") as s:
         for x in s.scalars(select(Category)):
             x.keepReceiptsYears = 1
-    coll = new_account(c, name="Collectables", type="collectables")
+    coll = new_account(c, name="Collectibles", type="collectibles")
     watch = item(c, coll["id"], name="Watch", acquiredOn="2020-01-10")
     rid = upload(c, png((5, 6, 7))).json()["id"]
     path = f"/ui/api/items/{watch['id']}"

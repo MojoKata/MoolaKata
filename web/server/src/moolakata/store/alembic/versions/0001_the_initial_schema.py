@@ -2889,7 +2889,7 @@ def upgrade() -> None:
             name=op.f("ck_Account_statement_interval"),
         ),
         sa.CheckConstraint(
-            "\"type\" IN ('checking', 'savings', 'money-market', 'cd', 'cash', 'payment-app', 'credit-card', 'brokerage', 'ira', 'roth-ira', '401k', '403b', '457b', 'hsa', 'mortgage', 'heloc', 'auto-loan', 'student-loan', 'personal-loan', 'loan', '529', 'daf', 'crypto-exchange', 'crypto-wallet', 'precious-metals', 'collectables', 'real-estate', 'vehicle', 'other-asset')",
+            "\"type\" IN ('checking', 'savings', 'money-market', 'cd', 'cash', 'payment-app', 'credit-card', 'brokerage', 'ira', 'roth-ira', '401k', '403b', '457b', 'hsa', 'mortgage', 'heloc', 'auto-loan', 'student-loan', 'personal-loan', 'loan', '529', 'daf', 'crypto-exchange', 'crypto-wallet', 'precious-metals', 'collectibles', 'real-estate', 'vehicle', 'other-asset')",
             name=op.f("ck_Account_type"),
         ),
         sa.CheckConstraint(

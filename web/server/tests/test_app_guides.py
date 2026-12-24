@@ -98,7 +98,7 @@ def screens(page) -> list[str]:
         paths.append(f"/ui/accounts/{ids['daf']}/{tab}")
     for tab in ("overview", "holdings", "contributions", "withdrawals", "goal", "settings"):
         paths.append(f"/ui/accounts/{ids['529']}/{tab}")
-    for t in ("precious-metals", "collectables", "real-estate", "vehicle"):
+    for t in ("precious-metals", "collectibles", "real-estate", "vehicle"):
         for tab in ("overview", "items", "transactions", "sharing", "settings"):
             paths.append(f"/ui/accounts/{ids[t]}/{tab}")
     for tab in ("overview", "holdings", "transactions", "sharing", "settings"):
@@ -258,7 +258,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     # Each kind of item opens in its dialog, with valuations, improvements and the sale.
     for t, name in (
         ("precious-metals", "Silver bar"),
-        ("collectables", "Rolex"),
+        ("collectibles", "Rolex"),
         ("real-estate", "1428 Elm St"),
         ("vehicle", "Outback"),
     ):
@@ -270,7 +270,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
             page.get_by_role("button", name="Record Sale…").click()
         check_guide(page, ".dialog", f"a {t} item")
         close_dialog(page)
-    open_dialog(page, f"/ui/accounts/{ids['collectables']}/items", "Add Item", "dialog-item")
+    open_dialog(page, f"/ui/accounts/{ids['collectibles']}/items", "Add Item", "dialog-item")
     close_dialog(page)
     # A person with their relationships, a plan with two receivers, and a gift with its
     # purchase.

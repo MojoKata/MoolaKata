@@ -2486,7 +2486,7 @@
   "tests/test_taxpanels.py::test_an_ira_limit_holds_across_a_persons_accounts": 3.0,
   "tests/test_taxpanels.py::test_an_option_expired_in_the_year_with_no_end_recorded_is_an_issue": 1.3,
   "tests/test_taxpanels.py::test_average_cost_is_for_funds_a_share_goes_first_in": 2.4,
-  "tests/test_taxpanels.py::test_collectables_and_personal_use_losses": 1.7,
+  "tests/test_taxpanels.py::test_collectibles_and_personal_use_losses": 1.7,
   "tests/test_taxpanels.py::test_deductions_loans_and_issues": 1.3,
   "tests/test_taxpanels.py::test_fewer_shares_bought_back_replace_the_earliest_acquired": 1.3,
   "tests/test_taxpanels.py::test_foreign_tax_and_crypto_income_on_the_income_panel": 1.4,

@@ -690,7 +690,7 @@ def test_a_loans_series_of_one_day_and_its_last_point_owe_what_was_owed_then(ser
 
 def test_an_items_series_keeps_its_step(server, jane):
     """An item account's series takes the step asked for, and the last day."""
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     make(jane, "Item", accountId=coll["id"], name="Coin", acquiredOn="2026-02-01",
          costBasis="1000")  # fmt: skip
     with server.db.read(unscoped="test") as s:
@@ -769,22 +769,22 @@ def test_a_loans_part_owes_what_was_owed_on_the_day_asked(server, jane):
 def test_an_items_part_is_its_worth_on_the_day_asked(server, jane):
     """S1.10: a physical-asset account's parts are its items at their worth on the day asked:
     nothing the day before one was acquired, though it is worth its cost today."""
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     make(jane, "Item", accountId=coll["id"], name="Coin", acquiredOn="2026-02-01",
          costBasis="1000")  # fmt: skip
     with server.db.read(unscoped="test") as s:
         led = _ledger(s, coll["id"])
         before = valuation.parts(s, led, True, d(2026, 1, 31))
         now = valuation.parts(s, led, True)
-    assert [_row(p) for p in before] == [("item", "Coin", D(0), "collectables")]
-    assert [_row(p) for p in now] == [("item", "Coin", D(1000), "collectables")]
+    assert [_row(p) for p in before] == [("item", "Coin", D(0), "collectibles")]
+    assert [_row(p) for p in now] == [("item", "Coin", D(1000), "collectibles")]
     assert before[0].item.name == "Coin"
 
 
 def test_an_account_with_no_parts_is_worth_a_decimal_zero(server, jane):
     """A physical-asset account with no items has no parts: its value is a Decimal 0, as
     every account's value is a Decimal."""
-    empty = new_account(jane, name="Empty", type="collectables")
+    empty = new_account(jane, name="Empty", type="collectibles")
     with server.db.read(unscoped="test") as s:
         led = _ledger(s, empty["id"])
         assert valuation.parts(s, led, True) == []

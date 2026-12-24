@@ -1,6 +1,6 @@
 @@ overview
 
-> Collectables, valued by their latest valuation; a gain is taxed at the collectables rate.
+> Collectibles, valued by their latest valuation; a gain is taxed at the collectibles rate.
 
 @@ settings
 

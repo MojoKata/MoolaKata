@@ -26275,8 +26275,8 @@
       "Sale": {
         "additionalProperties": false,
         "properties": {
-          "collectable": {
-            "title": "Collectable",
+          "collectible": {
+            "title": "Collectible",
             "type": "boolean"
           },
           "deductible": {
@@ -26318,7 +26318,7 @@
           "proceeds",
           "fees",
           "gain",
-          "collectable",
+          "collectible",
           "deductible"
         ],
         "title": "Sale",
@@ -26508,12 +26508,12 @@
             "title": "Carryovershort",
             "type": "number"
           },
-          "collectables": {
+          "collectibles": {
             "examples": [
               1234.5
             ],
             "format": "money",
-            "title": "Collectables",
+            "title": "Collectibles",
             "type": "number"
           },
           "longTerm": {
@@ -26545,7 +26545,7 @@
           "boxes",
           "shortTerm",
           "longTerm",
-          "collectables",
+          "collectibles",
           "carryoverShort",
           "carryoverLong",
           "net"
@@ -29707,8 +29707,8 @@
         "additionalProperties": false,
         "description": "The sales the TXF file leaves out, by why, to be entered from the CSV (S8.2).",
         "properties": {
-          "collectable": {
-            "title": "Collectable",
+          "collectible": {
+            "title": "Collectible",
             "type": "integer"
           },
           "digital": {
@@ -29730,7 +29730,7 @@
         },
         "required": [
           "digital",
-          "collectable",
+          "collectible",
           "noLot",
           "noBasis",
           "personalUse"
@@ -34044,8 +34044,8 @@
             "title": "Code",
             "type": "string"
           },
-          "collectable": {
-            "title": "Collectable",
+          "collectible": {
+            "title": "Collectible",
             "type": "boolean"
           },
           "description": {
@@ -34115,7 +34115,7 @@
           "longTerm",
           "box",
           "account",
-          "collectable",
+          "collectible",
           "kind",
           "lotMissing",
           "inherited"

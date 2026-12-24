@@ -17,7 +17,7 @@
    | `daf` (donor-advised fund) | Giving | funds, cash | deducted when contributed; grants are not deductible again (S7.9) |
    | `crypto-exchange` | Crypto | coins, fiat cash | taxable |
    | `crypto-wallet` (self-custody) | Crypto | bitcoin | taxable |
-   | `precious-metals`, `collectables`, `real-estate`, `vehicle`, `other-asset` | Physical assets | items, each with its own basis and value (S1.10) | gains on collectables and metals: the collectables rate |
+   | `precious-metals`, `collectibles`, `real-estate`, `vehicle`, `other-asset` | Physical assets | items, each with its own basis and value (S1.10) | gains on collectibles and metals: the collectibles rate |
 
    A `daf` counts in no one's net worth by default: its money is already given away.
    **Count in net worth** on the account overrides that.

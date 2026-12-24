@@ -75,7 +75,7 @@ tables; 15 is not a section:
 11. **Tax tables**: per year, for every year a tax book may cover (S8.14), shipped and
     correctable: contribution limits and thresholds, the Roth IRA phase-outs by filing status
     (where each starts and where it ends, S8.6), the annual gift exclusion, the 529-to-Roth
-    lifetime limit, the QCD limit, the collectables rate, the unearned income above which Form
+    lifetime limit, the QCD limit, the collectibles rate, the unearned income above which Form
     8615 applies (S8.14.5.3), the federal return's due date (its **month** and **day** in the
     year after, before IRC §7503's moves, S8.15.3), the shipped college-cost averages (S6.2.2),
     and the metal per share of SLV, PPLT and PALL (S4.3). Each field holds one value, with its

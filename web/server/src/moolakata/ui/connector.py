@@ -145,7 +145,7 @@ def connection_out(s, c: Connection, mine: bool = False) -> ConnectionOut:
 
 def view(s, srv) -> ConnectorOut:
     row = manage.current(s)
-    own = keys.short(keys.fingerprint(keys.public_of(s, srv.keys.secrets)))
+    own = keys.short(keys.own_public(srv)[1])
     if row is None:
         return ConnectorOut(
             state="none",
@@ -208,7 +208,7 @@ def view(s, srv) -> ConnectorOut:
 @router.get("/settings/connector", response_model=ConnectorOut)
 def get_connector(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
-    with srv.db.tx(user=c.id) as s:
+    with srv.db.read(user=c.id) as s:
         return view(s, srv)
 
 
@@ -237,7 +237,7 @@ def confirm(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     if not manage.confirm(srv, c.id):
         raise Problem(404, "not-found", "No connector is paired.")
-    with srv.db.tx(user=c.id) as s:
+    with srv.db.read(user=c.id) as s:
         return view(s, srv)
 
 
@@ -250,7 +250,7 @@ def accept_address(request: Request, c: Caller = Depends(admin)):
     if not manage.accept_address(srv, c.id):
         raise Problem(404, "not-found", "No connector is paired.")
     srv.tasks.run_now("alerts")
-    with srv.db.tx(user=c.id) as s:
+    with srv.db.read(user=c.id) as s:
         return view(s, srv)
 
 
@@ -262,5 +262,5 @@ def unpair(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     if not manage.unpair(srv, c.id):
         raise Problem(404, "not-found", "No connector is paired.")
-    with srv.db.tx(user=c.id) as s:
+    with srv.db.read(user=c.id) as s:
         return view(s, srv)

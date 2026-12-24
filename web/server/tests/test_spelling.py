@@ -5,24 +5,17 @@ whole words, and the parts of identifiers split at camelCase, snake_case and keb
 (`colourKey`, `colour_invalid`, `--c1-colour`); a word of six letters or more is found inside a
 longer one too (`watercolour`, `colourmenu`), which is how its inflections are found.
 
-Every file is swept, so `spelling_unswept.json` is empty, and a British word anywhere fails. The
-list is kept for a bulk change (a word added to the list): the files it has yet to sweep are
-listed with their counts while it is built, and the list only shrinks: a file not on it fails at
-its first British word, a listed one fails when its count goes up, and fails too when its count
-falls until the list is lowered to match, or the file taken off it.
+A British word in any file of ours fails, named with its file and line.
 
 "cancelled" and "cancelling" are US spellings as well, and kept. A name from outside (a standard's
 attribute, a third party's field) is allowed in OUTSIDE with its reason."""
 
-import json
 import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 from moolakata import paths
-
-UNSWEPT = Path(__file__).with_name("spelling_unswept.json")
 
 
 def _words(text: str) -> list[str]:
@@ -64,7 +57,7 @@ meagre manoeuvre kilometre centimetre millimetre""")
 OTHERS = _words("""
 licence defence offence pretence cheque chequing catalogue dialogue analogue
 programme programmes judgement ageing acknowledgement artefact practise practising speciality
-specialities sceptic mould moulds moulded moulding plough kerb cosy aeroplane paediatric
+specialities sceptic collectable mould moulds moulded moulding plough kerb cosy aeroplane paediatric
 encyclopaedia anaemia anaesthe oestrogen haemorrhag orthopaedic mediaeval foetus pyjama
 moustache woollen yoghurt sulphur maths focussed focussing tyre tyres storey aluminium mum mums
 grey greys greyed greying greyish greyer greyness greyscale lightgrey darkgrey dimgrey
@@ -149,7 +142,7 @@ PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 
 # Not ours to spell, or not text: the submodules, vendored libraries, lockfiles, generated output
 # (the API's document and types from the routes, the mutation runs' records, the tests' times),
-# and this test and its list, which name the words.
+# and this test, which names the words.
 SKIP_TOP = {"agents", "coworker"}
 SKIP_UNDER = ("web/ui/vendor/", "docs/hardening/mutation/")
 SKIP = {
@@ -159,7 +152,6 @@ SKIP = {
     "web/ui/api/fields.js",
     "web/server/tests/durations.json",
     "web/server/tests/test_spelling.py",
-    "web/server/tests/spelling_unswept.json",
 }
 BINARY = (".png", ".jpg", ".ico", ".gif", ".pdf", ".gz", ".tgz", ".zip", ".woff", ".woff2", ".ttf")
 
@@ -256,36 +248,18 @@ def _where(name: str, h: Hit) -> str:
     return f"{at}: '{h.word}'{within}"
 
 
-def ratchet(found: dict[str, list[Hit]], unswept: dict[str, int]) -> list[str]:
-    """What breaks the rule: British words in a file not on the unswept list, or more of them
-    than its count; and a listed file whose count fell, so the list is lowered with it."""
-    problems = []
-    for name in sorted(found.keys() | unswept.keys()):
-        h, listed = found.get(name, []), unswept.get(name)
-        if listed is None:
-            problems += [f"{_where(name, x)} is British: write US English" for x in h]
-        elif len(h) > listed:
-            problems.append(
-                f"{name}: {len(h)} British words, up from {listed}: write US English\n  "
-                + "\n  ".join(_where(name, x) for x in h)
-            )
-        elif not h:
-            problems.append(f"{name}: no British words left: take it off {UNSWEPT.name}")
-        elif len(h) < listed:
-            problems.append(f"{name}: {len(h)} British words, down from {listed}: lower its count")
-    return problems
+def problems(found: dict[str, list[Hit]]) -> list[str]:
+    """Each British word found, by its file and line."""
+    return [
+        f"{_where(name, x)} is British: write US English"
+        for name in sorted(found)
+        for x in found[name]
+    ]
 
 
-def test_the_repository_is_written_in_us_english_past_the_files_not_yet_swept():
-    unswept = json.loads(UNSWEPT.read_text())
-    problems = ratchet(scan(paths.ROOT, tracked()), unswept)
-    assert not problems, "\n".join(problems)
-
-
-def test_every_file_is_swept_so_none_is_listed():
-    """A bulk change (a word added to the list) may list the files it has yet to sweep while it
-    is built, and this test with them; it merges with the list empty again."""
-    assert json.loads(UNSWEPT.read_text()) == {}, f"sweep the files {UNSWEPT.name} lists"
+def test_the_repository_is_written_in_us_english():
+    found = problems(scan(paths.ROOT, tracked()))
+    assert not found, "\n".join(found)
 
 
 # The test's own rules.
@@ -298,9 +272,9 @@ def _scan(tmp_path: Path, files: dict[str, str]) -> dict[str, list[Hit]]:
     return scan(tmp_path, list(files))
 
 
-def test_a_british_word_in_a_file_not_listed_fails_naming_the_word_file_and_line(tmp_path):
+def test_a_british_word_fails_naming_the_word_file_and_line(tmp_path):
     found = _scan(tmp_path, {"docs/notes.md": "A line.\nPick a colour.\n"})
-    assert ratchet(found, {}) == ["docs/notes.md:2: 'colour' is British: write US English"]
+    assert problems(found) == ["docs/notes.md:2: 'colour' is British: write US English"]
 
 
 def test_a_british_word_inside_an_identifier_is_found():
@@ -346,31 +320,9 @@ def test_an_outside_name_is_allowed_but_not_our_own_name_like_it():
 
 def test_a_file_name_is_read_as_well(tmp_path):
     found = _scan(tmp_path, {"web/ui/kit/colour.js": "export const x = 1;\n"})
-    assert ratchet(found, {}) == [
+    assert problems(found) == [
         "web/ui/kit/colour.js (its name): 'colour' is British: write US English"
     ]
-
-
-def test_a_listed_file_fails_when_its_count_goes_up(tmp_path):
-    found = _scan(tmp_path, {"a.md": "colour\nflavour\n"})
-    assert ratchet(found, {"a.md": 1}) == [
-        "a.md: 2 British words, up from 1: write US English\n"
-        "  a.md:1: 'colour'\n  a.md:2: 'flavour'"
-    ]
-    assert ratchet(found, {"a.md": 2}) == []
-
-
-def test_a_listed_file_that_is_clean_fails_until_it_is_taken_off(tmp_path):
-    found = _scan(tmp_path, {"a.md": "color\n"})
-    assert ratchet(found, {"a.md": 3, "gone.md": 1}) == [
-        "a.md: no British words left: take it off spelling_unswept.json",
-        "gone.md: no British words left: take it off spelling_unswept.json",
-    ]
-
-
-def test_a_listed_file_whose_count_fell_fails_until_it_is_lowered(tmp_path):
-    found = _scan(tmp_path, {"a.md": "colour\n"})
-    assert ratchet(found, {"a.md": 3}) == ["a.md: 1 British words, down from 3: lower its count"]
 
 
 def test_what_is_not_ours_or_not_text_is_not_read(tmp_path):

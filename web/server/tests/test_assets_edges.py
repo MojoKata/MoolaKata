@@ -168,7 +168,7 @@ def test_the_years_lived_in_count_from_none_in_years_of_365_25_days():
 def test_an_account_with_no_items_is_worth_a_decimal_nothing_each_day(book):
     """R1.9: amounts are `Decimal` end to end, an account with no items' value too."""
     s, uid = book
-    a = _account(s, uid, type="collectables", name="Coll")
+    a = _account(s, uid, type="collectibles", name="Coll")
     got = assets.series(s, a, d(2026, 10, 12), d(2026, 10, 13))
     assert got == [(d(2026, 10, 12), D(0)), (d(2026, 10, 13), D(0))]
     assert all(type(v) is D for _, v in got)
@@ -204,7 +204,7 @@ def test_a_givers_holding_is_refused_off_a_gift_and_after_the_day_given_in_its_w
 
     def refused(**kw):
         body = UI.ItemIn(name="Cup", acquiredOn=d(2024, 1, 10), costBasis=D(1), **kw)
-        return _raised(lambda: UI._values(body, "collectables"))
+        return _raised(lambda: UI._values(body, "collectibles"))
 
     assert refused(heldFrom=d(2001, 5, 1)) == (
         422, "not-of-kind", "Not a field of the kind chosen.",
@@ -231,7 +231,7 @@ def test_a_propertys_closing_costs_are_zero_or_more_in_its_words(frozen):
 @pytest.mark.parametrize(
     ("account_type", "fields", "stored"),
     [
-        ("collectables", {"valuation": "spot", "metal": "gold", "unitWeight": D(1),
+        ("collectibles", {"valuation": "spot", "metal": "gold", "unitWeight": D(1),
                           "weightUnit": "ozt", "purity": ".9999"}, {"purity": D(".9999")}),
         ("real-estate", {"valuation": "depreciation", "depreciationRate": D(3),
                          "address": "1 Elm St", "closingCosts": D(900)}, {}),
@@ -468,7 +468,7 @@ def test_a_persons_overlap_is_found_past_periods_that_dont(book):
 def test_a_period_is_only_for_a_home_refused_at_its_home_in_its_words(book):
     """S1.10.4, R3.7: residence periods are a home's; on another item, refused at the item."""
     s, uid = book
-    cup = _home(s, _account(s, uid, type="collectables", name="Coll"), name="Cup")
+    cup = _home(s, _account(s, uid, type="collectibles", name="Coll"), name="Cup")
     why = "Only for a home."
     assert _raised(lambda: _checked(s, uid, cup, _person(s, uid), d(2016, 1, 1))) == (
         422, "not-a-home", why, [("itemId", "not-a-home", why)]

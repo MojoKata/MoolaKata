@@ -22,12 +22,12 @@ Each sale: its box (A–C short term, D–F long term, by whether the broker rep
 IRS, and C or F with no 1099-B, as for items; from 2025, digital assets such as crypto have boxes of
 their own, G–I short term and J–L long term, a self-custody wallet's sales in I or L, and years
 before put them in A–F), what was sold, when it was bought and sold, the proceeds, the basis, the
-adjustment code (W a wash sale, L a loss on personal-use property, C a collectable) and amount, and
+adjustment code (W a wash sale, L a loss on personal-use property, C a collectible) and amount, and
 the gain or loss.
 
 ## Schedule D
 
-The totals by box, short and long term, the collectables among them (taxed at their own rate), and
+The totals by box, short and long term, the collectibles among them (taxed at their own rate), and
 last year's capital-loss carryover.
 
 ## Wash Sales

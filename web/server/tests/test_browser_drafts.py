@@ -891,7 +891,7 @@ def test_a_new_wallet_is_made_with_its_keys_in_one_save(browser, household):
 
 def test_an_items_valuation_and_sale_are_saved_with_it(browser, household):
     h = household
-    coll = make(h.c, "Acct", name="Watches", type="collectables").json()
+    coll = make(h.c, "Acct", name="Watches", type="collectibles").json()
     watch = make(
         h.c,
         "Item",
@@ -927,7 +927,7 @@ def test_a_new_items_refusal_brings_its_tab_forward(browser, household):
     """S1.10.6: a new item's Valuation tab is off until it is added; saved from Notes with no
     name, the refusal shows at the name, its General tab forward."""
     h = household
-    coll = make(h.c, "Acct", name="Pens", type="collectables").json()
+    coll = make(h.c, "Acct", name="Pens", type="collectibles").json()
     path = f"/ui/accounts/{coll['id']}/items"
     page, problems = signed_in(browser, h, path, 'button:has-text("Add Item")')
     page.click('button:has-text("Add Item")')
@@ -947,7 +947,7 @@ def test_an_items_history_that_fails_says_so_on_its_valuation_tab(browser, house
     """S1.10.6: the month-end chart is read when the Valuation tab opens; a read that fails
     says so there, and the rest of the tab is as it was."""
     h = household
-    coll = make(h.c, "Acct", name="Clocks", type="collectables").json()
+    coll = make(h.c, "Acct", name="Clocks", type="collectibles").json()
     make(h.c, "Item", accountId=coll["id"], name="Carriage clock", acquiredOn="2020-01-10",
          costBasis="800")  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
@@ -993,7 +993,7 @@ def test_a_residence_periods_refusal_shows_on_its_line_on_the_general_tab(browse
 def test_held_since_shows_for_a_gift_and_is_saved_with_it(browser, household):
     """S1.10.1: the giver's day is asked only for a gift; a gift's is saved with the item."""
     h = household
-    coll = make(h.c, "Acct", name="Pens", type="collectables").json()
+    coll = make(h.c, "Acct", name="Pens", type="collectibles").json()
     pen = make(h.c, "Item", accountId=coll["id"], name="Waterman", acquiredOn="2024-01-10",
                costBasis="300").json()  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"

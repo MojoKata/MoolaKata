@@ -60,7 +60,7 @@ FIGURES = [
     Figure("giftExclusion", "Annual gift exclusion", "money", "Gifts and giving", "IRS"),
     Figure("rothFrom529", "529 to Roth IRA, lifetime", "money", "Gifts and giving", "IRS"),
     Figure("qcdLimit", "QCD limit", "money", "Gifts and giving", "IRS"),
-    Figure("collectablesRate", "Collectables rate (max)", "percent", "Taxes", "IRS"),
+    Figure("collectiblesRate", "Collectibles rate (max)", "percent", "Taxes", "IRS"),
     # A dependent child's unearned income above which Form 8615 applies (S8.14.5.3).
     Figure("form8615Threshold", "Form 8615 unearned income", "money", "Taxes", "IRS"),
     # The federal return's due date in the following year: its month and its day (S8.15.3).
@@ -162,7 +162,7 @@ SHIPPED: dict[int, dict] = {
             **dict(zip(_KEYS, row[1:-1], strict=True)),
             "federalDueMonth": row[-1][0],
             "federalDueDay": row[-1][1],
-            "collectablesRate": 28,
+            "collectiblesRate": 28,
             "hsaCatchUp": 1000,
             **_roth(row[0]),
         }
@@ -182,7 +182,7 @@ SHIPPED: dict[int, dict] = {
         "giftExclusion": 19000,
         "rothFrom529": 35000,
         "qcdLimit": 108000,
-        "collectablesRate": 28,
+        "collectiblesRate": 28,
         "form8615Threshold": 2700,
         "federalDueMonth": 4,
         "federalDueDay": 15,
@@ -206,7 +206,7 @@ SHIPPED: dict[int, dict] = {
         "giftExclusion": 19000,
         "rothFrom529": 35000,
         "qcdLimit": 111000,
-        "collectablesRate": 28,
+        "collectiblesRate": 28,
         "form8615Threshold": 2700,
         "federalDueMonth": 4,
         "federalDueDay": 15,

@@ -22,11 +22,11 @@ Gold, silver, platinum or palladium: the spot price that values it.
 ## Form {#category}
 
 A coin, bar, round or jewelry. A numismatic coin worth more than its metal belongs in a
-collectables account instead.
+collectibles account instead.
 
 ## Category
 
-The kind of collectable: a watch, art, wine, cards and so on.
+The kind of collectible: a watch, art, wine, cards and so on.
 
 ## Valued by {#valuation}
 
@@ -146,7 +146,7 @@ this server.
 
 The day it was sold, the proceeds and the fees (0 for none), each needed, recorded when you save
 the item; **Undo Sale** takes it back, also when you save. The gain or loss is realized and
-shown in Taxes. A sale of metals or collectables is marked **collectable**: taxed as a collectable,
+shown in Taxes. A sale of metals or collectibles is marked **collectible**: taxed as a collectible,
 flagged on Form 8949. One of property you used yourself is marked **personal**: a loss on it isn't
 deductible.
 

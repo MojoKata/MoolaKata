@@ -56,7 +56,7 @@ def test_a_loan_without_terms_has_no_series(server, jane):
 
 
 def test_an_item_counts_its_worth_while_held(server, jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     coin = make(jane, "Item", accountId=coll["id"], name="Coin", acquiredOn="2026-02-01",
                 costBasis="1000").json()  # fmt: skip
     r = make(jane, "Valtn", itemId=coin["id"], date="2026-02-10", value="1200", source="guide")

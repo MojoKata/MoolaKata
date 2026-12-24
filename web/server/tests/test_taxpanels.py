@@ -1,5 +1,5 @@
 """The tax panels and exports (requirements S8.1–S8.13): Form 8949 with wash sales and
-collectables, income, retirement with RMDs, deductions, loans, the issues, and the CSV, TXF and
+collectibles, income, retirement with RMDs, deductions, loans, the issues, and the CSV, TXF and
 PDF exports."""
 
 import datetime as dt
@@ -97,7 +97,7 @@ def test_8949_rows_terms_boxes_and_a_wash_sale(jane):
     assert txf.startswith("V042\r\n") and "N323\r\n" in txf and "N321\r\n" in txf
     assert p["txfLeftOut"] == {
         "digital": 0,
-        "collectable": 0,
+        "collectible": 0,
         "personalUse": 0,
         "noLot": 0,
         "noBasis": 0,
@@ -125,8 +125,8 @@ def test_the_pdf_says_how_the_book_reads_network_fees(jane, reading):
     assert exports.covers(reading).encode("cp1252") in about
 
 
-def test_collectables_and_personal_use_losses(jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+def test_collectibles_and_personal_use_losses(jane):
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     cars = new_account(jane, name="Cars", type="vehicle")
     coin = make(
         jane, "Item", accountId=coll["id"], name="Coin", acquiredOn="2020-01-01", costBasis="1000"
@@ -145,14 +145,14 @@ def test_collectables_and_personal_use_losses(jane):
     book_id = book(jane)
     p = panels(jane, book_id)
     rows = {r["description"]: r for r in p["rows"]}
-    assert rows["Coin"]["collectable"] and rows["Coin"]["box"] == "F"
+    assert rows["Coin"]["collectible"] and rows["Coin"]["box"] == "F"
     assert rows["Car"]["code"] == "L" and rows["Car"]["gain"] == "0.00"
     assert {rows["Coin"]["kind"], rows["Car"]["kind"]} == {"item"}
-    assert p["scheduleD"]["collectables"] == "2000.00"
+    assert p["scheduleD"]["collectibles"] == "2000.00"
     # TXF has no field for C or L (S8.2): both are left out of it and counted beside it.
     assert p["txfLeftOut"] == {
         "digital": 0,
-        "collectable": 1,
+        "collectible": 1,
         "personalUse": 1,
         "noLot": 0,
         "noBasis": 0,
@@ -188,7 +188,7 @@ def test_txf_counts_what_it_leaves_out_by_why():
     assert [exports.in_txf(r) for r in rows] == [True, True] + [False] * 7
     assert exports.txf_left_out(rows) == {
         "digital": 2,
-        "collectable": 1,
+        "collectible": 1,
         "personalUse": 1,
         "noLot": 1,
         "noBasis": 2,

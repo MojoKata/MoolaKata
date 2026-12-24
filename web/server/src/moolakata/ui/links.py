@@ -266,8 +266,10 @@ def list_links(request: Request, c: Caller = Depends(admin)):
 
     srv = server(request)
     own_cert = certs.own_key(srv)
-    with srv.db.tx(user=c.id) as s:
-        fp = keys.fingerprint(keys.public_of(s, srv.keys.secrets))
+    # A GET only reads (S14.1.4): the link key, made the first time it is needed, is made
+    # in its own short write before the read.
+    fp = keys.own_public(srv)[1]
+    with srv.db.read(user=c.id) as s:
         rows = s.scalars(ordered(select(Link).where(Link.deleted == false()), "newest first")).all()
         return LinksView(
             fingerprint=keys.short(fp),

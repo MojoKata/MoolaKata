@@ -66,7 +66,7 @@ class Row:
     longTerm: bool
     box: str  # A–C short term, D–F long term (S8.1)
     account: str
-    collectable: bool = False
+    collectible: bool = False
     saleId: str | None = None
     instrumentId: str | None = None
     quantity: Decimal | None = None
@@ -555,7 +555,7 @@ def _qty(q: Decimal) -> str:
 
 
 def _items(s: Session, accounts: list[Account], first: dt.date, last: dt.date) -> list[Row]:
-    """Physical assets sold (S8.13): collectables marked; a personal-use loss not deductible
+    """Physical assets sold (S8.13): collectibles marked; a personal-use loss not deductible
     (code L)."""
     out = []
     phys = {a.id: a for a in accounts if assets.is_physical(a.type)}
@@ -580,9 +580,9 @@ def _items(s: Session, accounts: list[Account], first: dt.date, last: dt.date) -
         # giver's holding (S1.10.1, S8.13).
         held = it.heldFrom or it.acquiredOn
         long_term = it.acquiredHow == "inherited" or lots.long_term(held, it.soldOn)
-        collectable = assets.is_collectable(a.type, it)
+        collectible = assets.is_collectible(a.type, it)
         gain = proceeds - basis
-        code, adj = ("C" if collectable else ""), ZERO
+        code, adj = ("C" if collectible else ""), ZERO
         if gain < 0 and it.personalUse:
             code, adj = "L", -gain
         out.append(
@@ -599,7 +599,7 @@ def _items(s: Session, accounts: list[Account], first: dt.date, last: dt.date) -
                 box="F" if long_term else "C",
                 account=a.name,
                 accountId=a.id,
-                collectable=collectable,
+                collectible=collectible,
                 kind="item",
             )
         )
@@ -611,7 +611,7 @@ class ScheduleD:
     byBox: dict[str, tuple[Decimal, Decimal, Decimal, Decimal]]  # proceeds, basis, adj, gain
     shortTerm: Decimal
     longTerm: Decimal
-    collectables: Decimal  # long-term collectables gain, taxed at its own rate
+    collectibles: Decimal  # long-term collectibles gain, taxed at its own rate
     carryoverShort: Decimal
     carryoverLong: Decimal
 
@@ -633,7 +633,7 @@ def schedule_d(s: Session, book: TaxBook, rows: list[Row]) -> ScheduleD:
         byBox={k: tuple(v) for k, v in sorted(by.items())},
         shortTerm=sum((r.gain or ZERO for r in rows if not r.longTerm), ZERO),
         longTerm=sum((r.gain or ZERO for r in rows if r.longTerm), ZERO),
-        collectables=sum((r.gain or ZERO for r in rows if r.longTerm and r.collectable), ZERO),
+        collectibles=sum((r.gain or ZERO for r in rows if r.longTerm and r.collectible), ZERO),
         carryoverShort=short,
         carryoverLong=long_,
     )

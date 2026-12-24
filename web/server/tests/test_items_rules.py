@@ -47,7 +47,7 @@ def test_an_items_page_owes_its_loans_today_and_leaves_out_one_whose_account_is_
 
 
 def test_an_item_bought_and_sold_on_a_months_first_day_has_that_day_in_its_history(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin", acquiredOn="2026-10-01", costBasis="100",
                 soldOn="2026-10-01", proceeds="120", saleFees="0")  # fmt: skip
     points = jane.get(f"/ui/api/items/{coin['id']}/history").json()["points"]
@@ -57,7 +57,7 @@ def test_an_item_bought_and_sold_on_a_months_first_day_has_that_day_in_its_histo
 
 def test_an_item_sold_as_it_is_added_is_sold(jane):
     """A sale typed in the form that adds the item is kept with it (S1.10.5)."""
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin", costBasis="100", soldOn="2026-10-02",
                 proceeds="150", saleFees="5")  # fmt: skip
     assert coin["sale"]["soldOn"] == "2026-10-02"
@@ -65,7 +65,7 @@ def test_an_item_sold_as_it_is_added_is_sold(jane):
 
 
 def test_an_account_holding_nothing_totals_zero(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     item(jane, coll["id"], name="Coin", costBasis="100", soldOn="2026-10-02", proceeds="150",
          saleFees="0")  # fmt: skip
     got = jane.get(f"/ui/api/accounts/{coll['id']}/items").json()
@@ -73,7 +73,7 @@ def test_an_account_holding_nothing_totals_zero(jane):
 
 
 def test_an_items_description_and_serial_are_kept_trimmed(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     watch = item(jane, coll["id"], name="Watch", description="  Steel, 1968  ",
                  serial=" A-1234 ")  # fmt: skip
     page = jane.get(f"/ui/api/items/{watch['id']}").json()
@@ -82,7 +82,7 @@ def test_an_items_description_and_serial_are_kept_trimmed(jane):
 
 def test_an_items_activity_is_its_accounts_owners(server, jane):
     """Told to whoever owns the account, as its other activity is (S12.11)."""
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     item(jane, coll["id"], name="Coin")
     with server.db.tx(unscoped="test") as s:
         owner = s.get(Account, coll["id"]).ownerId
@@ -93,7 +93,7 @@ def test_an_items_activity_is_its_accounts_owners(server, jane):
 def test_a_receipt_shared_to_read_is_refused_at_the_items_receipts(server, jane):
     """A read share shows a receipt and attaches it nowhere (S9.6): the refusal names the
     item's field."""
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     up = jane.post("/ui/api/receipts",
                     files={"file": ("a.pdf", b"%PDF-1.4 a", "application/pdf")})  # fmt: skip
     rid = up.json()["id"]
@@ -105,7 +105,7 @@ def test_a_receipt_shared_to_read_is_refused_at_the_items_receipts(server, jane)
         for u in jane.get(f"/ui/api/shares/account/{coll['id']}").json()["users"]
     }["John"]
     assert share(jane, "account", coll["id"], users={john_id: "read"}, groups={}).status_code == 200
-    his = new_account(john, name="His", type="collectables")["id"]
+    his = new_account(john, name="His", type="collectibles")["id"]
     r = make(john, "Item", accountId=his, name="Clock", acquiredOn="2024-01-10",
              costBasis="10", receiptIds=[rid])  # fmt: skip
     assert r.status_code == 403, r.text
@@ -116,7 +116,7 @@ def test_a_receipt_shared_to_read_is_refused_at_the_items_receipts(server, jane)
 def test_a_stale_items_current_has_no_purity_when_not_at_spot(jane):
     """The record a stale edit is answered with (412) is the item as it is: an item not valued
     at spot has no purity, not the word None."""
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     saved(edit(jane, "Item", f"/ui/api/items/{watch['id']}", name="Old watch"))
     r = change(jane, "Item", watch, name="New watch")
@@ -144,7 +144,7 @@ def test_a_spot_price_on_a_months_last_day_values_that_month(server, jane):
 def test_an_items_receipt_is_listed_as_its_owner_holds_it_with_their_tags(jane):
     """An item's documents (S9.6) are its receipts as the reader holds them: its owner may
     change and delete one, and sees their own tags on it."""
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     pdf = {"file": ("a.pdf", b"%PDF-1.4 a", "application/pdf")}
     rid = jane.post("/ui/api/receipts", files=pdf).json()["id"]
     tid = tag(jane, "Insurance")

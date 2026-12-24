@@ -27,7 +27,7 @@ def refused_at_notes(r) -> None:
 
 
 def test_an_items_notes_are_up_to_20000_characters(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     body = {"name": "Coin", "acquiredOn": "2024-01-10", "costBasis": "100"}
     refused_at_notes(make(jane, "Item", accountId=coll["id"], notes="n" * 20001, **body))
     coin = item(jane, coll["id"], notes="n" * 20000)

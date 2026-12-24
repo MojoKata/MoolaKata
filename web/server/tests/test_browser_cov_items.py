@@ -214,7 +214,7 @@ def test_documents_are_uploaded_kept_with_the_item_and_removed(browser, househol
     """S12.15.7: a file added is uploaded at once and listed by its name, kept with the item
     when it saves; one removed is let go at the next save."""
     h = household
-    coll = made(make(h.c, "Acct", name="Cov stamps", type="collectables"))
+    coll = made(make(h.c, "Acct", name="Cov stamps", type="collectibles"))
     stamp = made(make(h.c, "Item", accountId=coll["id"], name="Penny Black",
                       acquiredOn="2019-04-01", costBasis="900"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
@@ -251,7 +251,7 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
     """S9.6, S12.15.7: while files upload, the button says so; a refusal of the documents kept
     (a receipt shared to read, which attaches nowhere) shows under them."""
     h = household
-    coll = make(h.c, "Acct", name="Cov cards", type="collectables").json()
+    coll = make(h.c, "Acct", name="Cov cards", type="collectibles").json()
     card = made(make(h.c, "Item", accountId=coll["id"], name="Rookie card",
                      acquiredOn="2019-04-01", costBasis="40"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"
@@ -289,10 +289,10 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
 
 def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, household):
     """S1.10.5, S8.13: a sale saved shows its day, proceeds less fees and its gain, a
-    collectable's pill; a personal-use loss its pill and Loss. Undone in the draft, it says the
+    collectible's pill; a personal-use loss its pill and Loss. Undone in the draft, it says the
     sale goes once saved, and can be recorded again."""
     h = household
-    coll = made(make(h.c, "Acct", name="Cov art", type="collectables"))
+    coll = made(make(h.c, "Acct", name="Cov art", type="collectibles"))
     art = made(make(h.c, "Item", accountId=coll["id"], name="Etching", acquiredOn="2019-04-01",
                     costBasis="900"))  # fmt: skip
     sold(h, art["id"], "1500", "100")
@@ -307,7 +307,7 @@ def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, hous
     tab(page, problems, "Valuation")
     wait(page, '.dialog h4:has-text("Sold")', problems)
     assert page.locator(".dialog .list-item", has_text="Gain").count() == 1
-    assert page.locator(".dialog .pill", has_text="collectable").count() == 1
+    assert page.locator(".dialog .pill", has_text="collectible").count() == 1
     assert page.locator(".dialog .pill", has_text="personal").count() == 0
     page.click('.dialog button:has-text("Undo Sale")')
     wait(page, '.dialog :text("The sale is undone when you save.")', problems)
@@ -324,7 +324,7 @@ def test_a_sale_as_recorded_names_its_gain_and_pills_and_is_undone(browser, hous
     wait(page, '.dialog h4:has-text("Sold")', problems)
     assert page.locator(".dialog .list-item", has_text="Loss").count() == 1
     assert page.locator(".dialog .pill", has_text="personal").count() == 1
-    assert page.locator(".dialog .pill", has_text="collectable").count() == 0
+    assert page.locator(".dialog .pill", has_text="collectible").count() == 0
     assert problems == []
     page.close()
 
