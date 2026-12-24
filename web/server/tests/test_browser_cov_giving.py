@@ -16,6 +16,7 @@ from browser import (
     expect_choice,
     grid_cell,
     made,
+    row_by_id,
     signed_in,
     wait,
 )
@@ -226,9 +227,9 @@ def test_a_funds_grant_is_recorded_paid_and_counted_when_it_grants(browser, hous
 
 def test_an_organisation_without_causes_shows_none_and_a_failed_list_says_so(browser, household):
     h = household
-    made(make(h.c, "Orgzn", name="Food Bank", causes=[]))
+    bank = made(make(h.c, "Orgzn", name="Food Bank", causes=[]))
     page, problems = signed_in(browser, h, "/ui/giving/organisations", ORGANISATIONS)
-    assert grid_cell(drawn_row(page, ORGANISATIONS, "Food Bank"), 3).inner_text() == "—"
+    assert grid_cell(row_by_id(page, ORGANISATIONS, bank["id"]), 3).inner_text() == "—"
     page.route("**/ui/api/giving/organisations*", lambda r: r.fulfill(status=500, json={}))
     page.reload()
     wait(page, "main .notice.bad", problems)
@@ -244,13 +245,11 @@ def test_one_who_reads_the_plan_sees_a_donations_details_and_attaches_nothing(br
     plan = h.c.get("/ui/api/giving", params={"year": YEAR}).json()["plan"]
     made(share(h.c, "giving-plan", plan["id"], users={gail["id"]: "read"}))
     church = h.extra["church"]["id"]
-    made(make(h.c, "Dnatn", date=f"{YEAR}-02-03", kind="goods", organisationId=church,
-              amount="120", description="Winter coats"))  # fmt: skip
+    coats = made(make(h.c, "Dnatn", date=f"{YEAR}-02-03", kind="goods", organisationId=church,
+                      amount="120", description="Winter coats"))  # fmt: skip
     page, problems = signed_in_as(browser, h, "gail", "/ui/giving/donations", "main .chips")
     page.get_by_role("button", name="Admin’s", exact=True).click()
-    # Its row by its kind and value: the household's tests give other goods.
-    coats = re.compile(r"(?=.*Goods)(?=.*\$120\.00)")
-    drawn_row(page, DONATIONS, coats).locator(".row-tool").click()
+    row_by_id(page, DONATIONS, coats["id"]).locator(".row-tool").click()
     wait(page, f'{DIALOG}:has-text("Winter coats")', problems)
     text = page.locator(DIALOG).inner_text()
     assert "Date" not in text and "Deductible" not in text

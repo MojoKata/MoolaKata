@@ -56,7 +56,7 @@ def seed_links(server, s, people: dict) -> None:
         role="inviter",
         peerName="doe-parents",
         householdName="Jeremy & Candace",
-        householdAvatar=json.dumps({"kind": "initials", "initials": "JC", "color": "#a98bff"}),
+        householdAvatar=json.dumps({"kind": "initials", "initials": "JC", "color": "c10"}),
         address="https://money.parents.example",
         peerKey=keys.b64(keys.raw_public(peer.public_key())),
         approvedAt=clock.now(),

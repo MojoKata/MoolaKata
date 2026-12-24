@@ -219,6 +219,32 @@ def test_the_frozen_column_and_total_stay_as_the_rest_scrolls(page, kit):
     expect(total).to_contain_text("2000 positions")
 
 
+def test_a_row_carries_its_records_id_and_a_total_or_a_groups_header_none(page, kit):
+    """S17.3.10.6: each row's key is drawn as its `data-id` (the row's own id where the grid is
+    given no key), so a test finds a row by its record's id; a frozen total and a group's header
+    carry none."""
+    open_page(page, kit, "grid")
+    rows = grid(page, "held").locator(".grid-item > .grid-row")
+    expect(rows.first).to_have_attribute("data-id", re.compile(r"^p\d+$"))
+    ids = rows.evaluate_all("rs => rs.map((r) => r.dataset.id)")
+    assert len(set(ids)) == len(ids) > 1
+    # The row of the second position, the one its tick box is off for (canTick, by its id).
+    expect(grid(page, "held").locator("[data-id='p1'] .grid-tick")).to_be_disabled()
+    expect(grid(page, "held").locator("[data-id='p0'] .grid-tick")).to_be_enabled()
+    total = grid(page, "held").locator(".grid-foot .grid-row")
+    expect(total).to_contain_text("2000 positions")
+    assert total.get_attribute("data-id") is None
+    g = grid(page, "grouped")
+    g.scroll_into_view_if_needed()
+    head = g.locator(".grid-grouprow").first
+    expect(head).to_contain_text("Dec 1, 2026")
+    assert head.get_attribute("data-id") is None
+    # The day's rows under it: the transactions 0, 3, 6 and on, by their ids.
+    day = g.locator(".grid-item:not(.grid-groupitem) > .grid-row")
+    expect(day.first).to_have_attribute("data-id", "t0")
+    expect(day.nth(1)).to_have_attribute("data-id", "t3")
+
+
 def test_a_column_is_resized_by_its_edge(page, kit):
     open_page(page, kit, "grid")
     head = cell(page, "held", -1, QUANTITY)

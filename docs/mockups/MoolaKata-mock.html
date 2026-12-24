@@ -27,7 +27,11 @@
   --r: 10px; --control: 38px;
   --hue-banking: #5aa2ff; --hue-investing: #6fcf8e; --hue-retirement: #b48cff;
   --hue-crypto: #f2c14e; --hue-liability: #f06b78; --hue-other: #9aa3b2; --hue-linked: #4fc6d6; --hue-education: #ff9f5a; --hue-giving: #f27fb8;
-  --c1: #7aa7ff; --c2: #8fd3a6; --c3: #b48cff; --c4: #f2c14e; --c5: #4fc6d6; --c6: #f28fb4; --c7: #f5913e; --c8: #9aa3b2;
+  /* The palette (S12.8.1): every key's colour and its text's, the same keys in every theme. */
+  --c1: #b2403d; --c1-text: #ffffff; --c2: #a35303; --c2-text: #ffffff; --c3: #886602; --c3-text: #ffffff;
+  --c4: #6a7300; --c4-text: #ffffff; --c5: #1f812d; --c5-text: #ffffff; --c6: #03aa8e; --c6-text: #0e1013;
+  --c7: #07a1cb; --c7-text: #0e1013; --c8: #226bc0; --c8-text: #ffffff; --c9: #5a5ec0; --c9-text: #ffffff;
+  --c10: #7a53b4; --c10-text: #ffffff; --c11: #93499e; --c11-text: #ffffff; --c12: #a84078; --c12-text: #ffffff;
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -41,7 +45,10 @@
   --shadow: 0 18px 50px #0003; --scrim: #0006;
   --hue-banking: #2f6fd0; --hue-investing: #1f8a4c; --hue-retirement: #7a4fd0;
   --hue-crypto: #9a6a00; --hue-liability: #c43345; --hue-other: #626a77; --hue-linked: #12808f; --hue-education: #b4560f; --hue-giving: #b02a6e;
-  --c1: #2f6fd0; --c2: #1f8a4c; --c3: #7a4fd0; --c4: #b07800; --c5: #12808f; --c6: #b8336a; --c7: #c25a00; --c8: #626a77;
+  --c1: #b2403d; --c1-text: #ffffff; --c2: #a35303; --c2-text: #ffffff; --c3: #886602; --c3-text: #ffffff;
+  --c4: #6a7300; --c4-text: #ffffff; --c5: #1f812d; --c5-text: #ffffff; --c6: #03aa8e; --c6-text: #0e1013;
+  --c7: #07a1cb; --c7-text: #0e1013; --c8: #226bc0; --c8-text: #ffffff; --c9: #5a5ec0; --c9-text: #ffffff;
+  --c10: #7a53b4; --c10-text: #ffffff; --c11: #93499e; --c11-text: #ffffff; --c12: #a84078; --c12-text: #ffffff;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -65,7 +72,7 @@ body.privacy .amt { filter: blur(7px); }
 .side { width: 232px; background: var(--bg-2); border-right: 1px solid var(--border); display: flex; flex-direction: column; position: relative; transition: width .2s; }
 .app.collapsed .side { width: 62px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; }
-.logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), var(--c1)); display: grid; place-items: center; color: var(--on-accent); font-weight: 800; flex: none; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), var(--c8)); display: grid; place-items: center; color: var(--on-accent); font-weight: 800; flex: none; }
 .brand-name { font-weight: 700; font-size: 16px; }
 .brand-ver { font-size: 11px; color: var(--fg-muted); }
 .pill-mock { background: var(--mock-bg); color: var(--mock); border: 1px solid var(--mock); border-radius: 99px; font-size: 10px; font-weight: 700; padding: 1px 7px; cursor: pointer; letter-spacing: .04em; }
@@ -631,6 +638,7 @@ button.in.picker[disabled], button.in.picker[aria-disabled='true'] { opacity: .6
 mark.typed { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
 .menu { position: fixed; z-index: 60; background: var(--bg-3); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; min-width: 230px; max-height: 80vh; overflow-y: auto; }
 .menu:not(:has(.menu-form)) { max-height: min(80vh, calc(10 * 34px + 12px)); }
+.menu.colour-menu { max-height: calc(100vh - 16px); } /* the palette's twelve, all shown, as the app's are */
 .menu .mh { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg-muted); padding: 8px 10px 4px; }
 .menu button { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
 .menu button:hover { background: var(--bg-4); }
@@ -1093,7 +1101,7 @@ const state = {
   pane: (() => { try { return localStorage.getItem('mk-pane') === '1'; } catch { return false; } })(),
   help: (() => { try { return localStorage.getItem('mk-help') !== '0'; } catch { return true; } })(),
   theme: (() => { try { return localStorage.getItem('mk-theme') || 'dark'; } catch { return 'dark'; } })(),
-  tabs: {}, filters: {}, newItems: 3, update: false, range: '1Y', year: 2026, taxBook: 'tb26', settings: 'general', scenario: 0, proj: 'ret62', showShared: false, signedOut: false, locked: true, unlockedBy: 'Jane', peerHue: { jane: 'teal', john: 'violet', bart: 'amber' }, hhHue: 'green',
+  tabs: {}, filters: {}, newItems: 3, update: false, range: '1Y', year: 2026, taxBook: 'tb26', settings: 'general', scenario: 0, proj: 'ret62', showShared: false, signedOut: false, locked: true, unlockedBy: 'Jane', peerHue: { jane: 'c6', john: 'c10', bart: 'c3' }, hhHue: 'c5',
   dismissed: [], payoff: { extra: 300, yearly: 0, lump: 10000, biweekly: false, recast: false }, goal: { cost: 28000, years: 4, infl: 5, monthly: 500 },
 };
 function applyTheme() {
@@ -1311,18 +1319,22 @@ const btcDays = (y) => (y + 0.78 - 2009.01) * 365.25;
 const toward = (target, yEnd) => (y) => (y > yEnd ? null : BTC_NOW * Math.pow(target / BTC_NOW, (y - 2026) / (yEnd - 2026)));
 const BTC_MODELS = [
   { name: 'Your assumption', color: 'var(--fg-muted)', f: (y) => BTC_NOW * Math.pow(1.08, y - 2026), note: 'log-normal at 8% a year, 65% volatility' },
-  { name: 'Power law', color: 'var(--c1)', f: (y) => 1e-17 * Math.pow(btcDays(y), 5.8), note: 'Santostasi; fitted spread about 2× either way' },
-  { name: 'Log regression', color: 'var(--c5)', f: (y) => Math.pow(10, 2.66167155 * Math.log(btcDays(y)) - 17.91837619), note: 'the “rainbow chart” curve' },
-  { name: 'Stock-to-flow', color: 'var(--c4)', f: (y) => { const supply = Math.min(21e6, 19.9e6 + (y - 2026) * 0.12e6), flow = (3.125 * 52560) / Math.pow(2, Math.floor((y - 2024) / 4)); return (Math.exp(14.6) * Math.pow(supply / flow, 3.3)) / supply; }, note: 'PlanB; below its own band since 2022' },
-  { name: 'Saylor base', color: 'var(--c3)', f: toward(13e6, 2045), note: 'Bitcoin24 (2024): $3M bear, $13M base, $49M bull by 2045' },
-  { name: 'ARK base', color: 'var(--c2)', f: toward(1.2e6, 2030), note: 'ARK Invest (2025): $500K bear, $1.2M base, $2.4M bull by 2030' },
+  { name: 'Power law', color: 'var(--c8)', f: (y) => 1e-17 * Math.pow(btcDays(y), 5.8), note: 'Santostasi; fitted spread about 2× either way' },
+  { name: 'Log regression', color: 'var(--c6)', f: (y) => Math.pow(10, 2.66167155 * Math.log(btcDays(y)) - 17.91837619), note: 'the “rainbow chart” curve' },
+  { name: 'Stock-to-flow', color: 'var(--c3)', f: (y) => { const supply = Math.min(21e6, 19.9e6 + (y - 2026) * 0.12e6), flow = (3.125 * 52560) / Math.pow(2, Math.floor((y - 2024) / 4)); return (Math.exp(14.6) * Math.pow(supply / flow, 3.3)) / supply; }, note: 'PlanB; below its own band since 2022' },
+  { name: 'Saylor base', color: 'var(--c10)', f: toward(13e6, 2045), note: 'Bitcoin24 (2024): $3M bear, $13M base, $49M bull by 2045' },
+  { name: 'ARK base', color: 'var(--c5)', f: toward(1.2e6, 2030), note: 'ARK Invest (2025): $500K bear, $1.2M base, $2.4M bull by 2030' },
 ];
 const HOUSEHOLD = { name: 'John & Jane', initials: 'JJ' };
-// The household palette (S12.10.3.2): a linked household's window tint, and the household
-// avatar's colour (S16.1.1), its dark letters reading on each in both themes.
-const PEER_HUES = { teal: '#4fc6d6', violet: '#a98bff', amber: '#e0a93a', rose: '#e9799f', green: '#5fbf86', blue: '#6f9cf2' };
-const hhAvatarBg = () => PEER_HUES[state.hhHue] || PEER_HUES.green;
-const PEERS = { 'doe-parents': { id: 'doe-parents', name: 'Jeremy & Candace', initials: 'JC', avBg: PEER_HUES.violet, items: 8 } };
+// The palette (S12.8.1): twelve colours by key, c1 to c12, each theme setting each one's colour
+// and its text's (--c3, --c3-text). A chart's series, a tag, the household avatar (S16.1.1) and
+// a linked household's window tint (S12.10.3.2) keep the key, never the colour.
+const PALETTE = ['red', 'orange', 'yellow', 'olive', 'green', 'teal', 'cyan', 'blue', 'periwinkle', 'violet', 'purple', 'magenta'];
+// A key as the palette holds it: one past it, from a newer release over a link, folded onto it.
+const palKey = (k) => { const m = /^c([1-9][0-9]*)$/.exec(k || ''); return m ? `c${(Number(m[1]) - 1) % PALETTE.length + 1}` : 'c1'; };
+const palName = (k) => PALETTE[Number(palKey(k).slice(1)) - 1];
+const onPal = (k) => `background:var(--${palKey(k)});color:var(--${palKey(k)}-text)`;
+const PEERS = { 'doe-parents': { id: 'doe-parents', name: 'Jeremy & Candace', initials: 'JC', av: 'c10', items: 8 } };
 const PEER_PROJ = [
   { id: 'income', type: 'retirement', name: 'Retirement income', on: 'Mom’s Retirement', active: true, status: 'on track', head: '92% chance the money lasts to 95', since: 'Jan 2, 2026', actual: [404, 401, 399, 402, 405, 407, 409, 411, 413] },
 ];
@@ -1334,8 +1346,8 @@ const PEER_TX = [['2026-10-09', 'Kroger', -142.18, 'Food › Groceries'], ['2026
 const PEER_BUDGET = [['Food › Groceries', 620, 800], ['Housing › Utilities', 388, 450], ['Health', 410, 600], ['Travel', 1250, 1500], ['Giving', 450, 750]];
 const PEER_HOLD = [['VTI', 'Total stock market', 860, 288.06, 61240], ['BND', 'Total bond market', 1710, 72.44, -3180], ['VMFXX', 'Money market', 41288, 1, 0]];
 const PEER_DON = [['2026-10-06', 'St. Mark’s Parish', 'Cash', 250], ['2026-08-14', 'American Red Cross', 'Cash', 500], ['2026-05-02', 'Habitat for Humanity', 'Appreciated shares', 4200], ['2026-01-15', 'St. Mark’s Parish', 'Cash', 1450]];
-const peerHue = () => PEER_HUES[state.peerHue[state.user] || 'teal'];
-const hhAv = (P, size) => `<span class="hh-av" style="background:${P.avBg}${size ? `;width:${size}px;height:${size}px;font-size:${Math.round(size / 2.6)}px` : ''}">${P.initials}</span>`;
+const peerHue = () => `var(--${palKey(state.peerHue[state.user])})`;
+const hhAv = (P, size) => `<span class="hh-av" style="${onPal(P.av)}${size ? `;width:${size}px;height:${size}px;font-size:${Math.round(size / 2.6)}px` : ''}">${P.initials}</span>`;
 const COPY_WORDS = ['harvest', 'lemon', 'ocean', 'ripple', 'tired', 'umbrella', 'cabin', 'glory', 'meadow', 'pistol', 'vague', 'donor'];
 const REMOTE = { 'doe-parents': [{ name: 'Candace Doe', email: 'candace@parents.example', lvl: 'Read' }, { name: 'Jeremy Doe', email: 'jeremy@parents.example', lvl: 'None' }], 'ortiz-cpa': [{ name: 'Maria Ortiz', email: 'maria@ortizcpa.lan', lvl: 'None' }] };
 const LINK_SYNC = 'synced 41 min ago · 12 changes waiting';
@@ -1418,26 +1430,24 @@ function inp(v = '', ph = '', type = 'text', unit = '') {
   return type === 'password' ? `<span class="pw">${el}<button type="button" class="icon-btn" data-act="reveal" aria-label="Show password" aria-pressed="false">${icon('eye')}</button></span>` : el;
 }
 // The tags (S2.6.1): your private ones and the household's public ones, each with its colour, its
-// place in the theme's categorical palette (--c1 to --c8, S2.6.1.5), and how many transactions
-// and receipts it is on.
+// key in the palette (S12.8.1, S2.6.1.5), and how many transactions and receipts it is on.
 const TAGS = [
-  { name: 'dining', kind: 'private', by: 'jane', uses: 23, rc: 1, c: 3 },
-  { name: 'dining', kind: 'public', by: 'john', uses: 5, rc: 0, c: 6 },
-  { name: 'groceries', kind: 'private', by: 'jane', uses: 31, rc: 4, c: 2 },
-  { name: 'home office', kind: 'private', by: 'jane', uses: 9, rc: 2, c: 5 },
-  { name: 'household', kind: 'public', by: 'jane', uses: 64, rc: 3, c: 7 },
-  { name: 'medical', kind: 'private', by: 'jane', uses: 7, rc: 4, c: 6 },
-  { name: 'options', kind: 'private', by: 'jane', uses: 4, rc: 0, c: 8 },
-  { name: 'streaming', kind: 'private', by: 'jane', uses: 12, rc: 0, c: 1 },
-  { name: 'travel', kind: 'public', by: 'john', uses: 18, rc: 2, c: 4 },
-  { name: 'vacation', kind: 'public', by: 'john', uses: 12, rc: 0, c: 4 },
-  { name: 'work', kind: 'public', by: 'jane', uses: 41, rc: 6, c: 1 },
-  { name: 'work trips', kind: 'public', by: 'john', uses: 6, rc: 1, c: 2 },
-  { name: 'woodwork', kind: 'private', by: 'jane', uses: 2, rc: 0, c: 3 },
-  { name: 'homework', kind: 'private', by: 'jane', uses: 1, rc: 0, c: 5 },
-  { name: '2026', kind: 'private', by: 'jane', uses: 0, rc: 3, c: 4 },
+  { name: 'dining', kind: 'private', by: 'jane', uses: 23, rc: 1, c: 'c10' },
+  { name: 'dining', kind: 'public', by: 'john', uses: 5, rc: 0, c: 'c12' },
+  { name: 'groceries', kind: 'private', by: 'jane', uses: 31, rc: 4, c: 'c5' },
+  { name: 'home office', kind: 'private', by: 'jane', uses: 9, rc: 2, c: 'c6' },
+  { name: 'household', kind: 'public', by: 'jane', uses: 64, rc: 3, c: 'c2' },
+  { name: 'medical', kind: 'private', by: 'jane', uses: 7, rc: 4, c: 'c12' },
+  { name: 'options', kind: 'private', by: 'jane', uses: 4, rc: 0, c: 'c4' },
+  { name: 'streaming', kind: 'private', by: 'jane', uses: 12, rc: 0, c: 'c8' },
+  { name: 'travel', kind: 'public', by: 'john', uses: 18, rc: 2, c: 'c3' },
+  { name: 'vacation', kind: 'public', by: 'john', uses: 12, rc: 0, c: 'c3' },
+  { name: 'work', kind: 'public', by: 'jane', uses: 41, rc: 6, c: 'c8' },
+  { name: 'work trips', kind: 'public', by: 'john', uses: 6, rc: 1, c: 'c5' },
+  { name: 'woodwork', kind: 'private', by: 'jane', uses: 2, rc: 0, c: 'c10' },
+  { name: 'homework', kind: 'private', by: 'jane', uses: 1, rc: 0, c: 'c6' },
+  { name: '2026', kind: 'private', by: 'jane', uses: 0, rc: 3, c: 'c3' },
 ];
-const TAG_HUES = ['blue', 'green', 'purple', 'yellow', 'teal', 'pink', 'orange', 'grey'];
 // The tag a chip names, as its viewer sees it: their own private one first, else the public one.
 const tagOf = (name) => TAGS.find((t) => t.name === name && t.kind === 'private' && t.by === state.user) || TAGS.find((t) => t.name === name && t.kind === 'public');
 // A tag's chip drawn in its colour, with a private one's padlock (S2.6.1.5): by its name, or the
@@ -1445,7 +1455,7 @@ const tagOf = (name) => TAGS.find((t) => t.name === name && t.kind === 'private'
 function tagLook(x) {
   const t = typeof x === 'string' ? tagOf(x) : x;
   const lock = `<span class="tag-lock" role="img" aria-label="Private: only you see it" data-tip="Private: only you see it">${icon('lock')}</span>`;
-  return t ? { attrs: ` data-hue style="--tc:var(--c${t.c})"`, lock: t.kind === 'private' ? lock : '' } : { attrs: '', lock: '' };
+  return t ? { attrs: ` data-hue style="--tc:var(--${palKey(t.c)})"`, lock: t.kind === 'private' ? lock : '' } : { attrs: '', lock: '' };
 }
 // A Tags column's filter chooses tags, not names (S12.20.17.5): a public and a private tag of one
 // name are two choices, the private one's with its padlock, as its chip has (S2.6.1.5).
@@ -1554,9 +1564,9 @@ SCREENS.dashboard = (param) => {
   const sum = (g) => accts.filter((a) => a.group === g).reduce((s, a) => s + a.bal, 0);
   const assets = ['banking', 'investing', 'retirement', 'education', 'crypto', 'other'].reduce((s, g) => s + sum(g), 0), liab = sum('liability');
   const alloc = [
-    { name: 'US stocks', v: 412000, color: 'var(--c1)' }, { name: 'International stocks', v: 96000, color: 'var(--c5)' },
-    { name: 'Bonds', v: 88000, color: 'var(--c3)' }, { name: 'Cash', v: 72000, color: 'var(--c2)' },
-    { name: 'Crypto', v: 59680, color: 'var(--c4)' }, { name: 'Real estate', v: 640000, color: 'var(--c8)' },
+    { name: 'US stocks', v: 412000, color: 'var(--c8)' }, { name: 'International stocks', v: 96000, color: 'var(--c6)' },
+    { name: 'Bonds', v: 88000, color: 'var(--c10)' }, { name: 'Cash', v: 72000, color: 'var(--c5)' },
+    { name: 'Crypto', v: 59680, color: 'var(--c3)' }, { name: 'Real estate', v: 640000, color: 'var(--c4)' },
   ];
   const groups = ['banking', 'investing', 'retirement', 'education', 'crypto', 'giving', 'liability', 'other'];
   return `
@@ -2532,8 +2542,8 @@ function portfolioPage(id) {
       <div class="card kpi"><div class="label">Money-Weighted (IRR)</div><div class="value">${pct(13.4)}</div><div class="delta dim">annualised</div></div>
       <div class="card kpi"><div class="label">Contributed (${state.range})</div><div class="value">${money(46800, { cents: false })}</div><div class="delta dim">growth ${money(21420, { cents: false })}</div></div></div>
     <div class="card mt"><h3>Value over Time<span class="spacer"></span>${rangeChips()}</h3>
-      ${lineChart({ labels: lab, series: [{ name: name, color: 'var(--accent)', values: rangeSlice(PORT_VALUE) }, { name: 'Benchmark (VT)', color: 'var(--c3)', values: state.noSource ? [] : rangeSlice(BENCH), dash: true, width: 1.5 }, { name: 'Net contributions', color: 'var(--fg-muted)', values: rangeSlice(CONTRIB), width: 1.2 }], h: 280 })}
-      <div class="legend mt"><span><i style="background:var(--accent)"></i>${esc(name)}</span><span><i style="background:var(--c3)"></i>Benchmark (VT)</span><span><i style="background:var(--fg-muted)"></i>Net contributions</span><span class="spacer"></span><a data-act="toast" data-v="Table view: every point as a row (for screen readers and copying)">Show as table</a></div>${state.noSource ? '<div class="empty">No prices for the benchmark yet</div>' : ''}</div>
+      ${lineChart({ labels: lab, series: [{ name: name, color: 'var(--accent)', values: rangeSlice(PORT_VALUE) }, { name: 'Benchmark (VT)', color: 'var(--c10)', values: state.noSource ? [] : rangeSlice(BENCH), dash: true, width: 1.5 }, { name: 'Net contributions', color: 'var(--fg-muted)', values: rangeSlice(CONTRIB), width: 1.2 }], h: 280 })}
+      <div class="legend mt"><span><i style="background:var(--accent)"></i>${esc(name)}</span><span><i style="background:var(--c10)"></i>Benchmark (VT)</span><span><i style="background:var(--fg-muted)"></i>Net contributions</span><span class="spacer"></span><a data-act="toast" data-v="Table view: every point as a row (for screen readers and copying)">Show as table</a></div>${state.noSource ? '<div class="empty">No prices for the benchmark yet</div>' : ''}</div>
     <div class="card mt"><h3>Returns by Period</h3>${dgrid({ key: 'portfolio-returns', auto: true, rows: [['Individual Brokerage', 1.8, 4.2, 15.1, 17.2, 11.4, 12.9], ['Options Account', 'empty', 'empty', 9.8, 11.0, 8.2, null], ['Roth IRA', 1.5, 3.9, 14.0, 15.8, 10.9, 12.2], ['Rollover IRA', 1.1, 3.1, 11.6, 13.0, 9.1, 10.4], ['Cold storage', -3.1, 12.4, 31.2, 58.0, 41.8, 38.0]], id: (r) => r[0], name: (r) => r[0], cols: [
       // Each account's time-weighted returns by period (S5.2.2), on the grid (S12.20).
       { id: 'acct', h: 'Account', grow: true, w: 180, kind: 'text', v: (r) => r[0], cell: (r) => r[0] },
@@ -2542,9 +2552,9 @@ function portfolioPage(id) {
   else {
     // Its allocation by asset class (S5.2.4), above the holdings.
     const alloc = [
-      { name: 'US stocks', v: 318400, color: 'var(--c1)' }, { name: 'International stocks', v: 74200, color: 'var(--c5)' },
-      { name: 'Bonds', v: 88000, color: 'var(--c3)' }, { name: 'Cash', v: 31240, color: 'var(--c2)' },
-      { name: 'Crypto', v: 13300, color: 'var(--c4)' },
+      { name: 'US stocks', v: 318400, color: 'var(--c8)' }, { name: 'International stocks', v: 74200, color: 'var(--c6)' },
+      { name: 'Bonds', v: 88000, color: 'var(--c10)' }, { name: 'Cash', v: 31240, color: 'var(--c5)' },
+      { name: 'Crypto', v: 13300, color: 'var(--c3)' },
     ];
     body = `<div class="card" data-help="allocation"><h3>Allocation</h3><div class="split">${donut(alloc, 140)}${legend(alloc, true)}</div></div><div class="mt">${holdingsTable(id === 'all' ? PORTFOLIO_OTHERS : [], 'pf-holdings')}</div>`;
   }
@@ -2783,8 +2793,8 @@ SCREENS.budgets = (param) => {
     ], foot: { label: '<b>Total</b>', cells: { a0: `<b>${money(total(1))}</b>`, s0: `<b>${money(total(2))}</b>`, l0: `<b>${signed(total(-1))}</b>`, a1: `<b>${money(total(3))}</b>`, s1: `<b>${money(total(4))}</b>`, l1: `<b>${signed(total(-2))}</b>` } } })}
       <div class="kv mt"><div><div class="k">Household: To Budget</div><div class="v"><span class="dim" title="A tracking budget has none">none</span></div></div><div><div class="k">${esc(other.name)}: To Budget</div><div class="v">${money(412)}</div></div></div>
       <p class="small dim">Where they part: the envelope budget assigned ${money(435, { cents: false })} more to Gifts from To Budget, and still has ${money(412, { cents: false })} to hand out.</p></div>`;
-  } else if (cur === 'Cash Flow') body = `<div class="card"><h3>September: Where the Money Went</h3>${sankey([{ name: 'Salary', v: 9640, color: 'var(--c2)' }, { name: 'Dividends', v: 520, color: 'var(--c1)' }, { name: 'Interest', v: 180, color: 'var(--c5)' }], [{ name: 'Housing', v: 3410, color: 'var(--c3)' }, { name: 'Food', v: 1180, color: 'var(--c7)' }, { name: 'Transport', v: 420, color: 'var(--c4)' }, { name: 'Health', v: 310, color: 'var(--c6)' }, { name: 'Other spending', v: 1150, color: 'var(--c8)' }, { name: 'Saved & invested', v: 3870, color: 'var(--c2)' }])}</div>`;
-  else if (cur === 'Trends') body = `<div class="card"><h3>Spending by Month<span class="spacer"></span>${sel(['All categories', 'Food', 'Housing', 'Transport'], 'All categories').replace('class="in"', 'class="in" style="max-width:180px" aria-label="Category"')}</h3>${bars({ labels: MONTHS.slice(-12).map((m) => m.split(' ')[0]), series: [{ name: 'Planned', color: 'var(--border-strong)', values: Array(12).fill(6500) }, { name: 'Actual', color: 'var(--c1)', values: [6120, 6840, 5980, 7210, 6390, 6020, 6610, 7480, 6230, 5890, 6670, 5187] }] })}</div>`;
+  } else if (cur === 'Cash Flow') body = `<div class="card"><h3>September: Where the Money Went</h3>${sankey([{ name: 'Salary', v: 9640, color: 'var(--c5)' }, { name: 'Dividends', v: 520, color: 'var(--c8)' }, { name: 'Interest', v: 180, color: 'var(--c6)' }], [{ name: 'Housing', v: 3410, color: 'var(--c10)' }, { name: 'Food', v: 1180, color: 'var(--c2)' }, { name: 'Transport', v: 420, color: 'var(--c3)' }, { name: 'Health', v: 310, color: 'var(--c12)' }, { name: 'Other spending', v: 1150, color: 'var(--c4)' }, { name: 'Saved & invested', v: 3870, color: 'var(--c5)' }])}</div>`;
+  else if (cur === 'Trends') body = `<div class="card"><h3>Spending by Month<span class="spacer"></span>${sel(['All categories', 'Food', 'Housing', 'Transport'], 'All categories').replace('class="in"', 'class="in" style="max-width:180px" aria-label="Category"')}</h3>${bars({ labels: MONTHS.slice(-12).map((m) => m.split(' ')[0]), series: [{ name: 'Planned', color: 'var(--border-strong)', values: Array(12).fill(6500) }, { name: 'Actual', color: 'var(--c8)', values: [6120, 6840, 5980, 7210, 6390, 6020, 6610, 7480, 6230, 5890, 6670, 5187] }] })}</div>`;
   // Recurring (S7.5) and Awaiting Reimbursement (S2.9), each a list on the grid (S12.20).
   else if (cur === 'Recurring') body = dgrid({ key: 'budget-recurring', rows: [['Acme Corp Payroll', 'twice a month', 'Oct 15', 4820, ''], ['Rocket Mortgage', 'month', 'Nov 1', -2410.77, ''], ['City Utilities', 'month', 'Nov 6', -175, statePill('8% higher', 'How far the last one was from the usual amount.', 'warn')], ['Netflix', 'month', 'Nov 5', -15.49, ''], ['Spotify', 'month', 'Oct 3', -11.99, statePill('missed', 'No payment came by its expected day.', 'bad')]], id: (r) => r[0], empty: 'Nothing recurring found yet', cols: [
     { id: 'payee', h: 'Payee', grow: true, kind: 'text', v: (r) => r[0], cell: (r) => r[0] },
@@ -2837,7 +2847,7 @@ function projCompare() {
   const head = `<div class="toolbar mt"><b style="font-size:16px">Compare</b>${filterChips('projGoal', goals.map(([l]) => l), 'Retirement')}</div>`;
   if (picked.length < 2) return `${head}<div class="card mt" data-help="compare">${pick}${empty('Choose two or more to compare')}</div>`;
   const years = Array.from({ length: 41 }, (_, i) => String(2026 + i));
-  const colours = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
+  const colours = ['var(--c8)', 'var(--c5)', 'var(--c10)', 'var(--c3)', 'var(--c6)'];
   const path = (p) => {
     const [, at, , year] = PROJ_FIGS[p.id];
     if (goal !== 'retirement') return years.map((y) => (+y <= year ? at * Math.pow((+y - 2025) / (year - 2025), 0.8) : null));
@@ -3297,7 +3307,7 @@ SCREENS.giving = () => {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'];
     const cum = [350, 700, 8530, 8880, 9480, 10830, 11480, 11915, 12380, GIVEN];
     const pace = months.map((_, i) => (i < 9 ? (G.target * (i + 1)) / 12 : G.pace));
-    const causes = [['In the DAF, to grant', 6480, 'var(--hue-giving)'], ['Faith', 2000, 'var(--c3)'], ['Relief', 1500, 'var(--c1)'], ['Hunger', 1350, 'var(--c2)'], ['Education (DAF grant)', 1000, 'var(--c5)'], ['Local', 635, 'var(--c4)']];
+    const causes = [['In the DAF, to grant', 6480, 'var(--hue-giving)'], ['Faith', 2000, 'var(--c10)'], ['Relief', 1500, 'var(--c8)'], ['Hunger', 1350, 'var(--c5)'], ['Education (DAF grant)', 1000, 'var(--c6)'], ['Local', 635, 'var(--c3)']];
     body = `<div class="grid g4">
       <div class="card kpi"><div class="label">Target ${state.year}</div><div class="value">${money(G.target, { cents: false })}</div><div class="delta dim">${GIVING.pct}% of gross income (${money(GIVING.income, { cents: false })}) · ${theirs ? `shared by Bart Doe · ${act('Edit', why, 'btn sm')}` : `<a data-act="dlg" data-v="givingPlan">Edit</a> · <a data-act="dlg" data-v="share" data-name="Giving plan ${state.year}">Share</a>`}</div></div>
       <div class="card kpi"><div class="label">Given</div><div class="value">${money(GIVEN, { cents: false })}</div><div class="bar mt" style="margin-top:8px"><i style="width:${G.pct}%"></i></div><div class="delta dim">${G.pct}% of the target</div></div>
@@ -3526,7 +3536,7 @@ SCREENS.settings = () => {
   else if (s === 'storage') {
     // The pie's parts and the files no record names add up to the directory's size (S14.10.4).
     const later = STORAGE.rc - STORAGE.expired - STORAGE.forever - STORAGE.deleted - STORAGE.orphans;
-    const segs = [{ name: 'Expired, can be pruned', v: STORAGE.expired, color: 'var(--c4)' }, { name: 'Expires later', v: later, color: 'var(--c7)' }, { name: 'Kept for ever', v: STORAGE.forever, color: 'var(--c1)' }, { name: 'Deleted receipts, can be pruned', v: STORAGE.deleted, color: 'var(--c5)' }];
+    const segs = [{ name: 'Expired, can be pruned', v: STORAGE.expired, color: 'var(--c3)' }, { name: 'Expires later', v: later, color: 'var(--c2)' }, { name: 'Kept for ever', v: STORAGE.forever, color: 'var(--c8)' }, { name: 'Deleted receipts, can be pruned', v: STORAGE.deleted, color: 'var(--c6)' }];
     body = `<div class="card" data-form><h3>Storage<span class="spacer"></span><button class="btn" data-act="dlg" data-v="prune">Prune ${nf0.format(STORAGE.expiredFiles + STORAGE.deletedFiles)} Files (${mb(STORAGE.expired + STORAGE.deleted)})</button></h3><div class="list-item" data-help="files-no-record-names"><span class="grow">3 files no record names</span>${mb(STORAGE.orphans)} <button class="btn sm" data-act="toast" data-v="3 files removed, 2.4 MB freed">Remove</button></div>
       <div class="list-item"><span class="grow">Database</span><b>${mb(STORAGE.db)}</b></div><div class="list-item"><span class="grow">Receipts and statements</span><b>${mb(STORAGE.rc)}</b></div>
       ${field('Keep statements for', inp('7', 'for ever', 'spin', '1-100'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>
@@ -3541,7 +3551,7 @@ SCREENS.settings = () => {
   else if (s === 'backups') body = `<div class="card" data-form><h3>Backups</h3>${field('Time of day', inp('03:15'))}${field('Copies kept', `<div class="row" style="align-items:center"><span>14 days</span><button class="btn sm" data-act="dlg" data-v="copiesKept">Change</button></div>`)}<div class="notice">${icon('check')}<div>Last backup 03:15 today · database 48 MB with its keyring · encrypted · verified</div></div><div class="list-item"><span class="grow dim">Directory</span><code>/srv/backup/moolakata</code></div><div class="mt">${dgrid({ key: 'backups', cols: BACKUP_COLS, rows: BACKUPS_KEPT, id: (r) => r[0], sort: ['made', 'desc'], empty: 'No backups' })}</div><div class="toolbar mt" style="margin-bottom:0"><button class="btn" data-act="toast" data-v="Making a backup now">${icon('refresh')} Backup Now</button></div></div>`;
   else if (s === 'imports') body = `<div class="card" data-form><h3>Imports</h3>${field('Largest statement (MB)', inp('25', '', 'spin', '1-100/5'))}<div class="list-item"><span class="grow">Read statements</span>${sw(true)}</div><button class="btn primary mt" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'crypto') body = `<div class="card" data-form><h3>Bitcoin</h3>${field('Explorer or node', sel(['Public: mempool.space (Esplora)', 'Public: Blockstream (Esplora)', 'Own node: mempool or Esplora', 'Own node: Electrum server', 'Own node: Bitcoin node (RPC)'], 'Own node: Electrum server'))}<div class="row">${field('Node address', inp('192.168.1.20'))}${field('Node port', inp('50002'))}</div><div class="list-item"><span class="grow">TLS</span>${sw(true)}</div><div class="list-item"><span class="grow">Certificate<div class="small dim mono">SHA-256 3F:A1:07:5C:…:D2:9C · trusted Oct 12 by Jane Doe</div></span><a data-act="dlg" data-v="nodeCert">If it changes</a></div>${state.btcUnsaved ? attention('Not saved yet: no wallet is read until you save this section.', '', 'warn', 'alert') : `<div class="notice">${icon('sync')}<div>1 wallet · last checked 12 min ago</div></div>`}<div class="toolbar mt"><button class="btn" data-act="toast" data-v="Fulcrum 1.11 answered: block 919,402">Test</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div></div>`;
-  else if (s === 'general') body = `<div class="card" data-form><h3>General</h3>${field('Server name', inp('doe-home'))}<div class="list-item"><span class="grow dim">Server time zone</span>America/Chicago <span class="small dim">· from the host</span></div>${field('Household name', inp(HOUSEHOLD.name))}<div class="field"><label>Household avatar</label><div class="hh-row"><span class="logo hh" style="width:40px;height:40px;background:${hhAvatarBg()}">${HOUSEHOLD.initials}</span><button class="btn sm">Change Avatar</button></div></div><div class="row">${field('Household initials', inp(HOUSEHOLD.initials))}<div class="field"><label for="f-household-colour">Household colour</label><button type="button" id="f-household-colour" class="swatch sm" style="background:${hhAvatarBg()}" aria-label="Household colour: ${state.hhHue}" title="Colour: ${state.hhHue}" aria-haspopup="menu" aria-expanded="false" data-act="colourmenu" data-for="avatar"></button></div></div>${field('Public URL', inp('https://money.doe.ts.net'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
+  else if (s === 'general') body = `<div class="card" data-form><h3>General</h3>${field('Server name', inp('doe-home'))}<div class="list-item"><span class="grow dim">Server time zone</span>America/Chicago <span class="small dim">· from the host</span></div>${field('Household name', inp(HOUSEHOLD.name))}<div class="field"><label>Household avatar</label><div class="hh-row"><span class="logo hh" style="width:40px;height:40px;${onPal(state.hhHue)}">${HOUSEHOLD.initials}</span><button class="btn sm">Change Avatar</button></div></div><div class="row">${field('Household initials', inp(HOUSEHOLD.initials))}<div class="field"><label for="f-household-colour">Household colour</label><button type="button" id="f-household-colour" class="swatch sm" style="background:var(--${palKey(state.hhHue)})" aria-label="Household colour: ${palName(state.hhHue)}" title="Colour: ${palName(state.hhHue)}" aria-haspopup="menu" aria-expanded="false" data-act="colourmenu" data-for="avatar"></button></div></div>${field('Public URL', inp('https://money.doe.ts.net'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'signin') body = `<div class="card" data-form><h3>Sign-In and Sessions</h3><div class="row">${field('Idle timeout', withWords(inp('8h', 'ex: 8h', 'duration'), [['min', '1h', 'Min: 1h'], ['default', '8h', 'Use the default: 8h'], ['max', '1w', 'Max: 1w']]))}${field('Longest session', withWords(inp('4w 2d', 'ex: 4w 2d', 'duration'), [['min', '1d', 'Min: 1d'], ['default', '4w 2d', 'Use the default: 4w 2d'], ['max', '52w', 'Max: 52w']]))}</div><div class="row">${field('Failed sign-ins before a lockout', inp('10', '', 'spin', '3-100'))}${field('Lockout', withWords(inp('15m', 'ex: 15m', 'duration'), [['min', '1m', 'Min: 1m'], ['default', '15m', 'Use the default: 15m'], ['max', '1d', 'Max: 1d']]))}</div><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'signup') body = `<div class="card" data-form><h3>Sign-Up</h3><div class="list-item"><span class="grow">Sign-up</span>${sw(false)}</div>${field('Allowed email domains', inp('doe.example', 'any domain'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'passwords') body = `<div class="card" data-form><h3>Passwords</h3>${field('Minimum length', inp('12', '', 'spin', '8-128'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
@@ -3689,7 +3699,7 @@ SCREENS.signin = () => `<div class="auth"><div class="card"><div class="acct-row
 
 /* ---------- dialogs ---------- */
 // Expired and deleted receipts' files are what Prune offers (S14.10.5).
-const STORAGE = { db: 48, rc: 1200, expired: 212, expiredFiles: 1284, forever: 610, deleted: 18, deletedFiles: 12, orphans: 2.4, cats: [['Dining', 'var(--c4)', 'Restaurants · 2 years'], ['Groceries', 'var(--c1)', 'Groceries · 3 years'], ['Shopping', 'var(--c5)', 'Shopping · 7 years'], ['Statements', 'var(--c7)', 'Statements · 7 years']],
+const STORAGE = { db: 48, rc: 1200, expired: 212, expiredFiles: 1284, forever: 610, deleted: 18, deletedFiles: 12, orphans: 2.4, cats: [['Dining', 'var(--c3)', 'Restaurants · 2 years'], ['Groceries', 'var(--c8)', 'Groceries · 3 years'], ['Shopping', 'var(--c6)', 'Shopping · 7 years'], ['Statements', 'var(--c2)', 'Statements · 7 years']],
   years: [{ y: 2027, v: [18, 0, 0, 0] }, { y: 2028, v: [21, 34, 0, 0] }, { y: 2029, v: [24, 38, 0, 0] }, { y: 2030, v: [26, 41, 0, 0] }, { y: 2031, v: [27, 44, 0, 0] }, { y: 2032, v: [29, 46, 22, 9] }, { y: 2033, v: [30, 47, 25, 10] }] };
 const DIALOGS = {};
 // What Include receipts sends, for the kinds with files to send (S11.5.1).
@@ -4454,7 +4464,7 @@ DIALOGS.holding = (d) => {
   ];
   return { title: `${h.sym} · Holding`, wide: true, body: `<div class="small dim" style="margin-top:-4px">${esc(h.name)}</div>
   <div class="grid mt" style="grid-template-columns:repeat(5,minmax(0,1fr))">${kpi('Price', `${money(h.price)}<div class="small dim" style="font-weight:400">${h.unknown ? 'Last trade · Oct 2' : 'Daily close · Tiingo · Oct 11'}</div>`)}${kpi('Day', h.unknown ? '<span class="dim">—</span>' : pct(h.day))}${kpi('Value', money(value))}${kpi('Cost Basis', money(h.cost))}${kpi('Gain', signed(value - h.cost))}</div>
-  <div class="mt">${lineChart({ labels: MONTHS.slice(-24), series: [{ name: h.sym, color: 'var(--c1)', values: walk(24, h.price, 0.09, 0.01, 3), tipfmt: (v) => '$' + nf.format(v) }], h: 220, yfmt: (v) => '$' + v.toFixed(0) })}</div>
+  <div class="mt">${lineChart({ labels: MONTHS.slice(-24), series: [{ name: h.sym, color: 'var(--c8)', values: walk(24, h.price, 0.09, 0.01, 3), tipfmt: (v) => '$' + nf.format(v) }], h: 220, yfmt: (v) => '$' + v.toFixed(0) })}</div>
   <div class="legend"><span>▲ a buy · ▼ a sell${pf ? ', in any of the portfolio’s accounts' : ''}</span></div>
   <div class="mt">${dgrid({ key: pf ? 'holding-lots-pf' : 'holding-lots', auto: true, rows: lots, id: (l) => `${l.acq}|${l.acct}`, name: (l) => l.acq || 'lot', cols })}</div>`, ok: null };
 };
@@ -4495,7 +4505,7 @@ function tagsTab() {
     { id: 'tag', h: 'Tag', grow: true, w: 142, kind: 'text', v: (t) => t.name, cell: (t) => tagPill(t) },
     { id: 'kind', h: 'Kind', kind: 'choice', choices: () => ['public', 'private'], v: (t) => t.kind, cell: (t) => `<span class="pill${t.kind === 'public' ? ' info' : ''}">${t.kind}</span>` },
     // Its colour (S2.6.1.5.2): the colour picker button, a swatch; off, with who may, on another's.
-    { id: 'colour', h: 'Colour', v: (t) => TAG_HUES[t.c - 1], cell: (t) => `<button type="button" class="swatch sm" style="background:var(--c${t.c})" aria-label="Colour for ${esc(t.name)}: ${TAG_HUES[t.c - 1]}" ${may(t) ? `title="Colour: ${TAG_HUES[t.c - 1]}" aria-haspopup="menu" aria-expanded="false" data-help="colour" data-act="colourmenu" data-for="tag" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
+    { id: 'colour', h: 'Colour', v: (t) => palName(t.c), cell: (t) => `<button type="button" class="swatch sm" style="background:var(--${palKey(t.c)})" aria-label="Colour for ${esc(t.name)}: ${palName(t.c)}" ${may(t) ? `title="Colour: ${palName(t.c)}" aria-haspopup="menu" aria-expanded="false" data-help="colour" data-act="colourmenu" data-for="tag" data-name="${esc(t.name)}" data-kind="${t.kind}"` : `aria-disabled="true" title="${why(t, 'changes its colour')}" aria-description="${why(t, 'changes its colour')}"`}></button>` },
     { id: 'uses', h: 'Transactions', num: true, kind: 'number', v: (t) => t.uses, cell: (t) => t.uses },
     { id: 'rc', h: 'Receipts', num: true, kind: 'number', v: (t) => t.rc, cell: (t) => t.rc },
     { id: 'acts', h: '', label: 'Actions', w: 300, cell: (t) => `<span style="white-space:nowrap">${t.kind === 'private' ? `<button type="button" class="btn sm" data-act="confirm" data-v="${esc(makePublicAsk(t))}">Make Public…</button> ` : ''}${act('Rename…', why(t, 'renames'), 'btn sm', 'data-act="dlg" data-v="tagRename"')} ${act('Delete…', why(t, 'deletes'), 'btn sm danger', `data-act="confirm" data-v="${esc(deleteAsk(t))}"`)}</span>` },
@@ -5123,7 +5133,7 @@ const GUIDES = {
     <h2 id="h-date-format">Date format</h2><p>How the file writes dates: <code>%m/%d/%Y</code> for 10/12/2026, <code>%Y-%m-%d</code> for 2026-10-12.</p>
     <h2 id="h-spending-is-positive">Spending is positive</h2><p>Card exports often show purchases as positive amounts: this flips them.</p>`,
   tags: `<h1>Tags</h1><p>Your private tags and the household’s public ones, each in its colour, with how many transactions and receipts each is on. A private tag is yours alone, and shows a padlock; a public one is the household’s, seen with the transaction or receipt by everyone who can see it, linked households among them, and set by anyone who can change it. Tags are made where you type them, in a transaction’s, receipt’s or rule’s <b>Tags</b>.</p>
-    <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn. Its swatch here opens the eight in a menu, its own marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it, and Escape leaves it as it was. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
+    <h2 ${hid('Colour')}>Colour</h2><p>Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn. Its swatch here opens the palette’s twelve colours in a menu, its own marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it, and Escape leaves it as it was. A public tag’s colour is its maker’s and an admin’s to change, and everyone sees it; a private one’s is yours.</p>
     <h2 id="h-make-public">Make Public</h2><p>Makes one of your private tags the household’s, keeping its colour. It can’t be made private again. When a public tag has its name already, your transactions and receipts take that one, with its colour, and your private tag goes. While it is on transactions or receipts you can now only read, it isn’t made public, as it would show on them: take it off them first.</p>
     <h2 id="h-rename-delete">Rename and Delete</h2><p>A private tag is yours to rename or delete; a public one is its maker’s and an admin’s. Deleting a public tag takes it off every transaction and receipt it is on, everyone’s. Make Public and Delete ask first.</p>
     <h2 ${hid('Name')}>Name</h2><p>A tag of up to 40 characters, without a comma, kept in lower case. A private tag isn’t named as a public one is; a public one may share its name with private tags.</p>`,
@@ -5403,7 +5413,7 @@ const GUIDES = {
     <h2>Create Access Key</h2><p>When a link’s first share arrives. The linked household’s copy is kept encrypted under 12 words, which MoolaKata shows once: save them in the household’s password manager, where the people its shares name can reach them. Whoever opens it first enters them, and the words open only what is shared with each person. Knowing the words opens nothing without a share. If they are lost, <b>Reset Copy</b> makes new ones.</p>
     <h2 id="h-words-saved">I have saved the 12 words</h2><p><b>Done</b> waits for this tick, and then everything shared is pulled into the copy.</p>
     <h2 id="h-release-linked-keys-after">Release linked keys after</h2><p>How long an unlocked copy’s key stays in memory with nobody viewing it: a duration such as <code>30m</code> or <code>4h</code>, <code>5m</code> to <code>1d</code>, <code>1h</code> by default. It is saved when you leave the field or press Enter. Background syncing doesn’t count as viewing. <b>Lock Now</b> and a restart lock it sooner.</p>
-    <h2 id="h-household-avatar">Household avatar</h2><p>An image, made a small square in your browser before it’s saved, or initials on a colour; <b>Remove</b> goes back to initials. Shown at the top of the sidebar, and on linked servers, which always show it as you set it.</p><h2 id="h-household-initials">Household initials</h2><p>The household’s avatar while it has no image: one to three letters.</p><h2 id="h-household-colour">Household colour</h2><p>The colour behind the initials, picked from the swatch’s menu: the household palette, the same colours a linked household’s window is tinted with. The initials read on each of them in the dark and the light theme alike.</p>
+    <h2 id="h-household-avatar">Household avatar</h2><p>An image, made a small square in your browser before it’s saved, or initials on a colour; <b>Remove</b> goes back to initials. Shown at the top of the sidebar, and on linked servers, which always show it as you set it.</p><h2 id="h-household-initials">Household initials</h2><p>The household’s avatar while it has no image: one to three letters.</p><h2 id="h-household-colour">Household colour</h2><p>The colour behind the initials, picked from the swatch’s menu: one of the palette’s twelve, the same colours tags, charts and a linked household’s window take. The initials are drawn in the text colour that reads on each, in the dark and the light theme alike.</p>
     <h2>Alerts</h2><p>Alerts tell people when something needs them. Each user chooses in Profile whether they are emailed.</p>
     <h2 id="h-alert-when-a-source-has-failed-for">Alert when a source has failed for</h2><p>How long a price source, email, the bitcoin explorer or node, or a linked server may fail before admins, and a wallet’s owner, are alerted: a duration such as <code>12h</code> or <code>1w 3d</code>, <code>1h</code> to <code>2w</code>, <code>2d</code> by default.</p>
     <h2 id="h-daily-summary-at">Daily summary at</h2><p>When the daily summary email goes out to those who chose it, in each person’s time zone. Type it as <code>7am</code>, <code>7:30 pm</code> or <code>19:30</code>, or press ↓ for the times every 15 minutes.</p>
@@ -5861,7 +5871,7 @@ function render() {
   const tourTop = $('.tour')?.scrollTop;
   $('#root').innerHTML = `<div class="app ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''} ${state.tour ? 'touring' : ''}">
     <aside class="side">
-      <div class="brand"><button class="logo hh" data-act="households" title="Linked households" aria-haspopup="menu" style="background:${hhAvatarBg()}">${HOUSEHOLD.initials}</button><div class="brand-text"><div class="brand-name">${HOUSEHOLD.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">0.1.0-mock${state.update ? ' <span class="pill new" data-act="update" title="An update is available. Reload the page to update">update</span>' : ''}</div></div></div>
+      <div class="brand"><button class="logo hh" data-act="households" title="Linked households" aria-haspopup="menu" style="${onPal(state.hhHue)}">${HOUSEHOLD.initials}</button><div class="brand-text"><div class="brand-name">${HOUSEHOLD.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">0.1.0-mock${state.update ? ' <span class="pill new" data-act="update" title="An update is available. Reload the page to update">update</span>' : ''}</div></div></div>
       <button class="collapse-btn" data-act="collapse" title="Collapse sidebar">${icon('chev')}</button>
       <nav aria-label="Main">${NAV.map(item).join('')}<div class="nav-gap"></div>${FOOT_NAV.map(item).join('')}${u.admin ? ADMIN_NAV.map(item).join('') : ''}</nav>
       <div class="user-tile"><a class="nav-item user-link ${screen === 'profile' ? 'active' : ''}" data-go="profile" title="Profile"><span class="avatar av-${u.username}">${u.initials}</span><span class="user-text"><b>${u.name}</b><span>${u.admin ? 'admin' : u.username}</span></span></a><button class="icon-btn" data-act="theme" title="Theme: ${state.theme}">${icon(themeIcon)}</button></div>
@@ -6026,9 +6036,9 @@ const PEER_SCREENS = {
     { id: 'bal', h: 'Balance', num: true, kind: 'amount', v: (a) => a.bal, cell: (a) => `<b>${money(a.bal)}</b>` },
     { id: 'chg', h: '30 Days', num: true, kind: 'amount', v: (a) => a.chg, cell: (a) => signed(a.chg) },
   ] }),
-  account: (P, id) => { const a = PEER_ACCTS.find((x) => x.id === id) || PEER_ACCTS[0]; return `<div class="toolbar"><b style="font-size:16px">${a.name}</b><span class="small dim">${a.inst} · as of 41 min ago</span></div><div class="grid g-main"><div class="card"><h3>Balance</h3>${lineChart({ labels: MONTHS.slice(-12), series: [{ name: a.name, color: 'var(--c1)', values: walk(12, a.bal, 0.03, 0.01, a.id.length), tipfmt: (v) => '$' + nf0.format(v) }], h: 220 })}</div>
+  account: (P, id) => { const a = PEER_ACCTS.find((x) => x.id === id) || PEER_ACCTS[0]; return `<div class="toolbar"><b style="font-size:16px">${a.name}</b><span class="small dim">${a.inst} · as of 41 min ago</span></div><div class="grid g-main"><div class="card"><h3>Balance</h3>${lineChart({ labels: MONTHS.slice(-12), series: [{ name: a.name, color: 'var(--c8)', values: walk(12, a.bal, 0.03, 0.01, a.id.length), tipfmt: (v) => '$' + nf0.format(v) }], h: 220 })}</div>
     <div class="card"><h3>${a.id === 'mom' ? 'Holdings' : 'Recent'}</h3>${a.id === 'mom' ? [['VTI', 'Total stock market', 247728], ['BND', 'Total bond market', 123864], ['VMFXX', 'Money market', 41288]].map((h) => `<div class="list-item"><div class="grow"><span class="row-name">${h[0]}</span><div class="row-more">${h[1]}</div></div>${money(h[2], { cents: false })}</div>`).join('') : PEER_TX.slice(0, 4).map((t) => `<div class="list-item"><div class="grow">${t[1]}<div class="small dim">${t[0]} · ${t[3]}</div></div>${signed(t[2])}</div>`).join('')}</div></div>`; },
-  portfolios: (P, id) => id ? `<div class="toolbar"><b style="font-size:16px">Candace’s retirement</b><span class="small dim">as of 41 min ago</span></div><div class="grid g-main"><div class="card"><h3>Value</h3>${lineChart({ labels: MONTHS.slice(-12), series: [{ name: 'Value', color: 'var(--c1)', values: walk(12, 412880, 0.03, 0.01, 11), tipfmt: (v) => '$' + nf0.format(v) }], h: 220 })}</div>
+  portfolios: (P, id) => id ? `<div class="toolbar"><b style="font-size:16px">Candace’s retirement</b><span class="small dim">as of 41 min ago</span></div><div class="grid g-main"><div class="card"><h3>Value</h3>${lineChart({ labels: MONTHS.slice(-12), series: [{ name: 'Value', color: 'var(--c8)', values: walk(12, 412880, 0.03, 0.01, 11), tipfmt: (v) => '$' + nf0.format(v) }], h: 220 })}</div>
     <div class="card"><h3>Accounts in It</h3><div class="list-item"><div class="grow">Mom’s Retirement<div class="small dim">shared with you</div></div>${money(412880, { cents: false })}</div></div></div>`
     : `<div class="grid g2"><div class="card" style="cursor:pointer" data-go="linked/${P.id}/portfolios/ret"><h3>Candace’s retirement</h3><div style="font-size:22px;font-weight:650">${money(412880, { cents: false })}</div><div class="small dim">the accounts in it shared with you · shared by Candace Doe</div></div></div>`,
   projections: peerProjection,
@@ -6364,14 +6374,14 @@ function setsMenu(anchor) {
 }
 // The colour picker button's menu (S17.3.10.9): the one popup menu (S12.1.3), its colours as
 // swatches in a column, the one held marked; a click, or Enter on the one ↑ ↓ reach, sets it.
-// A linked household's colours and the household avatar's are the household palette
-// (S12.10.3.2, S16.1.1), a tag's the theme's (S2.6.1.5).
+// A linked household's colours, the household avatar's and a tag's are the palette's, by key
+// (S12.8.1, S12.10.3.2, S16.1.1, S2.6.1.5).
 function colourMenu(anchor) {
   closeMenu();
   const tag = anchor.dataset.for === 'tag' ? TAGS.find((x) => x.name === anchor.dataset.name && x.kind === anchor.dataset.kind) : null;
   const avatar = anchor.dataset.for === 'avatar';
-  const colours = tag ? TAG_HUES.map((h, i) => [String(i + 1), h, `var(--c${i + 1})`]) : Object.entries(PEER_HUES).map(([k, v]) => [k, k, v]);
-  const held = tag ? String(tag.c) : avatar ? state.hhHue : state.peerHue[state.user] || 'teal';
+  const colours = PALETTE.map((h, i) => [`c${i + 1}`, h, `var(--c${i + 1})`]);
+  const held = palKey(tag ? tag.c : avatar ? state.hhHue : state.peerHue[state.user]);
   const m = document.createElement('div'); m.className = 'menu colour-menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
   m.setAttribute('aria-label', tag ? `Colour for “${tag.name}”` : avatar ? 'Household colour' : `Colour for ${PEERS[route().param]?.name || 'this household'}`);
   m.innerHTML = colours.map(([k, name, css]) => `<button type="button" role="menuitemradio" aria-checked="${k === held}" class="${k === held ? 'on' : ''}" aria-label="${name}" title="${name}" data-act="colourpick" data-v="${k}"><i style="background:${css}"></i></button>`).join('');
@@ -6385,7 +6395,7 @@ function colourMenu(anchor) {
 }
 function colourPick(item) {
   const m = item.closest('.colour-menu');
-  if (m.dataset.for === 'tag') { const tg = TAGS.find((x) => x.name === m.dataset.name && x.kind === m.dataset.kind); if (tg) tg.c = +item.dataset.v; }
+  if (m.dataset.for === 'tag') { const tg = TAGS.find((x) => x.name === m.dataset.name && x.kind === m.dataset.kind); if (tg) tg.c = item.dataset.v; }
   else if (m.dataset.for === 'avatar') state.hhHue = item.dataset.v;
   else state.peerHue[state.user] = item.dataset.v;
   closeMenu(); render();

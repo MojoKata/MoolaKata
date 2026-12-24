@@ -1,6 +1,7 @@
 """Linked servers' calls (requirements S11.1.3): every call signed with the sender's link key
 over its method, path, body, time and nonce, and the answer signed back."""
 
+import json
 import time
 
 import pytest
@@ -283,6 +284,59 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     assert not [x for x in ca.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refusing"]
 
 
+def test_a_peers_avatar_on_a_key_past_this_palette_is_kept_on_the_one_it_folds_onto(admins):
+    """S12.8.1.3, S16.1.1: a peer on a newer release, with a longer palette, sends its avatar's
+    key; one past this server's is never refused, and is kept as ((k - 1) mod 12) + 1."""
+    from moolakata.store.entities.core import Setting
+
+    _a, b, ca, cb, _ = admins
+    a_id, _b_id = linked(ca, cb)
+    # The newer peer's own avatar, written past this release's check of its own.
+    sent = {"kind": "initials", "initials": "JC", "color": "c17"}
+    with b.db.tx(unscoped="test") as s:
+        s.query(Setting).filter(Setting.key == "householdAvatar").delete()
+        s.add(
+            Setting(
+                updatedById=SYSTEM,
+                id=ids.new_id("Setng"),
+                key="householdAvatar",
+                value=json.dumps(sent),
+            )
+        )
+    out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
+    assert out["refusal"] is None
+    assert links_of(ca)["links"][0]["householdAvatar"] == {**sent, "color": "c5"}
+
+
+@pytest.mark.parametrize(
+    ("color", "kept"), [("#a98bff", "c10"), ("#6F9CF2", "c8"), ("#808080", "c5"), ("teal", "c5")]
+)
+def test_a_peers_avatar_colour_as_a_value_never_stops_the_link(admins, color, kept):
+    """S12.8.1.4: an older release sends its avatar's colour as a value: kept as the key nearest
+    it; a grey, or anything neither a key nor a colour, as green. The directory is never
+    refused for it."""
+    from moolakata.store.entities.core import Setting
+
+    _a, b, ca, cb, _ = admins
+    a_id, _b_id = linked(ca, cb)
+    sent = {"kind": "initials", "initials": "JC", "color": color}
+    with b.db.tx(unscoped="test") as s:
+        s.query(Setting).filter(Setting.key == "householdAvatar").delete()
+        s.add(
+            Setting(
+                updatedById=SYSTEM,
+                id=ids.new_id("Setng"),
+                key="householdAvatar",
+                value=json.dumps(sent),
+            )
+        )
+    make_user(b, "dave")
+    out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
+    assert out["refusal"] is None
+    assert "dave" in {u["username"] for u in out["users"]}, "the rest of it kept too"
+    assert links_of(ca)["links"][0]["householdAvatar"] == {**sent, "color": kept}
+
+
 @pytest.mark.parametrize(
     ("payload", "why"),
     [
@@ -508,9 +562,6 @@ def docs_in(srv, link_id):
     return items, docs
 
 
-import json  # noqa: E402
-
-
 def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(admins):
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
@@ -553,9 +604,9 @@ def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(adm
     assert bart.get(f"/ui/api/linked/{b_id}/doc", params={"path": "/accounts"}).status_code == 404
     assert dave.get(f"/ui/api/linked/{b_id}/items").status_code == 404
     homes = bart.get("/ui/api/linked").json()["items"]
-    assert homes[0]["colour"] == "teal" and not homes[0]["locked"]
-    r = create(bart, "LkCol", linkId=b_id, colour="amber")
-    assert saved(r)["household"]["colour"] == "amber"
+    assert homes[0]["colour"] == "c1" and not homes[0]["locked"]
+    r = create(bart, "LkCol", linkId=b_id, colour="c3")
+    assert saved(r)["household"]["colour"] == "c3"
     bart.post(f"/ui/api/linked/{b_id}/lock")
     assert bart.get(f"/ui/api/linked/{b_id}/items").status_code == 423
     bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)})

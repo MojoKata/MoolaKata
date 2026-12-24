@@ -28,6 +28,10 @@ pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("tags")]
 
 TESS_PW = "a long passphrase for tess"
 ROWS = ".grid-item > .grid-row:not(.loading)"
+# The palette's names, by key (S12.8.1), as a screen reader hears each swatch.
+NAMES = ["red", "orange", "yellow", "olive", "green", "teal"]
+NAMES += ["cyan", "blue", "periwinkle", "violet", "purple", "magenta"]
+HUES = {f"c{n}": name for n, name in enumerate(NAMES, 1)}
 
 
 def new_tag(c, name: str, public: bool = False) -> dict:
@@ -97,12 +101,10 @@ def test_each_tag_is_its_chip_with_its_kind_colour_and_counts(browser, household
     expect(desk).to_contain_text("private")
     expect(trip).to_contain_text("public")
     colour = trip.locator("button.colour-btn")
-    hue = ["blue", "green", "purple", "yellow", "teal", "pink", "orange", "grey"]
-    expect(colour).to_have_attribute(
-        "aria-label", f"Colour for “cov-trip”: {hue[tagged['trip']['colour']]}"
-    )
+    key = tagged["trip"]["colour"]
+    expect(colour).to_have_attribute("aria-label", f"Colour for “cov-trip”: {HUES[key]}")
     expect(trip.locator(".pill.chip")).to_have_attribute(
-        "style", re.compile(rf"--tc:\s*var\(--c{tagged['trip']['colour'] + 1}\)")
+        "style", re.compile(rf"--tc:\s*var\(--{key}\)")
     )
     expect(trip).to_contain_text("1")
     # Make Public is a private tag's alone.
@@ -113,24 +115,27 @@ def test_each_tag_is_its_chip_with_its_kind_colour_and_counts(browser, household
 
 
 def test_a_colour_chosen_from_the_menu_is_the_tags(browser, household, tagged):
-    """S2.6.1.5.2, S17.3.10.9: the swatch opens the palette, the tag's own marked; a click on
-    another sets it, everywhere the tag shows."""
+    """S2.6.1.5.2, S17.3.10.9, S12.8.1: the swatch opens the palette's twelve, the tag's own
+    marked; a click on another sets it, kept as its key, everywhere the tag shows."""
     h = household
     page, problems = tags_page(browser, h)
     trip = row(page, "cov-trip")
     trip.locator("button.colour-btn").click()
     menu = page.get_by_role("menu", name="Colour for “cov-trip”")
-    expect(menu.get_by_role("menuitemradio")).to_have_count(8)
+    expect(menu.get_by_role("menuitemradio")).to_have_count(12)
     expect(menu.locator("[aria-checked=true]")).to_have_count(1)
     held = tags_of(h.c)["cov-trip:public"]["colour"]
-    pick = "orange" if held != 6 else "pink"
+    pick = "cyan" if held != "c7" else "magenta"
     with page.expect_response(lambda r: r.url.endswith("/ui/api/save")) as saved:
         menu.get_by_role("menuitemradio", name=pick, exact=True).click()
     assert saved.value.ok, saved.value.text()
     expect(row(page, "cov-trip").locator("button.colour-btn")).to_have_attribute(
         "aria-label", f"Colour for “cov-trip”: {pick}"
     )
-    assert tags_of(h.c)["cov-trip:public"]["colour"] == {"orange": 6, "pink": 5}[pick]
+    assert tags_of(h.c)["cov-trip:public"]["colour"] == {"cyan": "c7", "magenta": "c12"}[pick]
+    expect(row(page, "cov-trip").locator(".pill.chip")).to_have_attribute(
+        "style", re.compile(rf"--tc:\s*var\(--{'c7' if pick == 'cyan' else 'c12'}\)")
+    )
     assert problems == []
     page.close()
 

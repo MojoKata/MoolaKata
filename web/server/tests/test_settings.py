@@ -3,12 +3,11 @@ allowed, or out of its range is refused at its key, with its code and the words 
 there; never read as a default."""
 
 import datetime as dt
-import re
 
 import pytest
 from conftest import make_user
 
-from moolakata import settings
+from moolakata import palette, settings
 from moolakata.errors import Problem
 from moolakata.ids import SYSTEM
 
@@ -93,8 +92,9 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
             {"kind": "initials", "initials": "MK", "color": 3881815},
             "one of the palette's colours",
         ),
-        # S16.1.1: a colour off the household palette, however well formed, is refused, and
-        # before the letters, so both wrong are said at the colour first.
+        # S16.1.1, S12.8.1.2: a colour that is none of the palette's own keys is refused, a
+        # colour's value or a key past the palette alike, and before the letters, so both wrong
+        # are said at the colour first.
         (
             "householdAvatar",
             {"kind": "initials", "initials": "MK", "color": "#3b7a57"},
@@ -102,7 +102,17 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         ),
         (
             "householdAvatar",
-            {"kind": "initials", "initials": "ABCD", "color": "#3b7a57"},
+            {"kind": "initials", "initials": "MK", "color": "c13"},
+            "one of the palette's colours",
+        ),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": "MK", "color": "C5"},
+            "one of the palette's colours",
+        ),
+        (
+            "householdAvatar",
+            {"kind": "initials", "initials": "ABCD", "color": "c0"},
             "one of the palette's colours",
         ),
     ],
@@ -197,7 +207,7 @@ def test_a_key_that_is_no_setting_is_refused_at_itself():
         (
             "householdAvatar",
             {"kind": "initials", "initials": " ab "},
-            {"kind": "initials", "initials": "ab", "color": "#5fbf86"},
+            {"kind": "initials", "initials": "ab", "color": "c5"},
         ),
         (
             "householdAvatar",
@@ -340,40 +350,52 @@ def test_an_address_loses_only_its_trailing_slashes():
     )
 
 
-@pytest.mark.parametrize("name", list(settings.HOUSEHOLD_PALETTE))
+@pytest.mark.parametrize("key", palette.KEYS)
 @pytest.mark.parametrize("initials", ["A", "AB", "ABC"])
-def test_initials_are_one_to_three_letters_on_a_palette_colour_in_either_case(initials, name):
-    # S16.1.1: the household's avatar on each of the household palette's colours, its hex
-    # digits in upper or lower case, kept in lower case.
-    colour = settings.HOUSEHOLD_PALETTE[name]
-    value = {"kind": "initials", "initials": initials, "color": colour.upper()}
-    assert settings.coerce("householdAvatar", value) == {**value, "color": colour}
+def test_initials_are_one_to_three_letters_on_a_key_of_the_palette(initials, key):
+    # S16.1.1: the household's avatar on each of the palette's colours, kept as its key.
+    value = {"kind": "initials", "initials": initials, "color": key}
+    assert settings.coerce("householdAvatar", value) == value
 
 
-def test_a_linked_servers_avatar_keeps_any_colour_its_source_set():
-    # S12.10.3.1: a peer's avatar is shown as its source sets it, so only its form is checked
-    # (link-protocol.md §4.2), and a colour it leaves out is the default one.
-    value = {"kind": "initials", "initials": "JC", "color": "#7A4B9C"}
-    assert settings.avatar(value) == value
-    assert settings.avatar({"kind": "initials", "initials": "JC"})["color"] == "#5fbf86"
-    with pytest.raises(settings.Invalid, match=r"^a colour such as #5fbf86$"):
-        settings.avatar({**value, "color": "violet"})
+@pytest.mark.parametrize(
+    ("sent", "kept"),
+    [("c5", "c5"), ("c12", "c12"), ("c13", "c1"), ("c14", "c2"), ("c24", "c12"), ("c25", "c1"),
+     (f"c{12 * 10**30 + 3}", "c3")],
+)  # fmt: skip
+def test_a_linked_servers_avatar_key_past_the_palette_is_folded_onto_it(sent, kept):
+    # S12.8.1.3, link-protocol.md §4.2: a peer on a newer release may send a key past this
+    # server's palette; it is never refused, and is kept as ((k - 1) mod N) + 1.
+    value = {"kind": "initials", "initials": "JC", "color": sent}
+    assert settings.avatar(value) == {**value, "color": kept}
 
 
-def test_the_household_palette_is_the_browsers_and_a_linked_windows():
-    # S12.10.3.2, S16.1.1: one palette, the same in the browser's draw of it and in the
-    # colours a linked household's window may take, in its order; the avatar starts on green.
-    from moolakata import paths
-    from moolakata.ui import linked
+@pytest.mark.parametrize(
+    ("sent", "kept"),
+    [("#7A4B9C", "c10"), ("#a98bff", "c10"), ("#4fc6d6", "c7"), ("#e9799f", "c12"),
+     ("#5fbf86", "c5"), ("#e0a93a", "c3")],
+)  # fmt: skip
+def test_a_linked_servers_avatar_colour_sent_as_a_value_is_the_key_nearest_it(sent, kept):
+    # S12.8.1.4: an older release sends the colour itself; it is kept as the key nearest its hue.
+    value = {"kind": "initials", "initials": "JC", "color": sent}
+    assert settings.avatar(value) == {**value, "color": kept}
 
-    src = (paths.WEB / "ui" / "components" / "frame.js").read_text(encoding="utf-8")
-    block = re.search(r"HOUSEHOLD_HUES = .*?\(\{(.*?)\}\)", src, re.S)
-    assert block, "frame.js declares HOUSEHOLD_HUES"
-    hues = dict(re.findall(r"(\w+): '(#[0-9a-f]{6})'", block.group(1)))
-    assert hues == settings.HOUSEHOLD_PALETTE
-    assert list(hues) == list(settings.HOUSEHOLD_PALETTE)
-    assert linked.PALETTE == ("teal", "violet", "amber", "rose", "green", "blue")
-    assert settings.DEFINITIONS["householdAvatar"].default["color"] == hues["green"]
+
+MALFORMED = ["#808080", "#fff", "violet", "c0", "c", "C5", "c05", "c-1", "c1 ", 5, None, ["c1"]]
+
+
+@pytest.mark.parametrize("sent", MALFORMED)
+def test_a_linked_servers_avatar_colour_neither_a_key_nor_a_colour_is_green(sent):
+    # S12.8.1.4: an avatar's colour never stops a link: a grey, or anything neither a key nor a
+    # colour, is the default, green; one left out too.
+    value = {"kind": "initials", "initials": "JC", "color": sent}
+    assert settings.avatar(value) == {**value, "color": "c5"}
+    assert settings.avatar({"kind": "initials", "initials": "JC"})["color"] == "c5"
+
+
+def test_a_new_servers_avatar_is_on_green():
+    # S16.1.1: green, the palette's fifth colour.
+    assert settings.DEFINITIONS["householdAvatar"].default["color"] == "c5"
 
 
 def test_every_setting_is_held_by_its_key_in_its_section_with_a_default_its_check_keeps():

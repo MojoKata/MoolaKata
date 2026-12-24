@@ -3,7 +3,7 @@ added under the one being merged while its dialog is open shows there at once, m
 until another place is chosen for it."""
 
 import pytest
-from browser import choose, drawn_row, made, shown, signed_in, wait
+from browser import choose, made, row_by_id, shown, signed_in, wait
 from edits import make
 from playwright.sync_api import expect
 
@@ -24,7 +24,7 @@ def test_a_category_added_while_merging_moves_across(browser, household):
     new(h, "Cov yard")
     page, problems = signed_in(browser, h, TAB, TREE)
     # The household's categories grow with every test a worker runs: its row scrolled to.
-    drawn_row(page, TREE, "Cov garden")
+    row_by_id(page, TREE, garden["id"])
     page.click('button[aria-label="Merge Cov garden"]')
     wait(page, ".dialog #f-merge-into", problems)
     choose(page, ".dialog #f-merge-into", label="Cov yard")
