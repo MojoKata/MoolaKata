@@ -72,6 +72,14 @@ the same rule. Status goes in the repository's root README (the product and its 
 This repository is self-contained. Docs, mockups and code describe MoolaKata in its own terms
 and never refer to other projects as the source of a design or behaviour.
 
+## US English
+
+MoolaKata is written in US English: its documents, the words on its screens, and its own names
+in code and the API. "cancelled" and "cancelling" are kept. `web/server/tests/test_spelling.py`
+holds the rule by a list of British spellings, and lists each name from outside that keeps its
+own spelling (a standard's attribute, a copied file) with its reason. The files not yet swept are
+listed beside it (`spelling_unswept.json`), and that list only shrinks.
+
 ## Vendored browser libraries
 
 A browser library in `web/ui/vendor/` is added or updated only with `web/dev.sh vendor add`
