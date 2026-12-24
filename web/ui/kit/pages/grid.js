@@ -5,6 +5,7 @@
 import { useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { html } from '../html.js';
 import { Grid } from '../grid/grid.js';
+import { Gallery } from '../grid/gallery.js';
 import { readKept } from '../grid/kept.js';
 import { groupedRows, heldRows, PagedRows } from '../grid/source.js';
 import { ReloadTool } from '../grid/reload.js';
@@ -257,6 +258,20 @@ function serverPage(oldest, offset, limit, cursor = null) {
 }
 /** The demo's out-of-date check: arrivals after the result's cursor. @param {string} cursor */
 const outOfDate = (cursor) => SERVER.arrived > Number(cursor.slice(1));
+
+/** The gallery's cards, four to a block: the first block answered at once, the rest held. */
+const CARDS = 12;
+/**
+ * A block of the gallery's cards, as a server would page them.
+ * @param {number} offset @param {number} limit
+ */
+function cardPage(offset, limit) {
+  const items = [];
+  for (let k = offset; k < Math.min(CARDS, offset + limit); k++) {
+    items.push({ id: `c${k}`, name: `Receipt ${k + 1}` });
+  }
+  return { items, total: CARDS, cursorToken: 'c' };
+}
 
 /** A year's spending by account and category: each account's rows, then its subtotal. */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -737,6 +752,19 @@ export default function GridPage() {
   const refused = (/** @type {any} */ t) =>
     t.id === 't2' ? 'An amount of a transfer must be negative: refused at Save.' : null;
 
+  // 8. A gallery: a card whose block hasn't come yet is drawn as a placeholder, with no id.
+  const [held] = useState(() => /** @type {(() => void)[]} */ ([]));
+  const [cards] = useState(() =>
+    new PagedRows({
+      block: 4,
+      fetch: (offset, limit) =>
+        offset === 0 ? Promise.resolve(cardPage(offset, limit)) : new Promise(
+          (/** @type {(page: ReturnType<typeof cardPage>) => void} */ done) =>
+            held.push(() => done(cardPage(offset, limit))),
+        ),
+    })
+  );
+
   return html`
     <${Page} title="Data grid" about=${html`Rows drawn as they come into view, from a list held
       whole or fetched a block at a time. The header and every row share one column template.
@@ -1038,6 +1066,23 @@ export default function GridPage() {
                                 ]} />
                             </div>
                             </${Demo}>
-                            </${Page}>
+                            <${Demo} id="gallery" title="A gallery, its cards still coming"
+                              note="Cards wrapped into rows, a block of four at a time: the first block comes at once, the rest when asked for. A card not yet read is a placeholder, with no data-id; each card read carries its record's.">
+                              <div class="toolbar grid-demo-bar">
+                                <button type="button" class="btn sm"
+                                  onClick=${() =>
+                                    held.splice(0).forEach((f) => f())}>Load the Rest</button>
+                              </div>
+                              <div class="flow-page" tabindex="-1">
+                                <${Gallery} label="Receipts in blocks" source=${cards}
+                                  min=${140}
+                                  rowHeight=${48}
+                                  placeholder=${() =>
+                                    html`<div class="kit-card dim">Loading…</div>`}
+                                  card=${(/** @type {any} */ c) =>
+                                    html`<div class="kit-card">${c.name}</div>`} />
+                              </div>
+                              </${Demo}>
+                              </${Page}>
   `;
 }

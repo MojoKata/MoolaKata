@@ -189,3 +189,67 @@ def test_a_shared_accounts_transactions_are_its_whole_history_on_the_grid(page, 
     assert all(payee in t for t in rows.all_inner_texts())
     assert rows.count() <= whole
     assert page.problems == []
+
+
+def test_what_left_or_entered_a_linked_budget_is_filtered_by_its_transfer(page, link):
+    """S7.3.2, #932: the month's Left or Entered the Budget filters by its Transfer column's
+    words in the browser: an account's name keeps its row, another's leaves none."""
+    opened(page, link)
+    items = api_items(page, f"/ui/api/linked/{link}/items")
+    budget = next(i["id"] for i in items if i["kind"] == "budget")
+    visit(page, f"/ui/linked/{link}/budget/{budget}/month")
+    grid = page.get_by_role("grid", name="Left or entered the budget", exact=True)
+    rows = grid.locator(".grid-item > .grid-row")
+    expect(rows).to_have_count(1)
+
+    def filtered(words: str) -> None:
+        grid.locator(".grid-hcell", has_text="Transfer").locator(".grid-hmenu").click()
+        page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+        sub = page.get_by_role("menu", name="Filter")
+        sub.get_by_role("menuitemradio", name="Contains").click()
+        sub.get_by_role("textbox").fill(words)
+        page.keyboard.press("Enter")
+
+    filtered("savings")
+    expect(grid.locator(".grid-funnel")).to_have_count(1)
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Candace's savings")
+    filtered("Fidelity")
+    expect(rows).to_have_count(0)
+    assert page.problems == []
+
+
+# The account Candace's portfolio is built from that isn't shared with Jane (the seed's).
+NOT_SHARED_401K = "Acct_01m4parents401k0000000f"
+
+
+def test_an_account_not_shared_is_named_in_a_portfolios_returns_and_a_budgets_recurring(page, link):
+    """S5.1.1, S7.5.3, S10.3.4: in the window, the account a portfolio is built from that isn't
+    shared with Jane is a row of its Returns by Period by its name, marked not shared, its
+    periods dashes that say why, between the accounts shared with her and the portfolio's own
+    row; and what recurs in such an account of a budget is one row by its name alone."""
+    opened(page, link)
+    items = api_items(page, f"/ui/api/linked/{link}/items")
+    pf = next(i["id"] for i in items if i["kind"] == "portfolio")
+    budget = next(i["id"] for i in items if i["kind"] == "budget")
+    visit(page, f"/ui/linked/{link}/portfolio/{pf}")
+    returns = page.get_by_role("grid", name="Returns", exact=True)
+    rows = returns.locator(".grid-item > .grid-row")
+    expect(rows).to_have_count(3)
+    ira = next(i["id"] for i in items if i["name"] == "Mom's Retirement")
+    assert [rows.nth(n).get_attribute("data-id") for n in range(3)] == [ira, NOT_SHARED_401K, pf]
+    unshared = returns.locator(f'.grid-row[data-id="{NOT_SHARED_401K}"]')
+    expect(unshared).to_contain_text("Candace's 401(k)")
+    expect(unshared).to_contain_text("not shared")
+    dashes = unshared.locator('span[title="Not shared with you: left out of the figures"]')
+    expect(dashes).to_have_count(5)
+    expect(dashes.first).to_have_text("—")
+    expect(returns.locator(f'.grid-row[data-id="{ira}"]')).to_contain_text("11.4%")
+    visit(page, f"/ui/linked/{link}/budget/{budget}/recurring")
+    recurring = page.get_by_role("grid", name="Recurring", exact=True)
+    water = recurring.locator(".grid-row", has_text="City Water")
+    expect(water).to_contain_text("Joint checking")
+    savings = recurring.locator(".grid-row", has_text="Candace's savings")
+    expect(savings).to_contain_text("not shared")
+    expect(savings).not_to_contain_text("City Water")
+    assert page.problems == []
