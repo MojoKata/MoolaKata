@@ -1,11 +1,12 @@
 """A linked household's window driven in headless Chromium against the seeded dev server
 (requirements S12.10): its copy refused with words that aren't its key, then opened; the
 colour chosen for it, a record of the chooser's; its sidebar folded; its positions and a
-shared budget's tabs; and its Lock Now."""
+shared budget's tabs and months; and its Lock Now."""
 
 import re
 
 import pytest
+from browser import choose, months_back
 from devapp import api_items, visit
 from playwright.sync_api import expect
 
@@ -125,10 +126,43 @@ def test_its_positions_and_a_budgets_tabs_show(page, link):
         page.wait_for_selector(
             '[role=tablist] a[aria-current="page"], [role=tab][aria-selected=true]'
         )
+        if tab == "month":
+            # What entered from an account not shared with Jane, one sum under its name, and
+            # the month's move, by who made it (S11.3, S7.1.1).
+            moved = page.locator(".card", has=page.locator("h3", has_text="Left or Entered"))
+            expect(moved.locator(".grid-row", has_text="Candace's savings")).to_contain_text(
+                "entered the budget"
+            )
+            moves = page.locator(".card", has=page.locator("h3", has_text="Moves"))
+            expect(moves.locator(".grid-row", has_text="Groceries")).to_contain_text("Candace Doe")
     page.get_by_role("button", name="Lock Now").click()
     page.wait_for_selector(".locked-card")
     # A tab the copy holds no answer for says it couldn't be loaded.
     page.problems[:] = [p for p in page.problems if not p.startswith("404 for ")]
+    assert page.problems == []
+
+
+def test_a_linked_budget_opens_a_month_18_months_back_as_at_its_source(page, link):
+    """S11.3, S12.2.6: a linked budget's screens have the month list a reader at its source
+    has: an address asking for a month 18 months back opens it, the list holding it, with the
+    figures the copy holds for it; the list moves it back to this month, and the other tabs
+    keep the month chosen."""
+    opened(page, link)
+    items = api_items(page, f"/ui/api/linked/{link}/items")
+    budget = next(i["id"] for i in items if i["kind"] == "budget")
+    back, now = months_back(18), months_back(0)
+    visit(page, f"/ui/linked/{link}/budget/{budget}/month?month={back}")
+    month = page.locator("#f-month")
+    expect(month).to_have_attribute("data-value", back)
+    grid = page.get_by_role("grid", name="This month", exact=True)
+    groceries = grid.locator(".grid-row", has_text="Groceries")
+    expect(groceries).to_contain_text("321.45")
+    choose(page, "#f-month", now)
+    expect(month).to_have_attribute("data-value", now)
+    expect(groceries).to_contain_text("412.80")
+    page.locator(".tabs a", has_text="Trends").click()
+    page.wait_for_url(re.compile(r"/trends$"))
+    expect(month).to_have_attribute("data-value", now)
     assert page.problems == []
 
 

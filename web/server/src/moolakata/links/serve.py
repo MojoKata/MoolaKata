@@ -334,6 +334,9 @@ def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[st
     from ..store.entities.budgets import Budget
     from ..ui import budgets
 
+    # The accounts shared with them, whose transfers to sort their copy reads from its own
+    # rows (S11.3).
+    seen = frozenset(i for i, x in items.items() if x.kind == "account" and viewer in x.viewers)
     with srv.db.read(unscoped="links.serve: a budget's months") as s:
         b = s.get(Budget, it.id)
         if b is None or b.deleted:
@@ -351,7 +354,7 @@ def budget_totals(srv, it: Item, items: dict[str, Item], viewer: str) -> dict[st
         def work(c, _us):
             with srv.db.read(unscoped="links.serve: a budget's totals") as s:
                 src = bt.Source(s, s.get(Budget, it.id), c.id)
-                return bt.crossing(src.month(m))
+                return bt.crossing(src.month(m), seen, frozenset(src.built_from()))
 
         return lambda c: readable_by(c, lambda us: work(c, us))
 

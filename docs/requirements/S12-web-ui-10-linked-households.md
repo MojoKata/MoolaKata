@@ -31,7 +31,8 @@
        4. the screens for the kinds shared with you, **every screen and tab of each**, as its
           owner sees them but read only: Dashboard (only what is shared with you), Accounts,
           Portfolios, Positions (an account's holdings), Transactions, Projections (with their
-          charts), Budgets (with cash flow and recurring payments), Gifts, Giving (with its
+          charts), Budgets (with cash flow and recurring payments, and the month list its
+          source has, `?month=YYYY-MM` opening one further back, S12.2.6), Gifts, Giving (with its
           months and organisations), Taxes and Receipts. The source sends what each screen
           needs (S11.3.1). A receipt still on its way (S11.4) is listed, *not arrived*, with
           what came with it (its date, amount and payee), and opens once it has. Positions with their gains and option trades, a loan's view and a

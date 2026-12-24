@@ -513,8 +513,12 @@ def _change(jane: str, john: str) -> dict:
 
 def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
     """The parents' budget as a link brings it (S11.3.1.2): its rows, and the monthly totals of
-    its account for Jane, from which the window works its figures out."""
+    its account for Jane, from which the window works its figures out: this month's, and one
+    of 18 months back, the plan holding since, which the window's month list opens as its
+    source's does (S11.3)."""
     month = today.replace(day=1)
+    y, m = divmod(month.year * 12 + month.month - 1 - 18, 12)
+    back = dt.date(y, m + 1, 1)
     plan = (("Groceries", "600.00", "-412.80"), ("Utilities", "280.00", "-236.40"),
             ("Health", "150.00", "-186.20"))  # fmt: skip
     cats = {name: f"Cat_01m4parents{name.lower():0<11}"[:30] for name, _, _ in plan}
@@ -524,15 +528,23 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
 
     rows = [
         rec("Budget", bud, id=bud, name="Household", method="tracking", reserves=False,
-            moves=False, startMonth=month.isoformat(), version=1, deleted=False),
+            moves=False, startMonth=back.isoformat(), version=1, deleted=False),
     ]  # fmt: skip
     for name, amount, _ in plan:
         rows.append(rec("Category", cats[name], id=cats[name], name=name, kind="expense",
                         deleted=False))  # fmt: skip
         line = f"BdgLn_01m4parents{name.lower():0<10}"[:30]
         rows.append(rec("BudgetLine", line, id=line, budgetId=bud, categoryId=cats[name],
-                        fromMonth=month.isoformat(), amount=amount, out=False, cadence="month",
+                        fromMonth=back.isoformat(), amount=amount, out=False, cadence="month",
                         rollover=False, overspend="carry", deleted=False))  # fmt: skip
+    # A move from Groceries to Health, by Candace (S7.11).
+    candace, savings = "User_01m4parentscandace0000000", "Acct_01m4parentssavings0000000"
+    move = "BdgMv_01m4parentsgroceries0000"
+    rows.append(rec("BudgetMove", move, id=move, budgetId=bud, month=month.isoformat(),
+                    amount="40.00", fromCategoryId=cats["Groceries"],
+                    toCategoryId=cats["Health"], createdById=candace,
+                    createdAt=f"{month.isoformat()}T15:00:00+00:00", version=1,
+                    deleted=False))  # fmt: skip
     spent = [[cats[name], actual, month.replace(day=3).isoformat()] for name, _, actual in plan]
     figures = {
         "month": month.isoformat(),
@@ -540,15 +552,39 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
             {"account": chk, "card": False, "order": 0, "categories": spent, "movedOut": "0",
              "movedIn": "0", "uncategorised": 0, "balance": None, "paid": "0"}
         ],
+        # What entered from the parents' savings, which the budget names but doesn't share
+        # with Jane: one sum (S7.1.1).
+        "moved": [{"account": savings, "amount": "250.00"}],
     }  # fmt: skip
     stamp = {"version": 1, "day": today.isoformat()}
 
     def total(key, body):
         return {"itemId": bud, "viewer": jane, "key": key, "figures": body, "stamp": stamp}
 
+    old = {
+        "month": back.isoformat(),
+        "accounts": [
+            {"account": chk, "card": False, "order": 0,
+             "categories": [[cats["Groceries"], "-321.45", back.replace(day=4).isoformat()]],
+             "movedOut": "0", "movedIn": "0", "uncategorised": 0, "balance": None, "paid": "0"}
+        ],
+    }  # fmt: skip
     return rows, [
+        total(f"month:{back.isoformat()[:7]}", old),
         total(f"month:{month.isoformat()[:7]}", figures),
-        total("plan", {"categories": [], "elsewhere": {}, "projections": {}}),
+        total(
+            "plan",
+            {
+                "categories": [],
+                "elsewhere": {},
+                "projections": {},
+                "accounts": [
+                    {"id": chk, "name": "Joint checking", "type": "checking"},
+                    {"id": savings, "name": "Candace's savings", "type": "savings"},
+                ],
+                "users": {candace: "Candace Doe"},
+            },
+        ),
         total("recurring", {"items": [], "total": 0, "offset": 0, "limit": 100}),
     ]
 

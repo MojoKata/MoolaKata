@@ -136,10 +136,18 @@ def _crossed(
         for r in records.read(s, source, [b.id], [], None, 10**15, None, items):
             rows.setdefault(r.table, []).append(exactjson.loads(exactjson.dumps(r.row)))
     months = bt.months_of(src, TODAY)
-    totals = {f"month:{m.isoformat()[:7]}": bt.crossing(src.month(m)) for m in months}
+    seen = frozenset(shared)
+    named = frozenset(src.built_from())
+    totals = {f"month:{m.isoformat()[:7]}": bt.crossing(src.month(m), seen, named) for m in months}
     totals["plan"] = bt.plan_crossing(src, months, set(readable))
     totals = exactjson.loads(exactjson.dumps(totals))
-    return bt.Copy.of(rows, totals)
+    # The viewer's own accounts' transactions, as their copy holds them.
+    wanted = bt.listed_transactions(totals)
+    held = {
+        t.id: {"id": t.id, "date": t.date.isoformat(), "amount": str(t.amount), "payee": t.payee}
+        for t in s.scalars(select(Transaction).where(Transaction.id.in_(wanted)))
+    }
+    return bt.Copy.of(rows, totals, held)
 
 
 def _same(a, b):
@@ -153,6 +161,10 @@ def _same(a, b):
         return out
 
     assert sums(a) == sums(b)
+    # Those of an account shared with the viewer, each as at the source.
+    assert [x for x in b.moved if x.transactionId] == [
+        x for x in a.moved if x.accountId in {y.accountId for y in b.moved if y.transactionId}
+    ]
     da, db = dict(a.__dict__), dict(b.__dict__)
     for d in (da, db):
         d.pop("moved")
@@ -277,11 +289,14 @@ def test_the_totals_carry_no_plan_from_history(unscoped):
     src = bt.Source(s, b)
     months = bt.months_of(src, TODAY)
     assert months[0] == dt.date(2025, 11, 1) and months[-1] == OCT
+    # Every month it has figures for: from the first transaction of an account it counts.
+    w.txn("Card", dt.date(2023, 5, 20), "-12", "Dining")
+    assert bt.months_of(bt.Source(s, b), TODAY)[0] == dt.date(2023, 5, 1)
     got = bt.plan_crossing(src, months, set())
-    assert set(got) == {"accounts", "categories", "elsewhere", "projections"}
+    assert set(got) == {"accounts", "categories", "elsewhere", "projections", "users"}
     assert {c["id"] for c in got["categories"]} >= {w.cat["Groceries"], w.cat["Dining"]}
     for m in months:
-        assert set(bt.crossing(src.month(m))) == {"month", "accounts"}
+        assert set(bt.crossing(src.month(m))) == {"month", "accounts", "moved"}
 
 
 def test_a_copy_without_a_months_totals_counts_nothing_in_it(unscoped):
@@ -293,6 +308,29 @@ def test_a_copy_without_a_months_totals_counts_nothing_in_it(unscoped):
     empty = copy.month(dt.date(2020, 1, 1))
     assert empty.accounts == () and empty.summed() == {} and empty.uncategorised() == 0
     assert copy.elsewhere(2020) == {} and copy.contribution("Proj_x") is None
+
+
+def test_a_transfer_to_sort_the_copy_doesnt_hold_yet_isnt_listed(unscoped):
+    """S11.3: a transfer of an account shared with the viewer is listed from the transaction
+    their copy holds; one that hasn't arrived isn't listed, and a sum stands as it crossed. A
+    budget counting no account has no first day, and crosses from a year back."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget()
+    w.history(b)
+    src = bt.Source(s, b)
+    shared = frozenset({w.acct["Checking"]})
+    sep = exactjson.loads(exactjson.dumps(bt.crossing(src.month(SEP), shared)))
+    assert bt.listed_transactions({"month:2026-09": sep})
+    got = bt.arrived(sep, {})
+    assert [x.transactionId for x in got.moved()] == []
+    sums = {"month": SEP.isoformat(), "accounts": [], "moved": [{"account": "a", "amount": "5"}]}
+    assert [(x.accountId, x.amount) for x in bt.arrived(sums).moved()] == [("a", Decimal(5))]
+    bare = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Bare", startMonth=AUG)
+    s.add(bare)
+    s.flush()
+    assert bt.Source(s, bare).first_day() is None
+    assert bt.months_of(bt.Source(s, bare), TODAY)[0] == dt.date(2025, 11, 1)
 
 
 def test_a_savings_lines_projection_crosses_only_when_the_viewer_may_read_it(unscoped):

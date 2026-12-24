@@ -62,8 +62,11 @@
        (S7.3.2), how many of its transactions are uncategorised, and, in an envelope budget,
        its month-end balance and what the budget's own accounts paid to it as a card
        (S7.13.2). A month's figure for a category is the sum over its accounts. A linked copy
-       is sent the totals and works the figures out with the same second step (S11.3.1), so
-       both sides show the same. A plan from history (S7.1.5) is proposed from the
+       is sent the totals of every month the budget has figures for, from the first
+       transaction of an account it counts, and works the figures out with the same second
+       step (S11.3.1), so both sides show the same; what is listed to sort and the month's
+       moves too, from the transactions and moves the copy holds. A plan from history
+       (S7.1.5) is proposed from the
        transactions themselves, at the source alone: a linked copy is read-only.
    11. **One reading of a line's month**, whatever its kind (a tracking line, a reserve, an
        envelope): what it **carried** in, what it **put in** (its plan, what was assigned, a

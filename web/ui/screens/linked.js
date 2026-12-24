@@ -28,7 +28,8 @@ import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { accountCell, NOT_SHARED, unsharedRows } from './portfolio.js';
-import { recurringPayee } from './budgets.js';
+import { monthOptions, recurringPayee, ShownMonth } from './budgets.js';
+import { useFormats } from '../kit/formats.js';
 import { AVATAR_COLOUR, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
@@ -550,6 +551,81 @@ const MONTH_COLUMNS = [
   amountColumn('left', 'Left', (r) => r.remaining, { signed: true }),
 ];
 
+/**
+ * What left or entered a budget to sort (S7.3.2), as a reader at its source sees it: a
+ * transfer of an account shared with you by its day and payee; of any other account, one
+ * amount each way under its name (S7.1.1).
+ */
+const MOVED_COLUMNS = [
+  {
+    id: 'date',
+    header: 'Date',
+    width: 130,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.date ?? '',
+    filter: { kind: 'date', value: (/** @type {any} */ r) => r.date ?? null },
+    cell: (/** @type {any} */ r) => (r.date ? date(r.date) : '—'),
+  },
+  {
+    id: 'transfer',
+    header: 'Transfer',
+    width: 300,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.accountName,
+    filter: {
+      kind: 'text',
+      value: (/** @type {any} */ r) =>
+        `${r.accountName} ${r.otherAccountName ?? ''} ${r.payee ?? ''}`,
+    },
+    cell: (/** @type {any} */ r) =>
+      html`${
+        r.transactionId
+          ? dec(r.amount).isNegative()
+            ? `${r.accountName} → ${r.otherAccountName}`
+            : `${r.otherAccountName} → ${r.accountName}`
+          : r.accountName
+      }<div class="small dim">${
+        r.transactionId
+          ? r.payee || 'a transfer'
+          : dec(r.amount).isNegative()
+          ? 'left the budget'
+          : 'entered the budget'
+      }</div>`,
+  },
+  amountColumn('amount', 'Amount', (r) => r.amount, { signed: true }),
+];
+
+/** The month's moves (S7.11): from one category to another, and who made each. */
+const MOVES_COLUMNS = [
+  {
+    id: 'move',
+    header: 'Move',
+    width: 300,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.fromLabel,
+    filter: {
+      kind: 'text',
+      value: (/** @type {any} */ r) => `${r.fromLabel} ${r.toLabel} ${r.note ?? ''}`,
+    },
+    cell: (/** @type {any} */ r) =>
+      html`${r.fromLabel} → ${r.toLabel}${
+        r.note ? html`<div class="small dim">${r.note}</div>` : null
+      }`,
+  },
+  {
+    id: 'by',
+    header: 'By',
+    width: 160,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.byName,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.byName },
+    cell: (/** @type {any} */ r) => r.byName,
+  },
+  amountColumn('amount', 'Amount', (r) => r.amount),
+];
+
 /** A budget's months (S7.4): what was planned and spent in each. */
 const TREND_COLUMNS = [
   {
@@ -884,9 +960,17 @@ const returnColumns = (ret) => [
   })),
 ];
 
+/** The month a linked budget's screens show, as its source's month list keeps it (S11.3). */
+const linkedMonth = new ShownMonth();
+
 /** @param {{ base: string, bid: string, tab: string }} p */
 function Budget({ base, bid, tab }) {
   useGuide('linked-budgets');
+  const fmt = useFormats();
+  // The month list a reader at the source has, `?month=` opening one further back, so every
+  // month the copy holds is reached as there (S11.3, S12.2.6).
+  const { query } = useLocation();
+  const month = linkedMonth.read(query.month, fmt.today());
   const tabs = /** @type {[string, string][]} */ ([
     ['month', 'This Month'],
     ['trends', 'Trends'],
@@ -895,23 +979,28 @@ function Budget({ base, bid, tab }) {
   ]);
   return html`
     <${PageHead}>
+      <div class="toolbar">
+        <${Select} style=${{ maxWidth: '180px' }} aria-label="Month" id="f-month" value=${month}
+          onChange=${(/** @type {string} */ v) => (linkedMonth.month.value = v)}
+          options=${monthOptions(fmt.today(), month)} />
+      </div>
       <${Tabs} tabs=${tabs} current=${tab} base=${`${base}/budget/${bid}`} />
       </${PageHead}>
       <${PageBody}>
     ${tab === 'trends'
-      ? html`<${BudgetTrends} bid=${bid} />`
+      ? html`<${BudgetTrends} bid=${bid} month=${month} />`
       : tab === 'cash-flow'
-      ? html`<${BudgetFlow} bid=${bid} />`
+      ? html`<${BudgetFlow} bid=${bid} month=${month} />`
       : tab === 'recurring'
       ? html`<${BudgetRecurring} bid=${bid} />`
-      : html`<${BudgetMonth} bid=${bid} />`}
+      : html`<${BudgetMonth} bid=${bid} month=${month} />`}
     </${PageBody}>
   `;
 }
 
-/** @param {{ bid: string }} p */
-function BudgetMonth({ bid }) {
-  const res = useApi(`/budgets/${bid}/month`);
+/** @param {{ bid: string, month: string }} p */
+function BudgetMonth({ bid, month }) {
+  const res = useApi(`/budgets/${bid}/month`, { month });
   const m = /** @type {any} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!m) return html`<${Loading} lines=${6} />`;
@@ -923,12 +1012,35 @@ function BudgetMonth({ bid }) {
           `${r.kind}|${r.categoryId ?? r.projectionId ?? r.label}`} columns=${MONTH_COLUMNS}
         empty="Nothing planned this month" />
     </div>
+    ${m.moved.length
+      ? html`
+        <div class="card mt" style=${{ padding: '4px 8px' }}>
+          <h3 style=${{ padding: '8px 8px 0' }}>Left or Entered the Budget</h3>
+          <${ListGrid} label="Left or entered the budget" name="linked-budget-moved"
+            rows=${m.moved.map((/** @type {any} */ r, /** @type {number} */ i) => ({
+              ...r,
+              key: r.transactionId ?? String(i),
+            }))} rowKey=${(/** @type {any} */ r) => r.key} columns=${MOVED_COLUMNS}
+            empty="Nothing to sort" />
+        </div>
+      `
+      : null}
+    ${m.moves.length
+      ? html`
+        <div class="card mt" style=${{ padding: '4px 8px' }}>
+          <h3 style=${{ padding: '8px 8px 0' }}>Moves</h3>
+          <${ListGrid} label="Moves" name="linked-budget-moves" rows=${m.moves}
+            rowKey=${(/** @type {any} */ r) => r.id} columns=${MOVES_COLUMNS}
+            empty="No moves this month" />
+        </div>
+      `
+      : null}
   `;
 }
 
-/** @param {{ bid: string }} p */
-function BudgetTrends({ bid }) {
-  const res = useList(`/budgets/${bid}/trends`);
+/** @param {{ bid: string, month: string }} p */
+function BudgetTrends({ bid, month }) {
+  const res = useList(`/budgets/${bid}/trends`, { month });
   const rows = /** @type {any[] | null} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} lines=${4} />`;
@@ -939,9 +1051,9 @@ function BudgetTrends({ bid }) {
   `;
 }
 
-/** @param {{ bid: string }} p */
-function BudgetFlow({ bid }) {
-  const res = useApi(`/budgets/${bid}/cash-flow`);
+/** @param {{ bid: string, month: string }} p */
+function BudgetFlow({ bid, month }) {
+  const res = useApi(`/budgets/${bid}/cash-flow`, { month });
   const f = /** @type {any} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!f) return html`<${Loading} lines=${4} />`;
