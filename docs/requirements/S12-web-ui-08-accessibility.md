@@ -10,7 +10,8 @@
       yellow, olive, green, teal, cyan, blue, periwinkle, violet, purple and magenta). Every
       colour a person picks or a series is drawn in comes from it: a chart's series (S17.4), a
       tag (S2.6.1.5), the household's avatar (S16.1.1) and a linked household's window
-      (S12.10.3.2).
+      (S12.10.3.2). One series stands apart: real estate in an allocation (S5.2.4) is drawn in
+      the theme's muted neutral, the grey of secondary text.
       1. **Each theme sets every key**: its colour, and the colour of text on it, which reads
          at 4.5:1 or better. Every theme has the same keys. Dark and light set each key alike:
          c6 and c7 are brighter than the rest and take dark text, the others white.
