@@ -129,8 +129,8 @@ preparer.
       The accounts an item is built from (a budget's, a portfolio's, a tax book's and its
       dependents', a projection's) cross by their ids and are named as the source names them
       (S10.3.4); of another's account shared with the owner, only one that crosses as an item
-      of its own (R3.4). Any other account a row or figure names, by name or id, is named only when it
-      is shared with the same people, and otherwise says *an account not shared*: an entry's
+      of its own (R3.4). Any other account a row or figure names, by name or id, is named
+      only when it is shared with the same people, and otherwise says *an account not shared*: an entry's
       account, a transfer's other half, a gift's transaction. None of the transactions of
       an account not shared with the same people crosses: a budget's own rows name one by a
       stand-in of their own (a move of landed money), and a row whose key is the pair (a

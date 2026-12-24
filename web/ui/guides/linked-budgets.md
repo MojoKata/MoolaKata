@@ -6,6 +6,11 @@ The budgets shared with you, in tabs: **This Month** (its plan and spending by c
 from that household's monthly totals, worked out as its own screens work them out, so they are the
 figures that household sees.
 
+## Month
+
+Which month the tabs show: next month and the twelve before it, as that household's own Budgets
+lists them. Any month further back that it has figures for opens from the address, as there.
+
 ## Left or Entered the Budget
 
 Transfers between one of the budget's accounts and one it doesn't count, with no category yet, as

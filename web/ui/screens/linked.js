@@ -27,7 +27,8 @@ import { saveOne } from '../components/draft-form.js';
 import { Attention } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { accountCell, NOT_SHARED, unsharedRows } from './portfolio.js';
-import { recurringPayee } from './budgets.js';
+import { monthOptions, recurringPayee, ShownMonth } from './budgets.js';
+import { useFormats } from '../kit/formats.js';
 import { AVATAR_COLOUR, HOUSEHOLD_HUES as HUES, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
@@ -953,9 +954,17 @@ const returnColumns = (ret) => [
   })),
 ];
 
+/** The month a linked budget's screens show, as its source's month list keeps it (S11.3). */
+const linkedMonth = new ShownMonth();
+
 /** @param {{ base: string, bid: string, tab: string }} p */
 function Budget({ base, bid, tab }) {
   useGuide('linked-budgets');
+  const fmt = useFormats();
+  // The month list a reader at the source has, `?month=` opening one further back, so every
+  // month the copy holds is reached as there (S11.3, S12.2.6).
+  const { query } = useLocation();
+  const month = linkedMonth.read(query.month, fmt.today());
   const tabs = /** @type {[string, string][]} */ ([
     ['month', 'This Month'],
     ['trends', 'Trends'],
@@ -964,23 +973,28 @@ function Budget({ base, bid, tab }) {
   ]);
   return html`
     <${PageHead}>
+      <div class="toolbar">
+        <${Select} style=${{ maxWidth: '180px' }} aria-label="Month" id="f-month" value=${month}
+          onChange=${(/** @type {string} */ v) => (linkedMonth.month.value = v)}
+          options=${monthOptions(fmt.today(), month)} />
+      </div>
       <${Tabs} tabs=${tabs} current=${tab} base=${`${base}/budget/${bid}`} />
       </${PageHead}>
       <${PageBody}>
     ${tab === 'trends'
-      ? html`<${BudgetTrends} bid=${bid} />`
+      ? html`<${BudgetTrends} bid=${bid} month=${month} />`
       : tab === 'cash-flow'
-      ? html`<${BudgetFlow} bid=${bid} />`
+      ? html`<${BudgetFlow} bid=${bid} month=${month} />`
       : tab === 'recurring'
       ? html`<${BudgetRecurring} bid=${bid} />`
-      : html`<${BudgetMonth} bid=${bid} />`}
+      : html`<${BudgetMonth} bid=${bid} month=${month} />`}
     </${PageBody}>
   `;
 }
 
-/** @param {{ bid: string }} p */
-function BudgetMonth({ bid }) {
-  const res = useApi(`/budgets/${bid}/month`);
+/** @param {{ bid: string, month: string }} p */
+function BudgetMonth({ bid, month }) {
+  const res = useApi(`/budgets/${bid}/month`, { month });
   const m = /** @type {any} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!m) return html`<${Loading} lines=${6} />`;
@@ -1018,9 +1032,9 @@ function BudgetMonth({ bid }) {
   `;
 }
 
-/** @param {{ bid: string }} p */
-function BudgetTrends({ bid }) {
-  const res = useList(`/budgets/${bid}/trends`);
+/** @param {{ bid: string, month: string }} p */
+function BudgetTrends({ bid, month }) {
+  const res = useList(`/budgets/${bid}/trends`, { month });
   const rows = /** @type {any[] | null} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!rows) return html`<${Loading} lines=${4} />`;
@@ -1031,9 +1045,9 @@ function BudgetTrends({ bid }) {
   `;
 }
 
-/** @param {{ bid: string }} p */
-function BudgetFlow({ bid }) {
-  const res = useApi(`/budgets/${bid}/cash-flow`);
+/** @param {{ bid: string, month: string }} p */
+function BudgetFlow({ bid, month }) {
+  const res = useApi(`/budgets/${bid}/cash-flow`, { month });
   const f = /** @type {any} */ (res.data);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   if (!f) return html`<${Loading} lines=${4} />`;

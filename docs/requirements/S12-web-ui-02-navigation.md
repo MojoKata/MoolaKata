@@ -123,8 +123,9 @@
          contracts (S3.2);
    6. **Budgets**: the list of budgets, the active one first and then the scenarios, with
       **New budget** (its method and options, and **Estimate from history**, S7.1); for one
-      budget, the month view with its reserves and moves (`?month=YYYY-MM` in its address
-      opens a month), **Where the money is**, the
+      budget, the month view with its reserves and moves (a month list of next month and the
+      twelve before it, and `?month=YYYY-MM` in its address opening any month), **Where the
+      money is**, the
       month's review, **Compare**, cash flow, trends, **Awaiting reimbursement**, recurring
       transactions and rules (S7.4). Beside the list, **Categories**: the household's tree,
       each with its kind, tax tag and who added it, with **Add category**, and for each

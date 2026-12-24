@@ -63,11 +63,6 @@ TABS.splice(3, 0, ['review', 'Review']);
 // Beside the list: the household's categories, every budget's (S12.2.6).
 TABS.splice(1, 0, ['categories', 'Categories']);
 
-/** The month shown, kept while moving between tabs and budgets. */
-const shown = signal('');
-/** The month the address last asked for (`?month=`), applied once. */
-let applied = '';
-
 /** @param {Date} d */
 function monthKey(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -79,18 +74,58 @@ function monthLabel(key) {
   return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * The month list's choices (S12.2.6): next month and the twelve before it, and the month shown
+ * when it is further back, as an address asked for it. The linked window offers the same, so
+ * every month a linked copy holds is reached as at its source (S11.3).
+ * @param {string} today @param {string} month
+ * @returns {[string, string][]}
+ */
+export function monthOptions(today, month) {
+  const [y, m] = today.split('-').map(Number);
+  const months = Array.from({ length: 13 }, (_, i) => monthKey(new Date(y, m - i, 1)));
+  if (!months.includes(month)) months.push(month);
+  return months.map((k) => [k, monthLabel(k)]);
+}
+
+/**
+ * A month a budget's screens show, kept while moving between tabs and budgets; `?month=YYYY-MM`
+ * opens that month once for each address, so the month list still moves it afterwards
+ * (S12.2.6).
+ */
+export class ShownMonth {
+  constructor() {
+    this.month = signal('');
+    this.applied = '';
+  }
+
+  /**
+   * The month to show, the address's when it asks for a new one, else this month at first.
+   * @param {string | undefined} asked @param {string} today
+   */
+  read(asked, today) {
+    if (asked && asked !== this.applied && MONTH.test(asked)) {
+      this.applied = asked;
+      this.month.value = asked;
+    }
+    if (!this.month.value) this.month.value = today.slice(0, 7);
+    return this.month.value;
+  }
+}
+
+/** The month shown, kept while moving between tabs and budgets. */
+const showing = new ShownMonth();
+const shown = showing.month;
+
 /** @param {{ id?: string, tab?: string }} p */
 export default function Budgets({ id, tab }) {
   const fmt = useFormats();
   useTitle('Budgets');
-  // `?month=YYYY-MM` opens that month (S12.2.6): a tour's link to a plan line or a move. Once
-  // for each address, so the month list still moves it afterwards.
+  // `?month=YYYY-MM` opens that month (S12.2.6): a tour's link to a plan line or a move.
   const { query, route } = useLocation();
-  const asked = query.month;
-  if (asked && asked !== applied && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked)) {
-    applied = asked;
-    shown.value = asked;
-  }
+  showing.read(query.month, fmt.today());
   const current = TABS.some(([k]) => k === tab) ? /** @type {string} */ (tab) : 'month';
   useGuide('budgets-' + current);
   const list = useList('/budgets', {}, ['share']);
@@ -99,13 +134,6 @@ export default function Budgets({ id, tab }) {
   if (!budgets) return html`<${Loading} lines=${6} />`;
   const [y, m] = fmt.today().split('-').map(Number);
   const now = new Date(y, m - 1, 1);
-  if (!shown.value) shown.value = monthKey(now);
-  const months = Array.from(
-    { length: 13 },
-    (_, i) => monthKey(new Date(now.getFullYear(), now.getMonth() + 1 - i, 1)),
-  );
-  // One asked for by the address, further back than the list goes, joins it (S12.2.6).
-  if (!months.includes(shown.value)) months.push(shown.value);
   const newBudget = () =>
     openDialog(BudgetDialog, {}).then(async (b) => {
       if (!b) return;
@@ -132,7 +160,7 @@ export default function Budgets({ id, tab }) {
     <div class="toolbar">
       <${Select} style=${{ maxWidth: '180px' }} aria-label="Month" id="f-month"
         value=${shown.value} onChange=${(/** @type {string} */ v) => (shown.value = v)}
-        options=${months.map((m) => [m, monthLabel(m)])} />
+        options=${monthOptions(fmt.today(), shown.value)} />
       <${Select} style=${{ maxWidth: '220px' }} aria-label="Budget" id="f-budget"
         value=${b.id} onChange=${(/** @type {string} */ v) => route(`/ui/budgets/${v}/${current}`)}
         options=${budgets.map((x) => [
