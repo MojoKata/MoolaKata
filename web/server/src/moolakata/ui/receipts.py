@@ -601,10 +601,13 @@ def _hearers(ctx, receipt_id: str) -> set[str]:
     (S9.6), gathered over the save's ops: a link taken away first leaves its readers among
     those who hear the receipt is deleted (S12.6)."""
     view = access_views.access_table(Receipt.__mapper__.local_table)
-    readers = ctx.s.scalars(
-        scoping.unscoped(
-            select(view.c.userId).where(view.c.targetId == receipt_id),
-            "the live stream: who reads a receipt",
+    # A set: who hears it, in no order.
+    readers = set(
+        ctx.s.scalars(
+            scoping.unscoped(
+                select(view.c.userId).where(view.c.targetId == receipt_id),
+                "the live stream: who reads a receipt",
+            )
         )
     )
     heard = ctx.notes.setdefault(f"receipt-readers:{receipt_id}", set())
