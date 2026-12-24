@@ -56,7 +56,7 @@ def ids(srv) -> dict[str, str]:
             .join(Lot, Lot.instrumentId == Instrument.id)
             .where(Lot.accountId == acct["brokerage"], Instrument.instrumentClass != "option")
         ).first()
-        item = s.scalars(select(Item).where(Item.accountId == acct["collectables"])).first()
+        item = s.scalars(select(Item).where(Item.accountId == acct["collectibles"])).first()
         kid = s.scalars(
             # System has no person (S10.1.10).
             select(Person).where(

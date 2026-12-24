@@ -5471,7 +5471,7 @@
  * @property {import('../kit/dec.js').Dec} proceeds
  * @property {import('../kit/dec.js').Dec} fees
  * @property {import('../kit/dec.js').Dec} gain
- * @property {boolean} collectable
+ * @property {boolean} collectible
  * @property {boolean} deductible
  */
 
@@ -5513,7 +5513,7 @@
  * @property {Array<BoxTotal>} boxes
  * @property {import('../kit/dec.js').Dec} shortTerm
  * @property {import('../kit/dec.js').Dec} longTerm
- * @property {import('../kit/dec.js').Dec} collectables
+ * @property {import('../kit/dec.js').Dec} collectibles
  * @property {import('../kit/dec.js').Dec} carryoverShort
  * @property {import('../kit/dec.js').Dec} carryoverLong
  * @property {import('../kit/dec.js').Dec} net
@@ -6149,7 +6149,7 @@
  * The sales the TXF file leaves out, by why, to be entered from the CSV (S8.2).
  * @typedef {Object} TxfLeftOut
  * @property {number} digital
- * @property {number} collectable
+ * @property {number} collectible
  * @property {number} noLot
  * @property {number} noBasis
  * @property {number} personalUse
@@ -6883,7 +6883,7 @@
  * @property {boolean} longTerm
  * @property {string} box
  * @property {string} account
- * @property {boolean} collectable
+ * @property {boolean} collectible
  * @property {("holding" | "return-of-capital" | "option" | "item")} kind
  * @property {boolean} lotMissing
  * @property {boolean} inherited

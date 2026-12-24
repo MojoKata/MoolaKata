@@ -105,7 +105,7 @@ class Sale(Model):
     proceeds: Money
     fees: Money
     gain: Money
-    collectable: bool  # taxed at the collectables rate (S1.10.5)
+    collectible: bool  # taxed at the collectibles rate (S1.10.5)
     deductible: bool  # a loss on personal-use property is not (S8.13)
 
 
@@ -265,7 +265,7 @@ def _sale(a: Account, it: Item, d: assets.Detail) -> Sale | None:
         proceeds=it.proceeds,
         fees=it.saleFees or Decimal(0),
         gain=g,
-        collectable=assets.is_collectable(a.type, it),
+        collectible=assets.is_collectible(a.type, it),
         deductible=not (g < 0 and it.personalUse),
     )
 

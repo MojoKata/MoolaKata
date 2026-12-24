@@ -126,7 +126,7 @@ def test_metals_at_spot_from_the_proxy_and_by_metal(server, jane):
 
 
 def test_valuations_staleness_and_depreciation(jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch", costBasis="9000", category="Watch")
     r = make(
         jane, "Valtn", itemId=watch["id"], date="2025-06-01", value="12500", source="appraisal"
@@ -169,18 +169,18 @@ def test_valuations_staleness_and_depreciation(jane):
 
 
 def test_a_sale_realizes_a_gain_flagged_for_tax(jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     coin = item(jane, coll["id"], name="1909-S VDB", costBasis="1500")
     out = saved(sell(jane, coin["id"], "2026-10-01", "2100", "100"))
     sale = out["sale"]
-    assert sale["gain"] == "500.00" and sale["collectable"] and sale["deductible"]
+    assert sale["gain"] == "500.00" and sale["collectible"] and sale["deductible"]
     assert out["value"] == "0.00"
     v = jane.get(f"/ui/api/accounts/{coll['id']}/items").json()
     assert v["value"] == "0.00"
     cars = new_account(jane, name="Car", type="vehicle")
     car = item(jane, cars["id"], name="Car", costBasis="30000", personalUse=True)
     sale = saved(sell(jane, car["id"], "2026-10-01", "20000"))["sale"]
-    assert sale["gain"] == "-10000.00" and not sale["deductible"] and not sale["collectable"]
+    assert sale["gain"] == "-10000.00" and not sale["deductible"] and not sale["collectible"]
     r = sell(jane, car["id"], "2020-01-01", "1")
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "sold-before-bought"
 
@@ -226,7 +226,7 @@ def test_a_home_with_improvements_a_mortgage_and_its_equity(jane):
 
 
 def test_documents_are_receipts_kept_with_the_item(jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     up = jane.post(
         "/ui/api/receipts",
@@ -245,7 +245,7 @@ def test_documents_are_receipts_kept_with_the_item(jane):
 def test_a_gifts_held_from_day_is_kept_and_refused_off_a_gift_or_after_it(jane):
     """S1.10.1, R3.11: the giver's holding is kept on a gift, read back, and cleared with it;
     on an item bought it is refused, as is a day after the one it was given."""
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     pen = item(jane, coll["id"], name="Pen", acquiredOn="2024-01-10", acquiredHow="gift",
                heldFrom="2001-05-01")  # fmt: skip
     got = jane.get(f"/ui/api/items/{pen['id']}").json()
@@ -266,7 +266,7 @@ def test_a_gifts_held_from_day_is_kept_and_refused_off_a_gift_or_after_it(jane):
 
 
 def test_others_read_but_cannot_change_items(server, jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     make_user(server, "john")
     john = sign_in(server, "john")
@@ -299,7 +299,7 @@ def test_a_homes_residence_periods_are_kept_with_it_and_refused_outside_its_days
     removed. Any home may keep them, nothing else."""
     me = _me(jane)
     homes = new_account(jane, name="Homes", type="real-estate")
-    coins = new_account(jane, name="Coins", type="collectables")
+    coins = new_account(jane, name="Coins", type="collectibles")
     home = item(jane, homes["id"], name="Elm St", acquiredOn="2020-01-10", costBasis="300000")
     rental = item(jane, homes["id"], name="Rental", acquiredOn="2020-01-10", costBasis="1")
     coin = item(jane, coins["id"], name="Coin")
@@ -667,11 +667,11 @@ def test_a_sales_gain_is_its_proceeds_less_fees_and_the_basis_when_sold():
     assert assets.gain(thing(), ds) is None
 
 
-def test_metals_and_collectables_are_taxed_as_collectables():
-    assert assets.is_collectable("precious-metals", thing())
-    assert assets.is_collectable("collectables", thing())
-    assert assets.is_collectable("other-asset", thing(valuation="spot"))
-    assert not assets.is_collectable("vehicle", thing())
+def test_metals_and_collectibles_are_taxed_as_collectibles():
+    assert assets.is_collectible("precious-metals", thing())
+    assert assets.is_collectible("collectibles", thing())
+    assert assets.is_collectible("other-asset", thing(valuation="spot"))
+    assert not assets.is_collectible("vehicle", thing())
 
 
 # ---------- what is read from the database ----------
@@ -907,7 +907,7 @@ def test_an_item_on_a_bound_is_kept_and_past_it_refused(jane, kw, refused):
 
 
 def test_an_item_keeps_its_words_trimmed_and_only_what_its_valuation_and_account_use(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     every = {"name": "  Watch  ", "category": " Watch ", "description": "  ", "location": " Safe ",
              "serial": "", "condition": " Mint ", "policy": " P-1 ", "notes": "  as typed ",
              "acquiredHow": "gift", "quantity": "2", "insuredValue": "50",
@@ -973,15 +973,15 @@ def test_items_are_only_in_physical_asset_accounts_and_stay_in_their_own(jane):
     )  # fmt: skip
     r = make(jane, "Item", accountId=checking["id"], name="X", acquiredOn=TODAY, costBasis="1")
     assert refused(r, 409) == [(None, "not-physical", "This account doesn't hold items.")]
-    coll = new_account(jane, name="Coll", type="collectables")
-    other = new_account(jane, name="Other", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
+    other = new_account(jane, name="Other", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     r = edit(jane, "Item", f"/ui/api/items/{coin['id']}", accountId=other["id"])
     assert refused(r) == [("accountId", "item-fixed", "An item stays in its account.")]
 
 
 def test_an_item_its_valuations_and_improvements_not_there_or_deleted_are_not_found(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     path = f"/ui/api/items/{coin['id']}"
     v = make(jane, "Valtn", itemId=coin["id"], date=TODAY, value="5").json()
@@ -1001,7 +1001,7 @@ def test_an_item_its_valuations_and_improvements_not_there_or_deleted_are_not_fo
 
 
 def test_a_reader_of_the_account_reads_its_items_and_changes_none(server, jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     v = make(jane, "Valtn", itemId=coin["id"], date=TODAY, value="5").json()
     m = make(jane, "Imprv", itemId=coin["id"], date=TODAY, description="Case", amount="5").json()
@@ -1022,7 +1022,7 @@ def test_a_reader_of_the_account_reads_its_items_and_changes_none(server, jane):
 
 
 def test_an_items_changes_are_told_in_its_accounts_activity(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     path = f"/ui/api/items/{coin['id']}"
     steps = [
@@ -1043,7 +1043,7 @@ def test_an_items_changes_are_told_in_its_accounts_activity(jane):
 
 
 def test_a_sale_has_amounts_of_zero_or_more_on_a_day_from_acquired_to_today(server, jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin", acquiredOn="2024-01-10")
     path = f"/ui/api/items/{coin['id']}"
     amount = ("amount-invalid", "Zero or more.")
@@ -1068,7 +1068,7 @@ def test_a_sale_has_amounts_of_zero_or_more_on_a_day_from_acquired_to_today(serv
     ]
     out = saved(edit(jane, "Item", path, soldOn="2024-01-10", proceeds="0", saleFees="0"))
     assert out["sale"] == {"soldOn": "2024-01-10", "proceeds": "0.00", "fees": "0.00",
-                           "gain": "-1000.00", "collectable": True, "deductible": True}  # fmt: skip
+                           "gain": "-1000.00", "collectible": True, "deductible": True}  # fmt: skip
     # Taken away, its amounts go with it and the item is held again: sent without the day,
     # they are a sale's no longer, refused at each (R3.11).
     words = "Not a field of the kind chosen."
@@ -1090,11 +1090,11 @@ def test_a_sale_shows_its_fees_and_only_a_loss_on_personal_use_property_isnt_ded
     assert (sale["fees"], sale["gain"], sale["deductible"]) == ("50.00", "0.00", True)
     business = item(jane, cars["id"], name="Van", costBasis="1000")
     sale = saved(sell(jane, business["id"], TODAY, "900"))["sale"]
-    assert (sale["gain"], sale["deductible"], sale["collectable"]) == ("-100.00", True, False)
+    assert (sale["gain"], sale["deductible"], sale["collectible"]) == ("-100.00", True, False)
 
 
 def test_a_valuation_is_zero_or_more_from_a_known_source_on_a_day_not_ahead(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     other = item(jane, coll["id"], name="Other")
 
@@ -1158,7 +1158,7 @@ def test_an_improvement_says_what_was_done_for_more_than_nothing_on_a_day_not_ah
 
 
 def test_an_items_history_is_its_value_at_each_months_end_and_today(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     # Acquired in November: its months run over the year's end.
     watch = item(jane, coll["id"], name="Watch", acquiredOn="2025-11-20")
     make(jane, "Valtn", itemId=watch["id"], date="2025-12-15", value="1100")
@@ -1179,7 +1179,7 @@ def test_an_items_history_is_its_value_at_each_months_end_and_today(jane):
 def test_an_items_history_is_its_own_route_and_never_comes_with_the_item(jane):
     """S1.10.6: the month-end series is asked when the Valuation tab opens; the item's own
     answer, saved or opened, carries none. One never valued is worth its basis each month."""
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     vase = item(jane, coll["id"], name="Vase", acquiredOn="2026-09-10", costBasis="500")
     assert "history" not in vase
     assert "history" not in jane.get(f"/ui/api/items/{vase['id']}").json()
@@ -1256,7 +1256,7 @@ def test_a_loan_is_secured_by_an_unsold_item_of_property_a_vehicle_or_another_as
     assert jane.get("/ui/api/items").json()["items"] == []
     kept = {}
     for name, type_ in (("Home", "real-estate"), ("Cars", "vehicle"), ("Boats", "other-asset"),
-                        ("Coll", "collectables"), ("Metals", "precious-metals")):  # fmt: skip
+                        ("Coll", "collectibles"), ("Metals", "precious-metals")):  # fmt: skip
         kept[name] = new_account(jane, name=name, type=type_)["id"]
     assert jane.get("/ui/api/items").json()["items"] == []
     for account, name in (("Home", "B house"), ("Cars", "A car"), ("Boats", "C boat"),
@@ -1275,7 +1275,7 @@ def test_a_loan_is_secured_by_an_unsold_item_of_property_a_vehicle_or_another_as
 
 
 def test_an_items_documents_come_with_it_and_a_change_to_them_changes_its_version(jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     ids_ = []
     for name in ("receipt.pdf", "appraisal.pdf"):
         up = jane.post(
@@ -1313,7 +1313,7 @@ def test_an_items_loans_are_the_live_ones_it_secures_with_what_is_owed_today(jan
 
 
 def test_an_item_and_its_parts_record_who_made_and_who_deleted_them(server, jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     v = make(jane, "Valtn", itemId=coin["id"], date=TODAY, value="5").json()
     m = make(jane, "Imprv", itemId=coin["id"], date=TODAY, description="Case", amount="5").json()
@@ -1339,7 +1339,7 @@ def test_an_item_changed_keeps_what_the_change_leaves_alone(jane):
 
 
 def test_an_item_changed_to_spot_has_its_metals_price_asked_for(server, jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     with server.db.read(unscoped="test") as s:
         assert assets.find_metal(s, "platinum") is None
@@ -1351,7 +1351,7 @@ def test_an_item_changed_to_spot_has_its_metals_price_asked_for(server, jane):
 
 
 def test_an_item_changed_by_someone_it_is_shared_with_is_told_to_its_owner(server, jane):
-    coll = new_account(jane, name="Coll", type="collectables")
+    coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     john_id = make_user(server, "john").id
     john = sign_in(server, "john")

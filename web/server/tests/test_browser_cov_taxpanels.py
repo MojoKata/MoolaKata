@@ -51,7 +51,7 @@ def property_(p):
     p["loans"] = [like(p["loans"], account="Cov loan", form="1098", securedBy=None,
                        interest="10", points="5", pointsPurpose="refinance", pmi="0")]  # fmt: skip
     p["rows"] = [*p["rows"], like([r for r in p["rows"] if r.get("kind") == "item"], kind="item",
-                                  description="Cov thing", sold="2026-01-02", collectable=False,
+                                  description="Cov thing", sold="2026-01-02", collectible=False,
                                   code=None, gain=None)]  # fmt: skip
     return p
 

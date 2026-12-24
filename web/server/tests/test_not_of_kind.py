@@ -100,7 +100,7 @@ def test_a_change_is_refused_only_the_foreign_fields_it_sends():
 # An item's acquisition, valuation and account (S1.10.1, S1.10.2)
 
 
-def _item(account_type: str = "collectables", **kw) -> list[FieldError]:
+def _item(account_type: str = "collectibles", **kw) -> list[FieldError]:
     body = UI.ItemIn(name="Cup", acquiredOn=dt.date(2024, 1, 10), costBasis=D(1), **kw)
     return raised(lambda: UI._values(body, account_type))
 
@@ -129,12 +129,12 @@ def test_a_field_another_item_has_is_refused_at_it(kw, field):
 @pytest.mark.parametrize(
     ("account_type", "kw"),
     [
-        ("collectables", {"acquiredHow": "gift", "heldFrom": dt.date(2001, 5, 1)}),
+        ("collectibles", {"acquiredHow": "gift", "heldFrom": dt.date(2001, 5, 1)}),
         ("vehicle", {"valuation": "depreciation", "depreciationRate": D(12)}),
         ("precious-metals", {"valuation": "spot", "metal": "gold", "unitWeight": D(1),
                              "weightUnit": "ozt", "purity": ".999", "sellPremium": D(2)}),
         ("real-estate", {"address": "1 Elm St", "closingCosts": D(900)}),
-        ("collectables", {"sellPremium": D(0), "address": "", "heldFrom": None}),
+        ("collectibles", {"sellPremium": D(0), "address": "", "heldFrom": None}),
     ],
 )  # fmt: skip
 def test_an_items_own_fields_and_empty_others_are_taken(account_type, kw):

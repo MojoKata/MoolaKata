@@ -62,7 +62,7 @@ RECONCILED = {
     "403b": True, "457b": True, "hsa": True, "529": True, "daf": True, "crypto-exchange": True,
     "cash": False, "crypto-wallet": False, "mortgage": False, "heloc": False, "auto-loan": False,
     "student-loan": False, "personal-loan": False, "loan": False, "precious-metals": False,
-    "collectables": False, "real-estate": False, "vehicle": False, "other-asset": False,
+    "collectibles": False, "real-estate": False, "vehicle": False, "other-asset": False,
 }  # fmt: skip
 
 

@@ -1,6 +1,6 @@
 # S1.10. Physical assets
 
-10. **Physical assets.** A physical-asset account (`precious-metals`, `collectables`,
+10. **Physical assets.** A physical-asset account (`precious-metals`, `collectibles`,
     `real-estate`, `vehicle`, `other-asset`) holds **items**:
     1. **Every item has** a name, a category, a description, the **date acquired**, how it
        was acquired (bought, a gift, inherited), the **cost basis** (price plus premium,
@@ -25,7 +25,7 @@
           valuation replaces it.
     3. **Precious metals** are summarized by metal (gold, silver, platinum, palladium): fine
        ounces held, average cost per ounce, value at spot, and gain. Forms: coin, bar, round
-       and jewelry. A numismatic coin worth more than its metal is a collectable instead.
+       and jewelry. A numismatic coin worth more than its metal is a collectible instead.
     4. **Real estate** keeps the address (optional), purchase price and closing costs,
        **improvements** (each added to the basis with its receipts), valuations, the loans
        secured by it (S1.9.5), and its **residence periods**: each one of the household's
@@ -42,8 +42,8 @@
        their periods with them (R3.10): they leave the home and its sale's time lived in, and a
        filed year the change moves is asked about and recorded as any change to it is (S2.8).
     5. **Selling** an item records the date, proceeds and fees (each needed: no fees is 0,
-       R3.11), and realizes a gain or loss, flagged on Form 8949 as a **collectable** where
-       it is one (metals included), which the tax tables tax at the collectables rate. A loss
+       R3.11), and realizes a gain or loss, flagged on Form 8949 as a **collectible** where
+       it is one (metals included), which the tax tables tax at the collectibles rate. A loss
        on personal-use property (a car, a home) is shown as not deductible (S8.13).
     6. **An account's chart** is its items' total value over time. The Items tab lists the
        items with cost basis, value, gain and age, and opens each one in three tabs:

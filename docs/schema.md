@@ -162,7 +162,7 @@ and each prefix is unique.
 | Imprt  | Import           | One file imported into an account, with the dates it covers.                                          |
 | Imprv  | Improvement      | An improvement to a property, added to its cost basis.                                                |
 | Instr  | Instrument       | A thing with a price: a stock, fund, coin, option contract or currency.                               |
-| Item   | Item             | A physical asset: metals, a collectable, a property or a vehicle, with how it is valued.              |
+| Item   | Item             | A physical asset: metals, a collectible, a property or a vehicle, with how it is valued.              |
 | LItem  | LinkedItem       | An item a link brings in, as the main database knows it: kind, owner and who it names.                |
 | Link   | Link             | A link with another MoolaKata server: its state, address and key.                                     |
 | LkCol  | LinkColor        | The color a user chose for a linked household's window.                                               |

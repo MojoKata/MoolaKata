@@ -97,7 +97,7 @@ def test_reload_after_a_change_elsewhere_names_each_document(browser, household,
     """S12.15.5: the item changed meanwhile (a document kept with it), Save says so and Reload
     reads it again: the document is listed by its file's name."""
     h = household
-    coll = made(make(h.c, "Acct", name="Cov coins", type="collectables"))
+    coll = made(make(h.c, "Acct", name="Cov coins", type="collectibles"))
     coin = made(make(h.c, "Item", accountId=coll["id"], name="Double eagle",
                      acquiredOn="2018-03-01", costBasis="2500"))  # fmt: skip
     path = f"/ui/accounts/{coll['id']}/items"

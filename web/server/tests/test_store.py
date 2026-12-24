@@ -1255,6 +1255,18 @@ def _clauses(sql: str) -> list[str]:
     return sorted(line.strip().rstrip(",").strip() for line in sql.splitlines() if line.strip())
 
 
+def _rev(number: str):
+    """A revision's module, by its number: its file's name starts with a digit, so it is
+    loaded from its path."""
+    import importlib.util
+
+    (path,) = (migrate.HERE / "alembic" / "versions").glob(f"{number}_*.py")
+    spec = importlib.util.spec_from_file_location(f"revision_{number}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _insert(conn, table: str, **values) -> None:
     """A row written as of the revision the database is at, its times and who did what it
     records (System) filled in where its table needs them and they aren't given."""
@@ -1283,7 +1295,7 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
     uid, gone = ids.new_id("User"), ids.new_id("User")
     pa, pb = ids.new_id("Persn"), ids.new_id("Persn")
     aid, iid, tid = ids.new_id("Acct"), ids.new_id("Imprt"), ids.new_id("Txn")
-    tag = ids.new_id("Tag")
+    tag, coins = ids.new_id("Tag"), ids.new_id("Acct")
     with engine.connect() as conn:
         command.upgrade(migrate.alembic_config(conn), "0001")
         conn.commit()
@@ -1293,6 +1305,9 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
         _insert(conn, "User", id=gone, personId=pb, username="john", displayName="John",
                 deleted=1, deletedAt=stamp, deletedById=uid)  # fmt: skip
         _insert(conn, "Account", id=aid, ownerId=uid, name="Checking", type="checking", deleted=0)
+        # The collector's items' type, as 0001 named it: 0003 renames it (S1.1).
+        _insert(conn, "Account", id=coins, ownerId=uid, name="Coins", type=_rev("0003").OLD,
+                deleted=0)  # fmt: skip
         _insert(conn, "Import", id=iid, accountId=aid, userId=uid, format="ofx",
                 fileName="a.ofx", fileHash="h", deleted=0)  # fmt: skip
         _insert(conn, "Transaction", id=tid, accountId=aid, date="2026-10-01", kind="deposit",
@@ -1340,6 +1355,8 @@ def test_revisions_carry_a_database_from_0001_to_head(tmp_path):
         assert tuple(tagged) == (uid, "coffee")
         setting = conn.exec_driver_sql('SELECT key, value, version FROM "Setting"').one()
         assert tuple(setting) == ("householdName", '"The Does"', 3)
+        types = conn.exec_driver_sql('SELECT name, type FROM "Account" ORDER BY name').all()
+        assert [tuple(r) for r in types] == [("Checking", "checking"), ("Coins", "collectibles")]
         migrated = dict(
             conn.exec_driver_sql("SELECT name, sql FROM sqlite_master WHERE type = 'table'").all()
         )

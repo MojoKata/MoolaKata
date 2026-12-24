@@ -78,7 +78,7 @@ def test_a_receipt_names_each_thing_it_is_kept_with_in_full(server):
     checking = new_account(c)
     shop = add(c, checking["id"], "-42.18", "2026-10-02", payee="Corner Store")
     nameless = add(c, checking["id"], "-7.50", "2026-10-03")
-    coll = new_account(c, name="Collectables", type="collectables")
+    coll = new_account(c, name="Collectibles", type="collectibles")
     watch = item(c, coll["id"], name="Watch")
     college = new_account(c, name="College")
     old = new_account(c, name="Old checking")
@@ -121,8 +121,8 @@ def test_a_receipt_names_each_thing_it_is_kept_with_in_full(server):
            date="2026-10-02", amount="-42.18", payee="Corner Store", label="Corner Store"),
         on("transaction", nameless["id"], transactionId=nameless["id"], **in_checking,
            date="2026-10-03", amount="-7.50", label="Transaction"),
-        on("item", watch["id"], accountId=coll["id"], accountName="Collectables",
-           payee="Watch", label="Watch in Collectables"),
+        on("item", watch["id"], accountId=coll["id"], accountName="Collectibles",
+           payee="Watch", label="Watch in Collectibles"),
         on("expense", books.id, **in_college, payee="Textbooks", label="Textbooks in College"),
         on("expense", fees.id, **in_college, payee="Expense", label="Expense in College"),
         on("account", old["id"], accountId=old["id"], accountName="Old checking",
@@ -164,8 +164,8 @@ def test_a_link_to_a_deleted_record_or_one_in_a_deleted_account_is_left_out(serv
 
     jane = make_user(server, "jane")
     c = sign_in(server, "jane")
-    coll = new_account(c, name="Collectables", type="collectables")
-    gone = new_account(c, name="Old collectables", type="collectables")
+    coll = new_account(c, name="Collectibles", type="collectibles")
+    gone = new_account(c, name="Old collectibles", type="collectibles")
     closed = new_account(c, name="Closed")
     watch, ring = item(c, coll["id"], name="Watch"), item(c, coll["id"], name="Ring")
     vase = item(c, gone["id"], name="Vase")
@@ -185,7 +185,7 @@ def test_a_link_to_a_deleted_record_or_one_in_a_deleted_account_is_left_out(serv
         assert not s.get(Item, vase["id"]).deleted, "the item itself is not deleted"
     with server.db.read(unscoped="test") as s:
         links = ui_receipts.row(s, s.get(Receipt, rid), access.READ, jane.id).links
-        assert [x.label for x in links] == ["Ring in Collectables"]
+        assert [x.label for x in links] == ["Ring in Collectibles"]
 
 
 def test_a_reader_of_its_tax_document_alone_is_told_what_else_it_is_kept_with_and_whose_it_is(

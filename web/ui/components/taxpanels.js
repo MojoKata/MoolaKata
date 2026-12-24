@@ -128,13 +128,13 @@ export function SummaryFigures({ b }) {
 
 /**
  * The sales TXF can't carry, counted by why (S8.2): "TXF leaves out 4 sales (3 digital
- * assets, 1 collectable): enter them from the CSV."
- * @param {{ digital: number, collectable: number, personalUse: number, noLot: number, noBasis: number }} n
+ * assets, 1 collectible): enter them from the CSV."
+ * @param {{ digital: number, collectible: number, personalUse: number, noLot: number, noBasis: number }} n
  */
 function txfLeftOut(n) {
   const kinds = /** @type {[number, string, string][]} */ ([
     [n.digital, 'digital asset', 'digital assets'],
-    [n.collectable, 'collectable', 'collectables'],
+    [n.collectible, 'collectible', 'collectibles'],
     [n.personalUse, 'personal-use loss', 'personal-use losses'],
     [n.noLot, 'sale without a lot', 'sales without a lot'],
     [n.noBasis, 'sale without its basis', 'sales without their basis'],
@@ -203,7 +203,7 @@ const gainColumns = (all) => [
     filter: { kind: 'text', value: (/** @type {any} */ r) => `${r.description} ${r.account}` },
     cell: (/** @type {any} */ r) =>
       html`${symbol(r.description)}<div class="small dim">${r.account}${
-        r.collectable ? ' · collectable' : ''
+        r.collectible ? ' · collectible' : ''
       }</div>`,
   },
   {
@@ -324,9 +324,9 @@ function Gains({ p }) {
             signed /></div>
           <div class="list-item"><span class="grow dim">Long term</span><${Amt} v=${d.longTerm}
             signed /></div>
-          ${num(d.collectables)
-            ? html`<div class="list-item"><span class="grow dim">Of it, collectables</span><${Amt}
-              v=${d.collectables} signed /></div>`
+          ${num(d.collectibles)
+            ? html`<div class="list-item"><span class="grow dim">Of it, collectibles</span><${Amt}
+              v=${d.collectibles} signed /></div>`
             : null}
           ${num(d.carryoverShort) || num(d.carryoverLong)
             ? html`<div class="list-item"><span class="grow dim">Loss carried from last year</span><${Amt}
@@ -892,7 +892,7 @@ function Property({ p }) {
             <div class="list-item">
               <div class="grow">${r.description}<div class="small dim">${date(
                 r.sold,
-              )}${r.collectable ? ' · collectable' : ''}${r.code === 'L'
+              )}${r.collectible ? ' · collectible' : ''}${r.code === 'L'
                 ? html`
                   ${' '}· <span tabindex="0" data-tip=${PERSONAL_LOSS}
                     aria-description=${PERSONAL_LOSS}>not deductible</span>

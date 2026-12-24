@@ -1,7 +1,7 @@
 # New Account: Details
 
 The new account's details, which its type decides. A physical asset's items (real estate, a vehicle,
-collectables, precious metals) are added after making the account, each with its purchase date, cost
+collectibles, precious metals) are added after making the account, each with its purchase date, cost
 basis, notes and documents.
 
 ## Name

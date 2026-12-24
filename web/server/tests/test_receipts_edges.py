@@ -174,7 +174,7 @@ def test_a_receipt_shared_to_read_is_kept_with_none_of_the_readers_things(server
     rid = upload(jane, png((4, 5, 6))).json()["id"]
     saved(attach(jane, rid, t["id"]))
     john = john_reads(server, jane, acct["id"])
-    coll = new_account(john, name="Collectables", type="collectables")
+    coll = new_account(john, name="Collectibles", type="collectibles")
     watch = item(john, coll["id"], name="Watch")
     r = edit(john, "Item", f"/ui/api/items/{watch['id']}", receiptIds={"add": [rid], "remove": []})
     refused(
@@ -191,7 +191,7 @@ def test_a_document_taken_off_an_item_and_put_back_is_a_new_link(server, jane):
     and the one taken away stays deleted."""
     from test_assets import item
 
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     rid = upload(jane, png((7, 8, 9))).json()["id"]
     path = f"/ui/api/items/{watch['id']}"
@@ -396,7 +396,7 @@ def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(serve
 
     acct = new_account(jane)
     t = add(jane, acct["id"], "-42.18", "2026-10-02", payee="Corner Store")
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     ring = item(jane, coll["id"], name="Ring")
     statement = new_account(jane, name="Old checking")
@@ -433,8 +433,8 @@ def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(serve
     labels = [x["label"] for x in jane.get(f"/ui/api/receipts/{rid}").json()["links"]]
     assert sorted(labels) == sorted([
         "Corner Store",
-        "Watch in Collectables",
-        "Ring in Collectables",
+        "Watch in Collectibles",
+        "Ring in Collectibles",
         "The statement of Old checking",
         "Books in Checking",
         "The gift Scarf",
@@ -450,7 +450,7 @@ def test_a_receipt_names_what_it_is_kept_with_leaving_out_what_was_deleted(serve
                     *(s.get(Donation, d.id) for d in gifts)):  # fmt: skip
             row.mark_deleted(SYSTEM)
     labels = [x["label"] for x in jane.get(f"/ui/api/receipts/{rid}").json()["links"]]
-    assert labels == ["Ring in Collectables"]
+    assert labels == ["Ring in Collectibles"]
     assert kept_with(server, rid) == 1
     with server.db.tx(unscoped="test") as s:
         s.get(Account, coll["id"]).mark_deleted(SYSTEM)
@@ -606,7 +606,7 @@ def test_a_link_to_an_item_or_a_donation_is_taken_away_by_who_changes_it(server,
     from test_assets import item
     from test_giving import donate, org
 
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     given = donate(jane, date="2026-04-01", kind="cash",
                    organizationId=org(jane, "Food Bank")["id"], amount="50")  # fmt: skip
@@ -670,7 +670,7 @@ def test_a_document_taken_off_an_item_is_that_receipts_link_to_that_item_alone(s
     first; each link names who attached it and, taken off, who took it."""
     from test_assets import item
 
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch, ring = (item(jane, coll["id"], name=n)["id"] for n in ("Watch", "Ring"))
     a, b = (upload(jane, png(c)).json()["id"] for c in ((7, 1, 1), (7, 2, 2)))
 
@@ -696,13 +696,13 @@ def test_a_document_taken_off_an_item_is_that_receipts_link_to_that_item_alone(s
 
 
 def test_a_receipt_is_kept_on_an_account_or_its_item_only_by_who_changes_the_account(server, jane):
-    """S9.6: John reads Jane's collectables account; none of his receipts is kept on it as a
+    """S9.6: John reads Jane's collectibles account; none of his receipts is kept on it as a
     statement, nor put on or taken off its item, refused as the account's."""
     from test_assets import item
 
     from moolakata.store.entities.assets import Item
 
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     watch = item(jane, coll["id"], name="Watch")
     john = john_reads(server, jane, coll["id"])
     rid = upload(john, png((7, 3, 3))).json()["id"]

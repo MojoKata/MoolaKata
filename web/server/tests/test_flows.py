@@ -58,7 +58,7 @@ def test_a_loan_without_terms_has_no_flows(server, jane):
 
 
 def test_an_item_comes_in_at_its_worth_and_leaves_at_what_its_sale_brought(server, jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     coin = make(jane, "Item", accountId=coll["id"], name="Coin", acquiredOn="2026-02-01",
                 costBasis="1000").json()  # fmt: skip
     saved(sell(jane, coin["id"], "2026-05-01", "2100", "100"))

@@ -222,14 +222,14 @@ def test_txf_counts_a_sale_without_a_lot_as_that_whatever_else_it_lacks():
     ]
     assert exports.txf_left_out(rows) == {
         "digital": 1,
-        "collectable": 2,
+        "collectible": 2,
         "personalUse": 2,
         "noLot": 3,
         "noBasis": 0,
     }
     assert exports.txf_left_out([row("E", basis=None), row("E", code="W", basis=None)]) == {
         "digital": 0,
-        "collectable": 0,
+        "collectible": 0,
         "personalUse": 0,
         "noLot": 0,
         "noBasis": 2,
@@ -244,7 +244,7 @@ def sched(**kw) -> ScheduleD:
         byBox={},
         shortTerm=D(0),
         longTerm=D(0),
-        collectables=D(0),
+        collectibles=D(0),
         carryoverShort=D(0),
         carryoverLong=D(0),
     )
@@ -264,9 +264,9 @@ def test_schedule_d_lines_give_each_box_and_the_terms_grouped():
     ]
 
 
-def test_schedule_d_lines_name_collectables_only_when_there_are_some():
-    assert exports.schedule_d_lines(sched(longTerm=D(5000), collectables=D(1500)))[1:] == [
-        "Of the long term, collectables (28% rate): 1,500.00."
+def test_schedule_d_lines_name_collectibles_only_when_there_are_some():
+    assert exports.schedule_d_lines(sched(longTerm=D(5000), collectibles=D(1500)))[1:] == [
+        "Of the long term, collectibles (28% rate): 1,500.00."
     ]
     assert len(exports.schedule_d_lines(sched(longTerm=D(5000)))) == 1
 

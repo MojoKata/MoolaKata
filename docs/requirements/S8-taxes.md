@@ -27,7 +27,7 @@ produces worksheets and exports. It never files, and says so (R1.16).
    it blank), or without its basis (never written as 0) is left out of it and entered from
    the CSV. A book with such
    rows counts them by why beside the TXF export (*TXF leaves out 4 sales (3 digital assets,
-   1 collectable): enter them from the CSV.*).
+   1 collectible): enter them from the CSV.*).
 3. **Wash sales** found (S3.8), with the disallowed amounts and the replacement lots, and
    the flags left for review, each also listed in the Issues (S8.4).
 4. **Missing or doubtful data**: lots without a basis, sales without a matching lot, options
@@ -98,8 +98,8 @@ produces worksheets and exports. It never files, and says so (R1.16).
 12. **Loans** (S1.9.6): mortgage interest, points (a purchase's in the year paid, a
     refinance's share of the year), PMI and property tax paid through escrow (Form 1098) per
     property, and student-loan interest (Form 1098-E).
-13. **Physical assets** (S1.10.5): sales of items, with collectables (metals included) marked
-    on Form 8949 for the collectables rate, and losses on personal-use property shown as not
+13. **Physical assets** (S1.10.5): sales of items, with collectibles (metals included) marked
+    on Form 8949 for the collectibles rate, and losses on personal-use property shown as not
     deductible. An inherited item is long-term on any sale; a gift held since the giver's day
     counts its term, and its date acquired, from that day (S1.10.1). An inherited item's date
     acquired reads *INHERITED*, as the form's instructions say, with the day it came beside

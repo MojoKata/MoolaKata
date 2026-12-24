@@ -26,7 +26,7 @@ GROUPS = {
     "crypto-exchange": "crypto",
     "crypto-wallet": "crypto",
     "precious-metals": "physical-assets",
-    "collectables": "physical-assets",
+    "collectibles": "physical-assets",
     "real-estate": "physical-assets",
     "vehicle": "physical-assets",
     "other-asset": "physical-assets",
@@ -67,7 +67,7 @@ LABELS = {
     "crypto-exchange": "Crypto exchange",
     "crypto-wallet": "Self-custody wallet",
     "precious-metals": "Precious metals",
-    "collectables": "Collectables",
+    "collectibles": "Collectibles",
     "real-estate": "Real estate",
     "vehicle": "Vehicle",
     "other-asset": "Other asset",
@@ -97,9 +97,9 @@ TAX = {
     "daf": None,  # deducted when contributed; its money is given away
     "crypto-exchange": "taxable",
     "crypto-wallet": "taxable",
-    # A sale's gain is taxable; metals and collectables at the collectables rate (S1.10.5).
+    # A sale's gain is taxable; metals and collectibles at the collectibles rate (S1.10.5).
     "precious-metals": "taxable",
-    "collectables": "taxable",
+    "collectibles": "taxable",
     "real-estate": "taxable",
     "vehicle": "taxable",
     "other-asset": "taxable",

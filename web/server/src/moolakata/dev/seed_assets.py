@@ -1,4 +1,4 @@
-"""Dev mode's physical assets (requirements S17.7): Jane's metals and collectables (one
+"""Dev mode's physical assets (requirements S17.7): Jane's metals and collectibles (one
 valued over a year ago, one sold), her car securing her car loan, and John's home with its
 improvements securing his mortgage, shared with Jane."""
 
@@ -99,7 +99,7 @@ def seed_assets(s, people: dict) -> None:
         location="Home safe",
         **spot,
     )
-    coll = account(jane, "Collectables", "collectables")
+    coll = account(jane, "Collectibles", "collectibles")
     watch = item(
         coll,
         jane,

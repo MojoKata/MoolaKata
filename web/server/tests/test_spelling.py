@@ -12,7 +12,8 @@ its first British word, a listed one fails when its count goes up, and fails too
 falls until the list is lowered to match, or the file taken off it.
 
 "cancelled" and "cancelling" are US spellings as well, and kept. A name from outside (a standard's
-attribute, a third party's field) is allowed in OUTSIDE with its reason."""
+attribute, a third party's field) is allowed in OUTSIDE with its reason, and a word one file
+keeps (a committed revision's stored value) in KEPT with its."""
 
 import json
 import re
@@ -64,7 +65,7 @@ meagre manoeuvre kilometre centimetre millimetre""")
 OTHERS = _words("""
 licence defence offence pretence cheque chequing catalogue dialogue analogue
 programme programmes judgement ageing acknowledgement artefact practise practising speciality
-specialities sceptic mould moulds moulded moulding plough kerb cosy aeroplane paediatric
+specialities sceptic collectable mould moulds moulded moulding plough kerb cosy aeroplane paediatric
 encyclopaedia anaemia anaesthe oestrogen haemorrhag orthopaedic mediaeval foetus pyjama
 moustache woollen yoghurt sulphur maths focussed focussing tyre tyres storey aluminium mum mums
 grey greys greyed greying greyish greyer greyness greyscale lightgrey darkgrey dimgrey
@@ -140,6 +141,17 @@ OUTSIDE_FILES = {
     "web/server/src/moolakata/keys/bip39-english.txt": "BIP-39's English word list (artefact)",
     "docs/external/schwab-py-LICENSE": "schwab-py's license, copied as it is",
     "docs/external/schwab-py-auth.rst": "schwab-py's page, copied as it is",
+}
+
+# Words a file keeps, each with its reason: a committed revision is never changed (S14.1.3),
+# so a stored value it names stays as it named it.
+KEPT = {
+    "web/server/src/moolakata/store/alembic/versions/0001_the_initial_schema.py": {
+        "collectable": "the account type as this revision made it, which 0003 renames",
+    },
+    "web/server/src/moolakata/store/alembic/versions/0003_collectibles.py": {
+        "collectable": "the account type as 0001 made it, which this revision renames",
+    },
 }
 
 # A string's escape runs into the word after it: "\tcolour" is a tab and "colour".
@@ -235,7 +247,8 @@ def scan(root: Path, names: list[str]) -> dict[str, list[Hit]]:
             text = data.decode()
         except UnicodeDecodeError:
             continue
-        if h := hits(name, text):
+        kept = KEPT.get(name, {})
+        if h := [x for x in hits(name, text) if x.word not in kept]:
             found[name] = h
     return found
 
@@ -392,6 +405,21 @@ def test_what_is_not_ours_or_not_text_is_not_read(tmp_path):
 
 def test_a_letter_that_lowers_into_two_keeps_the_lines_and_words_in_place():
     assert hits("a.md", "İstanbul İ\nİ colour\n") == [Hit(2, "colour", "colour")]
+
+
+def test_a_word_a_file_keeps_is_allowed_there_alone(tmp_path, monkeypatch):
+    monkeypatch.setitem(KEPT, "old.py", {"colour": "a stored value"})
+    found = _scan(tmp_path, {"old.py": "colour flavour\n", "new.py": "colour\n"})
+    assert {n: [h.word for h in x] for n, x in found.items()} == {
+        "old.py": ["flavour"],
+        "new.py": ["colour"],
+    }
+
+
+def test_each_kept_word_is_still_in_its_file():
+    for name, words in KEPT.items():
+        found = {h.word for h in hits(name, (paths.ROOT / name).read_text())}
+        assert set(words) <= found, f"{name} no longer holds {set(words) - found}: take it off KEPT"
 
 
 def test_every_us_word_and_outside_name_holds_a_british_word_and_each_outside_file_is_there():

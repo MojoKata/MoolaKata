@@ -1027,7 +1027,7 @@ def test_a_figure_a_past_year_doesnt_ship_is_the_earliest_years_that_has_it(serv
     assert (f["collegePublic"], f["slvOzPerShare"]) == (26000, 0.8634)  # 2025's, not 2026's
 
 
-@pytest.mark.parametrize("key", ["iraLimit", "collectablesRate", "rmdAge", "federalDueMonth"])
+@pytest.mark.parametrize("key", ["iraLimit", "collectiblesRate", "rmdAge", "federalDueMonth"])
 def test_no_figure_is_nan_or_infinite(key):
     """R3.11: a correction is a number, never NaN or an infinity, whatever its kind."""
     from moolakata.projections import modelfigures, taxtables
@@ -1042,7 +1042,7 @@ def test_no_figure_is_nan_or_infinite(key):
 @pytest.mark.parametrize(
     ("key", "value", "words"),
     [
-        ("collectablesRate", 101, "a percentage up to 100"),
+        ("collectiblesRate", 101, "a percentage up to 100"),
         ("iraLimit", -1, "a number, zero or more"),
         ("iraLimit", True, "a number, zero or more"),
         ("noSuchFigure", 1, "there is no such figure"),
@@ -1057,7 +1057,7 @@ def test_a_correction_is_of_its_figures_kind(key, value, words):
         taxtables.check(key, value)
     assert str(e.value) == words
     assert taxtables.check("iraLimit", 0) == 0  # zero, on the bound, is an amount
-    assert taxtables.check("collectablesRate", 100) == 100
+    assert taxtables.check("collectiblesRate", 100) == 100
 
 
 @pytest.mark.parametrize(

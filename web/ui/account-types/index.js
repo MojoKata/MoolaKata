@@ -22,7 +22,7 @@ import t15 from './student-loan.js';
 import t16 from './personal-loan.js';
 import t17 from './loan.js';
 import t18 from './precious-metals.js';
-import t19 from './collectables.js';
+import t19 from './collectibles.js';
 import t20 from './real-estate.js';
 import t21 from './vehicle.js';
 import t22 from './other-asset.js';

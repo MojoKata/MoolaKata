@@ -44,7 +44,7 @@ ACCOUNT_TYPES = (
     "crypto-exchange",
     "crypto-wallet",
     "precious-metals",
-    "collectables",
+    "collectibles",
     "real-estate",
     "vehicle",
     "other-asset",

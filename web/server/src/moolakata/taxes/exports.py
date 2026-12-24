@@ -96,9 +96,9 @@ def in_txf(r: Row) -> bool:
 
 def txf_left_out(rows: list[Row]) -> dict[str, int]:
     """The rows TXF can't carry, counted by why (S8.2): a digital asset's box (G to L), a
-    collectable's code C, a personal-use loss's code L, a sale without a lot to match (no day
+    collectible's code C, a personal-use loss's code L, a sale without a lot to match (no day
     bought to write), a sale without its basis."""
-    out = {"digital": 0, "collectable": 0, "personalUse": 0, "noLot": 0, "noBasis": 0}
+    out = {"digital": 0, "collectible": 0, "personalUse": 0, "noLot": 0, "noBasis": 0}
     for r in rows:
         if in_txf(r):
             continue
@@ -107,7 +107,7 @@ def txf_left_out(rows: list[Row]) -> dict[str, int]:
         elif r.box not in TXF_CODE:
             out["digital"] += 1
         elif r.code == "C":
-            out["collectable"] += 1
+            out["collectible"] += 1
         elif r.code == "L":
             out["personalUse"] += 1
         else:
@@ -229,8 +229,8 @@ def schedule_d_lines(d: ScheduleD) -> list[str]:
             f"adjustments {grouped(adj)}, gain or loss {grouped(gain)}"
         )
     out.append(f"Short term: {grouped(d.shortTerm)}. Long term: {grouped(d.longTerm)}.")
-    if d.collectables:
-        out.append(f"Of the long term, collectables (28% rate): {grouped(d.collectables)}.")
+    if d.collectibles:
+        out.append(f"Of the long term, collectibles (28% rate): {grouped(d.collectibles)}.")
     if d.carryoverShort or d.carryoverLong:
         out.append(
             f"Capital-loss carryover from last year: short {grouped(d.carryoverShort)}, "

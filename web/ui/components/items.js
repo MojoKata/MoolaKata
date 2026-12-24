@@ -241,7 +241,7 @@ export function Items({ a }) {
 // What the pills on an item's row and its sale mean (S12.19.3).
 const STALE = 'Its latest valuation is over a year old: a newer one keeps its value true.';
 const STALE_SOME = 'Valued over a year ago: newer valuations keep their value true.';
-const COLLECTABLE = 'Taxed as a collectable, flagged on Form 8949.';
+const COLLECTIBLE = 'Taxed as a collectible, flagged on Form 8949.';
 const PERSONAL = "A loss on property you used yourself isn't deductible.";
 
 /** The summary on a physical-asset account's Overview. */
@@ -363,7 +363,7 @@ function newItem(type, accountId) {
   return {
     accountId,
     name: '',
-    category: metals ? 'Coin' : type === 'collectables' ? 'Watch' : null,
+    category: metals ? 'Coin' : type === 'collectibles' ? 'Watch' : null,
     // Only a type that holds items has the Items tab (S1.10).
     valuation: BY_TYPE[type].physical,
     metal: metals ? 'gold' : null,
@@ -474,7 +474,7 @@ export function ItemDialog({ close, a, id }) {
                       options=${FORMS} />
                   </div>
                 `
-                : t === 'collectables'
+                : t === 'collectibles'
                 ? html`
                   <${RecField} rec=${rec} name="category" label="Category"
                     options=${CATEGORIES} />
@@ -549,7 +549,7 @@ export function ItemDialog({ close, a, id }) {
                   id="condition" />
                 <${RecField} rec=${rec} name="policy" label="Insurance policy" id="policy" />
               </div>
-              ${t === 'vehicle' || t === 'other-asset' || t === 'collectables'
+              ${t === 'vehicle' || t === 'other-asset' || t === 'collectibles'
                 ? html`
                   <${RecField} rec=${rec} name="personalUse" label="Used personally" />
                 `
@@ -956,9 +956,9 @@ function SaleCard({ it, rec }) {
         class="list-item"><span class="grow dim">${dec(s.gain).isNegative()
           ? 'Loss'
           : 'Gain'}</span><${Amt} v=${s.gain} signed /></div>
-      ${s.collectable || !s.deductible
+      ${s.collectible || !s.deductible
         ? html`<div class="toolbar">${
-          s.collectable ? html`<${StatePill} why=${COLLECTABLE}>collectable</${StatePill}>` : null
+          s.collectible ? html`<${StatePill} why=${COLLECTIBLE}>collectible</${StatePill}>` : null
         }${
           !s.deductible ? html`<${StatePill} why=${PERSONAL}>personal</${StatePill}>` : null
         }</div>`

@@ -153,7 +153,7 @@ The rulings the rest of the requirements apply.
     the same one (S11.10).
 19. **Beyond investments**: MoolaKata also covers **529 plans** (S1.8),
     **mortgages and other loans** with payoff and overpayment projections (S1.9, S6.10),
-    **physical assets** such as precious metals, collectables, property and vehicles, with
+    **physical assets** such as precious metals, collectibles, property and vehicles, with
     notes, purchase dates and cost basis (S1.10), **gifts** to the people in a user's life
     for their birthdays, anniversaries and holidays (S7.7, S7.8), and **charitable giving**
     against a target set as a percentage of income (S7.9).
@@ -239,7 +239,7 @@ The rulings the rest of the requirements apply.
     MoolaKata computes an **amortization schedule**. A **mortgage** is a loan secured by a
     property. An **overpayment** is principal paid beyond the schedule (S1.9).
 17. **Physical asset:** a thing of value that is not a security: precious metals,
-    collectables, property, a vehicle. A physical-asset account holds **items**, each with
+    collectibles, property, a vehicle. A physical-asset account holds **items**, each with
     its own purchase date, cost basis, valuations and notes (S1.10).
 18. **Person:** someone in the household's life: every user is one, and so are children,
     parents and friends who never sign in. A person has a name, sex, birthday and

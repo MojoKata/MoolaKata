@@ -148,7 +148,7 @@ def build(h) -> World:
     w.trade(ex, f"{y}-07-01", "sell", "ETH", "0.5", "3000")
     w.txn(ex, f"{y}-04-01", "0.00", kind="reward", symbol="ETH", quantity="0.01", price="2000")
     # A coin and a car sold, a cottage lived in and sold.
-    coll = w.acct("collectables", "TP collectables", "collectables")
+    coll = w.acct("collectibles", "TP collectibles", "collectibles")
     # Inherited: its 8949 row reads INHERITED for its date acquired (S8.13).
     coin = made(make(c, "Item", accountId=coll, name="TP coin", acquiredOn="2015-01-01",
                      acquiredHow="inherited", costBasis="1000"))  # fmt: skip
@@ -335,7 +335,7 @@ def _rows(page) -> dict[str, list[str]]:
 def test_form_8949_shows_each_sale_by_box_with_its_code(browser, world):
     """S8.1, S8.3, S2.2: a short gain in A, a short sale's loss there flagged for review
     (S3.8.5.1), a washed long loss in D with its W, a fund bought before 2012 in E, coins in C
-    before 2025, a coin in F as a collectable, a car's loss as personal use; shares moved in
+    before 2025, a coin in F as a collectible, a car's loss as personal use; shares moved in
     without their day bought dated Various; a sale with nothing to sell, its basis missing;
     Schedule D's totals with last year's carryover."""
     page, problems = opened(browser, world, YEAR, "gains", f'{ROWS}:has-text("10 KO")')
@@ -357,7 +357,7 @@ def test_form_8949_shows_each_sale_by_box_with_its_code(browser, world):
     # Sold with no lot to match: its day bought is missing, never its sale day.
     assert (msft[2], msft[5], msft[8]) == ("missing", "missing", "—")
     coin, car = rows["TP coin"], rows["TP car"]
-    assert (coin[0], coin[1], coin[6], coin[8]) == ("F", "TP coin TP collectables · collectable",
+    assert (coin[0], coin[1], coin[6], coin[8]) == ("F", "TP coin TP collectibles · collectible",
                                                     "C", "+$2,000.00")  # fmt: skip
     # Inherited: the form's INHERITED for its date acquired, the day it came below (S8.13).
     assert coin[2].split() == ["INHERITED", "Jan", "1,", "2015"]
@@ -367,7 +367,7 @@ def test_form_8949_shows_each_sale_by_box_with_its_code(browser, world):
                       ("F", "+$102,000.00")):  # fmt: skip
         assert f"Box {box} {gain}" in facts, facts
     assert "Short term +$300.00 Long term +$102,290.00" in facts
-    assert "Of it, collectables +$2,000.00" in facts
+    assert "Of it, collectibles +$2,000.00" in facts
     assert "Loss carried from last year $1,700.00" in facts
     washes = _text(page, _card("Wash Sales"))
     assert (
@@ -567,7 +567,7 @@ def test_the_education_panel_shows_the_529_students_and_gifts(browser, world):
 def test_the_loans_and_property_panel_shows_interest_and_sales(browser, world):
     """S8.12, S8.13: a mortgage's interest, its points that bought the home (all in the year
     paid), PMI and escrowed tax under the home it's secured by, a student loan's 1098-E; a
-    collectable and a personal-use loss sold, and a home lived in: its gain, years owned and
+    collectible and a personal-use loss sold, and a home lived in: its gain, years owned and
     its owner's years lived in."""
     page, problems = opened(browser, world, YEAR, "property", ':text("TP cottage sold")')
     loans = _text(page, _card("Loans (1098, 1098-E)"))
@@ -577,7 +577,7 @@ def test_the_loans_and_property_panel_shows_interest_and_sales(browser, world):
     ) in loans
     assert "TP student loan · 1098-E Interest $83.33" in loans
     sold = _text(page, _card("Physical Assets Sold"))
-    assert "TP coin May 1, 2021 · collectable +$2,000.00" in sold
+    assert "TP coin May 1, 2021 · collectible +$2,000.00" in sold
     assert "TP car May 1, 2021 · not deductible $0.00" in sold
     # Why is the words' tooltip (R3.12).
     why = page.locator(f'{_card("Physical Assets Sold")} .list-item:has-text("TP car") [data-tip]')
@@ -649,7 +649,7 @@ def test_the_summary_shows_the_years_figures_and_exports(browser, world):
     hrefs = [a.get_attribute("href") for a in exports.locator("a.btn").all()]
     assert hrefs == [f"{base}/8949.csv", f"{base}/moolakata.txf", f"{base}/summary.pdf"]
     assert " ".join(exports.locator(".notice").inner_text().split()) == (
-        "TXF leaves out 3 sales (1 collectable, 1 personal-use loss, 1 sale without a lot)"
+        "TXF leaves out 3 sales (1 collectible, 1 personal-use loss, 1 sale without a lot)"
     )
     status, kind, csv = page.evaluate(
         "async (u) => { const r = await fetch(u);"

@@ -592,13 +592,13 @@ def test_a_holding_valued_from_a_stale_statement_needs_its_owner(server, jane):
 
 
 def test_items_valued_over_a_year_ago_need_their_owner(jane):
-    coll = new_account(jane, name="Collectables", type="collectables")
+    coll = new_account(jane, name="Collectibles", type="collectibles")
     for name, day in (("Watch", "2025-06-01"), ("Pen", "2025-09-01"), ("Coin", "2026-01-01")):
         it = made(make(jane, "Item", accountId=coll["id"], name=name, acquiredOn="2024-01-10",
                         costBasis="1000"))  # fmt: skip
         made(make(jane, "Valtn", itemId=it["id"], date=day, value="1200", source="appraisal"))
     (a,) = attention(jane, "valuation-old")
-    assert a["text"] == "Collectables: 2 valuations over a year old" and a["count"] == 2
+    assert a["text"] == "Collectibles: 2 valuations over a year old" and a["count"] == 2
     assert a["link"] == f"/ui/accounts/{coll['id']}/items"
 
 
@@ -634,7 +634,7 @@ def test_stale_valuations_need_the_owner_of_an_open_account_each_once(server, ja
         new_account(jane, name=name, type="brokerage")["id"]
         for name in ("A Closed", "C Late", "D Empty", "E Kept")
     )
-    coins = new_account(jane, name="F Coins", type="collectables")
+    coins = new_account(jane, name="F Coins", type="collectibles")
     it = made(make(jane, "Item", accountId=coins["id"], name="Coin", acquiredOn="2024-01-10",
                    costBasis="100"))  # fmt: skip
     made(make(jane, "Valtn", itemId=it["id"], date="2025-06-01", value="120", source="appraisal"))
