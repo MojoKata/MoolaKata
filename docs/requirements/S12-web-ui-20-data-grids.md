@@ -2,7 +2,7 @@
 
 20. **Data grids.** The lists of records are one grid, the kit's (S17.3.10): Transactions,
     Activity, an account's Transactions and Holdings, a portfolio's Holdings, and each of
-    Positions' tabs. The same keys, look and behaviour hold on each; what differs is its
+    Positions' tabs. The same keys, look and behavior hold on each; what differs is its
     columns and what its rows open to. Its decisions and the libraries weighed are on [#680](https://github.com/MojoKata/MoolaKata/issues/680).
     Every list in the app is on it ([#932](https://github.com/MojoKata/MoolaKata/issues/932)),
     with no header where it is a list of choices (S12.20.18). A small table of figures (a
@@ -47,7 +47,7 @@
        or holds the keyboard and also opened by Alt+↓ on it. Its items, each with an icon in the place Filter's box
        takes, so their words line up: for the column, Sort ascending and Sort descending, and
        **Move**, a submenu: Move left, Move right, a divider, Pin left, Pin right and Unpin, each
-       shown off, its tooltip saying why, where it can't be done (the first of its neighbours,
+       shown off, its tooltip saying why, where it can't be done (the first of its neighbors,
        a column not pinned); after a divider, **Filter** and **Filters** (S12.20.17); then, after a divider, for the whole grid:
        1. **Reset**, a submenu: Columns, Filters (the filters in force, S12.20.17), Sorting, a
           divider, and All of these, each putting that part back as the screen sets it, and
@@ -93,7 +93,7 @@
        −$1,617.88*). While any of a group's rows show, its header is kept at the top, under
        the grid's header, its foot going no lower than the foot of the group's last row: as
        that row leaves, it pushes the header up, and the two scroll off together. The keyboard crosses a group's header row, keeping its column.
-    9. **Merged cells.** Where neighbouring rows hold the same value in a column (a report's
+    9. **Merged cells.** Where neighboring rows hold the same value in a column (a report's
        account), the value is shown once, in one cell as tall as those rows; its label stays
        under the grid's header while any of the cell shows. A summary row's label (an
        account's subtotal) runs across the columns before the figures. A merge stops at a

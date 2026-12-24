@@ -7,7 +7,7 @@
    background task finished (a backup, a re-encryption), a sign-up request (for admins), a new
    alert (its count, never its title), the badges' counts (S12.1.1.1; to each user a write
    or the clock moved them for), a save, bulk
-   categorise or rules applied (to the user who made it, so their other pages read again),
+   categorize or rules applied (to the user who made it, so their other pages read again),
    transactions written, by anyone or anything (to everyone who can read their accounts), a
    receipt read, by its id (to its owner), a receipt deleted, by its id (to everyone who could
    read it as the save began, through whatever it was kept with: its access, S9.6), an

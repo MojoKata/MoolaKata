@@ -139,7 +139,7 @@
        one Keep's tooltip names as setting it (S14.10.3) is the one that ends latest, then the
        first category by name; while records are still open, the first of them by category
        name; so a file names the same record every time. It never expires when Keep is on, when any of those
-       records has no period (a transfer, an uncategorised transaction, a category kept for ever, a
+       records has no period (a transfer, an uncategorized transaction, a category kept for ever, a
        physical-asset item, which has no category:
        [G#675](https://github.com/MojoKata/MoolaKata/issues/675)), or when it is attached to
        nothing. Expiry is worked out, never stored, so a changed

@@ -103,7 +103,7 @@ reason.
     of Preact's hands, and covers one control. preact-components' package is TSX on JSR with no
     provenance, renders Tailwind classes that need a CSS build beside the app's own, and its
     major version moves every few days. The ui-kit (S17.3.10) holds the controls instead, with
-    what it adapts from such a project copied in with its licence (S17.3.10.5), so each control
+    what it adapts from such a project copied in with its license (S17.3.10.5), so each control
     fits the drafts, the read persona and the refusals, and nothing new runs in the browser that
     the repository doesn't hold.
 27. **The browser's own date and time inputs** (`type="date"`, `type="time"`): typing steps

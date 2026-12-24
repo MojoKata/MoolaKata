@@ -173,10 +173,10 @@ Lines the design after the change won.
 | A form saved unchanged, and child records' identity | Bodies rebuilt from display figures; rows replaced on every save. Five defects found in review: corrupted plans, lost pairings, lost planned items, a lost amended filing, documents that couldn't be changed | Only changed fields sent; rows changed in place keep their ids. One table of 35 forms saved unchanged guards the whole class | 10 |
 | Edits across several records | Several requests per form; a failure part-way left a half-saved state | One transaction, all or nothing | 9 |
 | Write API surface | 86 PATCH/PUT/DELETE routes, each with its own checks, errors and version handling | One save route over 52 registered kinds; 5 other write routes left (sessions, keys, uploads) | 8 |
-| Form behaviour | Each form built its body, saved and showed errors its own way | About 30 forms share one dialog/form layer; 34 entity classes declare their rules | 7 |
+| Form behavior | Each form built its body, saved and showed errors its own way | About 30 forms share one dialog/form layer; 34 entity classes declare their rules | 7 |
 | Errors and questions | The first refusal stopped the request; a question per route | Every field error and every ask returned at once, each on its record and field; consent bound to `{code, id}` | 7 |
 | Losing typed work | Escape or a stray click dropped edits silently | Discard prompt, the browser's leave-page prompt, and a notice when a session ends | 6 |
-| Tests | Per-route and per-form tests, no test for the defect class | One saved-unchanged table, the shared behaviour tested once, a helper that edits as a form does; test code grew by about 1,800 lines | 6 |
+| Tests | Per-route and per-form tests, no test for the defect class | One saved-unchanged table, the shared behavior tested once, a helper that edits as a form does; test code grew by about 1,800 lines | 6 |
 | New parent with new children | The server made ids, so new records couldn't reference each other before saving | Client-made, time-ordered ids, checked by the server; tests need a frozen clock and counted ids | 5 |
 | Side effects | Each route fired its events, alerts and jobs, sometimes several times per form | Once after commit, de-duplicated | 4 |
 | Data model | Some link tables with values had composite keys only | Every editable row has its own id; migrations needed | 3 |
@@ -198,5 +198,5 @@ Lines the code before the change won.
 
 **Verdict.** After wins every line scored 6 or higher. Before wins only lower-impact lines:
 simpler access for outside clients, less server code, a gentler outcome for a rare concurrent
-edit, one place for rules, readable logs and unlimited batch size. The trade favours
+edit, one place for rules, readable logs and unlimited batch size. The trade favors
 Draft/Record wherever the application is the only caller of its write API.

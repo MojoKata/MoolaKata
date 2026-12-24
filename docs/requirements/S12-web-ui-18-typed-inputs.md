@@ -104,7 +104,7 @@
            the field.
     12. **Several of a list** (a record's tags, a gift's people): each chosen item is a chip
         with its own ×, and after them a box to type in; a tag's chip, here and in the list,
-        is drawn in its colour, with a padlock when it is private (S2.6.1.5). Typing lists
+        is drawn in its color, with a padlock when it is private (S2.6.1.5). Typing lists
         those whose name holds what was typed anywhere, case aside (tags most used first,
         people by name), with none highlighted until ↓ or ↑ reaches one; Enter, or a comma,
         adds the one highlighted, or the one whose name is what was typed, and the list stays
@@ -153,7 +153,7 @@
            1** to **3**, kept as the note's own levels 1 to 3), bulleted and numbered lists
            (three deep at most), quotes, **Pre-formatted** blocks (text kept as typed, in a
            fixed-width font, with no other formatting), and on its words bold, italic,
-           underline, strikethrough, a one-colour highlight, **Monospace** and links. A pasted
+           underline, strikethrough, a one-color highlight, **Monospace** and links. A pasted
            image, file or table's frame is left out (a table's cells come in as paragraphs,
            #57 for images), as is anything else not named here.
         2. **The toolbar** above the text: a list of the block's kind (*Paragraph · Heading 1 ·
@@ -175,7 +175,7 @@
            Ctrl/Cmd+Enter or Ctrl/Cmd+click opens it, a plain click places the caret. An
            address of this server's own pages is kept as the page alone (`accounts/Acct_…`),
            so it opens on whichever server shows the note: a linked household's window opens
-           it under its own address, and draws it as its text, greyed, saying *Not shared with
+           it under its own address, and draws it as its text, grayed, saying *Not shared with
            you*, where that page isn't shown there. Other addresses of this server (its files,
            its API), other schemes and an address with a password in it are refused at the
            address.

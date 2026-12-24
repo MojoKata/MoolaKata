@@ -7,7 +7,7 @@
    Sankey from each income category to the top-level categories spent or saved in, and what
    was left; one named like another is shown by its place in the tree, *Income › Interest*),
    trends of a category over 12 months, what is
-   uncategorised and what left or entered the budget, to sort, **Awaiting reimbursement**
+   uncategorized and what left or entered the budget, to sort, **Awaiting reimbursement**
    (S2.9), the month's moves, **Where the money is** (S7.10.4), the month's review (S7.14),
    and **Compare** (S7.12.3). Reports and charts are on these screens; budgets have no
    export.

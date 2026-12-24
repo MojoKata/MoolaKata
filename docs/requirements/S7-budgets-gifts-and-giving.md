@@ -14,7 +14,7 @@ charitable giving. Each first-level item has a file of its own.
 | **S7.6** | [Budget alerts](S7-budgets-gifts-and-giving-06-alerts.md) | from the active budget: cash before payday |
 | **S7.7** | [Gift plans and occasions](S7-budgets-gifts-and-giving-07-gift-plans.md) | a plan per occasion, its givers, receivers, budget and dates, and what is coming up |
 | **S7.8** | [Gifts](S7-budgets-gifts-and-giving-08-gifts.md) | within a plan or direct, ideas, gifts received, history, who sees what, a deleted person, the gift-tax flag and Activity |
-| **S7.9** | [Charitable giving](S7-budgets-gifts-and-giving-09-giving.md) | the giving plan, its income, donations, organisations and pledges, and the Giving screen |
+| **S7.9** | [Charitable giving](S7-budgets-gifts-and-giving-09-giving.md) | the giving plan, its income, donations, organizations and pledges, and the Giving screen |
 | **S7.10** | [Reserves](S7-budgets-gifts-and-giving-10-reserves.md) | money set aside month by month, where it is held and what is to move |
 | **S7.11** | [Moves](S7-budgets-gifts-and-giving-11-moves.md) | money put from one category into another for a month |
 | **S7.12** | [The active budget and scenarios](S7-budgets-gifts-and-giving-12-active-and-scenarios.md) | the one a user follows, scenarios, comparing and copying |

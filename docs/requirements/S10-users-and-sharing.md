@@ -122,7 +122,7 @@
    | **Account** | its transactions, holdings, positions and receipts; a loan's payoff plans and a physical-asset account's items |
    | **Portfolio** | its charts and the accounts in it, as S5.1 says |
    | **Budget** | its plan (a line per category), moves, leave-outs, actuals, reserves and trends (S7.1) |
-   | **Giving plan** | its target, pace, donations and organisations (S7.9.1) |
+   | **Giving plan** | its target, pace, donations and organizations (S7.9.1) |
    | **Tax book** | its panels, filings and documents (S8.14.3) |
    | **Projection** | its inputs, results and tracking (S6) |
    | **Person** | a private person: their name, birthday and relationships (S10.10.2) |
@@ -134,7 +134,7 @@
    1. **read**: see everything about it. A read share cannot change it, attach receipts or
       re-share it.
    2. **write**: also change what the item holds: for an account, add and edit transactions,
-      import, categorise and attach receipts; for the other kinds, edit their entries. A
+      import, categorize and attach receipts; for the other kinds, edit their entries. A
       write share cannot delete the item, change its sharing, change its settings or what it
       covers (an account's settings are what its Settings tab holds: its name, institution,
       mask, method, opening balance and its date, how it is kept, when it closed and whether

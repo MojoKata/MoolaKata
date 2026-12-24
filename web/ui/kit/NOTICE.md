@@ -1,13 +1,13 @@
 # Copied code in the ui-kit
 
-What the ui-kit adapts from an open-source project keeps that project's licence (requirements
+What the ui-kit adapts from an open-source project keeps that project's license (requirements
 S17.3.10.5). Each file below says so in its first line, and the dependency register lists it
 (`docs/dependencies.md`, Copied code). Nothing here updates on its own: a later fix in the project
 is copied as a change of its own, read like any other.
 
 ## preact-components
 
-- **Project:** preact-components, MIT licence. Copied from the fork
+- **Project:** preact-components, MIT license. Copied from the fork
   [MojoKata/preact-components](https://github.com/MojoKata/preact-components) at commit
   `5be54c4069a2d3b3bec8508c41abe79a2ff5b4e0` (its release 14.6.0), which follows
   [spy4x/preact-components](https://github.com/spy4x/preact-components).
@@ -24,7 +24,7 @@ is copied as a change of its own, read like any other.
   the project's `system/calendar.tsx`, none of its code: six weeks whatever the month, and the days
   of the months beside it left blank.
 
-### Its licence
+### Its license
 
 ```
 MIT License

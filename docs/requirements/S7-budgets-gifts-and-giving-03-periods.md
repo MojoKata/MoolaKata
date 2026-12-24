@@ -4,8 +4,8 @@
    remains.
    1. **What counts**: the transactions in the budget's accounts, by their categories:
       spending as spent, income as received, savings as saved. A split transaction counts
-      through its splits. A transaction is **uncategorised** while it has neither a category
-      nor splits, or a split of it has none: the Transactions screen's *Uncategorised* filter
+      through its splits. A transaction is **uncategorized** while it has neither a category
+      nor splits, or a split of it has none: the Transactions screen's *Uncategorized* filter
       lists those, and a month's count of them (S7.4) leaves out what the budget leaves out
       (S7.3.5). A refund in an expense category lowers its spending, in the month it lands.
       A pending transaction doesn't count until it posts. Matched transfers between
@@ -59,7 +59,7 @@
        each month, account and category: the signed total and the first day it was counted
        (which orders a card's charges, S7.13.2); and for each month and account, what moved
        out to or in from accounts the budget doesn't count with no category to count it by
-       (S7.3.2), how many of its transactions are uncategorised, and, in an envelope budget,
+       (S7.3.2), how many of its transactions are uncategorized, and, in an envelope budget,
        its month-end balance and what the budget's own accounts paid to it as a card
        (S7.13.2). A month's figure for a category is the sum over its accounts. A linked copy
        is sent the totals of every month the budget has figures for, from the first

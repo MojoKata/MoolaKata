@@ -91,7 +91,7 @@
             types it, and saves. Only that page is read twice, never the whole file, and a
             page with no text layer is read by OCR once.
       2. **Images and scanned PDFs** are prepared first. Pillow applies the EXIF orientation,
-         converts HEIC, converts to greyscale, and scales the long side to 2,000 pixels.
+         converts HEIC, converts to grayscale, and scales the long side to 2,000 pixels.
          pypdfium2 renders at 300 DPI at most 3 of a PDF's pages without a text layer, the
          first ones.
       3. **RapidOCR** (the `rapidocr` package on **ONNX Runtime**, CPU only) runs the
@@ -101,20 +101,20 @@
       4. **Lines are put in reading order** from their boxes, and amounts that the
          recognizer split are joined (`14 2.18` → `142.18`).
       5. **The field parser** (MoolaKata's own code, rules plus tests):
-         1. **total**: the amount on a line labelled TOTAL, AMOUNT DUE, BALANCE DUE, GRAND
+         1. **total**: the amount on a line labeled TOTAL, AMOUNT DUE, BALANCE DUE, GRAND
             TOTAL or similar, skipping SUBTOTAL, TAX, CHANGE, CASH, SAVINGS and TIP lines,
             preferring the last such line; failing that, the largest amount;
          2. **date**: every common format (`10/09/2026`, `2026-10-09`, `09 OCT 26`,
             `Oct 9, 2026`), the most plausible one: not in the future, not before the
             account's opening;
-         3. **merchant**: from the top lines, normalised by the user's payee rules (S2.7), or,
+         3. **merchant**: from the top lines, normalized by the user's payee rules (S2.7), or,
             when no rule renames it, matched against the payees of their own accounts'
             transactions: one with the same words, or all of the shorter name's when it has
             two or more, store numbers and words of two letters left out (*Blue Bottle Coffee
             #042* is *Blue Bottle Coffee Hayes Valley*; *Kroger* is never *Kroger Fuel*), the closest,
             then the most used, taking its place;
          4. **card**: `XXXX1234`, `****1234`, `ending in 1234`;
-         5. **tax**: the amount on a line labelled TAX, SALES TAX, HST, GST or VAT, not a
+         5. **tax**: the amount on a line labeled TAX, SALES TAX, HST, GST or VAT, not a
             total's;
          6. **lines**: each line above the first subtotal, total or tax line that ends in an
             amount: its description, its quantity and unit price where printed (`2 @ 3.49`,
@@ -217,7 +217,7 @@
          from the receipt is marked *read from the receipt* until a person changes it, and
          is then theirs. **Add Line** adds one, typed; **Remove** takes a line away, shown off
          while something uses it, its tooltip saying what (*Part of the split of Whole Foods,
-         Oct 3*, *Part of the gift Watercolour set*). Lines are saved with the receipt's one
+         Oct 3*, *Part of the gift Watercolor set*). Lines are saved with the receipt's one
          **Save** (S12.15.4), with its other fields.
       3. **Adding up.** The lines and the receipt's tax add up to its amount, or the receipt
          is flagged *The lines don't add up to the total*, showing the lines' sum, the tax

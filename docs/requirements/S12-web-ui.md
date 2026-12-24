@@ -8,7 +8,7 @@ updates, linked households' windows and Alerts. Each first-level item has a file
 | **S12.1** | [Frame](S12-web-ui-01-frame.md) | the sidebar, help pane, toasts and shared components drawn around every signed-in screen |
 | **S12.2** | [Navigation](S12-web-ui-02-navigation.md) | the entries in order, each screen and its tabs |
 | **S12.3** | [Privacy mode](S12-web-ui-03-privacy-mode.md) | blurring every amount on the page |
-| **S12.4** | [Numbers](S12-web-ui-04-numbers.md) | figures, signs and colours |
+| **S12.4** | [Numbers](S12-web-ui-04-numbers.md) | figures, signs and colors |
 | **S12.5** | [A price's age](S12-web-ui-05-price-age.md) | every price-derived value's age, and the header's last update |
 | **S12.6** | [Live updates](S12-web-ui-06-live-updates.md) | the event stream and what it refreshes |
 | **S12.7** | [Help pane](S12-web-ui-07-help-pane.md) | the guides that follow the focus, on every screen |

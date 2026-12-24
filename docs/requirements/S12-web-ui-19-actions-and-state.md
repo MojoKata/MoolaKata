@@ -23,7 +23,7 @@
        already holds that action. It stands in for a result with nothing in it: something goes
        here, and there is none (or, for a list loaded on asking, *Press Load to see them*),
        never an explanation, which is the guide's.
-    3. **A count or a status**: a pill on the card's header or the row (*3 uncategorised*,
+    3. **A count or a status**: a pill on the card's header or the row (*3 uncategorized*,
        *overdue*), its one sentence of explanation its tooltip, reached by the keyboard. Its
        name is one word wherever its row or card makes the meaning clear, two at most, beside
        any value it counts; the rest goes into the tooltip.

@@ -63,7 +63,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
          and knows its API: under 1,000 lines of code is **green**, 1,000 to 1,999
          **yellow**, and 2,000 or more **red**, a driver to read again before it grows. Lines
          of code leave out blank lines, comments and docstrings. Each driver's count and its
-         colour's icon (🟢, 🟡, 🔴) are listed with it in the connector protocol's table of
+         color's icon (🟢, 🟡, 🔴) are listed with it in the connector protocol's table of
          drivers (§6), and a test fails when one there is out of date, never for the size
          itself.
       2. **The core** (the vault, keys, signing, the client, the loop, the socket and the
@@ -262,7 +262,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
 5. **Status and alerts.** Every 5 minutes, after each run, and every 15 seconds for up to 10
    minutes while a Connection waits for a sign-in (so an address pasted back is exchanged at
    once, S18.7.1), the connector reports, signed. Locked, with its status key, it says only
-   that, and is answered with an acknowledgement. Unlocked, with its action key, it reports
+   that, and is answered with an acknowledgment. Unlocked, with its action key, it reports
    each Connection's state and last run (*ok, 14 new*; *needs a sign-in*; *failing: the institution refused the
    password*) with the institution accounts it found (name and last four digits, S18.6.1). The
    answer carries what waits for the connector: each live Connection with its settings and
@@ -478,6 +478,6 @@ ask it for anything. People give it its words on **its page**, which it serves i
        standard library's HTTP server and `ssl` and the `cryptography` the core has
        (S18.1.2). Its content policy allows its own stylesheet and nothing else; forms post
        only to itself, and one from another origin is refused; no answer is cached or framed;
-       a form's body is at most 16 KB. Its stylesheet uses MoolaKata's colour and type tokens,
+       a form's body is at most 16 KB. Its stylesheet uses MoolaKata's color and type tokens,
        light and dark as the browser prefers, and a test fails when the two differ, so they
        read as one product.

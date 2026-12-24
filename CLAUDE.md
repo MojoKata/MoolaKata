@@ -54,10 +54,10 @@ the same rule. Status goes in the repository's root README (the product and its 
 - A section file past 500 lines moves its first-level items to their own files
   (`S1-accounts-02-brokerage.md` holds S1.2) and keeps a summary with a table of them.
 - **Gaps and later work are GitHub issues** on MojoKata/MoolaKata: an area named but not yet
-  specified is labelled `gap` (its rank, High, Medium or Low, in its body), work planned for
+  specified is labeled `gap` (its rank, High, Medium or Low, in its body), work planned for
   after the first release `future`. A section cites one by number, linked to the issue:
   `[G#581](https://github.com/MojoKata/MoolaKata/issues/581)` for a gap, `[F#560](…)` for later
-  work, `[#583](…)` for any other issue. What MoolaKata does not do is a closed issue labelled
+  work, `[#583](…)` for any other issue. What MoolaKata does not do is a closed issue labeled
   `no`, cited `[NO#585](…)`. When the build reaches a gap, propose a reasonable
   solution for the average cases (a Schwab brokerage account, a UMB bank account), write it
   into its section, file what is still open as a new `gap` issue, and close the old one.
@@ -70,7 +70,7 @@ the same rule. Status goes in the repository's root README (the product and its 
 ## Free standing
 
 This repository is self-contained. Docs, mockups and code describe MoolaKata in its own terms
-and never refer to other projects as the source of a design or behaviour.
+and never refer to other projects as the source of a design or behavior.
 
 ## US English
 

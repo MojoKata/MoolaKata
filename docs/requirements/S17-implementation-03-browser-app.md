@@ -42,8 +42,8 @@
       rules (S11.10.1.1); a page of a release its source no longer runs is told to reload, as
       a page from before an upgrade is.
    6. **Plain CSS** with custom properties and `@layer`: the ui-kit's theme (S17.3.10:
-      `tokens.css`, colours and sizes, dark first; `kit.css`, its controls), then the app's
-      `base.css` and `components.css`, which draw their colours and sizes from the tokens.
+      `tokens.css`, colors and sizes, dark first; `kit.css`, its controls), then the app's
+      `base.css` and `components.css`, which draw their colors and sizes from the tokens.
       Icons are one SVG sprite, the kit's.
    7. **The server is the only state.** The browser remembers only how the page looks: theme,
       sidebar, help pane, a tour's width, each data grid's sort and columns as arranged
@@ -119,7 +119,7 @@
          pencil or eye, S12.19.5).
    10. **The ui-kit** (`web/ui/kit/`): the app's controls and theme as a package of their own,
        which the app builds on and which never imports the app.
-       1. **What it holds**: the theme (`theme/tokens.css`, every colour, size and radius as a
+       1. **What it holds**: the theme (`theme/tokens.css`, every color, size and radius as a
           custom property, dark first and then light, the palette's keys among them, S12.8.1; `theme/kit.css`, the controls' styles,
           drawn only from the tokens; the icon sprite); the HTM binding (`kit/html.js`, which
           `app/html.js` passes on); the value types (exact decimals, durations, the kinds of
@@ -169,9 +169,9 @@
           demo's number is its place in that list, so one added goes at the end and one
           removed leaves its place empty, and no id is given to another demo. An address
           naming an id (`#D4`) opens its page with the demo in view.
-       5. **Copied code**: what the kit adapts from an open-source project keeps its licence.
+       5. **Copied code**: what the kit adapts from an open-source project keeps its license.
           `kit/NOTICE.md` names the project, the commit and what was taken into each file,
-          with the licence's text; each such file says so in its first line; the dependency
+          with the license's text; each such file says so in its first line; the dependency
           register lists it (S17.2.1). It is never updated on its own: a later fix there is
           copied as a change of its own, read like any other.
        6. **The data grid** (S12.20) is `kit/grid/`. TanStack Table holds its columns (groups,
@@ -221,22 +221,22 @@
              Tag** there (S12.18.12.1).
 
           The picker knows nothing of the records behind its chips: each item comes in as its
-          key, name and uses, and how its chip looks (a tag's colour and padlock, S2.6.1.5),
+          key, name and uses, and how its chip looks (a tag's color and padlock, S2.6.1.5),
           and the keys chosen go out. Each mode has a demo of its own on the picker's kit page
           (S17.3.10.4), with the kit's tests of it.
-       9. **The colour picker button** (`ColourButton`): a button that shows either the palette
-          icon or a small swatch of the colour it holds, its caller's choice, and opens the one
-          popup menu (S12.1.3) of the palette's colours (S12.8.1), each drawn as a swatch by
+       9. **The color picker button** (`ColourButton`): a button that shows either the palette
+          icon or a small swatch of the color it holds, its caller's choice, and opens the one
+          popup menu (S12.1.3) of the palette's colors (S12.8.1), each drawn as a swatch by
           its key, in a column, the one it holds marked. It holds and gives a key (`c3`),
-          never a colour, a key past the palette held as the colour it folds onto
+          never a color, a key past the palette held as the color it folds onto
           (S12.8.1.3). A click on a swatch, or Enter on the one ↑ and ↓ have reached, sets
-          the colour and closes the menu; Escape, or a click or focus outside it, closes it
-          unchanged. Each swatch is named for a screen reader by its colour (*teal*), and the
-          menu by what it colours (*Colour for “work”*). A linked household's (S12.10.3.2),
-          the household avatar's (S16.1.1) and a tag's (S2.6.1.5) colours are picked with it.
+          the color and closes the menu; Escape, or a click or focus outside it, closes it
+          unchanged. Each swatch is named for a screen reader by its color (*teal*), and the
+          menu by what it colors (*Color for “work”*). A linked household's (S12.10.3.2),
+          the household avatar's (S16.1.1) and a tag's (S2.6.1.5) colors are picked with it.
           Off (`disabled`), it opens nothing, its tooltip the caller's reason. It has its own
           page among the kit's pages (S17.3.10.4), with a demo of each look, of a key past the
           palette and of it off, and the kit's tests of it. The palette itself is the kit's
           (`palette.js`, its keys' names and the folding of a key, beside the theme's tokens),
           and a test holds that every theme in `tokens.css` sets the same keys, as many as
-          the palette has, each with a text colour that reads on it at 4.5:1 or better.
+          the palette has, each with a text color that reads on it at 4.5:1 or better.

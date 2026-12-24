@@ -248,7 +248,7 @@ These are what `release.yml` needs to publish to Docker Hub:
 5. **No pull limits.** Apply for the namespace to join the
    [Docker-Sponsored Open Source program](https://docs.docker.com/docker-hub/repos/manage/trusted-content/dsos-program/)
    ([application](https://www.docker.com/community/open-source/application/)).
-   1. The program asks for an Open Source Initiative licence (GPL-3.0 is one), active
+   1. The program asks for an Open Source Initiative license (GPL-3.0 is one), active
       development, and no path to commercial use.
    2. Once a project is accepted, everyone pulling its public images pulls without limits.
       The namespace also gets the program's badge, a logo for each repository, insights
