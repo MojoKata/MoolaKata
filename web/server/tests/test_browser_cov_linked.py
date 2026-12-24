@@ -227,7 +227,8 @@ def test_an_account_not_shared_is_named_in_a_portfolios_returns_and_a_budgets_re
     """S5.1.1, S7.5.3, S10.3.4: in the window, the account a portfolio is built from that isn't
     shared with Jane is a row of its Returns by Period by its name, marked not shared, its
     periods dashes that say why, between the accounts shared with her and the portfolio's own
-    row; and what recurs in such an account of a budget is one row by its name alone."""
+    row; and what recurs in such an account of a budget is a row of its money in and one of its
+    money out, by its name alone."""
     opened(page, link)
     items = api_items(page, f"/ui/api/linked/{link}/items")
     pf = next(i["id"] for i in items if i["kind"] == "portfolio")
@@ -249,7 +250,11 @@ def test_an_account_not_shared_is_named_in_a_portfolios_returns_and_a_budgets_re
     recurring = page.get_by_role("grid", name="Recurring", exact=True)
     water = recurring.locator(".grid-row", has_text="City Water")
     expect(water).to_contain_text("Joint checking")
+    # Its money in and its money out, an entry each, in that order.
     savings = recurring.locator(".grid-row", has_text="Candace's savings")
-    expect(savings).to_contain_text("not shared")
-    expect(savings).not_to_contain_text("City Water")
+    expect(savings).to_have_count(2)
+    for n, amount in enumerate(("12.40", "150.00")):
+        expect(savings.nth(n)).to_contain_text("not shared")
+        expect(savings.nth(n)).to_contain_text(amount)
+        expect(savings.nth(n)).not_to_contain_text("City Water")
     assert page.problems == []

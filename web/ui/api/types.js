@@ -5176,9 +5176,9 @@
  */
 
 /**
- * A recurring series (S7.5), or, for an account not shared with the viewer, one entry of
- * what its series come to a month, by its name alone: no payee, date, count or flag
- * (S7.5.3, S10.3.4).
+ * A recurring series (S7.5), or, for an account not shared with the viewer, an entry of
+ * what its series of money in, or of money out, come to a month, by its name alone: no
+ * payee, date, count or flag (S7.5.3, S10.3.4).
  * @typedef {Object} RecurringRow
  * @property {(string | null)} payee
  * @property {(string | null)} accountId

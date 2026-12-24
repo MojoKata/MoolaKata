@@ -607,13 +607,17 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
         return {"itemId": bud, "viewer": jane, "key": key, "figures": body, "stamp": stamp}
 
     # What recurs: the water bill from the joint checking; and from Candace's savings, not
-    # shared with Jane, what its series come to a month, by its name alone (S7.5.3).
+    # shared with Jane, what its series in and its series out come to a month, by its name
+    # alone (S7.5.3).
     nxt = (month.replace(day=28) + dt.timedelta(days=4)).replace(day=12)
     recurring = [
         {"payee": "City Water", "accountId": chk, "accountName": "Joint checking",
          "every": "month", "last": month.replace(day=12).isoformat(), "next": nxt.isoformat(),
          "usual": "-64.20", "lastAmount": "-64.20", "count": 18, "missed": False,
          "changed": False},
+        {"payee": None, "accountId": savings, "accountName": "Candace's savings",
+         "every": "month", "last": None, "next": None, "usual": "12.40", "lastAmount": None,
+         "count": None, "missed": False, "changed": False},
         {"payee": None, "accountId": savings, "accountName": "Candace's savings",
          "every": "month", "last": None, "next": None, "usual": "-150.00", "lastAmount": None,
          "count": None, "missed": False, "changed": False},

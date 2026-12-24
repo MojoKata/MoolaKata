@@ -644,7 +644,8 @@ const TREND_COLUMNS = [
 
 /**
  * What recurs in a budget's accounts (S7.5): each payee and its account, how often, when next,
- * and its usual amount; an account not shared with the viewer as one row a month (S7.5.3).
+ * and its usual amount; an account not shared with the viewer as a row of its money in a month
+ * and one of its money out (S7.5.3).
  * @param {any[]} rows
  */
 const recurringColumns = (rows) => [
@@ -1076,7 +1077,8 @@ function BudgetRecurring({ bid }) {
   if (!rows) return html`<${Loading} lines=${4} />`;
   return html`
     <${ListGrid} label="Recurring" name="linked-budget-recurring" rows=${rows}
-      rowKey=${(/** @type {any} */ r) => `${r.accountId}|${r.payee}|${r.every}`}
+      rowKey=${(/** @type {any} */ r) =>
+        `${r.accountId}|${r.payee}|${r.every}|${String(r.usual).startsWith('-') ? 'out' : 'in'}`}
       columns=${recurringColumns(rows)} empty="Nothing recurring found" />
   `;
 }
