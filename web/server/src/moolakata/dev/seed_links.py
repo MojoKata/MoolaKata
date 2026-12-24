@@ -214,12 +214,13 @@ def _projection(pid: str) -> tuple[dict, dict]:
 def _change(jane: str, john: str) -> dict:
     today = clock.today()
     shared = (clock.now() - dt.timedelta(days=30)).isoformat()
-    ira, chk, pf, bud, prj = (
+    ira, chk, pf, bud, prj, k401 = (
         "Acct_01m4parentsira000000000a",
         "Acct_01m4parentschecking0000b",
         "Pfol_01m4parentsretirement0c",
         "Budgt_01m4parentshousehold0d",
         "Prjct_01m4parentsincome0000e",
+        "Acct_01m4parents401k0000000f",
     )
     prj_row, prj_detail = _projection(prj)
 
@@ -421,6 +422,24 @@ def _change(jane: str, john: str) -> dict:
                 "name": "Retirement",
                 "value": "412880.00",
                 "ownerName": "Candace Doe",
+                # Built from Candace's IRA, shared with Jane, and her 401(k), which isn't: it
+                # is named, its figures left out (S5.1.1, S10.3.4).
+                "builtFrom": [
+                    {
+                        "id": ira,
+                        "name": "Mom's Retirement",
+                        "type": "ira",
+                        "typeLabel": "Traditional IRA",
+                        "shared": True,
+                    },
+                    {
+                        "id": k401,
+                        "name": "Candace's 401(k)",
+                        "type": "401k",
+                        "typeLabel": "401(k)",
+                        "shared": False,
+                    },
+                ],
             },
         },
         {
@@ -471,13 +490,39 @@ def _change(jane: str, john: str) -> dict:
             "itemId": pf,
             "path": f"/portfolios/{pf}/returns",
             "viewer": jane,
-            "body": [
-                {
-                    "id": pf,
-                    "name": "Retirement",
-                    "periods": {"1M": "0.9", "3M": "3.1", "YTD": "9.8", "1Y": "11.2", "3Y": "7.4"},
-                }
-            ],
+            # A page, as a list route answers a linked server (S13.8.5): each account's
+            # returns shared with Jane, then the portfolio's.
+            "body": {
+                "items": [
+                    {
+                        "id": ira,
+                        "name": "Mom's Retirement",
+                        "periods": {
+                            "1M": "1.0",
+                            "3M": "3.2",
+                            "YTD": "9.9",
+                            "1Y": "11.4",
+                            "3Y": "7.5",
+                        },
+                        "empty": [],
+                    },
+                    {
+                        "id": pf,
+                        "name": "Retirement",
+                        "periods": {
+                            "1M": "0.9",
+                            "3M": "3.1",
+                            "YTD": "9.8",
+                            "1Y": "11.2",
+                            "3Y": "7.4",
+                        },
+                        "empty": [],
+                    },
+                ],
+                "total": 2,
+                "offset": 0,
+                "limit": 100,
+            },
         },
         {
             "itemId": bud,
@@ -561,6 +606,18 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
     def total(key, body):
         return {"itemId": bud, "viewer": jane, "key": key, "figures": body, "stamp": stamp}
 
+    # What recurs: the water bill from the joint checking; and from Candace's savings, not
+    # shared with Jane, what its series come to a month, by its name alone (S7.5.3).
+    nxt = (month.replace(day=28) + dt.timedelta(days=4)).replace(day=12)
+    recurring = [
+        {"payee": "City Water", "accountId": chk, "accountName": "Joint checking",
+         "every": "month", "last": month.replace(day=12).isoformat(), "next": nxt.isoformat(),
+         "usual": "-64.20", "lastAmount": "-64.20", "count": 18, "missed": False,
+         "changed": False},
+        {"payee": None, "accountId": savings, "accountName": "Candace's savings",
+         "every": "month", "last": None, "next": None, "usual": "-150.00", "lastAmount": None,
+         "count": None, "missed": False, "changed": False},
+    ]  # fmt: skip
     old = {
         "month": back.isoformat(),
         "accounts": [
@@ -585,7 +642,9 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
                 "users": {candace: "Candace Doe"},
             },
         ),
-        total("recurring", {"items": [], "total": 0, "offset": 0, "limit": 100}),
+        total(
+            "recurring", {"items": recurring, "total": len(recurring), "offset": 0, "limit": 100}
+        ),
     ]
 
 
