@@ -30,6 +30,7 @@ from browser import (
     pass_on,
     pick_receipts,
     press_in_dialog,
+    row_by_id,
     signed_in,
     value_of,
     wait,
@@ -59,10 +60,10 @@ DONATIONS = '[role=grid][aria-label="Donations"]'
 OPEN_POSITIONS = '[role=grid][aria-label="Open positions"]'
 
 
-def blue_bottle(page):
+def blue_bottle(page, h: Household):
     """The receipt the household was seeded with, its card scrolled to: the receipts its tests
     upload since may come before it."""
-    return drawn_row(page, RECEIPTS, "Blue Bottle").get_by_role(
+    return row_by_id(page, RECEIPTS, h.extra["receipt"]["id"]).get_by_role(
         "button", name="Receipt Blue Bottle"
     )
 
@@ -665,7 +666,7 @@ def test_an_edited_split_transaction_keeps_its_parts_and_their_payback(browser, 
     before, _ = paid_back(h)
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    drawn_row(page, CHECKING_TXNS, "Grand Hotel").locator(".row-tool").click()
+    row_by_id(page, CHECKING_TXNS, h.extra["bill"]["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-memo", "two nights")
     page.click(".dialog footer button.primary")
@@ -1074,7 +1075,7 @@ def test_a_receipt_is_attached_and_detached_with_save(browser, household):
                   payee="Blue Bottle Coffee"))  # fmt: skip
     links = lambda: h.c.get(f"/ui/api/receipts/{r['id']}").json()["links"]  # noqa: E731
     page, problems = signed_in(browser, h, "/ui/receipts", RECEIPTS)
-    blue_bottle(page).click()
+    blue_bottle(page, h).click()
     wait(page, '.dialog button:has-text("Attach")', problems)
     page.click('.dialog button:has-text("Attach")')
     wait(page, "text=attached when you save", problems)
@@ -1082,7 +1083,7 @@ def test_a_receipt_is_attached_and_detached_with_save(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     assert [x["itemId"] for x in links()] == [t["id"]]
-    blue_bottle(page).click()
+    blue_bottle(page, h).click()
     wait(page, '.dialog button:has-text("Detach")', problems)
     page.click('.dialog button:has-text("Detach")')
     wait(page, ".dialog .empty:has-text('Nothing yet')", problems)
@@ -1110,7 +1111,7 @@ def test_keep_says_how_long_the_file_is_kept_and_warns_only_while_it_expires(bro
 
     page, problems = signed_in(browser, h, "/ui/receipts", RECEIPTS)
     page.route(f"**/ui/api/receipts/{r['id']}", soon)
-    blue_bottle(page).click()
+    blue_bottle(page, h).click()
     keep = page.locator('.dialog span[tabindex="0"]:text-is("Keep")')
     wait(page, '.dialog .pill.warn:has-text("Expires Dec 2026")', problems)
     assert keep.get_attribute("data-tip") == why
@@ -1132,7 +1133,7 @@ def test_a_receipt_whose_file_was_pruned_has_no_read_again(browser, household):
     r = h.extra["receipt"]
     again = '.dialog button:has-text("Read Again")'
     page, problems = signed_in(browser, h, "/ui/receipts", RECEIPTS)
-    blue_bottle(page).click()
+    blue_bottle(page, h).click()
     wait(page, again, problems)
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
@@ -1147,7 +1148,7 @@ def test_a_receipt_whose_file_was_pruned_has_no_read_again(browser, household):
         route.fulfill(response=out, body=json.dumps(body))
 
     page.route(f"**/ui/api/receipts/{r['id']}", pruned)
-    blue_bottle(page).click()
+    blue_bottle(page, h).click()
     wait(page, ".dialog :text('File pruned Oct 1, 2026')", problems)
     assert page.locator(again).count() == 0
     assert problems == []
@@ -1183,7 +1184,7 @@ def test_a_total_the_text_and_the_scan_disagree_on_is_confirmed_by_picking_one(b
 
     page.route(f"**/ui/api/receipts/{r['id']}", disagreeing)
     page.route("**/ui/api/save", confirmed)
-    blue_bottle(page).click()
+    blue_bottle(page, h).click()
     wait(page, flag, problems)
     assert "Text $6.40 · scan $6.90" in page.inner_text(flag)
     page.click(f"{flag} button:has-text('Use $6.40')")
@@ -1202,7 +1203,7 @@ def test_a_receipt_added_to_a_transaction_is_attached_on_save(browser, household
                   amount="-18.00", payee="Corner Bakery"))  # fmt: skip
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    drawn_row(page, CHECKING_TXNS, "Corner Bakery").locator(".row-tool").click()
+    row_by_id(page, CHECKING_TXNS, t["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     made(h.c.post("/ui/api/receipts", files={
         "file": ("bakery.pdf", b"%PDF-1.4 bakery", "application/pdf")
@@ -1325,8 +1326,7 @@ def test_a_delete_asks_first_and_no_leaves_everything_as_it_was(browser, househo
                   payee="Drafts delete bakery"))  # fmt: skip
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    # A payee of its own: another test's Corner Bakery is in the same account.
-    drawn_row(page, CHECKING_TXNS, "Drafts delete bakery").locator(".row-tool").click()
+    row_by_id(page, CHECKING_TXNS, t["id"]).locator(".row-tool").click()
     wait(page, '.dialog button:has-text("Delete"):enabled', problems)
     for key in ("Enter", "Escape"):
         page.click('.dialog button:has-text("Delete")')
@@ -1377,16 +1377,16 @@ def test_a_kept_document_opens_to_change_it_and_to_remove_it(browser, household)
     """A document kept is changed, then removed, from its row."""
     h = household
     b = h.extra["book"]["id"]
-    make(h.c, "TxDoc", bookId=b, form="1098", issuer="Rocket")
+    rocket = made(make(h.c, "TxDoc", bookId=b, form="1098", issuer="Rocket"))
     page, problems = signed_in(browser, h, "/ui/taxes/documents", DOCUMENTS)
-    drawn_row(page, DOCUMENTS, "Rocket").locator(".row-tool").click()
+    row_by_id(page, DOCUMENTS, rocket["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-notes", "for the home in Utah")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
     got = next(x for x in book_of(h)["received"] if x["issuer"] == "Rocket")
     assert got["notes"] == "for the home in Utah"
-    drawn_row(page, DOCUMENTS, "Rocket").locator(".row-tool").click()
+    row_by_id(page, DOCUMENTS, rocket["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.click('.dialog footer button:has-text("Remove")')
     page.click('[role=alertdialog] button:text-is("Yes")')
@@ -1409,7 +1409,7 @@ def test_a_donations_acknowledgement_is_kept_with_save(browser, household):
                      organisationId=church["id"], amount="417.23"))  # fmt: skip
     assert not mine["acknowledged"]
     page, problems = signed_in(browser, h, "/ui/giving/donations", DONATIONS)
-    drawn_row(page, DONATIONS, "417.23").locator(".row-tool").click()
+    row_by_id(page, DONATIONS, mine["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.set_input_files("#f-ack-files", files=[
         {"name": "ack.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4 thank you"}
@@ -1428,7 +1428,7 @@ def test_cancel_asks_before_discarding_too(browser, household):
     h = household
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    drawn_row(page, CHECKING_TXNS, "Grand Hotel").locator(".row-tool").click()
+    row_by_id(page, CHECKING_TXNS, h.extra["bill"]["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill("#f-memo", "not kept")
     page.click('.dialog footer button:has-text("Discard")')
@@ -1752,7 +1752,7 @@ def test_tags_typed_are_made_with_the_save_and_a_rename_reaches_them(browser, ho
     h = household
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    drawn_row(page, CHECKING_TXNS, "Grand Hotel").locator(".row-tool").click()
+    row_by_id(page, CHECKING_TXNS, h.extra["bill"]["id"]).locator(".row-tool").click()
     wait(page, "#f-tags", problems)
     # Names no tag has: each made by New Tag (S12.18.12.1), private as Private starts.
     new_tag = page.locator(".dialog .tag-slot").get_by_role("button", name="New Tag")
