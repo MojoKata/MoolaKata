@@ -559,7 +559,7 @@ class Purchase(Model):
 @router.get("/gifts/purchases", response_model=list[Purchase])
 def purchases(request: Request, c: Caller = Depends(caller)):
     """Recent spending, to link a gift's cost to its transaction: the last 90 days, in the
-    accounts the caller writes to, since linking may recategorise it."""
+    accounts the caller writes to, since linking may recategorize it."""
     with server(request).db.read(user=c.id) as s:
         accts = {a.id: a for a, p in access.accounts(s, c.id) if p.writable}
         if not accts:
@@ -1417,7 +1417,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     if body.status == "received":
         _check_receivers(ctx, body, g, kept)
     if body.transactionId and body.transactionId != (g.transactionId if g else None):
-        # Linking a purchase may recategorise it under Gifts: write on its account.
+        # Linking a purchase may recategorize it under Gifts: write on its account.
         t = s.get(Transaction, body.transactionId)
         if t is None or t.deleted:
             raise refuse("transactionId", "not-found", "No such transaction.")
@@ -1482,8 +1482,8 @@ def _set_pairs(s, entity, key: str, g: Gift, column: str, ids_: list[str], by: s
             x.restore()
 
 
-def _categorise(s, t_id: str) -> None:
-    """A gift's purchase goes under Gifts in budgets (S7.8.4), unless already categorised."""
+def _categorize(s, t_id: str) -> None:
+    """A gift's purchase goes under Gifts in budgets (S7.8.4), unless already categorized."""
     t = s.get(Transaction, t_id)
     if t.categoryId:
         return
@@ -1493,10 +1493,10 @@ def _categorise(s, t_id: str) -> None:
 
 
 def _linked(s, c: Caller, before: str | None, after: str | None) -> None:
-    """A purchase newly linked to a gift: put under Gifts when uncategorised, and recorded."""
+    """A purchase newly linked to a gift: put under Gifts when uncategorized, and recorded."""
     if not after or after == before:
         return
-    _categorise(s, after)
+    _categorize(s, after)
     t = s.get(Transaction, after)
     a = s.get(Account, t.accountId)
     activity.record(

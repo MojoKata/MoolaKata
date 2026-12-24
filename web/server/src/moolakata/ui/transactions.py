@@ -1,5 +1,5 @@
 """Transactions (requirements S2.6, S12.2.3): every visible account's transactions together,
-filtered and paged; manual entry and edits; bulk categorise; splits, tags and transfers."""
+filtered and paged; manual entry and edits; bulk categorize; splits, tags and transfers."""
 
 import datetime as dt
 from dataclasses import dataclass
@@ -192,7 +192,7 @@ class Ticked(Model):
     result: TxnResult | None = None
 
 
-class Categorise(Ticked):
+class Categorize(Ticked):
     categoryId: str | None
 
 
@@ -425,7 +425,7 @@ class TxnFilters:
 def _fields(c: Caller) -> dict[str, listfilter.Field]:
     """The columns Transactions' grid filters by (S12.2.3): a category holds its
     subcategories' rows and those split to it, and no category is one still needing one, as
-    the budget's uncategorised count reads it (S7.3.1); tags are those the caller sees (S2.6.1)."""
+    the budget's uncategorized count reads it (S7.3.1); tags are those the caller sees (S2.6.1)."""
     live_tags = (
         select(TransactionTag.transactionId)
         .join(Tag, Tag.id == TransactionTag.tagId)
@@ -1133,9 +1133,9 @@ def _ticked(s: Session, c: Caller, body: Ticked):
         yield t, a
 
 
-@router.post("/transactions/categorise", response_model=Done)
-def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
-    """Bulk categorise (S12.2.3): the rows ticked, or every row of a result but those unticked
+@router.post("/transactions/categorize", response_model=Done)
+def categorize(body: Categorize, request: Request, c: Caller = Depends(caller)):
+    """Bulk categorize (S12.2.3): the rows ticked, or every row of a result but those unticked
     (S12.20.10), of those the caller may change; Activity says how many, never which amounts."""
     _checked(body)
     srv = server(request)
@@ -1153,7 +1153,7 @@ def categorise(body: Categorise, request: Request, c: Caller = Depends(caller)):
             a = s.get(Account, aid)
             activity.record(
                 s,
-                "transaction.categorised",
+                "transaction.categorized",
                 actor=c.id,
                 subject_kind="account",
                 subject_id=aid,

@@ -1,5 +1,5 @@
 """Tags (requirements S2.6.1): the user's private ones and the household's public ones, listed
-for their forms and for Transactions › Tags (S12.2.3.3), and made, renamed, given another colour
+for their forms and for Transactions › Tags (S12.2.3.3), and made, renamed, given another color
 or deleted as records of the save (`Tag`), a rename reaching every transaction, receipt and rule
 that carries it. Make Public is its own request: a private tag that takes a public one of its
 name goes, and isn't a change a save of it could answer with."""
@@ -27,8 +27,8 @@ class TagOut(Model):
     version: int
     # Public, the household's, or private, the reader's own (S2.6.1).
     public: bool
-    # Its colour's key in the palette (S2.6.1.5.1, S12.8.1).
-    colour: str
+    # Its color's key in the palette (S2.6.1.5.1, S12.8.1).
+    color: str
     # A public tag's maker, a private one's user: who, with an admin, may change a public one.
     ownerId: str
     ownerName: str
@@ -43,12 +43,12 @@ class TagOut(Model):
 
 class TagRecord(Model):
     """A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
-    made; and its colour, a key of the palette, the one chosen or else the next in turn when it
+    made; and its color, a key of the palette, the one chosen or else the next in turn when it
     is made (S2.6.1.5.1), changed after."""
 
     name: str
     public: bool = False
-    colour: str | None = None
+    color: str | None = None
 
 
 class Counts(Model):
@@ -106,7 +106,7 @@ def tag_out(t: Tag, held, n: Counts, names: dict[str, str]) -> TagOut:
         name=t.name,
         version=t.version,
         public=t.public,
-        colour=t.colour,
+        color=t.color,
         ownerId=t.ownerId,
         ownerName=names.get(t.ownerId, ""),
         access=Access.of(held),
@@ -174,10 +174,10 @@ def make_public(
 
 
 def _create(ctx, record_id: str, body: TagRecord) -> None:
-    """A tag made in the colour chosen, a key of the palette as an update's is, or without one
+    """A tag made in the color chosen, a key of the palette as an update's is, or without one
     the next in turn (S2.6.1.5.1)."""
-    colour = None if body.colour is None else palette.check("colour", body.colour)
-    tags.make(ctx.s, ctx.caller.id, body.name, record_id, public=body.public, colour=colour)
+    color = None if body.color is None else palette.check("color", body.color)
+    tags.make(ctx.s, ctx.caller.id, body.name, record_id, public=body.public, color=color)
 
 
 def _editable(ctx, record_id: str) -> Tag:
@@ -190,7 +190,7 @@ def _editable(ctx, record_id: str) -> Tag:
 
 
 def _update(ctx, t: Tag, body: TagRecord) -> None:
-    """Renamed, everything carrying it showing the new name, or given another colour. Whether it
+    """Renamed, everything carrying it showing the new name, or given another color. Whether it
     is public changes only by Make Public."""
     if body.public != t.public:
         raise refuse(
@@ -209,8 +209,8 @@ def _update(ctx, t: Tag, body: TagRecord) -> None:
                 raise refuse("name", "tag-taken", f"You have a tag {name}.", 409)
         t.name = name
         activity.record(ctx.s, "tag.renamed", actor=ctx.caller.id, owner=ctx.caller.id)
-    if body.colour is not None and body.colour != t.colour:
-        t.colour = palette.check("colour", body.colour)
+    if body.color is not None and body.color != t.color:
+        t.color = palette.check("color", body.color)
 
 
 def _delete(ctx, t: Tag) -> None:
@@ -230,7 +230,7 @@ save.register(
         fields=TagRecord,
         create=_create,
         editable=_editable,
-        current=lambda ctx, t: {"name": t.name, "public": t.public, "colour": t.colour},
+        current=lambda ctx, t: {"name": t.name, "public": t.public, "color": t.color},
         update=_update,
         delete=_delete,
         read=_read,

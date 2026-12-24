@@ -49,7 +49,7 @@ NOT_CITED = re.compile(r"`Q\d+`|\bQ1, Q?2, …|\bafter Q\d+")
 # Gaps, later work and what is out of scope are GitHub issues, cited by number
 # (`[G#581](…/issues/581)`), its kind in a prefix: G a gap, F later work, NO out of scope, none
 # any other issue. The old G and L ids are not cited (README, "How the requirements are
-# organised").
+# organized").
 RETIRED = re.compile(r"(?<![\w-])[GL]\d+(?![\w])")
 ISSUE = re.compile(r"\[([A-Z]*)#(\d+)\](\(([^)\s]*)\))?")
 KINDS = ("", "G", "F", "NO")

@@ -349,7 +349,7 @@ def form_8615(s: Session, book: TaxBook, deps: list[Dependent], counted) -> list
 
 
 def childcare_paid(s: Session, book: TaxBook, account_ids: list[str]) -> bool:
-    """Whether the counted accounts paid anything categorised as childcare in the year."""
+    """Whether the counted accounts paid anything categorized as childcare in the year."""
     from ..store.entities.accounts import Category, Split
 
     cats = select(Category.id).where(Category.taxTag == "childcare")

@@ -145,7 +145,7 @@ def _own(s, ln, user_id: str) -> dict:
 
 def _links(s, r: Receipt, user_id: str) -> list[LinkOut]:
     from ..store.entities.education import Gift
-    from ..store.entities.giving import Donation, Organisation
+    from ..store.entities.giving import Donation, Organization
     from ..store.entities.taxes import TaxBook
 
     # A user's session reads no link to a deleted record, nor a tax document of a deleted
@@ -201,7 +201,7 @@ def _links(s, r: Receipt, user_id: str) -> list[LinkOut]:
                 label = f"The gift {thing.description}"
                 when, amount = None, thing.cost
             else:
-                org = s.get(Organisation, thing.organisationId) if thing.organisationId else None
+                org = s.get(Organization, thing.organizationId) if thing.organizationId else None
                 label = f"The donation to {org.name if org else thing.description or 'a cause'}"
                 when, amount = thing.date, thing.amount
             out.append(

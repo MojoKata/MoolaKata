@@ -26,10 +26,10 @@ router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["linked"])
 
 class Household(Model):
     linkId: str
-    colour: str  # the palette's key you chose for its window (S12.8.1)
-    # Your choice, a record of the save (LinkColour): none while it takes the next free one.
-    colourId: str | None = None
-    colourVersion: int = 0
+    color: str  # the palette's key you chose for its window (S12.8.1)
+    # Your choice, a record of the save (LinkColor): none while it takes the next free one.
+    colorId: str | None = None
+    colorVersion: int = 0
     serverName: str | None
     name: str | None
     avatar: dict | None
@@ -66,35 +66,33 @@ def _mine(s, user_id: str) -> dict[str, int]:
 
 
 def _chosen(s, user_id: str) -> dict:
-    """The colours this user chose, by link: each its record."""
-    from ..store.entities.links import LinkColour
+    """The colors this user chose, by link: each its record."""
+    from ..store.entities.links import LinkColor
 
     rows = s.scalars(
         ordered(
-            select(LinkColour).where(LinkColour.userId == user_id, LinkColour.deleted == false()),
+            select(LinkColor).where(LinkColor.userId == user_id, LinkColor.deleted == false()),
             "default",
         )
     )
     return {r.linkId: r for r in rows}
 
 
-# The order a new household's window takes the palette's colours (S12.10.3.2): from teal, c6,
+# The order a new household's window takes the palette's colors (S12.10.3.2): from teal, c6,
 # on to c12 and round from c1 to c5.
 TINTS = palette.KEYS[5:] + palette.KEYS[:5]
 
 
-def _colours(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
-    """Each household's colour for this user: chosen, or the next one not yet used, in the
+def _colors(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
+    """Each household's color for this user: chosen, or the next one not yet used, in the
     order households take them (S12.10.3.2)."""
-    from ..store.entities.links import LinkColour
+    from ..store.entities.links import LinkColor
 
     chosen = {
-        r.linkId: r.colour
+        r.linkId: r.color
         for r in s.scalars(
             ordered(
-                select(LinkColour).where(
-                    LinkColour.userId == user_id, LinkColour.deleted == false()
-                ),
+                select(LinkColor).where(LinkColor.userId == user_id, LinkColor.deleted == false()),
                 "default",
             )
         )
@@ -109,12 +107,12 @@ def _colours(s, user_id: str, link_ids: list[str]) -> dict[str, str]:
     return out
 
 
-def _household(srv, link: Link, n: int, colour: str, chosen=None) -> Household:
+def _household(srv, link: Link, n: int, color: str, chosen=None) -> Household:
     return Household(
         linkId=link.id,
-        colour=colour,
-        colourId=chosen.id if chosen is not None else None,
-        colourVersion=chosen.version if chosen is not None else 0,
+        color=color,
+        colorId=chosen.id if chosen is not None else None,
+        colorVersion=chosen.version if chosen is not None else 0,
         serverName=link.peerName,
         name=link.householdName,
         avatar=json.loads(link.householdAvatar) if link.householdAvatar else None,
@@ -141,10 +139,10 @@ def households(request: Request, c: Caller = Depends(caller)):
             )
         )
         rows = list(rows)
-        colours = _colours(s, c.id, list(mine))
+        colors = _colors(s, c.id, list(mine))
         chosen = _chosen(s, c.id)
         return [
-            _household(srv, link, mine[link.id], colours[link.id], chosen.get(link.id))
+            _household(srv, link, mine[link.id], colors[link.id], chosen.get(link.id))
             for link in rows
         ]
 
@@ -173,7 +171,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
             srv,
             link,
             mine[link.id],
-            _colours(s, c.id, list(mine))[link.id],
+            _colors(s, c.id, list(mine))[link.id],
             _chosen(s, c.id).get(link.id),
         ),
         hasKey=bool(link.copyPublicKey),
@@ -219,77 +217,75 @@ def lock(link_id: str, request: Request, c: Caller = Depends(caller)):
         return _state(srv, s, c, link_id)
 
 
-class ColourRecord(Model):
-    """The colour of a linked household's window, for its chooser (S12.10.3.2)."""
+class ColorRecord(Model):
+    """The color of a linked household's window, for its chooser (S12.10.3.2)."""
 
     linkId: IdOf("Link")  # type: ignore[valid-type]
-    colour: str
+    color: str
 
 
-def _colour_check(ctx, body: ColourRecord) -> None:
-    palette.check("colour", body.colour)
+def _color_check(ctx, body: ColorRecord) -> None:
+    palette.check("color", body.color)
     _state(server(ctx.request), ctx.s, ctx.caller, body.linkId)
 
 
-def _colour_create(ctx, record_id: str, body: ColourRecord) -> None:
-    from ..store.entities.links import LinkColour
+def _color_create(ctx, record_id: str, body: ColorRecord) -> None:
+    from ..store.entities.links import LinkColor
 
-    _colour_check(ctx, body)
-    have = by_key(ctx.s, LinkColour, userId=ctx.caller.id, linkId=body.linkId)
+    _color_check(ctx, body)
+    have = by_key(ctx.s, LinkColor, userId=ctx.caller.id, linkId=body.linkId)
     if have is not None and not have.deleted:
-        raise refuse("linkId", "colour-chosen", "A color is chosen: change it.", 409)
-    ctx.s.add(
-        LinkColour(id=record_id, userId=ctx.caller.id, linkId=body.linkId, colour=body.colour)
-    )
+        raise refuse("linkId", "color-chosen", "A color is chosen: change it.", 409)
+    ctx.s.add(LinkColor(id=record_id, userId=ctx.caller.id, linkId=body.linkId, color=body.color))
 
 
-def _colour_editable(ctx, record_id: str):
-    from ..store.entities.links import LinkColour
+def _color_editable(ctx, record_id: str):
+    from ..store.entities.links import LinkColor
 
-    row = ctx.s.get(LinkColour, record_id)
+    row = ctx.s.get(LinkColor, record_id)
     if row is None or row.deleted or row.userId != ctx.caller.id:
         raise Problem(404, "not-found", "Not found")
     return row
 
 
-def _colour_update(ctx, row, body: ColourRecord) -> None:
+def _color_update(ctx, row, body: ColorRecord) -> None:
     if body.linkId != row.linkId:
-        raise refuse("linkId", "colour-fixed", "It stays with its household.")
-    _colour_check(ctx, body)
-    row.colour = body.colour
+        raise refuse("linkId", "color-fixed", "It stays with its household.")
+    _color_check(ctx, body)
+    row.color = body.color
 
 
-def _colour_read(ctx, record_id: str) -> CopyState:
-    from ..store.entities.links import LinkColour
+def _color_read(ctx, record_id: str) -> CopyState:
+    from ..store.entities.links import LinkColor
 
-    row = ctx.s.get(LinkColour, record_id)
+    row = ctx.s.get(LinkColor, record_id)
     return _state(server(ctx.request), ctx.s, ctx.caller, row.linkId)
 
 
-def _colour_register() -> None:
-    from ..store.entities.links import LinkColour
+def _color_register() -> None:
+    from ..store.entities.links import LinkColor
 
     # Run only at import (below), so a mutation can't change it in force; what it registers
-    # is tested (test_linked_households.py: a colour choice made, changed, found stale and
+    # is tested (test_linked_households.py: a color choice made, changed, found stale and
     # taken back through the save).
     # pragma: no mutate start
     save.register(
         save.Kind(
             prefix="LkCol",
-            entity=LinkColour,
-            fields=ColourRecord,
-            create=_colour_create,
-            editable=_colour_editable,
-            current=lambda ctx, row: {"linkId": row.linkId, "colour": row.colour},
-            update=_colour_update,
+            entity=LinkColor,
+            fields=ColorRecord,
+            create=_color_create,
+            editable=_color_editable,
+            current=lambda ctx, row: {"linkId": row.linkId, "color": row.color},
+            update=_color_update,
             delete=lambda ctx, row: row.mark_deleted(ctx.caller.id),
-            read=_colour_read,
+            read=_color_read,
         )
     )
     # pragma: no mutate end
 
 
-_colour_register()
+_color_register()
 
 
 class LinkedRow(Model):

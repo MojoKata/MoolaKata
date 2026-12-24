@@ -152,13 +152,13 @@ def _windows(values: list[tuple[dt.date, Decimal]], today: dt.date) -> dict[str,
 def period_returns(
     values: list[tuple[dt.date, Decimal]], flow: dict[dt.date, Decimal], today: dt.date
 ) -> dict[str, Decimal | None]:
-    """Time-weighted returns for 1M, 3M, YTD and 1Y, and annualised for 3Y and 5Y; none when
+    """Time-weighted returns for 1M, 3M, YTD and 1Y, and annualized for 3Y and 5Y; none when
     the history doesn't reach back that far, or nothing was invested in the period."""
     out: dict[str, Decimal | None] = {}
     for key, window in _windows(values, today).items():
         r = perf.twr(window, flow) if window else None
         if r is not None and key in ("3Y", "5Y"):
-            r = perf.annualise(r, (window[-1][0] - window[0][0]).days)
+            r = perf.annualize(r, (window[-1][0] - window[0][0]).days)
         out[key] = r
     return out
 

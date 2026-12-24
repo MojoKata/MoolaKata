@@ -47,7 +47,7 @@ def _flows_between(flow: dict[dt.date, Decimal], after: dt.date, upto: dt.date) 
     return sum((v for d, v in flow.items() if after < d <= upto), ZERO)
 
 
-def annualise(r: Decimal, days: int) -> Decimal:
+def annualize(r: Decimal, days: int) -> Decimal:
     if days <= 0:
         return r
     return Decimal(str((float(ONE + r)) ** (365.25 / days) - 1)) if r > -1 else Decimal(-1)

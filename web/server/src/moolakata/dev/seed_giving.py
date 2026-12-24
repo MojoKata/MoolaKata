@@ -1,6 +1,6 @@
 """Dev mode's giving (requirements S17.7): Jane's plan for this year, 10% of a typed gross
-income, shared with the household; her organisations with their causes and pledges, one not
-deductible; donations of each type this year and last, one missing its acknowledgement; and a
+income, shared with the household; her organizations with their causes and pledges, one not
+deductible; donations of each type this year and last, one missing its acknowledgment; and a
 donor-advised fund with a contribution and its grants."""
 
 import datetime as dt
@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from .. import clock, giving, ids, sharing
 from ..store.entities.accounts import Account
-from ..store.entities.giving import Donation, GivingPlan, Organisation
+from ..store.entities.giving import Donation, GivingPlan, Organization
 from ..store.entities.users import Group
 from .seed_accounts import Book
 
@@ -43,7 +43,7 @@ def seed_giving(s, people: dict) -> None:
     )
 
     def org(name, causes, ein=None, deductible=True, pledge=None, every=None):
-        o = Organisation(
+        o = Organization(
             id=ids.new_id("Orgzn"),
             ownerId=jane.id,
             name=name,
@@ -77,7 +77,7 @@ def seed_giving(s, people: dict) -> None:
                 date=day,
                 kind=kind,
                 amount=D(amount),
-                organisationId=o.id if o else None,
+                organizationId=o.id if o else None,
                 **kw,
             )
         )

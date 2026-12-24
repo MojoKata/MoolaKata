@@ -35,7 +35,7 @@ def counts(srv, user_id: str, admin: bool) -> dict[str, int]:
     with srv.db.read(user=user_id) as s:
         writable = [a.id for a, p in access.accounts(s, user_id) if p.writable]
         found = {
-            "transactions": categories.to_categorise(s, writable),
+            "transactions": categories.to_categorize(s, writable),
             "gifts": due,
             "taxes": len(taxes_attention(s, user_id, today)) + _to_review(s, user_id),
             "receipts": receipts.in_inbox(s, user_id),

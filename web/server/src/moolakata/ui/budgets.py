@@ -224,7 +224,7 @@ class ReviewView(Model):
     month: dt.date
     overspent: list[Overspent]
     toMove: list[ToMoveOut]
-    uncategorised: int
+    uncategorized: int
     moved: int  # transfers that left or entered the budget, to sort
     toBudget: Money | None  # left in an envelope budget's To Budget
     reviewed: ReviewedOut | None
@@ -298,7 +298,7 @@ class InBudget(Model):
 
     budgetId: str
     name: str
-    countsAs: str | None  # the category's path, or none when uncategorised
+    countsAs: str | None  # the category's path, or none when uncategorized
     leftOut: bool
     access: Access  # the budget's: leaving the transaction out is a change to it
 
@@ -336,7 +336,7 @@ class MonthView(Model):
     left: Money
     unbacked: Money
     yearlySpent: Money
-    uncategorised: int
+    uncategorized: int
     daysLeft: int
     version: int  # the budget's: a change to the plan is made against it (S13.8.6)
 
@@ -721,7 +721,7 @@ def month_out(
         left=m.left,
         unbacked=m.unbacked,
         yearlySpent=m.yearlySpent,
-        uncategorised=m.uncategorised,
+        uncategorized=m.uncategorized,
         daysLeft=m.daysLeft,
         version=version,
     )
@@ -1605,7 +1605,7 @@ def _figures(m) -> dict:
         "toBudget": None if m.toBudget is None else f"{m.toBudget:.2f}",
         # What lands outside the plan or waits to be sorted changes the month too (S7.14).
         "unplanned": {cid: [str(spent), label] for cid, label, spent in m.unplanned},
-        "uncategorised": m.uncategorised,
+        "uncategorized": m.uncategorized,
         "moved": [len(m.moved), f"{sum((x.amount for x in m.moved), Decimal(0)):.2f}"],
     }
 
@@ -1629,8 +1629,8 @@ def _changes(then: dict, now: dict) -> list[str]:
         if a is None or b is None or a[0] != b[0]:
             spent = (a or ["0.00"])[0], (b or ["0.00"])[0]
             out.append(f"{(b or a)[1]}: spent {spent[0]} then, {spent[1]} now, outside the plan")
-    if then.get("uncategorised") != now["uncategorised"]:
-        out.append(f"Uncategorized: {then.get('uncategorised')} then, {now['uncategorised']} now")
+    if then.get("uncategorized") != now["uncategorized"]:
+        out.append(f"Uncategorized: {then.get('uncategorized')} then, {now['uncategorized']} now")
     if then.get("moved") != now["moved"]:
         (n, total), (n2, total2) = then["moved"], now["moved"]
         out.append(f"Left or entered the budget: {n} ({total}) then, {n2} ({total2}) now")
@@ -1732,7 +1732,7 @@ def review(budget_id: str, request: Request, c: Caller = Depends(caller), month:
                 if r.state == "over"
             ],
             toMove=to_move,
-            uncategorised=v.uncategorised,
+            uncategorized=v.uncategorized,
             moved=len(v.moved),
             toBudget=v.toBudget,
             reviewed=_reviewed(s, b, m, c.id, _figures(v)),

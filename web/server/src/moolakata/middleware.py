@@ -487,7 +487,7 @@ class SessionCookie:
 
 
 class Locked:
-    """While the server is locked or uninitialised (S13.6, S15.4), only what unlocking or the
+    """While the server is locked or uninitialized (S13.6, S15.4), only what unlocking or the
     welcome needs answers: the app's page and files, the health check, the demo, the unlock
     route and the welcome's phrase and key. Everything else, the API, the link, connector and
     MCP listeners included, answers 503 `locked`; and 503 `starting` once the store is open

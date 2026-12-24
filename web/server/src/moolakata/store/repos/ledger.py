@@ -520,7 +520,7 @@ class Applied:
     matched: int = 0
     changed: int = 0
     transfers: int = 0
-    categorised: int = 0  # set by the importer's rules (S2.7)
+    categorized: int = 0  # set by the importer's rules (S2.7)
     coveredFrom: dt.date | None = None
     coveredTo: dt.date | None = None
     warnings: list[str] = field(default_factory=list)
@@ -759,7 +759,7 @@ def _apply_import(
 
     rules = Rules(s, user_id)
     if rules:
-        result.categorised = sum(rules.apply(txn) for txn in added)
+        result.categorized = sum(rules.apply(txn) for txn in added)
     imp.added, imp.matched, imp.changed = result.added, result.matched, result.changed
     activity.record(
         s,

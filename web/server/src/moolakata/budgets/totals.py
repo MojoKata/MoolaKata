@@ -5,7 +5,7 @@ the figures out from them, its own screens or a linked copy's (S11.3.1).
 - For each month, account and category: the signed total and the first day it was counted,
   which orders a card's charges (S7.13.2).
 - For each month and account: what moved out to or in from accounts the budget doesn't count
-  with no category (S7.3.2), how many of its transactions are uncategorised, and in an envelope
+  with no category (S7.3.2), how many of its transactions are uncategorized, and in an envelope
   budget its month-end balance and what the budget's own accounts paid it as a card.
 
 Each account is counted with every other the budget counts that month, so a transfer between
@@ -41,7 +41,7 @@ from . import (
     month_end,
     month_of,
     tree,
-    uncategorised,
+    uncategorized,
 )
 
 CARD = "credit-card"
@@ -59,7 +59,7 @@ class AccountMonth:
     first: dict[str, dt.date]
     movedOut: Decimal
     movedIn: Decimal
-    uncategorised: int
+    uncategorized: int
     balance: Decimal | None = None  # at the month's end, in an envelope budget
     paid: Decimal = ZERO  # a card's payments from the budget's own accounts
     moved: tuple[Moved, ...] | None = None
@@ -106,8 +106,8 @@ class MonthTotals:
                     out.append(Moved("", self.month, a.accountId, "", amount, None))
         return sorted(out, key=lambda x: (x.date, x.transactionId))
 
-    def uncategorised(self) -> int:
-        return sum(a.uncategorised for a in self.accounts)
+    def uncategorized(self) -> int:
+        return sum(a.uncategorized for a in self.accounts)
 
 
 def work_out(
@@ -130,7 +130,7 @@ def work_out(
         return ((month_of(t.date), t.accountId), inside) if t.accountId in inside else None
 
     got = amounts_by(s, ids, start, end, part, tr=tr)
-    unsorted = uncategorised(s, ids, start, end, tr.skip)
+    unsorted = uncategorized(s, ids, start, end, tr.skip)
     paid = _payments(s, [a.id for a in counted if a.type == CARD], now) if envelope else {}
     # Each ledger loaded once for every month's balance: a session that may write keeps none.
     ledgers = {a.id: ledger.load(s, a) for a in counted} if envelope else {}
@@ -150,7 +150,7 @@ def work_out(
                     first=c.first,
                     movedOut=sum((x.amount for x in c.moved if x.amount < 0), ZERO),
                     movedIn=sum((x.amount for x in c.moved if x.amount > 0), ZERO),
-                    uncategorised=unsorted.get((a.id, m), 0),
+                    uncategorized=unsorted.get((a.id, m), 0),
                     balance=ledgers[a.id].balance(month_end(m)) if envelope else None,
                     paid=paid.get((a.id, m), ZERO),
                     moved=tuple(c.moved),
@@ -332,7 +332,7 @@ def crossing(
                 ],
                 "movedOut": str(a.movedOut),
                 "movedIn": str(a.movedIn),
-                "uncategorised": a.uncategorised,
+                "uncategorized": a.uncategorized,
                 "balance": _d(a.balance),
                 "paid": str(a.paid),
             }
@@ -379,7 +379,7 @@ def arrived(d: dict, transactions: dict[str, dict] | None = None) -> MonthTotals
                 first={k: dt.date.fromisoformat(f) for k, _, f in a["categories"] if f},
                 movedOut=Decimal(a["movedOut"]),
                 movedIn=Decimal(a["movedIn"]),
-                uncategorised=int(a["uncategorised"]),
+                uncategorized=int(a["uncategorized"]),
                 balance=None if a["balance"] is None else Decimal(a["balance"]),
                 paid=Decimal(a["paid"]),
             )

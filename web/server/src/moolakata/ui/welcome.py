@@ -65,16 +65,16 @@ def words_wrong(made: Offer, typed: dict[str, str]) -> None:
         raise Problem(422, "words-wrong", "Those aren't the words shown: check your sheet.", errors)
 
 
-def _uninitialised(srv) -> None:
+def _uninitialized(srv) -> None:
     if srv.store is not None or srv.config.keyring_path.exists():
-        raise Problem(409, "initialised", "This server has its key: unlock it with its phrase.")
+        raise Problem(409, "initialized", "This server has its key: unlock it with its phrase.")
 
 
 @router.post("/phrase", response_model=Offered)
 def offer(request: Request):
     """A new master key's phrase, held in memory only, until its words are typed back."""
     srv = server(request)
-    _uninitialised(srv)
+    _uninitialized(srv)
     token, made = srv.phrases.offer()
     return Offered(
         token=token,
@@ -93,13 +93,13 @@ async def make_key(body: Confirm, request: Request):
     from .. import runtime
 
     srv = server(request)
-    _uninitialised(srv)
+    _uninitialized(srv)
     made = srv.phrases.get(body.token)
     if made is None:
         raise Problem(410, "phrase-gone", "Those words aren't on offer now: show a new phrase.")
     words_wrong(made, body.words)
     srv.phrases.clear()
-    _uninitialised(srv)  # another browser's welcome may have made one meanwhile
+    _uninitialized(srv)  # another browser's welcome may have made one meanwhile
     master.create_keyring(srv.config, made.key)
     address = request.client.host if request.client else "-"
     log.info("the welcome made the key %s, from %s", master.fingerprint(made.key), address)
