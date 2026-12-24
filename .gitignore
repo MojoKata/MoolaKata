@@ -5,6 +5,10 @@ __pycache__/
 web/.tools/
 web/.dev/
 web/.dev-*/
+# Agents' lanes and scratch (agents/CLAUDE.md, Agents that don't stop): each lane's worktree, and
+# a folder of its own under temp/ at the top of each working directory.
+/.claude/worktrees/
+/temp/
 .venv/
 web/ui/vendor/*/
 .pytest_cache/
