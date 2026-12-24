@@ -15,13 +15,13 @@ from moolakata import paths
 @pytest.mark.parametrize(
     ("text", "want"),
     [
-        ("New account", "New Account"),  # every word capitalised
+        ("New account", "New Account"),  # every word capitalized
         ("Record a payment", "Record a Payment"),  # an article lowercase
         ("Keys and addresses", "Keys and Addresses"),  # a conjunction
         ("Returns by period", "Returns by Period"),  # a preposition
         ("Accept as an adjustment…", "Accept as an Adjustment…"),  # as; an ellipsis kept
-        ("Attached to", "Attached To"),  # last word capitalised, a preposition too
-        ("The plan", "The Plan"),  # first word capitalised, an article too
+        ("Attached to", "Attached To"),  # last word capitalized, a preposition too
+        ("The plan", "The Plan"),  # first word capitalized, an article too
         ("Sign in", "Sign In"),  # a particle
         ("Tick off against a statement", "Tick Off against a Statement"),  # mid-text particle
         ("Balance: the schedule against your plan", "Balance: The Schedule against Your Plan"),
@@ -117,7 +117,7 @@ def test_buttons_headers_titles_and_tabs_are_in_title_case():
     assert not wrong, "not in Title Case (R3.13):\n" + "\n".join(wrong)
 
 
-# Names a link's sentence case keeps capitalised, beside the navigation's (a screen's name):
+# Names a link's sentence case keeps capitalized, beside the navigation's (a screen's name):
 # a screen it doesn't list, and a broker's name.
 NAMES = {"Profile", "Schwab"}
 
@@ -289,7 +289,7 @@ AROUND_VALUES = {
     ("components/receipt.js", "Also kept with"),  # a state: what else holds it, unseen
     ("components/share.js", "left out of the portfolio's figures"),  # a share's consequence
     ("components/taxpanels.js", "at the end of last year ÷"),  # an RMD worked out
-    ("components/taxpanels.js", "Last year's total tax:"),  # figures worked out, each labelled
+    ("components/taxpanels.js", "Last year's total tax:"),  # figures worked out, each labeled
     ("components/tour.js", "uses you can see"),  # a tour's step (S12.17)
     ("components/tour.js", "more you can't see"),  # a tour's step
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
@@ -363,7 +363,7 @@ KEPT = {
     ("components/loan.js", "can be dropped on request"): "PMI's state, with its date",
     ("components/receipt.js", "Read from the PDF's text layer"): "how this receipt was read",
     ("components/storage.js", "Under 7 years"): "a warning while the years are under 7",
-    ("components/taxpanels.js", "… 's Form 8606 basis"): "values, each labelled",
+    ("components/taxpanels.js", "… 's Form 8606 basis"): "values, each labeled",
     ("components/tokens.js", "It is shown once"): "a warning: closing loses the token",
     ("components/txtable.js", "transfer · an account"): "where it is paired: unseen",
     ("components/wallet.js", "… addresses watched"): "counts, and when they were checked",

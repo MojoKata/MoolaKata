@@ -716,7 +716,7 @@ def test_ahead_the_balance_counts_a_payment_dated_ahead_whose_day_it_paid():
 def test_ahead_a_day_in_its_grace_that_re_levels_has_the_level_its_payment_is_split_by():
     """S1.9.2: a day that works the level out again levels the balance then owed. Apr 1, in its
     grace on Apr 10, levels the 10,611.14 owed on Mar 31 over 22 payments; the 5,000 drawn on
-    Apr 3 is owed with its interest, and levelled from May 1, the next such day. The row is the
+    Apr 3 is owed with its interest, and leveled from May 1, the next such day. The row is the
     split of its payment made now."""
     t = L.Terms(principal=D(0), start=d(2026, 1, 1), months=24, rate=D(12), drawMonths=2)
     level = L.level_payment(D(10000), D(12), 23)

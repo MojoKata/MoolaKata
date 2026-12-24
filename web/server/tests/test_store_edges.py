@@ -606,7 +606,7 @@ def test_only_a_finished_backups_folder_is_a_backup(keyed_config):
 def test_a_manifests_code_is_the_same_in_every_release():
     """S14.6, S15.6.8: a backup an earlier release made is checked and restored by a later
     one, so its manifest's code is fixed: HMAC-SHA256 under HKDF-SHA256 of the data key,
-    labelled `moolakata backup manifest`, over the manifest less its code as JSON with its
+    labeled `moolakata backup manifest`, over the manifest less its code as JSON with its
     keys sorted, whatever order the manifest holds them in."""
     manifest = {
         "mac": "an earlier code, left out",

@@ -1,5 +1,5 @@
 """Public bitcoin data read and checked (requirements S1.6.1, S1.6.3): every address and key that
-isn't one refused with its code and words, every secret recognised, the encodings both ways, and
+isn't one refused with its code and words, every secret recognized, the encodings both ways, and
 the curve's edge cases."""
 
 import hashlib
@@ -156,7 +156,7 @@ def test_a_secret_in_a_wallets_text_is_refused_naming_its_kind():
         "twelve after a word not on the list",
     ],
 )
-def test_secrets_are_recognised_at_their_edges(text, kind):
+def test_secrets_are_recognized_at_their_edges(text, kind):
     assert bk.secret_kind(text) == kind
 
 

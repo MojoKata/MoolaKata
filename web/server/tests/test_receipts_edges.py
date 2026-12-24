@@ -307,7 +307,7 @@ def test_a_recorded_file_is_kept_from_the_sweep_until_its_row_is_committed(serve
 
 def test_a_receipt_is_on_only_the_tax_documents_that_name_it(server, jane):
     """S9.3: a tax document holds the receipt it names, and no other: that one can't be
-    deleted and names the document; its neighbour, on nothing, is deleted, naming who did."""
+    deleted and names the document; its neighbor, on nothing, is deleted, naming who did."""
     from moolakata.ids import new_id
     from moolakata.store.entities.taxes import TaxBook, TaxDocument
 

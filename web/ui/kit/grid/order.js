@@ -30,7 +30,7 @@ export function dropPlace(spans, at, from) {
 
 /**
  * A copy of what is dragged, following the pointer along one axis above the page until it is
- * dropped, placed so the line showing where it lands and its neighbours stay in sight: a
+ * dropped, placed so the line showing where it lands and its neighbors stay in sight: a
  * column's header below the headers (its top at 90% of the header's height), a row below the
  * pointer and 20px to the right of where the row is.
  * @param {HTMLElement} el @param {{ clientX: number, clientY: number }} start @param {'x' | 'y'} axis

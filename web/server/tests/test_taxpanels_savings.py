@@ -1503,7 +1503,7 @@ def test_the_panels_list_each_estimated_payment_by_where_quarter_and_amount(db):
 def test_the_giving_panel_sets_apart_what_isnt_deductible_and_counts_acknowledgments_missing(
     db,
 ):
-    """S8.9: gifts to deductible organizations, totalled; a QCD apart; a written
+    """S8.9: gifts to deductible organizations, totaled; a QCD apart; a written
     acknowledgment wanted for each deductible gift of $250 or more, missing until marked."""
     from moolakata.store.entities.giving import Donation, Organization
 

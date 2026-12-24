@@ -494,7 +494,7 @@ def test_a_pause_is_told_to_the_peer_and_ending_reaches_the_other_side(admins):
     wire.down.clear()
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     b_side = links_of(cb)["links"][0]
-    assert b_side["state"] == "ended" and b_side["users"] == [], "learnt at its next call"
+    assert b_side["state"] == "ended" and b_side["users"] == [], "learned at its next call"
 
 
 def test_an_unreachable_peer_is_recorded_on_the_link(admins):

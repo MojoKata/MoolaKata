@@ -78,7 +78,7 @@ def test_addresses_are_checked():
         (f"tr({HEX})", "private key (64 hex digits)"),
     ],
 )
-def test_secrets_are_recognised(text, what):
+def test_secrets_are_recognized(text, what):
     assert keys.secret_kind(text) == what
 
 

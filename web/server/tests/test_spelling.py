@@ -5,9 +5,11 @@ whole words, and the parts of identifiers split at camelCase, snake_case and keb
 (`colourKey`, `colour_invalid`, `--c1-colour`); a word of six letters or more is found inside a
 longer one too (`watercolour`, `colourmenu`), which is how its inflections are found.
 
-The files not yet swept are listed in `spelling_unswept.json` with their counts, and the list only
-shrinks: a file not on it fails at its first British word, a listed one fails when its count goes
-up, and fails too when its count falls until the list is lowered to match, or the file taken off it.
+Every file is swept, so `spelling_unswept.json` is empty, and a British word anywhere fails. The
+list is kept for a bulk change (a word added to the list): the files it has yet to sweep are
+listed with their counts while it is built, and the list only shrinks: a file not on it fails at
+its first British word, a listed one fails when its count goes up, and fails too when its count
+falls until the list is lowered to match, or the file taken off it.
 
 "cancelled" and "cancelling" are US spellings as well, and kept. A name from outside (a standard's
 attribute, a third party's field) is allowed in OUTSIDE with its reason."""
@@ -278,6 +280,12 @@ def test_the_repository_is_written_in_us_english_past_the_files_not_yet_swept():
     unswept = json.loads(UNSWEPT.read_text())
     problems = ratchet(scan(paths.ROOT, tracked()), unswept)
     assert not problems, "\n".join(problems)
+
+
+def test_every_file_is_swept_so_none_is_listed():
+    """A bulk change (a word added to the list) may list the files it has yet to sweep while it
+    is built, and this test with them; it merges with the list empty again."""
+    assert json.loads(UNSWEPT.read_text()) == {}, f"sweep the files {UNSWEPT.name} lists"
 
 
 # The test's own rules.

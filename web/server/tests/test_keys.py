@@ -654,7 +654,7 @@ def test_keys_reencrypt_answers_every_copy_as_its_switch_says_or_asks_each(
 # ---------- the keys' ids and the keyring's file (S15.3) ----------
 
 
-def test_a_data_key_id_is_the_first_16_hex_digits_of_its_labelled_hash():
+def test_a_data_key_id_is_the_first_16_hex_digits_of_its_labeled_hash():
     """S15.3.5: `SHA-256("moolakata data key id" ‖ data key)`, its first 16 hex digits, as a
     keyring records it, so every copy's keyring names its data key the same way."""
     import hashlib
@@ -664,7 +664,7 @@ def test_a_data_key_id_is_the_first_16_hex_digits_of_its_labelled_hash():
     assert master.data_key_id(key) == expected and len(expected) == 16
 
 
-def test_a_master_key_id_is_the_first_16_hex_digits_of_its_labelled_hash():
+def test_a_master_key_id_is_the_first_16_hex_digits_of_its_labeled_hash():
     """S15.3.5: `SHA-256("moolakata key id" ‖ key)`, its first 16 hex digits."""
     import hashlib
 

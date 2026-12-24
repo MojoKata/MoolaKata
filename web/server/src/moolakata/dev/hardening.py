@@ -3,7 +3,7 @@ runs, by area, and the path to the end of the sweep. coverage_site builds it bes
 page on each merge to main, and keeps each merge's figures in the history, so a step's result is
 what changed by area at its merge.
 
-Its sources: the sweep's GitHub issues (each step an issue labelled `hardening`, its findings
+Its sources: the sweep's GitHub issues (each step an issue labeled `hardening`, its findings
 its sub-issues, each with its area's label), docs/hardening/mutation/ (each run's record,
 mutate.py), and what coverage measured."""
 
@@ -30,7 +30,7 @@ OTHER = "process and docs"
 
 
 def fetch_issues(repo: str) -> list[dict]:
-    """Every issue labelled `hardening`, open and closed, from GitHub's API (`repo` as
+    """Every issue labeled `hardening`, open and closed, from GitHub's API (`repo` as
     owner/name); with $GITHUB_TOKEN when it is set, as CI's is."""
     out: list[dict] = []
     page = 1

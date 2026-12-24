@@ -182,7 +182,7 @@ def family(s):
         return x
 
     gma, gpa = p("Gma", "female"), p("Gpa", "male", dt.date(2020, 5, 1))
-    mum, dad, aunt = p("Mum", "female"), p("Dad", "male"), p("Aunt", "female")
+    mom, dad, aunt = p("Mom", "female"), p("Dad", "male"), p("Aunt", "female")
     me_, sis, half = p("Me", "female"), p("Sis", "female"), p("Half", "male")
     step, stepkid, cousin = p("Step", "female"), p("Stepkid", "male"), p("Cousin", "male")
     wife, kid, inlaw = p("Wife", "female"), p("Kid", "male"), p("Inlaw", "female")
@@ -202,12 +202,12 @@ def family(s):
         )
 
     r(gma, gpa, "spouse", dt.date(1960, 1, 1))
-    for kid_ in (mum, aunt):
+    for kid_ in (mom, aunt):
         r(gma, kid_, "child")
         r(gpa, kid_, "child")
-    r(mum, dad, "spouse", dt.date(1985, 1, 1), dt.date(2000, 1, 1))
+    r(mom, dad, "spouse", dt.date(1985, 1, 1), dt.date(2000, 1, 1))
     for kid_ in (me_, sis):
-        r(mum, kid_, "child")
+        r(mom, kid_, "child")
         r(dad, kid_, "child")
     r(dad, step, "spouse", dt.date(2005, 1, 1))
     r(dad, half, "child")
@@ -230,7 +230,7 @@ def test_the_family_tree_is_worked_out_as_of_a_day(db):
         }
         assert now == {
             "Wife": "wife",
-            "Mum": "mother",
+            "Mom": "mother",
             "Dad": "father",
             "Kid": "son",
             "Sis": "sister",
@@ -243,20 +243,20 @@ def test_the_family_tree_is_worked_out_as_of_a_day(db):
             "Stepkid": "stepbrother",
             "Inlaw": "mother-in-law",
         }
-        # Before Dad's remarriage there was no stepmother, and Mum and Dad were married.
+        # Before Dad's remarriage there was no stepmother, and Mom and Dad were married.
         then = {
             s.get(Person, r.personId).name: r.word
             for r in tree.relations(s, ids["Me"], dt.date(1999, 1, 1))
         }
         assert then.get("Step") != "stepmother" and then["Dad"] == "father"
-        mum = {
+        mom = {
             s.get(Person, r.personId).name: r.word
-            for r in tree.relations(s, ids["Mum"], dt.date(1999, 1, 1))
+            for r in tree.relations(s, ids["Mom"], dt.date(1999, 1, 1))
         }
-        assert mum["Dad"] == "husband"
+        assert mom["Dad"] == "husband"
         later = {
             s.get(Person, r.personId).name: r.word
-            for r in tree.relations(s, ids["Mum"], dt.date(2026, 1, 1))
+            for r in tree.relations(s, ids["Mom"], dt.date(2026, 1, 1))
         }
         assert later["Dad"] == "ex-husband"
         gma = {

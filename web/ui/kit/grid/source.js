@@ -61,7 +61,7 @@ export class PagedRows {
     this.token = null;
     /** Whether the first answer has come: until then, one request at a time. */
     this.opened = false;
-    /** Whether the result is out of date: rows arrived, or a block met its neighbour shifted. */
+    /** Whether the result is out of date: rows arrived, or a block met its neighbor shifted. */
     this.stale = false;
     /** @type {Map<number, R[]>} blocks by number, the most recently read last */
     this.blocks = new Map();

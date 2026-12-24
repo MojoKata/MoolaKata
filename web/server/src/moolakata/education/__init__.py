@@ -1,4 +1,4 @@
-"""529 plans (requirements S1.8): the plan and its beneficiary, contributions totalled per
+"""529 plans (requirements S1.8): the plan and its beneficiary, contributions totaled per
 contributor per year against the annual gift exclusion (a five-year election spread over five),
 withdrawals against qualified expenses per year, and how much could roll over to the
 beneficiary's Roth IRA."""

@@ -60,7 +60,7 @@ Deno.test('the words read min · default · max, lower case, in that order', () 
   equal(tree.filter((x) => x.props?.class === 'sep').length, 2);
 });
 
-Deno.test('an amount has Min and Max, named with their values, greyed while held', () => {
+Deno.test('an amount has Min and Max, named with their values, grayed while held', () => {
   const money = (/** @type {number} */ n) => `$${n.toFixed(2)}`;
   const d = drawn({ value: '1250', min: 10, max: 1250, format: money });
   equal(d.buttons.map((b) => [b.name, b.off]), [['Min: $10.00', false], ['Max: $1250.00', true]]);

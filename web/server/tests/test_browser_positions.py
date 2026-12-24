@@ -350,7 +350,7 @@ def test_an_option_trade_recorded_from_positions_says_what_it_comes_to(browser, 
     page.fill("#f-premium", "1.25")
     wait(page, '.dialog :text("Paid: $250.65.")', problems)
     # Fees cleared are refused, never read as none; default puts the $0.65 back (R3.11),
-    # greyed while the field holds it.
+    # grayed while the field holds it.
     reset = page.get_by_role("button", name="Use the default: $0.65")
     assert reset.is_disabled()
     page.fill("#f-fees", "")

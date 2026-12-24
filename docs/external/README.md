@@ -1,13 +1,13 @@
 # External sources
 
 Copies of the outside documents the requirements rest on, kept here in case their links break.
-Each entry names where it came from, the revision or date it was taken, its licence, and the
+Each entry names where it came from, the revision or date it was taken, its license, and the
 requirements that cite it.
 
-| File | Source | Taken | Licence | Cited by |
+| File | Source | Taken | License | Cited by |
 |---|---|---|---|---|
 | `schwab-py-auth.rst` | [schwab-py, `docs/auth.rst`](https://github.com/alexgolec/schwab-py/blob/43c4614965bdc434bd87fcd49f959db66338185e/docs/auth.rst) (rendered at [schwab-py.readthedocs.io](https://schwab-py.readthedocs.io/en/latest/auth.html)) | commit `43c4614`, 2026-10-16 | MIT (`schwab-py-LICENSE`) | S18.9.2: the access token lasts about 30 minutes and the refresh token about seven days; the authorization code's lifetime is not published |
-| `schwab-py-LICENSE` | [schwab-py, `LICENSE`](https://github.com/alexgolec/schwab-py/blob/43c4614965bdc434bd87fcd49f959db66338185e/LICENSE) | commit `43c4614`, 2026-10-16 | MIT | the licence of the file above |
+| `schwab-py-LICENSE` | [schwab-py, `LICENSE`](https://github.com/alexgolec/schwab-py/blob/43c4614965bdc434bd87fcd49f959db66338185e/LICENSE) | commit `43c4614`, 2026-10-16 | MIT | the license of the file above |
 | `irs-f8949-2025.pdf` | [Form 8949 (2025)](https://www.irs.gov/pub/irs-pdf/f8949.pdf), IRS | 2026-10-16 | US government work, public domain | S8.1: boxes A to L |
 | `irs-i8949-2025.pdf` | [Instructions for Form 8949 (2025)](https://www.irs.gov/pub/irs-pdf/i8949.pdf), IRS | 2026-10-16 | US government work, public domain | S8.1: boxes G to L for digital assets; C and F not for them |
 

@@ -5,7 +5,7 @@ the enabled sources that quote with no key: CBOE's delayed quotes for stocks and
 market is open on a trading day, and once more after it closes, Coinbase for coins at any hour.
 A quote is the latest price only, replacing the one before, never kept as history or as a
 close: holdings, net worth and charts stay on daily closes (S4.1). A quote that can't be taken
-leaves the one before, which turns stale. A day the market never opens (a holiday) is learnt
+leaves the one before, which turns stale. A day the market never opens (a holiday) is learned
 from the shares' quotes, and no share is asked again that day (S4.4.1).
 """
 
@@ -243,7 +243,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
     built: dict = {}
     # Sources whose limits allow no call now: set aside for the rest of the run.
     later: set[str] = set()
-    # A day the market never opens is learnt from the shares' quotes, and SPY's (S4.4.1): no
+    # A day the market never opens is learned from the shares' quotes, and SPY's (S4.4.1): no
     # share is asked again that day. Without SPY's word, the shares' decide.
     closed = closed_on([q for iid, q in have.items() if iid in listed], day_of("equity", now))
     if closed:

@@ -175,7 +175,7 @@ def _dates_in(text: str) -> list[dt.date]:
 
 
 def _period(lines: list[str]) -> tuple[dt.date | None, dt.date | None]:
-    """From a labelled line; `September 1 - 30, 2026` and `Sep 1 - Sep 30, 2026` too."""
+    """From a labeled line; `September 1 - 30, 2026` and `Sep 1 - Sep 30, 2026` too."""
     for line in lines[:40]:
         if not PERIOD_LABEL.search(line):
             continue

@@ -549,7 +549,7 @@ def family(h: Home) -> dict[str, Person]:
         "bea": h.person("bea", 2009),
         "dan": h.person("dan", 2011, sex="male"),
         "Cal": h.person("Cal", 2024),
-        "Mum": h.person("Mum", 1950),
+        "Mom": h.person("Mom", 1950),
         "Lou": h.person("Lou", 1948, died=D(2025, 2, 1), sex="male"),
         "Gone": h.person("Gone", 1920, died=D(2024, 12, 31)),
         "Fay": h.person("Fay", 1960),
@@ -561,9 +561,9 @@ def family(h: Home) -> dict[str, Person]:
     h.relate(john, p["dan"], "child")
     h.relate(jane, p["dan"], "friend")
     h.relate(p["bea"], p["Cal"], "child")
-    h.relate(p["Mum"], jane, "child")
+    h.relate(p["Mom"], jane, "child")
     h.relate(p["Lou"], jane, "child")
-    h.relate(p["Gone"], p["Mum"], "child")
+    h.relate(p["Gone"], p["Mom"], "child")
     h.relate(jane, p["Fay"], "family", label="Godmother")
     h.relate(john, p["Abe"], "child", since=D(2026, 3, 1))
     return p
@@ -586,7 +586,7 @@ def test_candidates_are_the_people_seen_but_the_filers_relatives_and_descendants
         ("Cal", "granddaughter", True, 1),
         ("Fay", "Godmother", False, 65),
         ("Lou", "father", False, 77),
-        ("Mum", "mother", False, 75),
+        ("Mom", "mother", False, 75),
         ("Abe", None, False, 15),
         ("Stan", None, False, None),
     ]

@@ -3,7 +3,7 @@ brokerage statement, or a 401(k) statement as Empower lays it out, read from a P
 into three parts:
 
 - the **summary**: starting and ending value, deposits, withdrawals, income and the change in
-  value, from the labelled lines near the top;
+  value, from the labeled lines near the top;
 - the **positions** on the last day: a symbol (or CUSIP, or a fund's name), quantity, price and
   market value, and a cost basis where the statement shows one; a row split over two lines
   (the name, then its figures) is read as one, and a sweep or money-market line is the cash;

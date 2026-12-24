@@ -347,14 +347,14 @@ def test_the_engine_loads_the_checked_models_from_their_paths_on_2_threads(monke
     assert cfg.EngineConfig.onnxruntime.intra_op_num_threads == 2
 
 
-def test_an_image_is_read_grey_its_long_side_drawn_down_to_2000_never_up():
-    """S9.8.2: greyscale, and a long side past 2,000 pixels drawn down to it, the other side in
+def test_an_image_is_read_gray_its_long_side_drawn_down_to_2000_never_up():
+    """S9.8.2: grayscale, and a long side past 2,000 pixels drawn down to it, the other side in
     proportion; a smaller image is read at its own size. One color throughout, so the picture
-    drawn down is that color's grey whichever way it is resampled (no rule names a filter)."""
+    drawn down is that color's gray whichever way it is resampled (no rule names a filter)."""
     red = (200, 30, 30)
-    grey = Image.new("RGB", (1, 1), red).convert("L").getpixel((0, 0))
+    gray = Image.new("RGB", (1, 1), red).convert("L").getpixel((0, 0))
     got = ocr._prepare(Image.new("RGB", (4000, 1000), red))
-    assert (got.mode, got.size, got.getextrema()) == ("L", (2000, 500), (grey, grey))
+    assert (got.mode, got.size, got.getextrema()) == ("L", (2000, 500), (gray, gray))
     for size in ((2000, 1200), (1000, 1500)):
         assert ocr._prepare(Image.new("RGB", size, red)).size == size
 

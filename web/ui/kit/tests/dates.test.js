@@ -154,7 +154,7 @@ Deno.test('a time typed in each way people write one, on the 24-hour clock witho
   );
 });
 
-Deno.test('a month is six weeks, its neighbours left blank', () => {
+Deno.test('a month is six weeks, its neighbors left blank', () => {
   const oct = monthGrid(2026, 10);
   equal(oct.length, 42);
   // October 2026 starts on a Thursday.

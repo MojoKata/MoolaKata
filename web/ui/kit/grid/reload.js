@@ -1,5 +1,5 @@
 // The reload tool over a list read in blocks (S12.20.1.1): shown, in the warning tone, once its
-// result is out of date (rows arrived that its query keeps, or a block met its neighbour
+// result is out of date (rows arrived that its query keeps, or a block met its neighbor
 // shifted); pressing it reads the result afresh. Until then the rows in view stay as they are.
 import { useEffect, useReducer } from 'preact/hooks';
 import { html } from '../html.js';

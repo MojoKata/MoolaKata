@@ -1,6 +1,6 @@
 // A long list read as one result in a data grid (requirements S12.20.1.1, S13.8.5): its rows
 // fetched a block at a time through the cursor its first block gave, each block checked against
-// its neighbours, and asked whether it is out of date when the live stream says what it lists
+// its neighbors, and asked whether it is out of date when the live stream says what it lists
 // changed (S12.6). Another query is another result.
 import { useEffect, useMemo } from 'preact/hooks';
 import { api } from '../api/client.js';
