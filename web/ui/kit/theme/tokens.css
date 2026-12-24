@@ -45,14 +45,33 @@
     --hue-linked: #4fc6d6;
     --hue-education: #ff9f5a;
     --hue-giving: #f27fb8;
-    --c1: #7aa7ff;
-    --c2: #8fd3a6;
-    --c3: #b48cff;
-    --c4: #f2c14e;
-    --c5: #4fc6d6;
-    --c6: #f28fb4;
-    --c7: #f5913e;
-    --c8: #9aa3b2;
+    /* The palette (requirements S12.8.1): every key's colour and the colour of text on it, the
+       same keys in every theme, each text at 4.5:1 or better on its colour. What takes a colour
+       keeps its key, so a theme may tune a key's shade and nothing kept changes. */
+    --c1: #b2403d;
+    --c1-text: #ffffff;
+    --c2: #a35303;
+    --c2-text: #ffffff;
+    --c3: #886602;
+    --c3-text: #ffffff;
+    --c4: #6a7300;
+    --c4-text: #ffffff;
+    --c5: #1f812d;
+    --c5-text: #ffffff;
+    --c6: #03aa8e;
+    --c6-text: #0e1013;
+    --c7: #07a1cb;
+    --c7-text: #0e1013;
+    --c8: #226bc0;
+    --c8-text: #ffffff;
+    --c9: #5a5ec0;
+    --c9-text: #ffffff;
+    --c10: #7a53b4;
+    --c10-text: #ffffff;
+    --c11: #93499e;
+    --c11-text: #ffffff;
+    --c12: #a84078;
+    --c12-text: #ffffff;
     /* Avatars and the brand: bright hues in both themes, with dark text on them. */
     --av-1: #8fd3a6;
     --av-2: #7aa7ff;
@@ -123,13 +142,30 @@
     --hue-linked: #12808f;
     --hue-education: #b4560f;
     --hue-giving: #b02a6e;
-    --c1: #2f6fd0;
-    --c2: #1f8a4c;
-    --c3: #7a4fd0;
-    --c4: #b07800;
-    --c5: #12808f;
-    --c6: #b8336a;
-    --c7: #c25a00;
-    --c8: #626a77;
+    /* The palette (S12.8.1): the same keys as the dark theme's, each with its text. */
+    --c1: #b2403d;
+    --c1-text: #ffffff;
+    --c2: #a35303;
+    --c2-text: #ffffff;
+    --c3: #886602;
+    --c3-text: #ffffff;
+    --c4: #6a7300;
+    --c4-text: #ffffff;
+    --c5: #1f812d;
+    --c5-text: #ffffff;
+    --c6: #03aa8e;
+    --c6-text: #0e1013;
+    --c7: #07a1cb;
+    --c7-text: #0e1013;
+    --c8: #226bc0;
+    --c8-text: #ffffff;
+    --c9: #5a5ec0;
+    --c9-text: #ffffff;
+    --c10: #7a53b4;
+    --c10-text: #ffffff;
+    --c11: #93499e;
+    --c11-text: #ffffff;
+    --c12: #a84078;
+    --c12-text: #ffffff;
   }
 }

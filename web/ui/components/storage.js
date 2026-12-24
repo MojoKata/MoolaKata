@@ -20,7 +20,7 @@ import { FIELDS } from '../api/fields.js';
 import { Attention, Empty } from '../kit/state.js';
 import { ListGrid } from './listgrid.js';
 
-const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)'];
+const COLORS = ['var(--c8)', 'var(--c5)', 'var(--c10)', 'var(--c3)', 'var(--c6)', 'var(--c12)'];
 
 /** @param {number} n */
 export const size = (n) =>
@@ -148,25 +148,25 @@ export function StorageSection() {
               {
                 name: 'Expired, can be pruned',
                 value: v.expired.bytes,
-                color: 'var(--c4)',
+                color: 'var(--c3)',
                 note: `${count(v.expired.files)} · ${size(v.expired.bytes)}`,
               },
               {
                 name: 'Expires later',
                 value: v.later.bytes,
-                color: 'var(--c7)',
+                color: 'var(--c2)',
                 note: `${count(v.later.files)} · ${size(v.later.bytes)}`,
               },
               {
                 name: 'Kept for ever',
                 value: v.forever.bytes,
-                color: 'var(--c1)',
+                color: 'var(--c8)',
                 note: `${count(v.forever.files)} · ${size(v.forever.bytes)}`,
               },
               {
                 name: 'Deleted receipts, can be pruned',
                 value: v.deleted.bytes,
-                color: 'var(--c5)',
+                color: 'var(--c6)',
                 note: `${count(v.deleted.files)} · ${size(v.deleted.bytes)}`,
               },
             ]} />${v.orphans.files

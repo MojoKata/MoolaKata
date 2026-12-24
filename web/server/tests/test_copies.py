@@ -303,7 +303,8 @@ def test_a_copys_unlocks_are_limited_to_twenty_an_hour_and_an_open_one_is_shared
 
 
 def test_a_households_colour_is_one_of_the_palette_one_per_person_and_stays_with_it(server, setup):
-    # S12.10.3.2: each refusal at its field, in its words.
+    # S12.10.3.2, S12.8.1.2: each refusal at its field, in its words; a key past the palette
+    # is no colour chosen here.
     from edits import change, create, saved
 
     from moolakata.store.entities.links import LinkColour
@@ -314,21 +315,21 @@ def test_a_households_colour_is_one_of_the_palette_one_per_person_and_stays_with
         (e,) = r.json()["errors"]
         return r.status_code, e["code"], e["field"], e["message"]
 
-    r = create(jane, "LkCol", linkId=link_id, colour="mauve")
+    r = create(jane, "LkCol", linkId=link_id, colour="c13")
     assert refusal(r) == (422, "colour-invalid", "colour", "One of the palette's colours.")
-    assert saved(create(jane, "LkCol", linkId=link_id, colour="amber"))
-    r = create(jane, "LkCol", linkId=link_id, colour="rose")
+    assert saved(create(jane, "LkCol", linkId=link_id, colour="c3"))
+    r = create(jane, "LkCol", linkId=link_id, colour="c12")
     assert refusal(r) == (409, "colour-chosen", "linkId", "A colour is chosen: change it.")
     with server.db.read(unscoped="test") as s:
         row = s.query(LinkColour).one()
         record = {"id": row.id, "version": row.version}
-    r = change(jane, "LkCol", record, linkId=ids.new_id("Link"), colour="rose")
+    r = change(jane, "LkCol", record, linkId=ids.new_id("Link"), colour="c12")
     assert refusal(r) == (422, "colour-fixed", "linkId", "It stays with its household.")
-    r = change(john, "LkCol", record, linkId=link_id, colour="rose")
+    r = change(john, "LkCol", record, linkId=link_id, colour="c12")
     assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found", "not theirs"
-    assert saved(change(jane, "LkCol", record, linkId=link_id, colour="rose"))
+    assert saved(change(jane, "LkCol", record, linkId=link_id, colour="c12"))
     homes = jane.get("/ui/api/linked").json()["items"]
-    assert homes[0]["colour"] == "rose"
+    assert homes[0]["colour"] == "c12"
 
 
 def _receipt_in_copy(server, link_id, words, jane, data: bytes, *, viewers=None, sha=None):

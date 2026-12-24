@@ -71,6 +71,10 @@ def test_a_receipt_uploaded_counts_in_the_inbox_and_its_line_opens_the_inbox(bro
             page.get_by_role("group", name="Show").get_by_role("button", name="Inbox")
         ).to_have_attribute("aria-pressed", "true")
     finally:
+        # Off the receipts page before the delete: its inbox would load the deleted receipt's
+        # thumbnail (a 404) as the live stream redraws it.
+        page.goto(h.base + "/ui/")
+        page.locator(".side .nav-item").first.wait_for()
         eventually(
             lambda: h.c.get(path).json()["readStatus"] not in ("waiting", "reading"),
             timeout=60,

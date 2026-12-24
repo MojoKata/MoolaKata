@@ -1353,7 +1353,7 @@ function Trends({ b, month }) {
             )}
             series=${[
               { name: 'Planned', color: '--border-strong', values: t.map((p) => p.planned) },
-              { name: 'Actual', color: '--c1', values: t.map((p) => p.actual) },
+              { name: 'Actual', color: '--c8', values: t.map((p) => p.actual) },
             ]} />
         `}
     </div>

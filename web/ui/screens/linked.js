@@ -16,6 +16,7 @@ import { Icon } from '../kit/icon.js';
 import { Avatar, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Amt, said } from '../kit/amount.js';
 import { ColourButton } from '../kit/colour.js';
+import { colourOf, onColour } from '../kit/palette.js';
 import { errAt, Field, Select } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { TimeChart } from '../charts/chart.js';
@@ -29,7 +30,7 @@ import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { accountCell, NOT_SHARED, unsharedRows } from './portfolio.js';
 import { monthOptions, recurringPayee, ShownMonth } from './budgets.js';
 import { useFormats } from '../kit/formats.js';
-import { AVATAR_COLOUR, HOUSEHOLD_HUES as HUES, PageBody, PageHead } from '../components/frame.js';
+import { AVATAR_COLOUR, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { heldRows } from '../kit/grid/source.js';
@@ -135,7 +136,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
   return html`<div class=${
     'app peer' + (collapsed.value ? ' collapsed' : '') +
     (helpOpen.value ? ' help-open' : '')
-  } style=${{ '--peer': HUES[h.colour] || HUES.teal }}>
+  } style=${{ '--peer': colourOf(h.colour).css }}>
     <aside class="side" aria-label=${h.name}>
       <div class="brand"><${HouseAvatar} h=${h} />
         <div class="brand-text"><div class="brand-name">${h.name || h.serverName}</div>
@@ -155,7 +156,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
       <div class="user-tile">
         <${Avatar} name=${me.displayName} image=${me.avatar} id=${me.id} />
         <div class="user-text"><b>${me.displayName}</b><span>viewing ${h.serverName}</span></div>
-        <${ColourButton} value=${h.colour || 'teal'} colours=${PEER_COLOURS}
+        <${ColourButton} value=${h.colour}
           label=${`Colour for ${h.name}`} onChange=${(/** @type {string} */ k) =>
     chooseColour(id, h, k).then(reload)} />
       </div>
@@ -204,6 +205,15 @@ function Frame({ id, st, reload, sub, subId, tab }) {
   </div>`;
 }
 
+/**
+ * The window's colour as it is drawn, for a chart (S12.10.3.2): its palette key's, teal's while
+ * no window is drawn.
+ */
+function peerColour() {
+  const el = document.querySelector('.app.peer');
+  return (el && getComputedStyle(el).getPropertyValue('--peer').trim()) || '--c6';
+}
+
 /** @param {{ h: any, size?: number }} p */
 function HouseAvatar({ h, size }) {
   const av = h.avatar || {};
@@ -213,7 +223,7 @@ function HouseAvatar({ h, size }) {
   if (av.kind === 'image') {
     return html`<span class="brand-av" style=${style}><img src=${av.image} alt="" /></span>`;
   }
-  return html`<span class="brand-av" style=${{ ...style, background: av.color || AVATAR_COLOUR }}>${
+  return html`<span class="brand-av" style=${{ ...style, ...onColour(av.color, AVATAR_COLOUR) }}>${
     av
       .initials || initials(h.name || '?')
   }</span>`;
@@ -284,9 +294,6 @@ class ColourRec extends Rec {
   /** @override */
   static fields = FIELDS.ColourRecord;
 }
-
-/** A linked household's palette (S12.10.3.2), as the colour picker button takes it. */
-const PEER_COLOURS = Object.entries(HUES).map(([k, css]) => ({ key: k, name: k, css }));
 
 /**
  * The colour a person chose for a linked household's window, saved at once: a record of the
@@ -746,8 +753,7 @@ function Account({ base, aid, tab }) {
         series
           ? html`<${TimeChart} label=${`${a.name} over time`} series=${[{
             name: a.name,
-            color: /** @type {HTMLElement | null} */ (document.querySelector('.app.peer'))?.style
-              .getPropertyValue('--peer') || HUES.teal,
+            color: peerColour(),
             area: true,
             points: series.points.map((/** @type {any} */ p) => [p.date, p.value]),
           }]} />`
@@ -899,7 +905,7 @@ function Portfolio({ pid }) {
           <${TimeChart} label=${`${pf.name} over time`}
             series=${[{
               name: pf.name,
-              color: HUES.teal,
+              color: '--c6',
               area: true,
               points: pts.map((/** @type {any} */ p) => [p.date, p.value]),
             }]} />

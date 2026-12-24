@@ -24,6 +24,7 @@ from browser import (
     open_page,
     picked,
     press_in_dialog,
+    row_by_id,
     shown,
     signed_in,
     wait,
@@ -147,7 +148,7 @@ def test_a_reader_with_a_budget_of_their_own_leaves_a_transaction_out_of_it(
         CHECKING_TXNS,
     )
     # The hotel bill, split in two: what it holds beyond its row is one line.
-    tool = drawn_row(page, CHECKING_TXNS, "Grand Hotel").locator(".row-tool")
+    tool = row_by_id(page, CHECKING_TXNS, h.extra["bill"]["id"]).locator(".row-tool")
     assert tool.get_attribute("aria-label") == "Leave Grand Hotel out of your budgets"
     tool.click()
     wait(page, ".dialog [role=switch]", problems)
@@ -186,7 +187,7 @@ def test_a_reader_views_a_transaction_without_what_its_row_shows(browser, househ
         f"/ui/accounts/{h.extra['brokerage']['id']}/transactions",
         BROKERAGE_TXNS,
     )
-    tool = drawn_row(page, BROKERAGE_TXNS, "transfer-in VTI").locator(".row-tool")
+    tool = row_by_id(page, BROKERAGE_TXNS, h.extra["moved"]["id"]).locator(".row-tool")
     assert tool.get_attribute("aria-label") == "View transfer-in VTI"
     tool.click()
     wait(page, ".dialog #f-kind", problems)
@@ -278,11 +279,12 @@ def test_a_received_gifts_other_receiver_reads_it_but_its_thank_you(browser, hou
     h = household
     tom = made(make(h.c, "Persn", name="Tom Giver", sex="male"))
     me = h.c.get("/ui/api/session").json()["user"]["id"]
-    made(make(h.c, "Gift", description="Fruit basket", people=[tom["id"]], status="received",
-              occasion="birthday", occasionYear=int(months_back(0)[:4]),
-              receivers=[me, reader["id"]]))  # fmt: skip
+    basket = made(make(h.c, "Gift", description="Fruit basket", people=[tom["id"]],
+                       status="received", occasion="birthday",
+                       occasionYear=int(months_back(0)[:4]),
+                       receivers=[me, reader["id"]]))  # fmt: skip
     page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", GIFTS)
-    drawn_row(page, GIFTS, "Fruit basket").locator(".row-tool").click()
+    row_by_id(page, GIFTS, basket["id"]).locator(".row-tool").click()
     wait(page, ".dialog #f-thank-you-sent", problems)
     dialog = page.locator(".dialog")
     why = "Only Admin, who recorded it, changes it."
@@ -391,10 +393,10 @@ def test_a_gift_names_someone_she_cant_see_and_is_hers_to_change(browser, househ
     with client(h.base) as rita:
         made(rita.post("/ui/api/session", json={"login": "rita", "password": READER_PW}))
         made(make(rita, "GfPln", receivers=[ann["id"]]))
-        made(make(rita, "Gift", description="Board game", people=[ann["id"], max_["id"]]))
+        game = made(make(rita, "Gift", description="Board game", people=[ann["id"], max_["id"]]))
         saved(change(h.c, "Persn", h.c.get(f"/ui/api/persons/{max_['id']}").json(), private=True))
         page, problems = signed_in_as_reader(browser, h, "/ui/gifts/gifts", GIFTS)
-        drawn_row(page, GIFTS, "Board game").locator(".row-tool").click()
+        row_by_id(page, GIFTS, game["id"]).locator(".row-tool").click()
         wait(page, '.dialog .tag[aria-label="Max Smith"]', problems)
         page.fill("#f-description", "Chess set")
         page.click(".dialog footer button.primary")
@@ -458,7 +460,7 @@ def test_a_category_another_may_delete_shows_delete_off_with_why(browser, househ
     items = h.c.get("/ui/api/categories").json()["items"]
     cat = next(c for c in items if c["shipped"] and not c["inUse"] and not c["serverNamed"])
     page, problems = signed_in_as_reader(browser, h, "/ui/budgets/none/categories", CATEGORIES)
-    drawn_row(page, CATEGORIES, cat["name"])
+    row_by_id(page, CATEGORIES, cat["id"])
     page.click(f'button[aria-label="Edit {cat["path"]}"]')
     wait(page, ".dialog #f-name", problems)
     off(page.locator(".dialog"), "Delete", "Only admins delete a shipped category")
@@ -614,7 +616,8 @@ def test_a_readers_giving_rows_that_show_all_have_no_tool(browser, household, re
         browser, h, "/ui/giving/organisations", '.chips[aria-label="Plan"]'
     )
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
-    assert drawn_row(page, ORGANISATIONS, "St. Mark").locator(".row-tool").count() == 0
+    church = row_by_id(page, ORGANISATIONS, h.extra["church"]["id"])
+    assert church.locator(".row-tool").count() == 0
     assert problems == []
     page.close()
 

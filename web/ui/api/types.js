@@ -5912,11 +5912,12 @@
 
 /**
  * A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
- * made; and its colour, the next in turn when it is made (S2.6.1.5.1), changed after.
+ * made; and its colour, a key of the palette, the next in turn when it is made (S2.6.1.5.1),
+ * changed after.
  * @typedef {Object} TagRecord
  * @property {string} name
  * @property {boolean} [public]
- * @property {(number | null)} [colour]
+ * @property {(string | null)} [colour]
  */
 
 /**
@@ -6845,7 +6846,7 @@
  * @property {string} name
  * @property {number} version
  * @property {boolean} public
- * @property {number} colour
+ * @property {string} colour
  * @property {string} ownerId
  * @property {string} ownerName
  * @property {Access} access

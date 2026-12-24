@@ -102,7 +102,7 @@ export const wordsOf = (options, v) => options.find(([k]) => k === String(v ?? '
 
 /**
  * @template R
- * @param {{ label: string, name: string, columns: any[], rows: R[], rowKey: (r: R) => string,
+ * @param {{ label: string, name: string, columns: any[], rows: R[], rowKey?: (r: R) => string,
  *   empty?: any, sort?: { id: string, desc: boolean }[], body?: (r: R) => any,
  *   height?: string, readonly?: boolean, [k: string]: any }} p
  */

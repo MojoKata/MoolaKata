@@ -5,7 +5,7 @@ Discard or Save; Add rule puts a new one in the list until it is saved or discar
 rule opens New rule over a transaction's dialog, which stays as it was (S2.7.6, S12.15.7)."""
 
 import pytest
-from browser import CHECKING_TXNS, Household, choose, drawn_row, made, months_back, signed_in, wait
+from browser import CHECKING_TXNS, Household, choose, made, months_back, row_by_id, signed_in, wait
 from edits import make, remove, saved
 
 from moolakata.dev.waits import until
@@ -167,7 +167,7 @@ def test_make_a_rule_opens_new_rule_over_the_transaction(browser, household):
     )
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    drawn_row(page, CHECKING_TXNS, "Browser pretzels").locator(".row-tool").click()
+    row_by_id(page, CHECKING_TXNS, t["id"]).locator(".row-tool").click()
     wait(page, ".dialog footer button.primary:enabled", problems)
     page.fill(".dialog #f-memo", "kept while the rule is made")
     page.click('.dialog button:has-text("Make Rule")')

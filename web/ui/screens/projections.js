@@ -135,7 +135,7 @@ const COMPARED = /** @type {Record<string, [string, string, string | null]>} */ 
   savings: ['Chance of the Target', 'Median by the Date', 'Monthly Saving for a 90% Chance'],
   education: ['Funded', 'Median When School Starts', 'Monthly Saving to Fund It'],
 });
-const COLOURS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7', '--c8'];
+const COLOURS = ['--c8', '--c5', '--c10', '--c3', '--c6', '--c12', '--c2', '--c4'];
 
 /**
  * Projections compared (S6.6), on the grid (S12.20): each one's name and kind, then its goal's

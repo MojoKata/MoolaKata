@@ -8,7 +8,7 @@ import { api } from '../api/client.js';
 import { DraftDialog, RecField, saveNow, saveOne, useDraft } from './draft-form.js';
 import { useDialogGuide, useGuide } from './help.js';
 import { ListGrid } from './listgrid.js';
-import { TAG_COLOURS, tagLook, TagRec } from './tags.js';
+import { tagLook, TagRec } from './tags.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { ColourButton } from '../kit/colour.js';
 import { confirmAction } from '../kit/confirm.js';
@@ -83,7 +83,7 @@ export function TagsTab() {
     if (sure) act.run(() => saveNow((d) => d.remove(d.load(TagRec, t))));
   };
   const colour = (/** @type {any} */ t, /** @type {string} */ key) =>
-    act.run(() => saveOne(TagRec, t, { colour: Number(key) }));
+    act.run(() => saveOne(TagRec, t, { colour: key }));
   const columns = [
     {
       id: 'tag',
@@ -112,7 +112,7 @@ export function TagsTab() {
       width: 80,
       cell: (/** @type {any} */ t) =>
         html`
-          <${ColourButton} look="swatch" value=${String(t.colour)} colours=${TAG_COLOURS}
+          <${ColourButton} look="swatch" value=${t.colour}
             label=${`Colour for “${t.name}”`} data-help="colour"
             disabled=${!t.access.writable} why=${notYours(t, 'changes its colour')}
             onChange=${(/** @type {string} */ k) => colour(t, k)} />

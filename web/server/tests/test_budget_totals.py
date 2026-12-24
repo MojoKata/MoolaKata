@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from moolakata import clock, exactjson, ids
-from moolakata.budgets import cash_flow_of, figures, trends_of
+from moolakata.budgets import add_months, cash_flow_of, figures, trends_of
 from moolakata.budgets import totals as bt
 from moolakata.ids import SYSTEM
 from moolakata.links import records
@@ -365,3 +365,101 @@ def test_a_savings_lines_projection_crosses_only_when_the_viewer_may_read_it(uns
     shown = {r.categoryId: r.projection for r in figures(copy, SEP, TODAY).rows}
     assert shown[w.cat["Groceries"]] == ("House", Decimal(250))
     assert shown[w.cat["Dining"]] is None and shown[w.cat["Rent"]] is None
+
+
+@pytest.mark.parametrize("method", ["tracking", "envelope"])
+def test_months_worked_out_together_are_each_as_it_is_alone(unscoped, method):
+    """S7.3.10, S7.1.7: months' totals worked out together, each month's transactions split by
+    the accounts the budget counts in it, are each month's worked out alone; an account the
+    budget counts from a later month is counted from then, a transfer to it moving no money
+    only once it is."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    b = w.budget(method)
+    s.add(BudgetAccount(budgetId=b.id, accountId=w.acct["Savings"], fromMonth=OCT))
+    w.history(b)
+    w.txn("Checking", dt.date(2026, 10, 12), "-60", to="Savings")
+    w.plan(b)
+    src = bt.Source(s, b)
+    envelope = method == "envelope"
+    months = [AUG, SEP, OCT]
+    together = bt.work_out(s, src.tree, src.mem, src.accounts, months, envelope)
+    for m in months:
+        assert together[m] == bt.work_out(s, src.tree, src.mem, src.accounts, [m], envelope)[m]
+    assert bt.Source(s, b).span(AUG, OCT) == together
+    savings = w.acct["Savings"]
+    assert savings not in together[SEP].ids() and savings in together[OCT].ids()
+    assert [x.amount for x in together[SEP].moved()] == [Decimal(-200), Decimal(75)]
+    assert together[OCT].moved() == []
+    assert [mt.uncategorised() for mt in together.values()] == [0, 1, 0]
+
+
+def _months_of_history(w, first: dt.date) -> None:
+    """Every month from `first` to October: pay, rent, a split charge and an uncategorised one
+    on the card, a payment to it, and money moved out to the wallet with no category."""
+    m = first
+    while m <= OCT:
+        w.txn("Checking", m.replace(day=1), "5000", "Salary")
+        w.txn("Checking", m.replace(day=3), "-1500", "Rent")
+        w.txn("Card", m.replace(day=5), "-90", parts=(("Groceries", "-60"), ("Dining", "-30")))
+        w.txn("Card", m.replace(day=6), "-9.99")
+        w.txn("Checking", m.replace(day=20), "300", to="Card")
+        w.txn("Savings", m.replace(day=21), "-40", to="Wallet")
+        m = add_months(m, 1)
+
+
+# A cold month's queries as the Month tab reads it (its own month, the year's and those its
+# rolled-over lines carry from), and a cold two years of trends: each run of months worked out
+# in one pass over every account (S7.3.10); an envelope budget reads each account's ledger too.
+# Measured at 20 and 31 for the month (tracking, envelope), 6 and 25 for the trends; a pass per
+# month and account took 176 and 201, 174 and 195. A ceiling against that coming back.
+MONTH_QUERIES = {"tracking": 30, "envelope": 40}
+TRENDS_QUERIES = {"tracking": 12, "envelope": 35}
+
+
+@pytest.mark.parametrize("method", ["tracking", "envelope"])
+def test_a_cold_months_queries_dont_grow_with_its_months(server, method, monkeypatch):
+    """S7.3.10: a month's figures and two years of trends, read cold over two years of history
+    in three accounts, take a bounded few queries."""
+    from sqlalchemy import event, select
+    from sqlalchemy.engine import Engine
+
+    from moolakata.budgets import cache
+    from moolakata.store.entities.users import User
+
+    monkeypatch.setattr(cache, "CHECK", False)
+    first = dt.date(2024, 11, 1)
+    with server.db.tx(unscoped="test") as s:
+        owner = s.scalars(select(User.id).where(User.id != SYSTEM)).first()
+        w = _World(s, owner)
+        b = w.budget(method)
+        b.startMonth = first
+        s.add(BudgetAccount(budgetId=b.id, accountId=w.acct["Savings"], fromMonth=first))
+        _months_of_history(w, first)
+        w.plan(b)
+        for ln in s.scalars(select(BudgetLine).where(BudgetLine.budgetId == b.id)):
+            if ln.fromMonth == AUG:
+                ln.fromMonth = first
+        budget_id = b.id
+
+    def counted(work) -> int:
+        cache.clear()
+        n = [0]
+
+        def count(*_a, **_k):
+            n[0] += 1
+
+        with server.db.read(unscoped="test") as s:
+            src = bt.Source(s, s.get(Budget, budget_id))
+            event.listen(Engine, "before_cursor_execute", count)
+            try:
+                work(src)
+            finally:
+                event.remove(Engine, "before_cursor_execute", count)
+        return n[0]
+
+    month = counted(lambda src: figures(src, OCT, TODAY))
+    trends = counted(lambda src: trends_of(src, OCT, None, 24))
+    print(f"{method}: a cold month {month} queries, 24 months of trends {trends}")
+    assert month <= MONTH_QUERIES[method]
+    assert trends <= TRENDS_QUERIES[method]

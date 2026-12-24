@@ -80,8 +80,9 @@
             first, naming how many transactions and receipts it comes off; a public tag comes
             off everyone's.
          3. **Colour**: the tag's colour picker button (S17.3.10.9), a small swatch of its
-            colour, whose menu holds the palette's eight colours, the tag's own marked; a click
-            on one sets it (S2.6.1.5.2). On a tag the user may not change, the button is off,
+            colour, whose menu holds the palette's twelve colours (S12.8.1), the tag's own
+            marked; a click on one sets it (S2.6.1.5.2). On a tag the user may not change, the
+            button is off,
             its tooltip naming who may (*Only Jane or an admin changes its colour*).
    4. **Portfolios**: the user's portfolios and those shared with them; a portfolio page with
       the charts of S5.2, its holdings (a data grid, S12.20: each instrument, loan and item a row,

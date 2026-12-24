@@ -15,6 +15,7 @@ from test_accounts import add, new_account
 
 from moolakata import clock, valuation
 from moolakata.errors import Problem
+from moolakata.ledger.types import LABELS
 from moolakata.store.entities.accounts import Account
 from moolakata.store.entities.core import Activity
 from moolakata.store.entities.sharing import Portfolio, PortfolioAccount
@@ -169,6 +170,16 @@ def test_all_my_accounts_is_the_readers_own_implicit_portfolio(server):
         },
         "benchmark": "VT",
         "accountIds": [one["id"]],
+        # Every account it is built from, by name, kind and id (S10.3.4): all her own, so shared.
+        "builtFrom": [
+            {
+                "id": one["id"],
+                "name": "One",
+                "type": one["type"],
+                "typeLabel": LABELS[one["type"]],
+                "shared": True,
+            }
+        ],
         "value": "100.00",
         "sharedWith": 0,
         "notes": None,

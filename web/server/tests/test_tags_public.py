@@ -73,9 +73,9 @@ def test_the_list_is_the_users_private_tags_and_the_households_public_ones(hh):
     assert jane["home:public"]["access"]["writable"] and jane["home:public"]["access"]["mine"]
     assert admin["home:public"]["access"]["writable"]
     assert jane["mine:private"]["access"]["deletable"]
-    # In turn: Jane's first two are 0 and 1; John's his sees home, so it is 1 too.
-    assert (jane["mine:private"]["colour"], jane["home:public"]["colour"]) == (0, 1)
-    assert john["his:private"]["colour"] == 1
+    # In turn: Jane's first two are c1 and c2; John's his sees home, so it is c2 too.
+    assert (jane["mine:private"]["colour"], jane["home:public"]["colour"]) == ("c1", "c2")
+    assert john["his:private"]["colour"] == "c2"
 
 
 # Who changes a tag (S2.6.1.3): a private one its user alone, whom no one else even reads; a
@@ -98,7 +98,7 @@ def test_who_renames_recolours_and_deletes_a_tag(hh, public, who, status, what):
     if what == "rename":
         r = change(c[who], "Tag", t, name="office")
     elif what == "colour":
-        r = change(c[who], "Tag", t, colour=4)
+        r = change(c[who], "Tag", t, colour="c12")
     else:
         r = remove(c[who], "Tag", t)
     assert r.status_code == status, r.text
@@ -111,7 +111,7 @@ def test_who_renames_recolours_and_deletes_a_tag(hh, public, who, status, what):
     elif what == "rename":
         assert key not in mine and f"office:{key.split(':')[1]}" in mine
     elif what == "colour":
-        assert mine[key]["colour"] == 4
+        assert mine[key]["colour"] == "c12"
     else:
         assert key not in mine
 
@@ -195,7 +195,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_colour(hh):
     """S2.6.1.1: John then sees it with what carries it; it is never made private again."""
     _, c, _, txn, rid = hh
     work = saved(new_tag(c["jane"], "work"))
-    work = saved(change(c["jane"], "Tag", work, colour=6))
+    work = saved(change(c["jane"], "Tag", work, colour="c7"))
     for kind, item in (("transaction", txn), ("receipt", rid)):
         assert tag_item(c["jane"], kind, item, [work["id"]]).status_code == 200
     # Made public only by Make Public, never by a save of it.
@@ -206,7 +206,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_colour(hh):
     r = make_public(c["jane"], work)
     assert r.status_code == 200, r.text
     out = r.json()
-    assert (out["id"], out["public"], out["colour"]) == (work["id"], True, 6)
+    assert (out["id"], out["public"], out["colour"]) == (work["id"], True, "c7")
     assert names_on(c["john"], "transaction", txn) == ["work"]
     assert names_on(c["john"], "receipt", rid) == ["work"]
     again = make_public(c["jane"], out)
@@ -294,13 +294,28 @@ def test_a_public_tag_deleted_comes_off_everyones_transactions_and_receipts(hh):
         assert names_on(c[who], "receipt", rid) == []
 
 
-def test_a_colour_off_the_palette_is_refused(hh):
+@pytest.mark.parametrize("colour", ["c0", "c13", "C1", "c01", "#b2403d", "blue", "", 3])
+def test_a_colour_that_is_no_key_of_the_palette_is_refused_at_the_colour(hh, colour):
+    """S2.6.1.5.1, S12.8.1.2: a tag keeps its colour's key; a colour's value, a key past the
+    palette or anything else is refused at the colour, and the tag keeps the one it had."""
     _, c, *_ = hh
     t = saved(new_tag(c["jane"], "work"))
-    for colour in (-1, 8):
-        r = change(c["jane"], "Tag", t, colour=colour)
-        assert r.status_code == 422, r.text
-        assert r.json()["errors"][0]["field"] == "colour"
+    r = change(c["jane"], "Tag", t, colour=colour)
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] in (
+        [("colour", "colour-invalid")],
+        [("colour", "invalid-string-type")],
+    )
+    assert listed(c["jane"])["work:private"]["colour"] == t["colour"]
+
+
+@pytest.mark.parametrize("key", ["c1", "c12"])
+def test_each_key_of_the_palette_is_a_tags_colour(hh, key):
+    """S2.6.1.5.2: its first and last keys, kept as given."""
+    _, c, *_ = hh
+    t = saved(new_tag(c["jane"], "work"))
+    assert saved(change(c["jane"], "Tag", t, colour=key))
+    assert listed(c["jane"])["work:private"]["colour"] == key
 
 
 def test_a_rename_onto_a_public_tags_name_is_refused_and_a_public_one_onto_a_private_one_isnt(hh):
