@@ -8,15 +8,13 @@ user's do."""
 from sqlalchemy import false, func, or_, select, true
 from sqlalchemy.orm import Session
 
-from . import clock, ids
+from . import clock, ids, palette
 from .errors import refuse
 from .store.entities.accounts import RuleTag, Tag, TransactionTag
 from .store.entities.receipts import ReceiptTag
 from .store.sortings import ordered
 
 MAX_LENGTH = 40
-# The theme's categorical palette, the eight series colours charts draw with (S2.6.1.5.1).
-PALETTE = 8
 
 # What each kind of record holds its tags in: the link's entity and the field naming it.
 LINKS = {
@@ -58,13 +56,13 @@ def public_named(s: Session, name: str) -> Tag | None:
     ).first()
 
 
-def next_colour(s: Session, user_id: str) -> int:
+def next_colour(s: Session, user_id: str) -> str:
     """A new tag's colour, in turn: the count of tags its maker sees, modulo the palette's size,
     so tags made one after another differ (S2.6.1.5.1)."""
     n = s.scalar(
         select(func.count()).select_from(Tag).where(visible(user_id), Tag.deleted == false())
     )
-    return (n or 0) % PALETTE
+    return palette.in_turn(n or 0)
 
 
 def make(
@@ -73,7 +71,7 @@ def make(
     name: str,
     tag_id: str | None = None,
     public: bool = False,
-    colour: int | None = None,
+    colour: str | None = None,
 ) -> Tag:
     """A tag made: private, its maker's, unless `public`. A private one isn't made while a
     public one has its name, nor a second of either kind (S2.6.1.2)."""

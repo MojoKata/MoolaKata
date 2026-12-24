@@ -28,7 +28,7 @@
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: linear-gradient(135deg, var(--accent), var(--c1));
+    background: linear-gradient(135deg, var(--accent), var(--c8));
     display: grid;
     place-items: center;
     color: var(--on-accent);

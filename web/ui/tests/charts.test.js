@@ -5,7 +5,7 @@ import { equal } from '../kit/tests/assert.js';
 import { BarChart, FlowChart, ModelsChart } from '../charts/chart.js';
 
 /** The theme's tokens: one it doesn't hold reads as blank, as getComputedStyle gives it. */
-const TOKENS = /** @type {Record<string, string>} */ ({ '--c1': '#c1', '--fg': '#fg' });
+const TOKENS = /** @type {Record<string, string>} */ ({ '--c8': '#c1', '--fg': '#fg' });
 const t = (/** @type {string} */ name) => TOKENS[name] || '';
 
 /** The wrapper's props for a chart. @param {any} vnode */
@@ -45,7 +45,7 @@ Deno.test("Compare models' table: a year with no close or no path point is blank
   ]);
   // A model with no name of its own goes by its id, in the legend, the table and the chart.
   equal(p.head, ['Year', 'Price history', 'ARK Invest', 'new']);
-  equal(p.legend, [['Price history', '--fg'], ['ARK Invest', '--c1'], ['new', '--c5']]);
+  equal(p.legend, [['Price history', '--fg'], ['ARK Invest', '--c8'], ['new', '--c6']]);
   const o = p.option(t);
   equal(o.series.map((/** @type {any} */ s) => s.name), ['Price history', 'ARK Invest', 'new']);
   // Every path starts where the history ends, and the axis runs to its last year's point.
@@ -74,7 +74,7 @@ Deno.test('Compare models with nothing to draw: no rows, and the axis is left to
 Deno.test("a bar's colour the theme doesn't hold is drawn as given", () => {
   const series = [
     { name: 'Planned', color: '#808080', values: ['10'] },
-    { name: 'Actual', color: '--c1', values: ['12'] },
+    { name: 'Actual', color: '--c8', values: ['12'] },
   ];
   const { option } = props(BarChart({ label: 'Spending', periods: ['Jan'], series }));
   equal(

@@ -4,7 +4,7 @@ where; any other change says Saved. With no public URL the toast says no invitat
 server's tests hold that case, which needs a server without one)."""
 
 import pytest
-from browser import Household, drawn_row, made, signed_in, wait
+from browser import Household, made, row_by_id, signed_in, wait
 from edits import make
 
 pytestmark = pytest.mark.browser
@@ -16,11 +16,11 @@ def invite(h: Household, username: str, email: str) -> dict:
                      sex="female"))  # fmt: skip
 
 
-def edit(browser, h: Household, name: str, fields: dict[str, str]) -> str:
+def edit(browser, h: Household, user: dict, fields: dict[str, str]) -> str:
     """The toast once the user's row is edited and saved."""
     page, problems = signed_in(browser, h, "/ui/users", USERS)
     # The household's users grow with every test a worker runs: the row is scrolled to.
-    drawn_row(page, USERS, name).locator(".row-tool").click()
+    row_by_id(page, USERS, user["id"]).locator(".row-tool").click()
     dialog = page.locator(".dialog")
     wait(page, '.dialog :text("Email address")', problems)
     for label, value in fields.items():
@@ -35,12 +35,12 @@ def edit(browser, h: Household, name: str, fields: dict[str, str]) -> str:
 
 
 def test_a_corrected_address_says_where_the_invitation_went(browser, household):
-    invite(household, "zed", "zed@hme.lan")
-    assert edit(browser, household, "Zed", {"Email address": "zed@home.lan"}) == (
+    zed = invite(household, "zed", "zed@hme.lan")
+    assert edit(browser, household, zed, {"Email address": "zed@home.lan"}) == (
         "Saved. Invitation sent to zed@home.lan"
     )
 
 
 def test_a_change_to_the_name_alone_says_saved(browser, household):
-    invite(household, "yve", "yve@home.lan")
-    assert edit(browser, household, "Yve", {"Name": "Yve Shaw"}) == "Saved"
+    yve = invite(household, "yve", "yve@home.lan")
+    assert edit(browser, household, yve, {"Name": "Yve Shaw"}) == "Saved"

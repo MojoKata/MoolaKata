@@ -13,6 +13,7 @@ from sqlalchemy import (
     text,
 )
 
+from ... import palette
 from ..sortings import folded
 from ..types import Cents, Day, Dec, UtcTimestamp
 from ._base import AllOf, Seen, Via, done_by, pairs, record, unique_live, versioned
@@ -490,16 +491,16 @@ Reimbursement = record(
 
 # A tag (S2.6.1): public, the household's, or private, its user's alone. `ownerId` is a public
 # tag's maker and a private one's user; transactions, receipts and the tags a rule sets refer to
-# it, so a rename reaches them all. Its colour is its place in the theme's categorical palette
-# (S2.6.1.5.1). A private tag's name is once its user's, a public one's once the household's.
+# it, so a rename reaches them all. Its colour is a key of the palette (S2.6.1.5.1, S12.8.1). A
+# private tag's name is once its user's, a public one's once the household's.
 Tag = record(
     "Tag",
     "Tag",
     Column("ownerId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("name", Text, nullable=False),
     Column("public", Boolean, nullable=False, server_default=text("0")),
-    Column("colour", Integer, nullable=False, server_default=text("0")),
-    CheckConstraint("colour BETWEEN 0 AND 7", name="colour"),
+    Column("colour", Text, nullable=False, server_default=text("'c1'")),
+    CheckConstraint(palette.among("colour"), name="colour"),
     seen=Seen.rule(creates="anyone"),
     sortings={"default": ("name", "id")},
 )

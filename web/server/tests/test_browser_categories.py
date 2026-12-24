@@ -17,6 +17,7 @@ from browser import (
     months_back,
     pass_on,
     press_in_dialog,
+    row_by_id,
     scrolled_to,
     signed_in,
     value_of,
@@ -81,7 +82,7 @@ def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
     mine = new(h, "Browser hobbies")
     page.reload()
     wait(page, ROWS, problems)
-    drawn_row(page, TREE, "Browser hobbies")
+    row_by_id(page, TREE, mine["id"])
     wait(page, 'button[aria-label="Edit Browser hobbies"]', problems)
     page.click('button[aria-label="Edit Browser hobbies"]')
     wait(page, ".dialog #f-name", problems)
@@ -97,9 +98,9 @@ def test_a_category_is_renamed_and_what_stays_is_locked(browser, household):
 
 def test_a_category_nothing_uses_is_deleted_from_its_dialog(browser, household):
     h = household
-    new(h, "Browser spare")
+    spare = new(h, "Browser spare")
     page, problems = signed_in(browser, h, TAB, ROWS)
-    drawn_row(page, TREE, "Browser spare")
+    row_by_id(page, TREE, spare["id"])
     wait(page, 'button[aria-label="Edit Browser spare"]', problems)
     page.click('button[aria-label="Edit Browser spare"]')
     wait(page, '.dialog button:has-text("Delete")', problems)
@@ -169,7 +170,7 @@ def test_a_new_category_from_a_rows_list_opens_its_own_dialog(browser, household
     )
     path = f"/ui/accounts/{h.checking['id']}/transactions"
     page, problems = signed_in(browser, h, path, CHECKING_TXNS)
-    row = drawn_row(page, CHECKING_TXNS, "Browser florist")
+    row = row_by_id(page, CHECKING_TXNS, t["id"])
     # The row's category changed in its cell (S12.20.13), made there with New category….
     row.locator("[role=gridcell]", has_text="Uncategorised").dblclick()
     choose(page.get_by_label("Category of Browser florist"), None, "new-category")
@@ -197,7 +198,7 @@ def test_a_merge_maps_each_of_its_categories(browser, household):
     dogs = new(h, "dog", parentId=pets["id"])
     new(h, "Birds", parentId=pets["id"])
     page, problems = signed_in(browser, h, TAB, ROWS)
-    drawn_row(page, TREE, "Browser pet")
+    row_by_id(page, TREE, pet["id"])
     wait(page, 'button[aria-label="Merge Browser pet"]', problems)
     page.click('button[aria-label="Merge Browser pet"]')
     wait(page, ".dialog #f-merge-into", problems)

@@ -11,9 +11,9 @@ a transaction's, receipt's or rule's **Tags**.
 ## Colour
 
 Each tag shows in its colour wherever it appears. A new tag takes the next colour in turn. Its
-swatch here opens the eight in a menu, its own marked: a click on one, or Enter on the one ↑ and
-↓ reach, sets it, and Escape leaves it as it was. A public tag's colour is its maker's and an
-admin's to change, and everyone sees it; a private one's is yours.
+swatch here opens the palette's twelve colours in a menu, its own marked: a click on one, or
+Enter on the one ↑ and ↓ reach, sets it, and Escape leaves it as it was. A public tag's colour
+is its maker's and an admin's to change, and everyone sees it; a private one's is yours.
 
 ## Make Public
 

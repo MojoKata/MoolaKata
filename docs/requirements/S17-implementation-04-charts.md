@@ -6,9 +6,9 @@
    whole, its full ES module build, with no bundler (a hand-picked build needs one), at the
    version the vendor manifest pins (S17.3.1), and the import map points at it. It loads by a
    native `import()` only when a chart first draws, through the small wrapper in
-   `web/ui/charts/` (its theme built from `tokens.css` in both themes, a table view a screen
-   reader can read, number formatting), so sign-in and the first screen's size budget (S17.3.4)
-   are unaffected. It draws with its SVG renderer, which suits theming and print, and works
+   `web/ui/charts/` (its theme built from `tokens.css` in both themes, its series drawn in the
+   palette's colours by key (S12.8.1), a table view a screen reader can read, number
+   formatting), so sign-in and the first screen's size budget (S17.3.4) are unaffected. It draws with its SVG renderer, which suits theming and print, and works
    under `script-src 'self'` and `style-src 'self'`: no `eval` and no injected `<style>`, its
    inline styles set only through the DOM, which `style-src` allows. The libraries turned down
    are in [rejected ideas](rejected-ideas.md).
