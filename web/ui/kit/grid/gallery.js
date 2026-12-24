@@ -12,12 +12,12 @@ import {
   Virtualizer,
 } from '@tanstack/virtual-core';
 import { html } from '../html.js';
-import { flowMargin, scrollParent } from './grid.js';
+import { flowMargin, ownId, scrollParent } from './grid.js';
 
 /**
  * @template R
  * @param {{ label: string, source: import('./source.js').RowSource<R>,
- *   rowKey: (row: R) => string, card: (row: R) => any, placeholder?: () => any,
+ *   rowKey?: (row: R) => string, card: (row: R) => any, placeholder?: () => any,
  *   min?: number, gap?: number, rowHeight?: number, empty?: any }} p
  */
 export function Gallery(p) {
@@ -27,6 +27,8 @@ export function Gallery(p) {
   const [, redraw] = useReducer((n) => n + 1, 0);
   const [width, setWidth] = useState(0);
   const { source } = p;
+  // A card's key, drawn as its `data-id` as a grid's row's is (S17.3.10).
+  const rowKey = p.rowKey ?? ownId;
   // As many cards to a row as the width holds, each at least `min` wide.
   const perRow = Math.max(1, Math.floor((width + gap) / (min + gap)));
   const rows = Math.ceil(source.count / perRow);
@@ -84,10 +86,11 @@ export function Gallery(p) {
         const cards = [];
         for (let i = first; i < Math.min(source.count, first + perRow); i++) {
           const row = source.row(i);
+          const k = row === undefined ? undefined : rowKey(row);
           cards.push(html`
-            <div role="listitem" key=${row === undefined
-              ? `at${i}`
-              : p.rowKey(row)}>${row === undefined ? p.placeholder?.() ?? null : p.card(row)}</div>
+            <div role="listitem" key=${k ?? `at${i}`} data-id=${k}>${row === undefined
+              ? p.placeholder?.() ?? null
+              : p.card(row)}</div>
           `);
         }
         return html`
