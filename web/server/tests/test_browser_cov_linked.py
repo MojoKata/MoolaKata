@@ -191,6 +191,34 @@ def test_a_shared_accounts_transactions_are_its_whole_history_on_the_grid(page, 
     assert page.problems == []
 
 
+def test_what_left_or_entered_a_linked_budget_is_filtered_by_its_transfer(page, link):
+    """S7.3.2, #932: the month's Left or Entered the Budget filters by its Transfer column's
+    words in the browser: an account's name keeps its row, another's leaves none."""
+    opened(page, link)
+    items = api_items(page, f"/ui/api/linked/{link}/items")
+    budget = next(i["id"] for i in items if i["kind"] == "budget")
+    visit(page, f"/ui/linked/{link}/budget/{budget}/month")
+    grid = page.get_by_role("grid", name="Left or entered the budget", exact=True)
+    rows = grid.locator(".grid-item > .grid-row")
+    expect(rows).to_have_count(1)
+
+    def filtered(words: str) -> None:
+        grid.locator(".grid-hcell", has_text="Transfer").locator(".grid-hmenu").click()
+        page.get_by_role("menu").first.get_by_role("menuitemcheckbox", name="Filter").hover()
+        sub = page.get_by_role("menu", name="Filter")
+        sub.get_by_role("menuitemradio", name="Contains").click()
+        sub.get_by_role("textbox").fill(words)
+        page.keyboard.press("Enter")
+
+    filtered("savings")
+    expect(grid.locator(".grid-funnel")).to_have_count(1)
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Candace's savings")
+    filtered("Fidelity")
+    expect(rows).to_have_count(0)
+    assert page.problems == []
+
+
 # The account Candace's portfolio is built from that isn't shared with Jane (the seed's).
 NOT_SHARED_401K = "Acct_01m4parents401k0000000f"
 
