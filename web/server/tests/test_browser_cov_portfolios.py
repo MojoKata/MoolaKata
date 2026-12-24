@@ -79,8 +79,9 @@ def test_portfolios_shared_with_me_say_by_whom_and_how_far(browser, household, p
     assert mine.locator(".mark").count() == 0
     read = card(page, "Retirement").locator(".mark")
     assert read.get_attribute("data-tip") == "Shared with me by Admin (read)"
-    # Its account isn't shared with her: what it counts is what she sees.
-    assert card(page, "Retirement").locator(".small.dim").inner_text() == "0 accounts"
+    # Its account isn't shared with her, but it is named to her all the same (S10.3.4): the
+    # count is of every account it is built from, its figures only of hers (S5.1.1).
+    assert card(page, "Retirement").locator(".small.dim").inner_text() == "1 account"
     write = card(page, "Joint").locator(".mark")
     assert write.get_attribute("data-tip") == "Shared with me by Admin (write)"
     assert read.locator("[aria-label=read]").count() + write.locator("[aria-label=write]").count()
