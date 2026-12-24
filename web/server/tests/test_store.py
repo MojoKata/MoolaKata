@@ -3232,12 +3232,13 @@ def test_a_moment_is_stored_in_utc_whatever_the_servers_time_zone(monkeypatch):
 
 def test_0098_keeps_tag_and_window_colours_as_the_palettes_keys(tmp_path):
     """S12.8.1.2: from 0098 a tag's colour and a linked household's window are kept as keys of
-    the palette: a new tag's on c1, nothing else taken, the rows and indexes kept."""
+    the palette: a tag's place in the old eight on the key of its colour, a new tag's on c1,
+    nothing else taken, the rows and indexes kept."""
     from alembic import command
 
     engine = make_engine(tmp_path / "old.db", None)
     made = "2026-09-01T08:00:00.000000Z"
-    link = ids.new_id("Link")
+    link, old = ids.new_id("Link"), ids.new_id("Tag")
     with engine.connect() as conn:
         command.upgrade(migrate.alembic_config(conn), "0097")
         conn.commit()
@@ -3246,12 +3247,18 @@ def test_0098_keeps_tag_and_window_colours_as_the_palettes_keys(tmp_path):
             "VALUES (?, 'invited', 'inviter', ?, ?, ?)",
             (link, SYSTEM, made, made),
         )
+        conn.exec_driver_sql(
+            'INSERT INTO "Tag" (id, "ownerId", name, colour, "createdAt", "updatedAt") '
+            "VALUES (?, ?, 'teal', 4, ?, ?)",
+            (old, SYSTEM, made, made),
+        )
         conn.commit()
 
     migrate.upgrade(engine, None, None)
 
     with engine.connect() as conn:
         q = conn.exec_driver_sql
+        assert q('SELECT colour FROM "Tag" WHERE id = ?', (old,)).scalar_one() == "c6"
         tag = ids.new_id("Tag")
         q('INSERT INTO "Tag" (id, "ownerId", name, "createdAt", "updatedAt") '
           "VALUES (?, ?, 'new', ?, ?)", (tag, SYSTEM, made, made))  # fmt: skip
