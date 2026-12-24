@@ -333,6 +333,24 @@ def test_a_transfer_to_sort_the_copy_doesnt_hold_yet_isnt_listed(unscoped):
     assert bt.months_of(bt.Source(s, bare), TODAY)[0] == dt.date(2025, 11, 1)
 
 
+def test_a_budget_built_from_no_account_names_none(unscoped):
+    """S10.3.4: a budget names the accounts it is built from; one counting no account, with no
+    reserve held anywhere and no card a move pays, names none, and a deleted account it once
+    counted is named no longer."""
+    s, owner = unscoped
+    w = _World(s, owner)
+    bare = Budget(id=ids.new_id("Bdgt"), ownerId=owner, name="Bare", startMonth=AUG)
+    s.add(bare)
+    s.flush()
+    assert bt.Source(s, bare).built_from() == {}
+    b = w.budget()
+    s.flush()
+    assert set(bt.Source(s, b).built_from()) == {w.acct["Checking"], w.acct["Card"]}
+    s.get(Account, w.acct["Card"]).mark_deleted(owner)
+    s.flush()
+    assert set(bt.Source(s, b).built_from()) == {w.acct["Checking"]}
+
+
 def test_a_savings_lines_projection_crosses_only_when_the_viewer_may_read_it(unscoped):
     """S7.2.1, S11.3.1.2: a savings line's projection crosses with its name and what it puts in
     a month when the viewer may read it, and the copy's line shows it as the source's does; one
