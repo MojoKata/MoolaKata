@@ -19,7 +19,7 @@ from ..errors import Problem, new_error_id, refuse
 from ..keys.files import FileError
 from ..receipts import lines as receipt_lines
 from ..receipts import reading, retention
-from ..store import scoping
+from ..store import access_views, scoping
 from ..store.entities.accounts import Account, Split, Transaction
 from ..store.entities.assets import Item
 from ..store.entities.education import QualifiedExpense
@@ -596,15 +596,35 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
     r.keep = body.keep
 
 
+def _hearers(ctx, receipt_id: str) -> set[str]:
+    """Everyone who reads the receipt as it stands in this save, as its access view says
+    (S9.6), gathered over the save's ops: a link taken away first leaves its readers among
+    those who hear the receipt is deleted (S12.6)."""
+    view = access_views.access_table(Receipt.__mapper__.local_table)
+    readers = ctx.s.scalars(
+        scoping.unscoped(
+            select(view.c.userId).where(view.c.targetId == receipt_id),
+            "the live stream: who reads a receipt",
+        )
+    )
+    heard = ctx.notes.setdefault(f"receipt-readers:{receipt_id}", set())
+    heard.update(readers)
+    return heard
+
+
 def _receipt_delete(ctx, r: Receipt) -> None:
     s, c = ctx.s, ctx.caller
     receipts.get(s, c.id, r.id, "deletable")
+    # Its id, to everyone who read it, so a gallery showing it drops its card at once, before
+    # it asks for a picture that is gone (S12.6).
+    heard = _hearers(ctx, r.id)
     receipts.delete(s, c.id, r)
     activity.record(s, "receipt.deleted", actor=c.id, owner=c.id)
-    # Its id, so a gallery showing it drops its card at once, before it asks for a picture
-    # that is gone (S12.6).
-    srv, gone, owner = server(ctx.request), {"id": r.id, "deleted": True}, r.ownerId
-    ctx.after(f"receipt:{r.id}", lambda: srv.events.publish("receipt", gone, users=[owner]))
+    srv, gone = server(ctx.request), {"id": r.id, "deleted": True}
+    ctx.after(
+        f"receipt-deleted:{r.id}",
+        lambda: srv.events.publish("receipt", gone, users=sorted(heard)),
+    )
 
 
 def _receipt_read(ctx, record_id: str) -> ReceiptDetail:
@@ -682,7 +702,9 @@ def _link_read(ctx, record_id: str) -> ReceiptLinkOut:
 
 
 def _link_delete(ctx, ln: ReceiptLink) -> None:
-    """Detached from a gift, the gift's lines of it go too (S7.8.9.3)."""
+    """Detached from a gift, the gift's lines of it go too (S7.8.9.3). Who read the receipt
+    through it is kept, should the same save delete the receipt."""
+    _hearers(ctx, ln.receiptId)
     receipts.unlink(ctx.s, ctx.caller.id, ln)
     if ln.kind == "gift":
         from .gifts import _free_detached
