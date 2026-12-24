@@ -36,6 +36,9 @@ def test_a_receipt_deleted_elsewhere_leaves_the_open_inbox_with_no_404(browser, 
         expect(item).to_have_count(1)
         if view == "Cards":
             expect(item.locator("img")).to_have_count(1)
+        # Its picture asked for while it still stood (a row draws its own a moment after the
+        # view changes): settled first, so only an ask after the delete is counted.
+        page.wait_for_load_state("networkidle")
         pictures = []
         page.on("request", lambda q: rid in q.url and "thumbnail" in q.url and pictures.append(q))
     finally:
