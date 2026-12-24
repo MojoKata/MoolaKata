@@ -75,7 +75,7 @@ def test_a_route_that_moves_a_filed_year_asks_first(browser, household, amounts,
 
     def some(route):
         got = pass_on(route)
-        route.fulfill(response=got, body=json.dumps({**got.json(), "uncategorised": 2}))
+        route.fulfill(response=got, body=json.dumps({**got.json(), "uncategorized": 2}))
 
     sent = []
 

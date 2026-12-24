@@ -1,6 +1,6 @@
 """Charitable giving (requirements S7.9, S12.2.9): the year's plan, target and progress,
-donations of every type (shares from a lot, into or from a donor-advised fund), organisations
-with their pledges, and the acknowledgements the tax rules need."""
+donations of every type (shares from a lot, into or from a donor-advised fund), organizations
+with their pledges, and the acknowledgments the tax rules need."""
 
 import datetime as dt
 import json
@@ -23,7 +23,7 @@ from ..store.entities.accounts import (
     Split,
     Transaction,
 )
-from ..store.entities.giving import Donation, GivingPlan, Organisation
+from ..store.entities.giving import Donation, GivingPlan, Organization
 from ..store.repos import ledger as repo
 from ..store.sortings import sort_key
 from . import save
@@ -100,7 +100,7 @@ class GivingView(Model):
     pledged: Money  # pledges still due this year
     projected: Money  # given and pledged
     byMonth: list[Money]
-    byOrganisation: list[Share]
+    byOrganization: list[Share]
     byCause: list[Share]
     byKind: list[Share]
     history: list[YearPct]
@@ -159,7 +159,7 @@ def get_giving(
         given = sum((g.amount for g in counted), Decimal(0))
         earned = giving.income(s, plan, who, year)
         goal = giving.target(plan, earned)
-        orgs = giving.organisations(s, who)
+        orgs = giving.organizations(s, who)
         by_org: dict[str, Decimal] = {}
         by_cause: dict[str, Decimal] = {}
         by_kind: dict[str, Decimal] = {}
@@ -169,7 +169,7 @@ def get_giving(
             causes = (
                 ["In the donor-advised fund"]
                 if g.kind == "daf-contribution"
-                else giving.causes_of(g.organisation) or ["No cause"]
+                else giving.causes_of(g.organization) or ["No cause"]
             )
             for cause in causes:
                 by_cause[cause] = by_cause.get(cause, Decimal(0)) + g.amount / len(causes)
@@ -197,7 +197,7 @@ def get_giving(
             pledged=pledged,
             projected=given + pledged,
             byMonth=giving.by_month(plan, gifts, year),
-            byOrganisation=_shares(by_org),
+            byOrganization=_shares(by_org),
             byCause=_shares({k: v.quantize(Decimal("0.01")) for k, v in by_cause.items()}),
             byKind=_shares(by_kind),
             history=[h for h in history if h.percent is not None or h.year == year],
@@ -246,10 +246,10 @@ def _plan_checked(body: PlanIn) -> dict:
     return PlanIn.model_validate(body.model_dump(include=set(PlanIn.model_fields))).model_dump()
 
 
-# ---- Organisations (S7.9.5) ----
+# ---- Organizations (S7.9.5) ----
 
 
-class OrganisationIn(Model):
+class OrganizationIn(Model):
     name: str
     ein: str | None = None
     deductible: bool = True
@@ -259,7 +259,7 @@ class OrganisationIn(Model):
     notes: str | None = None
 
 
-class OrganisationOut(OrganisationIn):
+class OrganizationOut(OrganizationIn):
     id: str
     given: Money  # this year
     access: Access
@@ -267,16 +267,16 @@ class OrganisationOut(OrganisationIn):
 
 
 def _given_to(s, owners: list[str]) -> dict[str, Decimal]:
-    """What was given to each of the owners' organisations this year."""
+    """What was given to each of the owners' organizations this year."""
     given: dict[str, Decimal] = {}
     for g in giving.donations(s, owners, clock.today().year):
-        if g.organisation is not None and g.kind != "daf-contribution":
-            given[g.organisation.id] = given.get(g.organisation.id, Decimal(0)) + g.amount
+        if g.organization is not None and g.kind != "daf-contribution":
+            given[g.organization.id] = given.get(g.organization.id, Decimal(0)) + g.amount
     return given
 
 
-def _org_out(s, c: Caller, o: Organisation, given: dict[str, Decimal]) -> OrganisationOut:
-    return OrganisationOut(
+def _org_out(s, c: Caller, o: Organization, given: dict[str, Decimal]) -> OrganizationOut:
+    return OrganizationOut(
         id=o.id,
         name=o.name,
         ein=o.ein,
@@ -286,23 +286,23 @@ def _org_out(s, c: Caller, o: Organisation, given: dict[str, Decimal]) -> Organi
         pledgeEvery=o.pledgeEvery,
         notes=o.notes,
         given=given.get(o.id, Decimal(0)),
-        access=Access.of(access.perms(s, Organisation, o.id, c.id) or access.READ),
+        access=Access.of(access.perms(s, Organization, o.id, c.id) or access.READ),
         version=o.version,
     )
 
 
-def _orgs_view(s, c: Caller, plan_id: str | None = None) -> list[OrganisationOut]:
-    """The organisations of the plan shown: one's own, or those of the plan chosen."""
+def _orgs_view(s, c: Caller, plan_id: str | None = None) -> list[OrganizationOut]:
+    """The organizations of the plan shown: one's own, or those of the plan chosen."""
     plan, _ = _shown(s, c, None if plan_id else clock.today().year, plan_id)
     who = giving.givers(plan, c.id)
     given = _given_to(s, who)
     return [
         _org_out(s, c, o, given)
-        for o in sorted(giving.organisations(s, who).values(), key=sort_key(Organisation))
+        for o in sorted(giving.organizations(s, who).values(), key=sort_key(Organization))
     ]
 
 
-def _org_values(body: OrganisationIn) -> dict:
+def _org_values(body: OrganizationIn) -> dict:
     e = []
     if not body.name.strip():
         e.append(FieldError("name", "name-missing", "The organization's name."))
@@ -330,8 +330,8 @@ def _org_values(body: OrganisationIn) -> dict:
     }
 
 
-@router.get("/giving/organisations", response_model=list[OrganisationOut])
-def list_organisations(
+@router.get("/giving/organizations", response_model=list[OrganizationOut])
+def list_organizations(
     request: Request,
     plan: IdOf("GvPln") | None = None,  # type: ignore[valid-type]
     c: Caller = Depends(caller),
@@ -340,9 +340,9 @@ def list_organisations(
         return _orgs_view(s, c, plan)
 
 
-def _writable_org(s, c: Caller, org_id: str) -> Organisation:
+def _writable_org(s, c: Caller, org_id: str) -> Organization:
     """Its owner's to change, and a writer's of one of the owner's plans (S10.3.2)."""
-    return access.need(s, Organisation, org_id, c.id, "writable")[0]
+    return access.need(s, Organization, org_id, c.id, "writable")[0]
 
 
 # ---- Donations (S7.9.3, S8.9) ----
@@ -351,10 +351,10 @@ def _writable_org(s, c: Caller, org_id: str) -> Organisation:
 class DonationIn(Model):
     date: dt.date
     kind: str
-    organisationId: str | None = None
+    organizationId: str | None = None
     amount: Money | None = None  # for shares, the market value; worked out when left out
     description: str | None = None  # goods given
-    transactionId: str | None = None  # a transaction categorised Giving it records
+    transactionId: str | None = None  # a transaction categorized Giving it records
     fromAccountId: str | None = None  # where the money or shares came from
     dafAccountId: str | None = None
     lotId: str | None = None  # shares: the lot they come from
@@ -370,7 +370,7 @@ class DonationOut(Model):
     kind: str
     kindLabel: str
     name: str
-    organisationId: str | None
+    organizationId: str | None
     amount: Money
     deductible: bool
     counted: bool
@@ -384,10 +384,10 @@ class DonationOut(Model):
     longTerm: bool | None
     granted: bool | None
     notes: str | None
-    # A donation's own; for a gift that is only a categorised transaction, its transaction's
+    # A donation's own; for a gift that is only a categorized transaction, its transaction's
     # (making it a donation is a change to it).
     access: Access
-    version: int | None  # None for a gift that is only a categorised transaction
+    version: int | None  # None for a gift that is only a categorized transaction
 
 
 def _donation_out(s, c: Caller, plan, g: giving.Gift) -> DonationOut:
@@ -399,7 +399,7 @@ def _donation_out(s, c: Caller, plan, g: giving.Gift) -> DonationOut:
         kind=g.kind,
         kindLabel=giving.KINDS[g.kind],
         name=g.name,
-        organisationId=g.organisation.id if g.organisation else None,
+        organizationId=g.organization.id if g.organization else None,
         amount=g.amount,
         deductible=g.deductible,
         counted=giving.counts(plan, g),
@@ -576,12 +576,12 @@ def _shares_given(
 
 
 # The fields a kind of donation has beyond those every kind has (S7.9.3): a contribution goes
-# to no organisation yet; only it and a grant name a fund; goods are given, not paid for, and
+# to no organization yet; only it and a grant name a fund; goods are given, not paid for, and
 # a grant is paid by its fund; shares come from a lot, given or put into the fund; only goods
 # are described, and only a grant is paid later (S7.9.2); a transaction recorded elsewhere is
 # recorded as cash given (S7.3.1).
 KIND_FIELDS = {
-    "organisationId": ("cash", "goods", "securities", "qcd", "daf-grant"),
+    "organizationId": ("cash", "goods", "securities", "qcd", "daf-grant"),
     "dafAccountId": ("daf-contribution", "daf-grant"),
     "fromAccountId": ("cash", "securities", "qcd", "daf-contribution"),
     "transactionId": ("cash",),
@@ -608,8 +608,8 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     if body.kind not in giving.KINDS:
         e.append(FieldError("kind", "kind-invalid", "One of the kinds of donation."))
     needs_org = body.kind not in ("daf-contribution",)
-    if needs_org and not body.organisationId:
-        e.append(FieldError("organisationId", "organisation-missing", "Who it was given to."))
+    if needs_org and not body.organizationId:
+        e.append(FieldError("organizationId", "organization-missing", "Who it was given to."))
     if body.kind in ("daf-contribution", "daf-grant") and not body.dafAccountId:
         e.append(FieldError("dafAccountId", "fund-missing", "The donor-advised fund."))
     # Appreciated shares come from a lot (S7.9.3): without one no shares are given.
@@ -630,8 +630,8 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     refuse_all(e)
     org = None
     owner = _adding_to(s, c, body.planId, body.date.year)
-    if body.organisationId:
-        org = _org_of(s, owner, body.organisationId)
+    if body.organizationId:
+        org = _org_of(s, owner, body.organizationId)
     fund = None
     if body.dafAccountId:
         fund = _paid_from(
@@ -647,7 +647,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     values = {
         "date": body.date,
         "kind": body.kind,
-        "organisationId": org.id if org else None,
+        "organizationId": org.id if org else None,
         "description": (body.description or "").strip() or None,
         "dafAccountId": fund.id if fund else None,
         "acknowledged": body.acknowledged,
@@ -655,7 +655,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
         "notes": body.notes or None,
         "amount": body.amount,
     }
-    # Every kind names its organisation but a contribution, which names its fund.
+    # Every kind names its organization but a contribution, which names its fund.
     to = org.name if org else fund.name
     if body.lotId:
         values.update(_shares_given(s, c, owner, body, to, fund))
@@ -678,7 +678,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
         )
         values["transactionId"] = t.id
         values["amount"] = -t.amount if body.amount is None else body.amount
-        # An uncategorised one is filed under Giving; a split one keeps its parts (S7.3.1).
+        # An uncategorized one is filed under Giving; a split one keeps its parts (S7.3.1).
         if not t.categoryId and body.kind == "cash" and not _split(s, t.id):
             t.categoryId = _giving_category(s)
     elif body.fromAccountId:
@@ -708,7 +708,7 @@ def _out(s, c: Caller, d: Donation) -> DonationOut:
         (p for p, _ in giving.plans(s, c.id) if p.ownerId == d.ownerId and p.year == d.date.year),
         None,
     )
-    return _donation_out(s, c, plan, giving.gift(s, d, giving.organisations(s, [d.ownerId])))
+    return _donation_out(s, c, plan, giving.gift(s, d, giving.organizations(s, [d.ownerId])))
 
 
 def _writable(s, c: Caller, donation_id: str) -> Donation:
@@ -716,16 +716,16 @@ def _writable(s, c: Caller, donation_id: str) -> Donation:
     return access.need(s, Donation, donation_id, c.id, "writable")[0]
 
 
-def _org_of(s, owner: str, org_id: str) -> Organisation:
-    """One of the organisations of the giving a donation is in: its owner's (S7.9.1)."""
-    o = s.get(Organisation, org_id)
+def _org_of(s, owner: str, org_id: str) -> Organization:
+    """One of the organizations of the giving a donation is in: its owner's (S7.9.1)."""
+    o = s.get(Organization, org_id)
     if o is None or o.deleted or o.ownerId != owner:
-        raise refuse("organisationId", "organisation-unknown", "Choose an organization.")
+        raise refuse("organizationId", "organization-unknown", "Choose an organization.")
     return o
 
 
 def _adding_to(s, c: Caller, plan_id: str | None, year: int | None) -> str:
-    """Whose giving a donation or organisation added goes into: the caller's own, or that of
+    """Whose giving a donation or organization added goes into: the caller's own, or that of
     the plan shown, chosen from those shared with them, when they may write to it; a write
     share's entries are its owner's (S7.9.1, S10.3)."""
     if plan_id is None:
@@ -740,7 +740,7 @@ def _adding_to(s, c: Caller, plan_id: str | None, year: int | None) -> str:
     return plan.ownerId
 
 
-# ---------- the plan, organisations and donations in a dialog's draft (S12.15, S13.8.11) ----------
+# ---------- the plan, organizations and donations in a dialog's draft (S12.15, S13.8.11) ----------
 
 
 class GivingPlanRecord(PlanIn):
@@ -778,14 +778,14 @@ def _gplan_read(ctx, record_id: str) -> PlanOut:
     return _plan_out(ctx.s, p, held or access.OWNER)
 
 
-class OrganisationRecord(OrganisationIn):
-    """An organisation as a draft saves it (S7.9.5), added to the plan shown."""
+class OrganizationRecord(OrganizationIn):
+    """An organization as a draft saves it (S7.9.5), added to the plan shown."""
 
     # One shared with the caller; none, their own (S7.9.1).
     planId: IdOf("GvPln") | None = None  # type: ignore[valid-type]
 
 
-def _pledge_from(o: Organisation | None, values: dict) -> dt.date | None:
+def _pledge_from(o: Organization | None, values: dict) -> dt.date | None:
     """The period a pledge is counted from (S7.9.5): the one it was set in, kept while its
     amount and period stay as they are; none without a pledge."""
     if not values["pledge"]:
@@ -795,20 +795,20 @@ def _pledge_from(o: Organisation | None, values: dict) -> dt.date | None:
     return giving.period_of(values["pledgeEvery"], clock.today())
 
 
-def _org_create(ctx, record_id: str, body: OrganisationRecord) -> None:
+def _org_create(ctx, record_id: str, body: OrganizationRecord) -> None:
     owner = _adding_to(ctx.s, ctx.caller, body.planId, None)
     values = _org_values(body)
     ctx.s.add(
-        Organisation(id=record_id, ownerId=owner, pledgeFrom=_pledge_from(None, values), **values)
+        Organization(id=record_id, ownerId=owner, pledgeFrom=_pledge_from(None, values), **values)
     )
 
 
-def _org_read(ctx, record_id: str) -> OrganisationOut:
-    o = ctx.s.get(Organisation, record_id)
+def _org_read(ctx, record_id: str) -> OrganizationOut:
+    o = ctx.s.get(Organization, record_id)
     return _org_out(ctx.s, ctx.caller, o, _given_to(ctx.s, [o.ownerId]))
 
 
-def _org_update(ctx, o: Organisation, body: OrganisationRecord) -> None:
+def _org_update(ctx, o: Organization, body: OrganizationRecord) -> None:
     values = _org_values(body)
     o.pledgeFrom = _pledge_from(o, values)
     for k, v in values.items():
@@ -817,8 +817,8 @@ def _org_update(ctx, o: Organisation, body: OrganisationRecord) -> None:
 
 class DonationRecord(DonationIn):
     """A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes
-    after the fact does, the acknowledgement arriving (its file among `receiptIds`), a grant
-    paid, the organisation, notes."""
+    after the fact does, the acknowledgment arriving (its file among `receiptIds`), a grant
+    paid, the organization, notes."""
 
     receiptIds: list[IdOf("Rcpt")] = Field(  # type: ignore[valid-type]
         default_factory=list, json_schema_extra={"uniqueItems": True}
@@ -827,7 +827,7 @@ class DonationRecord(DonationIn):
     planId: IdOf("GvPln") | None = None  # type: ignore[valid-type]
 
 
-AFTER = ("acknowledged", "granted", "notes", "organisationId", "receiptIds")
+AFTER = ("acknowledged", "granted", "notes", "organizationId", "receiptIds")
 
 
 def _donation_create(ctx, record_id: str, body: DonationRecord) -> None:
@@ -863,12 +863,12 @@ def _donation_update(ctx, d: Donation, body: DonationRecord) -> None:
     if body.granted is not None:
         d.granted = body.granted
     d.notes = body.notes or None
-    if body.organisationId != current["organisationId"]:
-        d.organisationId = _org_of(s, d.ownerId, body.organisationId).id
+    if body.organizationId != current["organizationId"]:
+        d.organizationId = _org_of(s, d.ownerId, body.organizationId).id
     if body.receiptIds != current["receiptIds"]:
         receipts.keep_set(s, c.id, "donation", d.id, current["receiptIds"], body.receiptIds)
         if set(body.receiptIds) - set(current["receiptIds"]):
-            d.acknowledged = True  # the acknowledgement's file: it has arrived
+            d.acknowledged = True  # the acknowledgment's file: it has arrived
 
 
 save.register(
@@ -887,12 +887,12 @@ save.register(
 save.register(
     save.Kind(
         prefix="Orgzn",
-        entity=Organisation,
-        fields=OrganisationRecord,
+        entity=Organization,
+        fields=OrganizationRecord,
         create=_org_create,
         editable=lambda ctx, record_id: _writable_org(ctx.s, ctx.caller, record_id),
         current=lambda ctx, o: {
-            **{f: getattr(o, f) for f in OrganisationIn.model_fields if f != "causes"},
+            **{f: getattr(o, f) for f in OrganizationIn.model_fields if f != "causes"},
             "causes": json.loads(o.causes or "[]"),
         },
         update=_org_update,

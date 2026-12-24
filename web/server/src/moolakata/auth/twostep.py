@@ -84,7 +84,7 @@ def qr_image(text: str) -> str:
     """The QR code as an SVG data URI, dark on white whatever the theme, for an <img>."""
     qr = _QR(text)
     # Its scale and quiet zone: tuning values no requirement names, bound on their own so the
-    # colours' changes still run.
+    # colors' changes still run.
     draw = functools.partial(qr.svg_data_uri, scale=4, border=4)  # pragma: no mutate
     return draw(dark="#000", light="#fff")
 

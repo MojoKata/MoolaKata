@@ -91,7 +91,7 @@ ReceiptTags = pairs(
 # What a receipt is attached to (S9.3): transactions, an account (a statement kept as a
 # receipt, S1.3.3, or a loan's other document, `statement` telling them apart), a physical-asset
 # item's photos and documents (S1.10.1), a 529's qualified
-# expenses (S1.8.3), gifts (S7.8.1), donations' acknowledgements (S8.9), and other kinds as
+# expenses (S1.8.3), gifts (S7.8.1), donations' acknowledgments (S8.9), and other kinds as
 # they are built.
 ReceiptLink = record(
     "ReceiptLink",

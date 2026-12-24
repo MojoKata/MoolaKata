@@ -134,7 +134,7 @@
       if (key === '/ui/api/unlock') {
         return Promise.resolve(json(200, {
           locked: fresh,
-          uninitialised: fresh,
+          uninitialized: fresh,
           needsAdmin,
           fingerprint: fresh ? null : OFFER.fingerprint,
           version: data.version || '',

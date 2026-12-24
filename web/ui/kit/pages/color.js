@@ -1,22 +1,22 @@
-// The ui-kit's page for the colour picker button (S17.3.10.9): the palette icon, a swatch of the
-// colour held, a key past the palette, and off.
+// The ui-kit's page for the color picker button (S17.3.10.9): the palette icon, a swatch of the
+// color held, a key past the palette, and off.
 import { useState } from 'preact/hooks';
 import { html } from '../html.js';
-import { ColourButton } from '../colour.js';
-import { colourOf } from '../palette.js';
+import { ColorButton } from '../color.js';
+import { colorOf } from '../palette.js';
 import { Demo, Page } from './parts.js';
 
-/** One button and its report: the key it holds and that colour's name. @param {any} p */
+/** One button and its report: the key it holds and that color's name. @param {any} p */
 function Picker({ id, title, note, first = 'c8', ...props }) {
   const [held, setHeld] = useState(first);
   return html`
-    <${Demo} id=${id} title=${title} note=${note} report=${`${held} ${colourOf(held).name}`}>
-      <${ColourButton} value=${held} onChange=${setHeld} ...${props} />
+    <${Demo} id=${id} title=${title} note=${note} report=${`${held} ${colorOf(held).name}`}>
+      <${ColorButton} value=${held} onChange=${setHeld} ...${props} />
       </${Demo}>
   `;
 }
 
-export default function ColourPage() {
+export default function ColorPage() {
   return html`
     <${Page} title="Color picker button" about=${html`A button showing the palette icon or a
       small swatch of the color it holds, which opens the one popup menu of the palette's
@@ -37,14 +37,14 @@ export default function ColourPage() {
         ['look', "'icon' | 'swatch'", 'The palette icon (default), or the color held.'],
         ['disabled, why', 'boolean, string', 'Off: opens nothing, its tooltip why.'],
       ]}>
-      <${Picker} id="colour-icon" title="The palette icon" label="Color for this household"
+      <${Picker} id="color-icon" title="The palette icon" label="Color for this household"
         first="c6" />
-      <${Picker} id="colour-swatch" title="A swatch of its color" look="swatch"
+      <${Picker} id="color-swatch" title="A swatch of its color" look="swatch"
         label="Color for “work”" />
-      <${Picker} id="colour-past" title="A key past the palette" look="swatch"
+      <${Picker} id="color-past" title="A key past the palette" look="swatch"
         note="c14, from a newer release: the palette's second color" label="Color for “home”"
         first="c14" />
-      <${Picker} id="colour-off" title="Off" look="swatch" label="Color for “travel”" first="c3"
+      <${Picker} id="color-off" title="Off" look="swatch" label="Color for “travel”" first="c3"
         disabled=${true} why="Only John or an admin changes its color" />
       </${Page}>
   `;

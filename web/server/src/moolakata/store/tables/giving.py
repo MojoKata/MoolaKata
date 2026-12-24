@@ -1,5 +1,5 @@
 """Charitable giving (requirements S7.9): a yearly giving plan with its target, the
-organisations given to, and donations of every type."""
+organizations given to, and donations of every type."""
 
 from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, Text, text
 
@@ -30,9 +30,9 @@ GivingPlan = record(
     sortings={"default": ("-year", "-createdAt", "-id")},
 )
 
-# An organisation given to (S7.9.5).
-Organisation = record(
-    "Organisation",
+# An organization given to (S7.9.5).
+Organization = record(
+    "Organization",
     "Orgzn",
     Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
     Column("name", Text, nullable=False),
@@ -50,17 +50,17 @@ Organisation = record(
         "\"pledgeEvery\" IS NULL OR \"pledgeEvery\" IN ('month', 'year')", name="pledge_every"
     ),
     CheckConstraint('("pledge" IS NULL) = ("pledgeFrom" IS NULL)', name="pledge_from"),
-    Index("ix_Organisation_ownerId", "ownerId"),
+    Index("ix_Organization_ownerId", "ownerId"),
     seen=Seen.rule(),
     sortings={"default": (folded("name"), "id")},
 )
 
-# A donation (S7.9.3): to an organisation, into a donor-advised fund, or a grant from one.
+# A donation (S7.9.3): to an organization, into a donor-advised fund, or a grant from one.
 Donation = record(
     "Donation",
     "Dnatn",
     Column("ownerId", Text, ForeignKey("User.id"), nullable=False),
-    Column("organisationId", Text, ForeignKey("Organisation.id")),
+    Column("organizationId", Text, ForeignKey("Organization.id")),
     Column("date", Day, nullable=False),
     Column("kind", Text, nullable=False),
     # What it is worth: cash given, goods' fair market value, shares' market value.

@@ -700,11 +700,11 @@ def test_a_tax_book_names_every_account_it_counts(server, jane):  # noqa: F811
     assert {r["row"]["accountId"] for r in _rows(opened, "TaxDependentAccounts")} == {a, hidden}
 
 
-def test_a_giving_plan_sends_its_organisations_and_its_years_donations(server, jane):  # noqa: F811
-    """S11.3.1.4: the plan, its organisations and the donations of its year, none of another."""
+def test_a_giving_plan_sends_its_organizations_and_its_years_donations(server, jane):  # noqa: F811
+    """S11.3.1.4: the plan, its organizations and the donations of its year, none of another."""
     plan, gifts = _giving(jane, 2026, "1000")
     opened = _change(server, ("giving-plan", plan))
-    assert _keys(opened, "GivingPlan") == {plan} and len(_rows(opened, "Organisation")) == 1
+    assert _keys(opened, "GivingPlan") == {plan} and len(_rows(opened, "Organization")) == 1
     assert _keys(opened, "Donation") == {gifts[2026]}
 
 

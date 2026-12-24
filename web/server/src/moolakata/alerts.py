@@ -846,17 +846,17 @@ def options_expiring(s: Session, server) -> Iterable[Cause]:
 @check
 def pledges_due(s: Session, server) -> Iterable[Cause]:
     """A pledge not yet met (S7.9.5): each month's from its 25th, a yearly one's from December
-    1, counted from the period it was set in against what has been given to the organisation
+    1, counted from the period it was set in against what has been given to the organization
     since, recorded or a charitable transaction to its name. It stays until the shortfall is
     made up, or the pledge is changed or cleared."""
     from . import giving
-    from .store.entities.giving import Organisation
+    from .store.entities.giving import Organization
 
     today = clock.today()
     gifts: dict[tuple[str, int], list[giving.Gift]] = {}
     for o in s.scalars(
         ordered(
-            select(Organisation).where(Organisation.deleted == false(), Organisation.pledge > 0),
+            select(Organization).where(Organization.deleted == false(), Organization.pledge > 0),
             "default",
         )
     ):
@@ -879,7 +879,7 @@ def pledges_due(s: Session, server) -> Iterable[Cause]:
             title=f"Your pledge to {o.name} is due",
             about=f"for {period}",
             user_id=o.ownerId,
-            link="/ui/giving/organisations",
+            link="/ui/giving/organizations",
             fix="Add Donation",
             icon="heart",
         )

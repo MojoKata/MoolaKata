@@ -14,7 +14,7 @@ export const LETTERS = /** @type {Record<string, string>} */ ({
   notes: 'O',
   grid: 'G',
   theme: 'H',
-  colour: 'C',
+  color: 'C',
 });
 
 /** Each page's demos, by their own id (`data-demo`), in the order their numbers were given. */
@@ -95,7 +95,7 @@ export const DEMOS = /** @type {Record<string, (string | null)[]>} */ ({
     'gallery',
   ],
   theme: ['tokens', 'icons'],
-  colour: ['colour-icon', 'colour-swatch', 'colour-off', 'colour-past'],
+  color: ['color-icon', 'color-swatch', 'color-off', 'color-past'],
 });
 
 /** A demo's id (G3), or '' for one not listed. @param {string} page @param {string} demo */

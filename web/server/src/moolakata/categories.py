@@ -73,7 +73,7 @@ def paths(cats: Iterable[Category]) -> dict[str, str]:
 def needs_category():
     """A transaction still to be given a category (S7.3.1): one with neither a category nor
     live splits, or with a live split that has none. A matched transfer and an investment trade
-    never need one. The budget's *uncategorised* count and the Transactions screen's filter
+    never need one. The budget's *uncategorized* count and the Transactions screen's filter
     both read this, so the pill's list holds what it counts."""
     live_split = select(Split.transactionId).where(Split.deleted == false())
     return and_(
@@ -86,7 +86,7 @@ def needs_category():
     )
 
 
-def to_categorise(s: Session, account_ids: list[str]) -> int:
+def to_categorize(s: Session, account_ids: list[str]) -> int:
     """How many live transactions of these accounts need a category: the Dashboard's line and
     the Transactions entry's badge (S12.2.1, S12.1.1.1), of the accounts the reader may change."""
     if not account_ids:

@@ -61,7 +61,7 @@ Deno.test('empty is a line, with the action that makes the first one', () => {
 });
 
 Deno.test('a pill says why on hover and focus; attention is a line and its actions', () => {
-  const [p] = all(StatePill({ children: '3 uncategorised', why: 'Select rows…', tone: 'warn' }));
+  const [p] = all(StatePill({ children: '3 uncategorized', why: 'Select rows…', tone: 'warn' }));
   equal([p.props.class, p.props.tabindex, p.props['data-tip']], ['pill warn', '0', 'Select rows…']);
   equal(all(StatePill({ children: 'x', why: 'y' }))[0].props.class, 'pill');
   const [n] = all(Attention({ children: 'Statement overdue', actions: 'A' }));

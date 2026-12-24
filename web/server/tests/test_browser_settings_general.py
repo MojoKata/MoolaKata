@@ -1,6 +1,6 @@
 """Settings › General in headless Chromium (requirements S16.1): the household's avatar is an
-image or initials on a colour. **Change Avatar** picks an image, made a 128-pixel WebP square in
-the browser, shown in the sidebar once saved; **Remove** goes back to initials, whose colour is
+image or initials on a color. **Change Avatar** picks an image, made a 128-pixel WebP square in
+the browser, shown in the sidebar once saved; **Remove** goes back to initials, whose color is
 picked from the palette (S12.8.1, S16.1.1). A refusal shows at its field."""
 
 import struct
@@ -98,10 +98,10 @@ def test_a_file_that_isnt_an_image_changes_nothing(general, household):
     assert problems == []
 
 
-def test_a_colour_picked_from_the_palette_is_saved_and_shown_in_the_sidebar(general, household):
-    """S16.1.1, S17.3.10.9, S12.8.1: the colour picker button shows the avatar's colour and
+def test_a_color_picked_from_the_palette_is_saved_and_shown_in_the_sidebar(general, household):
+    """S16.1.1, S17.3.10.9, S12.8.1: the color picker button shows the avatar's color and
     opens the palette's twelve, the held one marked; one picked is saved as its key and drawn at
-    the top of the sidebar, its letters in the text colour that reads on it. A choice put back
+    the top of the sidebar, its letters in the text color that reads on it. A choice put back
     saves nothing new."""
     page, problems = general
     h = household
@@ -109,7 +109,7 @@ def test_a_colour_picked_from_the_palette_is_saved_and_shown_in_the_sidebar(gene
     page.fill("#f-public-url", "https://elsewhere.lan")
     page.fill("#f-public-url", url)
     page.set_input_files("#f-household-avatar", files=[])  # the picker closed: nothing
-    button = page.locator("#f-household-colour")
+    button = page.locator("#f-household-color")
     expect(button).to_have_attribute("aria-label", "Household color: green")
     button.click()
     menu = page.get_by_role("menu", name="Household color")
@@ -131,10 +131,10 @@ def test_a_colour_picked_from_the_palette_is_saved_and_shown_in_the_sidebar(gene
     assert problems == []
 
 
-def test_a_colour_that_is_no_key_shows_on_green_and_is_refused_at_the_colour(general, household):
-    """S16.1.1, S12.8.1.2: a colour kept as a value, not a key, is drawn on green, the button
+def test_a_color_that_is_no_key_shows_on_green_and_is_refused_at_the_color(general, household):
+    """S16.1.1, S12.8.1.2: a color kept as a value, not a key, is drawn on green, the button
     holding none, until another is picked; a save of the avatar with it is refused at the
-    colour, never at the initials."""
+    color, never at the initials."""
     page, problems = general
 
     def stale(route):
@@ -147,10 +147,10 @@ def test_a_colour_that_is_no_key_shows_on_green_and_is_refused_at_the_colour(gen
     page.reload()
     wait(page, "#f-household-initials", problems)
     expect(page.locator(".hh-row .brand-av")).to_have_css("background-color", GREEN)
-    expect(page.locator("#f-household-colour")).to_have_attribute("aria-label", "Household color")
+    expect(page.locator("#f-household-color")).to_have_attribute("aria-label", "Household color")
     page.fill("#f-household-initials", "AB")
     page.get_by_role("button", name="Save", exact=True).click()
-    wait(page, '.field:has(#f-household-colour) .err:has-text("palette\'s colors")', problems)
+    wait(page, '.field:has(#f-household-color) .err:has-text("palette\'s colors")', problems)
     expect(page.locator(".field:has(#f-household-initials) .err")).to_have_count(0)
     assert avatar(household) == INITIALS
     assert [x for x in problems if "422" not in x] == []

@@ -44,7 +44,7 @@ def _receipt(i: int) -> dict:
 
 
 def _answer(asked: list):
-    def fulfil(route):
+    def fulfill(route):
         q = parse_qs(urlparse(route.request.url).query)
         asked.append(q)
         offset, limit = int(q.get("offset", ["0"])[0]), int(q.get("limit", ["100"])[0])
@@ -53,7 +53,7 @@ def _answer(asked: list):
                 "cursorToken": "c1." + _receipt(TOTAL - 1)["id"]}  # fmt: skip
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
-    return fulfil
+    return fulfill
 
 
 def test_the_gallery_draws_the_rows_in_view_and_the_rows_filter_for_both(browser, household):

@@ -37,7 +37,7 @@ def test_apply_says_how_many_transactions_it_set(browser, household):
 
     def some(route):
         got = pass_on(route)
-        route.fulfill(response=got, body=json.dumps({**got.json(), "uncategorised": 4}))
+        route.fulfill(response=got, body=json.dumps({**got.json(), "uncategorized": 4}))
 
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     page.route("**/ui/api/rules", some)

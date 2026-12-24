@@ -198,15 +198,15 @@ AVATAR_MUST = "a PNG, JPEG or WebP image of up to 192 KB"
 AVATAR_REFUSED = f"Use {AVATAR_MUST}."
 
 
-# The household's avatar is on a colour of the palette, kept as its key (S12.8.1, S16.1.1); a
+# The household's avatar is on a color of the palette, kept as its key (S12.8.1, S16.1.1); a
 # new server's is on green.
-AVATAR_COLOUR = "c5"
+AVATAR_COLOR = "c5"
 
 
 def avatar(v: Any) -> dict:
-    """The household's avatar: initials with a colour, or an image. A linked server's is
+    """The household's avatar: initials with a color, or an image. A linked server's is
     checked the same way before it is kept (link-protocol.md §4.2), since it is always shown as
-    the source sets it (S12.10.3.1). Its colour never stops a link (S12.8.1.4): any key the
+    the source sets it (S12.10.3.1). Its color never stops a link (S12.8.1.4): any key the
     source set is folded onto this server's palette, and anything else is green."""
     if not isinstance(v, dict) or v.get("kind") not in ("initials", "image"):
         raise Invalid("initials or an image")
@@ -215,8 +215,8 @@ def avatar(v: Any) -> dict:
         initials = initials.strip() if isinstance(initials, str) else ""
         if not 1 <= len(initials) <= 3:
             raise Invalid("one to three letters")
-        sent = v.get("color", AVATAR_COLOUR)
-        color = palette.folded(sent) or AVATAR_COLOUR
+        sent = v.get("color", AVATAR_COLOR)
+        color = palette.folded(sent) or AVATAR_COLOR
         return {"kind": "initials", "initials": initials, "color": color}
     image = v.get("image")
     if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image) or len(image) > AVATAR_MAX:
@@ -225,13 +225,13 @@ def avatar(v: Any) -> dict:
 
 
 def household_avatar(v: Any) -> dict:
-    """The household's avatar as an admin saves it (S16.1.1): its colour one of the palette's
-    own keys. The colour is checked before the letters, so a refusal of both is said at the
-    colour first."""
+    """The household's avatar as an admin saves it (S16.1.1): its color one of the palette's
+    own keys. The color is checked before the letters, so a refusal of both is said at the
+    color first."""
     if (
         isinstance(v, dict)
         and v.get("kind") == "initials"
-        and v.get("color", AVATAR_COLOUR) not in palette.KEYS
+        and v.get("color", AVATAR_COLOR) not in palette.KEYS
     ):
         raise Invalid("one of the palette's colors")
     return avatar(v)
@@ -271,7 +271,7 @@ _d("householdName", "general", "Our household", _text(60))
 _d(
     "householdAvatar",
     "general",
-    {"kind": "initials", "initials": "MK", "color": AVATAR_COLOUR},
+    {"kind": "initials", "initials": "MK", "color": AVATAR_COLOR},
     household_avatar,
 )
 _d("publicUrl", "general", None, _url)

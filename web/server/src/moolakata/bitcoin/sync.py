@@ -373,7 +373,7 @@ def mark_gone(s, account_id: str, txs: list[sources.Tx]) -> None:
             # No longer read: a miss counted before its key went is no miss of the chain's.
             r.offChainMissedAt = None
         elif r.offChainMissedAt is None:
-            r.offChainMissedAt = now  # one miss: a node catching up, or a reorganisation
+            r.offChainMissedAt = now  # one miss: a node catching up, or a reorganization
         else:
             r.offChainAt = now
 

@@ -336,7 +336,7 @@ def test_a_line_goes_only_into_a_part_of_a_transaction_its_receipt_is_kept_with(
 _people = itertools.count(1)
 
 
-def _gift(c, rid=None, description="Watercolour set"):
+def _gift(c, rid=None, description="Watercolor set"):
     person = make(c, "Persn", name=f"Lisa Doe {next(_people)}", sex="female").json()["id"]
     r = make(c, "Gift", description=description, people=[person], status="bought",
              occasionYear=2026, occasion="birthday", receiptIds=[rid] if rid else [])  # fmt: skip
@@ -353,7 +353,7 @@ def test_a_gift_takes_some_of_a_line_and_another_only_whats_left(server, jane):
     assert r.status_code == 200, r.text
     assert _items(jane, f"/ui/api/gifts/{g1}/lines")[0]["quantity"] == "2"
     line = _lines(jane, rid)[0]
-    assert (line["given"], line["usedBy"]) == ("2", "Part of the gift Watercolour set")
+    assert (line["given"], line["usedBy"]) == ("2", "Part of the gift Watercolor set")
     r = create(jane, "GfLin", giftId=g2, lineId=crayons["id"], quantity="2")
     assert r.status_code == 422 and r.json()["errors"][0]["code"] == "quantity-over"
     assert create(jane, "GfLin", giftId=g2, lineId=crayons["id"], quantity="1").status_code == 200

@@ -84,8 +84,8 @@ def test_the_config_comes_from_the_file_named_then_the_environment_then_the_defa
         configured(None, {})  # neither named nor in the environment
     with pytest.raises(RefuseStart, match=f"{CONFIG_ENV} is not valid TOML"):
         configured(None, {CONFIG_ENV: "[server"})
-    with pytest.raises(RefuseStart, match=f"{CONFIG_ENV}: unknown key server.colour"):
-        configured(None, {CONFIG_ENV: text.replace('name = "from-env"', 'colour = "red"')})
+    with pytest.raises(RefuseStart, match=f"{CONFIG_ENV}: unknown key server.color"):
+        configured(None, {CONFIG_ENV: text.replace('name = "from-env"', 'color = "red"')})
 
 
 def test_a_command_reads_its_config_from_the_environment(tmp_path, monkeypatch, capsys):

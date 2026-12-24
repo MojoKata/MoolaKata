@@ -1,5 +1,5 @@
 // A linked household's window (requirements S12.10): what another household shares with you,
-// never mixed with this household's. The same frame, read only: its avatar and name, a colour
+// never mixed with this household's. The same frame, read only: its avatar and name, a color
 // you choose for it, a header strip with its sync and lock, and only the kinds it shares with
 // you. While its copy is locked, only its name and the request for its access key show.
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -15,8 +15,8 @@ import { HelpCorner, HelpPane, useGuide } from '../components/help.js';
 import { Icon } from '../kit/icon.js';
 import { Avatar, Empty, Failed, Loading, Tabs } from '../kit/bits.js';
 import { Amt, said } from '../kit/amount.js';
-import { ColourButton } from '../kit/colour.js';
-import { colourOf, onColour } from '../kit/palette.js';
+import { ColorButton } from '../kit/color.js';
+import { colorOf, onColor } from '../kit/palette.js';
 import { errAt, Field, Select } from '../kit/fields.js';
 import { toast } from '../kit/toast.js';
 import { TimeChart } from '../charts/chart.js';
@@ -30,7 +30,7 @@ import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { accountCell, NOT_SHARED, unsharedRows } from './portfolio.js';
 import { monthOptions, recurringPayee, ShownMonth } from './budgets.js';
 import { useFormats } from '../kit/formats.js';
-import { AVATAR_COLOUR, PageBody, PageHead } from '../components/frame.js';
+import { AVATAR_COLOR, PageBody, PageHead } from '../components/frame.js';
 import { Grid } from '../kit/grid/grid.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 import { heldRows } from '../kit/grid/source.js';
@@ -136,7 +136,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
   return html`<div class=${
     'app peer' + (collapsed.value ? ' collapsed' : '') +
     (helpOpen.value ? ' help-open' : '')
-  } style=${{ '--peer': colourOf(h.colour).css }}>
+  } style=${{ '--peer': colorOf(h.color).css }}>
     <aside class="side" aria-label=${h.name}>
       <div class="brand"><${HouseAvatar} h=${h} />
         <div class="brand-text"><div class="brand-name">${h.name || h.serverName}</div>
@@ -156,9 +156,9 @@ function Frame({ id, st, reload, sub, subId, tab }) {
       <div class="user-tile">
         <${Avatar} name=${me.displayName} image=${me.avatar} id=${me.id} />
         <div class="user-text"><b>${me.displayName}</b><span>viewing ${h.serverName}</span></div>
-        <${ColourButton} value=${h.colour}
+        <${ColorButton} value=${h.color}
           label=${`Color for ${h.name}`} onChange=${(/** @type {string} */ k) =>
-    chooseColour(id, h, k).then(reload)} />
+    chooseColor(id, h, k).then(reload)} />
       </div>
     </aside>
     <main id="main">
@@ -206,10 +206,10 @@ function Frame({ id, st, reload, sub, subId, tab }) {
 }
 
 /**
- * The window's colour as it is drawn, for a chart (S12.10.3.2): its palette key's, teal's while
+ * The window's color as it is drawn, for a chart (S12.10.3.2): its palette key's, teal's while
  * no window is drawn.
  */
-function peerColour() {
+function peerColor() {
   const el = document.querySelector('.app.peer');
   return (el && getComputedStyle(el).getPropertyValue('--peer').trim()) || '--c6';
 }
@@ -223,7 +223,7 @@ function HouseAvatar({ h, size }) {
   if (av.kind === 'image') {
     return html`<span class="brand-av" style=${style}><img src=${av.image} alt="" /></span>`;
   }
-  return html`<span class="brand-av" style=${{ ...style, ...onColour(av.color, AVATAR_COLOUR) }}>${
+  return html`<span class="brand-av" style=${{ ...style, ...onColor(av.color, AVATAR_COLOR) }}>${
     av
       .initials || initials(h.name || '?')
   }</span>`;
@@ -287,24 +287,24 @@ function Locked({ id, st, reload }) {
   </form>`;
 }
 
-/** The colour a person chose for a linked household's window. */
-class ColourRec extends Rec {
+/** The color a person chose for a linked household's window. */
+class ColorRec extends Rec {
   /** @override */
   static prefix = 'LkCol';
   /** @override */
-  static fields = FIELDS.ColourRecord;
+  static fields = FIELDS.ColorRecord;
 }
 
 /**
- * The colour a person chose for a linked household's window, saved at once: a record of the
+ * The color a person chose for a linked household's window, saved at once: a record of the
  * chooser's (S12.10.3.2). A refusal is said in a toast.
- * @param {string} id @param {any} h @param {string} colour
+ * @param {string} id @param {any} h @param {string} color
  */
-function chooseColour(id, h, colour) {
-  const row = h.colourId
-    ? { id: h.colourId, version: h.colourVersion, linkId: id, colour: h.colour }
+function chooseColor(id, h, color) {
+  const row = h.colorId
+    ? { id: h.colorId, version: h.colorVersion, linkId: id, color: h.color }
     : null;
-  return saveOne(ColourRec, row, { linkId: id, colour }).catch((e) => toast(e.message));
+  return saveOne(ColorRec, row, { linkId: id, color }).catch((e) => toast(e.message));
 }
 
 /**
@@ -687,7 +687,7 @@ const recurringColumns = (rows) => [
   amountColumn('usual', 'Usual', (r) => r.usual),
 ];
 
-/** A year's donations (S7.9.3): each one's day, the organisation, and the amount. */
+/** A year's donations (S7.9.3): each one's day, the organization, and the amount. */
 const DONATION_COLUMNS = [
   {
     id: 'date',
@@ -699,14 +699,14 @@ const DONATION_COLUMNS = [
     cell: (/** @type {any} */ d) => html`<span class="dim">${date(d.date)}</span>`,
   },
   {
-    id: 'organisation',
+    id: 'organization',
     header: 'Organization',
     width: 260,
     grow: true,
     sortable: true,
-    value: (/** @type {any} */ d) => d.organisationName || d.name || '',
-    filter: { kind: 'text', value: (/** @type {any} */ d) => d.organisationName || d.name || null },
-    cell: (/** @type {any} */ d) => d.organisationName || d.name || '',
+    value: (/** @type {any} */ d) => d.organizationName || d.name || '',
+    filter: { kind: 'text', value: (/** @type {any} */ d) => d.organizationName || d.name || null },
+    cell: (/** @type {any} */ d) => d.organizationName || d.name || '',
   },
   amountColumn('amount', 'Amount', (d) => d.amount),
 ];
@@ -754,7 +754,7 @@ function Account({ base, aid, tab }) {
         series
           ? html`<${TimeChart} label=${`${a.name} over time`} series=${[{
             name: a.name,
-            color: peerColour(),
+            color: peerColor(),
             area: true,
             points: series.points.map((/** @type {any} */ p) => [p.date, p.value]),
           }]} />`

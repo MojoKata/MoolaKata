@@ -85,7 +85,7 @@ def test_the_types_write_a_long_union_one_member_per_line():
     assert max(len(line) for line in js.splitlines()) <= contract.WIDTH
 
 
-SCHEMAS = {"Colour": {"enum": ["red", "blue"]}, "Thing": {"type": "object"}}
+SCHEMAS = {"Color": {"enum": ["red", "blue"]}, "Thing": {"type": "object"}}
 
 
 @pytest.mark.parametrize(
@@ -97,11 +97,11 @@ SCHEMAS = {"Colour": {"enum": ["red", "blue"]}, "Thing": {"type": "object"}}
         ({"anyOf": [{"type": "string"}, {"type": "integer"}]}, {"type": "json"}),
         ({"allOf": [{"type": "boolean"}]}, {"type": "bool"}),
         (
-            {"allOf": [{"$ref": "#/components/schemas/Colour"}]},
+            {"allOf": [{"$ref": "#/components/schemas/Color"}]},
             {"type": "choice", "choices": ["red", "blue"]},
         ),
         # A reference to an enumeration is its choices; to anything else, its schema's name.
-        ({"$ref": "#/components/schemas/Colour"}, {"type": "choice", "choices": ["red", "blue"]}),
+        ({"$ref": "#/components/schemas/Color"}, {"type": "choice", "choices": ["red", "blue"]}),
         ({"$ref": "#/components/schemas/Thing"}, {"type": "json", "schema": "Thing"}),
         ({"$ref": "#/components/schemas/Missing"}, {"type": "json", "schema": "Missing"}),
         ({"const": "only"}, {"type": "choice", "choices": ["only"]}),
@@ -216,7 +216,7 @@ def test_the_fields_follow_references_two_deep_skip_a_missing_one_and_keep_text_
                     "properties": {
                         "next": {"$ref": ref + "Mid"},
                         "gone": {"$ref": ref + "Missing"},
-                        "colour": {"enum": ["rouge", "écarlate"]},
+                        "color": {"enum": ["rouge", "écarlate"]},
                     },
                     "x-entity": "Thg",
                     "x-creates": {"who": "anyone"},
@@ -227,7 +227,7 @@ def test_the_fields_follow_references_two_deep_skip_a_missing_one_and_keep_text_
         },
     }
     js = contract.fields_js(doc)
-    assert '    colour: {"type": "choice", "choices": ["rouge", "écarlate"]},' in js
+    assert '    color: {"type": "choice", "choices": ["rouge", "écarlate"]},' in js
     assert '    gone: {"type": "json", "schema": "Missing"},' in js
     assert '  Mid: {\n    deep: {"type": "json", "schema": "Deep"},\n  },' in js
     assert '  Deep: {\n    n: {"type": "int"},\n  },' in js

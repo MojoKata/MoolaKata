@@ -195,7 +195,7 @@ function rhythm(/** @type {string} */ every) {
 }
 
 /** The Needs Attention lines that are work to do rather than something wrong. */
-const INFO = ['uncategorised', 'receipts-inbox'];
+const INFO = ['uncategorized', 'receipts-inbox'];
 
 const TONE =
   /** @type {Record<string, string>} */ ({ 'on track': 'ok', ahead: 'ok', behind: 'warn' });

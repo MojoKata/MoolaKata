@@ -7,7 +7,7 @@ A record's end and period, by what the file is attached to:
 
 - a transaction: ends on its date, or at the sale of the last share of a lot it made (open
   until then); its period is its category's (a subcategory takes its parent's), the longest of
-  its splits', and none for a transfer or an uncategorised one;
+  its splits', and none for a transfer or an uncategorized one;
 - an account (a statement): ends with the statement's period (its date), or without one with
   the account's last transaction once closed; its period is Settings › Storage's *Keep
   statements for*. Another document on it (a loan's closing disclosure) ends when the account

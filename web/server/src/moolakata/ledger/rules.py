@@ -1,4 +1,4 @@
-"""Categorisation and payee rules (requirements S2.7): which rule a transaction matches, first
+"""Categorization and payee rules (requirements S2.7): which rule a transaction matches, first
 match wins, and what checking a rule's pattern refuses. No tables here: the rules and the
 transactions come in as plain objects."""
 

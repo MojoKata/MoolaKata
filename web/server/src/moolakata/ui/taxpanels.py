@@ -179,7 +179,7 @@ class DonationRow(Model):
 
 class GivingOut(Model):
     deductible: list[DonationRow]
-    apart: list[DonationRow]  # QCDs, grants, gifts to non-deductible organisations
+    apart: list[DonationRow]  # QCDs, grants, gifts to non-deductible organizations
     deductibleTotal: Money
     missingAcks: int
     notes: list[SaidText]

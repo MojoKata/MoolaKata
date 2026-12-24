@@ -362,7 +362,7 @@ def test_activity_goes_to_the_people_concerned_without_amounts(server, admin_cli
     add(c["jane"], private["id"], "-9.99", payee="Hidden")
     cats = {x["path"]: x["id"] for x in c["jane"].get("/ui/api/categories").json()["items"]}
     c["jane"].post(
-        "/ui/api/transactions/categorise",
+        "/ui/api/transactions/categorize",
         json={"ids": [t["id"]], "categoryId": cats["Food › Groceries"]},
     )
     share(c["jane"], "account", a["id"], users={u["john"].id: "read"})
@@ -380,7 +380,7 @@ def test_activity_goes_to_the_people_concerned_without_amounts(server, admin_cli
     token = page["cursorToken"]
     add(c["jane"], a["id"], "-1.00", payee="x")
     c["jane"].post(
-        "/ui/api/transactions/categorise",
+        "/ui/api/transactions/categorize",
         json={"ids": [t["id"]], "categoryId": cats["Food › Dining out"]},
     )
     newer = c["jane"].get("/ui/api/activity/newer", params={"cursorToken": token}).json()

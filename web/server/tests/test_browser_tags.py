@@ -1,6 +1,6 @@
 """Tags in headless Chromium (requirements S2.6.1, S12.2.3.3, S12.18.12.1): Transactions › Tags
-with each tag as its chip, its kind, its colour and its counts, Make Public, Rename and Delete
-asked first, a colour chosen from the tag's colour picker button, another's public tag shown
+with each tag as its chip, its kind, its color and its counts, Make Public, Rename and Delete
+asked first, a color chosen from the tag's color picker button, another's public tag shown
 off; and a record's tag box, which adds only a tag's whole name, refuses at Save a name no tag
 has, and makes one with New Tag, private while Private is on."""
 
@@ -91,18 +91,18 @@ def row(page, name: str):
     return page.locator(ROWS, has=page.locator(".pill.chip", has_text=re.compile(f"^{name}$")))
 
 
-def test_each_tag_is_its_chip_with_its_kind_colour_and_counts(browser, household, tagged):
+def test_each_tag_is_its_chip_with_its_kind_color_and_counts(browser, household, tagged):
     """S12.2.3.3: a private tag's chip shows its padlock, a public one's none; each in its
-    colour, with how many transactions and receipts it is on."""
+    color, with how many transactions and receipts it is on."""
     page, problems = tags_page(browser, household)
     desk, trip = row(page, "cov-desk"), row(page, "cov-trip")
     expect(desk.locator(".tag-lock")).to_have_attribute("aria-label", "Private: only you see it")
     expect(trip.locator(".tag-lock")).to_have_count(0)
     expect(desk).to_contain_text("private")
     expect(trip).to_contain_text("public")
-    colour = trip.locator("button.colour-btn")
-    key = tagged["trip"]["colour"]
-    expect(colour).to_have_attribute("aria-label", f"Color for “cov-trip”: {HUES[key]}")
+    color = trip.locator("button.color-btn")
+    key = tagged["trip"]["color"]
+    expect(color).to_have_attribute("aria-label", f"Color for “cov-trip”: {HUES[key]}")
     expect(trip.locator(".pill.chip")).to_have_attribute(
         "style", re.compile(rf"--tc:\s*var\(--{key}\)")
     )
@@ -114,25 +114,25 @@ def test_each_tag_is_its_chip_with_its_kind_colour_and_counts(browser, household
     page.close()
 
 
-def test_a_colour_chosen_from_the_menu_is_the_tags(browser, household, tagged):
+def test_a_color_chosen_from_the_menu_is_the_tags(browser, household, tagged):
     """S2.6.1.5.2, S17.3.10.9, S12.8.1: the swatch opens the palette's twelve, the tag's own
     marked; a click on another sets it, kept as its key, everywhere the tag shows."""
     h = household
     page, problems = tags_page(browser, h)
     trip = row(page, "cov-trip")
-    trip.locator("button.colour-btn").click()
+    trip.locator("button.color-btn").click()
     menu = page.get_by_role("menu", name="Color for “cov-trip”")
     expect(menu.get_by_role("menuitemradio")).to_have_count(12)
     expect(menu.locator("[aria-checked=true]")).to_have_count(1)
-    held = tags_of(h.c)["cov-trip:public"]["colour"]
+    held = tags_of(h.c)["cov-trip:public"]["color"]
     pick = "cyan" if held != "c7" else "magenta"
     with page.expect_response(lambda r: r.url.endswith("/ui/api/save")) as saved:
         menu.get_by_role("menuitemradio", name=pick, exact=True).click()
     assert saved.value.ok, saved.value.text()
-    expect(row(page, "cov-trip").locator("button.colour-btn")).to_have_attribute(
+    expect(row(page, "cov-trip").locator("button.color-btn")).to_have_attribute(
         "aria-label", f"Color for “cov-trip”: {pick}"
     )
-    assert tags_of(h.c)["cov-trip:public"]["colour"] == {"cyan": "c7", "magenta": "c12"}[pick]
+    assert tags_of(h.c)["cov-trip:public"]["color"] == {"cyan": "c7", "magenta": "c12"}[pick]
     expect(row(page, "cov-trip").locator(".pill.chip")).to_have_attribute(
         "style", re.compile(rf"--tc:\s*var\(--{'c7' if pick == 'cyan' else 'c12'}\)")
     )
@@ -165,7 +165,7 @@ def test_make_public_beside_a_public_tag_of_its_name_says_the_private_one_joins_
     browser, household
 ):
     """S2.6.1.1: a private tag made public while a public one has its name is asked first,
-    saying what it is on takes that one and its colour, and the private one goes."""
+    saying what it is on takes that one and its color, and the private one goes."""
     h = household
     made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
     new_tag(h.c, "cov-pair")
@@ -251,7 +251,7 @@ def test_rename_saves_a_new_name_and_delete_asks_naming_what_it_comes_off(
 
 
 def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, household, tagged, tess):
-    """S2.6.1.3: Tess reads the admin's public tag; its Rename, Delete and colour are off, each
+    """S2.6.1.3: Tess reads the admin's public tag; its Rename, Delete and color are off, each
     naming who may. The admin's private tag isn't hers to see."""
     page, problems = tags_page(browser, household, "tesstags", TESS_PW)
     trip = row(page, "cov-trip")
@@ -261,11 +261,11 @@ def test_anothers_public_tag_shows_what_may_be_done_with_it_off(browser, househo
     expect(trip.get_by_role("button", name="Delete…")).to_have_attribute(
         "data-tip", "Only Admin or an admin deletes it"
     )
-    colour = trip.locator("button.colour-btn")
-    expect(colour).to_have_attribute("aria-disabled", "true")
-    expect(colour).to_have_attribute("data-tip", "Only Admin or an admin changes its color")
-    colour.click(force=True)
-    expect(page.locator(".menu.colour-menu")).to_have_count(0)
+    color = trip.locator("button.color-btn")
+    expect(color).to_have_attribute("aria-disabled", "true")
+    expect(color).to_have_attribute("data-tip", "Only Admin or an admin changes its color")
+    color.click(force=True)
+    expect(page.locator(".menu.color-menu")).to_have_count(0)
     expect(row(page, "cov-desk")).to_have_count(0)
     assert problems == []
     page.close()
@@ -303,7 +303,7 @@ def test_a_tags_filter_tells_a_private_tag_from_a_public_one_of_its_name(browser
 
 
 def test_the_transactions_grid_draws_each_tag_as_its_chip(browser, household, tagged):
-    """S2.6.1.5: the Tags column's chips, in their colours, a private one's padlock."""
+    """S2.6.1.5: the Tags column's chips, in their colors, a private one's padlock."""
     page, problems = signed_in(browser, household, "/ui/transactions", ROWS)
     page.locator("#f-search").fill("Cov stationer")
     line = page.locator(ROWS, has_text="Cov stationer")

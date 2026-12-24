@@ -391,7 +391,7 @@ const TOOLED = Array.from({ length: 14 }, (_, i) => ({
   account: ['Checking ••1120', 'Savings ••5512', 'Card ••9087'][i % 3],
   payee: `${WORDS[i % 8]} ${['Market', 'Hardware', 'Pharmacy', 'Fuel', 'Books'][i % 5]}`,
   amount: -(i * 23.5 + 8.25),
-  favourite: i % 4 === 0,
+  favorite: i % 4 === 0,
   receipt: i % 3 === 1,
   reconciled: i % 5 === 2,
 })).sort((a, b) => a.account.localeCompare(b.account));
@@ -677,7 +677,7 @@ export default function GridPage() {
         { glyph: 'star', tip: 'Favorites first', order: 200, onClick: said('star', 'payees') },
       ],
       tools: (/** @type {any} */ t) => [
-        ...(t.favourite
+        ...(t.favorite
           ? [{ at: 'start', glyph: 'star', passive: true, cls: 'tone-ask', tip: 'A favorite' }]
           : []),
         { at: 'content', glyph: 'external', tip: `Open ${t.payee}`, onClick: said('open', t.id) },

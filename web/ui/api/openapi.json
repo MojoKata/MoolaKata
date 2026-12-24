@@ -3820,7 +3820,7 @@
         "title": "CashFlow",
         "type": "object"
       },
-      "Categorise": {
+      "Categorize": {
         "additionalProperties": false,
         "properties": {
           "categoryId": {
@@ -3855,7 +3855,7 @@
         "required": [
           "categoryId"
         ],
-        "title": "Categorise",
+        "title": "Categorize",
         "type": "object"
       },
       "CategoryOut": {
@@ -4429,12 +4429,12 @@
         "title": "ClosedRow",
         "type": "object"
       },
-      "ColourRecord": {
+      "ColorRecord": {
         "additionalProperties": false,
-        "description": "The colour of a linked household's window, for its chooser (S12.10.3.2).",
+        "description": "The color of a linked household's window, for its chooser (S12.10.3.2).",
         "properties": {
-          "colour": {
-            "title": "Colour",
+          "color": {
+            "title": "Color",
             "type": "string"
           },
           "linkId": {
@@ -4446,9 +4446,9 @@
         },
         "required": [
           "linkId",
-          "colour"
+          "color"
         ],
-        "title": "ColourRecord",
+        "title": "ColorRecord",
         "type": "object",
         "x-creates": {
           "who": "own"
@@ -6353,7 +6353,7 @@
             ],
             "title": "Notes"
           },
-          "organisationId": {
+          "organizationId": {
             "anyOf": [
               {
                 "type": "string"
@@ -6362,7 +6362,7 @@
                 "type": "null"
               }
             ],
-            "title": "Organisationid"
+            "title": "Organizationid"
           },
           "quantity": {
             "anyOf": [
@@ -6419,7 +6419,7 @@
           "kind",
           "kindLabel",
           "name",
-          "organisationId",
+          "organizationId",
           "amount",
           "deductible",
           "counted",
@@ -6441,7 +6441,7 @@
       },
       "DonationRecord": {
         "additionalProperties": false,
-        "description": "A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes\nafter the fact does, the acknowledgement arriving (its file among `receiptIds`), a grant\npaid, the organisation, notes.",
+        "description": "A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes\nafter the fact does, the acknowledgment arriving (its file among `receiptIds`), a grant\npaid, the organization, notes.",
         "properties": {
           "acknowledged": {
             "default": false,
@@ -6545,7 +6545,7 @@
             "default": null,
             "title": "Notes"
           },
-          "organisationId": {
+          "organizationId": {
             "anyOf": [
               {
                 "type": "string"
@@ -6555,7 +6555,7 @@
               }
             ],
             "default": null,
-            "title": "Organisationid"
+            "title": "Organizationid"
           },
           "planId": {
             "anyOf": [
@@ -9281,11 +9281,11 @@
             "title": "Bymonth",
             "type": "array"
           },
-          "byOrganisation": {
+          "byOrganization": {
             "items": {
               "$ref": "#/components/schemas/Share"
             },
-            "title": "Byorganisation",
+            "title": "Byorganization",
             "type": "array"
           },
           "funds": {
@@ -9401,7 +9401,7 @@
           "pledged",
           "projected",
           "byMonth",
-          "byOrganisation",
+          "byOrganization",
           "byCause",
           "byKind",
           "history",
@@ -13850,9 +13850,9 @@
               }
             ]
           },
-          "uninitialised": {
+          "uninitialized": {
             "default": false,
-            "title": "Uninitialised",
+            "title": "Uninitialized",
             "type": "boolean"
           },
           "version": {
@@ -15033,8 +15033,8 @@
             "title": "Unbacked",
             "type": "number"
           },
-          "uncategorised": {
-            "title": "Uncategorised",
+          "uncategorized": {
+            "title": "Uncategorized",
             "type": "integer"
           },
           "unplanned": {
@@ -15075,7 +15075,7 @@
           "left",
           "unbacked",
           "yearlySpent",
-          "uncategorised",
+          "uncategorized",
           "daysLeft",
           "version"
         ],
@@ -16162,7 +16162,7 @@
         "title": "OptionTradeRow",
         "type": "object"
       },
-      "OrganisationOut": {
+      "OrganizationOut": {
         "additionalProperties": false,
         "properties": {
           "access": {
@@ -16256,12 +16256,12 @@
           "access",
           "version"
         ],
-        "title": "OrganisationOut",
+        "title": "OrganizationOut",
         "type": "object"
       },
-      "OrganisationRecord": {
+      "OrganizationRecord": {
         "additionalProperties": false,
-        "description": "An organisation as a draft saves it (S7.9.5), added to the plan shown.",
+        "description": "An organization as a draft saves it (S7.9.5), added to the plan shown.",
         "properties": {
           "causes": {
             "items": {
@@ -16349,7 +16349,7 @@
         "required": [
           "name"
         ],
-        "title": "OrganisationRecord",
+        "title": "OrganizationRecord",
         "type": "object",
         "x-creates": {
           "who": "code"
@@ -17770,7 +17770,7 @@
         "title": "Page[OptionTradeRow]",
         "type": "object"
       },
-      "Page_OrganisationOut_": {
+      "Page_OrganizationOut_": {
         "properties": {
           "cursorToken": {
             "anyOf": [
@@ -17785,7 +17785,7 @@
           },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/OrganisationOut"
+              "$ref": "#/components/schemas/OrganizationOut"
             },
             "title": "Items",
             "type": "array"
@@ -17809,7 +17809,7 @@
           "offset",
           "limit"
         ],
-        "title": "Page[OrganisationOut]",
+        "title": "Page[OrganizationOut]",
         "type": "object"
       },
       "Page_PersonRow_": {
@@ -21477,9 +21477,9 @@
               "code-invalid",
               "code-used",
               "code-wrong",
-              "colour-chosen",
-              "colour-fixed",
-              "colour-invalid",
+              "color-chosen",
+              "color-fixed",
+              "color-invalid",
               "confirm-needed",
               "contracts-invalid",
               "contracts-missing",
@@ -21593,7 +21593,7 @@
               "image-too-large",
               "improvement-fixed",
               "income-missing",
-              "initialised",
+              "initialized",
               "input-invalid",
               "instrument-unknown",
               "invalid-extra-forbidden",
@@ -21729,8 +21729,8 @@
               "one-spouse",
               "opening-incomplete",
               "option-kind",
-              "organisation-missing",
-              "organisation-unknown",
+              "organization-missing",
+              "organization-unknown",
               "origin-refused",
               "overspend-invalid",
               "owed-by-too-long",
@@ -22085,9 +22085,9 @@
                   "code-invalid",
                   "code-used",
                   "code-wrong",
-                  "colour-chosen",
-                  "colour-fixed",
-                  "colour-invalid",
+                  "color-chosen",
+                  "color-fixed",
+                  "color-invalid",
                   "confirm-needed",
                   "contracts-invalid",
                   "contracts-missing",
@@ -22201,7 +22201,7 @@
                   "image-too-large",
                   "improvement-fixed",
                   "income-missing",
-                  "initialised",
+                  "initialized",
                   "input-invalid",
                   "instrument-unknown",
                   "invalid-extra-forbidden",
@@ -22337,8 +22337,8 @@
                   "one-spouse",
                   "opening-incomplete",
                   "option-kind",
-                  "organisation-missing",
-                  "organisation-unknown",
+                  "organization-missing",
+                  "organization-unknown",
                   "origin-refused",
                   "overspend-invalid",
                   "owed-by-too-long",
@@ -25681,8 +25681,8 @@
             "title": "Tomove",
             "type": "array"
           },
-          "uncategorised": {
-            "title": "Uncategorised",
+          "uncategorized": {
+            "title": "Uncategorized",
             "type": "integer"
           }
         },
@@ -25690,7 +25690,7 @@
           "month",
           "overspent",
           "toMove",
-          "uncategorised",
+          "uncategorized",
           "moved",
           "toBudget",
           "reviewed",
@@ -25972,14 +25972,14 @@
             "title": "Items",
             "type": "array"
           },
-          "uncategorised": {
-            "title": "Uncategorised",
+          "uncategorized": {
+            "title": "Uncategorized",
             "type": "integer"
           }
         },
         "required": [
           "items",
-          "uncategorised"
+          "uncategorized"
         ],
         "title": "RuleList",
         "type": "object"
@@ -28549,9 +28549,9 @@
       },
       "TagRecord": {
         "additionalProperties": false,
-        "description": "A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is\nmade; and its colour, a key of the palette, the one chosen or else the next in turn when it\nis made (S2.6.1.5.1), changed after.",
+        "description": "A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is\nmade; and its color, a key of the palette, the one chosen or else the next in turn when it\nis made (S2.6.1.5.1), changed after.",
         "properties": {
-          "colour": {
+          "color": {
             "anyOf": [
               {
                 "type": "string"
@@ -28561,7 +28561,7 @@
               }
             ],
             "default": null,
-            "title": "Colour"
+            "title": "Color"
           },
           "name": {
             "title": "Name",
@@ -32723,11 +32723,11 @@
             ],
             "title": "Avatar"
           },
-          "colour": {
-            "title": "Colour",
+          "color": {
+            "title": "Color",
             "type": "string"
           },
-          "colourId": {
+          "colorId": {
             "anyOf": [
               {
                 "type": "string"
@@ -32736,11 +32736,11 @@
                 "type": "null"
               }
             ],
-            "title": "Colourid"
+            "title": "Colorid"
           },
-          "colourVersion": {
+          "colorVersion": {
             "default": 0,
-            "title": "Colourversion",
+            "title": "Colorversion",
             "type": "integer"
           },
           "items": {
@@ -32792,7 +32792,7 @@
         },
         "required": [
           "linkId",
-          "colour",
+          "color",
           "serverName",
           "name",
           "avatar",
@@ -33830,8 +33830,8 @@
           "access": {
             "$ref": "#/components/schemas/Access"
           },
-          "colour": {
-            "title": "Colour",
+          "color": {
+            "title": "Color",
             "type": "string"
           },
           "id": {
@@ -33879,7 +33879,7 @@
           "name",
           "version",
           "public",
-          "colour",
+          "color",
           "ownerId",
           "ownerName",
           "access"
@@ -38283,7 +38283,7 @@
     },
     "/ui/api/gifts/purchases": {
       "get": {
-        "description": "Recent spending, to link a gift's cost to its transaction: the last 90 days, in the\naccounts the caller writes to, since linking may recategorise it.",
+        "description": "Recent spending, to link a gift's cost to its transaction: the last 90 days, in the\naccounts the caller writes to, since linking may recategorize it.",
         "operationId": "purchases_ui_api_gifts_purchases_get",
         "parameters": [
           {
@@ -38719,9 +38719,9 @@
         ]
       }
     },
-    "/ui/api/giving/organisations": {
+    "/ui/api/giving/organizations": {
       "get": {
-        "operationId": "list_organisations_ui_api_giving_organisations_get",
+        "operationId": "list_organizations_ui_api_giving_organizations_get",
         "parameters": [
           {
             "in": "query",
@@ -38789,7 +38789,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_OrganisationOut_"
+                  "$ref": "#/components/schemas/Page_OrganizationOut_"
                 }
               }
             },
@@ -38802,7 +38802,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "List Organisations",
+        "summary": "List Organizations",
         "tags": [
           "giving"
         ]
@@ -42701,7 +42701,7 @@
     },
     "/ui/api/rules/apply": {
       "post": {
-        "description": "The rules over the uncategorised transactions in the accounts the user can change; how\nmany changed is recorded, never which (S2.7.4).",
+        "description": "The rules over the uncategorized transactions in the accounts the user can change; how\nmany changed is recorded, never which (S2.7.4).",
         "operationId": "apply_rules_ui_api_rules_apply_post",
         "responses": {
           "200": {
@@ -45671,15 +45671,15 @@
         ]
       }
     },
-    "/ui/api/transactions/categorise": {
+    "/ui/api/transactions/categorize": {
       "post": {
-        "description": "Bulk categorise (S12.2.3): the rows ticked, or every row of a result but those unticked\n(S12.20.10), of those the caller may change; Activity says how many, never which amounts.",
-        "operationId": "categorise_ui_api_transactions_categorise_post",
+        "description": "Bulk categorize (S12.2.3): the rows ticked, or every row of a result but those unticked\n(S12.20.10), of those the caller may change; Activity says how many, never which amounts.",
+        "operationId": "categorize_ui_api_transactions_categorize_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Categorise"
+                "$ref": "#/components/schemas/Categorize"
               }
             }
           },
@@ -45703,7 +45703,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Categorise",
+        "summary": "Categorize",
         "tags": [
           "transactions"
         ]

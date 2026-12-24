@@ -191,16 +191,16 @@ LinkFile = exception(
     sortings={"default": ("missedAt", "id")},
 )
 
-# The colour each user chose for a linked household's window (S12.10.3.2): a key of the palette
+# The color each user chose for a linked household's window (S12.10.3.2): a key of the palette
 # (S12.8.1).
-LinkColour = record(
-    "LinkColour",
+LinkColor = record(
+    "LinkColor",
     "LkCol",
     Column("userId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("linkId", Text, ForeignKey("Link.id", ondelete="CASCADE"), nullable=False),
-    Column("colour", Text, nullable=False),
-    CheckConstraint(palette.among("colour"), name="colour"),
+    Column("color", Text, nullable=False),
+    CheckConstraint(palette.among("color"), name="color"),
     seen=Seen.per_user("userId"),
     sortings={"default": ("createdAt", "id")},
 )
-unique_live(LinkColour, "userId", "linkId")
+unique_live(LinkColor, "userId", "linkId")

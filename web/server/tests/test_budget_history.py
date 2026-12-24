@@ -44,7 +44,7 @@ def test_a_transfer_out_keeps_counting_when_the_other_account_is_deleted(server,
     assert month(c, b, "2026-10")["saved"] == "300.00"
 
 
-def test_an_uncategorised_transfer_to_a_deleted_account_is_listed_as_moved(server, frozen):
+def test_an_uncategorized_transfer_to_a_deleted_account_is_listed_as_moved(server, frozen):
     c, acct, _, b = setup_budget(server)
     ally = new_account(c, name="Ally", type="savings", mask="2222")
     add(c, acct["id"], "-300.00", "2026-10-05", payee="To Ally")

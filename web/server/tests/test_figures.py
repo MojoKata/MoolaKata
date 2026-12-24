@@ -118,7 +118,7 @@ def test_dashboard_counts_owned_and_ticked_accounts(server):
     dash = jane.get("/ui/api/dashboard").json()
     assert dash["netWorth"] == "900.00" and dash["cash"] == "960.00"
     assert [g["group"] for g in dash["groups"]] == ["banking", "liabilities"]
-    assert any(x["kind"] == "uncategorised" for x in dash["attention"])
+    assert any(x["kind"] == "uncategorized" for x in dash["attention"])
     series = jane.get("/ui/api/dashboard/series", params={"range": "1M"}).json()
     assert series["groups"] == ["banking", "liabilities"]
     assert series["points"][-1]["total"] == "900.00"

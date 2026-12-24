@@ -1,4 +1,4 @@
-// Categorisation and payee rules (requirements S2.7): Transactions › Rules (S12.2.3.2) lists a
+// Categorization and payee rules (requirements S2.7): Transactions › Rules (S12.2.3.2) lists a
 // user's own rules on the left, first match wins, and shows the one chosen on the right, each at
 // its own address; Make a rule opens New rule over a transaction's dialog (S2.7.6). Applied on
 // import and on demand.
@@ -168,10 +168,10 @@ export function RulesTab({ id }) {
       <div class="card">
         <div class="toolbar">
           <a class="btn" href=${RULES + '/new'}><${Icon} name="plus" /> Add Rule</a>
-          ${v?.uncategorised
+          ${v?.uncategorized
             ? html`<${SavedFirst}><button type="button" class="btn"
               disabled=${changed || apply.busy} onClick=${() => apply.run().catch(() => {})}>
-              Apply to ${v.uncategorised} Uncategorized</button></${SavedFirst}>`
+              Apply to ${v.uncategorized} Uncategorized</button></${SavedFirst}>`
             : null}
         </div>
         ${res.error

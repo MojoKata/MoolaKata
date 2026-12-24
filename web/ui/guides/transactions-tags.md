@@ -8,7 +8,7 @@ a transaction's, receipt's or rule's **Tags**.
 
 ![Transactions: Tags](shots/transactions-tags.png)
 
-## Color {#colour}
+## Color
 
 Each tag shows in its color wherever it appears. A new tag takes the next color in turn. Its
 swatch here opens the palette's twelve colors in a menu, its own marked: a click on one, or

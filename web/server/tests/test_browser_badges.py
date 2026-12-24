@@ -1,5 +1,5 @@
 """The navigation's count badges driven in headless Chromium (requirements S12.1.1.1, S12.6): a
-transaction to categorise and a receipt in the inbox, written by another client, reach the
+transaction to categorize and a receipt in the inbox, written by another client, reach the
 open page's badges through the live stream without a reload, and go again when taken away;
 the Dashboard's inbox line opens Receipts on its Inbox. What a test makes it takes away, so
 the shared household's counts are as they were."""
@@ -32,7 +32,7 @@ def _counts(h) -> dict:
     return r.json()
 
 
-def test_a_transaction_to_categorise_reaches_the_badge_and_leaves_it(browser, household):
+def test_a_transaction_to_categorize_reaches_the_badge_and_leaves_it(browser, household):
     h = household
     page, problems = signed_in(browser, h, "/ui/", ".side .nav-item")
     was = _counts(h).get("transactions", 0)

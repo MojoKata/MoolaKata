@@ -89,7 +89,7 @@ export class CategoryRec extends Record {
 
 /**
  * Add a category in its own dialog, from a list outside a dialog (a transaction's row, bulk
- * categorise); resolves with the category made, or nothing.
+ * categorize); resolves with the category made, or nothing.
  * @param {{ kind?: string }} [o]
  * @returns {Promise<any>}
  */

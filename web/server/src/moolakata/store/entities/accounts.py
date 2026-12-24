@@ -195,14 +195,14 @@ class Reimbursement(Record):
 @dataclass(kw_only=True, eq=False)
 class Tag(Record):
     """A tag (S2.6.1), public or private: transactions, receipts and rules refer to it by its
-    id. `ownerId` is a public tag's maker, a private one's user; `colour` its key in the
+    id. `ownerId` is a public tag's maker, a private one's user; `color` its key in the
     palette (S12.8.1)."""
 
     id: str
     ownerId: str
     name: str
     public: bool = False
-    colour: str = "c1"
+    color: str = "c1"
 
 
 @dataclass(kw_only=True, eq=False)

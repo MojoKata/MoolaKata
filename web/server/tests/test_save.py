@@ -1,6 +1,6 @@
 """The save (requirements S13.8.11): a draft's ops applied in one transaction or not at all.
 No kind of record is registered for the save yet, so these tests register two of their own on
-the giving tables: an organisation, and a donation that refers to one."""
+the giving tables: an organization, and a donation that refers to one."""
 
 import dataclasses
 import datetime as dt
@@ -17,7 +17,7 @@ from pydantic import Field, ValidationError, create_model
 from moolakata import clock, ids
 from moolakata.errors import REFUSED, Problem, refuse
 from moolakata.ids import SYSTEM
-from moolakata.store.entities.giving import Donation, Organisation
+from moolakata.store.entities.giving import Donation, Organization
 from moolakata.ui import save
 from moolakata.ui.conventions import IdOf, Model, Money
 
@@ -34,7 +34,7 @@ class DonIn(Model):
     date: dt.date
     kind: Literal["cash", "goods"]
     amount: Money
-    organisationId: IdOf("Orgzn") | None = None  # type: ignore[valid-type]
+    organizationId: IdOf("Orgzn") | None = None  # type: ignore[valid-type]
 
 
 def _mine(ctx, entity, record_id):
@@ -57,7 +57,7 @@ def _org_values(ctx, body: OrgIn) -> dict:
 
 
 def _org_create(ctx, record_id, body):
-    ctx.s.add(Organisation(id=record_id, ownerId=ctx.caller.id, **_org_values(ctx, body)))
+    ctx.s.add(Organization(id=record_id, ownerId=ctx.caller.id, **_org_values(ctx, body)))
     ctx.after("orgs", lambda: AFTER.append("orgs"))
 
 
@@ -68,7 +68,7 @@ def _org_update(ctx, r, body):
 
 
 def _org_read(ctx, record_id):
-    r = ctx.s.get(Organisation, record_id)
+    r = ctx.s.get(Organization, record_id)
     return {
         "id": r.id,
         "version": r.version,
@@ -93,16 +93,16 @@ def _don_read(ctx, record_id):
         "id": r.id,
         "version": r.version,
         "amount": r.amount,
-        "organisationId": r.organisationId,
+        "organizationId": r.organizationId,
     }
 
 
 ORG = save.Kind(
     prefix="Orgzn",
-    entity=Organisation,
+    entity=Organization,
     fields=OrgIn,
     create=_org_create,
-    editable=lambda ctx, i: _mine(ctx, Organisation, i),
+    editable=lambda ctx, i: _mine(ctx, Organization, i),
     current=lambda ctx, r: {"name": r.name, "notes": r.notes, "causes": json.loads(r.causes)},
     update=_org_update,
     delete=lambda ctx, r: r.mark_deleted(ctx.caller.id),
@@ -118,7 +118,7 @@ DON = save.Kind(
         "date": r.date.isoformat(),
         "kind": r.kind,
         "amount": r.amount,
-        "organisationId": r.organisationId,
+        "organizationId": r.organizationId,
     },
     update=_don_update,
     delete=lambda ctx, r: r.mark_deleted(ctx.caller.id),
@@ -173,14 +173,14 @@ def count(server, entity) -> int:
 CASH = {"date": "2026-10-01", "kind": "cash", "amount": "25.00"}
 
 
-def test_a_donation_and_its_new_organisation_save_together(admin_client, server):
+def test_a_donation_and_its_new_organization_save_together(admin_client, server):
     org, don = new("Orgzn"), new("Dnatn")
     # The donation comes first: its reference is checked at the commit, not as it is made.
     r = post(
         admin_client,
         [
             create(
-                "Dnatn", don, date="2026-10-01", kind="cash", amount="25.00", organisationId=org
+                "Dnatn", don, date="2026-10-01", kind="cash", amount="25.00", organizationId=org
             ),
             create("Orgzn", org, name="Food bank", causes=["hunger"]),
         ],
@@ -188,7 +188,7 @@ def test_a_donation_and_its_new_organisation_save_together(admin_client, server)
     assert r.status_code == 200, r.text
     saved = {x["id"]: x for x in r.json()["saved"]}
     assert saved[org]["record"]["name"] == "Food bank" and saved[org]["version"] == 1
-    assert saved[don]["record"]["organisationId"] == org
+    assert saved[don]["record"]["organizationId"] == org
     assert str(saved[don]["record"]["amount"]) == "25.00"
     assert AFTER == ["orgs"]
 
@@ -239,7 +239,7 @@ def test_one_refusal_saves_nothing_and_every_refusal_is_named(admin_client, serv
     assert (bad1, "name", "name-required") in got
     assert any(e[0] == bad2 and e[1] == "kind" for e in got)
     assert all(e[0] != good for e in got)
-    assert count(server, Organisation) == 0
+    assert count(server, Organization) == 0
 
 
 def test_a_stale_version_refuses_the_whole_save(admin_client, server):
@@ -251,7 +251,7 @@ def test_a_stale_version_refuses_the_whole_save(admin_client, server):
     assert r.status_code == 412, r.text
     (current,) = r.json()["current"]
     assert current["id"] == org and current["version"] == 2
-    assert count(server, Organisation) == 1
+    assert count(server, Organization) == 1
 
 
 def test_after_a_stale_or_refused_op_nothing_is_checked_across_records(admin_client, monkeypatch):
@@ -446,10 +446,10 @@ def test_a_models_refusals_are_each_named_by_their_record():
 def test_a_reference_is_checked_for_its_table_and_at_the_commit(admin_client, server):
     don = new("Dnatn")
     fields = {"date": "2026-10-01", "kind": "cash", "amount": "5.00"}
-    r = post(admin_client, [create("Dnatn", don, **fields, organisationId=new("Dnatn"))])
+    r = post(admin_client, [create("Dnatn", don, **fields, organizationId=new("Dnatn"))])
     assert r.status_code == 422
-    assert r.json()["errors"][0]["field"] == "organisationId"
-    r = post(admin_client, [create("Dnatn", don, **fields, organisationId=new("Orgzn"))])
+    assert r.json()["errors"][0]["field"] == "organizationId"
+    r = post(admin_client, [create("Dnatn", don, **fields, organizationId=new("Orgzn"))])
     assert r.status_code == 422 and r.json()["code"] == "reference-missing"
     assert count(server, Donation) == 0
 
@@ -461,7 +461,7 @@ def test_a_repeat_with_the_same_key_gets_the_first_answer(admin_client, server):
     again = post(admin_client, ops, headers={"Idempotency-Key": "k1"})
     assert first.status_code == again.status_code == 200
     assert first.json() == again.json()
-    assert count(server, Organisation) == 1
+    assert count(server, Organization) == 1
 
 
 def test_a_delete_answers_what_went(admin_client, server, monkeypatch):
@@ -478,7 +478,7 @@ def test_a_delete_answers_what_went(admin_client, server, monkeypatch):
     assert went == {"entity": "Orgzn", "id": org, "version": None, "record": None}
     assert (gone["id"], gone["version"]) == (org, 2)
     assert dt.datetime.fromisoformat(gone["deletedAt"]) == at
-    assert count(server, Organisation) == 0
+    assert count(server, Organization) == 0
 
 
 def test_another_users_record_isnt_found(admin_client, server):

@@ -176,7 +176,7 @@ def test_a_donation_from_a_closed_account_after_it_closed_is_refused_at_its_date
     _closed(c, bank)
     saved(giving_plan(c, 2026, targetKind="amount", amount="5000"))
     org = make(c, "Orgzn", name="Food Bank").json()["id"]
-    cash = {"kind": "cash", "organisationId": org, "amount": "50", "fromAccountId": bank}
+    cash = {"kind": "cash", "organizationId": org, "amount": "50", "fromAccountId": bank}
     assert _refused(make(c, "Dnatn", date="2026-10-16", **cash)) == (
         ("date", "date-after-closing", WORDS),
     )

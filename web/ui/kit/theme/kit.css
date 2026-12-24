@@ -47,7 +47,7 @@
     min-width: 0;
   }
   /* A row's name and its details, the same in every list: the name stands out among the row's
-     own parts, in the text's own weight and full colour, never as bold as its card's
+     own parts, in the text's own weight and full color, never as bold as its card's
      heading; the details are dimmed, on a line of their own or after the name. */
   /* A button drawn as a link (R3.13): a notice's Yes and No (S12.19.4). */
   .linklike {
@@ -1610,9 +1610,9 @@
   .time-more.down {
     bottom: 9px;
   }
-  /* The colour picker button (S17.3.10.9): a small swatch of its colour, or the palette icon;
-     its menu, the colours as swatches in a column, the one held outlined. */
-  .colour-btn.swatch-look {
+  /* The color picker button (S17.3.10.9): a small swatch of its color, or the palette icon;
+     its menu, the colors as swatches in a column, the one held outlined. */
+  .color-btn.swatch-look {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1622,42 +1622,42 @@
     background: transparent;
     cursor: pointer;
   }
-  .colour-btn.swatch-look i {
+  .color-btn.swatch-look i {
     display: block;
     width: 26px;
     height: 16px;
     border-radius: 5px;
   }
-  .colour-btn[aria-disabled='true'] {
+  .color-btn[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
   }
-  .menu.colour-menu {
+  .menu.color-menu {
     min-width: 0;
     width: auto;
     padding: 6px;
   }
-  .menu.colour-menu .swatch-item {
+  .menu.color-menu .swatch-item {
     display: block;
     width: auto;
     padding: 3px;
     border-radius: 9px;
     border: 2px solid transparent;
   }
-  .menu.colour-menu .swatch-item::before,
-  .menu.colour-menu .swatch-item.on::after {
+  .menu.color-menu .swatch-item::before,
+  .menu.color-menu .swatch-item.on::after {
     content: none;
   }
-  .menu.colour-menu .swatch-item i {
+  .menu.color-menu .swatch-item i {
     display: block;
     width: 40px;
     height: 22px;
     border-radius: 6px;
   }
-  .menu.colour-menu .swatch-item.on {
+  .menu.color-menu .swatch-item.on {
     border-color: var(--fg);
   }
-  .menu.colour-menu .swatch-item:focus-visible {
+  .menu.color-menu .swatch-item:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
@@ -1684,7 +1684,7 @@
     gap: 8px;
     cursor: pointer;
   }
-  /* A chip in its item's colour (S2.6.1.5), its name always beside it, and a padlock. */
+  /* A chip in its item's color (S2.6.1.5), its name always beside it, and a padlock. */
   .tag[data-hue],
   .pill.chip[data-hue] {
     background: color-mix(in srgb, var(--tc) 22%, var(--bg-3));
@@ -2085,7 +2085,7 @@
   .grid-hcell:focus-within .grid-tool.hover {
     opacity: 1;
   }
-  /* The theme's tones, for a tool's `cls` (or anything's colour). */
+  /* The theme's tones, for a tool's `cls` (or anything's color). */
   .tone-accent {
     color: var(--accent);
   }

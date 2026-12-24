@@ -212,7 +212,7 @@ def build(h) -> World:
         ("qcd", "1000", {}),
     ):
         w.donations.append(made(make(c, "Dnatn", date=f"{y}-10-02", kind=kind,
-                                     organisationId=church, amount=amount, **extra)))  # fmt: skip
+                                     organizationId=church, amount=amount, **extra)))  # fmt: skip
     # Lisa's 529: the owner's gift past the exclusion, a five-year election, a grandmother's
     # gift; a withdrawal past the qualified expenses.
     lisa = h.extra["lisa"]["personId"]
@@ -518,8 +518,8 @@ def test_the_deductions_panel_shows_tags_payments_and_dependents(browser, world)
     page.close()
 
 
-def test_the_giving_panel_shows_acknowledgements_and_what_is_apart(browser, world):
-    """S8.9: goods past $500 and an item past $5,000 noted; each gift's acknowledgement
+def test_the_giving_panel_shows_acknowledgments_and_what_is_apart(browser, world):
+    """S8.9: goods past $500 and an item past $5,000 noted; each gift's acknowledgment
     received, missing or not needed; a QCD apart, not deducted."""
     page, problems = opened(browser, world, YEAR, "giving", 'h3:text("Not Deducted")')
     notes = page.locator(".notice").all_inner_texts()

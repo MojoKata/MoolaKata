@@ -123,7 +123,7 @@ def map_all() -> None:
         (tx.EstimatedPayment, taxes.EstimatedPayment),
         (tx.TaxDocument, taxes.TaxDocument),
         (gv.GivingPlan, giving.GivingPlan),
-        (gv.Organisation, giving.Organisation),
+        (gv.Organization, giving.Organization),
         (gv.Donation, giving.Donation),
         (ed.Relationship, people.Relationship),
         (ed.GiftPlan, people.GiftPlan),
@@ -216,7 +216,7 @@ def map_all() -> None:
     _counted(lk.LinkedItem, links.LinkedItem)
     _counted(lk.LinkSent, links.LinkSent)
     _counted(lk.LinkFile, links.LinkFile)
-    _versioned(lk.LinkColour, links.LinkColour)
+    _versioned(lk.LinkColor, links.LinkColor)
     _counted(Secret, core.Secret)
     _map(TaskRun, core.TaskRun)
     _counted(QueuedEmail, core.QueuedEmail)

@@ -135,7 +135,7 @@ const COMPARED = /** @type {Record<string, [string, string, string | null]>} */ 
   savings: ['Chance of the Target', 'Median by the Date', 'Monthly Saving for a 90% Chance'],
   education: ['Funded', 'Median When School Starts', 'Monthly Saving to Fund It'],
 });
-const COLOURS = ['--c8', '--c5', '--c10', '--c3', '--c6', '--c12', '--c2', '--c4'];
+const COLORS = ['--c8', '--c5', '--c10', '--c3', '--c6', '--c12', '--c2', '--c4'];
 
 /**
  * Projections compared (S6.6), on the grid (S12.20): each one's name and kind, then its goal's
@@ -260,7 +260,7 @@ function Compare({ rows }) {
             i,
           ) => ({
             name: x.name,
-            color: COLOURS[i % COLOURS.length],
+            color: COLORS[i % COLORS.length],
             values: years.map((y) => {
               const k = x.result.years.indexOf(y);
               return k < 0 ? null : x.result.percentiles['50'][k];

@@ -475,7 +475,7 @@ def seed_accounts(s, people: dict, today: dt.date | None = None) -> None:
 
 
 def seed_rules(s, people: dict) -> None:
-    """Jane's categorisation rules (S2.7), first match wins."""
+    """Jane's categorization rules (S2.7), first match wins."""
     from ..store.entities.accounts import Category, Rule
 
     cats = {

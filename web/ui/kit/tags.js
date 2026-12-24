@@ -7,7 +7,7 @@
 // the caller, whose slot at the list's foot may make it. Where the list can't grow (people), a
 // name that matches none is refused. The field grows a row at a time to `maxRows` rows of chips
 // and then scrolls; kept to one line, it scrolls sideways behind a count of the chips out of
-// sight. The picker knows nothing of the records behind its chips: an item's look (a colour, a
+// sight. The picker knows nothing of the records behind its chips: an item's look (a color, a
 // padlock) comes with it.
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
@@ -18,20 +18,20 @@ import { useFloat } from './float.js';
 
 /**
  * An item that may be chosen: its key (what the field holds), its name, how often it is used
- * (listed first when typing), and how its chip looks: a colour (any CSS colour) and a padlock,
+ * (listed first when typing), and how its chip looks: a color (any CSS color) and a padlock,
  * given as the padlock's tooltip.
- * @typedef {{ key: string, label: string, uses?: number, colour?: string, padlock?: string }} Item
+ * @typedef {{ key: string, label: string, uses?: number, color?: string, padlock?: string }} Item
  */
 
 /**
- * An item's look on its chip: drawn in its colour, a padlock before its name where it has one;
- * its name always shows, so colour is never the only sign (S2.6.1.5).
- * @param {{ colour?: string, padlock?: string }} look
+ * An item's look on its chip: drawn in its color, a padlock before its name where it has one;
+ * its name always shows, so color is never the only sign (S2.6.1.5).
+ * @param {{ color?: string, padlock?: string }} look
  */
 export function chipLook(look) {
   return {
-    style: look.colour ? { '--tc': look.colour } : undefined,
-    hue: look.colour ? '' : undefined,
+    style: look.color ? { '--tc': look.color } : undefined,
+    hue: look.color ? '' : undefined,
     lock: look.padlock
       ? html`
         <span class="tag-lock" role="img" aria-label=${look.padlock}
@@ -44,10 +44,10 @@ export function chipLook(look) {
 
 /**
  * A chip shown, not chosen (a list's cell, a rule's summary): its name in its look.
- * @param {{ label: string, colour?: string, padlock?: string }} p
+ * @param {{ label: string, color?: string, padlock?: string }} p
  */
-export function Chip({ label, colour, padlock }) {
-  const l = chipLook({ colour, padlock });
+export function Chip({ label, color, padlock }) {
+  const l = chipLook({ color, padlock });
   return html`<span class="pill chip" data-hue=${l.hue} style=${l.style}>${l.lock}${label}</span>`;
 }
 
@@ -409,7 +409,7 @@ export function TagInput({
   const optionOf = (o) => {
     const l = chipLook(o);
     return html`${
-      o.colour || o.padlock
+      o.color || o.padlock
         ? html`<span class="pill chip" data-hue=${l.hue} style=${l.style}>${l.lock}${o.label}</span>`
         : o.label
     }${o.uses != null ? html`<span class="uses">${o.uses}</span>` : null}`;

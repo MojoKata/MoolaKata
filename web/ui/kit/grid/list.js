@@ -19,7 +19,7 @@ import { MAX_ROWS } from '../typing.js';
 /**
  * The rows, each `draw`n with how much of its words type down marks.
  * @template R
- * @param {{ id: string, role: 'listbox' | 'menu', label?: string, labelledBy?: string,
+ * @param {{ id: string, role: 'listbox' | 'menu', label?: string, labeledBy?: string,
  *   source: import('./source.js').RowSource<R>, rowKey: (row: R) => string,
  *   draw: (row: R, mark: number) => any, active: number, chosen?: (row: R) => boolean,
  *   mark?: (i: number) => number, onPick: (i: number, row: R) => void,
@@ -75,7 +75,7 @@ export function Rows(p) {
   const item = p.role === 'listbox' ? 'option' : 'menuitem';
   return html`
     <div class="list-rows" role=${p.role} id=${p.id} aria-label=${p.label}
-      aria-labelledby=${p.labelledBy} ref=${scroll}
+      aria-labelledby=${p.labeledBy} ref=${scroll}
       style=${{ height: `${height}px` }}>
       <div class="list-sizer" style=${{ height: `${virtualizer.getTotalSize()}px` }}>
         ${items.map((v) => {

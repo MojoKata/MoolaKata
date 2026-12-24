@@ -1,6 +1,6 @@
 """Charitable giving (requirements S7.9, S8.9): a year's plan and whose giving it counts, the
 donations (recorded, and spending in categories tagged charitable), what counts toward the
-target and what is deductible, the acknowledgements the tax rules need, income for the
+target and what is deductible, the acknowledgments the tax rules need, income for the
 percentage, pace, pledges, and the donor-advised fund."""
 
 import calendar
@@ -17,7 +17,7 @@ from .. import access, valuation
 from ..said import Said, esc, said
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Split, Transaction
-from ..store.entities.giving import Donation, GivingPlan, Organisation
+from ..store.entities.giving import Donation, GivingPlan, Organization
 from ..store.repos import ledger as repo
 from ..store.sortings import ordered
 
@@ -31,7 +31,7 @@ KINDS = {
     "daf-contribution": "Into the donor-advised fund",
     "daf-grant": "Grant from the donor-advised fund",
 }
-ACK_AT = Decimal(250)  # a written acknowledgement for any single gift of this or more
+ACK_AT = Decimal(250)  # a written acknowledgment for any single gift of this or more
 FORM_8283_AT = Decimal(500)  # goods over this in a year
 APPRAISAL_AT = Decimal(5000)  # an item over this needs an appraisal
 
@@ -76,13 +76,13 @@ class Gift:
     date: dt.date
     kind: str
     amount: Decimal
-    organisation: Organisation | None
-    name: str  # the organisation's, or the payee's
+    organization: Organization | None
+    name: str  # the organization's, or the payee's
     transactionId: str | None
     acknowledged: bool
     record: Donation | None = None
-    # Gifts to its organisation are deductible: a deleted one's setting kept, as its
-    # `organisation` is in no view (schema.md §6.4); spending that names none is.
+    # Gifts to its organization are deductible: a deleted one's setting kept, as its
+    # `organization` is in no view (schema.md §6.4); spending that names none is.
     toDeductible: bool = True
 
     @property
@@ -91,20 +91,20 @@ class Gift:
             return False
         if self.kind == "daf-contribution":
             return True
-        return self.organisation.deductible if self.organisation else self.toDeductible
+        return self.organization.deductible if self.organization else self.toDeductible
 
     @property
     def needsAck(self) -> bool:
         return self.deductible and self.amount >= ACK_AT
 
 
-def organisations(s: Session, owners: list[str]) -> dict[str, Organisation]:
+def organizations(s: Session, owners: list[str]) -> dict[str, Organization]:
     return {
         o.id: o
         for o in s.scalars(
             ordered(
-                select(Organisation).where(
-                    Organisation.ownerId.in_(owners), Organisation.deleted == false()
+                select(Organization).where(
+                    Organization.ownerId.in_(owners), Organization.deleted == false()
                 ),
                 "default",
             )
@@ -112,38 +112,38 @@ def organisations(s: Session, owners: list[str]) -> dict[str, Organisation]:
     }
 
 
-def gift(s: Session, d: Donation, orgs: dict[str, Organisation]) -> Gift:
-    """A recorded donation as a gift, its organisation one of `orgs` (its owner's)."""
-    org = orgs.get(d.organisationId or "")
+def gift(s: Session, d: Donation, orgs: dict[str, Organization]) -> Gift:
+    """A recorded donation as a gift, its organization one of `orgs` (its owner's)."""
+    org = orgs.get(d.organizationId or "")
     to = True  # read from `org` while it is live, and never for a contribution
     if d.kind == "daf-contribution":
         name = _kept_name(s, Account, d.dafAccountId, "Donor-advised fund")
     elif org is not None:
         name = org.name
     else:
-        name = _kept_name(s, Organisation, d.organisationId or "", "An organization")
+        name = _kept_name(s, Organization, d.organizationId or "", "An organization")
         to = _kept_deductible(s, d)
     return Gift(d.id, d.date, d.kind, d.amount, org, name, d.transactionId, d.acknowledged, d, to)
 
 
 def _kept_deductible(s: Session, d: Donation) -> bool:
-    """Whether gifts to a donation's deleted organisation are deductible, as it was set: a
+    """Whether gifts to a donation's deleted organization are deductible, as it was set: a
     deletion never changes a past gift's tax treatment (schema.md §6.4, S8.9), for whoever
     reads the gift, though its name is kept for fewer (`_kept_name`)."""
     kept = s.execute(
         scoping.unscoped(
-            select(Organisation.deductible).where(
-                Organisation.id == (d.organisationId or ""),
-                Organisation.ownerId == d.ownerId,
+            select(Organization.deductible).where(
+                Organization.id == (d.organizationId or ""),
+                Organization.ownerId == d.ownerId,
             ),
-            "a deleted organisation's deductible setting, for its gift's tax treatment",
+            "a deleted organization's deductible setting, for its gift's tax treatment",
         )
     ).scalar()
     return bool(kept)
 
 
-def _kept_name(s: Session, entity: type[Account | Organisation], id_: str, unshown: str) -> str:
-    """A fund or organisation a gift names, by name: a deleted one keeps its name, marked
+def _kept_name(s: Session, entity: type[Account | Organization], id_: str, unshown: str) -> str:
+    """A fund or organization a gift names, by name: a deleted one keeps its name, marked
     *(deleted)*, for its owner and the server (schema.md §6.4: keeps name); one the reader
     isn't shown, generically (S7.9.1). Deletion never widens who reads a name (R3.14)."""
     row = s.get(entity, id_)
@@ -157,7 +157,7 @@ def _kept_name(s: Session, entity: type[Account | Organisation], id_: str, unsho
                 entity.ownerId == scoping.user_of(s),
                 entity.deletedAt.is_not(None),
             ),
-            "a deleted fund's or organisation's name, for its owner",
+            "a deleted fund's or organization's name, for its owner",
         )
     ).scalar()
     return f"{gone} (deleted)" if gone is not None else unshown
@@ -165,7 +165,7 @@ def _kept_name(s: Session, entity: type[Account | Organisation], id_: str, unsho
 
 def donations(s: Session, owners: list[str], year: int) -> list[Gift]:
     first, last = dt.date(year, 1, 1), dt.date(year, 12, 31)
-    orgs = organisations(s, owners)
+    orgs = organizations(s, owners)
     by_name = {o.name.lower(): o for o in orgs.values()}
     out: list[Gift] = []
     linked: set[str] = set()
@@ -294,16 +294,16 @@ def target(plan: GivingPlan | None, earned: Decimal) -> Decimal:
 
 
 def given_to(gifts: list[Gift], first: dt.date, last: dt.date) -> dict[str, Decimal]:
-    """What was given to each organisation between two dates inclusive, by its id: what a
+    """What was given to each organization between two dates inclusive, by its id: what a
     pledge is met by (S7.9.5)."""
     out: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for g in gifts:
-        if g.organisation is not None and first <= g.date <= last:
-            out[g.organisation.id] += g.amount
+        if g.organization is not None and first <= g.date <= last:
+            out[g.organization.id] += g.amount
     return dict(out)
 
 
-def pledge_short(o: Organisation, gifts: list[Gift], today: dt.date) -> Decimal:
+def pledge_short(o: Organization, gifts: list[Gift], today: dt.date) -> Decimal:
     """What is still to be given of a pledge for the month or year `today` is in (S7.9.5)."""
     if not o.pledge or o.pledgeEvery not in ("month", "year"):
         return ZERO
@@ -316,10 +316,10 @@ def period_of(every: str, day: dt.date) -> dt.date:
     return day.replace(day=1) if every == "month" else day.replace(month=1, day=1)
 
 
-def pledge_unmet(o: Organisation, gifts: list[Gift], today: dt.date) -> list[dt.date]:
+def pledge_unmet(o: Organization, gifts: list[Gift], today: dt.date) -> list[dt.date]:
     """The periods of a pledge due and not yet met, oldest first (S7.9.5): each from the period
     it was set in, due from its 25th (a yearly one's from December 1), against everything given
-    to the organisation since, a late gift paying the oldest first. `gifts` reach back to the
+    to the organization since, a late gift paying the oldest first. `gifts` reach back to the
     period it was set in."""
     if not o.pledge or o.pledgeEvery not in ("month", "year") or o.pledgeFrom is None:
         return []
@@ -337,7 +337,7 @@ def pledge_unmet(o: Organisation, gifts: list[Gift], today: dt.date) -> list[dt.
     return due[int(given // o.pledge) :]
 
 
-def pledged_ahead(orgs: list[Organisation], today: dt.date, gifts: list[Gift]) -> Decimal:
+def pledged_ahead(orgs: list[Organization], today: dt.date, gifts: list[Gift]) -> Decimal:
     """Pledges still expected this year (S7.9.6): a monthly one's for this month, less what
     was given to it this month, and for each month after; a yearly one's less what was given
     to it this year."""
@@ -381,7 +381,7 @@ def funds(s: Session, owners: list[str], year: int, gifts: list[Gift]) -> list[F
     return out
 
 
-def causes_of(o: Organisation | None) -> list[str]:
+def causes_of(o: Organization | None) -> list[str]:
     return json.loads(o.causes) if o is not None else []
 
 

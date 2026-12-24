@@ -35,7 +35,7 @@ export function Empty({ children, action }) {
 
 /**
  * A count or a status (S12.19.3): a pill whose one sentence of explanation is its tooltip,
- * reached by Tab. `tone` is the pill's colour: ok, warn, bad, info.
+ * reached by Tab. `tone` is the pill's color: ok, warn, bad, info.
  * @param {{ children: any, why: string, tone?: string }} p
  */
 export function StatePill({ children, why, tone }) {

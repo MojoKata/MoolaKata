@@ -153,7 +153,7 @@ def test_a_recorded_moment_stays_when_a_later_read_has_another(server, jane):
     assert (row.confirmedAt, row.date) == (AT, JAN1)
 
 
-def test_one_back_on_the_chain_after_a_reorganisation_keeps_its_first_moment(server, jane):
+def test_one_back_on_the_chain_after_a_reorganization_keeps_its_first_moment(server, jane):
     """S1.6.2.7: a transaction two reads missed is marked off the chain; back on it, mined in
     another block days later, it is unmarked and keeps the moment and date it was first
     recorded with, and is not recorded again."""

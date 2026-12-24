@@ -1,5 +1,5 @@
 """A new server's welcome (requirements S12.14.1, S15.4.4, S10.1.2): with no keyring it starts
-uninitialised and answers only what the welcome needs; every visit shows a new phrase, none
+uninitialized and answers only what the welcome needs; every visit shows a new phrase, none
 written until three of its words are typed back; then the key is made, the server unlocks,
 and the first admin is set up and signed in, once. Verify key (S15.6.5) and the image's
 health check, which counts any answer as alive (S13.6), are here too, and so is a database
@@ -42,7 +42,7 @@ def _typed_back(offer: dict, upper=False) -> dict:
     return {k: v.upper() for k, v in out.items()} if upper else out
 
 
-def test_a_new_server_is_uninitialised_and_answers_only_the_welcome(new_server):
+def test_a_new_server_is_uninitialized_and_answers_only_the_welcome(new_server):
     _, c = new_server
     r = c.get("/healthz")
     assert r.status_code == 503 and r.json()["status"] == "uninitialized"
@@ -50,7 +50,7 @@ def test_a_new_server_is_uninitialised_and_answers_only_the_welcome(new_server):
         assert c.get(path).status_code == 503, path
     assert c.get("/ui/").status_code == 200
     state = c.get("/ui/api/unlock").json()
-    assert state["uninitialised"] is True and state["locked"] is True
+    assert state["uninitialized"] is True and state["locked"] is True
     assert state["fingerprint"] is None and state["needsAdmin"] is False
 
 
@@ -94,13 +94,13 @@ def test_three_words_back_make_the_key_and_unlock(new_server):
         == offer["fingerprint"]
     )
     state = c.get("/ui/api/unlock").json()
-    assert state["locked"] is False and state["uninitialised"] is False
+    assert state["locked"] is False and state["uninitialized"] is False
     assert state["needsAdmin"] is True
     r = c.get("/healthz")
     assert r.status_code == 200 and r.json() == {"status": "ok"}, "its status alone (S13.6)"
     # The other visitor's phrase went with it, and no new one is offered.
     r = c.post("/ui/api/welcome/key", json={"token": other["token"], "words": _typed_back(other)})
-    assert r.status_code == 409 and r.json()["code"] == "initialised"
+    assert r.status_code == 409 and r.json()["code"] == "initialized"
     assert c.post("/ui/api/welcome/phrase").status_code == 409
     with srv.db.read(unscoped="test") as s:
         made = s.query(Activity).filter(Activity.kind == "key.made-welcome").one()
@@ -170,14 +170,14 @@ def test_a_key_made_meanwhile_turns_the_welcome_into_the_locked_screen(new_serve
     key = os.urandom(16)
     master.create_keyring(srv.config, key)
     state = c.get("/ui/api/unlock").json()
-    assert state["uninitialised"] is False and state["locked"] is True
+    assert state["uninitialized"] is False and state["locked"] is True
     assert state["fingerprint"] == master.fingerprint(key)
     assert c.get("/healthz").json()["status"] == "locked"
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": _typed_back(offer)})
-    assert r.status_code == 409 and r.json()["code"] == "initialised"
+    assert r.status_code == 409 and r.json()["code"] == "initialized"
     # Asking for a phrase now is refused with why, which the welcome shows (S15.4.4).
     r = c.post("/ui/api/welcome/phrase")
-    assert (r.status_code, r.json()["code"]) == (409, "initialised")
+    assert (r.status_code, r.json()["code"]) == (409, "initialized")
     assert r.json()["detail"] == "This server has its key: unlock it with its phrase."
     r = c.post("/ui/api/unlock", json={"phrase": " ".join(phrase.to_words(key))})
     assert r.status_code == 200 and c.get("/ui/api/unlock").json()["needsAdmin"] is True
@@ -252,7 +252,7 @@ def test_verify_key_counts_wrong_phrases_by_settings_lockout(admin_client, serve
 
 
 def test_the_health_check_counts_any_answer_as_alive(config, monkeypatch, capsys, tmp_path):
-    """The image's check passes while the server answers at all, locked or uninitialised
+    """The image's check passes while the server answers at all, locked or uninitialized
     included (S13.6); nothing answering, or something else answering, fails it."""
     import argparse
 

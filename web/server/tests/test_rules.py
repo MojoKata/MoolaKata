@@ -1,4 +1,4 @@
-"""Categorisation and payee rules (requirements S2.7)."""
+"""Categorization and payee rules (requirements S2.7)."""
 
 import datetime as dt
 import io
@@ -173,7 +173,7 @@ def test_rules_are_kept_in_order_and_first_match_wins(jane):
     ]
     a = new_account(jane)
     job = upload(jane, a["id"], "bank.ofx", (FIX / "bank.ofx").read_bytes())
-    assert job["result"]["categorised"] == 1, job
+    assert job["result"]["categorized"] == 1, job
     items = jane.get("/ui/api/transactions", params={"account": a["id"]}).json()["items"]
     kroger = next(t for t in items if t["payeeRaw"] == "KROGER #123")
     assert kroger["categoryId"] == c["Food › Dining out"] and kroger["payee"] == "Kroger"
@@ -181,7 +181,7 @@ def test_rules_are_kept_in_order_and_first_match_wins(jane):
     assert any("reordered their categorization rules" in x["text"] for x in feed)
 
 
-def test_applied_on_demand_to_the_uncategorised_only(jane):
+def test_applied_on_demand_to_the_uncategorized_only(jane):
     c = cats(jane)
     a = new_account(jane)
     add(jane, a["id"], "-42.00", "2026-10-01", payee="WHOLE FOODS #77")
@@ -197,7 +197,7 @@ def test_applied_on_demand_to_the_uncategorised_only(jane):
         jane, "Rule", payeeMatch="whole foods", categoryId=c["Food › Groceries"], tags=["Food"]
     )
     assert r.status_code == 200, r.text
-    assert jane.get("/ui/api/rules").json()["uncategorised"] == 1
+    assert jane.get("/ui/api/rules").json()["uncategorized"] == 1
     assert jane.post("/ui/api/rules/apply").json()["changed"] == 1
     items = jane.get("/ui/api/transactions", params={"account": a["id"]}).json()["items"]
     got = sorted((t["amount"], t["categoryId"], t["tags"]) for t in items)
@@ -515,8 +515,8 @@ def test_five_hundred_rules_and_no_more(server, jane):
     assert (e["code"], e["message"]) == ("too-many-rules", "At most 500 rules.")
 
 
-def test_uncategorised_counts_what_a_rule_would_set_in_the_callers_accounts_alone(server, jane):
-    """S2.7.4: the count is of live, uncategorised transactions that are neither trades nor a
+def test_uncategorized_counts_what_a_rule_would_set_in_the_callers_accounts_alone(server, jane):
+    """S2.7.4: the count is of live, uncategorized transactions that are neither trades nor a
     transfer's half, in accounts the caller can change, that a rule matches by the bank's words
     and the account the rule names."""
     from moolakata.store.entities.accounts import Transaction
@@ -550,23 +550,23 @@ def test_uncategorised_counts_what_a_rule_would_set_in_the_callers_accounts_alon
         t.payeeRaw, t.payee = "ACME STORE 1", "Corner shop"
     rule(jane, payeeMatch="acme store", accountId=a["id"], categoryId=c["Food › Groceries"])
     assert jane.get(f"/ui/api/transactions/{out['id']}").json()["transferId"]
-    assert jane.get("/ui/api/rules").json()["uncategorised"] == 1
+    assert jane.get("/ui/api/rules").json()["uncategorized"] == 1
 
 
-def test_the_uncategorised_a_rule_is_tried_on_are_live_transactions(server, jane):
+def test_the_uncategorized_a_rule_is_tried_on_are_live_transactions(server, jane):
     """S2.7.4: what Apply now and the count try a rule on are live transactions: a deleted one,
-    though uncategorised and in the caller's account, is none. Read in a session that doesn't
+    though uncategorized and in the caller's account, is none. Read in a session that doesn't
     scope, so the query alone decides."""
     from moolakata.store.entities.users import User
-    from moolakata.ui.rules import _uncategorised
+    from moolakata.ui.rules import _uncategorized
 
     a = new_account(jane, name="Joint")
     live = add(jane, a["id"], "-5.00", payee="Acme")
     gone = add(jane, a["id"], "-6.00", payee="Acme")
     saved(remove(jane, "Txn", gone))
-    with server.db.read(unscoped="test: the uncategorised") as s:
+    with server.db.read(unscoped="test: the uncategorized") as s:
         me = s.scalars(select(User.id).where(User.username == "jane")).one()
-        assert [t.id for t in _uncategorised(s, me)] == [live["id"]]
+        assert [t.id for t in _uncategorized(s, me)] == [live["id"]]
 
 
 @pytest.mark.parametrize(
@@ -624,8 +624,8 @@ def test_a_pattern_of_200_characters_is_kept():
     )  # fmt: skip
 
 
-def test_uncategorised_leaves_out_deleted_trades_transfers_and_others_accounts(server, jane):
-    """S2.7.4: of the transactions a rule matches, only the live, uncategorised ones that are
+def test_uncategorized_leaves_out_deleted_trades_transfers_and_others_accounts(server, jane):
+    """S2.7.4: of the transactions a rule matches, only the live, uncategorized ones that are
     neither a trade nor a transfer's half, in an account the caller can change, are counted."""
     c = cats(jane)
     a = new_account(jane, name="Joint")
@@ -650,7 +650,7 @@ def test_uncategorised_leaves_out_deleted_trades_transfers_and_others_accounts(s
     saved(share(john, "account", seen["id"], users={me: "read"}))
     assert jane.get(f"/ui/api/accounts/{seen['id']}").status_code == 200
     rule(jane, payeeMatch="acme", categoryId=c["Food › Groceries"])
-    assert jane.get("/ui/api/rules").json()["uncategorised"] == 1
+    assert jane.get("/ui/api/rules").json()["uncategorized"] == 1
 
 
 def test_a_rule_changed_is_the_callers_own_and_live_even_read_unscoped(server):
@@ -677,7 +677,7 @@ def test_a_rule_changed_is_the_callers_own_and_live_even_read_unscoped(server):
 
 def test_the_rules_skip_one_that_cant_be_kept_and_leave_what_they_never_touch(unscoped):
     """S2.7: a rule kept before today's checks that no longer compiles matches nothing; a
-    holding's row, a transfer, a deleted transaction or (unless asked) a categorised one is
+    holding's row, a transfer, a deleted transaction or (unless asked) a categorized one is
     never changed; a blank payee is shown as it is."""
     from moolakata import ids
     from moolakata.store.entities.accounts import Rule
@@ -806,7 +806,7 @@ def test_a_users_rules_are_their_own_live_ones_by_position_then_age(unscoped):
     assert [x.id for x, _ in Rules(s, uid).matched] == want
 
 
-def test_a_rule_categorises_an_uncategorised_transaction_without_parts_in_its_account(unscoped):
+def test_a_rule_categorizes_an_uncategorized_transaction_without_parts_in_its_account(unscoped):
     """S2.7: the first matching rule sets its category, a live one, only where the transaction
     has none and isn't split into parts (a deleted part is no part); a rule naming an account
     matches in it; a rule naming no payee leaves the one shown."""
@@ -826,7 +826,7 @@ def test_a_rule_categorises_an_uncategorised_transaction_without_parts_in_its_ac
     assert rules.apply(plain) is True and (plain.categoryId, plain.payee) == (food, "Corner")
     assert rules.apply(split) is False and split.categoryId is None
     assert rules.apply(unsplit) is True and unsplit.categoryId == food
-    assert rules.apply(filed, only_uncategorised=False) is False and filed.categoryId == other
+    assert rules.apply(filed, only_uncategorized=False) is False and filed.categoryId == other
     assert rules.apply(bakery) is False and bakery.categoryId is None
 
 

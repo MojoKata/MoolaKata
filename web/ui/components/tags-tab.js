@@ -1,7 +1,7 @@
 // Transactions › Tags (requirements S12.2.3.3): the user's private tags and the household's
-// public ones, by name, each as its chip with its kind, its colour and how many transactions and
+// public ones, by name, each as its chip with its kind, its color and how many transactions and
 // receipts it is on, and what may be done with it: Make Public on a private tag, Rename and
-// Delete on one the user may change (S2.6.1.3), and its colour picker button (S2.6.1.5.2).
+// Delete on one the user may change (S2.6.1.3), and its color picker button (S2.6.1.5.2).
 import { html } from '../app/html.js';
 import { useList, useSubmit } from '../app/hooks.js';
 import { api } from '../api/client.js';
@@ -10,7 +10,7 @@ import { useDialogGuide, useGuide } from './help.js';
 import { ListGrid } from './listgrid.js';
 import { tagLook, TagRec } from './tags.js';
 import { Failed, Loading } from '../kit/bits.js';
-import { ColourButton } from '../kit/colour.js';
+import { ColorButton } from '../kit/color.js';
 import { confirmAction } from '../kit/confirm.js';
 import { openDialog } from '../kit/dialog.js';
 import { Action, Empty } from '../kit/state.js';
@@ -82,8 +82,8 @@ export function TagsTab() {
     });
     if (sure) act.run(() => saveNow((d) => d.remove(d.load(TagRec, t))));
   };
-  const colour = (/** @type {any} */ t, /** @type {string} */ key) =>
-    act.run(() => saveOne(TagRec, t, { colour: key }));
+  const color = (/** @type {any} */ t, /** @type {string} */ key) =>
+    act.run(() => saveOne(TagRec, t, { color: key }));
   const columns = [
     {
       id: 'tag',
@@ -107,15 +107,15 @@ export function TagsTab() {
         }</span>`,
     },
     {
-      id: 'colour',
+      id: 'color',
       header: 'Color',
       width: 80,
       cell: (/** @type {any} */ t) =>
         html`
-          <${ColourButton} look="swatch" value=${t.colour}
-            label=${`Color for “${t.name}”`} data-help="colour"
+          <${ColorButton} look="swatch" value=${t.color}
+            label=${`Color for “${t.name}”`} data-help="color"
             disabled=${!t.access.writable} why=${notYours(t, 'changes its color')}
-            onChange=${(/** @type {string} */ k) => colour(t, k)} />
+            onChange=${(/** @type {string} */ k) => color(t, k)} />
         `,
     },
     {

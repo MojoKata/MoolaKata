@@ -240,14 +240,14 @@ def _attention(
     out = []
     if writable:
         # What the list its link opens holds (S7.3.1), in the accounts the reader may change.
-        uncategorised = categories.to_categorise(s, writable)
-        if uncategorised:
+        uncategorized = categories.to_categorize(s, writable)
+        if uncategorized:
             out.append(
                 Attention(
-                    kind="uncategorised",
-                    count=uncategorised,
-                    text=f"{uncategorised} transaction"
-                    f"{'' if uncategorised == 1 else 's'} to categorize",
+                    kind="uncategorized",
+                    count=uncategorized,
+                    text=f"{uncategorized} transaction"
+                    f"{'' if uncategorized == 1 else 's'} to categorize",
                     link="/ui/transactions?category=none",
                 )
             )

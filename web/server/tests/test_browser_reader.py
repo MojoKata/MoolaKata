@@ -42,7 +42,7 @@ READER_PW = "a long reader passphrase"
 # Lists of the household every test adds to: a row is scrolled to before it is used (`drawn_row`).
 BROKERAGE_TXNS = '[role=grid][aria-label="Transactions of Brokerage"]'
 GIFTS = '[role=grid][aria-label="Gifts"]'
-ORGANISATIONS = '[role=grid][aria-label="Organizations"]'
+ORGANIZATIONS = '[role=grid][aria-label="Organizations"]'
 CATEGORIES = "[role=grid][aria-label=Categories]"
 DOCUMENTS = '[role=grid][aria-label="Documents received and expected"]'
 GROUPS = '[role=grid][aria-label="Groups"]'
@@ -348,7 +348,7 @@ def test_a_readers_giving_plan_shows_its_changes_off(browser, household, reader)
     wait(page, "text=shared by", problems)
     off(page, "Edit")
     off(page, "Add Donation")
-    page.goto(h.base + "/ui/giving/organisations")
+    page.goto(h.base + "/ui/giving/organizations")
     wait(page, '.chips[aria-label="Plan"]', problems)
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
     wait(page, "[role=grid]", problems)
@@ -610,13 +610,13 @@ def test_a_helper_with_write_sees_a_books_accounts_off_saying_why(browser, house
 
 
 def test_a_readers_giving_rows_that_show_all_have_no_tool(browser, household, reader):
-    """S12.19.5: an organisation with nothing more than its row, read, has no tool."""
+    """S12.19.5: an organization with nothing more than its row, read, has no tool."""
     h = household
     page, problems = signed_in_as_reader(
-        browser, h, "/ui/giving/organisations", '.chips[aria-label="Plan"]'
+        browser, h, "/ui/giving/organizations", '.chips[aria-label="Plan"]'
     )
     page.click('.chips[aria-label="Plan"] button:not(:has-text("Mine"))')
-    church = row_by_id(page, ORGANISATIONS, h.extra["church"]["id"])
+    church = row_by_id(page, ORGANIZATIONS, h.extra["church"]["id"])
     assert church.locator(".row-tool").count() == 0
     assert problems == []
     page.close()

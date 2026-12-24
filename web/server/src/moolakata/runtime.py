@@ -507,7 +507,7 @@ async def start(config: Config, seed: bool = False) -> int:
 
     lock = lock_data_dir(config, "only one server may use a data directory")  # noqa: F841 - held while running
     maintenance.clear_parts(config)  # a backup a stop cut off
-    # No keyring: the server starts uninitialised and its page makes the key (S15.4.4). One
+    # No keyring: the server starts uninitialized and its page makes the key (S15.4.4). One
     # it can't read, or a database without one, refuses the start (S15.4.5).
     master.refuse_a_database_without_its_keyring(config)
     if config.keyring_path.exists():

@@ -179,7 +179,7 @@ NONE_SHOWN = "it gave no reason this server shows"
         ("   ", NONE_SHOWN),
         ("two\nlines", NONE_SHOWN),
         ("<b>two</b>\r\nlines", NONE_SHOWN),
-        ("a\x1b[31m colour", NONE_SHOWN),
+        ("a\x1b[31m color", NONE_SHOWN),
         (42, NONE_SHOWN),
         (None, NONE_SHOWN),
     ],

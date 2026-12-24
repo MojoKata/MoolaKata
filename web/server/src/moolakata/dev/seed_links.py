@@ -595,7 +595,7 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
         "month": month.isoformat(),
         "accounts": [
             {"account": chk, "card": False, "order": 0, "categories": spent, "movedOut": "0",
-             "movedIn": "0", "uncategorised": 0, "balance": None, "paid": "0"}
+             "movedIn": "0", "uncategorized": 0, "balance": None, "paid": "0"}
         ],
         # What entered from the parents' savings, which the budget names but doesn't share
         # with Jane: one sum (S7.1.1).
@@ -627,7 +627,7 @@ def _budget(bud: str, chk: str, jane: str, today: dt.date) -> tuple[list, list]:
         "accounts": [
             {"account": chk, "card": False, "order": 0,
              "categories": [[cats["Groceries"], "-321.45", back.replace(day=4).isoformat()]],
-             "movedOut": "0", "movedIn": "0", "uncategorised": 0, "balance": None, "paid": "0"}
+             "movedOut": "0", "movedIn": "0", "uncategorized": 0, "balance": None, "paid": "0"}
         ],
     }  # fmt: skip
     return rows, [

@@ -40,8 +40,8 @@ import {
 /** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
 const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
 
-/** What the uncategorised count means, its pill's tooltip (S12.19.3). */
-const UNCATEGORISED = 'Transactions without a category count nowhere until sorted: open them.';
+/** What the uncategorized count means, its pill's tooltip (S12.19.3). */
+const UNCATEGORIZED = 'Transactions without a category count nowhere until sorted: open them.';
 
 /** Why an action on an account not shared with the viewer is off (S7.1.1, S12.19.1). */
 const NOT_SHARED_SORT = 'Only someone this account is shared with can sort its transfers';
@@ -508,9 +508,9 @@ function ThisMonth({ b, month, reloadList }) {
         </div>
       `
       : null}
-    ${v.uncategorised
+    ${v.uncategorized
       ? html`<p class="small"><a class="pill warn" href="/ui/transactions?category=none"
-        data-tip=${UNCATEGORISED} aria-description=${UNCATEGORISED}>${v.uncategorised} uncategorized</a></p>`
+        data-tip=${UNCATEGORIZED} aria-description=${UNCATEGORIZED}>${v.uncategorized} uncategorized</a></p>`
       : null}
   `;
 }
@@ -649,11 +649,11 @@ function Review({ b }) {
           </div>
         `
       )}
-      ${v.uncategorised
+      ${v.uncategorized
         ? html`
           <div
             class="list-item"><${Icon} name="tx" /><div class="grow">${v
-              .uncategorised} uncategorized transaction${v.uncategorised === 1 ? '' : 's'}</div><a
+              .uncategorized} uncategorized transaction${v.uncategorized === 1 ? '' : 's'}</div><a
                     href="/ui/transactions?category=none">Sort</a></div>
         `
         : null}
@@ -675,7 +675,7 @@ function Review({ b }) {
             )} left in To Budget</div><a href=${`/ui/budgets/${b.id}/month`}>Assign</a></div>
         `
         : null}
-      ${!v.overspent.length && !v.toMove.length && !v.uncategorised && !v.moved &&
+      ${!v.overspent.length && !v.toMove.length && !v.uncategorized && !v.moved &&
           (v.toBudget == null || dec(v.toBudget).isZero())
         ? html`<${Empty}>Nothing left to do for ${monthLabel(month)}</${Empty}>`
         : null}

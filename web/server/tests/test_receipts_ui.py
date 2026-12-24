@@ -70,7 +70,7 @@ def test_a_receipt_names_each_thing_it_is_kept_with_in_full(server):
     from test_receipts import png, upload
 
     from moolakata.store.entities.education import Gift, QualifiedExpense
-    from moolakata.store.entities.giving import Donation, Organisation
+    from moolakata.store.entities.giving import Donation, Organization
     from moolakata.store.entities.taxes import TaxBook, TaxDocument
 
     jane = make_user(server, "jane")
@@ -91,13 +91,13 @@ def test_a_receipt_names_each_thing_it_is_kept_with_in_full(server):
         fees = QualifiedExpense(id=ids.new_id("QExpn"), accountId=college["id"],
                                 date=dt.date(2026, 8, 2), year=2026, kind="tuition",
                                 amount=Decimal("900"))  # fmt: skip
-        red = Organisation(id=ids.new_id("Orgzn"), ownerId=jane.id, name="Red Cross")
+        red = Organization(id=ids.new_id("Orgzn"), ownerId=jane.id, name="Red Cross")
         scarf = Gift(id=ids.new_id("Gift"), ownerId=jane.id, description="Scarf",
                      cost=Decimal("30"))  # fmt: skip
         book = TaxBook(id=ids.new_id("TaxBk"), ownerId=jane.id, year=2026)
         s.add_all([books, fees, red, scarf, book])
         s.flush()
-        gave = Donation(id=ids.new_id("Dnatn"), ownerId=jane.id, organisationId=red.id,
+        gave = Donation(id=ids.new_id("Dnatn"), ownerId=jane.id, organizationId=red.id,
                         date=dt.date(2026, 3, 1), kind="cash", amount=Decimal("25"))  # fmt: skip
         w2 = TaxDocument(id=ids.new_id("TxDoc"), bookId=book.id, direction="received",
                          form="W-2", issuer="Acme Corp", receiptId=rid)  # fmt: skip

@@ -243,7 +243,7 @@ ImportMapping = record(
 )
 unique_live(ImportMapping, "ownerId", "institution")
 
-# A user's categorisation and payee rules (S2.7), in order: what a transaction must match
+# A user's categorization and payee rules (S2.7), in order: what a transaction must match
 # (its payee as written, by text or `re:`, and an amount range, a direction and an account
 # when given), and what the rule sets (a category, a payee shown, tags).
 Rule = record(
@@ -491,7 +491,7 @@ Reimbursement = record(
 
 # A tag (S2.6.1): public, the household's, or private, its user's alone. `ownerId` is a public
 # tag's maker and a private one's user; transactions, receipts and the tags a rule sets refer to
-# it, so a rename reaches them all. Its colour is a key of the palette (S2.6.1.5.1, S12.8.1). A
+# it, so a rename reaches them all. Its color is a key of the palette (S2.6.1.5.1, S12.8.1). A
 # private tag's name is once its user's, a public one's once the household's.
 Tag = record(
     "Tag",
@@ -499,8 +499,8 @@ Tag = record(
     Column("ownerId", Text, ForeignKey("User.id", ondelete="CASCADE"), nullable=False),
     Column("name", Text, nullable=False),
     Column("public", Boolean, nullable=False, server_default=text("0")),
-    Column("colour", Text, nullable=False, server_default=text("'c1'")),
-    CheckConstraint(palette.among("colour"), name="colour"),
+    Column("color", Text, nullable=False, server_default=text("'c1'")),
+    CheckConstraint(palette.among("color"), name="color"),
     seen=Seen.rule(creates="anyone"),
     sortings={"default": ("name", "id")},
 )

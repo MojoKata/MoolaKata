@@ -47,11 +47,11 @@ def test_a_donation_read_back_counts_as_its_owners_plan_for_its_year(jane):
     saved(giving_plan(jane, 2026, targetKind="amount", amount="100", dafCounted="granted"))
     food = org(jane, "Food Bank")
     fund = new_account(jane, name="Giving fund", type="daf")
-    g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organisationId=food["id"],
+    g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organizationId=food["id"],
                   dafAccountId=fund["id"], amount="300"))  # fmt: skip
     assert g["counted"] is True
     # Without a plan that year, a grant waits for nothing: the fund counted when funded.
-    g = made(make(jane, "Dnatn", date="2025-04-01", kind="daf-grant", organisationId=food["id"],
+    g = made(make(jane, "Dnatn", date="2025-04-01", kind="daf-grant", organizationId=food["id"],
                   dafAccountId=fund["id"], amount="300"))  # fmt: skip
     assert g["counted"] is False
 
@@ -62,25 +62,25 @@ def test_a_reader_of_a_donation_is_told_he_may_not_change_it(server, jane):
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "read"})
     food = org(jane, "Food Bank")
-    d = made(make(jane, "Dnatn", date="2026-03-02", kind="cash", organisationId=food["id"],
+    d = made(make(jane, "Dnatn", date="2026-03-02", kind="cash", organizationId=food["id"],
                   amount="20"))  # fmt: skip
     refused(change(john, "Dnatn", d, acknowledged=True), None, "share-read-only",
             "You can read this donation but not change it.", 403)  # fmt: skip
 
 
-def test_a_donation_names_none_of_its_owners_organisations_once_deleted(jane):
-    """S7.9.5: an organisation deleted is no longer one to give to."""
+def test_a_donation_names_none_of_its_owners_organizations_once_deleted(jane):
+    """S7.9.5: an organization deleted is no longer one to give to."""
     food = org(jane, "Food Bank")
     assert remove(jane, "Orgzn", food).status_code == 200
-    refused(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
-                 amount="50"), "organisationId", "organisation-unknown",
+    refused(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
+                 amount="50"), "organizationId", "organization-unknown",
             "Choose an organization.")  # fmt: skip
 
 
-def test_a_donation_names_an_organisation_of_its_own_giving_not_one_of_a_plan_it_reads(
+def test_a_donation_names_an_organization_of_its_own_giving_not_one_of_a_plan_it_reads(
     server, jane
 ):
-    """S7.9.1: John reads Jane's plan and its organisations; his own donation is to one of
+    """S7.9.1: John reads Jane's plan and its organizations; his own donation is to one of
     his, so hers is refused at its field, recorded or changed."""
     john, john_id = _john(server)
     hers = saved(giving_plan(jane, 2026, percent="10"))
@@ -88,11 +88,11 @@ def test_a_donation_names_an_organisation_of_its_own_giving_not_one_of_a_plan_it
     food = org(jane, "Food Bank")
     shelter = org(john, "Night Shelter")
     cash = {"date": "2026-03-01", "kind": "cash", "amount": "25"}
-    refused(make(john, "Dnatn", organisationId=food["id"], **cash), "organisationId",
-            "organisation-unknown", "Choose an organization.")  # fmt: skip
-    d = made(make(john, "Dnatn", organisationId=shelter["id"], **cash))
-    refused(change(john, "Dnatn", d, organisationId=food["id"]), "organisationId",
-            "organisation-unknown", "Choose an organization.")  # fmt: skip
+    refused(make(john, "Dnatn", organizationId=food["id"], **cash), "organizationId",
+            "organization-unknown", "Choose an organization.")  # fmt: skip
+    d = made(make(john, "Dnatn", organizationId=shelter["id"], **cash))
+    refused(change(john, "Dnatn", d, organizationId=food["id"]), "organizationId",
+            "organization-unknown", "Choose an organization.")  # fmt: skip
 
 
 def test_a_plan_changed_is_one_the_caller_reads_and_not_deleted_whatever_the_session(server, jane):
@@ -115,14 +115,14 @@ def test_a_plan_changed_is_one_the_caller_reads_and_not_deleted_whatever_the_ses
 
 
 def test_nothing_is_added_to_a_plan_shared_to_read(server, jane):
-    """S7.9.1, S10.3.1: a reader adds no organisation and no donation to the plan he reads."""
+    """S7.9.1, S10.3.1: a reader adds no organization and no donation to the plan he reads."""
     john, john_id = _john(server)
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "read"})
     refused(make(john, "Orgzn", name="Food Bank", planId=hers["id"]), None, "read-only",
             "This plan is shared with you to read.", 403)  # fmt: skip
     shelter = org(john, "Night Shelter")
-    refused(make(john, "Dnatn", date="2026-03-02", kind="cash", organisationId=shelter["id"],
+    refused(make(john, "Dnatn", date="2026-03-02", kind="cash", organizationId=shelter["id"],
                  amount="10", planId=hers["id"]), None, "read-only",
             "This plan is shared with you to read.", 403)  # fmt: skip
 
@@ -133,7 +133,7 @@ def test_a_donation_added_to_a_plan_shown_is_in_the_plans_year(server, jane):
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "write"})
     food = org(jane, "Food Bank")
-    refused(make(john, "Dnatn", date="2025-12-31", kind="cash", organisationId=food["id"],
+    refused(make(john, "Dnatn", date="2025-12-31", kind="cash", organizationId=food["id"],
                  amount="5", planId=hers["id"]), "date", "date-outside-plan",
             "In 2026, the plan's year.")  # fmt: skip
 
@@ -169,7 +169,7 @@ def test_a_donation_recorded_into_a_plan_is_its_owners_activity_and_its_recorder
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "write"})
     food = org(jane, "Food Bank")
-    made(make(john, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+    made(make(john, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
               amount="30", planId=hers["id"]))  # fmt: skip
     for c in (jane, john):
         seen = [
@@ -190,7 +190,7 @@ def test_a_receipt_taken_off_a_donation_is_no_longer_kept_with_it(jane):
         ).json()["id"]
         for n in (b"one", b"two")
     ]
-    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="300", receiptIds=rids))  # fmt: skip
     saved(change(jane, "Dnatn", d, receiptIds={"add": [], "remove": [rids[0]]}))
 
@@ -206,7 +206,7 @@ def test_a_donation_sent_back_with_its_amount_unchanged_is_not_refused(jane):
     """S7.9.2: a recorded donation's amount is fixed; a draft that sends it as it is changes
     nothing fixed."""
     food = org(jane, "Food Bank")
-    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="300"))  # fmt: skip
     op = {"op": "update", "entity": "Dnatn", "id": d["id"], "version": d["version"],
           "fields": {"amount": "300.00", "notes": "Spring drive"}}  # fmt: skip
@@ -223,7 +223,7 @@ def test_a_change_naming_the_plan_shown_moves_nothing_and_is_not_refused(server,
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "write"})
     food = org(jane, "Food Bank")
-    d = made(make(john, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+    d = made(make(john, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="30", planId=hers["id"]))  # fmt: skip
     d = saved(change(john, "Dnatn", d, planId=hers["id"], notes="Spring drive"))
     assert d["notes"] == "Spring drive"
@@ -232,7 +232,7 @@ def test_a_change_naming_the_plan_shown_moves_nothing_and_is_not_refused(server,
 def test_a_donations_notes_change_after_the_fact_and_blank_ones_are_none(jane):
     """S7.9.2: notes are among what changes once a donation is recorded; cleared, it has none."""
     food = org(jane, "Food Bank")
-    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="30"))  # fmt: skip
     d = saved(change(jane, "Dnatn", d, notes="Spring drive"))
     assert d["notes"] == "Spring drive"
@@ -245,29 +245,29 @@ def test_only_a_grant_from_a_fund_is_paid_or_not(jane):
     when a change sends one (R3.11, GH #755), and a grant's change that leaves the tick unsaid
     keeps it."""
     food = org(jane, "Food Bank")
-    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="30"))  # fmt: skip
     refused(change(jane, "Dnatn", d, granted=True), "granted", "not-of-kind",
             "Not a field of the kind chosen.")  # fmt: skip
     fund = new_account(jane, name="Giving fund", type="daf")
-    g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organisationId=food["id"],
+    g = made(make(jane, "Dnatn", date="2026-04-01", kind="daf-grant", organizationId=food["id"],
                   dafAccountId=fund["id"], amount="300", granted=True))  # fmt: skip
     assert saved(change(jane, "Dnatn", g, granted=None, notes="Paid"))["granted"] is True
 
 
-def test_a_donation_to_an_organisation_since_deleted_still_changes_after_the_fact(jane):
-    """S7.9.2, S7.9.5: the organisation a donation was given to is checked only when changed;
-    deleted since, it still takes its acknowledgement and notes."""
+def test_a_donation_to_an_organization_since_deleted_still_changes_after_the_fact(jane):
+    """S7.9.2, S7.9.5: the organization a donation was given to is checked only when changed;
+    deleted since, it still takes its acknowledgment and notes."""
     food = org(jane, "Food Bank")
-    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organisationId=food["id"],
+    d = made(make(jane, "Dnatn", date="2026-04-01", kind="cash", organizationId=food["id"],
                   amount="30"))  # fmt: skip
     assert remove(jane, "Orgzn", food).status_code == 200
     d = saved(change(jane, "Dnatn", d, acknowledged=True, notes="Thanked"))
     assert (d["acknowledged"], d["notes"]) == (True, "Thanked")
 
 
-def test_a_contribution_into_a_fund_is_given_to_no_organisation(jane):
-    """S7.9.3: money put into one's donor-advised fund goes to no organisation yet: one named
+def test_a_contribution_into_a_fund_is_given_to_no_organization(jane):
+    """S7.9.3: money put into one's donor-advised fund goes to no organization yet: one named
     is refused at it, when recorded and when changed (the walk of Dec 3, R3.11)."""
     food = org(jane, "Food Bank")
     fund = new_account(jane, name="Giving fund", type="daf")
@@ -275,9 +275,9 @@ def test_a_contribution_into_a_fund_is_given_to_no_organisation(jane):
     into = {"kind": "daf-contribution", "dafAccountId": fund["id"], "amount": "400"}
     words = "Not a field of the kind chosen."
     r = make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"],
-             organisationId=food["id"], **into)  # fmt: skip
-    refused(r, "organisationId", "not-of-kind", words)
+             organizationId=food["id"], **into)  # fmt: skip
+    refused(r, "organizationId", "not-of-kind", words)
     d = made(make(jane, "Dnatn", date="2026-04-01", fromAccountId=bank["id"], **into))
-    refused(change(jane, "Dnatn", d, organisationId=food["id"]), "organisationId",
+    refused(change(jane, "Dnatn", d, organizationId=food["id"]), "organizationId",
             "not-of-kind", words)  # fmt: skip
-    assert saved(change(jane, "Dnatn", d, notes="Thanked"))["organisationId"] is None
+    assert saved(change(jane, "Dnatn", d, notes="Thanked"))["organizationId"] is None

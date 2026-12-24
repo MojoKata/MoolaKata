@@ -80,7 +80,7 @@ class _World:
 
     def history(self, b):
         """Three months of pay, spending on both accounts, a card payment between them, money
-        moved out to Savings with no category, an uncategorised charge, a split, a refund and a
+        moved out to Savings with no category, an uncategorized charge, a split, a refund and a
         transaction the budget leaves out."""
         for m in (AUG, SEP, OCT):
             self.txn("Checking", m.replace(day=1), "5000", "Salary")
@@ -91,7 +91,7 @@ class _World:
             self.txn("Checking", m.replace(day=20), "300", to="Card")  # paying the card
         self.txn("Checking", dt.date(2026, 9, 9), "-200", to="Savings")  # to sort
         self.txn("Checking", dt.date(2026, 9, 12), "75", to="Savings")
-        self.txn("Card", dt.date(2026, 9, 14), "-19.99")  # uncategorised
+        self.txn("Card", dt.date(2026, 9, 14), "-19.99")  # uncategorized
         self.txn(
             "Card", dt.date(2026, 9, 15), "-90", parts=(("Groceries", "-60"), ("Dining", "-30"))
         )
@@ -180,7 +180,7 @@ def _same(a, b):
 def test_the_source_and_a_linked_copy_work_out_the_same_figures(unscoped, method):
     """S7.3.10, S11.3.1.2: from the same totals, the month's lines (carried, put in, moved,
     spent, a reserve's balance, a yearly line against its year), what isn't in the plan, the
-    Spent card, what is uncategorised, an envelope budget's To Budget and its cards' amounts owed
+    Spent card, what is uncategorized, an envelope budget's To Budget and its cards' amounts owed
     and set aside, cash flow and trends are the same at the source and in its copy."""
     s, owner = unscoped
     w = _World(s, owner)
@@ -197,7 +197,7 @@ def test_the_source_and_a_linked_copy_work_out_the_same_figures(unscoped, method
     groceries = w.cat["Groceries"]
     assert trends_of(src, OCT, groceries, 3) == trends_of(copy, OCT, groceries, 3)
     sep = figures(copy, SEP, TODAY)
-    assert sep.uncategorised == 1
+    assert sep.uncategorized == 1
     assert sorted(x.amount for x in sep.moved) == [Decimal(-200), Decimal(75)]
     if method == "envelope":
         (card,) = sep.cards
@@ -272,7 +272,7 @@ def test_a_months_figure_for_a_category_is_the_sum_over_its_accounts(unscoped):
     assert sep.summed()[g] == Decimal("-460.55")
     assert card.first[g] == dt.date(2026, 9, 5)
     assert (chk.movedOut, chk.movedIn) == (Decimal(-200), Decimal(75))
-    assert (card.uncategorised, chk.uncategorised) == (1, 0)
+    assert (card.uncategorized, chk.uncategorized) == (1, 0)
     # The payment between the two counts in neither, and isn't to sort.
     assert all(x.otherAccountId != w.acct["Card"] for x in sep.moved())
 
@@ -306,7 +306,7 @@ def test_a_copy_without_a_months_totals_counts_nothing_in_it(unscoped):
     b = w.budget()
     copy = _crossed(s, b, bt.Source(s, b), set())
     empty = copy.month(dt.date(2020, 1, 1))
-    assert empty.accounts == () and empty.summed() == {} and empty.uncategorised() == 0
+    assert empty.accounts == () and empty.summed() == {} and empty.uncategorized() == 0
     assert copy.elsewhere(2020) == {} and copy.contribution("Proj_x") is None
 
 
@@ -409,11 +409,11 @@ def test_months_worked_out_together_are_each_as_it_is_alone(unscoped, method):
     assert savings not in together[SEP].ids() and savings in together[OCT].ids()
     assert [x.amount for x in together[SEP].moved()] == [Decimal(-200), Decimal(75)]
     assert together[OCT].moved() == []
-    assert [mt.uncategorised() for mt in together.values()] == [0, 1, 0]
+    assert [mt.uncategorized() for mt in together.values()] == [0, 1, 0]
 
 
 def _months_of_history(w, first: dt.date) -> None:
-    """Every month from `first` to October: pay, rent, a split charge and an uncategorised one
+    """Every month from `first` to October: pay, rent, a split charge and an uncategorized one
     on the card, a payment to it, and money moved out to the wallet with no category."""
     m = first
     while m <= OCT:

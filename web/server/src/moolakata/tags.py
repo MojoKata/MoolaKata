@@ -56,8 +56,8 @@ def public_named(s: Session, name: str) -> Tag | None:
     ).first()
 
 
-def next_colour(s: Session, user_id: str) -> str:
-    """A new tag's colour, in turn: the count of tags its maker sees, modulo the palette's size,
+def next_color(s: Session, user_id: str) -> str:
+    """A new tag's color, in turn: the count of tags its maker sees, modulo the palette's size,
     so tags made one after another differ (S2.6.1.5.1)."""
     n = s.scalar(
         select(func.count()).select_from(Tag).where(visible(user_id), Tag.deleted == false())
@@ -71,7 +71,7 @@ def make(
     name: str,
     tag_id: str | None = None,
     public: bool = False,
-    colour: str | None = None,
+    color: str | None = None,
 ) -> Tag:
     """A tag made: private, its maker's, unless `public`. A private one isn't made while a
     public one has its name, nor a second of either kind (S2.6.1.2)."""
@@ -85,7 +85,7 @@ def make(
         ownerId=owner_id,
         name=name,
         public=public,
-        colour=next_colour(s, owner_id) if colour is None else colour,
+        color=next_color(s, owner_id) if color is None else color,
     )
     s.add(tag)
     s.flush()
@@ -240,9 +240,9 @@ def read_only(s: Session, tag: Tag, user_id: str) -> dict[str, int]:
 
 
 def made_public(s: Session, tag: Tag, by: str) -> Tag:
-    """A private tag made the household's, never the other way (S2.6.1.1): it keeps its colour.
+    """A private tag made the household's, never the other way (S2.6.1.1): it keeps its color.
     When a public tag has its name already, every transaction, receipt and rule it is on takes
-    that one instead, with its colour, and the private one goes. The public tag it is, or
+    that one instead, with its color, and the private one goes. The public tag it is, or
     became."""
     into = public_named(s, tag.name)
     if into is None:

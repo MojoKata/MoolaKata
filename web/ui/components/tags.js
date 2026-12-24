@@ -2,7 +2,7 @@
 // record (`Tag`) that transactions, receipts and rules refer to by id, chosen as chips
 // (S12.18.12) in confirmed-add (S17.3.10.8): only a tag's exact name becomes a chip, and a name
 // no tag has waits for New Tag, private while Private is on, made in the same draft and saved
-// with the rest. Each tag shows in its colour, a private one with its padlock (S2.6.1.5).
+// with the rest. Each tag shows in its color, a private one with its padlock (S2.6.1.5).
 import { useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { useList } from '../app/hooks.js';
@@ -10,7 +10,7 @@ import { Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { Field, Switch } from '../kit/fields.js';
 import { Chip, TagInput } from '../kit/tags.js';
-import { colourOf, inTurn } from '../kit/palette.js';
+import { colorOf, inTurn } from '../kit/palette.js';
 
 /** A tag, public or private. */
 export class TagRec extends Record {
@@ -25,12 +25,12 @@ export const PRIVATE_TIP = 'Private: only you see it';
 export const NOT_A_TAG = 'Not a tag yet: New Tag makes it.';
 
 /**
- * A tag's look on its chip: its colour, by its key in the palette (S2.6.1.5.1), and a private
+ * A tag's look on its chip: its color, by its key in the palette (S2.6.1.5.1), and a private
  * one's padlock.
- * @param {{ colour?: string, public?: boolean }} t
+ * @param {{ color?: string, public?: boolean }} t
  */
 export const tagLook = (t) => ({
-  colour: colourOf(t.colour).css,
+  color: colorOf(t.color).css,
   padlock: t.public ? undefined : PRIVATE_TIP,
 });
 
@@ -115,12 +115,12 @@ export function TagsField(
   );
   const items = [
     ...listed.map((t) => ({ key: t.id, label: t.name, uses: t.uses, ...tagLook(t) })),
-    // Each made with the name typed; its colour the next in turn, as the server gives it.
+    // Each made with the name typed; its color the next in turn, as the server gives it.
     ...made.map((r, i) => ({
       key: r.id,
       label: String(r.get('name')),
       uses: 0,
-      ...tagLook({ colour: inTurn(saved.length + i), public: !!r.get('public') }),
+      ...tagLook({ color: inTurn(saved.length + i), public: !!r.get('public') }),
     })),
   ];
   const ids = /** @type {string[]} */ (rec.get(name) || []);

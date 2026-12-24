@@ -1,5 +1,5 @@
 """Budgets (requirements S7.1–S7.4): per category, the planned amount, the actual from
-categorised transactions in the budget's accounts, and what remains, with the unspent or
+categorized transactions in the budget's accounts, and what remains, with the unspent or
 overspent remainder rolled over to the next period where the plan says so.
 
 A plan line holds from its month on; a change to the plan starts a new line in the month it is
@@ -503,7 +503,7 @@ def _count_loan_payment(s, tr, out, t, other, loans_seen) -> None:
             out[cat] -= amount
 
 
-def uncategorised(
+def uncategorized(
     s: Session,
     accounts: list[str],
     start: dt.date,
@@ -606,7 +606,7 @@ class Month:
     available: Decimal
     left: Decimal
     yearlySpent: Decimal
-    uncategorised: int
+    uncategorized: int
     daysLeft: int
     unbacked: Decimal = ZERO  # the envelopes' card spending beyond what they held (S7.13.2)
     toBudget: Decimal | None = None  # an envelope budget's (S7.13)
@@ -863,7 +863,7 @@ def figures(basis, month: dt.date, today: dt.date) -> Month:
             ),
             ZERO,
         ),
-        uncategorised=this.uncategorised(),
+        uncategorized=this.uncategorized(),
         toBudget=env.toBudget if env else None,
         assigned=env.assigned if env else None,
         assignedByMoves=env.movedIn if env else None,

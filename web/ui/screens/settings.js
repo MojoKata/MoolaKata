@@ -8,8 +8,8 @@ import { api } from '../api/client.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { ago, date, initials, symbol } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
-import { AVATAR_COLOUR, HouseholdAvatar, useTitle } from '../components/frame.js';
-import { ColourButton } from '../kit/colour.js';
+import { AVATAR_COLOR, HouseholdAvatar, useTitle } from '../components/frame.js';
+import { ColorButton } from '../kit/color.js';
 import { PALETTE } from '../kit/palette.js';
 import { NOT_AN_IMAGE, squareAvatar } from '../components/avatar-pick.js';
 import { useDialogGuide, useGuide } from '../components/help.js';
@@ -195,12 +195,12 @@ function Plain({ section }) {
         }}>${body}</${DraftForm}>
     `;
   if (section === 'general') {
-    const av = f.householdAvatar || { kind: 'initials', initials: '', color: AVATAR_COLOUR };
+    const av = f.householdAvatar || { kind: 'initials', initials: '', color: AVATAR_COLOR };
     const saved = v.values?.householdAvatar;
     const image = av.kind === 'image';
     const avErr = errAt(e, 'householdAvatar');
-    // A colour that is none of the palette's own keys is refused at Save; the server checks
-    // the colour before the letters, so while it stands its refusal is the colour's (S16.1.1).
+    // A color that is none of the palette's own keys is refused at Save; the server checks
+    // the color before the letters, so while it stands its refusal is the color's (S16.1.1).
     const offPalette = !PALETTE.some((c) => c.key === av.color);
     const pick = (/** @type {any} */ ev) => {
       const file = ev.currentTarget.files?.[0];
@@ -217,7 +217,7 @@ function Plain({ section }) {
         ...f,
         householdAvatar: saved?.kind === 'initials'
           ? saved
-          : { kind: 'initials', initials: initials(f.householdName || ''), color: AVATAR_COLOUR },
+          : { kind: 'initials', initials: initials(f.householdName || ''), color: AVATAR_COLOR },
       });
     return form(
       ['serverName', 'householdName', 'householdAvatar', 'publicUrl'],
@@ -258,10 +258,10 @@ function Plain({ section }) {
                     value=${av.initials || ''} onInput=${(/** @type {string} */ x) =>
                       setF({ ...f, householdAvatar: { ...av, kind: 'initials', initials: x } })} />
                   </${Field}>
-                  <${Field} label="Household color" id="household-colour" error=${offPalette
+                  <${Field} label="Household color" id="household-color" error=${offPalette
                     ? avErr
                     : undefined}>
-                    <${ColourButton} look="swatch" value=${av.color}
+                    <${ColorButton} look="swatch" value=${av.color}
                       label="Household color" onChange=${(/** @type {string} */ k) =>
                         setF({ ...f, householdAvatar: { ...av, kind: 'initials', color: k } })} />
                     </${Field}>

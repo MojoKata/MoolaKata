@@ -43,7 +43,7 @@ def left_out(household, new_loan):  # noqa: F811
 
 
 def rows_as(page, change) -> None:
-    def fulfil(route):
+    def fulfill(route):
         if route.request.method != "GET":
             return route.continue_()
         got = pass_on(route)
@@ -52,7 +52,7 @@ def rows_as(page, change) -> None:
             response=got, body=json.dumps({**body, "items": change(body["items"])})
         )
 
-    page.route("**/ui/api/imports/*/left-out*", fulfil)
+    page.route("**/ui/api/imports/*/left-out*", fulfill)
 
 
 @pytest.mark.parametrize(("many", "said"), [(1, "1 row added"), (2, "2 rows added")])

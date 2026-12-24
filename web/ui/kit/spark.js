@@ -21,7 +21,7 @@ export function sparkPoints(values, w, h) {
 }
 
 /**
- * The line, green when it ends at or above where it starts and red below (colour never the
+ * The line, green when it ends at or above where it starts and red below (color never the
  * only cue: the day's and year's changes beside it are signed, S12.4).
  * @param {{ values: (import('./dec.js').Dec | string | number)[], label: string }} p
  */

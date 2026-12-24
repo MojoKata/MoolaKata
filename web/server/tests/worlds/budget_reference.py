@@ -16,7 +16,7 @@ def spent(w: bw.World, month: str) -> D:
     accounts that month by their categories (S7.3.1), a split through its splits, a refund
     lowering it; a transfer between two of its accounts never (S7.3.1), one out of the budget
     by its category (S7.3.2), and one to a cash account without a category of its own as Cash;
-    otherwise a transfer category, an uncategorised transaction and one left out (S7.3.5) count
+    otherwise a transfer category, an uncategorized transaction and one left out (S7.3.5) count
     nowhere; reimbursable spending only the part not awaited (S7.3.4)."""
     total = D(0)
     for t in w.txns:
@@ -26,7 +26,7 @@ def spent(w: bw.World, month: str) -> D:
             continue
         if t.other in ("inside", "held-in"):
             continue  # between two of the budget's accounts
-        if t.shape in ("uncategorised", "transfer-cat"):
+        if t.shape in ("uncategorized", "transfer-cat"):
             # Cash taken out to a cash account is spent, as Cash, without a category of its
             # own to count by (S7.3.2); any other such transfer counts nowhere.
             if t.other == "cash":

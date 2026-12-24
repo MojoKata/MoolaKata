@@ -185,9 +185,9 @@ def test_a_transactions_result_holds_still_while_read_and_says_when_it_is_out_of
     assert r.status_code == 400 and r.json()["code"] == "cursor-invalid"
 
 
-def test_every_row_of_a_result_is_categorised_but_those_unticked(server):
+def test_every_row_of_a_result_is_categorized_but_those_unticked(server):
     """S12.20.10: the header's box ticks every row of the list, the rows not fetched included;
-    categorised, the change goes to the rows the result held that the caller may change, but
+    categorized, the change goes to the rows the result held that the caller may change, but
     those unticked: not to a row that arrived since, nor one its filters leave out."""
     from test_sharing import share
 
@@ -212,7 +212,7 @@ def test_every_row_of_a_result_is_categorised_but_those_unticked(server):
     unticked = first["items"][1]["id"]
     add(c, mine["id"], "-7.00", "2026-09-08", payee="Shop arrived")
     result = {"payee": "shop", "cursorToken": token, "unticked": [unticked]}
-    r = c.post("/ui/api/transactions/categorise", json={"result": result, "categoryId": groceries})
+    r = c.post("/ui/api/transactions/categorize", json={"result": result, "categoryId": groceries})
     assert r.status_code == 200, r.text
     assert r.json() == {"changed": 4}
     got = {t["payee"]: t["categoryId"] for t in c.get("/ui/api/transactions").json()["items"]}
@@ -221,18 +221,18 @@ def test_every_row_of_a_result_is_categorised_but_those_unticked(server):
     assert got["Fuel"] is None and got["Shop arrived"] is None
     # The rows ticked, or a result: never both.
     r = c.post(
-        "/ui/api/transactions/categorise",
+        "/ui/api/transactions/categorize",
         json={"ids": [unticked], "result": result, "categoryId": groceries},
     )
     assert r.status_code == 400 and r.json()["code"] == "ids-or-result"
     bad = {**result, "cursorToken": "nope"}
-    r = c.post("/ui/api/transactions/categorise", json={"result": bad, "categoryId": groceries})
+    r = c.post("/ui/api/transactions/categorize", json={"result": bad, "categoryId": groceries})
     assert r.status_code == 400 and r.json()["code"] == "cursor-invalid"
     # John's row, in Jane's result, stayed as it was.
     assert jc.get("/ui/api/transactions").json()["items"][0]["categoryId"] is None
 
 
-def test_splits_tags_and_bulk_categorise(server):
+def test_splits_tags_and_bulk_categorize(server):
     make_user(server, "jane")
     c = sign_in(server, "jane")
     a = new_account(c)
@@ -265,12 +265,12 @@ def test_splits_tags_and_bulk_categorise(server):
     assert len(t["splits"]) == 2 and t["tags"] == ["costco", "holiday"]
     u1 = add(c, a["id"], "-5.00", payee="A")
     u2 = add(c, a["id"], "-6.00", payee="B")
-    uncategorised = c.get("/ui/api/transactions", params={"filter": '{"category": null}'}).json()[
+    uncategorized = c.get("/ui/api/transactions", params={"filter": '{"category": null}'}).json()[
         "items"
     ]
-    assert {x["id"] for x in uncategorised} == {u1["id"], u2["id"]}
+    assert {x["id"] for x in uncategorized} == {u1["id"], u2["id"]}
     r = c.post(
-        "/ui/api/transactions/categorise",
+        "/ui/api/transactions/categorize",
         json={"ids": [u1["id"], u2["id"]], "categoryId": groceries},
     )
     assert r.json()["changed"] == 2
@@ -279,11 +279,11 @@ def test_splits_tags_and_bulk_categorise(server):
     assert len(r) == 3  # two direct, one through a split
     # Already so: none changed. Over 1,000 at once, or a category not known: refused.
     again = {"ids": [u1["id"]], "categoryId": groceries}
-    assert c.post("/ui/api/transactions/categorise", json=again).json()["changed"] == 0
+    assert c.post("/ui/api/transactions/categorize", json=again).json()["changed"] == 0
     many = {"ids": [new_id("Txn") for _ in range(1001)], "categoryId": groceries}
-    r = c.post("/ui/api/transactions/categorise", json=many)
+    r = c.post("/ui/api/transactions/categorize", json=many)
     assert (r.status_code, r.json()["code"]) == (422, "too-many")
-    r = c.post("/ui/api/transactions/categorise", json={**again, "categoryId": new_id("Cat")})
+    r = c.post("/ui/api/transactions/categorize", json={**again, "categoryId": new_id("Cat")})
     assert (r.status_code, r.json()["code"]) == (422, "category-unknown")
     # A tag by its id, the caller's own (S10.4).
     (holiday,) = [x["id"] for x in c.get("/ui/api/tags").json()["items"] if x["name"] == "holiday"]

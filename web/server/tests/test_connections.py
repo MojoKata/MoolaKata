@@ -471,12 +471,12 @@ def test_a_setting_the_driver_doesnt_read_is_refused_at_it_in_the_words_the_form
     the record, each in the words the form shows beside it."""
     make_user(server, "jane")
     c = sign_in(server, "jane")
-    settings = {"appKey": "k", "url": "https://ofx.cu.example/ofx", "colour": "red"}
+    settings = {"appKey": "k", "url": "https://ofx.cu.example/ofx", "color": "red"}
     r = make(c, "Conn", driver="schwab", label="Schwab", settings=settings)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("settings.url", "not-of-kind", "Not a field of the kind chosen."),
-        ("settings.colour", "invalid-extra-forbidden", "Not a field of this record."),
+        ("settings.color", "invalid-extra-forbidden", "Not a field of this record."),
     ]
 
 

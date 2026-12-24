@@ -1,4 +1,4 @@
-/* The connector's page (requirements S18.11.5): MoolaKata's colour and type tokens, dark first
+/* The connector's page (requirements S18.11.5): MoolaKata's color and type tokens, dark first
    and light as the browser prefers, held equal to web/ui/kit/theme/tokens.css by a test. */
 :root {
   color-scheme: dark;
@@ -25,7 +25,7 @@
   --info-bg: #7aa7ff1f;
   --r: 10px;
   --control: 38px;
-  /* The palette (S12.8.1): every key and the colour of text on it. */
+  /* The palette (S12.8.1): every key and the color of text on it. */
   --c1: #b2403d;
   --c1-text: #ffffff;
   --c2: #a35303;

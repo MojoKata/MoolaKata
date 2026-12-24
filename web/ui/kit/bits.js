@@ -63,7 +63,7 @@ const HUES = [1, 2, 3, 4, 5, 6, 7].map((n) => `var(--av-${n})`);
 
 /** @param {string} s */
 function hue(s) {
-  // FNV-1a: ids that share a long prefix still spread across the colours.
+  // FNV-1a: ids that share a long prefix still spread across the colors.
   let h = 2166136261;
   for (const c of s || '') h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
   return HUES[h % HUES.length];

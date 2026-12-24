@@ -61,7 +61,7 @@ def test_a_sale_and_a_gift_of_shares_list_their_lots_in_the_order_picked(server,
     clock.fix(T0 + dt.timedelta(minutes=1))  # a pick's id is made from its moment
     saved(save_picks(jane, (sold.json()["id"], first, "1"))[0])
     food = org(jane, "Food Depository")
-    donate(jane, date="2026-10-01", kind="securities", organisationId=food["id"],
+    donate(jane, date="2026-10-01", kind="securities", organizationId=food["id"],
            fromAccountId=brk, lotId=first, quantity="2", amount="700")  # fmt: skip
     me = jane.get("/ui/api/session").json()["user"]["id"]
     with server.db.read(user=me) as s:

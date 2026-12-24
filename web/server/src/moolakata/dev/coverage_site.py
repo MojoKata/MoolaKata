@@ -194,7 +194,7 @@ def keyed(kind: str, text: str) -> str:
 
 
 def meter(kind: str, v: float | None, floor: float | None = None, was: float | None = None) -> str:
-    """A bar for a percentage in its band's colour (S17.5.8), a tick at the floor (striped below
+    """A bar for a percentage in its band's color (S17.5.8), a tick at the floor (striped below
     it), the figure, marked with a star from 95%, and its change."""
     if v is None:
         return (
@@ -516,7 +516,7 @@ of the sweep: <a href="hardening.html">hardening</a>. The mockups, as of this me
 <span><span class="swatch fair"></span>60% to 80%</span>
 <span><span class="swatch low"></span>under 60%</span>
 <span><span class="swatch fair below"></span>below its floor</span></div>
-<p>The change is since the merge before. A bar's colour is how well it is tested, and a star
+<p>The change is since the merge before. A bar's color is how well it is tested, and a star
 marks 95% and up; the tick on it is the area's floor (its lines' / branches' in the last column),
 and a bar below its floor is striped. <i>Server</i> and <i>Browser</i> are
 their areas together (the browser app's, without the ui-kit); <i>Kit</i> is the ui-kit;

@@ -101,7 +101,7 @@ CROSSES = frozenset(
         # a giving plan (`giving-plan`)
         "Donation",
         "GivingPlan",
-        "Organisation",
+        "Organization",
     }
 )
 

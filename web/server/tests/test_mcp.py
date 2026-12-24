@@ -43,7 +43,7 @@ def agent(server):
         yield c
 
 
-def test_an_assistant_initialises_and_lists_read_only_tools(jane, agent):
+def test_an_assistant_initializes_and_lists_read_only_tools(jane, agent):
     secret = token(jane)
     r = rpc(agent, secret, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
     assert r.status_code == 200, r.text

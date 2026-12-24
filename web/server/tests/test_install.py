@@ -396,7 +396,7 @@ def test_the_truenas_catalog_apps_keep_the_compose_files_promises():
             assert "tpl.funcs.fail(" in template
     _the_installed_release(tags, "publish/truenas's images")
     # What the request links for TrueNAS's CDN: two icons and the connector's pictures in the
-    # repository, saved as the app's are, PNG of 256 colours; the app's four pictures are made
+    # repository, saved as the app's are, PNG of 256 colors; the app's four pictures are made
     # by CI from main and published on the Pages site (S12.7.5).
     script = (CATALOG / "create-pr.sh").read_text()
     media = re.search(r"^MEDIA=\((.*?)^\)", script, re.M | re.S).group(1).split()

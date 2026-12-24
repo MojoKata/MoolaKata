@@ -362,19 +362,19 @@ def _donation() -> str:
     return f"{owner}\nUNION ALL\n{readers}"
 
 
-def _organisation() -> str:
+def _organization() -> str:
     """S7.9.1, S10.3: its owner's; read by whoever reads one of the owner's giving plans, and
     changed or deleted by whoever writes one (an entry of the plan)."""
     owner = (
         f"SELECT {_cols('o.id', 'o."ownerId"', '1', '1', '0', '0', '1')}\n"
-        'FROM "OrganisationEffective" AS o\n'
+        'FROM "OrganizationEffective" AS o\n'
         'JOIN "AccessUser" AS u ON u."userId" = o."ownerId" AND u.local\n'
         'WHERE NOT o."effectiveDeleted"'
     )
     writes = "max(a.writable)"
     readers = (
         f"SELECT {_cols('o.id', 'a."userId"', writes, writes, '0', '0', '0')}\n"
-        'FROM "OrganisationEffective" AS o\n'
+        'FROM "OrganizationEffective" AS o\n'
         'JOIN "GivingPlanEffective" AS p ON p."ownerId" = o."ownerId" '
         'AND NOT p."effectiveDeleted"\n'
         'JOIN "GivingPlanAccess" AS a ON a."targetId" = p.id AND a."userId" <> o."ownerId"\n'
@@ -559,9 +559,9 @@ def _alert() -> str:
 
 
 def _tag() -> str:
-    """S2.6.1: a private tag is its user's alone, to read, rename, recolour and delete. A
+    """S2.6.1: a private tag is its user's alone, to read, rename, recolor and delete. A
     public one is the household's: every user reads it, a linked server's among them, as it
-    shows with what carries it (S11.5.1); its maker and the admins rename, recolour and delete
+    shows with what carries it (S11.5.1); its maker and the admins rename, recolor and delete
     it."""
     own = (
         f"SELECT {_cols('t.id', 't."ownerId"', '1', '1', '0', '0', '1')}\n"
@@ -824,7 +824,7 @@ WRITTEN: dict[str, Callable[[], str]] = {
     "GiftPlan": _gift_plan,
     "Gift": _gift,
     "Donation": _donation,
-    "Organisation": _organisation,
+    "Organization": _organization,
     "Receipt": _receipt,
     "ReceiptLink": _receipt_link,
     "Tag": _tag,

@@ -1,5 +1,5 @@
-"""Categorisation and payee rules (requirements S2.7): a user's own ordered list, edited on
-Transactions › Rules, applied on import and on demand to the uncategorised."""
+"""Categorization and payee rules (requirements S2.7): a user's own ordered list, edited on
+Transactions › Rules, applied on import and on demand to the uncategorized."""
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import Field
@@ -50,7 +50,7 @@ class RuleOut(Model):
 
 class RuleList(Model):
     items: list[RuleOut]
-    uncategorised: int  # in the accounts the user can change, that a rule could set
+    uncategorized: int  # in the accounts the user can change, that a rule could set
 
 
 class Applied(Model):
@@ -93,7 +93,7 @@ def _writable(s, user_id: str) -> list[str]:
     return [a.id for a, p in access.accounts(s, user_id) if p.writable]
 
 
-def _uncategorised(s, user_id: str) -> list[Transaction]:
+def _uncategorized(s, user_id: str) -> list[Transaction]:
     ids_ = _writable(s, user_id)
     if not ids_:
         return []
@@ -118,11 +118,11 @@ def _list(s, user_id: str) -> RuleList:
     rules = repo.Rules(s, user_id)
     pending = sum(
         1
-        for t in _uncategorised(s, user_id)
+        for t in _uncategorized(s, user_id)
         if rules.first(t.payeeRaw or t.payee, t.amount, t.accountId)
     )
     return RuleList(
-        items=[_out(s, r, paths) for r in repo.of_user(s, user_id)], uncategorised=pending
+        items=[_out(s, r, paths) for r in repo.of_user(s, user_id)], uncategorized=pending
     )
 
 
@@ -288,12 +288,12 @@ save.register(
 
 @router.post("/rules/apply", response_model=Applied)
 def apply_rules(request: Request, c: Caller = Depends(caller)):
-    """The rules over the uncategorised transactions in the accounts the user can change; how
+    """The rules over the uncategorized transactions in the accounts the user can change; how
     many changed is recorded, never which (S2.7.4)."""
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         rules = repo.Rules(s, c.id)
-        changed = sum(rules.apply(t) for t in _uncategorised(s, c.id)) if rules else 0
+        changed = sum(rules.apply(t) for t in _uncategorized(s, c.id)) if rules else 0
         s.flush()
         if changed:
             _record(s, "rules.applied", c, changed)

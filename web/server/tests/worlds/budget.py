@@ -27,7 +27,7 @@ METHODS = ("tracking", "envelope")
 VIEWERS = ("owner", "receiver-all", "receiver-some")
 
 # Per transaction.
-SHAPES = ("plain", "split", "refund", "reimbursable", "left-out", "uncategorised", "transfer-cat")
+SHAPES = ("plain", "split", "refund", "reimbursable", "left-out", "uncategorized", "transfer-cat")
 OTHERS = ("none", "inside", "held-in", "outside", "cash", "deleted", "unseen")
 SPANS = ("always", "from", "until", "gap", "closed")
 POSITIONS = ("own-line", "parent-line", "both", "none")
@@ -83,8 +83,8 @@ def _impossible(kind: str, a: tuple[str, str], b: tuple[str, str]) -> bool:
             return True
         if keys.get("other") == "held-in" and keys.get("span", "always") != "always":
             return True
-        # An uncategorised transaction or a transfer category counts against no line.
-        uncounted = keys.get("shape") in ("uncategorised", "transfer-cat")
+        # An uncategorized transaction or a transfer category counts against no line.
+        uncounted = keys.get("shape") in ("uncategorized", "transfer-cat")
         if uncounted and keys.get("position", "none") != "none":
             return True
         # An account the viewer can't see is a receiver's case; for the owner it is outside.
@@ -294,7 +294,7 @@ def _txns(w: World, rnd: random.Random) -> None:
         if shape == "left-out" and not w.counts(account, month):
             account = "Checking"  # left out of a budget that counts it
         category = rnd.choice(cats)
-        if shape == "uncategorised":
+        if shape == "uncategorized":
             category = None
         if shape == "transfer-cat":
             category = TRANSFER

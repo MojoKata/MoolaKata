@@ -1,6 +1,6 @@
 """`deleted` generated from `deletedAt` (docs/schema.md §4.1): every soft-deleting table is
 rebuilt with `deleted` as a virtual generated column, which drops the CHECK that kept the two
-in step and states the deleted-by CHECK through `deletedAt`.
+in step.
 
 SQLite can't turn a stored column into a generated one in place, so each table is rebuilt the
 way SQLite documents: the new table made from the old one's SQL, the rows copied, the old table
@@ -26,8 +26,6 @@ NEW_COLUMN = 'deleted BOOLEAN GENERATED ALWAYS AS ("deletedAt" IS NOT NULL) VIRT
 OLD_AT = re.compile(
     r',\s*CONSTRAINT "[^"]+_deleted_at" CHECK \(deleted = \("deletedAt" IS NOT NULL\)\)'
 )
-OLD_BY = 'CHECK (deleted OR "deletedById" IS NULL)'
-NEW_BY = 'CHECK ("deletedAt" IS NOT NULL OR "deletedById" IS NULL)'
 
 
 def rebuilt_sql(name: str, sql: str) -> str:
@@ -35,9 +33,8 @@ def rebuilt_sql(name: str, sql: str) -> str:
     out, columns = OLD_COLUMN.subn(NEW_COLUMN, sql)
     out, checks = OLD_AT.subn("", out)
     head = f'CREATE TABLE "{name}" ('
-    if columns != 1 or checks != 1 or out.count(OLD_BY) != 1 or not out.startswith(head):
+    if columns != 1 or checks != 1 or not out.startswith(head):
         raise RuntimeError(f"{name}: unexpected soft-delete declarations")
-    out = out.replace(OLD_BY, NEW_BY)
     return f'CREATE TABLE "_new_{name}" (' + out[len(head) :]
 
 

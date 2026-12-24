@@ -764,13 +764,13 @@ SOURCES: tuple[Source, ...] = (
         columns=("id", "fileName", "size", "date", "deleted"),
         needs=_receipts,
     ),
-    # A giving plan: the plan, its owner's organisations and the donations of its year.
+    # A giving plan: the plan, its owner's organizations and the donations of its year.
     Source("giving-plan", "GivingPlan"),
     Source(
         "giving-plan",
-        "Organisation",
+        "Organization",
         "id",
-        via=(("GivingPlan", lambda: T("Organisation").c.ownerId == T("GivingPlan").c.ownerId),),
+        via=(("GivingPlan", lambda: T("Organization").c.ownerId == T("GivingPlan").c.ownerId),),
     ),
     Source("giving-plan", "Donation", "id", "date", via=(("GivingPlan", _giving_year()),)),
 )

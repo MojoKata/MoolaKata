@@ -1,5 +1,5 @@
 """The households that share something with you (requirements S12.10.1, S12.10.3.2): each with
-the number of its items naming you, and the colour you chose for its window or, until you
+the number of its items naming you, and the color you chose for its window or, until you
 choose, the next one of the palette not yet used."""
 
 import datetime as dt
@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from moolakata import clock, ids
 from moolakata.ids import SYSTEM
-from moolakata.store.entities.links import Link, LinkColour, LinkedItem
+from moolakata.store.entities.links import Link, LinkColor, LinkedItem
 
 
 def _households(server, n: int, items: dict[int, list[list[str]]]) -> list[str]:
@@ -33,10 +33,10 @@ def _households(server, n: int, items: dict[int, list[list[str]]]) -> list[str]:
     return link_ids
 
 
-def test_each_household_counts_your_items_in_your_colour_the_next_free_one_until_you_choose(
+def test_each_household_counts_your_items_in_your_color_the_next_free_one_until_you_choose(
     server,
 ):
-    """S12.10.3.2: a household takes the colour you chose; the others, by link, the next you
+    """S12.10.3.2: a household takes the color you chose; the others, by link, the next you
     haven't used from teal (c6) on round to c5, and past the palette's twelve they start again
     from teal. Each counts only the items that name you."""
     make_user(server, "jane")
@@ -46,13 +46,13 @@ def test_each_household_counts_your_items_in_your_colour_the_next_free_one_until
     him = john.get("/ui/api/session").json()["user"]["id"]
     every = {i: [[me]] for i in range(13)}
     links = _households(server, 13, {**every, 0: [[me], [me, him]], 1: [[me], [him]]})
-    saved(create(jane, "LkCol", linkId=links[2], colour="c8"))
+    saved(create(jane, "LkCol", linkId=links[2], color="c8"))
     with server.db.read(unscoped="test") as s:
-        chose = s.scalars(select(LinkColour)).one()
+        chose = s.scalars(select(LinkColor)).one()
         chose = {"id": chose.id, "version": chose.version}
 
     got = {
-        h["linkId"]: (h["colour"], h["colourId"], h["colourVersion"], h["items"])
+        h["linkId"]: (h["color"], h["colorId"], h["colorVersion"], h["items"])
         for h in jane.get("/ui/api/linked").json()["items"]
     }
     # From teal round to green, c8 chosen and so passed over by the others; once all twelve are
@@ -91,12 +91,12 @@ def _link(server, viewers: list[str], state: str = "active", **fields) -> str:
     return link_id
 
 
-def _choice(server, c, link_id: str, colour: str) -> dict:
-    """`c`'s colour for the household chosen through the save: that record, as id and version."""
-    saved(create(c, "LkCol", linkId=link_id, colour=colour))
+def _choice(server, c, link_id: str, color: str) -> dict:
+    """`c`'s color for the household chosen through the save: that record, as id and version."""
+    saved(create(c, "LkCol", linkId=link_id, color=color))
     with server.db.read(unscoped="test") as s:
         row = s.scalars(
-            select(LinkColour).where(LinkColour.linkId == link_id, LinkColour.userId == _id_of(c))
+            select(LinkColor).where(LinkColor.linkId == link_id, LinkColor.userId == _id_of(c))
         ).one()
         return {"id": row.id, "version": row.version}
 
@@ -113,7 +113,7 @@ def test_a_households_copy_shows_its_server_its_look_its_times_its_key_and_who_u
     server, admin_client, fixed
 ):
     """S12.10.1, S11.9.3: a household as you see it, in the list and on its copy's page: the
-    server it is on, its name and avatar, the colour you chose (that record), the items naming
+    server it is on, its name and avatar, the color you chose (that record), the items naming
     you, when it last synced; and its copy's access key, last pull, who unlocked it and when,
     and the minutes until it locks."""
     make_user(server, "jane")
@@ -131,9 +131,9 @@ def test_a_households_copy_shows_its_server_its_look_its_times_its_key_and_who_u
 
     household = {
         "linkId": link_id,
-        "colour": "c3",
-        "colourId": chose["id"],
-        "colourVersion": chose["version"],
+        "color": "c3",
+        "colorId": chose["id"],
+        "colorVersion": chose["version"],
         "serverName": "doe-parents",
         "name": "Jeremy & Candace",
         "avatar": avatar,
@@ -192,26 +192,26 @@ def test_a_households_copy_is_found_while_it_shares_with_you_and_is_active_or_pa
         assert got == (404, "not-found", words), link_id
 
 
-def test_you_choose_a_colour_for_each_household_apart_from_another_persons(server, fixed):
-    """S12.10.3.2: one colour per person per household: choosing one household's leaves you
+def test_you_choose_a_color_for_each_household_apart_from_another_persons(server, fixed):
+    """S12.10.3.2: one color per person per household: choosing one household's leaves you
     free to choose another's, and another person's choice for the same household is theirs."""
     make_user(server, "jane")
     make_user(server, "john")
     jane, john = sign_in(server, "jane"), sign_in(server, "john")
     me, him = _id_of(jane), _id_of(john)
     first, second = _link(server, [me, him]), _link(server, [me])
-    saved(create(jane, "LkCol", linkId=first, colour="c3"))
-    saved(create(jane, "LkCol", linkId=second, colour="c12"))
-    saved(create(john, "LkCol", linkId=first, colour="c5"))
-    assert {h["linkId"]: h["colour"] for h in jane.get("/ui/api/linked").json()["items"]} == {
+    saved(create(jane, "LkCol", linkId=first, color="c3"))
+    saved(create(jane, "LkCol", linkId=second, color="c12"))
+    saved(create(john, "LkCol", linkId=first, color="c5"))
+    assert {h["linkId"]: h["color"] for h in jane.get("/ui/api/linked").json()["items"]} == {
         first: "c3",
         second: "c12",
     }
-    assert [h["colour"] for h in john.get("/ui/api/linked").json()["items"]] == ["c5"]
+    assert [h["color"] for h in john.get("/ui/api/linked").json()["items"]] == ["c5"]
 
 
-def test_a_colour_choice_not_there_or_taken_back_is_not_found(server, fixed):
-    """A change to a colour choice that isn't there, or that you took back, is refused as not
+def test_a_color_choice_not_there_or_taken_back_is_not_found(server, fixed):
+    """A change to a color choice that isn't there, or that you took back, is refused as not
     found."""
     make_user(server, "jane")
     jane = sign_in(server, "jane")
@@ -223,22 +223,22 @@ def test_a_colour_choice_not_there_or_taken_back_is_not_found(server, fixed):
         return r.status_code, e["code"], e["message"]
 
     nothing = {"id": ids.new_id("LkCol"), "version": 1}
-    r = change(jane, "LkCol", nothing, linkId=link_id, colour="c12")
+    r = change(jane, "LkCol", nothing, linkId=link_id, color="c12")
     assert refusal(r) == (404, "not-found", "Not found")
     assert remove(jane, "LkCol", chose).status_code == 200
     r = change(jane, "LkCol", {**chose, "version": chose["version"] + 1}, linkId=link_id,
-               colour="c12")  # fmt: skip
+               color="c12")  # fmt: skip
     assert refusal(r) == (404, "not-found", "Not found")
 
 
-def test_a_colour_choice_is_changed_only_by_its_own_person_while_it_stands(server, fixed):
-    """S12.10.3.2: a colour choice is its person's alone and is gone once taken back. The
+def test_a_color_choice_is_changed_only_by_its_own_person_while_it_stands(server, fixed):
+    """S12.10.3.2: a color choice is its person's alone and is gone once taken back. The
     session's scoping hides the others already; read here without it, the save's own check
     still refuses another person's choice and one taken back."""
     from moolakata.errors import Problem
     from moolakata.store.entities.users import User
     from moolakata.ui.deps import Caller
-    from moolakata.ui.linked import _colour_editable
+    from moolakata.ui.linked import _color_editable
     from moolakata.ui.save import Ctx
 
     make_user(server, "jane")
@@ -252,19 +252,19 @@ def test_a_colour_choice_is_changed_only_by_its_own_person_while_it_stands(serve
 
     with server.db.read(unscoped="test") as s:
         ctx = Ctx(s, Caller(s.get(User, me), None, False), None, frozenset())
-        assert _colour_editable(ctx, hers["id"]).colour == "c3"
+        assert _color_editable(ctx, hers["id"]).color == "c3"
         for record in (his, taken_back):
             with pytest.raises(Problem) as e:
-                _colour_editable(ctx, record["id"])
+                _color_editable(ctx, record["id"])
             assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")
 
 
-def test_a_colour_choice_is_made_changed_found_stale_and_taken_back_through_the_save(server, fixed):
-    """S12.10.3.2, S13.8: a colour choice is a record of the save (LkCol): each save answers
+def test_a_color_choice_is_made_changed_found_stale_and_taken_back_through_the_save(server, fixed):
+    """S12.10.3.2, S13.8: a color choice is a record of the save (LkCol): each save answers
     the household's copy as its page reads it; a change sends only what changes, the rest kept
     as it stands; a change to an older version is stale, answered with the copy as it is; and
     taking it back marks it deleted by its person, the household back to the next free
-    colour."""
+    color."""
     from moolakata.ui import save
 
     make_user(server, "jane")
@@ -274,28 +274,28 @@ def test_a_colour_choice_is_made_changed_found_stale_and_taken_back_through_the_
     page = f"/ui/api/linked/{link_id}"
     assert save.KINDS["LkCol"].prefix == "LkCol"
 
-    made = saved(create(jane, "LkCol", linkId=link_id, colour="c3"))
+    made = saved(create(jane, "LkCol", linkId=link_id, color="c3"))
     assert made == jane.get(page).json()
-    first = {"id": made["household"]["colourId"], "version": made["household"]["colourVersion"]}
+    first = {"id": made["household"]["colorId"], "version": made["household"]["colorVersion"]}
 
-    assert saved(change(jane, "LkCol", first, colour="c12"))["household"]["colour"] == "c12"
+    assert saved(change(jane, "LkCol", first, color="c12"))["household"]["color"] == "c12"
     second = {**first, "version": first["version"] + 1}
     kept = saved(change(jane, "LkCol", second, linkId=link_id))
     assert kept == jane.get(page).json()
-    assert kept["household"]["colour"] == "c12"
+    assert kept["household"]["color"] == "c12"
 
-    r = change(jane, "LkCol", first, colour="c5")
+    r = change(jane, "LkCol", first, color="c5")
     assert (r.status_code, r.json()["code"]) == (412, "stale-version")
     (stale,) = r.json()["current"]
     assert stale["current"] == jane.get(page).json()
 
-    third = {"id": first["id"], "version": kept["household"]["colourVersion"]}
+    third = {"id": first["id"], "version": kept["household"]["colorVersion"]}
     assert remove(jane, "LkCol", third).status_code == 200
     with server.db.read(unscoped="test") as s:
-        row = s.get(LinkColour, first["id"])
+        row = s.get(LinkColor, first["id"])
         assert (row.deletedAt, row.deletedById) == (T0, me)
     household = jane.get(page).json()["household"]
-    assert (household["colour"], household["colourId"]) == ("c6", None)
+    assert (household["color"], household["colorId"]) == ("c6", None)
 
 
 def test_a_locked_copys_items_documents_and_files_are_refused_until_its_key_is_entered(
@@ -341,9 +341,9 @@ def test_who_viewed_a_copy_is_recorded_again_from_the_hours_end_on(server, monke
     assert counts == [1, 1, 2]
 
 
-def test_a_colour_taken_back_is_no_households_colour_whatever_session_reads_it(server):
-    """S12.10.3.2: a choice taken back leaves its household the next free colour, and frees
-    its colour for the others. Kept as a second guard behind the access view, which hides it
+def test_a_color_taken_back_is_no_households_color_whatever_session_reads_it(server):
+    """S12.10.3.2: a choice taken back leaves its household the next free color, and frees
+    its color for the others. Kept as a second guard behind the access view, which hides it
     from the chooser's own session: read here without that scoping, only the filter stands."""
     from moolakata.store.entities.users import User
     from moolakata.ui import linked
@@ -353,15 +353,15 @@ def test_a_colour_taken_back_is_no_households_colour_whatever_session_reads_it(s
         me = s.scalars(select(User.id).where(User.username == "jane")).one()
     first, second = _households(server, 2, {0: [[me]], 1: [[me]]})
     with server.db.tx(unscoped="test") as s:
-        gone = LinkColour(id=ids.new_id("LkCol"), userId=me, linkId=first, colour="c3")
+        gone = LinkColor(id=ids.new_id("LkCol"), userId=me, linkId=first, color="c3")
         gone.mark_deleted(me)
         s.add(gone)
     with server.db.read(unscoped="test: a choice taken back, read as the server") as s:
-        assert linked._colours(s, me, [first, second]) == {first: "c6", second: "c7"}
+        assert linked._colors(s, me, [first, second]) == {first: "c6", second: "c7"}
 
 
-def test_a_users_chosen_colours_are_their_own_live_choices_whatever_session_reads_them(server):
-    """S12.10.3.2: a household's colour is the one its viewer chose, never another user's
+def test_a_users_chosen_colors_are_their_own_live_choices_whatever_session_reads_them(server):
+    """S12.10.3.2: a household's color is the one its viewer chose, never another user's
     choice for it, and a choice taken back is none. Kept as guards behind the access view,
     which shows a user their own live choices alone: read here without that scoping, only the
     filters stand."""
@@ -376,13 +376,13 @@ def test_a_users_chosen_colours_are_their_own_live_choices_whatever_session_read
         )
     first, second = _households(server, 2, {0: [[me, him]], 1: [[me, him]]})
     with server.db.tx(unscoped="test") as s:
-        s.add(LinkColour(id=ids.new_id("LkCol"), userId=him, linkId=first, colour="c3"))
-        gone = LinkColour(id=ids.new_id("LkCol"), userId=me, linkId=second, colour="c12")
+        s.add(LinkColor(id=ids.new_id("LkCol"), userId=him, linkId=first, color="c3"))
+        gone = LinkColor(id=ids.new_id("LkCol"), userId=me, linkId=second, color="c12")
         gone.mark_deleted(me)
         s.add(gone)
     with server.db.read(
         unscoped="test: another's choice and one taken back, read as the server"
     ) as s:
         assert linked._chosen(s, me) == {}
-        assert linked._colours(s, me, [first, second]) == {first: "c6", second: "c7"}
-        assert linked._chosen(s, him)[first].colour == "c3"
+        assert linked._colors(s, me, [first, second]) == {first: "c6", second: "c7"}
+        assert linked._chosen(s, him)[first].color == "c3"

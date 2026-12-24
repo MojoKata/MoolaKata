@@ -93,7 +93,7 @@ TEXT = {
     "account.reconciled": "{actor} reconciled {subject} with a statement",
     "transaction.updated": "{actor} changed {fields} of a transaction in {subject}",
     "transaction.deleted": "{actor} deleted a transaction in {subject}",
-    "transaction.categorised": "{actor} changed the category of {count_txns} in {subject}",
+    "transaction.categorized": "{actor} changed the category of {count_txns} in {subject}",
     "account.corporate-action": "{actor} recorded a {name} in {subject}",
     "rule.created": "{actor} added a categorization rule",
     "tag.renamed": "{actor} renamed a tag",

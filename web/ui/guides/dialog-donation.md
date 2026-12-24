@@ -6,7 +6,7 @@
 (counted, but not deducted), money **into a donor-advised fund**, or a **grant** from one (not
 deducted again).
 
-## Organization {#organisation}
+## Organization
 
 Who received it.
 
@@ -55,6 +55,6 @@ A grant from a donor-advised fund is pending until the fund pays it.
 The organization's written acknowledgment, needed for any single gift of $250 or more: the dialog
 says so once the amount reaches $250.
 
-## Acknowledgment {#acknowledgement}
+## Acknowledgment
 
 The acknowledgment letter or email, kept as a receipt.

@@ -1,4 +1,4 @@
-"""A user's categorisation and payee rules (requirements S2.7): loaded in order, applied to
+"""A user's categorization and payee rules (requirements S2.7): loaded in order, applied to
 transactions on import and on demand, and to the merchant a receipt names."""
 
 from sqlalchemy import false, select
@@ -50,12 +50,12 @@ class Rules:
     def first(self, payee: str | None, amount, account_id: str) -> Rule | None:
         return match.first_match(self.matched, payee, amount, account_id)
 
-    def apply(self, t: Transaction, only_uncategorised: bool = True) -> bool:
+    def apply(self, t: Transaction, only_uncategorized: bool = True) -> bool:
         """The first matching rule's settings on a bank transaction that isn't a transfer:
         its category where there is none, the payee shown, and tags. True when it changed."""
         if t.instrumentId or t.transferId or t.deleted:
             return False
-        if only_uncategorised and t.categoryId:
+        if only_uncategorized and t.categoryId:
             return False
         rule = self.first(t.payeeRaw or t.payee, t.amount, t.accountId)
         if rule is None:

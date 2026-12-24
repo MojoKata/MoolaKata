@@ -24,7 +24,7 @@ class GivingPlan(Record):
 
 
 @dataclass(kw_only=True, eq=False)
-class Organisation(Record):
+class Organization(Record):
     id: str
     ownerId: str
     name: str
@@ -44,7 +44,7 @@ class Donation(Record):
     date: dt.date
     kind: str
     amount: Decimal
-    organisationId: str | None = None
+    organizationId: str | None = None
     description: str | None = None
     transactionId: str | None = None
     dafAccountId: str | None = None

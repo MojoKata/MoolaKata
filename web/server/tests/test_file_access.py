@@ -76,7 +76,7 @@ def _made(srv, admin_client) -> dict:
     saved(change(jane, "Gift", g, receiptIds={"add": [receipts["gift"]], "remove": []}))
     saved(giving_plan(jane, 2026, percent="10", incomeBasis="gross", income="100000"))
     church = make(jane, "Orgzn", name="St. Mark's Parish").json()
-    d = make(jane, "Dnatn", date="2026-02-01", kind="cash", organisationId=church["id"],
+    d = make(jane, "Dnatn", date="2026-02-01", kind="cash", organizationId=church["id"],
              amount="200").json()  # fmt: skip
     receipts["donation"] = upload("donation")
     saved(change(jane, "Dnatn", d, receiptIds={"add": [receipts["donation"]], "remove": []}))
