@@ -237,7 +237,7 @@ def _colour_create(ctx, record_id: str, body: ColourRecord) -> None:
     _colour_check(ctx, body)
     have = by_key(ctx.s, LinkColour, userId=ctx.caller.id, linkId=body.linkId)
     if have is not None and not have.deleted:
-        raise refuse("linkId", "colour-chosen", "A colour is chosen: change it.", 409)
+        raise refuse("linkId", "colour-chosen", "A color is chosen: change it.", 409)
     ctx.s.add(
         LinkColour(id=record_id, userId=ctx.caller.id, linkId=body.linkId, colour=body.colour)
     )

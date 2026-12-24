@@ -178,7 +178,7 @@ def test_rules_are_kept_in_order_and_first_match_wins(jane):
     kroger = next(t for t in items if t["payeeRaw"] == "KROGER #123")
     assert kroger["categoryId"] == c["Food › Dining out"] and kroger["payee"] == "Kroger"
     feed = jane.get("/ui/api/activity").json()["items"]
-    assert any("reordered their categorisation rules" in x["text"] for x in feed)
+    assert any("reordered their categorization rules" in x["text"] for x in feed)
 
 
 def test_applied_on_demand_to_the_uncategorised_only(jane):

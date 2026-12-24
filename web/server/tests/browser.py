@@ -162,7 +162,7 @@ socket = "{tmp / "run" / "sock"}"
     def up() -> bool:
         try:
             r = httpx.get(base + "/healthz", verify=False)  # a tls server's own certificate
-            if r.status_code == 503 and r.json()["status"] in ("locked", "uninitialised"):
+            if r.status_code == 503 and r.json()["status"] in ("locked", "uninitialized"):
                 return True
         except httpx.TransportError:
             pass

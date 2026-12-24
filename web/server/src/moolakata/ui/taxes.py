@@ -58,7 +58,7 @@ RECEIVED_FORMS = (
 )
 FILED_FORMS = (
     "Return as filed",
-    "E-file acknowledgement",
+    "E-file acknowledgment",
     "Extension",
     "Notice or letter",
     "Reply",

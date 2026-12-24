@@ -114,7 +114,7 @@ def cmd_dev(args) -> int:
 def cmd_health(args) -> int:
     """The image's health check: is this container's server alive, answering /healthz at
     all (S13.6)? It prints the answer: `ok`, or `starting`, `re-encrypting`, `locked` or
-    `uninitialised`, all alive, so an orchestrator waiting for healthy containers lets the
+    `uninitialized`, all alive, so an orchestrator waiting for healthy containers lets the
     server wait for its phrase. Whether it is ready is /healthz's own answer, for a monitor."""
     import httpx
 

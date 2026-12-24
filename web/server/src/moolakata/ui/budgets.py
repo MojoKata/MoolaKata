@@ -1630,7 +1630,7 @@ def _changes(then: dict, now: dict) -> list[str]:
             spent = (a or ["0.00"])[0], (b or ["0.00"])[0]
             out.append(f"{(b or a)[1]}: spent {spent[0]} then, {spent[1]} now, outside the plan")
     if then.get("uncategorised") != now["uncategorised"]:
-        out.append(f"Uncategorised: {then.get('uncategorised')} then, {now['uncategorised']} now")
+        out.append(f"Uncategorized: {then.get('uncategorised')} then, {now['uncategorised']} now")
     if then.get("moved") != now["moved"]:
         (n, total), (n2, total2) = then["moved"], now["moved"]
         out.append(f"Left or entered the budget: {n} ({total}) then, {n2} ({total2}) now")

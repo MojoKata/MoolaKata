@@ -277,7 +277,7 @@ def create_app(server: Server) -> FastAPI:
 
     @app.get("/healthz", include_in_schema=False)
     def healthz():
-        """`ok` once unlocked and ready; `uninitialised` until the welcome makes the key
+        """`ok` once unlocked and ready; `uninitialized` until the welcome makes the key
         (S15.4.4), `locked` until the phrase is entered (S15.4.3), and `starting` in between:
         all 503, which an uptime monitor reports. It answers any address, so it names no
         release (S13.6)."""
@@ -290,7 +290,7 @@ def create_app(server: Server) -> FastAPI:
             if server.store is not None
             else "locked"
             if server.config.keyring_path.exists()
-            else "uninitialised"
+            else "uninitialized"
         )
         return JSONResponse(
             {"status": status},

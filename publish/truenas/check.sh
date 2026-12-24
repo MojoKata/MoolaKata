@@ -85,7 +85,7 @@ try() {
     if [[ "$app" == moolakata ]]; then
       local health
       health="$(curl -sk "https://127.0.0.1:$port/healthz" || true)"
-      [[ "$health" == *'"uninitialised"'* ]] || { echo "/healthz: $health"; ok=0; }
+      [[ "$health" == *'"uninitialized"'* ]] || { echo "/healthz: $health"; ok=0; }
     else
       docker exec "$id" moolakata-connector status | grep -q "vault: None" || { echo "a vault before its welcome"; ok=0; }
       [[ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$port/")" == 200 ]] || { echo "its page did not answer"; ok=0; }

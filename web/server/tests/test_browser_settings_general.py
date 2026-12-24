@@ -150,7 +150,7 @@ def test_a_colour_that_is_no_key_shows_on_green_and_is_refused_at_the_colour(gen
     expect(page.locator("#f-household-colour")).to_have_attribute("aria-label", "Household color")
     page.fill("#f-household-initials", "AB")
     page.get_by_role("button", name="Save", exact=True).click()
-    wait(page, '.field:has(#f-household-colour) .err:has-text("palette\'s colours")', problems)
+    wait(page, '.field:has(#f-household-colour) .err:has-text("palette\'s colors")', problems)
     expect(page.locator(".field:has(#f-household-initials) .err")).to_have_count(0)
     assert avatar(household) == INITIALS
     assert [x for x in problems if "422" not in x] == []

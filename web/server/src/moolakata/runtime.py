@@ -553,7 +553,7 @@ async def start(config: Config, seed: bool = False) -> int:
         if server.store is not None
         else ": locked until the recovery phrase is entered"
         if config.keyring_path.exists()
-        else ": uninitialised, the page makes the key (S15.4.4)",
+        else ": uninitialized, the page makes the key (S15.4.4)",
     )
     try:
         await listener.run(app, config, on_stop, host_app)

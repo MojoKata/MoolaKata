@@ -114,7 +114,7 @@ def seed_taxes(s, people: dict) -> None:
     doc(last, "Return as filed", "IRS", direction="filed", filing=federal)
     doc(
         last,
-        "E-file acknowledgement",
+        "E-file acknowledgment",
         "IRS",
         direction="filed",
         filing=federal,

@@ -305,7 +305,7 @@ def _orgs_view(s, c: Caller, plan_id: str | None = None) -> list[OrganisationOut
 def _org_values(body: OrganisationIn) -> dict:
     e = []
     if not body.name.strip():
-        e.append(FieldError("name", "name-missing", "The organisation's name."))
+        e.append(FieldError("name", "name-missing", "The organization's name."))
     if body.ein and not (
         len(body.ein.replace("-", "")) == 9 and body.ein.replace("-", "").isdigit()
     ):
@@ -720,7 +720,7 @@ def _org_of(s, owner: str, org_id: str) -> Organisation:
     """One of the organisations of the giving a donation is in: its owner's (S7.9.1)."""
     o = s.get(Organisation, org_id)
     if o is None or o.deleted or o.ownerId != owner:
-        raise refuse("organisationId", "organisation-unknown", "Choose an organisation.")
+        raise refuse("organisationId", "organisation-unknown", "Choose an organization.")
     return o
 
 
