@@ -113,7 +113,7 @@ def test_days_outside_the_bounds_are_off_and_a_typed_one_is_refused(page, kit):
     f.fill("")
     page.keyboard.type("11/1/2026")
     page.keyboard.press("Tab")
-    expect(f).to_have_attribute("data-tip", "On or before Oct 25, 2026.")
+    expect(f).to_have_attribute("data-tip", "Must be on or before Oct 25, 2026.")
 
 
 def test_a_time_typed_as_people_write_it(page, kit):

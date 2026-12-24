@@ -44,8 +44,8 @@ def test_a_residence_line_refused_at_both_its_ends_says_both(browser, household)
     wait(page, '.dialog .list-item:has(button[aria-label^="Change You, "]) .err', problems)
     said = line.locator(".err").inner_text()
     assert sorted(said.replace(". ", ".|").split("|")) == [
-        "Not after the sale.",
         "Must be on or after the day acquired.",
+        "Not after the sale.",
     ]
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()

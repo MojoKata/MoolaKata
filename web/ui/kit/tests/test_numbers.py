@@ -115,7 +115,7 @@ def test_bounds_fill_in_and_refuse(page, kit):
     expect(f).to_have_value("5,000.00")
     page.keyboard.press("Tab")
     expect(f).to_have_attribute("aria-invalid", "true")
-    assert "or less" in (f.get_attribute("data-tip") or "")
+    assert "At most" in (f.get_attribute("data-tip") or "")
 
 
 def test_off_and_read(page, kit):

@@ -156,9 +156,10 @@ def test_a_tax_figure_is_corrected_refused_and_put_back(browser, household):
         box.fill("lots")
         page.click(f"{form('Tax Tables')} button.primary")
         wait(page, f'main tr:has(input[aria-label="{one["label"]}"]) .err', problems)
-        assert page.locator(
-            f'main tr:has(input[aria-label="{one["label"]}"]) .err'
-        ).inner_text() == ("A number.")
+        assert (
+            page.locator(f'main tr:has(input[aria-label="{one["label"]}"]) .err').inner_text()
+            == "Must be a number."
+        )
         # The year can't change while a change waits.
         expect(page.locator("#f-year")).to_be_disabled()
         box.fill(str(float(one["shipped"]) + 1))
