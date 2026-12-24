@@ -538,7 +538,7 @@ def test_save_in_the_question_saves_and_closes(browser, household):
     page.click('.dialog-ask-buttons button:has-text("Save")')
     wait(page, ".dialog .info-bar", problems)
     assert page.locator(".dialog-ask").count() == 0, "a refusal shows in the dialog"
-    assert "Correct the fields marked first." in page.inner_text(".dialog")
+    assert "Can't save: correct the fields marked first." in page.inner_text(".dialog")
     typed_in(page, "Amount", "12.00")
     page.keyboard.press("Escape")
     wait(page, "text=Save your changes?", problems)
@@ -573,7 +573,7 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     typed_in(page, "Amount", "1.2.3")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .info-bar", problems)
-    assert "Correct the fields marked first." in page.inner_text(".dialog")
+    assert "Can't save: correct the fields marked first." in page.inner_text(".dialog")
     page.go_back()
     wait(page, "text=Save your changes?", problems)
     asked_discard(page).click()
@@ -985,7 +985,7 @@ def test_a_residence_periods_refusal_shows_on_its_line_on_the_general_tab(browse
     wait(page, '.dialog [role=tab][aria-selected=true]:has-text("General")', problems)
     line = page.locator('.dialog .list-item:has-text("You, Jan 1, 2019")')
     wait(page, '.dialog .list-item:has-text("You, Jan 1, 2019") .err', problems)
-    assert line.locator(".err").inner_text() == "On or after the day acquired."
+    assert line.locator(".err").inner_text() == "Must be on or after the day acquired."
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
 
@@ -1517,7 +1517,7 @@ def test_a_projections_blank_figures_are_refused_and_their_words_fill_them_in(br
     page.click(f"{form} button.primary")
     wait(page, '.dialog:has-text("Re-baseline?")', problems)
     page.click('.dialog button:has-text("Keep Baseline")')
-    wait(page, f'{form} .err:has-text("Between 0% and 5%.")', problems)
+    wait(page, f'{form} .err:has-text("Must be between 0% and 5%.")', problems)
     fees.click()
     assert page.input_value("#f-fees") == "0.1" and fees.is_disabled()
     page.click(f"{form} button.primary")
@@ -1545,7 +1545,7 @@ def test_a_blank_contribution_growth_is_refused_and_min_or_default_fills_it_in(b
         least, usual = words.nth(0), page.get_by_role("button", name="Use the default: 0%")
         page.fill("#f-contribution-growth", "")
         page.click(f"{form} button.primary")
-        wait(page, f'{form} .err:has-text("Between −20% and 50%.")', problems)
+        wait(page, f'{form} .err:has-text("Must be between −20% and 50%.")', problems)
         least.click()
         assert page.input_value("#f-contribution-growth") == "-20" and least.is_disabled()
         usual.click()
@@ -1811,7 +1811,7 @@ def test_a_choice_that_takes_effect_when_made_saves_its_record(browser, househol
     until(page, lambda: page.input_value("#f-link-release") == "1h 30m", what="shown back")
     page.fill("#f-link-release", "2m")
     page.press("#f-link-release", "Enter")
-    wait(page, '#f-link-release[data-tip="5m or more."]', problems)
+    wait(page, '#f-link-release[data-tip="At least 5m."]', problems)
     assert h.c.get("/ui/api/settings").json()["values"]["linkReleaseMinutes"] == 90
     r = save_settings(h.c, {"linkReleaseMinutes": 60})
     assert r.status_code == 200, r.text
@@ -1838,10 +1838,10 @@ def test_the_timings_are_durations_in_their_ranges(browser, household):
     # Text that doesn't read as a duration never reaches the server.
     page.fill("#f-idle-timeout", "3d 2w")
     page.click(f"{form} button.primary")
-    wait(page, '#f-idle-timeout-err:has-text("Give the units largest first")', problems)
+    wait(page, '#f-idle-timeout-err:has-text("Must give the units largest first")', problems)
     page.fill("#f-idle-timeout", "2w")
     page.click(f"{form} button.primary")
-    wait(page, '#f-idle-timeout-err:has-text("1w or less.")', problems)
+    wait(page, '#f-idle-timeout-err:has-text("At most 1w.")', problems)
     assert [p.split(" http")[0] for p in problems] == ["422 for"], "the server's refusal"
     problems.clear()
     # The server's refusal is the value's: a new value clears it, as at any other field.
@@ -2189,7 +2189,7 @@ def test_a_529s_beneficiary_added_in_a_dialog_over_its_settings(browser, househo
     page.fill(".dialog #f-their-name", "Browser Wren")
     page.fill(".dialog #f-year-of-birth", "2019")
     page.click(".dialog footer button.primary")
-    wait(page, '.dialog .err:has-text("Female or male.")', problems)  # refused at its field
+    wait(page, '.dialog .err:has-text("Must be female or male.")', problems)  # refused at its field
     problems.clear()  # the refused save's 422, expected
     choose(page, ".dialog #f-sex", "female")
     page.click(".dialog footer button.primary")

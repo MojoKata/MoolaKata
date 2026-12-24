@@ -310,14 +310,17 @@ def test_a_transfer_matched_by_hand_names_a_live_half_of_another_account_moving_
                  price="50", fees="0")  # fmt: skip
     short = add(c, sav["id"], "-49.00", "2026-10-20")
     unknown = ("transferWithId", "transaction-unknown", "No such transaction.")
-    apart = ("transferWithId", "not-a-transfer", "A transfer is between two accounts.")
+    apart = ("transferWithId", "not-a-transfer", "Must be between two accounts.")
     for other, refusal in (
         (new("Txn"), unknown),
         (gone["id"], unknown),
         (into["id"], unknown),  # itself
         (same["id"], apart),
         (bought["id"], apart),  # a holding's
-        (short["id"], ("amount", "amount-mismatch", "The two halves' amounts differ.")),
+        (
+            short["id"],
+            ("amount", "amount-mismatch", "Must have amounts that match: the two halves differ."),
+        ),
     ):
         path = f"/ui/api/transactions/{into['id']}"
         assert _errors(edit(c, "Txn", path, transferWithId=other)) == [refusal], other
@@ -430,7 +433,7 @@ def test_a_transaction_keeps_its_account_holding_and_contract_each_refused_on_it
     ):
         r = edit(c, "Txn", path, **{field: value})
         assert _errors(r) == [
-            (field, "transaction-fixed", "A transaction keeps its account and holding.")
+            (field, "transaction-fixed", "Can't change a transaction's account or holding.")
         ], field
     assert c.get(path).json()["version"] == buy["version"]
 
@@ -620,7 +623,9 @@ def test_a_part_keeps_its_transaction_and_who_owes_it_is_kept_without_spaces(ser
         ("-80.00", None),
     ]
     r = change(c, "Split", parts[0], transactionId=other)
-    assert _errors(r) == [("transactionId", "split-fixed", "A part stays with its transaction.")]
+    assert _errors(r) == [
+        ("transactionId", "split-fixed", "Can't move a part to another transaction.")
+    ]
 
 
 def test_a_part_changed_in_a_reconciled_period_asks_first(server, frozen):
@@ -892,18 +897,18 @@ def test_a_trades_quantity_is_more_than_none_made_or_changed(server, frozen):
     make_user(server, "jane")
     c = sign_in(server, "jane")
     brk = new_account(c, name="Brokerage", type="brokerage")["id"]
-    words = "A trade needs its instrument and quantity."
+    words = "Must have its instrument and quantity: a trade needs both."
     for kind in ("buy", "sell"):
         t = add(c, brk, "-100.00", "2026-10-02", kind=kind, symbol="VTI", quantity="5",
                 price="20", fees="0")  # fmt: skip
         path = f"/ui/api/transactions/{t['id']}"
         none = ("quantity", "trade-incomplete", words)
-        less = ("quantity", "quantity-invalid", "More than none.")
+        less = ("quantity", "quantity-invalid", "Must be more than none.")
         for value, want in (("0", none), (None, none), ("-5", less)):
             assert _errors(edit(c, "Txn", path, quantity=value)) == [want], (kind, value)
         r = make(c, "Txn", accountId=brk, date="2026-10-02", amount="-100.00", kind=kind,
                  symbol="VTI", quantity="-5", price="20", fees="0")  # fmt: skip
-        assert _errors(r) == [("quantity", "quantity-invalid", "More than none.")], kind
+        assert _errors(r) == [("quantity", "quantity-invalid", "Must be more than none.")], kind
     cash = add(c, brk, "500.00", "2026-10-02", kind="deposit")
     r = edit(c, "Txn", f"/ui/api/transactions/{cash['id']}", kind="buy", fees="0")
     assert _errors(r) == [("symbol", "trade-incomplete", words)]
@@ -926,7 +931,7 @@ def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, froz
     assert _errors(r)[0] == (
         "kind",
         "corporate-kind",
-        "Record it as a corporate action on Positions.",
+        "Not here: record it as a corporate action on Positions.",
     )
 
 
@@ -992,7 +997,7 @@ def test_shares_moved_in_have_their_lots_basis_together(server, frozen):
     saved(edit(c, "Txn", path, transferLots=[typed[0], {**typed[1], "costBasis": None}]))
     assert c.get(path).json()["costBasis"] is None
     assert _errors(edit(c, "Txn", path, costBasis="900.00")) == [
-        ("costBasis", "basis-on-lots", "Type the basis on each lot.")
+        ("costBasis", "basis-on-lots", "Must have the basis typed on each lot.")
     ]
     assert _lots_made(server, t["id"]) == [
         ("2020-01-02", 2, 100, False, False),
@@ -1183,7 +1188,7 @@ def test_one_lot_typed_takes_its_basis_on_the_lot_and_a_note_leaves_the_lots(ser
     saved(edit(c, "Txn", path, transferLots=[
         {"acquiredOn": "2020-01-02", "quantity": "5", "costBasis": "100"}]))  # fmt: skip
     assert _errors(edit(c, "Txn", path, costBasis="200.00")) == [
-        ("costBasis", "basis-on-lots", "Type the basis on each lot.")
+        ("costBasis", "basis-on-lots", "Must have the basis typed on each lot.")
     ]
     two = [{"acquiredOn": "2020-01-02", "quantity": "2", "costBasis": "100"},
            {"acquiredOn": "2021-01-04", "quantity": "3", "costBasis": "300"}]  # fmt: skip

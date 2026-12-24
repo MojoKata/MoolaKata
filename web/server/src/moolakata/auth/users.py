@@ -26,7 +26,7 @@ DEFAULT_ADMIN = "admin"
 # welcome still refuses it as the first admin's.
 DEFAULT_PASSWORD = "moolakata-setup"  # noqa: S105
 IS_DEFAULT = FieldError(
-    "password", "password-is-default", "Choose a password other than the published one."
+    "password", "password-is-default", "Must be another password: this one is published."
 )
 INVITATION_DAYS = 7
 RESET_HOURS = 1
@@ -178,7 +178,8 @@ def make_first_admin(
     name = (display_name or "").strip()
     if not name or len(name) > 80:
         errors.insert(
-            0, FieldError("displayName", "name-invalid", "Your name, 80 characters at most.")
+            0,
+            FieldError("displayName", "name-invalid", "Must be your name, at most 80 characters."),
         )
     elif people.CONTROL.search(name):
         errors.insert(0, FieldError("displayName", "name-invalid", people.ONE_LINE))
@@ -217,7 +218,7 @@ def _setup_problems(
 
     errors = []
     if sex is not None and sex not in people.SEXES:
-        errors.append(FieldError("sex", "sex-invalid", "Female or male."))
+        errors.append(FieldError("sex", "sex-invalid", "Must be female or male."))
     if password.problem:
         errors.append(FieldError("password", *password.problem))
     # The first admin is made with no user yet to leave out of the email check.
@@ -238,14 +239,18 @@ def new_password(db, password: str, setup: bool = False) -> passwords.Chosen:
 def _email_problems(s: Db, email: str | None, user_id: str | None) -> list[FieldError]:
     email = (email or "").strip().lower()
     if not EMAIL.match(email) or len(email) > 254:
-        return [FieldError("email", "email-invalid", "Enter an email address.")]
+        return [FieldError("email", "email-invalid", "Must be an email address.")]
     other = s.scalars(
         select(User).where(
             func.lower(User.email) == email, User.deleted == false(), User.linkId.is_(None)
         )
     ).first()
     if other is not None and other.id != user_id:
-        return [FieldError("email", "email-taken", "Another user has this email address.")]
+        return [
+            FieldError(
+                "email", "email-taken", "Already taken: another user has this email address."
+            )
+        ]
     return []
 
 
@@ -255,8 +260,10 @@ def _username_shape(username: str) -> list[FieldError]:
             FieldError(
                 "username",
                 "username-invalid",
-                "2 to 32 lowercase letters, digits, dots, dashes or underscores, "
-                "starting with a letter or digit.",
+                (
+                    "Must be 2 to 32 lowercase letters, digits, dots, dashes or underscores, "
+                    "starting with a letter or digit."
+                ),
             )
         ]
     return []
@@ -266,7 +273,7 @@ def _username_problems(s: Db, username: str) -> list[FieldError]:
     if bad := _username_shape(username):
         return bad
     if username_held(s, username):
-        return [FieldError("username", "username-taken", "This username is taken.")]
+        return [FieldError("username", "username-taken", "Already taken: choose another username.")]
     return []
 
 
@@ -275,7 +282,7 @@ def _name_problems(name: str, field: str = "displayName") -> list[FieldError]:
 
     name = (name or "").strip()
     if not name or len(name) > 80:
-        return [FieldError(field, "name-invalid", "Enter a name of up to 80 characters.")]
+        return [FieldError(field, "name-invalid", "Must be a name of 1 to 80 characters.")]
     if CONTROL.search(name):
         return [FieldError(field, "name-invalid", ONE_LINE)]
     return []
@@ -365,12 +372,12 @@ def invite(
         + _email_problems(s, email, None)
     )
     if sex not in people.SEXES:
-        errors.append(FieldError("sex", "sex-invalid", "Female or male."))
+        errors.append(FieldError("sex", "sex-invalid", "Must be female or male."))
     known = {
         g.id for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
     }
     if any(g not in known for g in groups):
-        errors.append(FieldError("groupIds", "group-unknown", "Choose existing groups."))
+        errors.append(FieldError("groupIds", "group-unknown", "Must be existing groups."))
     refuse_all(errors)
     u = User(
         id=user_id or ids.new_id("User"),
@@ -621,7 +628,7 @@ def _last_admin_guard(s: Db, user_id: str) -> None:
         raise refuse(
             "active",
             "last-admin",
-            "This is the last active admin. Make someone else an admin first.",
+            "Can't: this is the last active admin. Make someone else an admin first.",
             409,
         )
 
@@ -727,7 +734,10 @@ def update_user(
             raise refuse(
                 "email",
                 "email-change-by-user",
-                "Once a user has joined, they change their own email address.",
+                (
+                    "Can't change it here: once a user has joined, they change their "
+                    "own email address."
+                ),
                 409,
             )
         refuse_all(_email_problems(s, email, user.id))
@@ -796,7 +806,7 @@ def _group_name_taken(s: Db, name: str, group_id: str | None) -> list[FieldError
         select(Group).where(func.lower(Group.name) == name.lower(), Group.deleted == false())
     ).first()
     if other is not None and other.id != group_id:
-        return [FieldError("name", "name-taken", "Another group has this name.")]
+        return [FieldError("name", "name-taken", "Already taken: another group has this name.")]
     return []
 
 
@@ -840,7 +850,7 @@ def set_members(s: Db, by: User, g: Group, member_ids: list[str], record: bool =
         )
     }
     if set(users) != wanted:
-        raise refuse("memberIds", "user-unknown", "Choose existing users.")
+        raise refuse("memberIds", "user-unknown", "Must be existing users.")
     current = {
         m.userId: m
         for m in s.scalars(ordered(select(UserGroup).where(UserGroup.groupId == g.id), "default"))
@@ -884,7 +894,7 @@ def set_user_groups(s: Db, by: User, user: User, group_ids_wanted: list[str]) ->
         for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
     }
     if any(g not in groups for g in group_ids_wanted):
-        raise refuse("groupIds", "group-unknown", "Choose existing groups.")
+        raise refuse("groupIds", "group-unknown", "Must be existing groups.")
     have = set(group_ids(s, user.id))
     for gid in set(group_ids_wanted) ^ have:
         g = groups[gid]

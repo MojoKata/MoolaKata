@@ -198,7 +198,7 @@ def test_a_filing_added_is_deleted_again_and_says_so(browser, household):
     dialog.locator("#f-form").fill("IT 1040")
     dialog.locator("footer button.primary").click()
     wait(page, "#f-due-date-err", problems)
-    assert dialog.locator("#f-due-date-err").inner_text() == "The due date."
+    assert dialog.locator("#f-due-date-err").inner_text() == "Must be the due date."
     dialog.locator("#f-due-date").fill("Apr 15, 2026")
     dialog.locator("footer button.primary").click()
     page.locator(SAVED_TOAST, has_text="Filing saved").wait_for()

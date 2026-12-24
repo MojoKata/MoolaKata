@@ -3,7 +3,7 @@ and a host, else refused in words."""
 
 from moolakata.webaddress import why_not
 
-REFUSED = "A web address starting with https:// or http://."
+REFUSED = "Must be a web address starting with https:// or http://."
 
 
 def test_a_web_address_needs_both_its_scheme_and_a_host():

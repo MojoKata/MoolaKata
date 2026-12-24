@@ -144,13 +144,18 @@ def begin(s: Db, key: bytes, user: User) -> str:
 def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
     seed = secret_repo.use(s, key, "User", user.id, PENDING_SEED)
     if seed is None:
-        raise refuse(None, "two-step-not-started", "Start setting up two-step sign-in first.", 409)
+        raise refuse(
+            None,
+            "two-step-not-started",
+            "Can't confirm yet: start setting up two-step sign-in first.",
+            409,
+        )
     step = matching_step(seed, code, None)
     if step is None:
         raise refuse(
             "code",
             "code-wrong",
-            "That code isn't right. Check the app shows MoolaKata, and the phone's clock.",
+            "That code isn't right: check the app shows this server's name, and the phone's clock.",
         )
     secret_repo.put(s, key, "User", user.id, SEED, seed, user.id)
     secret_repo.remove(s, "User", user.id, PENDING_SEED)
@@ -172,7 +177,7 @@ def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
 
 def new_recovery_codes(s: Db, user: User) -> list[str]:
     if not is_on(user):
-        raise refuse(None, "two-step-off", "Two-step sign-in is off.", 409)
+        raise refuse(None, "two-step-off", "Can't make new codes: two-step sign-in is off.", 409)
     codes = _new_codes(s, user)
     activity.record(
         s,
@@ -188,7 +193,9 @@ def new_recovery_codes(s: Db, user: User) -> list[str]:
 def turn_off(s: Db, svc, user: User, by: User) -> None:
     """By the user in Profile, or by an admin as the last resort."""
     if not is_on(user):
-        raise refuse(None, "two-step-off", "Two-step sign-in is off.", 409)
+        raise refuse(
+            None, "two-step-off", "Can't turn it off: two-step sign-in is off already.", 409
+        )
     user.twoStepAt = None
     user.totpLastStep = None
     secret_repo.remove(s, "User", user.id, SEED)

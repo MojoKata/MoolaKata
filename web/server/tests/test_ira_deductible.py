@@ -24,7 +24,7 @@ def ann(server):
 SAID = {
     # Not a contribution to a traditional IRA, it has no mark (S8.6, R3.11).
     "not-of-kind": "Not a field of the kind chosen.",
-    "deductible-on-parts": "Split, each part is marked instead.",
+    "deductible-on-parts": "Not here: split, each part is marked instead.",
 }
 
 

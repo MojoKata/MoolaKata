@@ -139,7 +139,7 @@ def test_an_image_avatar_refused_names_the_image_a_person_may_pick(image):
     p = e.value
     assert p.detail == "householdAvatar: a PNG, JPEG or WebP image of up to 192 KB"
     [error] = p.errors
-    assert error.message == "Use a PNG, JPEG or WebP image of up to 192 KB."
+    assert error.message == "Must be a PNG, JPEG or WebP image of up to 192 KB."
     assert settings.coerce("householdAvatar", {"kind": "image", "image": AT_MOST})["image"] == (
         AT_MOST
     )
@@ -148,11 +148,11 @@ def test_an_image_avatar_refused_names_the_image_a_person_may_pick(image):
 @pytest.mark.parametrize(
     ("key", "value", "lo", "hi", "words"),
     [
-        ("smtpPort", 0, 1, 65535, "1 or more."),
-        ("smtpPort", 65536, 1, 65535, "65535 or less."),
-        ("backupCopies", 2, 3, 365, "3 or more."),
-        ("lockoutFailures", 101, 3, 100, "100 or less."),
-        ("keepStatementsYears", 0, 1, 100, "1 or more."),
+        ("smtpPort", 0, 1, 65535, "At least 1."),
+        ("smtpPort", 65536, 1, 65535, "At most 65535."),
+        ("backupCopies", 2, 3, 365, "At least 3."),
+        ("lockoutFailures", 101, 3, 100, "At most 100."),
+        ("keepStatementsYears", 0, 1, 100, "At least 1."),
     ],
 )
 def test_a_number_out_of_its_range_is_worded_as_its_field_marks_it(key, value, lo, hi, words):
@@ -243,8 +243,8 @@ def test_a_timing_is_minutes_in_its_range(key, default, lo, hi, least, most):
     assert settings.coerce(key, lo) == lo
     assert settings.coerce(key, hi) == hi
     for value, detail, words in [
-        (lo - 1, f"at least {least}", f"{least} or more."),
-        (hi + 1, f"at most {most}", f"{most} or less."),
+        (lo - 1, f"at least {least}", f"At least {least}."),
+        (hi + 1, f"at most {most}", f"At most {most}."),
         ("8h", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
         (90.0, NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
         (True, NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
@@ -277,17 +277,17 @@ def refusal(check, value) -> tuple[str, str]:
 def test_a_whole_number_takes_both_ends_of_its_range_and_names_the_end_it_passed():
     check = settings._int(3, 100)
     assert [check(v) for v in (3, 4, 99, 100)] == [3, 4, 99, 100]
-    assert refusal(check, 2) == ("between 3 and 100", "3 or more.")
-    assert refusal(check, 101) == ("between 3 and 100", "100 or less.")
+    assert refusal(check, 2) == ("between 3 and 100", "At least 3.")
+    assert refusal(check, 101) == ("between 3 and 100", "At most 100.")
 
 
 def test_a_timing_takes_both_ends_and_its_steps_and_names_what_it_missed_as_durations():
     # S16.6: Watchlist quotes every 15 minutes to a day, in steps of 15 minutes (S12.13).
     check = settings._minutes(15, settings.DAY, 15)
     assert [check(v) for v in (15, 30, 1425, 1440)] == [15, 30, 1425, 1440]
-    assert refusal(check, 14) == ("at least 15m", "15m or more.")
-    assert refusal(check, 1441) == ("at most 1d", "1d or less.")
-    assert refusal(check, 20) == ("in steps of 15m", "In steps of 15m.")
+    assert refusal(check, 14) == ("at least 15m", "At least 15m.")
+    assert refusal(check, 1441) == ("at most 1d", "At most 1d.")
+    assert refusal(check, 20) == ("in steps of 15m", "Must be in steps of 15m.")
     for value in (True, False, 30.0, "30m", None):
         assert refusal(check, value) == (
             "a duration in whole minutes",
@@ -321,8 +321,8 @@ def test_an_optional_whole_number_is_none_or_a_whole_number_in_its_range():
     # S16.17: keepStatementsYears is none (kept for ever) or 1 to 100 years.
     check = settings._optional_int(1, 100)
     assert [check(v) for v in (None, 1, 100)] == [None, 1, 100]
-    assert refusal(check, 0) == ("between 1 and 100", "1 or more.")
-    assert refusal(check, 101) == ("between 1 and 100", "100 or less.")
+    assert refusal(check, 0) == ("between 1 and 100", "At least 1.")
+    assert refusal(check, 101) == ("between 1 and 100", "At most 100.")
     assert refusal(check, "") == ("a whole number", "Must be a whole number.")
 
 

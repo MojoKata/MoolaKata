@@ -117,9 +117,8 @@ def _many_addresses(n: int) -> str:
             20,
             "walletKeys",
             "secret-refused",
-            "That looks like a seed phrase. MoolaKata never accepts one, and nothing was saved: "
-            "enter an extended public key (xpub, ypub or zpub), a public descriptor or addresses "
-            "instead.",
+            "Secrets aren't accepted: that looks like a seed phrase. Nothing was saved. Enter an "
+            "extended public key (xpub, ypub or zpub), a public descriptor or addresses instead.",
         ),
         (
             lambda: _many_addresses(1001),
@@ -133,14 +132,14 @@ def _many_addresses(n: int) -> str:
             0,
             "gapLimit",
             "gap-invalid",
-            "From 1 to 200 unused addresses: 20 is usual.",
+            "Must be from 1 to 200 unused addresses: 20 is usual.",
         ),
         (
             lambda: ZPUB,
             201,
             "gapLimit",
             "gap-invalid",
-            "From 1 to 200 unused addresses: 20 is usual.",
+            "Must be from 1 to 200 unused addresses: 20 is usual.",
         ),
     ],
     ids=["too-long", "secret", "too-many", "gap-0", "gap-201"],

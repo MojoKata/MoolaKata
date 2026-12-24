@@ -902,7 +902,9 @@ def add_left_out(s: Session, account: Account, user_id: str, imp: Import, which:
         start = loan_start(srv, account)
         for n, i in enumerate(which):
             if i not in kept or i in which[:n]:
-                raise refuse(f"rows.{n}", "row-unknown", f"One of the {len(kept)} rows left out.")
+                raise refuse(
+                    f"rows.{n}", "row-unknown", f"Must be one of the {len(kept)} rows left out."
+                )
         for n, i in enumerate(which):
             if start is not None and kept[i].date < start:
                 raise refuse(f"rows.{n}", "date-before-loan", _before_start(kept[i].amount, start))

@@ -103,11 +103,14 @@ def _address_refused(address: str) -> str | None:
         u = urlsplit(address)
         u.port  # noqa: B018 - a port that isn't a number raises here
     except ValueError:
-        return "An https address."
+        return "Must be an https address."
     if u.scheme != "https" or not u.hostname:
-        return "An https address."
+        return "Must be an https address."
     if "@" in u.netloc:
-        return "An https address, without a user name or password: those go in the credentials."
+        return (
+            "Must be an https address, without a user name or password: those "
+            "go in the credentials."
+        )
     return None
 
 
@@ -132,7 +135,9 @@ def _check_settings(driver: str, settings: dict) -> dict:
             if v is None:
                 continue
             if isinstance(v, bool) or not str(v).strip().isdigit() or not 1 <= int(v) <= 90:
-                errors.append(FieldError(f"settings.{key}", "settings-invalid", "1 to 90 days."))
+                errors.append(
+                    FieldError(f"settings.{key}", "settings-invalid", "Must be 1 to 90 days.")
+                )
                 continue
             out[key] = int(v)
             continue
@@ -145,7 +150,7 @@ def _check_settings(driver: str, settings: dict) -> dict:
                 out[key] = v.strip()
             continue
         if not isinstance(v, str) or not v.strip():
-            errors.append(FieldError(f"settings.{key}", "settings-missing", "Needed."))
+            errors.append(FieldError(f"settings.{key}", "settings-missing", "Must be filled in."))
             continue
         if len(v) > 500:
             errors.append(FieldError(f"settings.{key}", "settings-invalid", "Too long."))
@@ -183,14 +188,16 @@ def list_connections(request: Request, c: Caller = Depends(caller)):
 
 def _make(s, c: Caller, body: NewConnection, connection_id: str) -> Connection:
     if body.driver not in DRIVERS:
-        raise refuse("driver", "driver-invalid", "Schwab or OFX Direct Connect.")
+        raise refuse("driver", "driver-invalid", "Must be Schwab or OFX Direct Connect.")
     label = body.label.strip()
     if not 1 <= len(label) <= 60:
-        raise refuse("label", "label-invalid", "A name to tell it apart: up to 60 letters.")
+        raise refuse(
+            "label", "label-invalid", "Must be a name to tell it apart, of up to 60 letters."
+        )
     settings = _check_settings(body.driver, body.settings)
     row = manage.paired(s)
     if row is None:
-        raise refuse(None, "no-connector", "No MoolaKata Connector is paired.", 409)
+        raise refuse(None, "no-connector", "Not paired: pair a connector first.", 409)
     twice = s.scalars(
         select(Connection).where(
             Connection.ownerId == c.id,
@@ -274,11 +281,11 @@ def _connection_current(ctx, row: Connection) -> dict:
 def _connection_update(ctx, row: Connection, body: ConnectionRecord) -> None:
     c = ctx.caller
     if body.driver != row.driver:
-        raise refuse("driver", "driver-fixed", "A connection keeps its driver; make another.")
+        raise refuse("driver", "driver-fixed", "Can't change a connection's driver: make another.")
     changed = []
     label = body.label.strip()
     if not 1 <= len(label) <= 60:
-        raise refuse("label", "label-invalid", "A name: up to 60 letters.")
+        raise refuse("label", "label-invalid", "Must be a name of up to 60 letters.")
     if label != row.label:
         row.label = label
         changed.append("label")

@@ -579,7 +579,7 @@ def test_lots_are_picked_for_a_live_sale_of_an_account_the_caller_writes(server,
     assert refusals(save_picks(jane, (gone["id"], lot, "1"))[0]) == (422, unknown)
     assert refusals(save_picks(jane, (buy["id"], lot, "1"))[0]) == (
         422,
-        [("saleId", "pick-not-a-sale", "Lots are picked for a sale.")],
+        [("saleId", "pick-not-a-sale", "Not a sale: lots are picked for a sale.")],
     )
     saved(save_picks(jane, (sale, lot, "1"))[0])
     (pick,) = picks_of(jane, sale)
@@ -622,13 +622,13 @@ def test_a_pick_is_of_a_live_lot_of_the_sales_holding_and_more_than_none(jane):
     ):
         assert refusals(save_picks(jane, (sale, lot, "1"))[0]) == (
             422,
-            [("lotId", "lot-unknown", "Choose a lot of this holding.")],
+            [("lotId", "lot-unknown", "Must be a lot of this holding.")],
         ), lot
     ibm = held[("IBM", "2025-01-06")]["lotId"]
     for none in ("0", "-1"):
         assert refusals(save_picks(jane, (sale, ibm, none))[0]) == (
             422,
-            [("quantity", "quantity-invalid", "More than none.")],
+            [("quantity", "quantity-invalid", "Must be more than none.")],
         ), none
     assert saved(save_picks(jane, (sale, ibm, "1"))[0])["quantity"] == "1.0"
 
@@ -648,11 +648,11 @@ def test_the_lots_picked_come_to_no_more_than_the_sale_and_what_each_lot_held(ja
     held = lots_on(jane, brk, "2026-04-01")
     older, newer = held[("IBM", "2025-01-06")]["lotId"], held[("IBM", "2025-06-02")]["lotId"]
     later = held[("IBM", "2026-04-01")]["lotId"]
-    over = [("quantity", "picks-over", "The lots picked come to more than the sale.")]
+    over = [("quantity", "picks-over", "Too much: the lots picked come to more than the sale.")]
     assert refusals(save_picks(jane, (sale, older, "6"))[0]) == (422, over)
     assert refusals(save_picks(jane, (sale, later, "1"))[0]) == (
         422,
-        [("quantity", "pick-over", "More than the lot held that day.")],
+        [("quantity", "pick-over", "Too much: more than the lot held that day.")],
     )
     r, ids = save_picks(jane, (sale, older, "5"), (small, newer, "3"))
     assert refusals(r) == (422, over)
@@ -678,7 +678,7 @@ def test_a_pick_keeps_its_sale_and_lot_and_one_taken_away_is_gone(jane):
     older, newer = held[("IBM", "2025-01-06")]["lotId"], held[("IBM", "2025-06-02")]["lotId"]
     saved(save_picks(jane, (sale, older, "2"))[0])
     (pick,) = picks_of(jane, sale)
-    fixed = (422, [("lotId", "pick-fixed", "A pick keeps its sale and lot.")])
+    fixed = (422, [("lotId", "pick-fixed", "Can't change a pick's sale or lot.")])
     assert refusals(change(jane, "LotPk", pick, lotId=newer)) == fixed
     assert refusals(change(jane, "LotPk", pick, saleId=other)) == fixed
     pick = saved(change(jane, "LotPk", pick, quantity="3"))

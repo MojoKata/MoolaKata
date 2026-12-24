@@ -41,8 +41,8 @@ def test_changing_the_time_zone_asks_since_when(browser, household):
         assert page.input_value("#f-since-when") == shown, "a move: today, where it is now"
         page.fill("#f-since-when", "")
         page.get_by_role("button", name="Save", exact=True).first.click()
-        wait(page, '.field:has(#f-since-when) .err:has-text("The date it is in effect from.")',
-             problems)  # fmt: skip
+        wait(page, '.field:has(#f-since-when) .err:has-text("Must be the date it is in effect '
+             'from.")', problems)  # fmt: skip
         assert h.c.get("/ui/api/profile").json()["timeZone"] == was, "nothing saved"
         assert [x for x in problems if "422" not in x] == []
         problems.clear()  # the refusal asked for

@@ -62,21 +62,22 @@ def problem(r, status, code, words):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"name": ""}, "name", "name-invalid", "A name, up to 80 characters."),
-        ({"name": " "}, "name", "name-invalid", "A name, up to 80 characters."),
+        ({"name": ""}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
+        ({"name": " "}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
         ({"name": "Ruth\tDoe"}, "name", "name-invalid", people.ONE_LINE),
-        ({"name": "A" * 81}, "name", "name-invalid", "A name, up to 80 characters."),
-        ({"sex": "other"}, "sex", "sex-invalid", "Female or male."),
-        ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "month-invalid", "A month, 1 to 12."),
-        ({"birthMonth": 5, "birthDay": 32}, "birthDay", "day-invalid", "A day, 1 to 31."),
-        ({"birthMonth": 5}, "birthDay", "birthday-incomplete", "A month and a day."),
-        ({"birthDay": 5}, "birthDay", "birthday-incomplete", "A month and a day."),
-        ({"birthYear": 1905}, "birthYear", "year-invalid", "A year of birth."),
-        ({"birthYear": 2027}, "birthYear", "year-invalid", "A year of birth."),
+        ({"name": "A" * 81}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
+        ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
+        ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "month-invalid",
+         "Must be a month, 1 to 12."),
+        ({"birthMonth": 5, "birthDay": 32}, "birthDay", "day-invalid", "Must be a day, 1 to 31."),
+        ({"birthMonth": 5}, "birthDay", "birthday-incomplete", "Must be a month and a day."),
+        ({"birthDay": 5}, "birthDay", "birthday-incomplete", "Must be a month and a day."),
+        ({"birthYear": 1905}, "birthYear", "year-invalid", "Must be a year of birth."),
+        ({"birthYear": 2027}, "birthYear", "year-invalid", "Must be a year of birth."),
         ({"diedOn": "2026-10-14"}, "diedOn", "died-on-invalid",
-         "A day since their birth, not ahead."),
+         "Must be a day since their birth, not ahead."),
         ({"birthYear": 1950, "diedOn": "1949-12-31"}, "diedOn", "died-on-invalid",
-         "A day since their birth, not ahead."),
+         "Must be a day since their birth, not ahead."),
     ],
 )  # fmt: skip
 def test_a_persons_fields_are_refused_at_their_field(two, fields, field, code, words):
@@ -118,7 +119,7 @@ def test_a_persons_fields_refused_together_lead_with_the_first():
     assert (p.status, p.code, p.detail) == (422, "name-invalid", people.ONE_LINE)
     assert [(x.field, x.code, x.message) for x in p.errors] == [
         ("name", "name-invalid", people.ONE_LINE),
-        ("sex", "sex-invalid", "Female or male."),
+        ("sex", "sex-invalid", "Must be female or male."),
     ]
 
 
@@ -465,7 +466,7 @@ def test_a_new_person_of_a_name_here_is_added_once_both_birth_years_tell_them_ap
     assert add(jane, "ruth doe", birthYear=1960)["birthYear"] == 1960
     refused(make(jane, "Persn", name="Ruth Doe", sex="female", differentPerson=True),
             "birthYear", "not-told-apart",
-            "Give both birth years, different ones, to tell them apart.")  # fmt: skip
+            "Must tell them apart: give both birth years, different ones.")  # fmt: skip
 
 
 def test_a_person_renamed_to_a_name_here_is_refused_unless_both_birth_years_tell_them_apart(two):
@@ -502,12 +503,12 @@ def test_a_relationship_is_refused_at_its_field(two):
     lisa = add(jane, "Lisa Doe")
     rel = {"person1Id": a, "person2Id": lisa["id"]}
     refused(make(jane, "Rltn", **rel, relation="cousin"), "relation", "relation-invalid",
-            "One of the relations.")  # fmt: skip
+            "Must be one of the relations.")  # fmt: skip
     refused(make(jane, "Rltn", person1Id=a, person2Id=a, relation="family"), "person2Id",
-            "same-person", "Two different people.")  # fmt: skip
+            "same-person", "Must be two different people.")  # fmt: skip
     refused(make(jane, "Rltn", **rel, relation="family", fromDate="2020-01-02",
                  toDate="2020-01-01"), "toDate", "dates-invalid",
-            "It ends after it begins.")  # fmt: skip
+            "Must end after it begins.")  # fmt: skip
     relate(jane, a, lisa["id"], "friend", fromDate="2020-01-01")
     refused(make(jane, "Rltn", **rel, relation="friend", fromDate="2020-01-01"), "relation",
             "relationship-exists", "That relationship is already here.", 409)  # fmt: skip
@@ -819,16 +820,16 @@ def test_a_relationships_refusals_are_all_given_the_first_its_problems_own(db):
         with pytest.raises(Problem) as e:
             people.check(s, bad)
     assert (e.value.status, e.value.code, e.value.detail) == (
-        422, "relation-invalid", "One of the relations.")  # fmt: skip
+        422, "relation-invalid", "Must be one of the relations.")  # fmt: skip
     assert e.value.errors == [
-        FieldError("relation", "relation-invalid", "One of the relations."),
-        FieldError("person2Id", "same-person", "Two different people."),
+        FieldError("relation", "relation-invalid", "Must be one of the relations."),
+        FieldError("person2Id", "same-person", "Must be two different people."),
     ]
 
 
 def test_a_relationship_ends_after_the_day_it_begins(db):
     """S10.10.4: a relationship holds from its start up to, not on, its end, so one ending
-    the day it begins never held: refused at its end, "It ends after it begins." (See GH
+    the day it begins never held: refused at its end, "Must end after it begins." (See GH
     #744)."""
     day = dt.date(2020, 1, 1)
     with db.tx(unscoped="test") as s:
@@ -837,7 +838,7 @@ def test_a_relationship_ends_after_the_day_it_begins(db):
                             relation="friend", fromDate=day, toDate=day)  # fmt: skip
         with pytest.raises(Problem) as e:
             people.check(s, same)
-    assert e.value.errors == [FieldError("toDate", "dates-invalid", "It ends after it begins.")]
+    assert e.value.errors == [FieldError("toDate", "dates-invalid", "Must end after it begins.")]
 
 
 def test_at_most_one_spouse_at_a_time_a_marriage_ending_the_day_the_other_begins(db):
@@ -1388,8 +1389,8 @@ def test_a_person_of_neither_sex_is_refused_at_sex_in_its_words(db):
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         422,
         "sex-invalid",
-        "Female or male.",
-        [FieldError("sex", "sex-invalid", "Female or male.")],
+        "Must be female or male.",
+        [FieldError("sex", "sex-invalid", "Must be female or male.")],
     )
 
 

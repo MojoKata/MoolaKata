@@ -339,7 +339,7 @@ def test_a_trades_fees_are_typed_a_blank_or_less_than_none_refused(server, kind)
              "amount": "50.00" if kind in ("sell", "transfer-out") else "-50.00"}  # fmt: skip
     if kind == "transfer-in":
         trade["amount"] = "0.00"
-    refusal = [("fees", "fees-invalid", "Zero or more.")]
+    refusal = [("fees", "fees-invalid", "Must be zero or more.")]
     for fees in (None, "-0.01"):
         r = create(c, "Txn", **trade, fees=fees)
         assert r.status_code == 422, r.text
@@ -750,7 +750,9 @@ def test_a_typed_balance_changes_in_place_and_one_from_a_file_never(server):
     an = saved(create(c, "Anchr", accountId=a["id"], date="2026-09-10", balance="990.00"))
     r = change(c, "Anchr", an, accountId=other["id"])
     assert r.status_code == 422, r.text
-    assert refusals(r) == [("accountId", "anchor-fixed", "A balance stays with its account.")]
+    assert refusals(r) == [
+        ("accountId", "anchor-fixed", "Can't move a balance to another account.")
+    ]
     tomorrow = (clock.today() + dt.timedelta(days=1)).isoformat()
     future = [("date", "date-in-future", "A reported balance can't be in the future.")]
     r = change(c, "Anchr", an, date=tomorrow)
@@ -772,7 +774,7 @@ def test_a_typed_balance_changes_in_place_and_one_from_a_file_never(server):
         filed = {"id": filed.id, "version": filed.version}
     r = change(c, "Anchr", filed, balance="1.00")
     assert refusals(r) == [
-        (None, "anchor-imported", "A balance from a file changes with the file.")
+        (None, "anchor-imported", "Can't change it: a balance from a file changes with the file.")
     ], r.text
     gone = [(None, "not-found", "Not found")]
     r = change(sign_in(server, "john"), "Anchr", an, balance="1.00")
@@ -811,17 +813,17 @@ def test_a_typed_balance_keeps_its_note_trimmed_and_is_logged_for_its_owner(serv
 INTERVAL = "statement-interval-invalid"
 # Each field's refusal, in its own words (R3.7).
 REFUSED_WORDS = {
-    "lotMethod": "FIFO, LIFO, HIFO, specific identification or average cost.",
-    "keptBy": "Imports, manual or bitcoin.",
-    "notes": "Notes are up to 20,000 characters.",
-    "closedOn": "The day it closed: today or earlier.",
-    "statementInterval": "Monthly, quarterly, yearly or none.",
-    "statementIntervalDismissed": "An interval.",
-    "withdrawalsAMonth": "A savings account's limit: 1 to 99, or empty.",
-    "hsaCoverage": "An HSA's coverage: self-only or family.",
-    "type": "An account keeps its type.",
-    "name": "Enter a name of up to 80 characters.",
-    "openingDate": "An opening balance needs its date, and a date its balance.",
+    "lotMethod": "Must be FIFO, LIFO, HIFO, specific identification or average cost.",
+    "keptBy": "Must be imports, manual or bitcoin.",
+    "notes": "At most 20,000 characters.",
+    "closedOn": "Must be today or earlier.",
+    "statementInterval": "Must be monthly, quarterly, yearly or none.",
+    "statementIntervalDismissed": "Must be an interval.",
+    "withdrawalsAMonth": "Must be 1 to 99, or empty.",
+    "hsaCoverage": "Must be self-only or family.",
+    "type": "Can't change an account's type.",
+    "name": "Must be a name of 1 to 80 characters.",
+    "openingDate": "Must have both: an opening balance needs its date, and a date its balance.",
 }
 
 
@@ -1005,7 +1007,9 @@ def test_a_reconciliation_made_finished_stays_and_an_unfinished_one_may_go(serve
     fields = {"accountId": a["id"], "statementDate": "2026-09-30", "statementBalance": "100.00"}
     done = saved(create(c, "Recon", finished=True, **fields))
     assert done["finishedAt"]
-    stays = [(None, "reconciled", "A reconciled period stays as it was reconciled.")]
+    stays = [
+        (None, "reconciled", "Can't change a reconciled period: it stays as it was reconciled.")
+    ]
     r = change(c, "Recon", done, statementBalance="90.00")
     assert (r.status_code, refusals(r)) == (422, stays), r.text
     r = remove(c, "Recon", done)
@@ -1013,7 +1017,9 @@ def test_a_reconciliation_made_finished_stays_and_an_unfinished_one_may_go(serve
     open_ = reconcile(c, a["id"], "2026-10-31", "100.00")
     r = change(c, "Recon", open_, accountId=other["id"])
     assert r.status_code == 422, r.text
-    assert refusals(r) == [("accountId", "reconciliation-fixed", "It stays with its account.")]
+    assert refusals(r) == [
+        ("accountId", "reconciliation-fixed", "Can't move it to another account.")
+    ]
     saved(share(c, "account", a["id"], users={john: "read"}))
     read_only = [(None, "share-read-only", "You can read this account but not change it.")]
     r = change(sign_in(server, "john"), "Recon", open_, statementBalance="1.00")
@@ -1051,7 +1057,11 @@ def test_a_statement_counts_and_reconciles_its_accounts_ticked_transactions_to_i
     r = change(c, "Recon", first, finished=True)
     assert r.status_code == 422, r.text
     assert refusals(r) == [
-        ("finished", "not-balanced", "Tick transactions until the difference is zero.")
+        (
+            "finished",
+            "not-balanced",
+            "Not reconciled yet: tick transactions until the difference is zero.",
+        )
     ]
     first = saved(change(c, "Recon", first, statementBalance="70.00", finished=True))
     second = reconcile(c, a["id"], "2026-10-31", "63.00")
@@ -1079,21 +1089,23 @@ W = "Not a field of the kind chosen."
 
 TXN_REFUSED_WORDS = {
     "not-of-kind": W,
-    "kind-invalid": "Choose a kind of transaction.",
-    "note-required": "Say why the balance is adjusted.",
-    "corporate-kind": "Record it as a corporate action on Positions.",
-    "option-kind": "Add the trade from the account's Holdings or Positions: Add Trade.",
-    "kind-not-for-account": "Trades belong in an investing account.",
-    "amount-sign": "Foreign tax paid is money out: a negative amount.",
-    "category-unknown": "Choose a category.",
-    "instrument-unknown": "Choose an instrument.",
-    "symbol-invalid": "Enter a symbol such as VTI.",
-    "fees-invalid": "Zero or more.",
+    "kind-invalid": "Must be a kind of transaction.",
+    "note-required": "Must say why the balance is adjusted.",
+    "corporate-kind": "Not here: record it as a corporate action on Positions.",
+    "option-kind": (
+        "Not here: add the trade from the account's Holdings or Positions, with Add Trade."
+    ),
+    "kind-not-for-account": "Must be an investing account: trades belong in one.",
+    "amount-sign": "Must be negative: foreign tax paid is money out.",
+    "category-unknown": "Must be a category from the list.",
+    "instrument-unknown": "Must be an instrument from the list.",
+    "symbol-invalid": "Must be a symbol, such as VTI.",
+    "fees-invalid": "Must be zero or more.",
     "reimbursable-invalid": "Spending only, and no more than was spent.",
     "owed-by-too-long": "At most 80 characters.",
     "payee-too-long": "At most 200 characters.",
-    "choice-invalid": "Employee, employer, rollover or conversion.",
-    "year-invalid": "Enter a year.",
+    "choice-invalid": "Must be employee, employer, rollover or conversion.",
+    "year-invalid": "Must be a year.",
 }
 TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
 
@@ -1327,7 +1339,7 @@ def test_an_amount_changed_is_checked_as_it_is_sent(server):
     r = change(c, "Txn", t, amount="10.00")
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("amount", "amount-sign", "Foreign tax paid is money out: a negative amount.")
+        ("amount", "amount-sign", "Must be negative: foreign tax paid is money out.")
     ]
 
 
@@ -1348,7 +1360,7 @@ def test_a_trade_left_without_fees_keeps_them_until_its_fees_or_kind_change(serv
     r = edit(c, "Txn", path, kind="reinvest")
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("fees", "fees-invalid", "Zero or more.")
+        ("fees", "fees-invalid", "Must be zero or more.")
     ]
     assert saved(edit(c, "Txn", path, kind="reinvest", fees="0"))["kind"] == "reinvest"
 
@@ -1422,8 +1434,8 @@ def test_shares_moved_in_arrive_as_the_lots_typed_each_bought_by_that_day(server
     a = new_account(c, name="Brokerage", type="brokerage")["id"]
     move = {"accountId": a, "date": "2026-09-10", "kind": "transfer-in", "symbol": "KO",
             "quantity": "10", "amount": "0.00"}  # fmt: skip
-    unbalanced = ("transferLots", "lots-unbalanced", "The lots add up to the shares moved in.")
-    invalid = ("transferLots", "lot-invalid", "Each lot was bought by the day it moved in.")
+    unbalanced = ("transferLots", "lots-unbalanced", "Must add up to the shares moved in.")
+    invalid = ("transferLots", "lot-invalid", "Must be bought by the day it moved in.")
     for typed, refusal in (
         ([("2020-01-02", "9")], unbalanced),
         ([("2026-09-11", "10")], invalid),  # bought after it moved in
@@ -1494,7 +1506,7 @@ def test_a_split_is_of_a_known_transaction_not_a_trade_and_a_known_category(serv
     for txn in (new_id("Txn"), gone["id"]):  # the save finds no such record
         assert create(c, "Split", transactionId=txn, amount="-40.00").status_code == 404
     trade = ("transactionId", "split-trade", "A trade isn't split across categories.")
-    unknown = ("categoryId", "category-unknown", "Choose a category.")
+    unknown = ("categoryId", "category-unknown", "Must be a category from the list.")
     for txn, fields, refusal in (
         (bought["id"], {}, trade),
         (spent["id"], {"categoryId": new_id("Cat")}, unknown),
@@ -1568,11 +1580,13 @@ def test_every_kind_in_an_account_of_every_group_is_taken_or_refused_by_its_rule
             if want == "kind-not-for-account":
                 # In the words of the rule that refused it, at the kind.
                 if not atypes.investing(type_) and kind in HOLDING_KINDS:
-                    words = "Trades belong in an investing account."
+                    words = "Must be an investing account: trades belong in one."
                 elif not atypes.investing(type_) and kind == "capital-gain":
-                    words = "A capital-gain distribution belongs in an investing account."
+                    words = (
+                        "Must be an investing account: a capital-gain distribution belongs in one."
+                    )
                 else:
-                    words = "Record a purchase, improvement or sale on the item."
+                    words = "Not here: record a purchase, improvement or sale on the item."
                 assert (e["field"], e["message"]) == ("kind", words), (kind, type_)
 
 
@@ -1625,7 +1639,7 @@ def test_a_trade_names_its_holding_and_shares_each_missing_refused_on_its_own_fi
     make_user(server, "jane")
     c = sign_in(server, "jane")
     a = new_account(c, name="Brokerage", type="brokerage")["id"]
-    words = "A trade needs its instrument and quantity."
+    words = "Must have its instrument and quantity: a trade needs both."
     for kind in ("buy", "sell", "reinvest", "transfer-in", "transfer-out", "reward"):
         trade = {"accountId": a, "date": "2026-09-01", "amount": "-10.00", "kind": kind,
                  "price": "10"}  # fmt: skip
@@ -1802,7 +1816,8 @@ def test_a_reinvestments_income_is_never_paired_as_a_transfer(server):
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("transferWithId", "made-by-an-action",
-         "This came with the reinvestment of VXUS on Sep 4, 2026: change that, and this changes "
+         "Can't change its pairing. This came with the reinvestment of VXUS on Sep 4, 2026: "
+         "change that, and this changes "
          "with it.")
     ]  # fmt: skip
 
@@ -1902,7 +1917,10 @@ def test_a_new_accounts_fields_are_each_refused_on_their_own_in_their_words(serv
     )
     assert r.status_code == 422, r.text
     # A new account's type is chosen from the list, not kept.
-    new = {"type": "Choose an account type.", "mask": "The last four digits, such as 4821."}
+    new = {
+        "type": "Must be an account type.",
+        "mask": "Must be the last four digits, such as 4821.",
+    }
     words = REFUSED_WORDS | new
     codes = {
         "name": "name-invalid",

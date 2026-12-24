@@ -307,7 +307,7 @@ def test_a_custom_date_and_a_birthdays_receivers_are_refused_at_their_field(brow
     page.click(SAVE)
     err = f"{DIALOG} .field:has(#f-receivers) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "Whose birthday it is: one person."
+    assert page.locator(err).inner_text() == "Must be one person: whose birthday it is."
     # A custom occasion's date is typed as its month and day.
     choose(page, f"{DIALOG} #f-occasion", "custom")
     page.fill(f"{DIALOG} #f-occasion-name", "Graduation")
@@ -315,7 +315,7 @@ def test_a_custom_date_and_a_birthdays_receivers_are_refused_at_their_field(brow
     page.click(SAVE)
     date_err = f"{DIALOG} .field:has(#f-date) .err"
     wait(page, date_err, problems)
-    assert page.locator(date_err).inner_text() == "Type 06-05: the month, then the day."
+    assert page.locator(date_err).inner_text() == "Must be the month, then the day, such as 06-05."
     page.fill(f"{DIALOG} #f-date", "06-05")
     page.fill(f"{DIALOG} #f-year-it-began", "2024")
     page.click(SAVE)

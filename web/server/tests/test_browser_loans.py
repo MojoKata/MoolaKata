@@ -358,21 +358,21 @@ def test_the_plans_refusals_show_at_their_fields(browser, household, new_loan):
     page.fill("#f-extra-each-month", "-5")
     extra = page.locator("#f-extra-each-month")
     assert extra.input_value() == "100.00"
-    assert extra.get_attribute("data-tip") == "Digits and . only."
+    assert extra.get_attribute("data-tip") == "Invalid characters (allowed: digits and .)."
     # One that doesn't read is marked when left, and the plan stays as it was worked out.
     extra.fill("1.2.3")
     extra.press("Tab")
-    assert extra.get_attribute("data-tip") == "Type an amount, such as 1234.50."
+    assert extra.get_attribute("data-tip") == "Must be an amount, such as 1234.50."
     assert_outcome(page, plan(h, a, monthly="100"))
     extra.fill("100")
     worked_out(page, problems, lambda: page.fill("#f-monthly-from", ahead(6)))
     good = plan(h, a, monthly="100", monthlyFrom=ahead(6))
     worked_out(page, problems, lambda: page.fill("#f-monthly-until", ahead(3)))
-    assert page.locator("#f-monthly-until-err").inner_text() == "After the start."
+    assert page.locator("#f-monthly-until-err").inner_text() == "Must be after the start."
     page.get_by_role("button", name="Add Lump Sum").click()
     page.fill("#x-lump-date-0", ahead(2))
     worked_out(page, problems, lambda: page.fill("#x-lump-amount-0", "0"))
-    assert page.locator("#x-lump-amount-0-err").inner_text() == "More than zero."
+    assert page.locator("#x-lump-amount-0-err").inner_text() == "Must be more than zero."
     # Each refusal at its field alone, none again below the form; the last figures stay.
     assert page.locator('.card:has(h3:text("Your Plan")) .notice.bad').count() == 0
     assert_outcome(page, good)
@@ -399,7 +399,7 @@ def test_a_lump_sum_half_filled_is_left_out_then_refused_at_its_row(browser, hou
     page.fill("#x-lump-date-0", ahead(3))  # a date only
     page.fill("#x-lump-date-1", ahead(2))
     worked_out(page, problems, lambda: page.fill("#x-lump-amount-1", "0"))
-    assert page.locator("#x-lump-amount-1-err").inner_text() == "More than zero."
+    assert page.locator("#x-lump-amount-1-err").inner_text() == "Must be more than zero."
     assert page.locator("#x-lump-amount-0-err").count() == 0, "not the row left out"
     worked_out(page, problems, lambda: page.fill("#x-lump-amount-1", "5000"))
     assert_outcome(page, plan(h, a, lumps=[{"date": ahead(2), "amount": "5000"}]))
@@ -408,7 +408,7 @@ def test_a_lump_sum_half_filled_is_left_out_then_refused_at_its_row(browser, hou
     page.click(f'{SAVED} button:has-text("Save Plan")')
     wait(page, "#x-lump-amount-0-err", problems)
     said = page.locator("#x-lump-amount-0-err").inner_text()
-    assert said == "A date and an amount, or remove the lump sum."
+    assert said == "Must have a date and an amount, or remove the lump sum."
     assert page.locator("#x-lump-date-0-err, #x-lump-amount-1-err").count() == 0
     saved_plans = h.c.get(f"/ui/api/accounts/{a['id']}/loan/plans").json()["items"]
     assert [p["name"] for p in saved_plans] == []
@@ -688,7 +688,7 @@ def test_the_terms_form_refuses_what_a_loan_cant_be(browser, household, new_loan
     principal = page.locator("#f-original-principal")
     principal.fill("-5")
     assert principal.input_value() == ""
-    assert principal.get_attribute("data-tip") == "Digits and . only."
+    assert principal.get_attribute("data-tip") == "Invalid characters (allowed: digits and .)."
     page.get_by_role("button", name="Min: $0.00").click()
     assert principal.input_value() == "0.00"
     page.fill("#f-start-date", f"{months_back(6)}-01")
@@ -696,7 +696,7 @@ def test_the_terms_form_refuses_what_a_loan_cant_be(browser, household, new_loan
     page.fill("#f-interest-rate", "45")
     # Past 40%, the rate is marked when it is left (S12.18.3); the server refuses it at Save.
     page.keyboard.press("Tab")
-    assert page.locator("#f-interest-rate").get_attribute("data-tip") == "40% or less."
+    assert page.locator("#f-interest-rate").get_attribute("data-tip") == "At most 40%."
     page.fill("#f-draw-months", "800")
     page.click(".dialog footer button.primary")
     wait(page, "#f-term-months-err", problems)
@@ -705,9 +705,9 @@ def test_the_terms_form_refuses_what_a_loan_cant_be(browser, household, new_loan
         for f in ("term-months", "interest-rate", "draw-months")
     }
     assert said == {
-        "term-months": "Between 1 and 600 months.",
-        "interest-rate": "Between 0% and 40%.",
-        "draw-months": "Shorter than the term.",
+        "term-months": "Must be between 1 and 600 months.",
+        "interest-rate": "Must be between 0% and 40%.",
+        "draw-months": "Must be shorter than the term.",
     }
     assert page.locator("#f-original-principal-err").count() == 0
     assert page.locator(".dialog").count() == 1
@@ -764,7 +764,7 @@ def test_a_split_names_each_parts_category_and_whole_refuses_a_blank(browser, ho
     page.click(f"{form} button.primary:enabled")
     wait(page, "#f-budget-category-err", problems)
     said = page.locator("#f-budget-category-err").inner_text()
-    assert said in ("The category the whole payment counts in.", "Required.")
+    assert said in ("Must be the category the whole payment counts in.", "Must be filled in.")
     page.get_by_role("button", name="Use the default: Loan payments").click()
     assert picked(page, "#f-budget-category") == by_path["Loan payments"]
     page.click(f"{form} button.primary:enabled")

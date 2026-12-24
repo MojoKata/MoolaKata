@@ -189,7 +189,7 @@ def test_a_pick_of_a_lot_not_there_is_refused_at_the_lot(server):
         with pytest.raises(Problem) as e:
             T._pick_checked(ctx, body)
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        ("lotId", "lot-unknown", "Choose a lot of this holding.")
+        ("lotId", "lot-unknown", "Must be a lot of this holding.")
     ]
 
 

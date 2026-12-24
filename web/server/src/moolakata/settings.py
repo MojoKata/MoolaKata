@@ -33,11 +33,11 @@ def _int(lo: int, hi: int) -> Callable[[Any], int]:
     def check(v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
             raise Invalid("a whole number")
-        # Out of range is worded as the field marks it while typed (*3 or more.*).
+        # Out of range is worded as the field marks it while typed (*At least 3.*).
         if v < lo:
-            raise Invalid(f"between {lo} and {hi}", f"{lo} or more.")
+            raise Invalid(f"between {lo} and {hi}", f"At least {lo}.")
         if v > hi:
-            raise Invalid(f"between {lo} and {hi}", f"{hi} or less.")
+            raise Invalid(f"between {lo} and {hi}", f"At most {hi}.")
         return v
 
     return check
@@ -45,20 +45,20 @@ def _int(lo: int, hi: int) -> Callable[[Any], int]:
 
 def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
     """A length of time (S12.13), held in whole minutes: typed and shown as a duration, so its
-    range's ends, and the steps it is taken in, are named as durations (*1w or less.*)."""
+    range's ends, and the steps it is taken in, are named as durations (*At most 1w.*)."""
 
     def check(v: Any) -> int:
         if isinstance(v, bool) or not isinstance(v, int):
             raise Invalid("a duration in whole minutes")
         if v < lo:
             least = duration.format(dt.timedelta(minutes=lo))
-            raise Invalid(f"at least {least}", f"{least} or more.")
+            raise Invalid(f"at least {least}", f"At least {least}.")
         if v > hi:
             most = duration.format(dt.timedelta(minutes=hi))
-            raise Invalid(f"at most {most}", f"{most} or less.")
+            raise Invalid(f"at most {most}", f"At most {most}.")
         if v % step:
             each = duration.format(dt.timedelta(minutes=step))
-            raise Invalid(f"in steps of {each}", f"In steps of {each}.")
+            raise Invalid(f"in steps of {each}", f"Must be in steps of {each}.")
         return v
 
     return check
@@ -195,7 +195,7 @@ def _address(v: Any) -> str | None:
 AVATAR_IMAGE = re.compile(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+")
 AVATAR_MAX = 256 * 1024
 AVATAR_MUST = "a PNG, JPEG or WebP image of up to 192 KB"
-AVATAR_REFUSED = f"Use {AVATAR_MUST}."
+AVATAR_REFUSED = f"Must be {AVATAR_MUST}."
 
 
 # The household's avatar is on a color of the palette, kept as its key (S12.8.1, S16.1.1); a

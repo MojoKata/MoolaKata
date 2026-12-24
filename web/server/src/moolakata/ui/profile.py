@@ -191,11 +191,13 @@ def _show(s, u: User, wanted: list[str]) -> None:
     for pid in wanted:
         if pid not in mine:
             raise refuse(
-                "shownProjectionIds", "projection-unknown", "A projection shared with you."
+                "shownProjectionIds", "projection-unknown", "Must be a projection shared with you."
             )
         if mine[pid].mine:
             raise refuse(
-                "shownProjectionIds", "owner-sees-it", "Your own active projections always show."
+                "shownProjectionIds",
+                "owner-sees-it",
+                "Not needed: your own active projections always show.",
             )
     rows = {
         r.projectionId: r
@@ -263,7 +265,7 @@ def change(s, u: User, body, sent: set[str]) -> None:
     if "displayName" in sent:
         name = body.displayName.strip()
         if not name or len(name) > 80:
-            raise refuse("displayName", "name-invalid", "Enter a name of up to 80 characters.")
+            raise refuse("displayName", "name-invalid", "Must be a name of 1 to 80 characters.")
         if people.CONTROL.search(name):
             raise refuse("displayName", "name-invalid", people.ONE_LINE)
         if name != u.displayName:
@@ -279,34 +281,36 @@ def change(s, u: User, body, sent: set[str]) -> None:
         fields.append("avatar")
     if "sex" in sent:
         if body.sex not in people.SEXES:
-            raise refuse("sex", "sex-invalid", "Female or male.")
+            raise refuse("sex", "sex-invalid", "Must be female or male.")
         people.change(s, me, {"sex": body.sex})
         fields.append("sex")
     if sent & {"birthMonth", "birthDay", "birthYear"}:
         month, day, year = body.birthMonth, body.birthDay, body.birthYear
         if (month is None) != (day is None):
-            raise refuse("birthDay", "birthday-incomplete", "A month and a day.")
+            raise refuse("birthDay", "birthday-incomplete", "Must be a month and a day.")
         if month is not None and not (1 <= month <= 12 and 1 <= day <= 31):
-            raise refuse("birthDay", "day-invalid", "A day of the year.")
+            raise refuse("birthDay", "day-invalid", "Must be a day of the year.")
         if year is not None and not 1900 <= year <= 2100:
-            raise refuse("birthYear", "year-invalid", "Enter a year such as 1979.")
+            raise refuse("birthYear", "year-invalid", "Must be a year, such as 1979.")
         people.change(s, me, {"birthMonth": month, "birthDay": day, "birthYear": year})
         fields.append("birthday")
     if "alertEmails" in sent:
         if body.alertEmails not in ("each", "daily", "none"):
-            raise refuse("alertEmails", "choice-invalid", "Each alert, a daily summary or none.")
+            raise refuse(
+                "alertEmails", "choice-invalid", "Must be each alert, a daily summary or none."
+            )
         u.alertEmails = body.alertEmails
         fields.append("alertEmails")
     if "bitcoinUnit" in sent:
         if body.bitcoinUnit not in ("btc", "sats"):
-            raise refuse("bitcoinUnit", "choice-invalid", "BTC or sats.")
+            raise refuse("bitcoinUnit", "choice-invalid", "Must be BTC or sats.")
         u.bitcoinUnit = body.bitcoinUnit
         fields.append("bitcoinUnit")
     if "activeBudgetId" in sent:
         # The budget they follow from now on; the one before becomes a scenario, and nothing
         # is rewritten (S7.12.1).
         if body.activeBudgetId is None:
-            raise refuse("activeBudgetId", "budget-required", "Choose a budget to follow.")
+            raise refuse("activeBudgetId", "budget-required", "Must be a budget from the list.")
         b, _ = access.budget(s, u.id, body.activeBudgetId)
         u.activeBudgetId = b.id
         activity.record(s, "budget.activated", actor=u.id, subject_kind="budget",
@@ -426,13 +430,13 @@ def _zone_create(ctx, record_id: str, body: TimeZoneRecord) -> None:
     # A blank is refused, never read as Auto: the browser sends "auto" for it (R3.11).
     name = body.timeZone
     if name != "auto" and not timezones.valid(name):
-        raise refuse("timeZone", "zone-invalid", "Choose a time zone from the list.")
+        raise refuse("timeZone", "zone-invalid", "Must be a time zone from the list.")
     if body.since is None:
-        raise refuse("since", "since-required", "The date it is in effect from.")
+        raise refuse("since", "since-required", "Must be the date it is in effect from.")
     if body.since < user_zones.ALL_ALONG:
-        raise refuse("since", "since-invalid", "A date from 1900 on.")
+        raise refuse("since", "since-invalid", "Must be a date from 1900 on.")
     if user_zones.start(name, body.since) > clock.now():
-        raise refuse("since", "since-future", "Today or an earlier date.")
+        raise refuse("since", "since-future", "Must be today or earlier.")
     user_zones.change(s, u, record_id, name, body.since)
 
 
@@ -444,7 +448,11 @@ def _zone_editable(ctx, record_id: str) -> UserTimeZone:
 
 
 def _zone_kept(ctx, row, body=None) -> None:
-    raise refuse(None, "time-zone-kept", "Choose another time zone, from a date, to replace it.")
+    raise refuse(
+        None,
+        "time-zone-kept",
+        "Can't change it: choose another time zone, from a date, to replace it.",
+    )
 
 
 def _zone_read(ctx, record_id: str) -> TimeZoneEntry:

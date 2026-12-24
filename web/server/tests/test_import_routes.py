@@ -57,9 +57,14 @@ def test_an_upload_too_large_empty_or_not_a_statement_is_refused(server, jane):
         f"/ui/api/accounts/{a['id']}/statements/keep",
     ):
         r = jane.post(path, files={"file": ("big.csv", big)})
-        assert _refused(r) == (413, None, "too-large", "Files are up to 1 MB.")
+        assert _refused(r) == (413, None, "too-large", "Too large: files must be at most 1 MB.")
         r = jane.post(path, files={"file": ("empty.csv", b"")})
-        assert _refused(r) == (422, "file", "file-empty", "The file is empty.")
+        assert _refused(r) == (
+            422,
+            "file",
+            "file-empty",
+            "Empty file: choose one with something in it.",
+        )
     r = jane.post(f"/ui/api/accounts/{a['id']}/statements/keep", files={"file": ("a.csv", CSV)})
     assert _refused(r) == (415, None, "unsupported-type", "A statement: a PDF or a photo of one.")
 
@@ -271,14 +276,14 @@ def test_a_statements_save_and_keep_refuse_a_period_backwards_or_missing(server,
         422,
         "periodEnd",
         "period-backwards",
-        "The period ends before it starts.",
+        "Must end after it starts.",
     )
     keep = f"/ui/api/imports/{review['uploadId']}/keep"
     assert _refused(jane.post(keep, json={"periodStart": "2026-09-01"})) == (
         422,
         "periodEnd",
         "period-missing",
-        "The period the statement covers.",
+        "Must be the period the statement covers.",
     )
     r = jane.post(keep, json={"periodStart": "2026-10-01", "periodEnd": "2026-09-30"})
     assert _refused(r)[1:3] == ("periodEnd", "period-backwards")
@@ -304,7 +309,7 @@ def test_a_statement_that_doesnt_add_up_is_refused_by_how_much_and_a_line_left_o
         422,
         "acceptDifference",
         "statement-does-not-add-up",
-        "The transactions are 3,079.42 short of the closing balance. "
+        "Not balanced: the transactions are 3,079.42 short of the closing balance. "
         "Correct them, or accept the difference.",
     )
     r = jane.post(url, json={**body, "acceptDifference": True})
@@ -457,7 +462,12 @@ def test_a_part_that_isnt_one_of_the_statements_is_refused(server, jane):
     url = f"/ui/api/imports/{review['uploadId']}/statement"
     for part in (None, 2, -1):
         r = jane.post(url, json=_body(review["parts"][0], part=part, accountId=checking["id"]))
-        assert _refused(r) == (422, "part", "part-unknown", "One of the statement's 2 parts.")
+        assert _refused(r) == (
+            422,
+            "part",
+            "part-unknown",
+            "Must be one of the statement's 2 parts.",
+        )
 
 
 def test_a_statement_of_no_institution_teaches_no_layout_and_a_second_teaches_its_own(server, jane):
@@ -522,7 +532,7 @@ def test_a_statement_teaches_each_kept_lines_section_as_it_was_read_by_its_line_
             {
                 "field": "rows.5.line",
                 "code": "line-unknown",
-                "message": f"One of the {read} lines the statement was read as.",
+                "message": f"Must be one of the {read} lines the statement was read as.",
             }
         ]
     # The first payroll's words changed, only its line finds it: the second, left out, is the
@@ -608,11 +618,16 @@ def test_a_brokerage_save_refuses_what_isnt_its_statement(server, jane):
         422,
         "periodEnd",
         "period-backwards",
-        "The period ends before it starts.",
+        "Must end after it starts.",
     )
     stranger = {"label": "X", "instrumentId": "Instr_01m8gc3c7ceds8ftpyrfccktqg", "cash": False}
     r = jane.post(url, json={**body, "positions": [stranger]})
-    assert _refused(r) == (422, "positions", "instrument-unknown", "One of the instruments here.")
+    assert _refused(r) == (
+        422,
+        "positions",
+        "instrument-unknown",
+        "Must be one of the instruments here.",
+    )
     bank = new_account(jane, institution="UMB Bank")
     other = _import(jane, bank["id"], text_pdf(UMB.splitlines()))["result"]
     r = jane.post(f"/ui/api/imports/{other['uploadId']}/brokerage", json=body)
@@ -643,7 +658,11 @@ def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server
         ([*sent, {"label": "", "cash": False}], None),
     ]:
         r = jane.post(url, json={**body, "positions": positions})
-        message = f"A position needs its name ({named})." if named else "A position needs its name."
+        message = (
+            f"Must have a name for each position ({named})."
+            if named
+            else "Must have a name for each position."
+        )
         assert _refused(r) == (422, "positions", "position-unnamed", message)
     r = jane.post(url, json={**body, "positions": sent})
     assert r.status_code == 200, r.text
@@ -740,13 +759,13 @@ def test_a_row_left_out_is_never_made_or_changed_by_a_save_and_says_so(server):
     assert (e["field"], e["code"], e["message"]) == (
         None,
         "left-out-kept",
-        "A row left out is kept by its import, never made here.",
+        "Can't add a row left out here: it is kept by its import.",
     )
     [e] = change(c, "ImpLO", payment, reason="changed").json()["errors"]
     assert (e["field"], e["code"], e["message"], e["id"]) == (
         None,
         "left-out-unchanged",
-        "A row left out is added or left out, never changed.",
+        "Can't change a row left out: add it, or leave it out.",
         payment["id"],
     )
     assert _kept(c, imp)[0] == payment
@@ -900,7 +919,12 @@ def test_a_statements_part_is_refused_as_it_is_decided_without_an_account_it_may
     part = review["parts"][1]
     url = f"/ui/api/imports/{review['uploadId']}/statement"
     r = jane.post(url, json=_body(part, part=1))
-    assert _refused(r) == (422, "accountId", "account-missing", "The account this part goes to.")
+    assert _refused(r) == (
+        422,
+        "accountId",
+        "account-missing",
+        "Must be the account this part goes to.",
+    )
     r = jane.post(url, json=_body(part, part=1, accountId=savings["id"]))
     assert _refused(r) == (
         403,

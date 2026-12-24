@@ -143,7 +143,7 @@ def _read(ctx, cat_id: str) -> CategoryOut:
 def _name(s, raw: str, parent_id: str | None, but: str | None = None) -> str:
     name = raw.strip()
     if not name or len(name) > cats.NAME_MAX or "›" in name:
-        raise refuse("name", "name-invalid", "Enter a name of up to 60 characters, without ›.")
+        raise refuse("name", "name-invalid", "Must be a name of 1 to 60 characters, without ›.")
     if cats.name_taken(s, name, parent_id, but):
         where = "at the top level" if parent_id is None else "beside it"
         raise refuse("name", "name-taken", f"There is a category with this name {where} already.")
@@ -156,21 +156,23 @@ def _parent(s, parent_id: str | None, cat: Category | None = None) -> None:
     parent = s.get(Category, parent_id)
     if parent is None or parent.deleted or parent.parentId or (cat and parent.id == cat.id):
         raise refuse(
-            "parentId", "parent-invalid", "Categories have two levels: choose a top-level one."
+            "parentId",
+            "parent-invalid",
+            "Must be a top-level category: categories have two levels.",
         )
     if cat is not None and cats.children(s, cat.id):
         raise refuse(
             "parentId",
             "parent-invalid",
-            "It has categories of its own, and categories have two levels: it stays at the top.",
+            "Must stay at the top: it has categories of its own, and categories have two levels.",
         )
 
 
 def _kind_and_tag(kind: str, tag: str | None) -> None:
     if kind not in cats.KINDS:
-        raise refuse("kind", "kind-invalid", "Expense, income, savings or transfer.")
+        raise refuse("kind", "kind-invalid", "Must be expense, income, savings or transfer.")
     if tag is not None and tag not in cats.TAX_TAGS:
-        raise refuse("taxTag", "tax-tag-invalid", "Choose one of the tax tags, or none.")
+        raise refuse("taxTag", "tax-tag-invalid", "Must be one of the tax tags, or none.")
 
 
 def _record(ctx, kind: str, cat: Category, **detail) -> None:
@@ -224,7 +226,9 @@ def _retention(ctx, years: int | None) -> None:
     if not ctx.caller.admin:
         raise refuse("keepReceiptsYears", "admins-only", "Only admins can do this.", 403)
     if years is not None and not 1 <= years <= 100:
-        raise refuse("keepReceiptsYears", "years-invalid", "A whole number of years from 1.")
+        raise refuse(
+            "keepReceiptsYears", "years-invalid", "Must be a whole number of years, from 1."
+        )
 
 
 def _why_not(ctx, cat: Category) -> str:
@@ -253,7 +257,7 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
             raise refuse(
                 "kind",
                 "category-kept",
-                "MoolaKata counts in this category by its own rules: its kind stays.",
+                "Can't change its kind: this category is counted by its own rules.",
             )
         maker = cat.createdById == ctx.caller.id and not cat.builtIn
         if not ctx.caller.admin and not (maker and cat.id not in _used(s, [cat.id])):
@@ -309,15 +313,19 @@ def _category_delete(ctx, cat: Category) -> None:
     s = ctx.s
     if cats.server_named(cat):
         raise refuse(
-            None, "category-kept", "MoolaKata counts in this category by its own rules: it stays."
+            None,
+            "category-kept",
+            "Can't delete it: this category is counted by its own rules, so it stays.",
         )
     if cat.id in _used(s, [cat.id]):
         mine, unseen = _counts(s, cat.id)
         raise refuse(
             None,
             "category-in-use",
-            f"It's in use: {uses_words(mine.count, unseen)}."
-            " An admin can merge it into another category.",
+            (
+                f"Can't delete it: it's in use ({uses_words(mine.count, unseen)}). An "
+                "admin can merge it into another category."
+            ),
         )
     maker = cat.createdById == ctx.caller.id and not cat.builtIn
     if not ctx.caller.admin and not maker:
@@ -477,7 +485,7 @@ def _merge_plan(s, c: Caller, cat_id: str, body: MergeIn) -> cats.Plan:
         raise Problem(404, "not-found", "Not found")
     target = s.get(Category, body.into)
     if target is None or target.deleted:
-        raise refuse("into", "category-unknown", "Choose a category.")
+        raise refuse("into", "category-unknown", "Must be a category from the list.")
     try:
         return cats.plan(s, source, target, body.children)
     except cats.Refused as e:

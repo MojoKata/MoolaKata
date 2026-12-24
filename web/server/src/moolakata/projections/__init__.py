@@ -330,7 +330,7 @@ def people_of(s: Session, inputs: dict) -> list[dict]:
         row = person_row(s, p.get("personId"))
         if row is None:
             errors.append(
-                {"field": f"inputs.people.{i}.personId", "message": "Choose who this is."}
+                {"field": f"inputs.people.{i}.personId", "message": "Must say who this is."}
             )
         elif row.birthYear is None:
             errors.append({"field": f"inputs.people.{i}.birthYear", "message": no_birth_year(row)})
@@ -338,7 +338,9 @@ def people_of(s: Session, inputs: dict) -> list[dict]:
             out.append({"personId": row.id, "name": row.name, "birthYear": row.birthYear,
                         "retireAge": int(p["retireAge"])})  # fmt: skip
     if errors or not out:
-        raise Unready(errors or [{"field": "inputs.people", "message": "One person, or a couple."}])
+        raise Unready(
+            errors or [{"field": "inputs.people", "message": "Must be one person, or a couple."}]
+        )
     return out
 
 
@@ -450,7 +452,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     base = base_of(s, p, viewer)
     if base.unchosen:
         # Its owner chooses again what it is built on, as a save of it asks (R3.11).
-        raise Unready([{"field": "builtOn", "message": "Choose a portfolio."}])
+        raise Unready([{"field": "builtOn", "message": "Must have a portfolio: choose one."}])
     today = clock.today()
     year = today.year
     retire_index = target_index = None

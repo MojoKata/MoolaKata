@@ -145,7 +145,7 @@ def test_only_the_person_their_creator_or_an_admin_changes_them(server, two):
     r = remove(jane, "Persn", jane.get(f"/ui/api/persons/{mine}").json())
     assert r.status_code == 422
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "person-is-user", "A user's person stays; make the user inactive.")
+        (None, "person-is-user", "Can't delete a user's person: make the user inactive.")
     ]
 
 
@@ -540,7 +540,11 @@ def test_a_person_who_is_a_user_is_never_made_private(server, two, admin_client)
         r = change(c, "Persn", c.get(f"/ui/api/persons/{pid}").json(), private=True)
         assert r.status_code == 422, r.text
         assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-            ("private", "person-is-user", "A user is seen by the whole household.")
+            (
+                "private",
+                "person-is-user",
+                "Can't make a user private: a user is seen by the whole household.",
+            )
         ]
     assert not jane.get(f"/ui/api/persons/{bob['id']}").json()["private"]
 

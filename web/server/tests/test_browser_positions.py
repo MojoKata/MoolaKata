@@ -355,7 +355,7 @@ def test_an_option_trade_recorded_from_positions_says_what_it_comes_to(browser, 
     assert reset.is_disabled()
     page.fill("#f-fees", "")
     page.click(".dialog footer button.primary")
-    wait(page, '.dialog :text("Zero or more.")', problems)
+    wait(page, '.dialog :text("Must be zero or more.")', problems)
     reset.click()
     assert page.input_value("#f-fees") == "0.65"
     page.click(".dialog footer button.primary")
@@ -777,7 +777,7 @@ def test_an_adjusted_underlying_gives_its_contracts_a_new_root(browser, househol
     page.get_by_role("button", name="Adjust 1 contract").click()
     # The refusal marks its cell, its reason the cell's tooltip (S12.20.13).
     root = grid_cell(contract, column_of(adjust, "New Root"))
-    expect(root).to_have_attribute("data-tip", "The new root, such as XYZ1.")
+    expect(root).to_have_attribute("data-tip", "Must be the new root, such as XYZ1.")
     assert [p for p in problems if "/options/adjust" not in p] == [] and len(problems) == 1
     problems.clear()
     changed_cell(adjust, contract, "New Root", "ZAJ1")

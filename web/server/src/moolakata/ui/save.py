@@ -218,7 +218,9 @@ def _new_id(ctx: Ctx, kind: Kind, record_id: str) -> None:
         raise refuse("id", "id-invalid", f"Not an id of {kind.prefix}.")
     made = ids.time_of(record_id)
     if abs(made - clock.now()) > CLOCK_SLACK:
-        raise refuse("id", "id-clock", "This computer's clock is off by more than a day.")
+        raise refuse(
+            "id", "id-clock", "Can't save: this computer's clock is off by more than a day."
+        )
     if ctx.s.get(kind.entity, record_id) is not None:
         raise refuse("id", "id-taken", "This id is already taken.", status=409)
 
@@ -350,7 +352,7 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
             out.refuse("entity", "entity-unknown", "Not a kind of record a dialog saves.", op.id)
             continue
         if op.id in seen:
-            out.refuse("id", "id-repeated", "One change per record.", op.id)
+            out.refuse("id", "id-repeated", "At most one change per record.", op.id)
             continue
         seen.add(op.id)
         ctx.record_id = op.id

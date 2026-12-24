@@ -45,7 +45,7 @@ def test_a_residence_line_refused_at_both_its_ends_says_both(browser, household)
     said = line.locator(".err").inner_text()
     assert sorted(said.replace(". ", ".|").split("|")) == [
         "Not after the sale.",
-        "On or after the day acquired.",
+        "Must be on or after the day acquired.",
     ]
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()

@@ -159,7 +159,9 @@ def _pair(s, c: Caller, body: PairIn, pair_id: str) -> Reimbursement:
             raise refuse("splitId", "not-found", "No such part of the transaction.")
         mark = sp.reimbursable
     if mark is None:
-        raise refuse("spendingId", "not-reimbursable", "Mark it reimbursable first.")
+        raise refuse(
+            "spendingId", "not-reimbursable", "Not reimbursable: mark it reimbursable first."
+        )
     paid = sum(
         (
             r.amount
@@ -181,7 +183,7 @@ def _pair(s, c: Caller, body: PairIn, pair_id: str) -> Reimbursement:
         raise refuse("paybackId", "not-found", "No such deposit.", 404)
     access.account(s, c.id, back.accountId, "write")
     if back.amount <= 0 or back.transferId or back.instrumentId:
-        raise refuse("paybackId", "not-a-deposit", "Choose money that came in.")
+        raise refuse("paybackId", "not-a-deposit", "Must be money that came in.")
     free = back.amount - reimbursements.paired_out(s, [back.id]).get(back.id, reimbursements.ZERO)
     if body.amount <= 0 or body.amount > mark - paid or body.amount > free:
         raise refuse(

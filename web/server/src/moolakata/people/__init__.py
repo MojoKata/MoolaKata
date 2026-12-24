@@ -22,7 +22,7 @@ SEXES = ("male", "female")
 # character (category Cc: C0, DEL and C1, next line among them) and the line and paragraph
 # separators (Zl, Zp), which break a line as a newline does.
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
-ONE_LINE = "Enter a name on one line, without tabs or control characters."
+ONE_LINE = "Must be a name on one line, without tabs or control characters."
 
 
 def one_line(text: str) -> str:
@@ -48,8 +48,8 @@ def make(
         raise Problem(
             422,
             "sex-invalid",
-            "Female or male.",
-            [FieldError("sex", "sex-invalid", "Female or male.")],
+            "Must be female or male.",
+            [FieldError("sex", "sex-invalid", "Must be female or male.")],
         )
     p = Person(
         id=ids.new_id("Persn"), name=name.strip(), sex=sex, ownerId=owner_id, birthYear=birth_year
@@ -417,12 +417,12 @@ def check(s: Session, r: Relationship) -> None:
     """At most one spouse at a time, and no one their own ancestor (S10.10.4.1)."""
     errors: list[FieldError] = []
     if r.relation not in RELATIONS:
-        errors.append(FieldError("relation", "relation-invalid", "One of the relations."))
+        errors.append(FieldError("relation", "relation-invalid", "Must be one of the relations."))
     if r.person1Id == r.person2Id:
-        errors.append(FieldError("person2Id", "same-person", "Two different people."))
+        errors.append(FieldError("person2Id", "same-person", "Must be two different people."))
     # One ending the day it begins held on no day: it holds up to, not on, its end (See GH #744).
     if r.fromDate and r.toDate and r.toDate <= r.fromDate:
-        errors.append(FieldError("toDate", "dates-invalid", "It ends after it begins."))
+        errors.append(FieldError("toDate", "dates-invalid", "Must end after it begins."))
     if errors:
         raise Problem(422, errors[0].code, errors[0].message, errors)
     others = [x for x in live_relationships(s) if x.id != r.id]

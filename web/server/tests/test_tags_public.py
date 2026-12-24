@@ -201,7 +201,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_color(hh):
     # Made public only by Make Public, never by a save of it.
     r = change(c["jane"], "Tag", work, public=True)
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("tag-kind-fixed", "Make Public makes it public.")
+        ("tag-kind-fixed", "Can't make it public here: Make Public does.")
     ]
     r = make_public(c["jane"], work)
     assert r.status_code == 200, r.text
@@ -258,7 +258,8 @@ def test_make_public_is_refused_while_the_tag_is_on_what_its_user_can_only_read(
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
         (
             "tag-on-read-only",
-            "On 2 transactions and 1 receipt you can only read: take it off them first.",
+            "Can't make it public. On 2 transactions and 1 receipt you can only read: take it off "
+            "them first.",
         )
     ]
     assert names_on(c["jane"], "transaction", txn) == [], "nothing set publicly"
@@ -348,7 +349,7 @@ def test_a_rename_onto_a_public_tags_name_is_refused_and_a_public_one_onto_a_pri
     mine = saved(new_tag(c["jane"], "mine"))
     r = change(c["jane"], "Tag", mine, name="Home")
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("tag-public", "There is a public tag home.")
+        ("tag-public", "Already taken: there is a public tag home.")
     ]
     work = saved(new_tag(c["jane"], "work", public=True))
     assert saved(change(c["jane"], "Tag", work, name="mine"))["name"] == "mine"

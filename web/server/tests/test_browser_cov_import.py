@@ -117,7 +117,7 @@ def test_a_csvs_columns_are_asked_for_and_the_import_counted(browser, household)
     dialog.get_by_role("button", name="Import").click()
     wait(page, "#f-map-date-format-err", problems)
     assert dialog.locator("#f-map-date-format-err").inner_text() == (
-        "Choose how the dates are written."
+        "Must choose how the dates are written."
     )
     fmt.fill("%Y-%m-%d")
     dialog.get_by_role("button", name="Import").click()
@@ -262,7 +262,7 @@ def test_a_statement_kept_without_reading_names_its_period(browser, household):
     dialog.locator("#f-period-end").press("Tab")
     dialog.get_by_role("button", name="Keep", exact=True).click()
     wait(page, "#f-period-end-err", problems)
-    assert dialog.locator("#f-period-end-err").inner_text() == "The period ends before it starts."
+    assert dialog.locator("#f-period-end-err").inner_text() == "Must end after it starts."
     dialog.locator("#f-period-end").fill("Sep 30, 2026")
     dialog.get_by_role("button", name="Keep", exact=True).click()
     page.locator(SAVED_TOAST, has_text="Statement kept on the account").wait_for()
@@ -584,7 +584,7 @@ def test_a_statements_period_is_refused_at_its_field_and_a_guessed_sign_is_marke
     dialog.locator("#f-period-end").press("Tab")
     dialog.locator("footer button.primary").click()
     wait(page, "#f-period-end-err", problems)
-    assert dialog.locator("#f-period-end-err").inner_text() == "The period ends before it starts."
+    assert dialog.locator("#f-period-end-err").inner_text() == "Must end after it starts."
     assert dialog.locator(".notice.bad").count() == 0
     escaped(page, page.locator(".dialog"))
     assert [p for p in problems if "/statement" not in p] == []

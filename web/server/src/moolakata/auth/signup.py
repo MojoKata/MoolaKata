@@ -105,19 +105,19 @@ def request(
     # Its shape only: whether it is taken waits for the confirmed address (S10.1.4.1).
     errors = _name_problems(display_name) + _username_shape(username)
     if not EMAIL.fullmatch(email):
-        errors.append(FieldError("email", "email-invalid", "Enter an email address."))
+        errors.append(FieldError("email", "email-invalid", "Must be an email address."))
     elif domains and email.rsplit("@", 1)[1] not in domains:
         errors.append(
             FieldError(
                 "email",
                 "email-domain",
-                "Sign-up is open to addresses at " + ", ".join(domains) + ".",
+                "Must be an address at " + ", ".join(domains) + ": sign-up is open to those only.",
             )
         )
     if password.problem:
         errors.append(FieldError("password", *password.problem))
     if sex not in people.SEXES:
-        errors.append(FieldError("sex", "sex-invalid", "Female or male."))
+        errors.append(FieldError("sex", "sex-invalid", "Must be female or male."))
     refuse_all(errors)
     if by_login(s, email) is not None or _waiting_for(s, SignupRequest.email, email):
         # The same answer as a new address; nothing is sent.
@@ -186,7 +186,7 @@ def confirm(s: Db, token: str, username: str | None = None) -> SignupRequest:
     name = req.username if username is None else username.strip().lower()
     refuse_all(_username_shape(name))
     if _username_taken(s, name, req):
-        raise refuse("username", "username-taken", "That username is taken: choose another.")
+        raise refuse("username", "username-taken", "Already taken: choose another username.")
     req.username = name
     req.status = "waiting"
     req.confirmedAt = clock.now()
@@ -230,8 +230,10 @@ def approve(s: Db, svc: Services, by: User, request_id: str, group_ids: list[str
         raise refuse(
             None,
             "username-taken",
-            f"The username {req.username} was taken since the request was made: reject it, "
-            "and ask them to choose another.",
+            (
+                f"Already taken: the username {req.username} was taken since the request "
+                "was made. Reject it, and ask them to choose another."
+            ),
             409,
         )
     if by_login(s, req.email) is not None:
@@ -240,7 +242,7 @@ def approve(s: Db, svc: Services, by: User, request_id: str, group_ids: list[str
         g.id for g in s.scalars(ordered(select(Group).where(Group.deleted == false()), "default"))
     }
     if any(g not in known for g in group_ids):
-        raise refuse("groupIds", "group-unknown", "Choose existing groups.")
+        raise refuse("groupIds", "group-unknown", "Must be existing groups.")
     from .. import people
 
     t = clock.now()

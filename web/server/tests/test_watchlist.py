@@ -124,11 +124,11 @@ def test_a_symbol_already_known_is_that_instrument_and_a_coin_is_told_from_a_sha
 @pytest.mark.parametrize(
     ("symbol", "code", "words"),
     [
-        ("", "symbol-missing", "Type a symbol, such as AAPL."),
-        ("   ", "symbol-missing", "Type a symbol, such as AAPL."),
-        ("AAPL!", "symbol-invalid", "A symbol is letters, such as AAPL or BRK.B."),
-        ("TOOLONG", "symbol-invalid", "A symbol is letters, such as AAPL or BRK.B."),
-        ("1A", "symbol-invalid", "A symbol is letters, such as AAPL or BRK.B."),
+        ("", "symbol-missing", "Must be filled in: type a symbol, such as AAPL."),
+        ("   ", "symbol-missing", "Must be filled in: type a symbol, such as AAPL."),
+        ("AAPL!", "symbol-invalid", "Must be letters, such as AAPL or BRK.B."),
+        ("TOOLONG", "symbol-invalid", "Must be letters, such as AAPL or BRK.B."),
+        ("1A", "symbol-invalid", "Must be letters, such as AAPL or BRK.B."),
     ],
 )
 def test_a_symbol_that_isnt_one_is_refused_at_its_field(admin_client, symbol, code, words):
@@ -146,7 +146,7 @@ def test_what_has_no_price_of_its_own_is_refused(admin_client, server):
 def test_a_symbol_on_the_list_is_refused_again(admin_client):
     saved(add(admin_client, "AAPL"))
     r = add(admin_client, "aapl")
-    assert refused(r, "symbol-watched", 409) == "AAPL is on your Watchlist."
+    assert refused(r, "symbol-watched", 409) == "Already on your Watchlist: AAPL."
     assert len(items(admin_client)) == 1
 
 
@@ -395,10 +395,10 @@ def test_settings_names_only_the_viewers_own_watchlist_among_symbols_priced(admi
 @pytest.mark.parametrize(
     ("minutes", "words"),
     [
-        (0, "15m or more."),
-        (10, "15m or more."),
-        (50, "In steps of 15m."),
-        (1455, "1d or less."),
+        (0, "At least 15m."),
+        (10, "At least 15m."),
+        (50, "Must be in steps of 15m."),
+        (1455, "At most 1d."),
         (True, "Must be a duration in whole minutes."),
     ],
 )

@@ -72,7 +72,7 @@ def test_a_thumbnail_of_an_image_past_the_pixel_cap_is_refused_not_left_out():
         receipts.thumbnail(huge_png(10_000, 5_000), "image/png")
     assert (e.value.code, e.value.detail) == (
         "image-too-large",
-        "The image is larger than 40 million pixels.",
+        "Too large: the image must be at most 40 million pixels.",
     )
 
 
@@ -90,7 +90,7 @@ def test_an_image_of_exactly_the_pixel_cap_is_drawn_and_one_pixel_more_is_refuse
         receipts.thumbnail(huge_png(40_000_001, 1), "image/png")
     (err,) = e.value.errors
     assert (err.field, err.code, err.message) == (
-        "file", "image-too-large", "The image is larger than 40 million pixels."
+        "file", "image-too-large", "Too large: the image must be at most 40 million pixels."
     )  # fmt: skip
 
 
@@ -474,10 +474,10 @@ def test_the_routes_refuse_at_their_field_or_status(server, jane, admin_client):
     from edits import new_id, save_settings
 
     r = jane.post("/ui/api/receipts", files={"file": ("r.png", b"", "image/png")})
-    refused(r, "file", "file-empty", "The file is empty.", 422)
+    refused(r, "file", "file-empty", "Empty file: choose one with something in it.", 422)
     made = {"op": "create", "entity": "Rcpt", "id": new_id("Rcpt"), "fields": {}}
     refused(jane.post("/ui/api/save", json={"ops": [made]}), None, "receipt-uploaded",
-            "A receipt is made by uploading its file.", 422)  # fmt: skip
+            "Can't make a receipt here: upload its file.", 422)  # fmt: skip
     rid = upload(jane, png((8, 1, 8))).json()["id"]
     got = jane.get(f"/ui/api/receipts/{rid}").json()
     refused(change(jane, "Rcpt", got, payee="p" * 201), "payee", "payee-too-long",

@@ -462,7 +462,7 @@ def _person_create(ctx, record_id: str, body: PersonRecord) -> None:
         raise refuse(
             "birthYear",
             "not-told-apart",
-            "Give both birth years, different ones, to tell them apart.",
+            "Must tell them apart: give both birth years, different ones.",
         )
     s.add(Person(id=record_id, ownerId=c.id, private=body.private, **values))
 
@@ -494,7 +494,11 @@ def _person_update(ctx, p: Person, body: PersonRecord) -> None:
         refuse_clash(s, values["name"], values["birthYear"], exclude=p.id)
     if body.private != p.private and _local_user(s, p.id):
         # Every user is a person the household sees (S10.10.1), whoever added them first.
-        raise refuse("private", "person-is-user", "A user is seen by the whole household.")
+        raise refuse(
+            "private",
+            "person-is-user",
+            "Can't make a user private: a user is seen by the whole household.",
+        )
     if body.private != p.private and p.ownerId != c.id:
         raise refuse("private", "not-creator", "Only whoever added them makes them private.")
     died = p.diedOn != body.diedOn
@@ -514,7 +518,9 @@ def _person_delete(ctx, p: Person) -> None:
     (S7.8.6). Their residence periods go with them, on every home of the household, seen by the
     saver or not (S1.10.4, R3.10)."""
     if people.user_of(ctx.s, p.id) is not None:
-        raise refuse(None, "person-is-user", "A user's person stays; make the user inactive.")
+        raise refuse(
+            None, "person-is-user", "Can't delete a user's person: make the user inactive."
+        )
     gifts.delete_person(ctx.s, p, ctx.caller.id)
     with scoping.as_server(ctx.s, "a deleted person's residence periods go with them") as srv:
         for period in srv.scalars(

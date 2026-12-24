@@ -364,56 +364,61 @@ REFUSALS = [
         "lonely",
         "lonely",
         {},
-        (422, "into", "merge-itself", "Choose another category to merge it into."),
+        (422, "into", "merge-itself", "Must be another category: it can't be merged into itself."),
     ),
     (
         "into one deleted",
         "lonely",
         "gone",
         {},
-        (422, "into", "category-unknown", "Choose a category."),
+        (422, "into", "category-unknown", "Must be a category from the list."),
     ),
     (
         "into another kind",
         "lonely",
         "wage",
         {},
-        (422, "into", "merge-kind", "Choose another expense category."),
+        (422, "into", "merge-kind", "Must be another expense category."),
     ),
     (
         "a parent into a child",
         "pet",
         "groceries",
         None,
-        (422, "into", "merge-level", "Categories have two levels: merge it into a top-level one."),
+        (
+            422,
+            "into",
+            "merge-level",
+            "Can't merge it: categories have two levels. Merge it into a top-level one.",
+        ),
     ),
     (
         "a child left out",
         "pet",
         "pets",
         {"dog": "dogs"},
-        (422, "children", "merge-children", "Say where each of its categories goes."),
+        (422, "children", "merge-children", "Must say where each of its categories goes."),
     ),
     (
         "a child not its own",
         "lonely",
         "pets",
         {"dog": "dogs"},
-        (422, "children", "merge-children", "Say where each of its categories goes."),
+        (422, "children", "merge-children", "Must say where each of its categories goes."),
     ),
     (
         "into a child outside the target",
         "pet",
         "pets",
         {"dog": "groceries", "toy": "self"},
-        (422, "children.dog", "merge-children", "Choose one of Pets's categories."),
+        (422, "children.dog", "merge-children", "Must be one of Pets's categories."),
     ),
     (
         "a child into another kind",
         "pet",
         "pets",
         {"dog": "dogs", "toy": "dogs"},
-        (422, "children.toy", "merge-kind", "Choose another savings category."),
+        (422, "children.toy", "merge-kind", "Must be another savings category."),
     ),
     (
         "a child kept beside its namesake",
@@ -431,7 +436,7 @@ REFUSALS = [
             422,
             None,
             "category-kept",
-            "MoolaKata counts in this category by its own rules: it stays.",
+            "Can't merge it: this category is counted by its own rules, so it stays.",
         ),
     ),
 ]
@@ -473,7 +478,7 @@ def test_a_child_the_server_counts_in_moves_but_is_never_merged_away(people):
         422,
         f"children.{tax}",
         "category-kept",
-        "MoolaKata counts in Property tax by its own rules: it moves, as it is.",
+        "Can't choose for Property tax: it is counted by its own rules, so it moves as it is.",
     )
     r = merge(admin, housing, other["id"], kids)
     assert r.status_code == 200, r.text
@@ -866,13 +871,13 @@ def test_the_preview_leaves_out_deleted_budgets_and_sorts_by_name(people):
 def test_a_refused_merge_reads_as_its_parts():
     from moolakata.categories import Refused
 
-    e = Refused("into", "merge-kind", "Choose another expense category.")
+    e = Refused("into", "merge-kind", "Must be another expense category.")
     assert (e.field, e.code, e.message) == (
         "into",
         "merge-kind",
-        "Choose another expense category.",
+        "Must be another expense category.",
     )
-    assert e.args == ("into", "merge-kind", "Choose another expense category.")
+    assert e.args == ("into", "merge-kind", "Must be another expense category.")
 
 
 def test_a_second_merge_reads_only_the_live_lines(people, server):

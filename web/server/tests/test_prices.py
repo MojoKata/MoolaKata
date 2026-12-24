@@ -1533,7 +1533,7 @@ def test_add_a_source_is_refused_at_its_name_unless_shipped_and_not_already_adde
     admin = sign_in(server, "admin", ADMIN_PW)
     unknown = make(admin, "Src", name="stub")  # dev-only, on a server that isn't (S17.7)
     assert unknown.status_code == 422
-    assert _refusals(unknown) == [("name", "source-unknown", "Choose a source MoolaKata ships.")]
+    assert _refusals(unknown) == [("name", "source-unknown", "Must be one of the sources offered.")]
     first = make(admin, "Src", name="tiingo")
     again = make(admin, "Src", name="tiingo")
     assert again.status_code == 409
@@ -1636,7 +1636,7 @@ def test_a_keyed_source_is_on_only_with_its_key_and_the_guard_follows_it_on_and_
     r = change(admin, "Src", src, enabled=True)
     assert r.status_code == 422
     assert _refusals(r) == [
-        ("enabled", "key-needed", "Tiingo needs its key before it can be enabled.")
+        ("enabled", "key-needed", "Can't enable Tiingo without its key: add it first.")
     ]
     keyed = saved(change(admin, "Src", src, apiKey="abcdef0123456789"))
     with pytest.raises(Exception, match="not a host"):

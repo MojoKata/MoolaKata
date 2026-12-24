@@ -153,7 +153,7 @@ def test_new_portfolio_refuses_an_account_no_longer_shared_at_the_accounts(brows
         dialog.locator("footer button.primary").click()
         wait(page, ".dialog fieldset .err", problems)
         assert dialog.locator("fieldset .err").inner_text() == (
-            "Choose accounts you own or that are shared with you."
+            "Must be accounts you own or that are shared with you."
         )
     finally:
         made(share(h.c, "account", h.checking["id"], users={pia["id"]: "read"}))

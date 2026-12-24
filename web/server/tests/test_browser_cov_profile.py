@@ -52,7 +52,10 @@ def test_a_birthday_typed_otherwise_is_refused_at_its_field(browser, household):
     page.click(f"{form} button.primary")
     err = ".field:has(#f-birthday) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "Type 2018-10-20, or 10-20 without the year."
+    assert (
+        page.locator(err).inner_text()
+        == "Must be a date such as 2018-10-20, or 10-20 without the year."
+    )
     page.fill("#f-birthday", "1990-05-06")
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
@@ -164,7 +167,7 @@ def test_an_email_address_and_a_password_are_refused_then_changed(browser, house
     email.get_by_role("button", name="Send Confirmation Link").click()
     err = ".field:has(#f-new-email-address) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "Another user has this email address."
+    assert page.locator(err).inner_text() == "Already taken: another user has this email address."
     # Asked for the password again, then sent.
     asked = asks_once(page, "**/ui/api/profile/email")
     page.fill("#f-new-email-address", "eve@new.lan")

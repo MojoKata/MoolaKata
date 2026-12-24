@@ -52,7 +52,10 @@ def test_a_new_user_is_invited_into_the_groups_ticked_and_a_taken_name_refused(b
     dialog.get_by_label("Household").check()
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f"{DIALOG} #f-username-err", problems)
-    assert page.locator(f"{DIALOG} #f-username-err").inner_text() == "This username is taken."
+    assert (
+        page.locator(f"{DIALOG} #f-username-err").inner_text()
+        == "Already taken: choose another username."
+    )
     dialog.get_by_label("Username", exact=True).fill("nia")
     page.click(f"{DIALOG} footer button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Invitation sent to nia@home.lan")', problems)
@@ -113,7 +116,7 @@ def test_the_last_admin_cant_be_switched_off(browser, household):
     page, problems = signed_in(browser, h, "/ui/users", USERS)
     drawn_row(page, USERS, "admin@home.lan")
     page.click("#x-active-admin")
-    words = "This is the last active admin. Make someone else an admin first."
+    words = "Can't: this is the last active admin. Make someone else an admin first."
     wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
     assert page.get_attribute("#x-active-admin", "aria-checked") == "true"
     assert [p for p in problems if not p.startswith("409 for")] == []

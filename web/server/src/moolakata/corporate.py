@@ -51,19 +51,31 @@ def record(
     held = repo.load(s, account).replay(day).quantity(inst.id)
     if held == 0 and not (kind == "split" and _options_on(s, account, inst, day)):
         # A split reaches the options on the stock too, held without its shares (S3.10.1).
-        e.append(FieldError("instrumentId", "nothing-held", "Nothing of it is held here."))
+        e.append(
+            FieldError("instrumentId", "nothing-held", "Not held: nothing of it is held here.")
+        )
     new_symbol = (new_symbol or "").strip().upper() or None
     all_cash = kind == "merger" and new_symbol is None
     needs_ratio = kind in ("split", "spin-off") or (kind == "merger" and not all_cash)
     if needs_ratio and (ratio is None or ratio <= 0):
-        e.append(FieldError("ratio", "ratio-invalid", "New shares for each one held: 2, 0.5."))
+        e.append(
+            FieldError(
+                "ratio",
+                "ratio-invalid",
+                "Must be the new shares for each one held, such as 2 or 0.5.",
+            )
+        )
     if kind in ("symbol-change", "spin-off") and new_symbol is None:
-        e.append(FieldError("newSymbol", "symbol-missing", "The new symbol."))
+        e.append(FieldError("newSymbol", "symbol-missing", "Must be the new symbol."))
     if new_symbol and (len(new_symbol) > 12 or new_symbol == inst.symbol):
-        e.append(FieldError("newSymbol", "symbol-invalid", "Another instrument's symbol."))
+        e.append(FieldError("newSymbol", "symbol-invalid", "Must be another instrument's symbol."))
     if kind == "spin-off" and (basis_share is None or not 0 < basis_share < 100):
         e.append(
-            FieldError("basisShare", "share-invalid", "The basis that moves, in percent: 13.65.")
+            FieldError(
+                "basisShare",
+                "share-invalid",
+                "Must be the basis that moves, in percent, such as 13.65.",
+            )
         )
     # A field the kind doesn't have is refused at it, never taken and dropped (R3.11): only a
     # merger pays cash, and only one paid in cash and shares asks a new share's price; a
@@ -85,21 +97,25 @@ def record(
     if kind == "merger":
         # Asked of every merger, so cash left out is never read as none (R3.11).
         if all_cash and not cash_per_share:
-            e.append(FieldError("cashPerShare", "cash-missing", "What each share was paid."))
+            e.append(
+                FieldError("cashPerShare", "cash-missing", "Must be what each share was paid.")
+            )
         elif cash_per_share is None:
             e.append(
                 FieldError(
                     "cashPerShare",
                     "cash-missing",
-                    "The cash for each share held: 0 for a merger paid all in shares.",
+                    "Must be the cash for each share held: 0 for a merger paid all in shares.",
                 )
             )
         if cash_per_share is not None and cash_per_share < 0:
-            e.append(FieldError("cashPerShare", "cash-invalid", "Zero or more."))
+            e.append(FieldError("cashPerShare", "cash-invalid", "Must be zero or more."))
         if cash_per_share and not all_cash and (new_price is None or new_price <= 0):
             e.append(
                 FieldError(
-                    "newPrice", "price-missing", "A new share's price that day, for the gain."
+                    "newPrice",
+                    "price-missing",
+                    "Must be a new share's price that day, for the gain.",
                 )
             )
     if repo.after_closing(account, day):

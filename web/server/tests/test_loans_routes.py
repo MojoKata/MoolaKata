@@ -296,8 +296,8 @@ def _refused(field, code, message) -> list[FieldError]:
     return [FieldError(field, code, message)]
 
 
-TERM = _refused("termMonths", "term-invalid", "Between 1 and 600 months.")
-RATE = _refused("rate", "rate-invalid", "Between 0% and 40%.")
+TERM = _refused("termMonths", "term-invalid", "Must be between 1 and 600 months.")
+RATE = _refused("rate", "rate-invalid", "Must be between 0% and 40%.")
 
 
 @pytest.mark.parametrize(("months", "refusal"), [(0, TERM), (1, []), (600, []), (601, TERM)])
@@ -325,13 +325,17 @@ def test_interest_is_amortized_monthly_or_accrued_daily_and_nothing_else():
     # S1.9.1: the two interest methods; any other is refused at its field, in its words.
     assert UL._check(_body(method="daily"), "auto-loan") == []
     assert UL._check(_body(method="weekly"), "auto-loan") == _refused(
-        "method", "method-invalid", "Monthly or daily."
+        "method", "method-invalid", "Must be monthly or daily."
     )
 
 
 @pytest.mark.parametrize(
     ("draw", "refusal"),
-    [(0, []), (11, []), (12, _refused("drawMonths", "draw-invalid", "Shorter than the term."))],
+    [
+        (0, []),
+        (11, []),
+        (12, _refused("drawMonths", "draw-invalid", "Must be shorter than the term.")),
+    ],
 )
 def test_a_helocs_draw_period_is_none_up_to_a_month_short_of_the_term(draw, refusal):
     # S1.9.1: a HELOC's draw period comes before a repayment period, so it is shorter than the
@@ -343,14 +347,14 @@ def test_budget_counting_is_split_or_whole_and_nothing_else():
     # S1.9.7: a payment counts in budgets split by the schedule, or whole.
     assert UL._check(_body(budgetCounting="whole", budgetCategoryId="Cat_x"), "auto-loan") == []
     assert UL._check(_body(budgetCounting="both"), "auto-loan") == _refused(
-        "budgetCounting", "counting-invalid", "Split by the schedule, or whole."
+        "budgetCounting", "counting-invalid", "Must be split by the schedule, or whole."
     )
 
 
 def test_a_whole_payment_with_no_category_is_refused_never_read_as_loan_payments():
     # S1.9.7.2, R3.11: the blank is refused at its field; the form offers the default.
     assert UL._check(_body(budgetCounting="whole"), "auto-loan") == _refused(
-        "budgetCategoryId", "category-missing", "The category the whole payment counts in."
+        "budgetCategoryId", "category-missing", "Must be the category the whole payment counts in."
     )
 
 
@@ -359,7 +363,7 @@ def test_a_split_names_a_category_for_each_part_and_whole_keeps_them_as_they_are
     # words; counted whole, the parts' are kept as they are, blank or not.
     blank = dict.fromkeys(L.BUDGET_PARTS)
     assert UL._check(_body(**blank), "mortgage") == [
-        FieldError(f, "category-missing", f"The category {what} counts in.")
+        FieldError(f, "category-missing", f"Must be the category {what} counts in.")
         for f, what in [
             ("interestCategoryId", "interest"),
             ("escrowCategoryId", "escrow"),
@@ -392,7 +396,7 @@ def test_the_payments_setting_is_automatic_recorded_or_assumed_and_nothing_else(
     for mode in (None, "recorded", "assumed"):
         assert UL._check(_body(paymentsMode=mode), "auto-loan") == []
     assert UL._check(_body(paymentsMode="automatic"), "auto-loan") == _refused(
-        "paymentsMode", "payments-mode-invalid", "Automatic, recorded here, or assumed."
+        "paymentsMode", "payments-mode-invalid", "Must be automatic, recorded here, or assumed."
     )
 
 
@@ -406,7 +410,7 @@ def test_a_typed_amount_on_the_terms_is_zero_or_more_refused_at_its_own_field(fi
     for kept in ("0", "0.50"):
         assert UL._check(_body(**{field: D(kept)}), "mortgage") == [], kept
     assert UL._check(_body(**{field: D("-0.01")}), "mortgage") == _refused(
-        field, "amount-invalid", "Zero or more."
+        field, "amount-invalid", "Must be zero or more."
     )
 
 
@@ -422,11 +426,15 @@ NOT_FOR_LOAN = [
     FieldError(f, "not-of-kind", "Not a field of the kind chosen.")
     for f in ("points", "pointsPaidOn", "pointsPurpose")
 ]
-NO_POINTS = _refused("points", "points-missing", "The points paid, or clear their day and purpose.")
-NONE_PAID = _refused("points", "amount-invalid", "More than zero.")
-NO_DAY = _refused("pointsPaidOn", "required", "The day they were paid.")
-LATE = _refused("pointsPaidOn", "points-day-invalid", "By the first payment, at closing.")
-PURPOSE = _refused("pointsPurpose", "points-purpose-invalid", "Buying the home, or a refinance.")
+NO_POINTS = _refused(
+    "points", "points-missing", "Must have the points paid, or clear their day and purpose."
+)
+NONE_PAID = _refused("points", "amount-invalid", "Must be more than zero.")
+NO_DAY = _refused("pointsPaidOn", "required", "Must be the day they were paid.")
+LATE = _refused("pointsPaidOn", "points-day-invalid", "Must be by the first payment, at closing.")
+PURPOSE = _refused(
+    "pointsPurpose", "points-purpose-invalid", "Must be buying the home, or a refinance."
+)
 
 
 @pytest.mark.parametrize(
@@ -475,7 +483,7 @@ def test_terms_refused_answer_with_the_first_refusals_code_and_words(book):
     assert p == (
         422,
         "term-invalid",
-        "Between 1 and 600 months.",
+        "Must be between 1 and 600 months.",
         TERM + RATE,
     )
 
@@ -505,7 +513,7 @@ def _category(s, **kw) -> Category:
     return cat
 
 
-NO_CATEGORY = _problem("budgetCategoryId", "category-unknown", "Choose a category.")
+NO_CATEGORY = _problem("budgetCategoryId", "category-unknown", "Must be a category from the list.")
 
 
 def test_a_whole_payment_counts_under_a_live_category_that_is_not_a_transfer(book):
@@ -534,7 +542,7 @@ def test_each_parts_category_is_a_live_one_not_a_transfer(book, field):
     s.flush()
     for cat in ("Cat_none", gone.id, _category(s, kind="transfer").id):
         body = _body(**{**_parts(s), field: cat})
-        refusal = _problem(field, "category-unknown", "Choose a category.")
+        refusal = _problem(field, "category-unknown", "Must be a category from the list.")
         assert _terms_refused(s, uid, body) == refusal, cat
 
 
@@ -545,7 +553,9 @@ def test_principal_counts_in_a_savings_category(book):
     spent = _category(s).id
     body = _body(**{**_parts(s), "principalCategoryId": spent})
     assert _terms_refused(s, uid, body) == _problem(
-        "principalCategoryId", "category-not-savings", "Principal counts in a savings category."
+        "principalCategoryId",
+        "category-not-savings",
+        "Must be a savings category: principal counts in one.",
     )
     mine = _category(s, name="House fund", kind="savings").id
     body = _body(**{**_parts(s), "principalCategoryId": mine, "escrowCategoryId": spent})
@@ -673,7 +683,7 @@ def test_a_loan_without_terms_offers_no_split_and_no_debit(server, frozen):
     r = c.get(split, params={"date": "2026-10-01", "amount": "0"})
     assert r.status_code == 422
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("amount", "amount-invalid", "A payment is more than zero.")
+        ("amount", "amount-invalid", "Must be more than zero.")
     ]
     assert _offered(c, loan) == []
 
@@ -857,14 +867,14 @@ def test_a_plans_typed_amount_is_zero_or_more_refused_at_its_own_field(field):
     # is refused at the field it was typed in.
     assert _plan_refused(**{field: D(0)}) is None
     assert _plan_refused(**{field: D("-0.01")}) == _problem(
-        field, "amount-invalid", "Zero or more."
+        field, "amount-invalid", "Must be zero or more."
     )
 
 
 @pytest.mark.parametrize(("month", "kept"), [(0, False), (1, True), (12, True), (13, False)])
 def test_a_plans_bonus_month_is_1_to_12_both_kept(month, kept):
     # S6.10.1: the extra amount once a year falls in a month of the year, January to December.
-    refused = _problem("yearlyMonth", "month-invalid", "A month, 1 to 12.")
+    refused = _problem("yearlyMonth", "month-invalid", "Must be a month, 1 to 12.")
     assert _plan_refused(yearly=D(1000), yearlyMonth=month) == (None if kept else refused)
 
 
@@ -877,7 +887,7 @@ def test_a_plans_monthly_extra_may_end_the_month_it_starts_never_before():
     assert _plan_refused(monthly=D(100), monthlyFrom=start, monthlyUntil=start) is None
     assert _plan_refused(
         monthly=D(100), monthlyFrom=start, monthlyUntil=d(2027, 2, 28)
-    ) == _problem("monthlyUntil", "until-before-from", "After the start.")
+    ) == _problem("monthlyUntil", "until-before-from", "Must be after the start.")
 
 
 def test_a_plans_lump_sum_is_more_than_zero_refused_at_its_own_amount():
@@ -887,7 +897,7 @@ def test_a_plans_lump_sum_is_more_than_zero_refused_at_its_own_amount():
     assert _plan_refused(lumps=[{"date": day, "amount": D("0.01")}]) is None
     lumps = [{"date": day, "amount": D(5000)}, {"date": day, "amount": D(0)}]
     assert _plan_refused(lumps=lumps) == _problem(
-        "lumps.1.amount", "amount-invalid", "More than zero."
+        "lumps.1.amount", "amount-invalid", "Must be more than zero."
     )
 
 
@@ -896,7 +906,7 @@ def test_a_plans_invested_extra_is_in_one_of_the_asset_classes():
     # for it; any other name is refused at its field.
     assert _plan_refused(investClass="bonds") is None
     assert _plan_refused(investClass="lottery") == _problem(
-        "investClass", "class-invalid", "One of the asset classes."
+        "investClass", "class-invalid", "Must be one of the asset classes."
     )
 
 
@@ -905,10 +915,10 @@ def test_a_plans_refusals_answer_with_the_first_ones_code_and_words():
     assert _plan_refused(yearlyMonth=13, investClass="lottery") == (
         422,
         "month-invalid",
-        "A month, 1 to 12.",
+        "Must be a month, 1 to 12.",
         [
-            FieldError("yearlyMonth", "month-invalid", "A month, 1 to 12."),
-            FieldError("investClass", "class-invalid", "One of the asset classes."),
+            FieldError("yearlyMonth", "month-invalid", "Must be a month, 1 to 12."),
+            FieldError("investClass", "class-invalid", "Must be one of the asset classes."),
         ],
     )
 
@@ -1019,7 +1029,7 @@ def _name_refused(name) -> tuple | None:
                                             ("x" * 81, False)])  # fmt: skip
 def test_a_plans_name_is_1_to_80_characters_both_kept(name, kept):
     # S6.10.5, R3.7: a saved plan needs a name, of up to 80 characters, refused at its field.
-    refused = _problem("name", "name-invalid", "A name, up to 80 characters.")
+    refused = _problem("name", "name-invalid", "Must be a name of 1 to 80 characters.")
     assert _name_refused(name) == (None if kept else refused)
 
 
@@ -1088,7 +1098,7 @@ def test_a_loans_terms_are_made_once_then_changed(book):
         UL._loan_create(
             _ctx(s, uid), ids.new_id("Loan"), UL.LoanRecord(accountId=a.id, **_body().model_dump())
         )
-    words = "This loan has its terms; change them."
+    words = "Already set: this loan has its terms. Change them."
     assert (e.value.status, e.value.code, e.value.detail, e.value.errors) == (
         409,
         "loan-exists",
@@ -1160,7 +1170,7 @@ def test_a_loans_terms_stay_with_their_loan_and_a_change_is_stamped(book):
     row.updatedAt = dt.datetime(2026, 2, 1, tzinfo=dt.UTC)
     cabin = _account(s, uid, name="Cabin")
     moved = UL.LoanRecord(accountId=cabin.id, **_body().model_dump())
-    words = "The terms stay with their loan."
+    words = "Can't move terms to another loan."
     assert _refusal(lambda: UL._loan_update(_ctx(s, uid), row, moved)) == _problem(
         "accountId", "loan-fixed", words
     )
@@ -1177,7 +1187,7 @@ def test_a_loans_terms_are_never_deleted_on_their_own(book):
     # whole, saying to delete the account.
     s, uid = book
     row = _loan(s, _account(s, uid))
-    words = "A loan keeps its terms; delete the account instead."
+    words = "Can't change a loan's terms this way: delete the account instead."
     assert _refusal(lambda: UL._loan_delete(_ctx(s, uid), row)) == (
         422,
         "loan-delete",
@@ -1229,13 +1239,13 @@ def test_a_saved_plan_stays_with_its_loan_and_a_change_is_checked_and_stamped(bo
 
     cabin = _account(s, uid, name="Cabin")
     assert _refusal(lambda: update(cabin.id)) == _problem(
-        "accountId", "plan-fixed", "A plan stays with its loan."
+        "accountId", "plan-fixed", "Can't move a plan to another loan."
     )
     assert _refusal(lambda: update(a.id, monthly=D("-0.01"))) == _problem(
-        "monthly", "amount-invalid", "Zero or more."
+        "monthly", "amount-invalid", "Must be zero or more."
     )
     assert _refusal(lambda: update(a.id, name=" ")) == _problem(
-        "name", "name-invalid", "A name, up to 80 characters."
+        "name", "name-invalid", "Must be a name of 1 to 80 characters."
     )
     update(a.id, name="  Extra 300 ", monthly=D(300))
     assert (p.accountId, p.name, p.inputs, p.updatedAt) == (
@@ -1291,7 +1301,7 @@ def test_a_loan_starting_after_its_first_payment_or_draw_is_refused_at_its_start
     add(c, loan["id"], "-25.00", "2026-01-10", payee="Fee")
     assert terms(c, loan["id"], startDate="2026-01-10").status_code == 200
     r = terms(c, loan["id"], startDate="2026-01-11")
-    words = "A payment or draw is dated before this start (Jan 10, 2026)."
+    words = "Must be on or before the first payment or draw (Jan 10, 2026)."
     assert _refused_at(r) == (422, [("startDate", "start-after-payment", words)])
 
 
@@ -1314,7 +1324,7 @@ def test_each_loans_start_saved_together_is_checked_against_its_own_first_paymen
     r = c.post(
         "/ui/api/save", json={"ops": [op(home, rate="5"), op(cabin, startDate="2026-01-15")]}
     )
-    words = "A payment or draw is dated before this start (Jan 10, 2026)."
+    words = "Must be on or before the first payment or draw (Jan 10, 2026)."
     assert _refused_at(r) == (422, [("startDate", "start-after-payment", words)])
 
 

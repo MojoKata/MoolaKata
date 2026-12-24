@@ -349,23 +349,23 @@ US = "classes.usStocks"
 @pytest.mark.parametrize(
     ("path", "value", "words"),
     [
-        (f"{US}.return", None, "Between −50% and 100%."),
-        (f"{US}.return", "7", "Between −50% and 100%."),
-        (f"{US}.return", True, "Between −50% and 100%."),
-        (f"{US}.return", -51, "Between −50% and 100%."),
-        (f"{US}.return", 100.5, "Between −50% and 100%."),
-        (f"{US}.return", float("nan"), "Between −50% and 100%."),
-        (f"{US}.volatility", 201, "Between 0% and 200%."),
-        (f"{US}.volatility", False, "Between 0% and 200%."),
-        ("inflation", -1, "Between 0% and 20%."),
-        ("inflation", True, "Between 0% and 20%."),
-        ("inflation", 20.5, "Between 0% and 20%."),
-        ("educationInflation", "5", "Between 0% and 20%."),
-        ("bitcoinModel", "moon", "Choose a model."),
-        ("classes.gold", {"return": 5, "volatility": 10}, "An asset class's figures."),
+        (f"{US}.return", None, "Must be between −50% and 100%."),
+        (f"{US}.return", "7", "Must be between −50% and 100%."),
+        (f"{US}.return", True, "Must be between −50% and 100%."),
+        (f"{US}.return", -51, "Must be between −50% and 100%."),
+        (f"{US}.return", 100.5, "Must be between −50% and 100%."),
+        (f"{US}.return", float("nan"), "Must be between −50% and 100%."),
+        (f"{US}.volatility", 201, "Must be between 0% and 200%."),
+        (f"{US}.volatility", False, "Must be between 0% and 200%."),
+        ("inflation", -1, "Must be between 0% and 20%."),
+        ("inflation", True, "Must be between 0% and 20%."),
+        ("inflation", 20.5, "Must be between 0% and 20%."),
+        ("educationInflation", "5", "Must be between 0% and 20%."),
+        ("bitcoinModel", "moon", "Must be a model from the list."),
+        ("classes.gold", {"return": 5, "volatility": 10}, "Must be an asset class's figures."),
         (f"{US}.growth", 5, "Not a figure."),
-        (US, 5, "An asset class's figures."),
-        ("classes", "x", "A group of figures."),
+        (US, 5, "Must be an asset class's figures."),
+        ("classes", "x", "Must be a group of figures."),
     ],
 )
 def test_each_assumption_is_refused_at_its_field(jane, path, value, words):
@@ -399,7 +399,7 @@ def test_ones_own_assumptions_are_made_once_and_only_by_them(server, jane):
     r = jane.post("/ui/api/save", json={"ops": [again]})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("name", "name-taken", "You have a set by that name.")
+        ("name", "name-taken", "Already taken: you have a set by that name.")
     ]
     make_user(server, "john")
     r = change(sign_in(server, "john"), "Asmpt", mine, figures=figures)
@@ -453,11 +453,11 @@ def test_assumptions_refused_are_refused_whole_in_their_first_figures_words():
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "assumption-invalid",
-        "Between 0% and 20%.",
+        "Must be between 0% and 20%.",
     )
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
-        ("figures.inflation", "assumption-invalid", "Between 0% and 20%."),
-        ("figures.bitcoinModel", "assumption-invalid", "Choose a model."),
+        ("figures.inflation", "assumption-invalid", "Must be between 0% and 20%."),
+        ("figures.bitcoinModel", "assumption-invalid", "Must be a model from the list."),
     ]
 
 
@@ -644,8 +644,8 @@ def test_a_class_that_isnt_figures_leaves_the_rest_checked(jane):
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["message"]) for e in r.json()["errors"]] == [
-        (f"figures.{US}", "An asset class's figures."),
-        ("figures.classes.bonds.return", "Between −50% and 100%."),
+        (f"figures.{US}", "Must be an asset class's figures."),
+        ("figures.classes.bonds.return", "Must be between −50% and 100%."),
     ]
 
 
@@ -754,12 +754,12 @@ def test_a_tax_figure_correction_is_one_per_figure_and_year(server, frozen, admi
              "year-unknown", "That year's tables don't ship with this release.")  # fmt: skip
     t = saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=8100), 409, "key",
-             "figure-corrected", "It is corrected: change its correction.")  # fmt: skip
+             "figure-corrected", "Already corrected: change its correction.")  # fmt: skip
     ira = next(x for x in t["rows"] if x["key"] == "iraLimit")
     correction = {"id": ira["figureId"], "version": ira["version"]}
     _refused(change(admin_client, "TaxFg", correction, year=2026, key="iraCatchUp", value=1),
              422, "key", "figure-fixed",
-             "A correction stays with its figure and year.")  # fmt: skip
+             "Can't move a correction to another figure or year.")  # fmt: skip
     t = saved(change(admin_client, "TaxFg", correction, year=2026, key="iraLimit", value=8200))
     assert next(x for x in t["rows"] if x["key"] == "iraLimit")["value"] == 8200
     r = change(admin_client, "TaxFg", {"id": new_id("TaxFg"), "version": 1}, value=1)
@@ -783,7 +783,7 @@ def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(
     _refused(_figure(admin_client, year=2016, key="collegePublic", value=1), 422, "key",
              "figure-not-of-year", "That year doesn't ship it.")  # fmt: skip
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "value",
-             "figure-shipped", "That is the figure as shipped: nothing to correct.")  # fmt: skip
+             "figure-shipped", "Not a correction: that is the figure as shipped.")  # fmt: skip
 
 
 def _row(c, year, key) -> dict:
@@ -1138,7 +1138,7 @@ def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server,
     assert (e["field"], e["code"], e["message"]) == (
         "shownProjectionIds",
         "owner-sees-it",
-        "Your own active projections always show.",
+        "Not needed: your own active projections always show.",
     )
     # Hidden again, then shown again: the one row, taken up again; hidden, it is marked
     # deleted as its receiver's doing.
@@ -1157,7 +1157,7 @@ def test_a_shared_projection_shows_on_a_dashboard_when_its_receiver_asks(server,
     assert (e["field"], e["code"], e["message"]) == (
         "shownProjectionIds",
         "projection-unknown",
-        "A projection shared with you.",
+        "Must be a projection shared with you.",
     )
 
 

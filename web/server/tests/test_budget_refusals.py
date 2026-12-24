@@ -75,7 +75,7 @@ def test_a_budgets_name_is_up_to_80_characters_made_or_changed(server, frozen):
     """Exactly 80 characters is a name; one more is refused at the name, with its words, on a
     new budget and a changed one."""
     c, acct, _, b = setup_budget(server)
-    words = "Enter a name of up to 80 characters."
+    words = "Must be a name of 1 to 80 characters."
     refused(make(c, "Bdgt", name="x" * 81, accountIds=[acct["id"]]), "name", "name-invalid", words)
     refused(change(c, "Bdgt", b, name="y" * 81), "name", "name-invalid", words)
     made = make(c, "Bdgt", name="x" * 80, accountIds=[acct["id"]])
@@ -92,7 +92,7 @@ def test_a_budget_is_renamed_but_keeps_its_method(server, frozen):
         change(c, "Bdgt", b, method="envelope"),
         "method",
         "method-fixed",
-        "A budget keeps its method; copy it as a scenario.",
+        "Can't change a budget's method: copy it as a scenario.",
     )
     # A method other than the two is the record's own refusal, before any rule of the budget's.
     r = change(c, "Bdgt", b, method="zero")
@@ -104,7 +104,7 @@ def test_an_envelope_budgets_moves_stay_on(server, frozen):
     c, acct, _, _ = setup_budget(server)
     env = make(c, "Bdgt", name="Envelopes", method="envelope", accountIds=[acct["id"]])
     assert env.status_code == 200 and env.json()["moves"] is True, env.text
-    words = "An envelope budget always has moves."
+    words = "Must have moves: an envelope budget always has them."
     refused(change(c, "Bdgt", env.json(), moves=False), "moves", "moves-needed", words)
 
 
@@ -115,18 +115,19 @@ def test_a_budget_is_made_only_as_tracking_or_envelope():
     with pytest.raises(Problem) as refusal:
         _make_budget(None, None, SimpleNamespace(method="zero", name="Try"), "Bdgt-try")
     p = refusal.value
-    assert (p.status, p.code, p.detail) == (422, "method-invalid", "Tracking or envelope.")
-    assert p.errors == [FieldError("method", "method-invalid", "Tracking or envelope.")]
+    assert (p.status, p.code, p.detail) == (422, "method-invalid", "Must be tracking or envelope.")
+    assert p.errors == [FieldError("method", "method-invalid", "Must be tracking or envelope.")]
 
 
 @pytest.mark.parametrize(
     ("body", "field", "code", "words"),
     [
-        ({"name": "Try", "method": "zero"}, "method", "method-invalid", "Tracking or envelope."),
+        ({"name": "Try", "method": "zero"}, "method", "method-invalid",
+         "Must be tracking or envelope."),
         ({"name": "  ", "method": "envelope"}, "name", "name-invalid",
-         "Enter a name of up to 80 characters."),
+         "Must be a name of 1 to 80 characters."),
         ({"name": "x" * 81, "method": "envelope"}, "name", "name-invalid",
-         "Enter a name of up to 80 characters."),
+         "Must be a name of 1 to 80 characters."),
     ],
 )  # fmt: skip
 def test_a_copy_as_scenario_needs_a_method_and_a_name(server, frozen, body, field, code, words):
@@ -147,14 +148,17 @@ def test_a_line_needs_a_category_it_can_count_and_a_projection_of_the_owners(ser
     c, _, cat, b = setup_budget(server)
     between = make(c, "Cat", name="Between mine", kind="transfer").json()
     refused(
-        save(c, _line(b, between["id"])), "categoryId", "category-unknown", "Choose a category."
+        save(c, _line(b, between["id"])),
+        "categoryId",
+        "category-unknown",
+        "Must be a category from the list.",
     )
     nowhere = new_id("Prjct")
     refused(
         save(c, _line(b, cat["Savings › Investing"], projectionId=nowhere)),
         "projectionId",
         "projection-unknown",
-        "Choose a projection.",
+        "Must be a projection from the list.",
     )
     # Monthly or yearly is the record's own refusal, before the line's rules.
     r = save(c, _line(b, cat["Food"], cadence="week"))
@@ -170,7 +174,7 @@ def test_a_line_plans_zero_or_more(server, frozen):
         save(c, _line(b, cat["Food"], amount="-0.01")),
         "amount",
         "amount-negative",
-        "Plan zero or more.",
+        "Must be zero or more.",
     )
     assert save(c, _line(b, cat["Food"], amount="0")).status_code == 200
 
@@ -184,7 +188,7 @@ def test_gifts_planned_by_a_gift_plan_are_refused_at_the_lines_category(server, 
         save(c, _line(b, cat["Gifts"])),
         "categoryId",
         "planned-elsewhere",
-        "Planned by your gift or giving plans.",
+        "Not here: your gift or giving plans plan this category.",
     )
 
 
@@ -198,7 +202,9 @@ def test_a_target_is_a_monthly_lines_in_a_budget_with_reserves_aiming_above_zero
     refused(save(c, _line(b, roof, target="500")), "target", "not-of-kind", words)
     reserves_on(c, b)
     refused(save(c, _line(b, roof, target="500", cadence="year")), "target", "not-of-kind", words)
-    refused(save(c, _line(b, roof, target="0")), "target", "target-invalid", "Aiming above zero.")
+    refused(
+        save(c, _line(b, roof, target="0")), "target", "target-invalid", "Must be more than zero."
+    )
     assert save(c, _line(b, roof, target="1.00")).status_code == 200
 
 
@@ -212,7 +218,7 @@ def test_a_reserve_is_held_in_one_of_the_budgets_accounts(server, frozen):
         save(c, _line(b, cat["Housing › Maintenance"], target="500", heldInId=ally["id"])),
         "heldInId",
         "account-unknown",
-        "One of the budget's accounts.",
+        "Must be one of the budget's accounts.",
     )
 
 
@@ -242,9 +248,11 @@ def test_a_lines_cadence_is_monthly_or_yearly_and_overspending_carried_or_next()
                          fromMonth=dt.date(2026, 10, 1))  # fmt: skip
     cats = {"Cat_food": SimpleNamespace(kind="expense")}
     assert _line_errors(None, SimpleNamespace(reserves=False), ln, cats, set()) == [
-        FieldError("cadence", "cadence-invalid", "Monthly or yearly."),
+        FieldError("cadence", "cadence-invalid", "Must be monthly or yearly."),
         FieldError(
-            "overspend", "overspend-invalid", "Carried negative, or from next month's To Budget."
+            "overspend",
+            "overspend-invalid",
+            "Must be carried negative, or from next month's To Budget.",
         ),
     ]
 
@@ -257,7 +265,7 @@ def test_a_line_keeps_its_category_and_one_not_there_is_not_found(server, frozen
         save(c, update("BdgLn", ln, categoryId=cat["Travel"])),
         "categoryId",
         "line-fixed",
-        "A line keeps its budget and category.",
+        "Can't move a line to another budget or category.",
     )
     gone = {**ln, "id": new_id("BdgLn")}
     refused(save(c, update("BdgLn", gone, amount="1.00")), None, "not-found", "Not found", 404)
@@ -313,18 +321,23 @@ def test_a_category_is_planned_once_a_line_changed_from_its_own_month_and_never_
     c, _, cat, b = setup_budget(server)
     plan(c, b, "2026-10-01", [{"categoryId": cat["Food"], "amount": "300.00"}])
     (ln,) = c.get(f"/ui/api/budgets/{b['id']}/plan", params={"month": "2026-10"}).json()["lines"]
-    refused(save(c, _line(b, cat["Food"])), "categoryId", "category-twice", "Each category once.")
+    refused(
+        save(c, _line(b, cat["Food"])),
+        "categoryId",
+        "category-twice",
+        "Must name each category once.",
+    )
     refused(
         save(c, update("BdgLn", ln, amount="1.00", fromMonth="2026-09-01")),
         "fromMonth",
         "month-earlier",
-        "A change holds from its own month on.",
+        "Must hold from its own month on.",
     )
     refused(
         remove(c, "BdgLn", ln),
         None,
         "plan-line-delete",
-        "A plan line is taken out by setting it to nothing from a month on.",
+        "Can't take a plan line out this way: set it to nothing from a month on.",
     )
 
 
@@ -358,11 +371,14 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
         move(c, b, **{**base, "fromCategoryId": between["id"]}, amount="5"),
         "fromCategoryId",
         "category-unknown",
-        "Choose a category.",
+        "Must be a category from the list.",
     )
     for nothing in ("0", "-5.00"):
         refused(
-            move(c, b, **base, amount=nothing), "amount", "amount-invalid", "More than nothing."
+            move(c, b, **base, amount=nothing),
+            "amount",
+            "amount-invalid",
+            "Must be more than nothing.",
         )
     refused(
         move(c, b, **base, amount="5", note="x" * 201),
@@ -412,7 +428,7 @@ def test_a_move_needs_moves_on_and_one_category_to_another_to_budget_an_envelope
         move(c, b, **base, fromCategoryId=fun, toCategoryId=food),
         "moves",
         "moves-off",
-        "Turn on moves in the budget's settings.",
+        "Not on: turn on moves in the budget's settings.",
     )
     moves_on(c, b)
     words = "From one category to another; To Budget only in an envelope budget."
@@ -446,7 +462,7 @@ def test_a_move_to_a_cards_line_is_an_envelope_budgets_to_a_card_it_counts_that_
         budget_accounts(c, env, [chk["id"], visa["id"], amex["id"]], "2026-11").status_code == 200
     )
     base = {"month": "2026-10-01", "amount": "5"}
-    words = "One of an envelope budget's cards."
+    words = "Must be one of an envelope budget's cards."
     refused(move(c, tracking, **base, cardId=visa["id"]), "cardId", "card-unknown", words)
     for wrong in (
         {"cardId": amex["id"]},
@@ -485,13 +501,13 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
         landed(c, b, interest, {cat["Food"]: "4.00"}),
         "toCategoryId",
         "reserve-unknown",
-        "One of the reserves held there.",
+        "Must be one of the reserves held there.",
     )
     refused(
         landed(c, b, interest, {roof: "4.00"}, month_="2026-09-01"),
         "month",
         "month-invalid",
-        "The month it landed, or one after.",
+        "Must be the month it landed, or one after.",
     )
     for amount in ("0", "4.01"):
         refused(
@@ -503,9 +519,7 @@ def test_landed_money_is_given_only_from_where_it_landed_to_a_reserve_held_there
     fields = {"budgetId": b["id"], "month": "2026-10-01", "fromCategoryId": cat["Food"],
               "toCategoryId": roof, "amount": "1.00", "transactionId": interest["id"]}  # fmt: skip
     op = {"op": "create", "entity": "BdgMv", "id": new_id("BdgMv"), "fields": fields}
-    refused(
-        save(c, op), "fromCategoryId", "move-invalid", "Landed money comes from where it landed."
-    )
+    refused(save(c, op), "fromCategoryId", "move-invalid", "Must come from where the money landed.")
     assert landed(c, b, interest, {roof: "4.00"}).status_code == 200
 
 
@@ -615,38 +629,38 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
         save(c, _ba(b, theirs["id"])),
         "accountId",
         "account-unknown",
-        "Choose accounts you own or that are shared with you.",
+        "Must be accounts you own or that are shared with you.",
     )
     refused(
         save(c, _ba(b, savings["id"], fromMonth="2026-10-15")),
         "fromMonth",
         "month-invalid",
-        "A month: its first day.",
+        "Must be a month: its first day.",
     )
     refused(
         save(c, _ba(b, savings["id"], untilMonth="2026-10-02")),
         "untilMonth",
         "month-invalid",
-        "A month: its first day.",
+        "Must be a month: its first day.",
     )
     refused(
         save(c, _ba(b, savings["id"], fromMonth="2026-10-01", untilMonth="2026-09-01")),
         "untilMonth",
         "months-order",
-        "The last month comes after the first.",
+        "Must be after the first month.",
     )
     refused(
         save(c, _ba(b, card["id"], paidFromId=savings["id"])),
         "paidFromId",
         "account-unknown",
-        "Choose one of the budget's accounts.",
+        "Must be one of the budget's accounts.",
     )
     (counted,) = c.get(f"/ui/api/budgets/{b['id']}/accounts").json()["items"]
     refused(
         save(c, update("BdgAc", counted, accountId=savings["id"])),
         "accountId",
         "account-fixed",
-        "A budget's account keeps its account.",
+        "Can't change a budget account's account.",
     )
     gone = {**counted, "id": new_id("BdgAc")}
     refused(

@@ -211,8 +211,8 @@ def test_a_givers_holding_is_refused_off_a_gift_and_after_the_day_given_in_its_w
         [("heldFrom", "not-of-kind", "Not a field of the kind chosen.")],
     )  # fmt: skip
     assert refused(heldFrom=d(2024, 1, 11), acquiredHow="gift") == (
-        422, "held-from-after", "On or before the day acquired.",
-        [("heldFrom", "held-from-after", "On or before the day acquired.")],
+        422, "held-from-after", "Must be on or before the day acquired.",
+        [("heldFrom", "held-from-after", "Must be on or before the day acquired.")],
     )  # fmt: skip
 
 
@@ -222,9 +222,9 @@ def test_a_propertys_closing_costs_are_zero_or_more_in_its_words(frozen):
     body = UI.ItemIn(name="Elm St", acquiredOn=d(2024, 1, 10), costBasis=D(1),
                      insuredValue=D(-1), closingCosts=D("-0.01"))  # fmt: skip
     assert _raised(lambda: UI._values(body, "real-estate")) == (
-        422, "amount-invalid", "Zero or more.",
-        [("insuredValue", "amount-invalid", "Zero or more."),
-         ("closingCosts", "amount-invalid", "Zero or more.")],
+        422, "amount-invalid", "Must be zero or more.",
+        [("insuredValue", "amount-invalid", "Must be zero or more."),
+         ("closingCosts", "amount-invalid", "Must be zero or more.")],
     )  # fmt: skip
 
 
@@ -263,7 +263,7 @@ def test_each_home_whose_dates_change_in_one_save_is_checked_against_its_own_per
     ops = _updates(jane, (elm, {"acquiredOn": "2015-02-01"}), (oak, {"acquiredOn": "2016-02-01"}))
     r = jane.post("/ui/api/save", json={"ops": ops})
     assert r.status_code == 422, r.text
-    why = "The residence period from Jan 1, 2016 starts before this."
+    why = "Must not overlap: the residence period from Jan 1, 2016 starts before this."
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
         ("acquiredOn", "periods-outside", why, oak["id"])
     ]
@@ -285,7 +285,7 @@ def test_a_sale_moved_is_checked_for_each_person_who_lived_in_the_home(jane):
     r = jane.post("/ui/api/save", json={"ops": _updates(jane, (pine, {"soldOn": "2015-06-15"}))})
     assert r.status_code == 422, r.text
     name = "Jane" if second == me else "Ann Doe"
-    why = f"{name}'s main home then was Elm St (from Jun 1, 2015)."
+    why = f"Must not overlap: {name}'s main home then was Elm St (from Jun 1, 2015)."
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("soldOn", "periods-overlap", why)
     ]
@@ -330,7 +330,7 @@ def test_a_homes_new_dates_are_refused_once_each_naming_the_first_period_outside
     _lived(s, home, ann, d(2015, 4, 1), d(2020, 12, 31))  # starts before and ends after
     _lived(s, home, ann, d(2020, 7, 1))  # starts after
     ctx = NS(s=s, notes={})
-    why = "The residence period from {} {} this."
+    why = "Must not overlap: the residence period from {} {} this."
     assert _raised(lambda: UI._periods_owned(ctx, home)) == (
         422, "periods-outside", why.format("Mar 1, 2015", "starts before"),
         [("acquiredOn", "periods-outside", why.format("Mar 1, 2015", "starts before")),
@@ -347,7 +347,7 @@ def test_a_period_starting_after_the_sale_is_refused_at_the_sale_day(book):
     ann = _person(s, uid)
     _lived(s, home, ann, d(2015, 1, 1), d(2020, 6, 30))
     _lived(s, home, ann, d(2020, 7, 1))
-    why = "The residence period from Jul 1, 2020 starts after this."
+    why = "Must not overlap: the residence period from Jul 1, 2020 starts after this."
     assert _raised(lambda: UI._periods_owned(NS(s=s, notes={}), home)) == (
         422, "periods-outside", why, [("soldOn", "periods-outside", why)]
     )  # fmt: skip
@@ -363,7 +363,7 @@ def test_a_homes_new_dates_skip_only_the_periods_the_same_save_makes_or_changes(
     _lived(s, home, ann, d(2015, 4, 1), d(2016, 1, 1))
     ctx = NS(s=s, notes={})
     UI._touched(ctx).add(touched.id)
-    why = "The residence period from Apr 1, 2015 starts before this."
+    why = "Must not overlap: the residence period from Apr 1, 2015 starts before this."
     assert _raised(lambda: UI._periods_owned(ctx, home))[3] == [
         ("acquiredOn", "periods-outside", why)
     ]
@@ -384,7 +384,7 @@ def test_a_period_is_refused_where_it_falls_outside_its_home_in_its_words(book):
         p = _lived(s, home, ann, start, end)
         return _raised(lambda: UI._period_owned(ctx, p.id))
 
-    before = ("fromDate", "before-acquired", "On or after the day acquired.")
+    before = ("fromDate", "before-acquired", "Must be on or after the day acquired.")
     starts_after = ("fromDate", "after-sold", "Not after the sale.")
     ends_after = ("toDate", "after-sold", "Not after the sale.")
     assert refused(d(2015, 2, 28), d(2015, 12, 31)) == (422, *before[1:], [before])
@@ -436,7 +436,7 @@ def test_only_live_periods_on_live_homes_hold_a_persons_main_home(book):
     _lived(s, elm, ann, d(2015, 6, 1))
     gone = _lived(s, oak, ann, d(2016, 1, 1))
     ctx = NS(s=s, notes={})
-    why = "Ann Doe's main home then was Oak St (from Jan 1, 2016)."
+    why = "Must not overlap: Ann Doe's main home then was Oak St (from Jan 1, 2016)."
     assert _raised(lambda: UI._person_alone(ctx, ann.id)) == (
         422, "periods-overlap", why, [("fromDate", "periods-overlap", why)]
     )  # fmt: skip
@@ -459,7 +459,7 @@ def test_a_persons_overlap_is_found_past_periods_that_dont(book):
     _lived(s, elm, ann, d(2015, 6, 1), d(2015, 12, 31))
     _lived(s, elm, ann, d(2017, 1, 1), d(2018, 12, 31))
     _lived(s, oak, ann, d(2018, 6, 1))
-    why = "Ann Doe's main home then was Oak St (from Jun 1, 2018)."
+    why = "Must not overlap: Ann Doe's main home then was Oak St (from Jun 1, 2018)."
     assert _raised(lambda: UI._person_alone(NS(s=s, notes={}), ann.id))[3] == [
         ("fromDate", "periods-overlap", why)
     ]
@@ -487,7 +487,7 @@ def test_a_period_is_for_one_of_the_households_people_the_saver_reads(jane_book)
     gone.mark_deleted(SYSTEM)
     s.add(hidden)
     s.flush()
-    why = "One of the household's people."
+    why = "Must be one of the household's people."
     for who in (hidden, gone):
         assert _raised(lambda who=who: _checked(s, jane, home, who, d(2016, 1, 1))) == (
             422, "person-invalid", why, [("personId", "person-invalid", why)]
@@ -504,7 +504,7 @@ def test_a_period_runs_from_a_day_not_ahead_to_one_not_before_it_nor_ahead(book)
     later = today + dt.timedelta(days=1)
     assert _checked(s, uid, home, ann, today, today) is home
     ahead = ("fromDate", "date-ahead", "Not after today.")
-    before = ("toDate", "dates-invalid", "On or after the day it began.")
+    before = ("toDate", "dates-invalid", "Must be on or after the day it began.")
     ends_ahead = ("toDate", "date-ahead", "Not after today.")
     assert _raised(lambda: _checked(s, uid, home, ann, later)) == (422, *ahead[1:], [ahead])
     assert _raised(lambda: _checked(s, uid, home, ann, today, today - dt.timedelta(days=1))) == (
@@ -552,7 +552,7 @@ def test_each_period_made_in_one_save_is_checked_against_its_own_home(jane):
     r = jane.post("/ui/api/save", json={"ops": ops})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        ("fromDate", "before-acquired", "On or after the day acquired.", ops[1]["id"])
+        ("fromDate", "before-acquired", "Must be on or after the day acquired.", ops[1]["id"])
     ]
 
 
@@ -571,7 +571,7 @@ def test_each_persons_periods_made_in_one_save_are_checked_against_their_others(
     )
     r = jane.post("/ui/api/save", json={"ops": ops})
     assert r.status_code == 422, r.text
-    why = "Jane's main home then was Elm St (from Jun 1, 2015)."
+    why = "Must not overlap: Jane's main home then was Elm St (from Jun 1, 2015)."
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
         ("fromDate", "periods-overlap", why, ops[1]["id"])
     ]

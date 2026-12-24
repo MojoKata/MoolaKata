@@ -131,7 +131,9 @@ def test_an_admin_is_refused_another_users_profile_at_the_first_field_they_may_n
     make_user(server, "amy")
     r = change(admin_client, "User", _row(admin_client, "amy"), **fields)
     assert r.status_code == 403, r.text
-    assert _errors(r) == [(at, "own-profile", "A user's profile is theirs to change.")]
+    assert _errors(r) == [
+        (at, "own-profile", "Can't change it: a user's profile is theirs to change.")
+    ]
 
 
 def test_each_user_switched_off_in_one_save_has_their_pages_told(server, admin_client, monkeypatch):
@@ -173,7 +175,7 @@ def test_the_admins_keep_their_name_and_stay_active_whatever_the_password(server
     an admin, so it is refused as such, not asked the password again (S13.7.2)."""
     admins = _group_row(admin_client, "Admins")
     stale(server)
-    words = "The admins keep their name and stay active."
+    words = "Can't change it: the Admins group keeps its name and stays active."
     for fields, at in (({"name": "Bosses"}, "name"), ({"active": False}, "active")):
         r = change(admin_client, "Group", admins, **fields)
         assert r.status_code == 422, r.text
