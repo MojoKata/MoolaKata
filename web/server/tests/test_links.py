@@ -308,13 +308,10 @@ def test_a_peers_avatar_on_a_key_past_this_palette_is_kept_on_the_one_it_folds_o
     assert links_of(ca)["links"][0]["householdAvatar"] == {**sent, "color": "c5"}
 
 
-@pytest.mark.parametrize(
-    ("color", "kept"), [("#a98bff", "c10"), ("#6F9CF2", "c8"), ("#808080", "c5"), ("teal", "c5")]
-)
-def test_a_peers_avatar_colour_as_a_value_never_stops_the_link(admins, color, kept):
-    """S12.8.1.4: an older release sends its avatar's colour as a value: kept as the key nearest
-    it; a grey, or anything neither a key nor a colour, as green. The directory is never
-    refused for it."""
+@pytest.mark.parametrize("color", ["#a98bff", "#808080", "teal", "c0", None])
+def test_a_peers_avatar_colour_that_is_no_key_never_stops_the_link(admins, color):
+    """S12.8.1.4: an avatar's colour that isn't a key (a colour's value, a name, malformed or
+    none) is kept as green. The directory is never refused for it."""
     from moolakata.store.entities.core import Setting
 
     _a, b, ca, cb, _ = admins
@@ -334,7 +331,7 @@ def test_a_peers_avatar_colour_as_a_value_never_stops_the_link(admins, color, ke
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
     assert out["refusal"] is None
     assert "dave" in {u["username"] for u in out["users"]}, "the rest of it kept too"
-    assert links_of(ca)["links"][0]["householdAvatar"] == {**sent, "color": kept}
+    assert links_of(ca)["links"][0]["householdAvatar"] == {**sent, "color": "c5"}
 
 
 @pytest.mark.parametrize(

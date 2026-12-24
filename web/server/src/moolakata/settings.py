@@ -207,8 +207,7 @@ def avatar(v: Any) -> dict:
     """The household's avatar: initials with a colour, or an image. A linked server's is
     checked the same way before it is kept (link-protocol.md §4.2), since it is always shown as
     the source sets it (S12.10.3.1). Its colour never stops a link (S12.8.1.4): any key the
-    source set is folded onto this server's palette, a colour an older release sent as its
-    value is the key nearest it, and anything else is green."""
+    source set is folded onto this server's palette, and anything else is green."""
     if not isinstance(v, dict) or v.get("kind") not in ("initials", "image"):
         raise Invalid("initials or an image")
     if v["kind"] == "initials":
@@ -217,7 +216,7 @@ def avatar(v: Any) -> dict:
         if not 1 <= len(initials) <= 3:
             raise Invalid("one to three letters")
         sent = v.get("color", AVATAR_COLOUR)
-        color = palette.folded(sent) or palette.nearest(sent) or AVATAR_COLOUR
+        color = palette.folded(sent) or AVATAR_COLOUR
         return {"kind": "initials", "initials": initials, "color": color}
     image = v.get("image")
     if not isinstance(image, str) or not AVATAR_IMAGE.fullmatch(image) or len(image) > AVATAR_MAX:

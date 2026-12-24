@@ -22,6 +22,5 @@
          server's palette, sent by a linked server on a newer release, is taken as the
          ((k − 1) mod N) + 1th colour, the same arithmetic as a new tag's colour in turn
          (S2.6.1.5.1), so it is never refused and always has a colour and a text colour here.
-      4. **A colour from a linked server never stops the link.** One sent as its value by an
-         older release (`#rrggbb`) is taken as the key nearest its hue; a grey, or anything
-         that is neither a key nor such a colour, as green (`c5`).
+      4. **A colour from a linked server never stops the link.** Anything sent that is not a
+         key (a colour's value, a name, malformed or none) is taken as green (`c5`).
