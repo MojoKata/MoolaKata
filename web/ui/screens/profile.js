@@ -698,7 +698,7 @@ function SetName({ close, title, ok, name = '', save }) {
   const [typed, setTyped] = useState(name);
   const [error, setError] = useState(/** @type {any} */ (null));
   const submit = async () => {
-    if (!typed.trim()) return setError({ message: 'A name.' });
+    if (!typed.trim()) return setError({ message: 'Must be filled in.' });
     try {
       close(await save(typed.trim()));
     } catch (e) {

@@ -15,7 +15,7 @@ const LONGEST = 52 * MINUTES.w;
  */
 export function parseDuration(text) {
   const s = String(text ?? '').trim();
-  if (!s) return { error: 'Type a duration, such as 1d or 2w 3d 4h.' };
+  if (!s) return { error: 'Must be a duration, such as 1d or 2w 3d 4h.' };
   const part = /\s*(\d+)\s*([a-zA-Z]+)\s*/y;
   let total = 0, last = -1, pos = 0;
   while (pos < s.length) {
@@ -25,8 +25,10 @@ export function parseDuration(text) {
     const unit = m[2].toLowerCase();
     const at = ORDER.indexOf(unit);
     if (at < 0 || m[2].length !== 1) return { error: `“${m[2]}” isn't a unit: use w, d, h or m.` };
-    if (at === last) return { error: `“${unit}” is given twice.` };
-    if (at < last) return { error: 'Give the units largest first: w, then d, then h, then m.' };
+    if (at === last) return { error: `“${unit}” must be given once.` };
+    if (at < last) {
+      return { error: 'Must give the units largest first: w, then d, then h, then m.' };
+    }
     last = at;
     total += Number(m[1]) * MINUTES[unit];
     pos = part.lastIndex;

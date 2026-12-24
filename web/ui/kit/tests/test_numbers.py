@@ -69,7 +69,7 @@ def test_a_paste_is_read_as_a_whole_amount(page, kit):
     # A letter is refused and marked with what the field takes.
     page.keyboard.press("x")
     expect(f).to_have_value("1,234.50")
-    expect(f).to_have_attribute("data-tip", "Digits, . and - only.")
+    expect(f).to_have_attribute("data-tip", "Invalid characters (allowed: digits, . and -).")
 
 
 def test_typed_as_written_the_commas_appear_and_the_caret_keeps_its_digits(page, kit):
@@ -91,7 +91,7 @@ def test_typed_as_written_the_commas_appear_and_the_caret_keeps_its_digits(page,
     # A minus is no quantity's here: refused and marked.
     page.keyboard.press("-")
     expect(f).to_have_value("1,394,567")
-    expect(f).to_have_attribute("data-tip", "Digits and . only.")
+    expect(f).to_have_attribute("data-tip", "Invalid characters (allowed: digits and .).")
 
 
 def test_leaving_a_field_typed_as_written_pads_its_places(page, kit):
@@ -171,5 +171,5 @@ def test_bitcoin_is_typed_in_the_pages_unit_unless_the_field_names_its_own(page,
     # Sats are whole: a point is refused as typed, and the field keeps what it had.
     sats.press("End")
     page.keyboard.type(".")
-    expect(sats).to_have_attribute("data-tip", "Whole numbers only.")
+    expect(sats).to_have_attribute("data-tip", "Must be a whole number.")
     expect(sats).to_have_value("100,000,000")

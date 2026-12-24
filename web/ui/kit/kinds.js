@@ -45,7 +45,7 @@ export const KINDS = {
     entry: 'register',
     places: 2,
     prefix: '$',
-    read: decimal(2, 'Type an amount, such as 1234.50.'),
+    read: decimal(2, 'Must be an amount, such as 1234.50.'),
   },
   // Shares, bitcoin and the like, typed as written (S12.18.8.2).
   quantity: {
@@ -55,21 +55,21 @@ export const KINDS = {
     numeric: true,
     entry: 'natural',
     places: null,
-    read: decimal(null, 'Type a number, such as 2.5.'),
+    read: decimal(null, 'Must be a number, such as 2.5.'),
   },
   percent: {
     chars: /[0-9.%]/,
     takes: ['Digits', '.', '%'],
     inputmode: 'decimal',
     numeric: true,
-    read: (t) => (/^\d+(?:\.\d*)?%?$/.test(t) ? null : 'Type a percent, such as 5.875%.'),
+    read: (t) => (/^\d+(?:\.\d*)?%?$/.test(t) ? null : 'Must be a percent, such as 5.875%.'),
   },
   count: {
     chars: /[0-9]/,
     takes: ['Digits'],
     inputmode: 'numeric',
     numeric: true,
-    read: (t) => (/^-?\d+$/.test(t) ? null : 'Type a whole number.'),
+    read: (t) => (/^-?\d+$/.test(t) ? null : 'Must be a whole number.'),
   },
   duration: {
     chars: /[0-9dwhm ]/i,
@@ -90,12 +90,14 @@ export const KINDS = {
     read: (
       t,
       now,
-    ) => (readDate(t, now ?? today(DEFAULT_TIMEZONE)) ? null : 'Type a date, such as 10/12/2026.'),
+    ) => (readDate(t, now ?? today(DEFAULT_TIMEZONE))
+      ? null
+      : 'Must be a date, such as 10/12/2026.'),
   },
   time: {
     chars: null,
     takes: [],
-    read: (t) => (readTime(t) ? null : 'Type a time, such as 5:30 PM.'),
+    read: (t) => (readTime(t) ? null : 'Must be a time, such as 5:30 PM.'),
   },
   url: {
     chars: /\S/,
@@ -111,7 +113,7 @@ export const URL_MOST = 2000;
 
 /** Why a web address is refused, or null. @param {string} t */
 export function webAddress(t) {
-  const error = 'A web address starting with https:// or http://.';
+  const error = 'Must be a web address starting with https:// or http://.';
   if (t.length > URL_MOST) return `At most ${URL_MOST.toLocaleString('en-US')} characters.`;
   if (!/^https?:\/\/\S/i.test(t)) return error;
   try {
@@ -128,12 +130,15 @@ export const kindOf = (name) => KINDS[name] || KINDS.text;
 const takes = (k, b, c) =>
   !k.chars || k.chars.test(c) || (c === '-' && !!b.negative && !!k.numeric);
 
-/** What a field takes, as its mark says it: "Digits, . and - only." @param {Kind} k @param {Bounds} b */
+/**
+ * What a field takes, as its mark says it: "Invalid characters (allowed: digits, . and -)."
+ * @param {Kind} k @param {Bounds} b
+ */
 export function says(k, b) {
   if (!k.chars) return '';
-  if (!k.takes.length) return 'No spaces.';
-  const w = [...k.takes, ...(b.negative && k.numeric ? ['-'] : [])];
-  return andWords(w) + ' only.';
+  if (!k.takes.length) return "Invalid characters (spaces aren't allowed).";
+  const w = andWords([...k.takes, ...(b.negative && k.numeric ? ['-'] : [])]);
+  return `Invalid characters (allowed: ${w[0].toLowerCase() + w.slice(1)}).`;
 }
 
 /**
@@ -183,25 +188,25 @@ export function check(k, b, text, format = String, now = undefined) {
   if (bad) return bad;
   if (k.date) {
     const iso = /** @type {string} */ (readDate(t, now ?? today(DEFAULT_TIMEZONE)));
-    if (b.min != null && iso < String(b.min)) return `On or after ${date(String(b.min))}.`;
-    if (b.max != null && iso > String(b.max)) return `On or before ${date(String(b.max))}.`;
+    if (b.min != null && iso < String(b.min)) return `Must be on or after ${date(String(b.min))}.`;
+    if (b.max != null && iso > String(b.max)) return `Must be on or before ${date(String(b.max))}.`;
     return null;
   }
   if (k.minutes) {
-    // A duration's bounds are durations, named as they are typed: "1w or less." (S12.13).
+    // A duration's bounds are durations, named as they are typed: "At most 1w." (S12.13).
     const v = Number(k.minutes(t));
-    if (b.min != null && v < Number(k.minutes(String(b.min)))) return `${b.min} or more.`;
+    if (b.min != null && v < Number(k.minutes(String(b.min)))) return `At least ${b.min}.`;
     const most = b.max ?? b.atMost;
-    if (most != null && v > Number(k.minutes(String(most)))) return `${most} or less.`;
+    if (most != null && v > Number(k.minutes(String(most)))) return `At most ${most}.`;
     return null;
   }
-  if (t.startsWith('-') && !b.negative) return `${format(0)} or more.`;
+  if (t.startsWith('-') && !b.negative) return `At least ${format(0)}.`;
   if (!k.numeric) return null;
   const v = Dec.parse(t.replace('%', ''));
-  if (b.above != null && !v.gt(bound(b.above))) return `More than ${format(b.above)}.`;
-  if (b.min != null && v.lt(bound(b.min))) return `${format(b.min)} or more.`;
+  if (b.above != null && !v.gt(bound(b.above))) return `Must be more than ${format(b.above)}.`;
+  if (b.min != null && v.lt(bound(b.min))) return `At least ${format(b.min)}.`;
   const most = b.max ?? b.atMost;
-  if (most != null && v.gt(bound(most))) return `${format(most)} or less.`;
+  if (most != null && v.gt(bound(most))) return `At most ${format(most)}.`;
   return null;
 }
 

@@ -93,7 +93,7 @@ export function typeNatural(e, op, way) {
   if ('insert' in op) {
     // A field with no places (sats) takes no `.`: refused, as a digit past the places is.
     if (way.places === 0 && op.insert.includes('.')) {
-      return { ...e, refused: 'Whole numbers only.' };
+      return { ...e, refused: 'Must be a whole number.' };
     }
     const minus = op.insert.includes('-');
     let put = op.insert.replace(/[^\d.]/g, '');

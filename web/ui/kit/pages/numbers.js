@@ -102,7 +102,7 @@ export default function NumbersPage() {
       <${Typed} id="percent" title="A percent" kind="percent" suffix="%" entry="none"
         label="Rate" negative=${false} />
       <${Typed} id="refused" title="Refused" kind="money" first="12" label="Fee"
-        mark="12.00 or less, the sale's fee." note="a mark the screen set" />
+        mark="At most 12.00: the sale's fee." note="a mark the screen set" />
       <${Typed} id="off" title="Off" kind="money" first="42" label="Paid" disabled=${true} />
       <${Typed} id="read" title="Read" kind="money" first=${read} label="Paid"
         readonly=${true} />
