@@ -93,9 +93,9 @@ export const FIELDS = {
     taxTag: {"type": "text", "nullable": true},
     keepReceiptsYears: {"type": "int", "nullable": true},
   },
-  ColourRecord: {
+  ColorRecord: {
     linkId: {"type": "ref", "prefix": "Link"},
-    colour: {"type": "text"},
+    color: {"type": "text"},
   },
   ConnectionRecord: {
     driver: {"type": "text"},
@@ -147,7 +147,7 @@ export const FIELDS = {
   DonationRecord: {
     date: {"type": "date"},
     kind: {"type": "text"},
-    organisationId: {"type": "text", "nullable": true},
+    organizationId: {"type": "text", "nullable": true},
     amount: {"type": "money", "nullable": true},
     description: {"type": "text", "nullable": true},
     transactionId: {"type": "text", "nullable": true},
@@ -365,7 +365,7 @@ export const FIELDS = {
     budgetId: {"type": "ref", "prefix": "Bdgt"},
     transactionId: {"type": "ref", "prefix": "Txn", "nullable": true},
   },
-  OrganisationRecord: {
+  OrganizationRecord: {
     name: {"type": "text"},
     ein: {"type": "text", "nullable": true},
     deductible: {"type": "bool"},
@@ -559,7 +559,7 @@ export const FIELDS = {
   TagRecord: {
     name: {"type": "text"},
     public: {"type": "bool"},
-    colour: {"type": "text", "nullable": true},
+    color: {"type": "text", "nullable": true},
   },
   TaxBookShareRecord: {
     targetId: {"type": "ref", "prefix": "TaxBk"},

@@ -666,7 +666,7 @@
  */
 
 /**
- * @typedef {Object} Categorise
+ * @typedef {Object} Categorize
  * @property {Array<string>} [ids]
  * @property {(TxnResult | null)} [result]
  * @property {(string | null)} categoryId
@@ -777,10 +777,10 @@
  */
 
 /**
- * The colour of a linked household's window, for its chooser (S12.10.3.2).
- * @typedef {Object} ColourRecord
+ * The color of a linked household's window, for its chooser (S12.10.3.2).
+ * @typedef {Object} ColorRecord
  * @property {string} linkId
- * @property {string} colour
+ * @property {string} color
  */
 
 /**
@@ -1083,7 +1083,7 @@
  * @property {string} kind
  * @property {string} kindLabel
  * @property {string} name
- * @property {(string | null)} organisationId
+ * @property {(string | null)} organizationId
  * @property {import('../kit/dec.js').Dec} amount
  * @property {boolean} deductible
  * @property {boolean} counted
@@ -1103,12 +1103,12 @@
 
 /**
  * A donation as a draft saves it (S7.9.2): recorded whole; afterwards only what changes
- * after the fact does, the acknowledgement arriving (its file among `receiptIds`), a grant
- * paid, the organisation, notes.
+ * after the fact does, the acknowledgment arriving (its file among `receiptIds`), a grant
+ * paid, the organization, notes.
  * @typedef {Object} DonationRecord
  * @property {string} date
  * @property {string} kind
- * @property {(string | null)} [organisationId]
+ * @property {(string | null)} [organizationId]
  * @property {(import('../kit/dec.js').Dec | null)} [amount]
  * @property {(string | null)} [description]
  * @property {(string | null)} [transactionId]
@@ -1571,7 +1571,7 @@
  * @property {import('../kit/dec.js').Dec} pledged
  * @property {import('../kit/dec.js').Dec} projected
  * @property {Array<import('../kit/dec.js').Dec>} byMonth
- * @property {Array<Share>} byOrganisation
+ * @property {Array<Share>} byOrganization
  * @property {Array<Share>} byCause
  * @property {Array<Share>} byKind
  * @property {Array<YearPct>} history
@@ -2261,7 +2261,7 @@
 /**
  * @typedef {Object} LockState
  * @property {boolean} locked
- * @property {boolean} [uninitialised]
+ * @property {boolean} [uninitialized]
  * @property {boolean} [needsAdmin]
  * @property {(string | null)} fingerprint
  * @property {string} version
@@ -2471,7 +2471,7 @@
  * @property {import('../kit/dec.js').Dec} left
  * @property {import('../kit/dec.js').Dec} unbacked
  * @property {import('../kit/dec.js').Dec} yearlySpent
- * @property {number} uncategorised
+ * @property {number} uncategorized
  * @property {number} daysLeft
  * @property {number} version
  */
@@ -2655,7 +2655,7 @@
  */
 
 /**
- * @typedef {Object} OrganisationOut
+ * @typedef {Object} OrganizationOut
  * @property {string} name
  * @property {(string | null)} [ein]
  * @property {boolean} [deductible]
@@ -2670,8 +2670,8 @@
  */
 
 /**
- * An organisation as a draft saves it (S7.9.5), added to the plan shown.
- * @typedef {Object} OrganisationRecord
+ * An organization as a draft saves it (S7.9.5), added to the plan shown.
+ * @typedef {Object} OrganizationRecord
  * @property {string} name
  * @property {(string | null)} [ein]
  * @property {boolean} [deductible]
@@ -2983,8 +2983,8 @@
  */
 
 /**
- * @typedef {Object} Page_OrganisationOut_
- * @property {Array<OrganisationOut>} items
+ * @typedef {Object} Page_OrganizationOut_
+ * @property {Array<OrganizationOut>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
@@ -3745,9 +3745,9 @@
  *   | "code-invalid"
  *   | "code-used"
  *   | "code-wrong"
- *   | "colour-chosen"
- *   | "colour-fixed"
- *   | "colour-invalid"
+ *   | "color-chosen"
+ *   | "color-fixed"
+ *   | "color-invalid"
  *   | "confirm-needed"
  *   | "contracts-invalid"
  *   | "contracts-missing"
@@ -3861,7 +3861,7 @@
  *   | "image-too-large"
  *   | "improvement-fixed"
  *   | "income-missing"
- *   | "initialised"
+ *   | "initialized"
  *   | "input-invalid"
  *   | "instrument-unknown"
  *   | "invalid-extra-forbidden"
@@ -3997,8 +3997,8 @@
  *   | "one-spouse"
  *   | "opening-incomplete"
  *   | "option-kind"
- *   | "organisation-missing"
- *   | "organisation-unknown"
+ *   | "organization-missing"
+ *   | "organization-unknown"
  *   | "origin-refused"
  *   | "overspend-invalid"
  *   | "owed-by-too-long"
@@ -4314,9 +4314,9 @@
  *       | "code-invalid"
  *       | "code-used"
  *       | "code-wrong"
- *       | "colour-chosen"
- *       | "colour-fixed"
- *       | "colour-invalid"
+ *       | "color-chosen"
+ *       | "color-fixed"
+ *       | "color-invalid"
  *       | "confirm-needed"
  *       | "contracts-invalid"
  *       | "contracts-missing"
@@ -4430,7 +4430,7 @@
  *       | "image-too-large"
  *       | "improvement-fixed"
  *       | "income-missing"
- *       | "initialised"
+ *       | "initialized"
  *       | "input-invalid"
  *       | "instrument-unknown"
  *       | "invalid-extra-forbidden"
@@ -4566,8 +4566,8 @@
  *       | "one-spouse"
  *       | "opening-incomplete"
  *       | "option-kind"
- *       | "organisation-missing"
- *       | "organisation-unknown"
+ *       | "organization-missing"
+ *       | "organization-unknown"
  *       | "origin-refused"
  *       | "overspend-invalid"
  *       | "owed-by-too-long"
@@ -5357,7 +5357,7 @@
  * @property {string} month
  * @property {Array<Overspent>} overspent
  * @property {Array<ToMoveOut>} toMove
- * @property {number} uncategorised
+ * @property {number} uncategorized
  * @property {number} moved
  * @property {(import('../kit/dec.js').Dec | null)} toBudget
  * @property {(ReviewedOut | null)} reviewed
@@ -5419,7 +5419,7 @@
 /**
  * @typedef {Object} RuleList
  * @property {Array<RuleOut>} items
- * @property {number} uncategorised
+ * @property {number} uncategorized
  */
 
 /**
@@ -5912,12 +5912,12 @@
 
 /**
  * A tag as a draft saves it: its name, lower case; whether it is public, chosen as it is
- * made; and its colour, a key of the palette, the one chosen or else the next in turn when it
+ * made; and its color, a key of the palette, the one chosen or else the next in turn when it
  * is made (S2.6.1.5.1), changed after.
  * @typedef {Object} TagRecord
  * @property {string} name
  * @property {boolean} [public]
- * @property {(string | null)} [colour]
+ * @property {(string | null)} [color]
  */
 
 /**
@@ -6664,9 +6664,9 @@
 /**
  * @typedef {Object} moolakata__ui__linked__Household
  * @property {string} linkId
- * @property {string} colour
- * @property {(string | null)} [colourId]
- * @property {number} [colourVersion]
+ * @property {string} color
+ * @property {(string | null)} [colorId]
+ * @property {number} [colorVersion]
  * @property {(string | null)} serverName
  * @property {(string | null)} name
  * @property {(Object<string, unknown> | null)} avatar
@@ -6846,7 +6846,7 @@
  * @property {string} name
  * @property {number} version
  * @property {boolean} public
- * @property {string} colour
+ * @property {string} color
  * @property {string} ownerId
  * @property {string} ownerName
  * @property {Access} access
