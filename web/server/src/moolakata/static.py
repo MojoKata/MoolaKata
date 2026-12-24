@@ -140,8 +140,10 @@ def router(static: Static) -> APIRouter:
     def ui_root():
         return RedirectResponse("/ui/", status_code=307)
 
+    # Async, so a file is served on the event loop (`Static.file`): a plain def runs on a
+    # worker thread, behind the API's requests.
     @r.get("/ui/v/{version}/{rel:path}")
-    def ui_file(version: str, rel: str):
+    async def ui_file(version: str, rel: str):
         return static.file(version, rel)
 
     @r.api_route("/ui/api/{rest:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
