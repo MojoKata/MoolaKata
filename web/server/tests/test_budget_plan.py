@@ -532,7 +532,7 @@ def test_an_estimate_never_proposes_gifts_giving_or_a_transfer_category(unscoped
         w.txn(chk, dt.date(2026, m, 6), "-100", giving, payee="Red Cross")
         w.txn(chk, dt.date(2026, m, 7), "-50", between, payee="Shuffle")
     for y in (2024, 2025, 2026):
-        w.txn(chk, dt.date(y, 1, 10), "-500", gifts, payee="Jeweller")
+        w.txn(chk, dt.date(y, 1, 10), "-500", gifts, payee="Jeweler")
         w.txn(chk, dt.date(y, 2, 10), "-1000", giving, payee="UNICEF")
         w.txn(chk, dt.date(y, 3, 10), "-2000", between, payee="Brokerage top-up")
     assert _estimate(w, [chk]) == [
@@ -675,13 +675,13 @@ def test_an_estimates_amounts_and_the_bills_it_names_are_whole_dollars_rounded_h
     up: $2.50 a month is $3, a $40.50 bill $41."""
     w = _Money(*unscoped)
     chk = w.account("Checking")
-    parking, licence = w.category("Parking", "expense"), w.category("Dog licence", "expense")
+    parking, dog = w.category("Parking", "expense"), w.category("Dog license", "expense")
     for m in range(4, 10):
         w.txn(chk, dt.date(2026, m, 3), "-2.50", parking, payee="Meter")
     for y in (2024, 2025, 2026):
-        w.txn(chk, dt.date(y, 5, 12), "-40.50", licence, payee="Town")
+        w.txn(chk, dt.date(y, 5, 12), "-40.50", dog, payee="Town")
     assert _estimate(w, [chk]) == [
-        ("Dog licence", 41, "year", "recurring", "recurring: Town $41 a year", None),
+        ("Dog license", 41, "year", "recurring", "recurring: Town $41 a year", None),
         ("Parking", 3, "month", "history", "spent in 6 of 6 months", None),
     ]
 

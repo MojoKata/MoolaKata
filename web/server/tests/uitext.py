@@ -1,10 +1,10 @@
 """The browser app's words, read from its source: what Title Case is, and where the app writes
 the words that take it (requirements R3.13).
 
-Title Case (Chicago): every word capitalised but articles, coordinating conjunctions,
+Title Case (Chicago): every word capitalized but articles, coordinating conjunctions,
 prepositions and "as", which are lowercase unless first or last, or first after a colon, a dot
 (·) or a chevron (›); a preposition that belongs to a verb (Sign In, Pair Up) is a particle,
-capitalised; each part of a hyphenated word follows the same rule; acronyms and numbers stay as
+capitalized; each part of a hyphenated word follows the same rule; acronyms and numbers stay as
 written.
 
 The words read are the literal text a template writes in a button, a heading (h1 to h4), a
@@ -29,7 +29,7 @@ PREPOSITIONS = {
     "versus", "via", "vs", "with", "within", "without",
 }  # fmt: skip
 MINOR = ARTICLES | CONJUNCTIONS | PREPOSITIONS
-# A verb and its particle: the particle is capitalised (Chicago 8.159).
+# A verb and its particle: the particle is capitalized (Chicago 8.159).
 PHRASAL = {
     ("sign", "in"), ("sign", "out"), ("sign", "up"), ("log", "in"), ("log", "out"),
     ("set", "up"), ("pair", "up"), ("look", "up"), ("tick", "off"), ("turn", "on"),
@@ -486,7 +486,7 @@ STATE = {"Empty", "Attention", "StatePill", "Action", "SaveButton", "Tip"}
 HOLDERS = {"label", "button", "th", "td", "option", "h1", "h2", "h3", "h4", "a", "legend"}
 FEWEST = 4  # words: fewer is a label or a state's word, not an explanation
 # A label of a value: a stat's (label), a row's name (grow), a key of a key and value list (k).
-LABELLED = re.compile(r'class="(?:[^"]*\s)?(?:label|grow|k)(?:\s[^"]*)?"')
+LABELED = re.compile(r'class="(?:[^"]*\s)?(?:label|grow|k)(?:\s[^"]*)?"')
 
 
 MIXED_FEWEST = 6  # fixed words around a value: fewer is a label of it, more an explanation
@@ -503,7 +503,7 @@ def _paragraphs(src: str):
             if tok[0] == "tag":
                 kind, name, a, b = tok[1:]
                 if kind == "open":
-                    stack.append([name, [], a, bool(LABELLED.search(src[a:b]))])
+                    stack.append([name, [], a, bool(LABELED.search(src[a:b]))])
                 elif kind == "self" and name.startswith("${") and stack:
                     if not DECORATION.search(name):
                         stack[-1][1].append(None)

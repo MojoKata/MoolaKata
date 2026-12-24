@@ -76,7 +76,7 @@ class Source:
     `keep`: a further condition, given the items in the change; `needs`: whether an item sends
     it at all (a share's Include receipts); `omit`: columns sent empty; `columns`: the only
     columns sent, the rest empty; `mask`: the row as it crosses, given the items and what was
-    read with it, `extra` (labelled columns a mask reads, never sent)."""
+    read with it, `extra` (labeled columns a mask reads, never sent)."""
 
     kind: str
     table: str

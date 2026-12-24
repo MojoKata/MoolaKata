@@ -392,7 +392,7 @@ Deno.test('with a key, a block comes with a row each side, and edges that disagr
   equal([s.stale, s.row(200), told], [true, 201, 3]);
 });
 
-Deno.test('a block fetched before its neighbour is checked when the neighbour comes', async () => {
+Deno.test('a block fetched before its neighbor is checked when the neighbor comes', async () => {
   const sv = server(300);
   const s = new PagedRows({ fetch: sv.fetch, block: 100, key: String });
   s.want(200, 210);

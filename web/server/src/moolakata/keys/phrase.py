@@ -24,7 +24,7 @@ def wordlist() -> tuple[str, ...]:
 
 @cache
 def _by_prefix() -> dict[str, int]:
-    """Each word is recognised by its first four letters (shorter words in full)."""
+    """Each word is recognized by its first four letters (shorter words in full)."""
     return {w[:4]: i for i, w in enumerate(wordlist())}
 
 

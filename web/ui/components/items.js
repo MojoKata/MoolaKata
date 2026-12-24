@@ -1,5 +1,5 @@
 // A physical-asset account's items (requirements S1.10): the Items tab, with precious metals
-// summarised by metal; the item dialog, with its fields, valuations, a property's
+// summarized by metal; the item dialog, with its fields, valuations, a property's
 // improvements, photos and documents, the loans it secures, and its sale.
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';

@@ -33,7 +33,7 @@ const MARKS = /** @type {Record<string, (c: any) => any>} */ ({
 
 /**
  * A link drawn: an address in a new tab, its address its tooltip; a page in place, or as its
- * text, greyed, saying why.
+ * text, grayed, saying why.
  * @param {any} attrs @param {any} c @param {Pages} pages @param {(page: string) => void} [open]
  */
 function link(attrs, c, pages, open) {

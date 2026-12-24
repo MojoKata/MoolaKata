@@ -356,7 +356,7 @@ def test_an_account_kept_by_snapshots_holds_the_file_s_positions_without_a_check
 
 def test_a_traded_account_checks_each_position_by_its_symbol_past_one_unknown(book):
     """S1.3.3.8.2: a position of a security the file doesn't describe is a warning, and the
-    rest are each a holdings check labelled with the instrument's symbol (to 200 characters)
+    rest are each a holdings check labeled with the instrument's symbol (to 200 characters)
     and carrying the import."""
     s, uid, a = book
     long_name = "Long Named Holdings Trust " * 10

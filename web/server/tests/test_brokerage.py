@@ -397,7 +397,7 @@ def test_a_positions_figures_start_at_its_whole_shares_and_a_leading_cusip_is_it
 
 
 def test_a_summary_reads_a_labels_first_figure_signed_from_its_first_150_lines():
-    """S1.3.3.8: the summary is read from the labelled lines near the top, the first 150; a label
+    """S1.3.3.8: the summary is read from the labeled lines near the top, the first 150; a label
     with no figure after it (a column heading) is passed over for the next; a minus is a loss."""
     s = brokerage.parse(
         [

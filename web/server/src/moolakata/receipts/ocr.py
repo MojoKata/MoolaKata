@@ -4,7 +4,7 @@
    pypdfium2, no OCR; any other page by OCR. A receipt's total read from a text layer is
    checked against the OCR of its page.
 2. Images and scanned pages are prepared: Pillow applies the EXIF orientation, reads HEIC,
-   turns them grey and scales the long side to 2,000 pixels; pypdfium2 renders at most 3
+   turns them gray and scales the long side to 2,000 pixels; pypdfium2 renders at most 3
    scanned pages at 300 DPI.
 3. RapidOCR on ONNX Runtime (CPU, 2 threads) runs the PP-OCR models: text detection,
    orientation, recognition. The models are the ones in the pinned rapidocr wheel, loaded by

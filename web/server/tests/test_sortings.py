@@ -534,7 +534,7 @@ def _by_key(arg) -> bool:
 
 def test_no_listing_leaves_its_sorting_out():
     """§9.5: a query a session lists rows of names its sorting, whatever is done with them
-    after; reading one row, totalling rows or gathering them into a set or a dict needs none.
+    after; reading one row, totaling rows or gathering them into a set or a dict needs none.
     (The reading sees a SELECT written in the call; one built beforehand, CI's reversed run.)"""
     wrong = [
         f"{where}:{line}"

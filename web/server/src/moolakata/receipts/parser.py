@@ -111,7 +111,7 @@ def join_split_amounts(line: str) -> str:
 
 
 def find_total(lines: list[str]) -> Field | None:
-    """The amount on the last line labelled TOTAL (or AMOUNT DUE …), skipping subtotals,
+    """The amount on the last line labeled TOTAL (or AMOUNT DUE …), skipping subtotals,
     tax, change and the like; failing that, the largest amount."""
     best: Field | None = None
     for i, line in enumerate(lines):

@@ -333,7 +333,7 @@ def _positions(s: Session, ledger, day: dt.date | None) -> list[Position]:
 
 def intrinsic(s: Session, instrument_id: str, day: dt.date | None, owner: str) -> Price | None:
     """An option's value at the underlying's close, when no close or typed mark is known:
-    what exercising it would be worth, labelled as such (S3.7), and stale when a price it
+    what exercising it would be worth, labeled as such (S3.7), and stale when a price it
     rests on is."""
     import json
 

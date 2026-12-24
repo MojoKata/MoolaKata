@@ -414,7 +414,7 @@ def test_form_8949_shows_one_term_at_a_time(browser, world):
 
 
 def test_the_income_panel_shows_each_line(browser, world):
-    """S8.5: each taxable account that paid any, its form and its figures by box, totalled at
+    """S8.5: each taxable account that paid any, its form and its figures by box, totaled at
     the foot (#946); foreign tax and crypto income."""
     page, problems = opened(browser, world, YEAR, "income", 'text="TP Credit Union · TP custodial"')
     payers = grid_named(page, "Income by payer")

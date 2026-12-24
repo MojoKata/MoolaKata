@@ -905,7 +905,7 @@ def test_a_parts_header_is_the_line_naming_it_trimmed_and_cut_at_120():
 
 
 def test_a_statement_kept_unread_is_dated_from_its_first_sixty_lines():
-    """S1.3.3.6: without a labelled period, the dates in the first sixty lines name it."""
+    """S1.3.3.6: without a labeled period, the dates in the first sixty lines name it."""
     lines = ["Activity on 09/01/26", *["x"] * 58, "Activity on 09/30/26"]
     assert statements.period_and_institution(lines)[:2] == (
         dt.date(2026, 9, 1),

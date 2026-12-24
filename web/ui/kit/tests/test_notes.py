@@ -1,6 +1,6 @@
 """The note (requirements S12.18.15) in Chromium: the editor loaded only to edit; its toolbar,
 keys and list shortcuts; links typed, pasted, made from the popover and refused; pasted markup
-kept only as a note allows; the note read, a page out of reach greyed; the limit; Home and End."""
+kept only as a note allows; the note read, a page out of reach grayed; the limit; Home and End."""
 
 import json
 
@@ -301,7 +301,7 @@ def test_pasted_markup_keeps_only_what_a_note_holds(page, kit):
     assert ed.locator("script, img, iframe, [style*='color']").count() == 0
 
 
-def test_a_note_read_opens_its_links_and_greys_a_page_out_of_reach(page, kit):
+def test_a_note_read_opens_its_links_and_grays_a_page_out_of_reach(page, kit):
     open_page(page, kit, "notes")
     d = "[data-demo='note-read']"
     out = page.locator(f"{d} a", has_text="closing cost guide")

@@ -144,7 +144,7 @@ def test_the_cash_a_user_gave_is_their_own_spent_cash_gifts_of_the_year_shared_o
     from edits import share
 
     assert share(doe.jane, "account", card["id"], users={doe.john_id: "write"}).status_code == 200
-    t = add(doe.jane, card["id"], "-1000.00", "2026-10-01", payee="Cheque")
+    t = add(doe.jane, card["id"], "-1000.00", "2026-10-01", payee="Check")
     cash = {"cash": True, "status": "given", "occasionYear": 2026}
     xmas = plan(
         doe.jane,

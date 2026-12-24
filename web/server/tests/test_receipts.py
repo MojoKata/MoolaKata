@@ -238,7 +238,7 @@ def test_a_reader_sees_only_the_links_they_read_and_how_many_more(server, jane):
 
     with server.db.tx(unscoped="test") as s:
         jewels = Category(createdById=SYSTEM,
-                          id=ids.new_id("Cat"), name="Jewellery", kind="expense",
+                          id=ids.new_id("Cat"), name="Jewelry", kind="expense",
                           keepReceiptsYears=7)  # fmt: skip
         coffee = Category(createdById=SYSTEM, id=ids.new_id("Cat"), name="Coffee", kind="expense",
                           keepReceiptsYears=2)  # fmt: skip
@@ -246,7 +246,7 @@ def test_a_reader_sees_only_the_links_they_read_and_how_many_more(server, jane):
     joint, private = new_account(jane, name="Joint"), new_account(jane, name="Jane private")
     ours = add(jane, joint["id"], "-42.18", "2026-10-02", payee="Blue Bottle",
                categoryId=coffee.id)  # fmt: skip
-    hers = add(jane, private["id"], "-42.18", "2026-10-02", payee="Secret Jeweller",
+    hers = add(jane, private["id"], "-42.18", "2026-10-02", payee="Secret Jeweler",
                categoryId=jewels.id)  # fmt: skip
     rid = upload(jane, png((1, 2, 3))).json()["id"]
     assert saved(attach(jane, rid, ours["id"]))
@@ -260,11 +260,11 @@ def test_a_reader_sees_only_the_links_they_read_and_how_many_more(server, jane):
     assert share(jane, "account", joint["id"], users={users["John"]: "write"}).status_code == 200
     seen = john.get(f"/ui/api/receipts/{rid}").json()
     assert [x["payee"] for x in seen["links"]] == ["Blue Bottle"]
-    assert seen["alsoKeptWith"] == 1 and "Secret Jeweller" not in str(seen)
+    assert seen["alsoKeptWith"] == 1 and "Secret Jeweler" not in str(seen)
     assert seen["keptWhy"] == "Kept for something not shared with you"
     mine = jane.get(f"/ui/api/receipts/{rid}").json()
     assert len(mine["links"]) == 2 and mine["alsoKeptWith"] == 0
-    assert mine["keptWhy"] == "Kept until Oct 2033: Jewellery keeps receipts 7 years"
+    assert mine["keptWhy"] == "Kept until Oct 2033: Jewelry keeps receipts 7 years"
     assert seen["keptUntil"] == mine["keptUntil"], "the file's own date, for whoever reads"
     # John, writing the joint account, keeps it with a transaction of his own as well.
     his = add(john, new_account(john, name="John's")["id"], "-42.18", "2026-10-02")

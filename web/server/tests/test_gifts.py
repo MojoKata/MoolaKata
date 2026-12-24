@@ -716,9 +716,9 @@ def test_a_cash_gift_paid_from_ones_account_is_ones_own_money_whoever_made_it(do
 
     card = new_account(doe.jane, name="Checking", type="checking")
     assert share(doe.jane, "account", card["id"], users={doe.john_id: "write"}).status_code == 200
-    t = add(doe.jane, card["id"], "-20000.00", "2026-10-01", payee="Cheque")
+    t = add(doe.jane, card["id"], "-20000.00", "2026-10-01", payee="Check")
     p = plan(doe.jane, [doe.lisa], givers=[doe.jane_id, doe.john_id])
-    gift(doe.john, planId=p["id"], people=[doe.lisa], description="Cheque", status="given",
+    gift(doe.john, planId=p["id"], people=[doe.lisa], description="Check", status="given",
          cash=True, cost="20000", occasionYear=2026, transactionId=t["id"])  # fmt: skip
     assert _flagged(doe.jane) == [("Lisa Doe", "20000.00")]
     assert _flagged(doe.john) == []

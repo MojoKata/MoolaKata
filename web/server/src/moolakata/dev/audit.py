@@ -47,8 +47,8 @@ GITHUB_PAGE = re.compile(
     r"blame|tags|releases/tag|milestone)(/[^#?]*)?)?)?)?/?(#.*)?",
     re.S,
 )
-# What a library names for its own documentation, licence or bug reports, by exact host: any
-# path on a host that serves only pages and texts (a specification, a licence, a bug tracker),
+# What a library names for its own documentation, license or bug reports, by exact host: any
+# path on a host that serves only pages and texts (a specification, a license, a bug tracker),
 # only its pages on one that serves downloads or an API too. Never an endpoint: every other
 # host is a finding the register accepts once (S17.2.1).
 NOISE = {

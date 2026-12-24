@@ -532,11 +532,11 @@ def test_a_relationship_is_added_by_one_in_it_or_an_admin_and_changed_by_either_
     lisa, bart = add(jane, "Lisa Doe"), add(jane, "Bart Doe", "male")
     others = make(john, "Rltn", person1Id=lisa["id"], person2Id=bart["id"], relation="friend")
     refused(others, None, "not-in-it", words, 403)
-    mum = relate(jane, lisa["id"], me(jane), "child")
-    assert (mum["person1"]["id"], mum["person2"]["id"]) == (lisa["id"], me(jane))
-    mum = saved(change(jane, "Rltn", mum, fromDate="1980-04-02"))
-    assert mum["fromDate"] == "1980-04-02"
-    refused(change(jane, "Rltn", mum, person2Id=bart["id"]), None, "not-in-it", words, 403)
+    mom = relate(jane, lisa["id"], me(jane), "child")
+    assert (mom["person1"]["id"], mom["person2"]["id"]) == (lisa["id"], me(jane))
+    mom = saved(change(jane, "Rltn", mom, fromDate="1980-04-02"))
+    assert mom["fromDate"] == "1980-04-02"
+    refused(change(jane, "Rltn", mom, person2Id=bart["id"]), None, "not-in-it", words, 403)
 
 
 def test_only_a_family_keeps_a_label_trimmed_and_a_blank_one_is_none(two):
@@ -794,9 +794,9 @@ def test_no_one_is_their_own_ancestor_however_many_generations_back(db):
     """S10.10.4.1: a parent may not be made the child of their own grandchild; a new child
     who closes no loop is fine."""
     with db.tx(unscoped="test") as s:
-        ids = _people(s, *((n, "female") for n in ("Gran", "Mum", "Kid", "New")))
-        _rel(s, ids["Gran"], ids["Mum"], "child")
-        _rel(s, ids["Mum"], ids["Kid"], "child")
+        ids = _people(s, *((n, "female") for n in ("Gran", "Mom", "Kid", "New")))
+        _rel(s, ids["Gran"], ids["Mom"], "child")
+        _rel(s, ids["Mom"], ids["Kid"], "child")
         loop = Relationship(id=new_id("Rltn"), person1Id=ids["Kid"], person2Id=ids["Gran"],
                             relation="child")  # fmt: skip
         with pytest.raises(Problem) as e:
@@ -926,17 +926,17 @@ def test_a_couple_and_a_siblings_spouse_in_the_tree(db):
     """S10.10.5: a couple is each other's couple, and the partner's family relatives, not
     in-laws; a sibling's spouse is a sibling-in-law."""
     with db.tx(unscoped="test") as s:
-        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Bo's mum", "female"),
-                      ("Mum", "female"), ("Sis", "female"), ("Sis's man", "male"))  # fmt: skip
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Bo's mom", "female"),
+                      ("Mom", "female"), ("Sis", "female"), ("Sis's man", "male"))  # fmt: skip
         _rel(s, ids["Ann"], ids["Bo"], "couple")
-        _rel(s, ids["Bo's mum"], ids["Bo"], "child")
+        _rel(s, ids["Bo's mom"], ids["Bo"], "child")
         for kid in ("Ann", "Sis"):
-            _rel(s, ids["Mum"], ids[kid], "child")
+            _rel(s, ids["Mom"], ids[kid], "child")
         _rel(s, ids["Sis"], ids["Sis's man"], "spouse", fromDate=dt.date(2010, 1, 1))
         assert _tree(s, ids["Ann"]) == {
             "Bo": "couple",
-            "Bo's mum": "relative",
-            "Mum": "mother",
+            "Bo's mom": "relative",
+            "Mom": "mother",
             "Sis": "sister",
             "Sis's man": "brother-in-law",
         }
@@ -948,12 +948,12 @@ def test_the_tree_never_names_a_deleted_person_or_ego_themself(db):
     as entered, never makes a person their own relation; a stored one with anyone else names
     them by it, and one between others names no one."""
     with db.tx(unscoped="test") as s:
-        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Mum", "female"),
+        ids = _people(s, ("Ann", "female"), ("Bo", "male"), ("Mom", "female"),
                       ("Gone", "male"), ("Pal", "female"))  # fmt: skip
         for kid in ("Ann", "Bo"):
-            _rel(s, ids["Mum"], ids[kid], "child")
+            _rel(s, ids["Mom"], ids[kid], "child")
         _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=dt.date(2010, 1, 1))
-        _rel(s, ids["Ann"], ids["Mum"], "family", label="Mum")
+        _rel(s, ids["Ann"], ids["Mom"], "family", label="Mom")
         _rel(s, ids["Ann"], ids["Gone"], "friend")
         _rel(s, ids["Ann"], ids["Pal"], "family", label="Godmother")
         _rel(s, ids["Bo"], ids["Pal"], "colleague")
@@ -962,7 +962,7 @@ def test_the_tree_never_names_a_deleted_person_or_ego_themself(db):
         named = tree.relations(s, ids["Ann"], dt.date(2026, 1, 1))
         assert {s.get(Person, r.personId).name: (r.word, r.stored) for r in named} == {
             "Bo": ("husband", True),
-            "Mum": ("mother", True),
+            "Mom": ("mother", True),
             "Pal": ("Godmother", True),
         }
 
@@ -974,14 +974,14 @@ def test_the_tree_on_a_day_counts_what_begins_that_day_and_not_what_ends_that_da
     a friend from the day after, isn't yet. The day before, only Col is."""
     day = dt.date(2020, 6, 1)
     with db.tx(unscoped="test") as s:
-        ids = _people(s, ("Ann", "female"), ("Mum", "female"), ("Bo", "male"),
+        ids = _people(s, ("Ann", "female"), ("Mom", "female"), ("Bo", "male"),
                       ("Pal", "female"), ("Col", "male"), ("Fut", "female"))  # fmt: skip
-        _rel(s, ids["Mum"], ids["Ann"], "child", fromDate=day)
+        _rel(s, ids["Mom"], ids["Ann"], "child", fromDate=day)
         _rel(s, ids["Ann"], ids["Bo"], "spouse", fromDate=day)
         _rel(s, ids["Ann"], ids["Pal"], "friend", fromDate=day)
         _rel(s, ids["Ann"], ids["Col"], "colleague", fromDate=dt.date(2010, 1, 1), toDate=day)
         _rel(s, ids["Ann"], ids["Fut"], "friend", fromDate=day + dt.timedelta(days=1))
-        assert _tree(s, ids["Ann"], day) == {"Mum": "mother", "Bo": "husband", "Pal": "friend"}
+        assert _tree(s, ids["Ann"], day) == {"Mom": "mother", "Bo": "husband", "Pal": "friend"}
         assert _tree(s, ids["Ann"], day - dt.timedelta(days=1)) == {"Col": "colleague"}
 
 
@@ -1038,12 +1038,12 @@ def test_children_born_days_apart_in_one_month_are_listed_oldest_first(db):
     the same: Zed, born two days before Ann, comes first, though Ann's name comes first; Mo,
     whose day isn't known, comes after both."""
     with db.tx(unscoped="test") as s:
-        ids = _people(s, ("Mum", "female"), ("Ann", "female"), ("Zed", "male"), ("Mo", "male"))
+        ids = _people(s, ("Mom", "female"), ("Ann", "female"), ("Zed", "male"), ("Mo", "male"))
         for name, d in (("Ann", 5), ("Zed", 3), ("Mo", None)):
             p = s.get(Person, ids[name])
             p.birthYear, p.birthMonth, p.birthDay = 2012, 3, d
-            _rel(s, ids["Mum"], ids[name], "child")
-        named = tree.relations(s, ids["Mum"], dt.date(2026, 1, 1))
+            _rel(s, ids["Mom"], ids[name], "child")
+        named = tree.relations(s, ids["Mom"], dt.date(2026, 1, 1))
         assert [(s.get(Person, r.personId).name, r.word) for r in named] == [
             ("Zed", "son"),
             ("Ann", "daughter"),
@@ -1073,23 +1073,23 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
     then in-laws: a great-granddaughter, a stepson and a daughter-in-law before a
     great-grandfather, a stepmother and a mother-in-law; a great-great-grandson and a niece
     before a great-great-grandfather and an aunt; a stepbrother before a sister-in-law. Each
-    kind by name (a person's children oldest first), not by age: Dad before Mum, though
+    kind by name (a person's children oldest first), not by age: Dad before Mom, though
     she's older.
     A relation is marked entered when it is a stored child, spouse or couple, or when a
     stored relationship joins the two (Aunt, entered as family); the rest are worked out."""
     with db.tx(unscoped="test") as s:
         ids = _people(s, ("Me", "female"), ("Ur", "male"), ("Old", "male"), ("Gpa", "male"),
-                      ("Dad", "male"), ("Mum", "female"), ("Kid", "male"), ("Gkid", "male"),
+                      ("Dad", "male"), ("Mom", "female"), ("Kid", "male"), ("Gkid", "male"),
                       ("GGkid", "female"), ("GGGkid", "male"), ("Sis", "female"),
                       ("Half", "male"), ("Step", "female"), ("Stepkid", "male"),
                       ("Aunt", "female"), ("Cousin", "male"), ("Cuzkid", "male"),
                       ("Niece", "female"), ("Sisman", "male"), ("Hub", "male"),
                       ("Hubmum", "female"), ("Hubsis", "female"), ("Hubkid", "male"),
                       ("Kidwife", "female"))  # fmt: skip
-        s.get(Person, ids["Mum"]).birthYear = 1955
+        s.get(Person, ids["Mom"]).birthYear = 1955
         s.get(Person, ids["Dad"]).birthYear = 1958
         for parent, child in (("Ur", "Old"), ("Old", "Gpa"), ("Gpa", "Dad"), ("Gpa", "Aunt"),
-                              ("Dad", "Me"), ("Mum", "Me"), ("Dad", "Sis"), ("Mum", "Sis"),
+                              ("Dad", "Me"), ("Mom", "Me"), ("Dad", "Sis"), ("Mom", "Sis"),
                               ("Dad", "Half"), ("Step", "Half"), ("Step", "Stepkid"),
                               ("Aunt", "Cousin"), ("Cousin", "Cuzkid"), ("Sis", "Niece"),
                               ("Me", "Kid"), ("Kid", "Gkid"), ("Gkid", "GGkid"),
@@ -1097,7 +1097,7 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
                               ("Hub", "Hubkid")):  # fmt: skip
             _rel(s, ids[parent], ids[child], "child")
         wed = dt.date(2000, 1, 1)
-        _rel(s, ids["Mum"], ids["Dad"], "spouse", fromDate=dt.date(1980, 1, 1), toDate=wed)
+        _rel(s, ids["Mom"], ids["Dad"], "spouse", fromDate=dt.date(1980, 1, 1), toDate=wed)
         for a, b in (("Dad", "Step"), ("Me", "Hub"), ("Sis", "Sisman"), ("Kid", "Kidwife")):
             _rel(s, ids[a], ids[b], "spouse", fromDate=dt.date(2005, 1, 1))
         _rel(s, ids["Me"], ids["Aunt"], "family", label="Godmother")
@@ -1105,7 +1105,7 @@ def test_a_persons_relations_are_listed_nearest_first_and_the_entered_ones_marke
             ("Hub", "spouse", "husband", True, None),
             ("Kid", "child", "son", True, None),
             ("Dad", "parent", "father", True, None),
-            ("Mum", "parent", "mother", True, None),
+            ("Mom", "parent", "mother", True, None),
             ("Sis", "sibling", "sister", False, None),
             ("Half", "half-sibling", "half-brother", False, None),
             ("Gkid", "grandchild", "grandson", False, None),
@@ -1246,16 +1246,16 @@ def test_one_both_step_parent_and_parent_in_law_is_named_step_parent(db):
 def test_an_entered_relationship_names_one_the_tree_doesnt_once_in_its_own_words(db):
     """S10.10.4, S10.10.5: after the worked-out relations come those only entered, by name:
     a friend or colleague by its relation, a family by its label or, with none, "family".
-    One the tree already names keeps the tree's word (Mum, entered as family too), and one
+    One the tree already names keeps the tree's word (Mom, entered as family too), and one
     entered twice (Pal, a friend and then a colleague) is named once, by the one entered
     first, whichever way the database hands the rows back, so the graph is given them in
     both orders."""
     with db.tx(unscoped="test") as s:
-        ids = _people(s, ("Ann", "female"), ("Mum", "female"), ("Pal", "female"),
+        ids = _people(s, ("Ann", "female"), ("Mom", "female"), ("Pal", "female"),
                       ("Gm", "female"), ("Fam", "male"))  # fmt: skip
         rows = [
-            _rel(s, ids["Mum"], ids["Ann"], "child"),
-            _rel(s, ids["Ann"], ids["Mum"], "family", label="Mum"),
+            _rel(s, ids["Mom"], ids["Ann"], "child"),
+            _rel(s, ids["Ann"], ids["Mom"], "family", label="Mom"),
             _rel(s, ids["Ann"], ids["Pal"], "friend", createdAt=T0),
             _rel(s, ids["Ann"], ids["Pal"], "colleague", createdAt=T0 + dt.timedelta(seconds=1)),
             _rel(s, ids["Ann"], ids["Gm"], "family", label="Godmother"),
@@ -1267,7 +1267,7 @@ def test_an_entered_relationship_names_one_the_tree_doesnt_once_in_its_own_words
             pal = [x[1:] for x in named if x[0] == "Pal"]
             assert pal == [("friend", "friend", True, None)]
             assert [x for x in named if x[0] != "Pal"] == [
-                ("Mum", "parent", "mother", True, None),
+                ("Mom", "parent", "mother", True, None),
                 ("Fam", "family", "family", True, None),
                 ("Gm", "family", "Godmother", True, "Godmother"),
             ]

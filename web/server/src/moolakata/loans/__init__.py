@@ -847,7 +847,7 @@ def schedule(
     # Daily interest accrues from the last payment, one made on or after a day passed included.
     previous = max((r.date for r in rows), default=t.start)
     # The payment stays level between the days that change it: a recast, a rate reset, or a
-    # HELOC's draw period ending (`_level_on`, as the rows passed have it), each levelling what
+    # HELOC's draw period ending (`_level_on`, as the rows passed have it), each leveling what
     # was owed the day before it (S1.9.2), the first day ahead too: a draw since, in its grace,
     # waits for the next such day. Overpayments in between shorten the loan.
     effects = set(_effects(t, draws))

@@ -187,7 +187,7 @@ def edge_cases(s) -> dict[str, str]:
     receipt = Receipt(
         id=ids.new_id("Rcpt"),
         ownerId=jane.id,
-        fileName="jeweller.pdf",
+        fileName="jeweler.pdf",
         mediaType="application/pdf",
         size=1,
         sha256=hashlib.sha256(b"x").hexdigest(),

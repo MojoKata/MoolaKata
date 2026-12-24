@@ -197,7 +197,7 @@ export function Input(
  * count's least being quicker typed), **default** (`reset`), **max** (from `max`), or **all**
  * for a count (`noun` given), then any other value in `fill`, a dot between each. Each names its
  * value as its tooltip and to a screen reader ("Min: $0.00", "Use the default: 30 days",
- * "All: 2 contracts"; `format` shows it as the field does), and is off, greyed, while the field
+ * "All: 2 contracts"; `format` shows it as the field does), and is off, grayed, while the field
  * holds its value. It draws the controls only: `<TypedInput>` checks what is typed.
  * @param {{ value: string, onInput: (v: string) => void, clear?: boolean,
  *   reset?: { value: string, label: string }, min?: number | string, max?: number | string,

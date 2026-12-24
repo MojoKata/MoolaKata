@@ -739,8 +739,8 @@ def test_a_single_days_rows_whose_balances_chain_both_ways_keep_their_order():
     ]
 
 
-def test_only_neighbouring_rows_that_both_have_a_balance_chain():
-    """S1.11.2: a row without a running balance is left out of the chain, and its neighbours'
+def test_only_neighboring_rows_that_both_have_a_balance_chain():
+    """S1.11.2: a row without a running balance is left out of the chain, and its neighbors'
     balances still tell the order."""
     assert _order(
         b"2026-09-01,One,-1.00,50.00\n2026-09-01,Two,-2.00,51.00\n2026-09-01,Three,-3.00,\n"

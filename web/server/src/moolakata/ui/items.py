@@ -1,6 +1,6 @@
 """Physical assets (requirements S1.10): a physical-asset account's items, each valued at spot,
 from dated valuations or by depreciation; a property's improvements; photos and documents kept
-as receipts; selling an item; and precious metals summarised by metal."""
+as receipts; selling an item; and precious metals summarized by metal."""
 
 import datetime as dt
 import itertools

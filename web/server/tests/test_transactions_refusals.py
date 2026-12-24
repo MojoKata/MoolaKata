@@ -24,7 +24,7 @@ def frozen():
 
 def test_a_symbol_is_kept_in_capitals_and_its_32_characters_counted_so(server):
     """S2.1: a typed symbol is kept in capitals, at most 32 characters as kept: a letter that
-    capitalises to two counts as two."""
+    capitalizes to two counts as two."""
     make_user(server, "jane")
     c = sign_in(server, "jane")
     a = new_account(c, name="Brokerage", type="brokerage")["id"]

@@ -1,5 +1,5 @@
 """How holdings are priced and valued, at the edges each rule draws (S4.6, S4.7, S4.10, S3.7,
-S5.2.3): which source a day's price comes from and how it is labelled, the days a range of
+S5.2.3): which source a day's price comes from and how it is labeled, the days a range of
 prices keeps, an account's value day by day, and the money moved in. Rows are written straight
 to the database where only prices matter, and through the app where lots must be replayed."""
 
@@ -166,7 +166,7 @@ def test_typed_lists_the_owners_live_prices_after_first_up_to_last_oldest_first(
 
 
 def test_cash_and_money_market_are_worth_one_on_the_day_asked(server):
-    """A cash or money-market instrument is priced 1, as of the day asked, labelled fixed."""
+    """A cash or money-market instrument is priced 1, as of the day asked, labeled fixed."""
     owner = make_user(server, "jane").id
     with server.db.tx(unscoped="test") as s:
         cash, mm = _instrument(s, "USD", "cash"), _instrument(s, "SPAXX", "money-market")

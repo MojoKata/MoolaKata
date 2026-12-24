@@ -92,7 +92,7 @@ class Form:
 def row_form(
     name: str, path, grid: str, words: str | re.Pattern, reads, opens: str = ".row-tool"
 ) -> Form:
-    """A dialog opened from its row's tool in the household's list labelled `grid`."""
+    """A dialog opened from its row's tool in the household's list labeled `grid`."""
     return Form(name, path, f'[aria-label="{grid}"]:is([role=grid], [role=list])', opens, reads,
                 row=words)  # fmt: skip
 
@@ -2139,7 +2139,7 @@ def test_bitcoin_is_typed_in_sats_when_the_person_counts_in_sats(browser, househ
 
 def test_an_options_end_takes_a_count_from_1_to_those_held(browser, household):
     # R3.11: the settle dialog's Contracts starts empty; 0 is marked when the field is
-    # left (and refused if saved); All fills in the contracts held and greys out; Record settles
+    # left (and refused if saved); All fills in the contracts held and grays out; Record settles
     # them.
     h = household
     acct = made(make(h.c, "Acct", name="Settled", type="brokerage"))

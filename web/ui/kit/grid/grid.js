@@ -608,7 +608,7 @@ export function Grid(p) {
     relayout({ order: moveItem(order, order.indexOf(id), order.indexOf(target.id)) });
     // Ranges are anchored to cells; after a column moves, they are cleared (TanStack's advice).
     if (cells.length) setCells([]);
-    // The place it takes: its neighbour's, among the columns shown.
+    // The place it takes: its neighbor's, among the columns shown.
     return shown.indexOf(target);
   };
   const menu = (/** @type {Event} */ e, /** @type {any} */ c) =>

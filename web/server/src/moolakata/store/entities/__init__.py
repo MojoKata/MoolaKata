@@ -12,7 +12,7 @@ def _now() -> dt.datetime:
 
 
 class SoftDeleted:
-    """The soft-delete fields' behaviour (schema.md §4.1). `deleted` follows `deletedAt`, as the
+    """The soft-delete fields' behavior (schema.md §4.1). `deleted` follows `deletedAt`, as the
     database's generated column does; store/mapping.py makes it queryable."""
 
     deletedAt: dt.datetime | None

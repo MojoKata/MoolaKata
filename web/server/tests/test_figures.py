@@ -364,7 +364,7 @@ def test_irr_finds_the_rate_to_a_billionth_and_says_none_when_there_is_none():
 
 def test_an_option_without_a_mark_is_worth_what_exercising_it_would_be(server):
     """S3.7: with no close or typed mark, an option counts its intrinsic value at the
-    underlying's price, times its 100 shares a contract, labelled as such; one out of the
+    underlying's price, times its 100 shares a contract, labeled as such; one out of the
     money counts nothing, never less."""
     from edits import create, option_trade, saved
 

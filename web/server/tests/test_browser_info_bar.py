@@ -127,7 +127,7 @@ def test_a_refusal_at_a_field_the_dialog_does_not_draw_is_in_the_bar(browser, ho
 
 
 def test_fields_marked_first_are_said_in_the_bar(browser, household):
-    page, problems, _ = item_dialog(browser, household, "Bar art", "Harbour print")
+    page, problems, _ = item_dialog(browser, household, "Bar art", "Harbor print")
     page.fill("#f-cost-basis", "1.2.3")
     save(page)
     wait(page, BAR, problems)
