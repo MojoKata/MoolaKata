@@ -96,8 +96,8 @@ class LinkFile(Kept):
 
 
 @dataclass(kw_only=True, eq=False)
-class LinkColour(Record):
+class LinkColor(Record):
     id: str = field(default_factory=lambda: new_id("LkCol"))
     userId: str
     linkId: str
-    colour: str
+    color: str

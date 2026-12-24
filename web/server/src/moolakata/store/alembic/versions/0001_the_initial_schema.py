@@ -850,7 +850,7 @@ def upgrade() -> None:
         batch_op.create_index("ix_OneTimeToken_userId", ["userId"], unique=False)
 
     op.create_table(
-        "Organisation",
+        "Organization",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("ownerId", sa.Text(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
@@ -869,34 +869,34 @@ def upgrade() -> None:
         sa.Column("deletedById", sa.Text(), nullable=True),
         sa.Column("changeSeq", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.CheckConstraint(
-            "id GLOB 'Orgzn_*' AND length(id) = 32", name=op.f("ck_Organisation_id")
+            "id GLOB 'Orgzn_*' AND length(id) = 32", name=op.f("ck_Organization_id")
         ),
         sa.CheckConstraint(
             "\"pledgeEvery\" IS NULL OR \"pledgeEvery\" IN ('month', 'year')",
-            name=op.f("ck_Organisation_pledge_every"),
+            name=op.f("ck_Organization_pledge_every"),
         ),
         sa.CheckConstraint(
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)',
-            name=op.f("ck_Organisation_deleted_by"),
+            name=op.f("ck_Organization_deleted_by"),
         ),
         sa.CheckConstraint(
-            '("pledge" IS NULL) = ("pledgeFrom" IS NULL)', name=op.f("ck_Organisation_pledge_from")
+            '("pledge" IS NULL) = ("pledgeFrom" IS NULL)', name=op.f("ck_Organization_pledge_from")
         ),
         sa.CheckConstraint(
-            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_Organisation_deleted_at")
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_Organization_deleted_at")
         ),
         sa.ForeignKeyConstraint(
-            ["deletedById"], ["User.id"], name=op.f("fk_Organisation_deletedById_User")
+            ["deletedById"], ["User.id"], name=op.f("fk_Organization_deletedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["ownerId"], ["User.id"], name=op.f("fk_Organisation_ownerId_User")
+            ["ownerId"], ["User.id"], name=op.f("fk_Organization_ownerId_User")
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_Organisation")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_Organization")),
         sqlite_with_rowid=False,
     )
-    with op.batch_alter_table("Organisation", schema=None) as batch_op:
-        batch_op.create_index("ix_Organisation_changeSeq", ["changeSeq"], unique=False)
-        batch_op.create_index("ix_Organisation_ownerId", ["ownerId"], unique=False)
+    with op.batch_alter_table("Organization", schema=None) as batch_op:
+        batch_op.create_index("ix_Organization_changeSeq", ["changeSeq"], unique=False)
+        batch_op.create_index("ix_Organization_ownerId", ["ownerId"], unique=False)
 
     op.create_table(
         "Person",
@@ -1322,7 +1322,7 @@ def upgrade() -> None:
         sa.Column("ownerId", sa.Text(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("public", sa.Boolean(), server_default=sa.text("0"), nullable=False),
-        sa.Column("colour", sa.Text(), server_default=sa.text("'c1'"), nullable=False),
+        sa.Column("color", sa.Text(), server_default=sa.text("'c1'"), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -1331,8 +1331,8 @@ def upgrade() -> None:
         sa.Column("deletedById", sa.Text(), nullable=True),
         sa.Column("changeSeq", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.CheckConstraint(
-            "colour IN ('c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12')",
-            name=op.f("ck_Tag_colour"),
+            "color IN ('c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12')",
+            name=op.f("ck_Tag_color"),
         ),
         sa.CheckConstraint("id GLOB 'Tag_*' AND length(id) = 30", name=op.f("ck_Tag_id")),
         sa.CheckConstraint(
@@ -1926,11 +1926,11 @@ def upgrade() -> None:
         )
 
     op.create_table(
-        "LinkColour",
+        "LinkColor",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("userId", sa.Text(), nullable=False),
         sa.Column("linkId", sa.Text(), nullable=False),
-        sa.Column("colour", sa.Text(), nullable=False),
+        sa.Column("color", sa.Text(), nullable=False),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
@@ -1938,31 +1938,31 @@ def upgrade() -> None:
         sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("deletedById", sa.Text(), nullable=True),
         sa.CheckConstraint(
-            "colour IN ('c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12')",
-            name=op.f("ck_LinkColour_colour"),
+            "color IN ('c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12')",
+            name=op.f("ck_LinkColor_color"),
         ),
-        sa.CheckConstraint("id GLOB 'LkCol_*' AND length(id) = 32", name=op.f("ck_LinkColour_id")),
+        sa.CheckConstraint("id GLOB 'LkCol_*' AND length(id) = 32", name=op.f("ck_LinkColor_id")),
         sa.CheckConstraint(
-            '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_LinkColour_deleted_by")
+            '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_LinkColor_deleted_by")
         ),
         sa.CheckConstraint(
-            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_LinkColour_deleted_at")
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_LinkColor_deleted_at")
         ),
         sa.ForeignKeyConstraint(
-            ["deletedById"], ["User.id"], name=op.f("fk_LinkColour_deletedById_User")
+            ["deletedById"], ["User.id"], name=op.f("fk_LinkColor_deletedById_User")
         ),
         sa.ForeignKeyConstraint(
-            ["linkId"], ["Link.id"], name=op.f("fk_LinkColour_linkId_Link"), ondelete="CASCADE"
+            ["linkId"], ["Link.id"], name=op.f("fk_LinkColor_linkId_Link"), ondelete="CASCADE"
         ),
         sa.ForeignKeyConstraint(
-            ["userId"], ["User.id"], name=op.f("fk_LinkColour_userId_User"), ondelete="CASCADE"
+            ["userId"], ["User.id"], name=op.f("fk_LinkColor_userId_User"), ondelete="CASCADE"
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_LinkColour")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_LinkColor")),
         sqlite_with_rowid=False,
     )
-    with op.batch_alter_table("LinkColour", schema=None) as batch_op:
+    with op.batch_alter_table("LinkColor", schema=None) as batch_op:
         batch_op.create_index(
-            "ux_LinkColour_userId_linkId",
+            "ux_LinkColor_userId_linkId",
             ["userId", "linkId"],
             unique=True,
             sqlite_where=sa.text("NOT deleted"),
@@ -4690,7 +4690,7 @@ def upgrade() -> None:
         "Donation",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("ownerId", sa.Text(), nullable=False),
-        sa.Column("organisationId", sa.Text(), nullable=True),
+        sa.Column("organizationId", sa.Text(), nullable=True),
         sa.Column("date", moolakata.store.types.Day(), nullable=False),
         sa.Column("kind", sa.Text(), nullable=False),
         sa.Column("amount", moolakata.store.types.Cents(), nullable=False),
@@ -4737,9 +4737,9 @@ def upgrade() -> None:
             ["instrumentId"], ["Instrument.id"], name=op.f("fk_Donation_instrumentId_Instrument")
         ),
         sa.ForeignKeyConstraint(
-            ["organisationId"],
-            ["Organisation.id"],
-            name=op.f("fk_Donation_organisationId_Organisation"),
+            ["organizationId"],
+            ["Organization.id"],
+            name=op.f("fk_Donation_organizationId_Organization"),
         ),
         sa.ForeignKeyConstraint(["ownerId"], ["User.id"], name=op.f("fk_Donation_ownerId_User")),
         sa.ForeignKeyConstraint(
