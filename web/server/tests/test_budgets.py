@@ -553,24 +553,47 @@ def test_recurring_finds_series_and_flags_missed_and_changed():
 
 
 def test_a_shared_budget_names_the_accounts_it_counts_to_its_viewer(server, frozen):
-    # S7.1.1, S10.3.4: a receiver sees the owner's recurring payments, and the account behind
-    # one by its name and id, shared with them or not.
+    """S7.5.3, S10.3.4: a receiver not shared an account the budget counts sees it by its name
+    and id, as one entry of what its series come to a month (Netflix monthly, the gym weekly,
+    water quarterly: 15.49 + 10 x 52 / 12 + 60 x 4 / 12), with no payee, date or count; the
+    entries follow the series, by the account's name. Shared the account too, they see its
+    series as its owner does."""
     c, acct, _, b = setup_budget(server)
     for m in (7, 8, 9, 10):
         add(c, acct["id"], "-15.49", f"2026-{m:02d}-05", payee="Netflix")
+    for day in ("09-22", "09-29", "10-06", "10-13"):
+        add(c, acct["id"], "-10.00", f"2026-{day}", payee="Gym")
+    for m in (1, 4, 7):
+        add(c, acct["id"], "-60.00", f"2026-{m:02d}-10", payee="Water")
+    savings = new_account(c, name="Savings", type="savings")
+    for m in (7, 8, 9, 10):
+        add(c, savings["id"], "5.00", f"2026-{m:02d}-01", payee="Interest")
+    assert budget_accounts(c, b, [acct["id"], savings["id"]]).status_code == 200
     make_user(server, "john")
     john = sign_in(server, "john")
     john_id = john.get("/ui/api/session").json()["user"]["id"]
     share(c, "budget", b["id"], users={john_id: "read"})
-    (mine,) = [
-        r for r in c.get(f"/ui/api/budgets/{b['id']}/recurring").json()["items"] if r["payee"]
+    path = f"/ui/api/budgets/{b['id']}/recurring"
+    mine = {r["payee"]: r for r in c.get(path).json()["items"]}
+    assert set(mine) == {"Netflix", "Gym", "Water", "Interest"}
+    assert (
+        mine["Netflix"]["accountId"] == acct["id"] and mine["Netflix"]["accountName"] == "Checking"
+    )
+    got = john.get(path)
+    theirs = got.json()["items"]
+    assert [(r["accountId"], r["accountName"], r["every"], r["usual"]) for r in theirs] == [
+        (acct["id"], "Checking", "month", "-78.82"),
+        (savings["id"], "Savings", "month", "5.00"),
     ]
-    (theirs,) = john.get(f"/ui/api/budgets/{b['id']}/recurring").json()["items"]
-    assert mine["accountId"] == acct["id"] and mine["accountName"] == acct["name"]
-    assert theirs["accountId"] == acct["id"] and theirs["accountName"] == acct["name"]
+    for r in theirs:
+        assert (r["payee"], r["last"], r["next"], r["lastAmount"], r["count"]) == (None,) * 5
+        assert not r["missed"] and not r["changed"]
+    assert not any(p in got.text for p in ("Netflix", "Gym", "Water", "Interest", "2026-"))
     share(c, "account", acct["id"], users={john_id: "read"})
-    (theirs,) = john.get(f"/ui/api/budgets/{b['id']}/recurring").json()["items"]
-    assert theirs["accountName"] == acct["name"]
+    theirs = john.get(path).json()["items"]
+    checking = [x for x in c.get(path).json()["items"] if x["accountId"] == acct["id"]]
+    assert theirs[:3] == checking and [r["payee"] for r in checking] == ["Water", "Gym", "Netflix"]
+    assert theirs[3]["payee"] is None and theirs[3]["accountName"] == "Savings"
 
 
 def test_a_receiver_never_sees_the_recurring_payments_of_an_account_others_shared(server, frozen):

@@ -305,6 +305,53 @@ def test_a_portfolio_sends_its_accounts_and_its_benchmarks_closes_from_their_fir
     assert not _rows(opened, "Transaction")  # its accounts cross as accounts of their own
 
 
+def test_a_linked_portfolio_is_what_a_reader_with_the_same_shares_sees_at_its_source(
+    server,
+    jane,  # noqa: F811
+):
+    """S11.3, S10.3.4, S5.1.1: Bart's linked portfolio, built from Jane's Checking, shared with
+    him, and her Brokerage, not shared, is what Lee, reading the same at the source, sees: both
+    accounts named, the Brokerage marked not shared, and every figure the Checking's alone.
+    Another's account shared with Jane, in it too, crosses in no row of it (R3.4)."""
+    from conftest import make_user, sign_in
+    from edits import share
+    from test_link_serve import _documents
+
+    from moolakata import exactjson
+    from moolakata.store.entities.accounts import Account
+    from moolakata.store.entities.sharing import PortfolioAccount
+
+    a = _account(jane, openingBalance="500.00", openingDate="2026-01-01")
+    hidden = _made(make(jane, "Acct", name="Brokerage", type="brokerage",
+                        openingBalance="900.00", openingDate="2026-01-01"))["id"]  # fmt: skip
+    p = _made(make(jane, "Portf", name="Mine", accountIds=[a, hidden]))["id"]
+    bob = make_user(server, "bob")
+    theirs = _add(server, Account, ownerId=bob.id, name="Bob's IRA", type="ira")
+    with server.db.tx(unscoped="test") as s:
+        s.add(PortfolioAccount(portfolioId=p, accountId=theirs, createdAt=dt.datetime.now(dt.UTC)))
+    lee = make_user(server, "lee")
+    for kind, item in (("portfolio", p), ("account", a)):
+        assert share(jane, kind, item, users={lee.id: "read"}).status_code == 200
+    link = _to_bart(server, ("portfolio", p), ("account", a))
+    docs = _documents(server, link)[p]
+    reader = sign_in(server, "lee")
+    for path in (f"/portfolios/{p}", f"/portfolios/{p}/holdings", f"/portfolios/{p}/returns",
+                 f"/portfolios/{p}/series?range=All"):  # fmt: skip
+        got, want = docs[path], exactjson.loads(reader.get("/ui/api" + path).content)
+        if "items" in want:  # a list's paging is the page's own; what it lists is the same
+            got, want = got["items"], want["items"]
+        assert got == want, path
+    row = docs[f"/portfolios/{p}"]
+    assert [(x["id"], x["name"], x["shared"]) for x in row["builtFrom"]] == [
+        (hidden, "Brokerage", False),
+        (a, "Checking", True),
+    ]
+    assert row["accountIds"] == [a] and row["value"] == Decimal("500.00")
+    opened = _change(server, ("portfolio", p))
+    assert {r["row"]["accountId"] for r in _rows(opened, "PortfolioAccounts")} == {a, hidden}
+    assert theirs not in str(opened)
+
+
 def test_a_budget_sends_its_own_rows_and_the_categories_its_lines_name(server, jane):  # noqa: F811
     """S11.3.1.2: the budget, the accounts it counts and its plan lines, with the categories they
     name; never the counted accounts' transactions, which cross as its totals."""
@@ -425,8 +472,9 @@ def _sourced(reader, b: str, screen: str, params=None):
 def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_source(server, jane):  # noqa: F811
     """S11.3, S10.3.4: Bart's linked budget, which counts Jane's Checking, shared with him, and
     her card, not shared, shows what Lee, reading the same at the source, sees: the same
-    figures, the card named with its id in the recurring payments, none of its transactions.
-    (The month's lists to sort and of moves are compared on their own.)"""
+    figures, the card named with its id in the recurring payments as one entry of what they
+    come to a month, with no payee or date (S7.5.3), none of its transactions. (The month's
+    lists to sort and of moves are compared on their own.)"""
     from moolakata import clock
 
     food = _category(server, "Food")
@@ -448,7 +496,12 @@ def test_a_linked_budget_is_what_a_reader_with_the_same_shares_sees_at_its_sourc
             assert got == want, screen
         recurring = _linked(conn, b, "recurring")
         month_doc = str(_linked(conn, b, "month"))
-    assert {(r["accountId"], r["accountName"]) for r in recurring} >= {(card, "Visa")}
+    assert [
+        (r["payee"], r["accountName"], r["every"], r["usual"], r["next"])
+        for r in recurring
+        if r["accountId"] == card
+    ] == [(None, "Visa", "month", Decimal("-15.49"), None)]
+    assert "Netflix" not in str(recurring) and "Payroll" in str(recurring)
     with server.db.read(unscoped="test") as s:
         from sqlalchemy import select
 

@@ -732,6 +732,46 @@ def test_actions_on_an_account_not_shared_with_a_writer_are_off_with_why(
             made(remove(h.c, "Acct", gone, confirm=True))
 
 
+def test_a_reader_sees_a_portfolios_and_a_budgets_account_not_shared_by_its_name_alone(
+    browser, household, reader
+):
+    """S5.1.1, S7.5.3, S10.3.4: Rita reads a portfolio and a budget built on the checking
+    account she reads and a card she doesn't: the portfolio's returns name the card, marked
+    not shared, with no figures; the budget's Recurring lists the card as one entry of what its
+    payments come to a month, by its name, with no payee."""
+    h = household
+    card = made(make(h.c, "Acct", name="Unshared Visa", type="credit-card", institution="Chase"))
+    for n in range(1, 5):
+        made(make(h.c, "Txn", accountId=card["id"], date=f"{months_back(n)}-03",
+                  amount="-20.00", payee="Streamly"))  # fmt: skip
+    p = made(make(h.c, "Portf", name="Read and not", accountIds=[h.checking["id"], card["id"]]))
+    b = made(make(h.c, "Bdgt", name="Read card", accountIds=[h.checking["id"], card["id"]]))
+    try:
+        made(share(h.c, "portfolio", p["id"], users={reader["id"]: "read"}))
+        made(share(h.c, "budget", b["id"], users={reader["id"]: "read"}))
+        page, problems = signed_in_as_reader(
+            browser, h, f"/ui/portfolios/{p['id']}", "text=Returns by Period"
+        )
+        returns = grid_named(page, "Time-weighted returns by period")
+        row = grid_rows(returns).filter(has_text="Unshared Visa")
+        expect(row).to_have_count(1)
+        pill = row.locator(".pill", has_text="not shared")
+        assert pill.get_attribute("data-tip").startswith("Not shared with you")
+        assert set(row.locator("[role=gridcell]").all_inner_texts()[1:]) == {"—"}
+        page.goto(h.base + f"/ui/budgets/{b['id']}/recurring")
+        recurring = grid_named(page, "Recurring")
+        entry = grid_rows(recurring).filter(has_text="Unshared Visa")
+        expect(entry).to_have_count(1)
+        assert "not shared" in entry.inner_text() and "20.00" in entry.inner_text()
+        assert "Streamly" not in recurring.inner_text()
+        assert problems == []
+        page.close()
+    finally:
+        made(remove(h.c, "Bdgt", h.c.get(f"/ui/api/budgets/{b['id']}").json(), confirm=True))
+        made(remove(h.c, "Portf", h.c.get(f"/ui/api/portfolios/{p['id']}").json(), confirm=True))
+        made(remove(h.c, "Acct", h.c.get(f"/ui/api/accounts/{card['id']}").json(), confirm=True))
+
+
 def test_landed_moneys_actions_are_off_for_one_who_reads_the_budget(browser, household, reader):
     """S12.19.1: Rita reads an envelope budget whose savings and checking are shared with her:
     in Where the money is, Assign and Keep as Account's Own are moves she may not make,

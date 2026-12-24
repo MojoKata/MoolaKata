@@ -29,8 +29,8 @@ reason.
    class. Tables are declared with SQLAlchemy Core and mapped onto plain dataclasses, so the
    schema carries no logic (S14.1).
 9. **A portfolio showing an account its viewer can't see** as one line with its value. It
-   still discloses a figure the owner didn't share; viewers see only what is shared with
-   them, and the Share dialog offers to share the rest (S5.1).
+   still discloses a figure the owner didn't share; viewers see such an account by its name
+   alone (S10.3.4), and the Share dialog offers to share the rest (S5.1).
 10. **Write access for agents.** An agent reads through a token and can never change
     anything, whatever shares its user holds (S10.9).
 11. **An RPM** with its own Python, beside or in place of the Docker image. A home server is

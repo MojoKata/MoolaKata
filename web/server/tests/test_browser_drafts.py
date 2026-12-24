@@ -1737,7 +1737,7 @@ def test_share_these_accounts_too_shares_with_the_group_the_portfolio_is_shared_
     wait(page, 'button:has-text("Share These Accounts Too")', problems)
     # The notice names the group, as the button shares, not its members of the moment.
     notice = page.locator(".dialog .notice").inner_text()
-    assert "Household can't see Group Only" in notice and "John Doe" not in notice
+    assert "Household sees Group Only by name alone" in notice and "John Doe" not in notice
     page.click('button:has-text("Share These Accounts Too")')
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")
