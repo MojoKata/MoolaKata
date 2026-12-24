@@ -190,7 +190,11 @@
           draws nothing, and drawn by `tools.js`; the keyboard's place is a cell and a part of
           it, its tools before it negative and after it positive, the rows frozen above and at
           the foot rows of the keys like the others. Its ticked rows are ids, or all but ids
-          for a list not all fetched (`selection.js`). Its state (the sort, the columns'
+          for a list not all fetched (`selection.js`). Each row carries its key as `data-id`,
+          its record's own id unless the screen keys its rows otherwise, so tests and anything
+          else needing a specific row find it by the id the API gave rather than by its words;
+          a total or a group's header carries none, and a gallery's card carries its key the
+          same way. Its state (the sort, the columns'
           layout, the rows opened, ticked and selected) comes in as props and goes out through
           callbacks; where a caller passes none, the grid keeps its own. Both TanStack
           libraries read `process.env.NODE_ENV`, which a bundler would replace:

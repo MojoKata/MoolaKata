@@ -7,7 +7,7 @@ refused it. What a non-admin is shown is the server's answer, changed."""
 import json
 
 import pytest
-from browser import choose, drawn_row, made, months_back, pass_on, signed_in, wait
+from browser import choose, drawn_row, made, months_back, pass_on, row_by_id, signed_in, wait
 from edits import make
 from test_budgets import save_plan
 
@@ -22,11 +22,11 @@ FAILED = json.dumps(
 ASK = ".dialog-ask-box"
 
 
-def press(page, tool: str, name: str) -> None:
+def press(page, tool: str, cat: dict) -> None:
     """A category's row tool pressed: the household's categories grow with every test a worker
     runs, so its row is scrolled to first."""
-    drawn_row(page, TREE, name)
-    page.click(f'button[aria-label="{tool} {name}"]')
+    row_by_id(page, TREE, cat["id"])
+    page.click(f'button[aria-label="{tool} {cat["name"]}"]')
 
 
 def new(h, name: str, **kw) -> dict:
@@ -61,12 +61,12 @@ def as_seen(page, name: str, **shape) -> None:
 def test_a_category_locked_for_the_reader_says_why(browser, household, shape, why):
     h = household
     name = f"Cov locked {len(shape)}{next(iter(shape), 'inuse')}"
-    new(h, name)
+    cat = new(h, name)
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     allowed = {"change": False, "delete": False, "merge": False}
     as_seen(page, name, allowed=allowed, **shape)
     page.goto(h.base + TAB)
-    press(page, "Edit", name)
+    press(page, "Edit", cat)
     wait(page, ".dialog #f-under", problems)
     assert page.locator(".dialog #f-under").is_disabled()
     # Why it is off is its label's tooltip, never a line (R3.12, S12.19.1).
@@ -88,9 +88,9 @@ def test_a_category_locked_for_the_reader_says_why(browser, household, shape, wh
 
 def test_a_delete_is_asked_kept_on_no_and_kept_when_it_fails(browser, household):
     h = household
-    new(h, "Cov doomed")
+    doomed = new(h, "Cov doomed")
     page, problems = signed_in(browser, h, TAB, TREE)
-    press(page, "Edit", "Cov doomed")
+    press(page, "Edit", doomed)
     wait(page, ".dialog footer .btn.danger", problems)
     page.click(".dialog footer .btn.danger")
     page.click(f'{ASK} button:text-is("No")')
@@ -121,7 +121,7 @@ def test_find_them_asks_before_dropping_changes(browser, household):
     page, problems = signed_in(browser, h, "/ui/accounts", "main")
     as_seen(page, "Cov found", allowed={"merge": False})
     page.goto(h.base + TAB)
-    press(page, "Edit", "Cov found")
+    press(page, "Edit", cat)
     wait(page, '.dialog button:has-text("Find Them")', problems)
     assert "An admin can merge it into another category." in page.inner_text(".dialog .in-use")
     page.fill(".dialog #f-name", "Cov found again")
@@ -148,7 +148,7 @@ def test_a_merge_maps_names_the_budgets_is_asked_and_says_why_it_was_refused(bro
     b = made(make(h.c, "Bdgt", name="Cov pet budget", accountIds=[h.checking["id"]]))
     made(save_plan(h.c, b, f"{months_back(1)}-01", [{"categoryId": pet["id"], "amount": "9.00"}]))
     page, problems = signed_in(browser, h, TAB, TREE)
-    press(page, "Merge", "Cov pet")
+    press(page, "Merge", pet)
     wait(page, ".dialog #f-merge-into", problems)
     choose(page, ".dialog #f-merge-into", label="Cov pets two")
     pick = f".dialog #x-merge-child-{dog['id']}"

@@ -13,6 +13,7 @@ from browser import (
     client,
     drawn_row,
     grid_cell,
+    row_by_id,
     signed_in,
     wait,
 )
@@ -72,14 +73,14 @@ def test_a_new_user_is_invited_into_the_groups_ticked_and_a_taken_name_refused(b
 
 def test_the_active_switch_ends_a_users_sessions_and_brings_them_back(browser, household):
     h = household
-    join(h, "otto", "Otto Off")
+    otto = join(h, "otto", "Otto Off")
     page, problems = signed_in(browser, h, "/ui/users", USERS)
-    drawn_row(page, USERS, "Otto Off")
+    row_by_id(page, USERS, otto["id"])
     page.click("#x-active-otto")
     wait(page, f'{SAVED_TOAST}:has-text("Otto Off is inactive: their sessions ended")', problems)
     wait(page, row(USERS, "Otto Off"), problems, state="detached")
     page.get_by_role("button", name="All, with inactive").click()
-    drawn_row(page, USERS, "Otto Off")
+    row_by_id(page, USERS, otto["id"])
     assert page.get_attribute("#x-active-otto", "aria-checked") == "false"
     # Turned away at sign-in, they ask to be made active again.
     with client(h.base) as anon:
@@ -95,7 +96,7 @@ def test_the_active_switch_ends_a_users_sessions_and_brings_them_back(browser, h
     wait(page, asked, problems, state="detached")
     assert user(h, "otto")["active"] is True
     # Put into a group from their own dialog.
-    drawn_row(page, USERS, "Otto Off").locator(".row-tool").click()
+    row_by_id(page, USERS, otto["id"]).locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     page.locator(DIALOG).get_by_label("Household").check()
     page.click(f"{DIALOG} footer button.primary")
@@ -197,7 +198,7 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
     from moolakata.auth import twostep
 
     h = household
-    join(h, "tess", "Tess Twostep")
+    tess = join(h, "tess", "Tess Twostep")
     c = their_client(h, "tess")
     setup = c.post("/ui/api/profile/two-step").json()
     code = twostep.code_at(setup["secret"], twostep._step())
@@ -205,9 +206,9 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
     assert r.status_code == 200, r.text
     c.close()
     page, problems = signed_in(browser, h, "/ui/users", USERS)
-    drawn_row(page, USERS, "Tess Twostep")
-    assert page.locator(row(USERS, "Tess Twostep")).locator(".pill.ok").inner_text() == "two-step"
-    page.locator(row(USERS, "Tess Twostep")).locator(".row-tool").click()
+    theirs = row_by_id(page, USERS, tess["id"])
+    assert theirs.locator(".pill.ok").inner_text() == "two-step"
+    theirs.locator(".row-tool").click()
     wait(page, f"{DIALOG} footer button.primary:enabled", problems)
     # The email of one who joined is theirs to change.
     expect(page.locator(f"{DIALOG} #f-email")).to_be_disabled()
