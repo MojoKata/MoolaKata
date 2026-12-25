@@ -70,6 +70,43 @@ def test_the_worker_has_no_socket_no_signal_and_no_folder_but_its_copys(server, 
         w.stop()
 
 
+@pytest.mark.skipif(this_arch() is None, reason="no release is built for this machine")
+@pytest.mark.skipif(landlock_abi() < 1, reason="the kernel has no Landlock")
+def test_the_worker_makes_and_removes_files_only_in_its_copys_database_folder(server, tmp_path):
+    """S11.9.1, S11.10.1: the worker is handed its copy's database folder alone; it makes and
+    removes its journals there, and can neither make, remove nor overwrite a file anywhere else
+    in the copy, its receipts and inbox among them."""
+    copy = tmp_path / "copy"
+    db, receipts, inbox = copy / "database", copy / "receipts", copy / "inbox"
+    for d in (db, receipts, inbox):
+        d.mkdir(parents=True)
+    journal, receipt, change = db / "shared.db-wal", receipts / "r.mkr", inbox / "1.mks"
+    for f in (journal, receipt, change):
+        f.write_bytes(b"x")
+    w = workers.Worker(workers.command(server, server.version), {"L": db})
+    try:
+        out = w.job(
+            "selftest",
+            path=str(receipts),
+            make=[str(db / "shared.db-shm"), str(copy / "x"), str(receipts / "x")],
+            remove=[str(journal), str(receipt), str(change)],
+            write=[str(receipt), str(change)],
+        )
+        assert w.state["landlock"] is True
+        assert out["made"] == {
+            str(db / "shared.db-shm"): True,
+            str(copy / "x"): False,
+            str(receipts / "x"): False,
+        }
+        assert out["removed"] == {str(journal): True, str(receipt): False, str(change): False}
+        assert out["written"] == {str(receipt): False, str(change): False}
+        assert out["readable"] is False, "its receipts unread"
+        assert receipt.exists() and change.exists() and not journal.exists()
+        assert sorted(p.name for p in copy.iterdir()) == ["database", "inbox", "receipts"]
+    finally:
+        w.stop()
+
+
 def test_a_worker_that_wont_start_says_so(server, tmp_path):
     w = workers.Worker(["/nonexistent/python"], {})
     assert w.job("selftest") == {"error": "the worker couldn't start"}

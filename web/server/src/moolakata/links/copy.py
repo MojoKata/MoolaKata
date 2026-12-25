@@ -84,6 +84,18 @@ def folder(data_dir: Path, link_id: str) -> Path:
     return data_dir / "links" / NAMES.get(link_id, link_id)
 
 
+# The copy's database, in a folder of its own within the copy's: the only folder its worker
+# may make and remove files in, for SQLite's journals, so its receipts and inbox stay out of
+# the worker's reach (S11.9.1, S11.10.1).
+DATABASE = "database"
+DB_FILE = "shared.db"
+
+
+def database(data_dir: Path, link_id: str) -> Path:
+    """The folder the copy's database lives in, which its worker is given."""
+    return folder(data_dir, link_id) / DATABASE
+
+
 def private(data_dir: Path, link_id: str, *parts: str) -> Path:
     """A copy's folder, or one in it, made 0700 as is each between it and the data folder, a
     looser one set back (S14.2)."""
@@ -182,10 +194,10 @@ class Copies:
         which makes it at its release's revision when it first opens it (S11.10.1); this server
         only makes its file, 0600 before SQLite opens it, so its journal files are made the
         same (S14.2)."""
-        path = private(data_dir, link_id)
         private(data_dir, link_id, "receipts")
         private(data_dir, link_id, "inbox")
-        os.close(open_private(path / "shared.db", truncate=False))
+        path = private(data_dir, link_id, DATABASE)
+        os.close(open_private(path / DB_FILE, truncate=False))
         return HeldKey(_derive(key, DB_LABEL))
 
     def create(self, data_dir: Path, link_id: str) -> tuple[str, list[str], str]:
