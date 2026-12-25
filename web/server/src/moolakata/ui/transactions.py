@@ -27,7 +27,7 @@ from .. import (
     washes,
 )
 from ..access import Perms
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..ledger import lots
 from ..ledger import types as atypes
 from ..store import scoping
@@ -549,7 +549,7 @@ def _check(
         # A difference accepted as an adjustment says why (S1.11.4).
         errors.append(
             FieldError(
-                "memo", "note-required", "This field is required: say why the balance is adjusted."
+                "memo", "note-required", "This field is required to explain a balance adjustment."
             )
         )
     elif kind_sent and kind in CORPORATE_KINDS:
@@ -597,16 +597,17 @@ def _check(
                 )
             )
     if trade_sent and kind in QUANTITY_KINDS:
-        # A symbol typed blank is the symbol's own refusal (`_instrument`), not a gap here.
-        if not (body.instrumentId or body.symbol is not None) or not body.quantity:
+        # Each missing is refused at its own field, both when both are (R3.11, S12.15.4); a
+        # symbol typed blank is the symbol's own refusal (`_instrument`), not a gap here.
+        if not (body.instrumentId or body.symbol is not None):
             errors.append(
-                FieldError(
-                    "quantity" if body.instrumentId or body.symbol is not None else "symbol",
-                    "trade-incomplete",
-                    "This field is required: a trade needs an instrument and a quantity.",
-                )
+                FieldError("symbol", "trade-incomplete", "This field is required for a trade.")
             )
-        elif body.quantity < 0:
+        if body.quantity is None:
+            errors.append(
+                FieldError("quantity", "trade-incomplete", "This field is required for a trade.")
+            )
+        elif body.quantity <= 0:
             # A count of shares: the kind says which way they go.
             errors.append(FieldError("quantity", "quantity-invalid", "Must be more than none."))
     # A field its kind doesn't have is refused at it, never taken and dropped (R3.11); a
@@ -629,7 +630,9 @@ def _check(
             )
     # A trade's fees are typed with it, 0 for none: a blank is refused (R3.11).
     fees = body.fees
-    if (fees_sent and kind in lots.FEE_KINDS and fees is None) or (fees is not None and fees < 0):
+    if fees_sent and kind in lots.FEE_KINDS and fees is None:
+        errors.append(FieldError("fees", "fees-invalid", "This field is required for a trade."))
+    elif fees is not None and fees < 0:
         errors.append(FieldError("fees", "fees-invalid", "Must be zero or more."))
     errors += _check_reimbursable(body)
     if body.payee and len(body.payee) > 200:
@@ -676,8 +679,7 @@ def _instrument(s: Session, body: TxnRecord, account: Account) -> str | None:
         return inst.id
     if body.symbol:
         symbol = body.symbol.strip().upper()
-        if not symbol or len(symbol) > 32:
-            raise refuse("symbol", "symbol-invalid", "Must be a symbol, such as VTI.")
+        refuse_all(text_problems("symbol", "symbol-invalid", symbol, 32))
         # A coin typed in a crypto account is crypto, with the 8949 boxes of its own (S8.1); a
         # fund is known by its symbol's shape, as in a file (S2.1).
         return repo.instrument(s, symbol, None, repo.class_named(symbol, account.type)).id
@@ -957,9 +959,12 @@ def _fixed_refusal(s: Session, t: Transaction, what: str) -> str | None:
             "memo, category, tags and mark change."
         )
     if t.reinvestmentId:
+        # The income row, named as the row the person sees: a dividend, or a sweep's interest
+        # (`_reinvested`).
+        row = "interest payment" if t.kind == "interest" else "dividend"
         return (
-            f"Cannot change this transaction's {what}: it came with {_reinvestment(s, t)}. Change "
-            "that, and this changes with it."
+            f"Cannot change this {row}'s {what}: it came with {_reinvestment(s, t)}. Change the "
+            f"reinvestment, and this {row} changes with it."
         )
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise"):

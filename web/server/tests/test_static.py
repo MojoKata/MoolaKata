@@ -57,7 +57,7 @@ def test_a_file_of_another_version_is_not_found_and_says_to_reload(bare_client):
     assert (r.status_code, body["code"], body["detail"]) == (
         404,
         "old-version",
-        "The app was upgraded; reload the page.",
+        "This page is not from the app's current version: reload it.",
     )
     # Cache directives compare without case (RFC 9111 §5.2).
     assert r.headers["cache-control"].lower() == "no-store"

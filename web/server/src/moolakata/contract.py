@@ -84,7 +84,14 @@ def creates_json(entity) -> dict:
     return one(creates_of(inspect(entity).local_table))
 
 
-PROBLEM_CALLS = {"Problem", "refuse", "FieldError", "_send_problem", "problem_response"}
+PROBLEM_CALLS = {
+    "Problem",
+    "refuse",
+    "FieldError",
+    "text_problems",
+    "_send_problem",
+    "problem_response",
+}
 # What the error handlers answer beyond the calls above: an HTTP error by its status
 # (errors.py's on_http), the gate while the server is locked or starting (middleware.py's
 # Locked), and a field refused by its validation type, `invalid-<type>`.
@@ -94,7 +101,8 @@ FIELD_CODE = "^invalid-[a-z0-9-]+$"
 
 def problem_codes() -> list[str]:
     """Every stable code the server answers a problem with (S13.8.3), read from its source:
-    the second argument of Problem(), refuse(), FieldError() and the middleware's problems,
+    the second argument of Problem(), refuse(), FieldError(), text_problems() and the
+    middleware's problems,
     and the `CODES` an error class declares, which a route passes on through a variable."""
     import ast
 

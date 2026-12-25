@@ -108,8 +108,8 @@ def test_a_files_new_line_dated_after_the_account_closed_refuses_the_import(clos
     with pytest.raises(ReadError) as e:
         _import(closed, Row(day, "withdrawal", D("-5.00"), fitId="F1", payee="Shop"), late)
     assert str(e.value) == (
-        "A line dated Oct 16, 2026 comes after the account closed (Oct 15, 2026). Fix the "
-        "file, or the day it closed."
+        "A line dated Oct 16, 2026 cannot be after the day the account closed (Oct 15, 2026): "
+        "fix the file, or the day it closed."
     )
     # Here already (a row the owner deleted, kept so no file brings it back): matched.
     gone = Transaction(createdById=SYSTEM,

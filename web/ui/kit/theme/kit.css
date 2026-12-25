@@ -264,6 +264,11 @@
     font-size: 12px;
     color: var(--deny);
   }
+  /* Several problems at one place (S12.15.4): a bullet list, one problem an item. */
+  ul.problems {
+    margin: 2px 0;
+    padding-left: 18px;
+  }
   input.in,
   select.in,
   textarea.in {

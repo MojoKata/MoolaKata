@@ -538,7 +538,7 @@ def test_save_in_the_question_saves_and_closes(browser, household):
     page.click('.dialog-ask-buttons button:has-text("Save")')
     wait(page, ".dialog .info-bar", problems)
     assert page.locator(".dialog-ask").count() == 0, "a refusal shows in the dialog"
-    assert "Can't save: correct the fields marked first." in page.inner_text(".dialog")
+    assert "Cannot save while fields are marked: correct them first." in page.inner_text(".dialog")
     typed_in(page, "Amount", "12.00")
     page.keyboard.press("Escape")
     wait(page, "text=Save your changes?", problems)
@@ -573,7 +573,7 @@ def test_back_asks_and_text_that_doesnt_read_counts_as_a_change(browser, househo
     typed_in(page, "Amount", "1.2.3")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .info-bar", problems)
-    assert "Can't save: correct the fields marked first." in page.inner_text(".dialog")
+    assert "Cannot save while fields are marked: correct them first." in page.inner_text(".dialog")
     page.go_back()
     wait(page, "text=Save your changes?", problems)
     asked_discard(page).click()

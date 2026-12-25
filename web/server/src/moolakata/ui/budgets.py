@@ -17,7 +17,7 @@ from .. import access, activity, budgets, clock, ids
 from ..access import Perms
 from ..budgets import plan, recurring
 from ..budgets.totals import Source
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..money import grouped, to_cent
 from ..store import scoping
 from ..store.entities.accounts import Account, Category, Transaction
@@ -487,8 +487,8 @@ def shape(s, b: Budget, held: Perms, viewer: str | None = None) -> BudgetRow:
 
 def _check(body) -> list[FieldError]:
     errors = []
-    if body.name is not None and (not body.name.strip() or len(body.name) > 80):
-        errors.append(FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters."))
+    if body.name is not None:
+        errors += text_problems("name", "name-invalid", body.name, 80)
     return errors
 
 
@@ -504,7 +504,7 @@ def _month(value: str | None) -> dt.date:
     try:
         return budgets.month_of(dt.date.fromisoformat(value + "-01" if len(value) == 7 else value))
     except ValueError:
-        raise Problem(422, "month-invalid", "A month such as 2026-10.") from None
+        raise Problem(422, "month-invalid", "Must be a month such as 2026-10.") from None
 
 
 @router.get("/budgets", response_model=list[BudgetRow])
@@ -1461,8 +1461,7 @@ def copy_budget(budget_id: str, body: CopyIn, request: Request, c: Caller = Depe
     follow doesn't change."""
     if body.method not in ("tracking", "envelope"):
         raise refuse("method", "method-invalid", "Must be tracking or envelope.")
-    if not body.name.strip() or len(body.name) > 80:
-        raise refuse("name", "name-invalid", "Must be a name of 1 to 80 characters.")
+    refuse_all(text_problems("name", "name-invalid", body.name, 80))
     month = budgets.month_of(clock.today())
     with server(request).db.tx(user=c.id) as s:
         src, _ = access.budget(s, c.id, budget_id)

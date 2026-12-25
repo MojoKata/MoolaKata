@@ -497,7 +497,7 @@ def test_a_new_smtp_host_needs_the_password_again_and_clears_the_old_password(
     assert (e["field"], e["code"], e["message"]) == (
         "smtpPassword",
         "password-needed",
-        "This field is required: a username signs in with its password.",
+        "This field is required to sign in with the username.",
     )
     with server.db.read(unscoped="test") as s:
         assert secret_repo.info(s, *SMTP_SECRET) is not None, "nothing saved"

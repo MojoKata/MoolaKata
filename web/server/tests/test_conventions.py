@@ -258,7 +258,7 @@ def test_a_change_without_its_version_or_with_one_not_a_number_is_refused(server
         r = c.post(path, headers=headers)
         assert r.status_code == status, r.text
         assert (r.json()["code"], r.json()["detail"]) == (
-            "version-required", "Send the record's version in If-Match."
+            "version-required", "The record's version is required in If-Match."
         )  # fmt: skip
 
 

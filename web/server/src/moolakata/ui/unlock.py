@@ -85,7 +85,7 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
     from .. import runtime
 
     if srv.store is not None:
-        raise Problem(409, "unlocked-already", "MoolaKata is already unlocked.")
+        raise Problem(409, "unlocked-already", "The server is already unlocked.")
     guard = srv.sign_in
     wait = guard.locked(address)
     if wait:
@@ -110,7 +110,9 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
             await runtime.unlock(srv, key, wait=False)
         except runtime.Reencrypting:
             raise Problem(
-                409, "re-encrypting", "MoolaKata is re-encrypting: wait for it."
+                409,
+                "re-encrypting",
+                "Cannot unlock the server while it is re-encrypting: wait for it to finish.",
             ) from None
         except master.WrongPhrase:
             guard.failed(LOGIN, address)
@@ -119,7 +121,7 @@ async def try_unlock(srv, words: str, address: str) -> LockState:
             )
             raise Problem(403, "phrase-wrong", "Those words are not this server's key.") from None
         except runtime.AlreadyUnlocked:
-            raise Problem(409, "unlocked-already", "MoolaKata is already unlocked.") from None
+            raise Problem(409, "unlocked-already", "The server is already unlocked.") from None
         except RefuseStart as e:
             log.error("refusing to unlock: %s", e)
             if "pending under" in str(e):  # names the phrase that finishes it (S15.7.2)

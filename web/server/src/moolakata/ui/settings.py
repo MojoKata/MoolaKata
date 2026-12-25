@@ -134,7 +134,9 @@ def _refuse_internal(key: str) -> None:
     """A certificate pin or the key told to peers is the server's own, written by its own route
     or task (S1.6.2.4, link-protocol.md §4.5), never by a save."""
     if _internal(key):
-        raise refuse("key", "setting-internal", "Can't change it: the server keeps this itself.")
+        raise refuse(
+            "key", "setting-internal", "Cannot change this setting: the server keeps it itself."
+        )
 
 
 def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
@@ -312,7 +314,7 @@ def _sign_in_needs_password(s, notes: dict) -> list[FieldError]:
         return []
     if not settings.get(s, "smtpUsername") or secret_repo.info(s, *SMTP_SECRET) is not None:
         return []
-    message = "This field is required: a username signs in with its password."
+    message = "This field is required to sign in with the username."
     return [
         FieldError("smtpPassword", "password-needed", message, notes["ids"].get("smtpPassword"))
     ]
@@ -657,7 +659,11 @@ def reread_all(request: Request, c: Caller = Depends(admin)):
     # Every receipt in the household, whoever's: the server's work, for an admin.
     with srv.db.tx(unscoped="receipts: every one read again, for an admin") as s:
         if not settings.get(s, "readReceipts"):
-            raise Problem(409, "reading-off", "Turn on Read receipts first.")
+            raise Problem(
+                409,
+                "reading-off",
+                "Cannot read the receipts again while Read receipts is off: turn it on first.",
+            )
         ids = []
         for r in s.scalars(
             ordered(

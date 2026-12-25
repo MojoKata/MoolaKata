@@ -488,7 +488,8 @@ def test_the_routes_refuse_at_their_field_or_status(server, jane, admin_client):
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     r = jane.post(f"/ui/api/receipts/{rid}/read")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
-        409, "reading-off", "Reading receipts is off in Settings › Receipts."
+        409, "reading-off",
+        "Cannot read this receipt: reading receipts is off in Settings › Receipts."
     )  # fmt: skip
     gone = {"id": "RcLnk_00000000000000000000000000", "version": 1}
     refused(remove(jane, "RcLnk", gone), None, "not-found", "Not found", 404)

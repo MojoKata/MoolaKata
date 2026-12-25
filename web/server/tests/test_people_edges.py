@@ -62,10 +62,10 @@ def problem(r, status, code, words):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"name": ""}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
-        ({"name": " "}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
+        ({"name": ""}, "name", "name-invalid", "This field is required."),
+        ({"name": " "}, "name", "name-invalid", "This field is required."),
         ({"name": "Ruth\tDoe"}, "name", "name-invalid", people.ONE_LINE),
-        ({"name": "A" * 81}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
+        ({"name": "A" * 81}, "name", "name-invalid", "At most 80 characters."),
         ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
         ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "month-invalid",
          "Must be a month, 1 to 12."),
@@ -520,7 +520,7 @@ def test_a_relationship_is_changed_by_those_in_it_and_once_gone_is_not_found(two
     r = relate(jane, me(jane), lisa["id"], "child")
     theirs = relate(admin_client, lisa["id"], bart["id"], "family", label="Cousins")
     refused(change(john, "Rltn", theirs, label="Pals"), None, "not-in-it",
-            "You change relationships you are in; an admin any.", 403)  # fmt: skip
+            "Only an admin can change a relationship you are not in.", 403)  # fmt: skip
     assert remove(jane, "Rltn", r).status_code == 200
     refused(change(jane, "Rltn", r, fromDate="2018-01-01"), None, "not-found", "Not found", 404)
 
@@ -529,7 +529,7 @@ def test_a_relationship_is_added_by_one_in_it_or_an_admin_and_changed_by_either_
     """S10.10.4: a user adds relationships they are in, never one between others, nor one
     changed to leave them out; either side changes it, the child as well as the parent."""
     jane, john = two
-    words = "You add relationships you are in; an admin adds any."
+    words = "Only an admin can add a relationship you are not in."
     lisa, bart = add(jane, "Lisa Doe"), add(jane, "Bart Doe", "male")
     others = make(john, "Rltn", person1Id=lisa["id"], person2Id=bart["id"], relation="friend")
     refused(others, None, "not-in-it", words, 403)

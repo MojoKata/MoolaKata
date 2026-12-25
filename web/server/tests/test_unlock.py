@@ -131,7 +131,7 @@ def test_the_phrase_unlocks_once_and_wrong_ones_are_counted(locked, master_key):
     assert c.get("/ui/api/session").status_code == 401  # open, and nobody signed in yet
     r = c.post("/ui/api/unlock", json={"phrase": words}, headers=headers)
     assert (r.status_code, r.json()["code"]) == (409, "unlocked-already")
-    assert r.json()["detail"] == "MoolaKata is already unlocked."
+    assert r.json()["detail"] == "The server is already unlocked."
     with srv.db.read(unscoped="test") as s:
         kinds = [a.kind for a in s.query(Activity)]
     assert "key.verified" in kinds
@@ -513,7 +513,11 @@ def test_a_phrase_while_a_reencryption_runs_is_asked_to_wait(locked, master_key)
     finally:
         srv.reencrypting = None
     assert r.status_code == 409 and r.json()["code"] == "re-encrypting"
-    assert r.json()["detail"] == "MoolaKata is re-encrypting: wait for it." and srv.store is None
+    assert (
+        r.json()["detail"]
+        == "Cannot unlock the server while it is re-encrypting: wait for it to finish."
+        and srv.store is None
+    )
 
 
 def test_a_phrase_beaten_by_another_unlock_is_told_it_is_unlocked(locked, master_key, monkeypatch):
@@ -528,7 +532,7 @@ def test_a_phrase_beaten_by_another_unlock_is_told_it_is_unlocked(locked, master
     monkeypatch.setattr(runtime, "unlock", opened_meanwhile)
     r = _unlock(c, master_key)
     assert r.status_code == 409 and r.json()["code"] == "unlocked-already"
-    assert r.json()["detail"] == "MoolaKata is already unlocked." and srv.store is None
+    assert r.json()["detail"] == "The server is already unlocked." and srv.store is None
 
 
 def test_a_rotation_pending_under_another_phrase_names_it(locked, master_key):

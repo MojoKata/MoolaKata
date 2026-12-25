@@ -1177,7 +1177,9 @@ function CostFromLinesDialog({ close, draft, gift, receipt, saved }) {
   const problem = (l) => {
     const q = picked.get(l.id);
     if (q == null) return null;
-    if (q === '' || !Dec.of(q).gt(ZERO)) return 'Must be more than none.';
+    // A blank is missing, its one problem; a value given is checked (R3.11).
+    if (q === '') return 'This field is required.';
+    if (!Dec.of(q).gt(ZERO)) return 'Must be more than none.';
     return Dec.of(q).gt(left(l)) ? `At most ${left(l)}: the rest is another gift's.` : null;
   };
   const cost = giftCost(lines, new Map([...picked].map(([k, v]) => [k, v || '0'])), receipt.tax);

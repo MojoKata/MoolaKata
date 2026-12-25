@@ -673,8 +673,8 @@ def _apply_import(
             # A closed account has no money moving after the day it closed: a new line dated
             # later refuses the file, as the transaction save refuses it (S1.2, S1.3.2).
             raise ReadError(
-                f"A line dated {row.date:%b %-d, %Y} comes after the account closed "
-                f"({account.closedOn:%b %-d, %Y}). Fix the file, or the day it closed."
+                f"A line dated {row.date:%b %-d, %Y} cannot be after the day the account closed "
+                f"({account.closedOn:%b %-d, %Y}): fix the file, or the day it closed."
             )
         if row.kind in OPTION_ENDS:
             ends.append(row)
@@ -1009,8 +1009,8 @@ def _held_one_way(s: Session, account: Account, added: list[Transaction]) -> Non
     count, side = against_words(held)
     did = "bought" if x.kind == "buy-to-open" else "sold"
     raise ReadError(
-        f"{shown(s.get(Instrument, x.instrumentId).symbol)} {did} to open on "
-        f"{x.date:%b %-d, %Y} while the account is {side} {count} of it. Fix the file, or "
+        f"{shown(s.get(Instrument, x.instrumentId).symbol)} cannot be {did} to open on "
+        f"{x.date:%b %-d, %Y} while the account is {side} {count} of it: fix the file, or "
         "record it on Positions."
     )
 

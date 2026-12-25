@@ -67,8 +67,16 @@ def test_a_tag_deleted_comes_off_everything_that_carried_it(server):
     assert uses(jane) == {"work": 0}
 
 
-@pytest.mark.parametrize("name", ["", "   ", "x" * 41, "work, play"])
-def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, name):
+@pytest.mark.parametrize(
+    ("name", "words"),
+    [
+        ("", "This field is required."),
+        ("   ", "This field is required."),
+        ("x" * 41, "At most 40 characters."),
+        ("work, play", "Must not have a comma."),
+    ],
+)
+def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, name, words):
     """S2.6, R3.11: a tag of up to 40 characters, without a comma; never blank."""
     from edits import new_id
 
@@ -78,11 +86,7 @@ def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, nam
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422
     [error] = r.json()["errors"]
-    assert (error["field"], error["code"], error["message"]) == (
-        "name",
-        "tag-invalid",
-        "Must be a tag of up to 40 characters, without a comma.",
-    )
+    assert (error["field"], error["code"], error["message"]) == ("name", "tag-invalid", words)
 
 
 def test_a_tag_made_twice_is_refused_and_only_those_the_user_sees_are_taken(unscoped):

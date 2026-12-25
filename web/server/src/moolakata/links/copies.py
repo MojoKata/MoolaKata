@@ -64,7 +64,7 @@ def unlock(srv, link_id: str, user_id: str, words: str) -> None:
     with srv.db.read(unscoped="links.copies: unlock") as s:
         link = _link(s, link_id)
         if not named(s, link_id, user_id):
-            raise CopyError("not-named", "Nothing from this household is shared with you.")
+            raise CopyError("not-named", "This household has not shared anything with you.")
         if not link.copyPublicKey:
             raise CopyError("no-key", "An admin hasn't created this copy's access key yet.")
         public = link.copyPublicKey
@@ -94,7 +94,7 @@ def lock(srv, link_id: str, user_id: str, admin: bool) -> None:
     with srv.db.read(unscoped="links.copies: lock") as s:
         _link(s, link_id)
         if not admin and not named(s, link_id, user_id):
-            raise CopyError("not-named", "Nothing from this household is shared with you.")
+            raise CopyError("not-named", "This household has not shared anything with you.")
     if srv.copies.release(link_id):
         with srv.db.tx(unscoped="links.copies: lock") as s:
             activity.record(

@@ -126,7 +126,9 @@ def test_an_ended_session_is_refused_saying_so(server, at):
     with server.db.read(unscoped="test") as s:
         idle = s.scalars(select(Session)).one().lastSeenAt + settings.span(s, "sessionIdleMinutes")
     at(idle)
-    problem(c.get("/ui/api/session"), 401, "session-expired", "Your session ended. Sign in again.")
+    problem(
+        c.get("/ui/api/session"), 401, "session-expired", "Your session has expired: sign in again."
+    )
     assert _sessions(server) == 0
 
 
@@ -139,7 +141,12 @@ def test_a_deleted_user_is_disabled_though_still_active(server):
         u = s.get(User, jane.id)
         u.mark_deleted(SYSTEM, clock.now())
         assert u.active
-    problem(c.get("/ui/api/session"), 401, "account-disabled", "This account is disabled.")
+    problem(
+        c.get("/ui/api/session"),
+        401,
+        "account-disabled",
+        "This account is disabled: ask an admin to enable it.",
+    )
     assert _sessions(server) == 0
 
 
@@ -206,5 +213,5 @@ def test_the_password_is_asked_again_once_more_than_ten_minutes_have_passed(serv
     assert (e.value.status, e.value.code, e.value.detail) == (
         403,
         "reauth-required",
-        "Enter your password again to do this.",
+        "Your password is required again to do this.",
     )

@@ -47,8 +47,8 @@ def test_a_setting_the_server_keeps_is_refused_at_its_key(admin_client):
     r = post(admin_client, [create("Setng", new("Setng"), key="bitcoinNodeCert", value="ab")])
     e = _error(r, 422)
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-internal",
-                                                     ("Can't change it: the server "
-                                                         "keeps this itself."))  # fmt: skip
+                                                     ("Cannot change this setting: the "
+                                                         "server keeps it itself."))  # fmt: skip
 
 
 def _answered(r) -> dict:
@@ -146,7 +146,7 @@ def test_a_network_setting_needs_the_password_again(server, admin_client):
     stale(server)
     e = _error(save_settings(admin_client, {"networkLinkRanges": ["10.0.0.0/8"]}), 403)
     assert (e["code"], e["message"]) == ("reauth-required",
-                                         "Enter your password again to do this.")  # fmt: skip
+                                         "Your password is required again to do this.")  # fmt: skip
 
 
 def test_sign_up_without_email_is_refused_at_the_record_that_turned_it_on(admin_client):
@@ -573,7 +573,10 @@ def test_re_read_all_needs_reading_on(admin_client):
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     r = admin_client.post("/ui/api/settings/receipts/reread")
     assert r.status_code == 409 and r.json()["code"] == "reading-off"
-    assert r.json()["detail"] == "Turn on Read receipts first."
+    assert (
+        r.json()["detail"]
+        == "Cannot read the receipts again while Read receipts is off: turn it on first."
+    )
 
 
 def test_a_setting_put_back_to_its_default_records_who_did(server, admin_client):
@@ -876,7 +879,7 @@ def test_a_password_removed_with_its_username_kept_is_refused_at_the_password(ad
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
         ("smtpPassword", "password-needed",
-         "This field is required: a username signs in with its password.", password)
+         "This field is required to sign in with the username.", password)
     ]  # fmt: skip
 
 

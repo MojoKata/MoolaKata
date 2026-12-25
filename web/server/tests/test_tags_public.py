@@ -201,7 +201,7 @@ def test_a_private_tag_made_public_is_the_households_with_its_color(hh):
     # Made public only by Make Public, never by a save of it.
     r = change(c["jane"], "Tag", work, public=True)
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("tag-kind-fixed", "Can't make it public here: Make Public does.")
+        ("tag-kind-fixed", "Cannot make this tag public by saving it: use Make Public.")
     ]
     r = make_public(c["jane"], work)
     assert r.status_code == 200, r.text
@@ -258,8 +258,8 @@ def test_make_public_is_refused_while_the_tag_is_on_what_its_user_can_only_read(
     assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
         (
             "tag-on-read-only",
-            "Can't make it public. On 2 transactions and 1 receipt you can only read: take it off "
-            "them first.",
+            "Cannot make this tag public: it is on 2 transactions and 1 receipt you can only "
+            "read. Take it off them first.",
         )
     ]
     assert names_on(c["jane"], "transaction", txn) == [], "nothing set publicly"

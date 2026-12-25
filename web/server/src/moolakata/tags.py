@@ -9,7 +9,7 @@ from sqlalchemy import false, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from . import clock, ids, palette
-from .errors import refuse
+from .errors import refuse, refuse_all, text_problems
 from .store.entities.accounts import RuleTag, Tag, TransactionTag
 from .store.entities.receipts import ReceiptTag
 from .store.sortings import ordered
@@ -27,10 +27,11 @@ LINKS = {
 def clean(name: str) -> str:
     """A tag's name as kept: trimmed, lower case, checked."""
     out = (name or "").strip().lower()
-    if not out or len(out) > MAX_LENGTH or "," in out:
-        raise refuse(
-            "name", "tag-invalid", "Must be a tag of up to 40 characters, without a comma."
+    refuse_all(
+        text_problems(
+            "name", "tag-invalid", out, MAX_LENGTH, without={",": "Must not have a comma."}
         )
+    )
     return out
 
 

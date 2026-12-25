@@ -155,7 +155,7 @@ def requests_answered(page, answers: dict):
 def test_a_sign_up_request_is_approved_into_a_group_once_the_password_is_given(browser, household):
     h = household
     page, problems = signed_in(browser, h, "/ui/users", USERS)
-    again = {"code": "reauth-required", "detail": "Enter your password again to do this."}
+    again = {"code": "reauth-required", "detail": "Your password is required again to do this."}
     taken = {"code": "email-taken", "detail": "erin@shaw.family already has an account."}
     sent = requests_answered(
         page, {"approve": [(409, taken), (403, again), (200, {**REQUEST, "groupIds": []})]}
@@ -229,7 +229,10 @@ def test_a_users_two_step_sign_in_is_reset_once_the_password_is_given(browser, h
             asked.append(route.request.url)
             route.fulfill(
                 status=403,
-                json={"code": "reauth-required", "detail": "Enter your password again to do this."},
+                json={
+                    "code": "reauth-required",
+                    "detail": "Your password is required again to do this.",
+                },
             )
         else:
             route.continue_()

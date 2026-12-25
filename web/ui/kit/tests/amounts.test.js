@@ -3,7 +3,7 @@
 // the amounts as data; each is drawn as an Amt, blurred in privacy mode, and nothing is read as
 // markup. Written out, they read as money() writes them.
 import { equal } from './assert.js';
-import { plainSaid, refusal, said } from '../amount.js';
+import { plainSaid, problems, refusal, said } from '../amount.js';
 
 /** What said drew: words as they are, an amount as [v signed cents]. @param {any} s */
 const drawn = (s) =>
@@ -39,6 +39,19 @@ Deno.test('words with no amounts are shown as they are, braces and all', () => {
   equal(drawn(null), []);
   equal(plainSaid('as it is'), 'as it is');
   equal(plainSaid(undefined), '');
+});
+
+Deno.test('several problems are a bullet list, one an item, then what follows it', () => {
+  const two = /** @type {any} */ (
+    problems(['At most 80 characters.', { text: 'At least {0}.', amounts: ['5'] }])
+  );
+  equal(plainSaid(two), 'At most 80 characters. At least $5.00.');
+  const [list] = said(two);
+  equal(list.props.className ?? list.type, 'ul');
+  equal(said(two).length, 1, 'nothing after it');
+  equal(said({ ...two, after: '[name]' })[1], '[name]', 'a label after the list');
+  equal(plainSaid({ ...two, after: '[name]' }), 'At most 80 characters. At least $5.00. [name]');
+  equal(problems(['One.']), 'One.', 'one alone as it is');
 });
 
 Deno.test('a refusal keeps its amounts with its words, or is its words alone', () => {

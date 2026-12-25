@@ -260,7 +260,7 @@ def test_an_import_the_reader_answers_out_of_shape_fails_in_its_own_words(piped)
     ):
         with pytest.raises(ReadError) as e:
             read()
-        assert str(e.value) == "the reader answered out of turn"
+        assert str(e.value) == "the reader's answer is not in the form expected"
 
 
 # A trade history with a trailer below a blank line: trade columns to guess, and lines that
@@ -324,4 +324,4 @@ def test_a_csv_proposal_is_at_most_500_headers_and_8_rows_of_500_cells_or_out_of
     ):
         with pytest.raises(ReadError) as e:
             proposed(bad)
-        assert str(e.value) == "the reader answered out of turn"
+        assert str(e.value) == "the reader's answer is not in the form expected"

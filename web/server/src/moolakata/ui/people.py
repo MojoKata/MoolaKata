@@ -313,7 +313,7 @@ def _apply(s, c: Caller, r: Relationship, body: RelationshipIn) -> None:
     for i in (body.person1Id, body.person2Id):
         people.get(s, c.id, i)
     if not people.may_relate(s, c.id, body.person1Id, body.person2Id):
-        raise Problem(403, "not-in-it", "You add relationships you are in; an admin adds any.")
+        raise Problem(403, "not-in-it", "Only an admin can add a relationship you are not in.")
     if body.relation != "family":
         # Only family has a label (S10.10.4): another relation sent one refuses it (R3.11).
         refuse_all(not_of_kind({"label": body.label}))
@@ -372,7 +372,7 @@ def _editable(s, c: Caller, rel_id: str) -> Relationship:
     for i in (r.person1Id, r.person2Id):
         people.get(s, c.id, i)
     if not people.may_relate(s, c.id, r.person1Id, r.person2Id):
-        raise Problem(403, "not-in-it", "You change relationships you are in; an admin any.")
+        raise Problem(403, "not-in-it", "Only an admin can change a relationship you are not in.")
     return r
 
 

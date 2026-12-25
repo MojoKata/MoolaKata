@@ -114,6 +114,12 @@ Deno.test('bounds are exact, and say themselves as the field shows them', () => 
   equal(check(KINDS.percent, { atMost: 40 }, '40.001%'), 'At most 40.');
   equal(check(money, { max: 10, atMost: 5 }, '7'), null, 'a max, when given, is the most');
   equal(
+    check(money, { min: 10 }, '9.995', fmt),
+    'At most 2 places. At least $10.00.',
+    'every problem a value has: too many places, and below its least (R3.11)',
+  );
+  equal(check(money, { min: 10 }, '1.2.3', fmt), 'Must be an amount, such as 1234.50.');
+  equal(
     check(KINDS.quantity, { max: '0.3' }, '0.30000000000000001'),
     'At most 0.3.',
     'compared as exact decimals, never floats',

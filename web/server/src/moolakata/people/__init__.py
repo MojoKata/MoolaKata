@@ -11,7 +11,7 @@ from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import access, clock, ids
-from ..errors import FieldError, Problem
+from ..errors import FieldError, Problem, text_problems
 from ..store import scoping, sortings
 from ..store.entities.education import Person, Relationship
 from ..store.entities.users import User
@@ -23,6 +23,15 @@ SEXES = ("male", "female")
 # separators (Zl, Zp), which break a line as a newline does.
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 ONE_LINE = "Must be a name on one line, without tabs or control characters."
+
+
+def name_problems(field: str, code: str, name: str | None, most: int = 80) -> list[FieldError]:
+    """Every problem a typed name has (R3.11): a blank is missing, and nothing else is said of
+    it; one given is too long, not on one line, or both."""
+    e = text_problems(field, code, name, most)
+    if (name or "").strip() and CONTROL.search(name.strip()):
+        e.append(FieldError(field, code, ONE_LINE))
+    return e
 
 
 def one_line(text: str) -> str:

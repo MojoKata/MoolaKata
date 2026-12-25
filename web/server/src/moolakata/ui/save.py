@@ -272,7 +272,7 @@ def _may(ctx: Ctx, table, rule: Creates, fields: dict) -> None:
     if rule == "admin" and not ctx.caller.admin:
         raise Problem(403, "admins-only", "Only admins can do this.")
     if rule == "never":
-        raise Problem(403, "server-only", "Only MoolaKata itself makes these.")
+        raise Problem(403, "server-only", "Only the server itself makes records of this kind.")
 
 
 def _in_words(table: str) -> str:
@@ -289,7 +289,7 @@ def _apply(ctx: Ctx, op: Op, kind: Kind) -> None:
     if not ids.is_id(op.id, kind.prefix):
         raise refuse("id", "id-invalid", f"Not an id of {kind.prefix}.")
     if op.version is None:
-        raise Problem(428, "version-required", "Send the record's version.")
+        raise Problem(428, "version-required", "The record's version is required.")
     record = kind.editable(ctx, op.id)
     check(record, op.version, lambda: kind.read(ctx, op.id))
     if op.op == "update":
@@ -392,14 +392,21 @@ def apply(s: Session, c: Caller, request: Request, body: SaveIn) -> tuple[list[S
         raise Problem(
             412,
             "stale-version",
-            "Someone changed this since you loaded it.",
+            "This record changed since you loaded it: reload it and try again.",
             extra={"current": stale},
         )
     if errors:
         status = statuses.pop() if len(statuses) == 1 else 422
-        raise Problem(status, "save-refused", "Nothing was saved.", errors)
+        raise Problem(
+            status, "save-refused", "Nothing was saved: not every change is accepted.", errors
+        )
     if asks:
-        raise Problem(409, "confirm-needed", "Saving this asks first.", extra={"asks": asks})
+        raise Problem(
+            409,
+            "confirm-needed",
+            "Cannot save this without your confirmation.",
+            extra={"asks": asks},
+        )
     saved = []
     for op in body.ops:
         kind = KINDS[op.entity]

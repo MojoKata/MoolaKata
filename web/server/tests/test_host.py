@@ -23,7 +23,10 @@ def test_a_locked_server_says_so_and_makes_no_backup(keyed_config):
     assert state["locked"] is True
     r = c.post("/host/backup")
     assert r.status_code == 503
-    assert (r.json()["code"], r.json()["detail"]) == ("locked", "Unlock the server first.")
+    assert (r.json()["code"], r.json()["detail"]) == (
+        "locked",
+        "The server is locked: unlock it first.",
+    )
 
 
 def test_the_sockets_folder_is_made_the_servers_own(config):
@@ -70,8 +73,8 @@ def test_the_command_line_says_when_no_server_answers(config):
     ("answer", "said"),
     [
         (
-            httpx.Response(503, json={"detail": "Unlock the server first."}),
-            "Unlock the server first.",
+            httpx.Response(503, json={"detail": "The server is locked: unlock it first."}),
+            "The server is locked: unlock it first.",
         ),
         (httpx.Response(500, json={"code": "x"}), '{"code":"x"}'),
         (httpx.Response(502, text="Bad Gateway"), "Bad Gateway"),

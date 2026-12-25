@@ -119,8 +119,8 @@ def test_a_refusal_at_a_field_the_dialog_does_not_draw_is_in_the_bar(browser, ho
                                  "id": it["id"]}], status=422, code="invalid")  # fmt: skip
     save(page)
     wait(page, BAR, problems)
-    # Named by its field, which the dialog doesn't draw (R3.11).
-    expect(page.locator(BAR)).to_have_text("Description: At most 2,000 characters.")
+    # Its field, which the dialog does not draw and its words do not name, after them (S12.15.4).
+    expect(page.locator(BAR)).to_have_text("At most 2,000 characters. [description]")
     assert above_buttons(page) == 0
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.unroute_all(behavior="ignoreErrors")
@@ -132,7 +132,9 @@ def test_fields_marked_first_are_said_in_the_bar(browser, household):
     page.fill("#f-cost-basis", "1.2.3")
     save(page)
     wait(page, BAR, problems)
-    expect(page.locator(BAR)).to_have_text("Can't save: correct the fields marked first.")
+    expect(page.locator(BAR)).to_have_text(
+        "Cannot save while fields are marked: correct them first."
+    )
     assert above_buttons(page) == 0
     assert problems == []
     page.close()

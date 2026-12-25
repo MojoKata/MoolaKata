@@ -1227,8 +1227,8 @@ def test_a_linked_reader_is_refused_only_for_a_receiver_who_is_a_user_on_their_s
     ("occasion", "name", "error"),
     [
         ("custom", "x" * 60, None),
-        ("custom", "x" * 61, "Must say what the occasion is, in up to 60 characters."),
-        ("custom", " ", "Must say what the occasion is, in up to 60 characters."),
+        ("custom", "x" * 61, "At most 60 characters."),
+        ("custom", " ", "This field is required to name the occasion."),
         (
             "holiday:x:christmas",
             None,

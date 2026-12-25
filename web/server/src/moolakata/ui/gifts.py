@@ -13,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, gifts, people, receipts, webaddress
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
+from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..gifts import holidays
 from ..people import owners
 from ..store import scoping
@@ -360,10 +360,7 @@ def check_person_fields(body) -> dict:
     """A person's own fields (S10.10.1): name, sex and birthday."""
     e: list[FieldError] = []
     name = (body.name or "").strip()
-    if not name or len(name) > 80:
-        e.append(FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters."))
-    elif people.CONTROL.search(name):
-        e.append(FieldError("name", "name-invalid", people.ONE_LINE))
+    e += people.name_problems("name", "name-invalid", body.name)
     if body.sex not in people.SEXES:
         e.append(FieldError("sex", "sex-invalid", "Must be female or male."))
     if body.birthMonth is not None and not 1 <= body.birthMonth <= 12:
@@ -810,20 +807,21 @@ def _plan_values(body: PlanRecord) -> dict:
         e.append(FieldError("holiday", "holiday-invalid", "Must be one of the holidays."))
     name = (body.name or "").strip()
     if kind == "custom":
-        if not name or len(name) > 60:
-            e.append(
-                FieldError(
-                    "name",
-                    "name-missing",
-                    "Must say what the occasion is, in up to 60 characters.",
-                )
-            )
-        elif people.CONTROL.search(name):
+        # Each blank is missing, and each value given has every problem it has said (R3.11).
+        e += text_problems("name", "name-missing", name, 60)
+        if name and people.CONTROL.search(name):
             e.append(FieldError("name", "name-invalid", people.ONE_LINE))
-        if not (body.month and body.day and 1 <= body.month <= 12):
-            e.append(FieldError("month", "date-invalid", "Must be a month and a day."))
+        month_ok = False
+        if body.month is None:
+            e.append(FieldError("month", "date-invalid", REQUIRED))
+        elif not 1 <= body.month <= 12:
+            e.append(FieldError("month", "date-invalid", "Must be a month from 1 to 12."))
+        else:
+            month_ok = True
+        if body.day is None:
+            e.append(FieldError("day", "day-invalid", REQUIRED))
         # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
-        elif not 1 <= body.day <= calendar.monthrange(2000, body.month)[1]:
+        elif not 1 <= body.day <= (calendar.monthrange(2000, body.month)[1] if month_ok else 31):
             e.append(FieldError("day", "day-invalid", "Must be a day its month has."))
         last = clock.today().year + 100  # a graduation's year may be ahead
         if body.year is not None and not 1900 <= body.year <= last:
@@ -902,9 +900,9 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
                     "receivers",
                     "receiver-has-gifts",
                     (
-                        f"Can't take them out: {gifts._and([names[p].name for p in busy])} "
-                        f"{'has' if len(busy) == 1 else 'have'} gifts in this plan. Make "
-                        "them for the others first."
+                        f"Cannot remove {gifts._and([names[p].name for p in busy])} from this "
+                        "plan's receivers: the plan has gifts for them. Move those gifts to "
+                        "another receiver first."
                     ),
                 )
             )
@@ -1362,11 +1360,10 @@ def _occasion_ok(body: GiftRecord) -> str | None:
         return None
     if o == "custom":
         name = (body.occasionName or "").strip()
-        return (
-            None
-            if name and len(name) <= 60
-            else "Must say what the occasion is, in up to 60 characters."
-        )
+        # A blank is missing, and a name given is checked (R3.11).
+        if not name:
+            return "This field is required to name the occasion."
+        return None if len(name) <= 60 else "At most 60 characters."
     if o and o.startswith("holiday:") and o.partition(":")[2] in holidays.HOLIDAYS:
         return None
     return "Must be a birthday, a wedding anniversary, a holiday, or one named."

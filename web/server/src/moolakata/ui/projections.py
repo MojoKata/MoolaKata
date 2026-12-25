@@ -14,7 +14,15 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, gifts, ids, projections
 from ..access import Perms
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, refused_words
+from ..errors import (
+    FieldError,
+    Problem,
+    not_of_kind,
+    refuse,
+    refuse_all,
+    refused_words,
+    text_problems,
+)
 from ..projections import assumptions, bitcoin, modelfigures, taxtables
 from ..store import scoping
 from ..store.entities.projections import (
@@ -204,8 +212,8 @@ def _check(
     """`kept`: the beneficiary the projection already names, if any; `kept_people`, the people
     it already names, who stay though the user no longer sees them (R3.14)."""
     errors = []
-    if name is not None and (not str(name).strip() or len(name) > 80):
-        errors.append(FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters."))
+    if name is not None:
+        errors += text_problems("name", "name-invalid", str(name), 80)
     if goal is not None and goal not in GOALS:
         errors.append(
             FieldError("goal", "goal-invalid", "Must be retirement, education or a savings target.")
@@ -743,7 +751,10 @@ def activate(
         ]
         if asks:
             raise Problem(
-                409, "confirm-needed", "Making it active asks first.", extra={"asks": asks}
+                409,
+                "confirm-needed",
+                "Cannot make this projection active without your confirmation.",
+                extra={"asks": asks},
             )
         replaced = []
         for other, _shared in others:

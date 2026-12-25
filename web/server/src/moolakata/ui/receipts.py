@@ -464,7 +464,11 @@ async def upload(request: Request, file: UploadFile = File(...), c: Caller = Dep
         limit = settings.get(s, "receiptMaxMb") * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(413, "too-large", f"Receipts are up to {limit // (1024 * 1024)} MB.")
+        raise Problem(
+            413,
+            "too-large",
+            f"This file is too large: a receipt can be at most {limit // (1024 * 1024)} MB.",
+        )
     if not data:
         raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
     with (
@@ -499,10 +503,16 @@ def read_again(receipt_id: str, request: Request, c: Caller = Depends(caller)):
         r, held = receipts.get(s, c.id, receipt_id, "write")
         if r.filePrunedAt is not None:  # nothing left to read (S14.10.5)
             raise Problem(
-                409, "file-pruned", f"Its file was pruned on {r.filePrunedAt:%b %-d, %Y}."
+                409,
+                "file-pruned",
+                f"Cannot read this receipt: its file was pruned on {r.filePrunedAt:%b %-d, %Y}.",
             )
         if not settings.get(s, "readReceipts"):
-            raise Problem(409, "reading-off", "Reading receipts is off in Settings › Receipts.")
+            raise Problem(
+                409,
+                "reading-off",
+                "Cannot read this receipt: reading receipts is off in Settings › Receipts.",
+            )
         reading.read_again(r)
         s.flush()
         out = detail(s, c.id, r, held)
@@ -589,7 +599,7 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
             raise refuse(
                 "amount",
                 "total-check-blank",
-                "This field is required: pick or type the total to confirm it.",
+                "This field is required to confirm the receipt's total.",
             )
         if r.amount is not None:
             filled.discard("amount")
@@ -956,7 +966,11 @@ def receipt_file(receipt_id: str, request: Request, c: Caller = Depends(caller))
     with srv.db.read(user=c.id) as s:
         r, _ = receipts.get(s, c.id, receipt_id)
     if r.filePrunedAt is not None:
-        raise Problem(410, "file-pruned", f"Its file was pruned on {r.filePrunedAt:%b %-d, %Y}.")
+        raise Problem(
+            410,
+            "file-pruned",
+            f"Cannot read this receipt: its file was pruned on {r.filePrunedAt:%b %-d, %Y}.",
+        )
     headers = {
         "Content-Disposition": _disposition(r.fileName),
         "Content-Security-Policy": "sandbox",

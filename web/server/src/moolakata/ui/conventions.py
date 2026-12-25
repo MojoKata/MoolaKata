@@ -423,7 +423,9 @@ def if_match(request: Request) -> int:
     value = request.headers.get("if-match", "").strip().strip('"').removeprefix("W/").strip('"')
     if not value.isdigit():
         raise Problem(
-            428 if not value else 400, "version-required", "Send the record's version in If-Match."
+            428 if not value else 400,
+            "version-required",
+            "The record's version is required in If-Match.",
         )
     return int(value)
 
@@ -458,7 +460,12 @@ def stale(current: Any, version: int | None = None) -> Problem:
     if version is None and isinstance(body, dict):
         version = body.get("version")
     extra = {"current": body} if version is None else {"current": body, "version": version}
-    return Problem(412, "stale-version", "Someone changed this since you loaded it.", extra=extra)
+    return Problem(
+        412,
+        "stale-version",
+        "This record changed since you loaded it: reload it and try again.",
+        extra=extra,
+    )
 
 
 class Gone(BaseModel):

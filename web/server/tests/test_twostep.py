@@ -422,7 +422,7 @@ def test_new_recovery_codes_are_logged_about_their_user_as_their_own_doing(serve
 def test_turning_it_off_while_it_is_off_is_refused_with_the_words_shown(server):
     make_user(server, "jane")
     r = sign_in(server, "jane").post("/ui/api/profile/two-step/off")
-    words = "Can't turn it off: two-step sign-in is off already."
+    words = "Cannot turn off two-step sign-in: it is already off."
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (409, "two-step-off", words)
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == (None, "two-step-off", words)

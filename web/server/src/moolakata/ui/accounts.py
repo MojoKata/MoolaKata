@@ -13,7 +13,7 @@ from sqlalchemy import false, func, select
 
 from .. import access, activity, clock, exactjson, valuation
 from ..access import Perms
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..ledger import expected, holdingcheck, reconcile
 from ..ledger import types as atypes
 from ..ledger.lots import long_term
@@ -339,8 +339,8 @@ def _check(body: AccountRecord, sent: set[str] | None = None) -> list[FieldError
     errors = []
     new = sent is None
     named = new or "name" in sent
-    if named and (not (body.name or "").strip() or len(body.name or "") > 80):
-        errors.append(FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters."))
+    if named:
+        errors += text_problems("name", "name-invalid", body.name, 80)
     if new and body.type not in ACCOUNT_TYPES:
         errors.append(FieldError("type", "type-invalid", "Must be an account type."))
     if body.mask and not (len(body.mask) == 4 and body.mask.isdigit()):
@@ -988,7 +988,7 @@ def _anchor_editable(ctx, record_id: str) -> Anchor:
         raise refuse(
             None,
             "anchor-imported",
-            "Can't change it: a balance from a file changes with the file.",
+            "Cannot change this balance: it came from a file, and changes with the file.",
         )
     return an
 
@@ -1106,7 +1106,9 @@ def _recon_update(ctx, r: Reconciliation, body: ReconciliationRecord) -> None:
             None, "reconciled", "Can't change a reconciled period: it stays as it was reconciled."
         )
     if body.accountId != r.accountId:
-        raise refuse("accountId", "reconciliation-fixed", "Can't move it to another account.")
+        raise refuse(
+            "accountId", "reconciliation-fixed", "Cannot move a reconciliation to another account."
+        )
     r.statementDate, r.statementBalance = body.statementDate, body.statementBalance
     ctx.s.flush()
     if body.finished:

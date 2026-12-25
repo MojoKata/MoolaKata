@@ -1,11 +1,9 @@
 /// <reference lib="deno.ns" />
 // Editing records (requirements S12.15, S17.3.9): what a draft sends, puts back and saves.
 import {
-  atField,
   canAdd,
   countedIds,
   Draft,
-  fieldLabel,
   idMaker,
   isId,
   READ_ONLY,
@@ -15,6 +13,7 @@ import {
   whyNotAdd,
   whyRead,
 } from '../app/draft.js';
+import { awayFrom, fieldWords, plainSaid } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { equal, truthy } from '../kit/tests/assert.js';
 
@@ -201,7 +200,7 @@ Deno.test('a checkpoint puts back what a dialog opened from a dialog changed', (
 });
 
 Deno.test('questions are confirmed by name, and a retry keeps its key', async () => {
-  const asked = Object.assign(new Error('Saving this asks first.'), {
+  const asked = Object.assign(new Error('Cannot save this without your confirmation.'), {
     status: 409,
     code: 'confirm-needed',
     body: { asks: [{ code: 'closed-year', id: 'Txn_01k8nfgq4g0000000000000000', message: '…' }] },
@@ -328,7 +327,7 @@ Deno.test('text that does not read yet is a change, and is never sent', async ()
   equal(d.changed, true, 'asked about before it is discarded');
   equal(d.ops(), []);
   equal((await d.save()).status, 'refused');
-  equal(d.formError, "Can't save: correct the fields marked first.", 'said in the bar');
+  equal(d.formError, 'Cannot save while fields are marked: correct them first.', 'said in the bar');
   truthy(t.error('amount'), 'and refused at the field');
   equal(sent.length, 0);
   t.revert('amount');
@@ -474,25 +473,85 @@ Deno.test("a refusal at a field nothing drew is the form's to show (S12.15.4)", 
   equal(u.unshown(), [], 'what draws them all shows them');
 });
 
-Deno.test('a refusal in the bar names its field, which nothing beside it says (R3.11)', () => {
+Deno.test('a refusal away from its field names it after its words, unless they name it (S12.15.4)', () => {
   equal(
-    atField({ field: 'builtOn', message: 'This field is required.' }),
-    'Built on: This field is required.',
+    awayFrom({ field: 'description', message: 'At most 2,000 characters.' }),
+    'At most 2,000 characters. [description]',
   );
   equal(
-    atField({ field: 'amount', message: { text: 'At most {0}.', amounts: [500] } }),
-    { text: 'Amount: At most {0}.', amounts: [500] },
+    awayFrom({ field: 'toDate', message: 'Must be after the start.' }),
+    'Must be after the start. [to date]',
+    'the field words, where the screen names it no other way',
+  );
+  equal(
+    awayFrom({ field: 'builtOn', message: 'This field is required.' }, { builtOn: 'Built on' }),
+    'This field is required. [Built on]',
+    'the label the screen uses',
+  );
+  equal(
+    awayFrom({ field: 'amount', message: { text: 'At least {0}.', amounts: [500] } }),
+    { text: 'At least {0}. [amount]', amounts: [500] },
     'words that name an amount keep it',
   );
   equal(
-    atField({ field: null, message: 'Shared with you to read only.' }),
+    awayFrom({ field: 'username', message: 'Only an admin changes a username.' }),
+    'Only an admin changes a username.',
+    'words that name the field already',
+  );
+  equal(
+    awayFrom({ field: 'groupIds', message: 'Must be a group from the list.' }),
+    'Must be a group from the list.',
+    'a plural field and a singular word match, an id left out',
+  );
+  equal(
+    awayFrom({ field: 'category', message: 'No such categories.' }),
+    'No such categories.',
+    'a singular field and a plural word match',
+  );
+  equal(
+    awayFrom({ field: 'inputs.people.0.personId', message: 'Person is required.' }),
+    'Person is required.',
+  );
+  equal(
+    awayFrom({ field: null, message: 'Shared with you to read only.' }),
     'Shared with you to read only.',
   );
   equal(
-    ['inputs.people.0.personId', 'tagIds', 'description', 'settings.bitcoinEsploraUrl'].map(
-      fieldLabel,
-    ),
-    ['Person', 'Tags', 'Description', 'Bitcoin esplora url'],
+    ['inputs.people.0.personId', 'tagIds', 'pay-day', 'snake_case', 'lumps.2.date'].map(fieldWords),
+    [['inputs', 'people', 'person'], ['tag'], ['pay', 'day'], ['snake', 'case'], ['lumps', 'date']],
+  );
+});
+
+Deno.test('several problems at a field are said together, one an item (S12.15.4)', async () => {
+  const id = 'Txn_01k8nfgq4g0000000000000000';
+  const refused = Object.assign(new Error('Nothing was saved: not every change is accepted.'), {
+    status: 422,
+    code: 'save-refused',
+    errors: [
+      { id, field: 'payee', message: 'At most 200 characters.' },
+      { id, field: 'payee', message: 'Must not have a tab.' },
+      { id, field: 'amount', message: 'Must be more than zero.' },
+      { field: null, message: 'Not now.' },
+      { field: 'when', message: 'Must be a date.' },
+    ],
+  });
+  const { d } = draft(refused);
+  const t = d.load(Txn, read());
+  t.set('amount', Dec.parse('9.00'));
+  equal((await d.save()).status, 'refused');
+  const payee = /** @type {any} */ (t.error('payee'));
+  equal(payee.list, ['At most 200 characters.', 'Must not have a tab.'], 'both, as found');
+  equal(plainSaid(payee), 'At most 200 characters. Must not have a tab.');
+  equal(t.error('amount'), 'Must be more than zero.', 'one alone as it is');
+  equal(
+    /** @type {any} */ (d.formError).list,
+    ['Not now.', 'Must be a date. [when]'],
+    'those of no record in the bar, each named by its field where its words do not',
+  );
+  equal(
+    plainSaid(awayFrom({ field: 'payee', message: payee })),
+    'At most 200 characters. Must not have a tab. [payee]',
+    'a list away from its field: the one label after it',
   );
 });
 

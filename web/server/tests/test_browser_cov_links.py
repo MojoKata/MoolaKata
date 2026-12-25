@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_links")]
 
 PASSWORD = "moolakata-dev"
 COPIES = '.card:has(h3:text-is("Linked Copies"))'
-AGAIN = {"code": "reauth-required", "detail": "Enter your password again to do this."}
+AGAIN = {"code": "reauth-required", "detail": "Your password is required again to do this."}
 
 
 def copy_row(page):

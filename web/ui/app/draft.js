@@ -7,7 +7,7 @@
 // Record with what only the browser needs (defaults, declared rules, values for display).
 
 import { signal } from '@preact/signals-core';
-import { refusal } from '../kit/amount.js';
+import { awayFrom, problems, refusal } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { api } from '../api/client.js';
 import { CREATES } from '../api/fields.js';
@@ -263,6 +263,9 @@ export class Record {
   static fields = {};
   /** Values a new record starts with. @type {{ [name: string]: any }} */
   static defaults = {};
+  /** The screen's names of fields its form doesn't label beside them, where a refusal at one
+   * is said away from it (`awayFrom`): by field name. @type {{ [name: string]: string }} */
+  static labels = {};
   /** @type {{ [name: string]: Rule }} */
   static rules = {};
   /** Reference fields whose record owns this one: deleted with it (`schema.md` §4). */
@@ -320,6 +323,15 @@ export class Record {
   /** @param {string} name */
   spec(name) {
     return this.cls.fields[name] || { type: 'json', nullable: true };
+  }
+
+  /**
+   * The screen's names of the record's fields, for a refusal said away from its field
+   * (`awayFrom`, S12.15.4): the entity class's `labels`.
+   * @returns {{ [field: string]: string | undefined }}
+   */
+  labels() {
+    return this.cls.labels;
   }
 
   /** @param {string} name */
@@ -652,32 +664,6 @@ export function canAdd(kind, parent, who = {}) {
   return allows(prefix, rule, parent, who, false);
 }
 
-/**
- * A refusal said away from its field, in the info bar: the field named before its words
- * (*Portfolio: This field is required.*), since nothing beside it says which (R3.11, S12.15.4);
- * one of the record as a whole, as it is.
- * @param {{ field: string | null, message: import('../kit/amount.js').Words }} e
- * @returns {import('../kit/amount.js').Words}
- */
-export function atField(e) {
-  if (e.field == null) return e.message;
-  const label = fieldLabel(e.field);
-  return typeof e.message === 'string'
-    ? `${label}: ${e.message}`
-    : { ...e.message, text: `${label}: ${e.message.text}` };
-}
-
-/**
- * A field's name as words, for one no form draws a label for: its last named part, an id's
- * "Id" dropped, its words apart. "inputs.people.0.personId" is "Person", "tagIds" "Tags".
- * @param {string} name
- */
-export function fieldLabel(name) {
-  const last = /** @type {string} */ (name.split('.').filter((p) => !/^\d+$/.test(p)).pop());
-  const words = last.replace(/Ids$/, 's').replace(/Id$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
-  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
-}
-
 /** Why an action is off for one who can only read the record (S12.19.1). */
 export const READ_ONLY = 'Shared with you to read';
 
@@ -961,7 +947,7 @@ export class Draft {
     // Nothing is sent while a field holds text that doesn't read: its reason is at the field.
     if (this.records.some((r) => !r.removed && r.unread)) {
       for (const r of this.records) if (!r.removed && r.unread) r.refuseUnread();
-      this.formError = "Can't save: correct the fields marked first.";
+      this.formError = 'Cannot save while fields are marked: correct them first.';
       this.refusedSaves++;
       this.#tick.value++;
       return { status: 'refused', message: this.formError };
@@ -993,10 +979,24 @@ export class Draft {
       if (!err?.status) throw e;
       this.reauth = err.code === 'reauth-required' ||
         (err.errors || []).some((/** @type {any} */ x) => x.code === 'reauth-required');
+      // Every problem found is said, each where it belongs: several at one field are listed
+      // there together, as several of no record's are in the bar (R3.11, S12.15.4).
+      /** @type {Map<Record | null, Map<string | null, import('../kit/amount.js').Words[]>>} */
+      const at = new Map();
       for (const x of err.errors || []) {
-        const r = x.id ? this.get(x.id) : null;
-        if (r) r.refuse(x.field, refusal(x));
-        else this.formError = refusal(x);
+        const r = (x.id ? this.get(x.id) : null) || null;
+        if (!at.has(r)) at.set(r, new Map());
+        const fields = /** @type {Map<string | null, any[]>} */ (at.get(r));
+        // One of no record is said in the bar, away from any field it names.
+        const key = r ? x.field : null;
+        const words = r ? refusal(x) : awayFrom({ field: x.field, message: refusal(x) });
+        fields.set(key, [...(fields.get(key) || []), words]);
+      }
+      for (const [r, fields] of at) {
+        for (const [field, list] of fields) {
+          if (r) r.refuse(field, problems(list));
+          else this.formError = problems(list);
+        }
       }
       if (!(err.errors || []).length) this.formError = err.message;
       this.refusedSaves++;

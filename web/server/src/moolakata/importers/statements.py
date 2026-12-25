@@ -114,7 +114,7 @@ def parse_amount(text: str) -> Decimal | None:
     debit = t.upper().endswith("DR")
     if negative and credit:
         # Signed both ways, it is neither: refused, never one sign read over the other.
-        raise ReadError(f"{t} has both a minus and CR.")
+        raise ReadError(f"{t} must have a minus or CR, not both.")
     digits = re.sub(r"[^\d.]", "", t)
     try:
         value = Decimal(digits).quantize(CENT)

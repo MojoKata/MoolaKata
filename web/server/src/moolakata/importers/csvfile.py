@@ -332,7 +332,7 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
         if written is None and not symbol:
             # A cash row's kind is its amount's sign, and a blank has none: never read as 0
             # (R3.11). An instrument's row may move shares alone, with no cash.
-            raise ReadError(f"Row {n}: the amount is blank.")
+            raise ReadError(f"Row {n}: the amount is required for a cash row.")
         option = occ_symbol(symbol)
         symbol = option or symbol
         # The action column, where the owner named one, says what a row is, with or without a

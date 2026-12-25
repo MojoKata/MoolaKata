@@ -29,7 +29,7 @@ def test_a_save_that_needs_the_password_again_asks_for_it_then_saves(browser, ho
     join(h, "fern", "Fern Again")
     page, problems = signed_in_as(browser, h, "fern", "/ui/profile", "#f-general-inflation")
     again = json.dumps({"status": 403, "code": "reauth-required",
-                        "detail": "Enter your password again to do this."})  # fmt: skip
+                        "detail": "Your password is required again to do this."})  # fmt: skip
     page.route(
         "**/ui/api/save",
         lambda route: route.fulfill(
@@ -130,7 +130,7 @@ def test_refusals_at_fields_the_form_doesnt_draw_are_said_together(browser, hous
     page.fill("#f-general-inflation", "3.2")
     page.click(f"{FORM} button.primary")
     wait(page, f"{FORM} .info-bar", problems)
-    # Each named by its field, since nothing beside it says which (R3.11).
-    assert page.locator(f"{FORM} .info-bar").inner_text() == "One: The first. Two: The second."
+    # Each followed by its field, since nothing beside it says which (S12.15.4).
+    assert page.locator(f"{FORM} .info-bar").inner_text() == "The first. [one] The second. [two]"
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()
