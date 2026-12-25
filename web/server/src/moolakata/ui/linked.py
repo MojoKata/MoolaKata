@@ -407,7 +407,9 @@ def _refused(status: int, body: bytes) -> Problem:
     except ValueError:
         got = None
     got = got if isinstance(got, dict) else {}
-    detail = shown(got.get("detail"), "Its window answered in no shape this server reads.")
+    detail = shown(
+        got.get("detail"), "The window answered in no shape this server reads: try again."
+    )
     return Problem(
         status if 400 <= status < 600 else 503, workers.own_code(got.get("code")), detail
     )
@@ -518,7 +520,9 @@ def _listed(answer: Response) -> list:
     except ValueError:
         got = None
     if answer.status_code != 200 or not isinstance(got, list):
-        raise Problem(503, "worker", "Its window answered in no shape this server reads.")
+        raise Problem(
+            503, "worker", "The window answered in no shape this server reads: try again."
+        )
     return exactjson.marked(got)
 
 

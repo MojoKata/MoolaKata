@@ -424,7 +424,7 @@ def _recorded(srv, link_id: str, stored: dict[str, str], failed: dict[str, str])
                 link.refusal = damaged
 
 
-DAMAGED = "came damaged: it is fetched again at the next exchange."
+DAMAGED = "came damaged, not as its registry names it: it is fetched again."
 
 
 def _checked(f: dict, path) -> None:
@@ -437,7 +437,11 @@ def _checked(f: dict, path) -> None:
             h.update(chunk)
             n += len(chunk)
     if n != f["sealedLength"] or h.hexdigest() != f["sealedSha256"]:
-        raise changes.ChangeError(f"File {changes.file_name(f)} {DAMAGED}")
+        # The words end as DAMAGED, which `_recorded` knows a damaged file by.
+        raise changes.ChangeError(
+            f"File {changes.file_name(f)} came damaged, not as its registry names it: it is "
+            "fetched again."
+        )
 
 
 def _moved_in(srv, link_id: str, path) -> str:

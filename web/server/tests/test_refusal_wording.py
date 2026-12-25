@@ -104,8 +104,9 @@ SERVER = paths.PACKAGE
 CALLS = {"refuse", "FieldError", "Refused", "Invalid"}
 RULES = {"Via", "ByKind"}
 # A typed duration's refusal, handed on as its words (S12.13), and a file that cannot be read,
-# its words said as they are (an import's, a receipt's).
-WORDS_FIRST = {"DurationError", "ReadError"}
+# its words said as they are (an import's, a receipt's), and a linked server's change or
+# file refused, its words recorded on the link and told to its source (S11.7).
+WORDS_FIRST = {"DurationError", "ReadError", "ChangeError"}
 # A problem's detail, its third: (status, code, detail, …), the words of every other rejection.
 DETAIL = {"Problem"}
 SAID = {"said", "Said"}

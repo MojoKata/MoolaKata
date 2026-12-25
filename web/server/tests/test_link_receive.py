@@ -703,7 +703,7 @@ def test_a_file_that_does_not_match_its_registry_is_fetched_again_by_its_name(
     said = (
         "File Rcpt_1.pdf came with no signature."
         if answer == "unsigned"
-        else "File Rcpt_1.pdf came damaged: it is fetched again at the next exchange."
+        else "File Rcpt_1.pdf came damaged, not as its registry names it: it is fetched again."
     )
     assert (blob, tries, why) == (None, 1, said)
     assert _staged(server, link_id) == []
@@ -840,6 +840,7 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
         s.add(row(a, "Rcpt_tried", 0))
         s.add(row(a, "Rcpt_kept", 0, blobName="k.mkr"))
         s.add(row(b, "Rcpt_old", -1))
+    (copy.private(server.config.data_dir, a, "handoff", "files") / "k.mkr").write_bytes(b"x")
     cut = client.LinkError("unreachable", "peer.test did not answer.")
     calls = _peer_files(monkeypatch, {"Rcpt_a": cut})
     assert receive.fetch_missing(server, a, tried={"Rcpt_tried"}) == 2

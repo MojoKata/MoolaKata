@@ -423,7 +423,7 @@ def opened(srv, link) -> Worker:
                 "pulled again in full.",
             )
         if "error" in out:
-            raise WindowError(503, "worker", f"Its copy couldn't be opened: {out['error']}")
+            raise WindowError(503, "worker", f"The copy could not be opened: {out['error']}")
         w.opened.add(link.id)
     return w
 
@@ -521,7 +521,7 @@ def forward(
         body=base64.b64encode(body).decode(),
     )
     if "error" in out:
-        raise WindowError(503, "worker", f"Its window couldn't be drawn: {out['error']}")
+        raise WindowError(503, "worker", f"The window could not be drawn: {out['error']}")
     with contextlib.suppress(ValueError, TypeError):
         status = int(out.get("status"))
         headers = [
@@ -529,7 +529,9 @@ def forward(
         ]
         first = base64.b64decode(out.get("body") or "")
         return status, headers, _pieces(w, first, out.get("more"))
-    raise WindowError(503, "worker", "Its window answered in no shape this server reads.")
+    raise WindowError(
+        503, "worker", "The window answered in no shape this server reads: try again."
+    )
 
 
 def _pieces(w: Worker, first: bytes, more):
