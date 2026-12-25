@@ -1425,7 +1425,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
                     "not-a-receiver",
                     "Must be this plan's receivers: "
                     f"{gifts._and([names[p].name for p in others if p in names])} "
-                    f"{'isn' if len(others) == 1 else 'aren'}'t.",
+                    f"{'is' if len(others) == 1 else 'are'} not.",
                 )
             )
     else:

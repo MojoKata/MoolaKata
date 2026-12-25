@@ -303,13 +303,14 @@ AROUND_VALUES = {
     ("screens/import.js", "do not add up to the summary's"),  # a check worked out, before Save
     ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
     ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
+    ("screens/locked.js", "The last unlock could not finish"),  # a state: why the last one failed
     ("screens/linked.js", "as of their last sync"),  # a count's state
-    ("screens/linked.js", "by a newer MoolaKata"),  # a state: items this one can't show
+    ("screens/linked.js", "by a newer MoolaKata"),  # a state: items this one cannot show
     ("screens/linked.js", "which this server cannot show yet"),  # a state: what's missing
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
-    ("screens/settings.js", "more in accounts you do not see"),  # symbols counted, not named
+    ("screens/settings.js", "in accounts you do not see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send
     ("screens/signin.js", "can ask for an account"),  # the answer to Request Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
@@ -380,6 +381,7 @@ KEPT = {
     ("screens/import.js", "The ending value becomes"): "Import's consequence, with its date",
     ("screens/import.js", "This account is kept by snapshots"): "Import's consequence, dated",
     ("screens/portfolios.js", "Your accounts, and shared"): "what the portfolio holds",
+    ("screens/profile.js", "They will not be shown again."): "a warning: closing loses the codes",
     ("screens/projections.js", "saving … a month"): "a result worked out",
     ("screens/settings.js", "· needed by"): "a previous key's state: what still needs it",
     ("screens/transaction-dialog.js", "left out: counts"): "the transaction's state in a budget",

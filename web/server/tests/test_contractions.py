@@ -24,12 +24,14 @@ from moolakata import paths
 
 # A negative ("can't", "doesn't", "won't"), a pronoun's "is" or "has" ("it's", "that's"), and a
 # pronoun's "are", "have", "will", "would" or "am" ("they're", "you've", "I'm"). An apostrophe
-# may be straight, curly or escaped (`'can\'t'`).
+# may be straight, curly or escaped (`'can\'t'`). A negative stitched from pieces
+# (`f"{'isn' if one else 'aren'}'t."`) is found by its "'t" after no letter.
 APOS = r"(?:\\?['’])"
 CONTRACTION = re.compile(
     rf"(?i)\b(?:[a-z]+n{APOS}t"
     rf"|(?:it|that|there|here|what|who|where|when|how|why|let|he|she){APOS}s"
     rf"|(?:I|you|we|they|he|she|it|that|there|who|what){APOS}(?:re|ve|ll|d|m))\b"
+    rf"|(?<![A-Za-z'\"]){APOS}t(?![\w'\"]|\.[\w\"])"
 )
 
 # Words from outside that keep their own form: each with its reason. Matched in the text, case
@@ -322,11 +324,13 @@ def f():
 
 
 g = "a › b " + "it’ll"  # a character of three bytes before a string
+h = f"{'isn' if one else 'aren'}'t." + 't'
 '''
     assert _hits(text, sorted(python_spans(text))) == [
         Hit(8, "Can't"),
         Hit(8, "That's"),
         Hit(11, "it’ll"),
+        Hit(12, "'t"),
     ]
 
 

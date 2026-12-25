@@ -119,7 +119,7 @@ def test_a_worker_that_never_says_it_is_ready_couldnt_start(started, caplog):
     assert w.proc is None and w.user is None
     [said] = caplog.messages
     assert said.startswith(
-        'the reader could not start: OSError("the reader did not start"), exit code -9, after '
+        "the reader could not start: OSError('the reader did not start'), exit code -9, after "
     )
     assert said.endswith(" s; its error output ends:\n(nothing)")
 
