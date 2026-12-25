@@ -936,6 +936,24 @@ def test_a_paused_link_sends_what_was_taken_off_and_counts_each_once(server, jan
     assert (again, newly) == (first, [])
 
 
+def test_a_paused_link_names_the_files_of_the_items_it_removes(server, jane):
+    """link-protocol.md §4.3.6, S11.5.1: the receiving server knows a file by its id alone, so
+    a paused link's change names, with each item removed, the files it sent of it; an item
+    still shared, only narrowed, keeps its files."""
+    from moolakata.links import serve
+
+    made = _bart_and_lisa(server, jane)
+    link, a, receipt = made["link"], made["account"], made["receipt"]
+    peer = _paired(server, link)
+    _opened(server, link, peer, 0, full=True)
+    _unshare(server, "account", a, "lisa")
+    narrowed, _ = serve.removals_for(server, link)
+    assert "filesRemoved" not in narrowed, "still shared with Bart: its files stay"
+    _unshare(server, "account", a, "bart")
+    gone, _ = serve.removals_for(server, link)
+    assert gone["removed"] == [a] and gone["filesRemoved"] == [receipt]
+
+
 def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
     """S11.9.6, S11.5.1: a receipt crosses sealed to the peer's copy key, opening there to its
     own bytes, with the sealed file's hash to sign; with no copy key yet, or no such receipt,

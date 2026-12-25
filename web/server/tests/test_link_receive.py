@@ -473,6 +473,26 @@ def test_a_paused_links_change_with_removals_and_no_narrowings_is_taken(server, 
     assert _pulls(server) == [(SYSTEM, "link", link_id, True, {"count": 1, "shares": []})]
 
 
+def test_a_paused_links_change_deletes_the_files_it_names_removed(server, fixed):
+    """Link protocol §4.3.6: a paused link's change names the files of the items it removes,
+    which are deleted here, records and blobs; one that names them by no id is refused."""
+    link_id, src = _link(server, **KEYED)
+    _add_items(server, link_id, "gone")
+    blobs = copy.private(server.config.data_dir, link_id, "handoff", "files")
+    (blobs / "b.mkr").write_bytes(b"x")
+    with server.db.tx(unscoped="test") as s:
+        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1", blobName="b.mkr"))
+        s.add(LinkFile(linkId=link_id, fileId="Rcpt_2", blobName=None, missedAt=EARLIER))
+    change = _paused(src, 1, removed=["gone"], filesRemoved=["Rcpt_1"])
+    assert receive.take(server, link_id, change, registry_only=True) == set()
+    assert list(_files(server, link_id)) == ["Rcpt_2"]
+    assert not (blobs / "b.mkr").exists()
+    with pytest.raises(changes.ChangeError):
+        receive.take(
+            server, link_id, _paused(src, 1, removed=[], filesRemoved=[7]), registry_only=True
+        )
+
+
 # ---------- what Activity says a change carried (S11.8)
 
 

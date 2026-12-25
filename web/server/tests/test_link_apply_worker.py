@@ -595,3 +595,41 @@ def test_what_waits_applied_reports_a_change_refused_and_applies_nothing(
     assert changes.apply_waiting(server, link_id) == 0
     assert _link(server, link_id).refusal.startswith("Change 0 does not follow")
     assert _items(server, link_id) == [] and _applied(server, link_id) == []
+
+
+def test_a_copy_started_over_loses_its_workers_folder_and_waiting_changes_alone(server, locked):  # noqa: F811
+    # S11.10.1, S11.9.11: a copy its worker refuses as a later release's starts over: its
+    # worker's folder deleted whole and made again, the changes waiting with it, its worker
+    # stopped to start again without the old folder; its staged files stay, and everything is
+    # asked for.
+    link_id, peer, open_copy = locked
+    open_copy()
+    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
+    _set(server, link_id, peerVersion="1.6.0")
+    changes.enqueue(server, link_id, signed_change(peer, 2, server, link_id, items=[ITEM]))
+    own = lcopy.worker_folder(server.config.data_dir, link_id)
+    (own / "cache").mkdir()
+    blob = _blob(server, link_id, "F1", PNG)
+    assert workers.workers(server).by_release
+    workers.start_over(server, link_id)
+    assert own.is_dir() and list(own.iterdir()) == []
+    assert changes.waiting(server.config.data_dir, link_id) == []
+    assert (lcopy.handoff(server.config.data_dir, link_id, "files") / blob).exists()
+    assert workers.workers(server).by_release == {}
+    assert _link(server, link_id).needsFull
+
+
+def test_a_workers_folder_past_its_size_is_alerted_to_admins(server, locked, monkeypatch):  # noqa: F811
+    # S11.7.3: this server measures each copy's worker folder, never reading it, and alerts
+    # admins once it passes WORKER_ALERT_BYTES.
+    from moolakata import alerts
+
+    link_id, _, _ = locked
+    own = lcopy.private(server.config.data_dir, link_id, "worker")
+    (own / "big").write_bytes(b"x" * 10)
+    monkeypatch.setattr(workers, "WORKER_ALERT_BYTES", 11)
+    kinds = {a.kind for a in alerts.evaluate(server) if not a.resolvedAt}
+    assert "link-worker-large" not in kinds
+    monkeypatch.setattr(workers, "WORKER_ALERT_BYTES", 10)
+    got = [a for a in alerts.evaluate(server) if a.kind == "link-worker-large"]
+    assert [a.title for a in got] == ["doe-parents's copy takes 0.0 GB on this server"]
