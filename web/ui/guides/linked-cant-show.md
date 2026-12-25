@@ -3,7 +3,9 @@
 What another household shares with you is shown by their own MoolaKata release, which this server
 runs apart, with no network. Until it can run that release, the window shows only the household,
 when it last synced and what's missing. The copy still takes everything the other household
-sends, so it is up to date the moment it can be shown.
+sends, waiting to be applied by their release, so it is up to date the moment it can be shown.
+Once 1,000 changes or 500 MB wait, the sync line says **inbox full** with what's missing: only
+what is shared and removed arrives until then, and the next pull carries on from there.
 
 ## What's missing {#cant-show}
 

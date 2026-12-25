@@ -186,9 +186,9 @@ preparer.
    ways, but brings only its removals and narrowings, the shares taken back and the people
    taken off a share still shared, who then no longer see it in the copy. The pulls of a copy
    that can't take data (its inbox at its cap, S11.9.5.4) bring only what is shared and
-   removed; a copy with no worker yet for its source's release still takes everything
-   (S11.10.4). Either way a removal or an end still takes effect, and the first full pull
-   after it catches up from what the copy holds.
+   removed; a copy with no worker yet for its source's release still takes everything into
+   its inbox until then (S11.10.4). Either way a removal or an end still takes effect, and the
+   first full pull after it catches up from what the copy holds.
 5. **What crosses a link, and what never does**:
    1. **Receipts** cross only when the owner ticks **Include receipts** on the share to that
       link, or a gift plan's giver ticks it for its linked readers (off by default). Receipts
@@ -251,7 +251,8 @@ preparer.
       still crosses, as an end does (S11.4). The field starts empty, its **default** fills in
       `1d` and its **max** `52w` (R3.11); a blank is refused. *Resume now* ends it early. A paused link shows when it resumes, and isn't alerted as unreachable.
    3. **The linked copy**: the changes waiting to be applied (*inbox full* at the inbox's
-      cap, waiting for an unlock, S11.9.5.4), when its access key was made and by whom,
+      cap, with what applying them needs: an unlock, or a worker for the source's release,
+      S11.9.5.4), when its access key was made and by whom,
       whether it is unlocked (by whom, and when it will lock), and the source's release with
       whether this server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and the
       notice for a release more than 12 months old, S11.10.4, S11.10.5), with *Create the
@@ -290,8 +291,9 @@ preparer.
       The main database holds only what is needed while the copy is locked: the link, the
       shared items' ids, kinds, owner's display name and the people they name (not their
       names or values), the household's name and avatar, the copy's public key, the copy's
-      folder name, the source's release and schema revision, and the inbox's length and
-      newest `as_of`. File and folder names are
+      folder name, the source's release and schema revision, the inbox's length and
+      newest `as_of`, and each receipt's file name, type, length and hash, from which this
+      server serves it (S11.9.6.4). File and folder names are
       random, so the folder shows no names, payees or dates, and not even when the link was
       made. A change waiting in the inbox is kept as it came, sealed, beside what is needed to
       check and apply it (its registry, which the source's signature covers with it, and the
@@ -352,25 +354,28 @@ preparer.
          public key, so the receiving server never holds a change in the clear.
       2. Receipts arrive sealed the same way and are written straight into `receipts/`. They
          never wait in the inbox; one that arrives after its change (S11.4) reaches the copy
-         as soon as it is open. One whose record in the copy already holds its file counts as
-         arrived, and the file fetched for it is deleted.
+         once that is applied and the copy open to its worker. One whose record in the copy
+         already holds its file counts as arrived, and isn't asked for again.
       3. The inbox is **applied** in order, in one transaction, as soon as the copy is
-         unlocked. Each change's signature is checked first. Where it starts is in its
-         registry, which the signature covers and which waits beside it sealed to the copy's
-         key (S11.9.1), and must be where the last one applied reached (S11.4); where it
-         reaches is named in its sealed part's associated data, so the sealed part opens only
-         as the change the registry says. An older change put back is therefore refused; a
-         change that fails (its signature, its sequence or its shape) is set aside and
-         reported, and the copy asks the source for everything. Applied files are deleted.
-         While a copy stays unlocked, new pulls are applied as they arrive.
+         unlocked and a worker can run its release (S11.10.4): this server checks each
+         change's signature, opens it with the copy's key, which never leaves it, checks its
+         order and types its receipts; the worker writes it into the copy in its release's
+         schema and records it applied (S11.10.1). Where it starts is in its registry, which
+         the signature covers and which waits beside it sealed to the copy's key (S11.9.1),
+         and must be where the last one applied reached (S11.4); where it reaches is named in
+         its sealed part's associated data, so the sealed part opens only as the change the
+         registry says. An older change put back is therefore refused; a
+         change that fails (its signature, its sequence or its shape, or as the worker writes
+         it) is set aside and reported, and the copy asks the source for everything. Applied
+         files are deleted. While both hold, new pulls are applied as they arrive.
       4. When the inbox reaches 1,000 changes or 500 MB, the server takes no more data for
          that link and keeps what it has: its pulls bring only what is shared and removed
-         (S11.4), and the link shows *inbox full*, waiting for an unlock. Once the copy is
-         unlocked and its inbox applied, the next pull carries on from the last change it
-         received, so nothing is discarded or sent twice.
-      5. A locked copy still shows its sync state from the main database: *synced 5 minutes
-         ago · 12 changes waiting · locked*, or *synced 2 days ago · waiting for an unlock*
-         at the cap.
+         (S11.4), and the link shows *inbox full*, with what applying it needs. Once it is
+         applied, the next pull carries on from the last change it received, so nothing is
+         discarded or sent twice.
+      5. A copy shows its sync state from the main database: *synced 5 minutes ago · 12
+         changes waiting · locked*, or at the cap *synced 2 days ago · waiting for an unlock*,
+         or *… · inbox full:* and what's missing for its release (S11.10.4, S12.10.6).
    6. **Encrypted files** (receipts and inbox changes) use one streaming format, so a 25 MB
       receipt is never held whole in memory. A household's own receipts use it too (S9.2),
       under the receipts key (S15.3.2.2) in place of the copy's key.
@@ -386,9 +391,10 @@ preparer.
          cut off unnoticed. The associated data names the link, the receipt or change, and the
          chunk's number; a household's own receipt's names its file's id and the chunk's
          number. So a file renamed or copied onto another receipt fails to open.
-      4. `shared.db` records each receipt's file name, length and plaintext SHA-256, which came
-         signed from the source. The hash is checked as the file is shown, before its last part
-         is sent, so an older copy swapped in is caught.
+      4. This server keeps each receipt's file name, type, length and plaintext SHA-256 (the
+         last two signed at the source) in its main database (S11.9.1), and serves it from
+         them, never reading the copy. The hash is checked as the file is shown, before its
+         last part is sent, so an older copy swapped in is caught.
       5. **Showing a receipt** streams it through decryption into the response, with the type
          checked from its bytes when it arrived (S9.4) and the headers of S13.7.7, as a local
          receipt is. **Plaintext never touches the disk**: there are no temporary files, and
@@ -396,9 +402,9 @@ preparer.
       6. **Writing**: each file is written under a temporary name, synced to disk and renamed
          before its row is committed. A sweeper removes files that no row names, left behind
          after a crash, by the one rule every receipts folder has: never while a pull or an
-         unlock's apply is under way (their receipts are named only in what they hold, or in
-         the inbox, until their rows are written), never a file a delivered or a late receipt
-         waits in, and only once a file is half an hour old. The same sweep takes a file a
+         apply is under way or changes wait (their receipts are named only in what they hold,
+         or in the inbox, until their rows are written), never a file a delivered or a late
+         receipt waits in, and only once a file is half an hour old. The same sweep takes a file a
          stopped server left on its way in or out: a receipt the peer delivers, written as it
          streams in, and one of this server's, sealed to the peer before it is sent, once half
          an hour old. A change whose receipt's file is gone by the time it is applied, whatever
@@ -429,11 +435,11 @@ preparer.
        against someone with the words reading the copy's files outside the app. The source's
        owner is trusting the people they name and the household that keeps the words.
    11. **The engine**: SQLCipher through the `sqlcipher3` wheel, which bundles SQLCipher,
-       opened by the copy's worker (S11.10). The copy's schema is the source's, at the
-       revision its last change was read at: a change from a later revision is applied once
-       the worker for that release has migrated the copy with the release's own revisions (as
-       Alembic does for the main database, S14.1), and one from an earlier revision than the
-       copy's asks for everything.
+       opened by the copy's worker alone (S11.10.1). The copy's schema is the source's, at
+       the revision its last change was read at: a change from a later revision is applied by
+       that release's worker once its open has migrated the copy with the release's own
+       revisions (as Alembic does for the main database, S14.1), and one from an earlier
+       revision than the copy's asks for everything.
 10. **Drawn by the source's own release.** A linked copy is read and drawn by a **worker**
     running the exact MoolaKata release its source runs, so a copy is only ever shown by the
     code that wrote it, whichever releases the two servers run and as they move on.
@@ -443,9 +449,11 @@ preparer.
        which holds MoolaKata's wheel and every dependency's and is attested as the release's
        images are, so a worker is installed from GitHub alone; the bundle is checked against
        its attestation before it is installed. It serves the linked window (S12.10), through
-       this server, to the people the copy's shares name, and holds the copy's database key only
-       while the copy is unlocked (S11.9.3). One worker serves every link whose source runs
-       that release, and it stops when none of its windows is open.
+       this server, to the people the copy's shares name, and applies the copy's incoming
+       changes, which this server has checked and opened (S11.9.5.3); the copy's database is
+       its alone. It holds the copy's database key only while the copy is unlocked (S11.9.3).
+       One worker serves every link whose source runs that release; it starts when one of its
+       copies is viewed or has changes to apply, and stops when none of its copies is open.
        1. **Its pages**: while the copy is unlocked, the window's page and every file it loads
           come from the worker too, from the release's own pages, under a path of that release
           (`/ui/linked/<link-id>/v/<version>/`) and a policy that loads no script, style or font
@@ -472,11 +480,15 @@ preparer.
        release's own packages alone, not this server's.
     4. **When no worker can run**: the source runs a release that wasn't published (a
        development build), or its release isn't yet allowed, downloaded or checked (a download
-       that failed). Its pulls still bring everything (S11.4), so the copy's data stays current,
-       and its window says what's missing (S12.10.6): *doe-parents runs MoolaKata 1.6, which
-       this server can't show yet: allow downloads in Settings › Linked Servers*, *…:
-       downloading it*, *…: it isn't a published release*, or *…: it couldn't be fetched*,
-       with why. It shows as soon as a worker can run.
+       that failed). Its pulls still bring everything (S11.4) into the inbox, applied by that
+       release's worker once one can run. At the inbox's cap the link pulls only what is shared
+       and removed, as a locked copy's does, and carries on from the last change it took once
+       the inbox is applied (S11.9.5.4), its sync state naming what's missing: *synced 2 days
+       ago · inbox full: allow downloads in Settings › Linked Servers*. Its window says what's
+       missing (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server can't show yet:
+       allow downloads in Settings › Linked Servers*, *…: downloading it*, *…: it isn't a
+       published release*, or *…: it couldn't be fetched*, with why. It shows as soon as a
+       worker can run.
     5. **An old release**: any published, attested release is drawn in its sandbox, however
        old. One that GitHub dates more than 12 months before today, counted back from the day
        this server checks, whatever release it runs itself, is still shown, with a notice in

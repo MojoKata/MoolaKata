@@ -70,26 +70,28 @@ is none before the first.
 
 The first person its shares name who opens the household's window enters the words; the copy then
 stays unlocked for everyone it shares with, each seeing only what names them, until it goes unused.
-Each copy shows its size, the changes **waiting** (pulled while it was locked, sealed so only its
-words open them, and applied when it is next unlocked), when its key was made and by whom, and who
-unlocked it. **Lock Now**
+Each copy shows its size, the changes **waiting** (pulled while it was locked or its release
+couldn't run here, sealed so only its words open them, and applied once it is unlocked and its
+release runs), when its key was made and by whom, and who unlocked it. **Lock Now**
 locks it at once. **Reset Copy** (if the words are lost) deletes the copy and makes a new access
 key, showing its words once as **Create Access Key** does; once they are saved, everything is
 pulled again from the other server, where nothing was lost.
 
 ## Inbox full {#inbox-full}
 
-A locked copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data
-until someone unlocks it: what is shared and removed still arrives, and the next pull after the
-unlock carries on from the last change it took, so nothing is lost or sent twice.
+A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until
+they are applied, which needs the copy unlocked and its release running here: the pill's
+tooltip says which it waits for (an unlock, or what's missing for its release, such as allowing
+downloads). What is shared and removed still arrives, and the next pull after they are applied
+carries on from the last change it took, so nothing is lost or sent twice.
 
 ## Its release {#its-release}
 
 A linked household's copy is shown by their own MoolaKata release, which this server runs apart,
 with no network, so the two servers needn't run the same one. **ready**: it runs here. **can't
 show yet**: downloads aren't allowed, it is being downloaded, it couldn't be fetched, or it isn't a
-published release; the copy still takes everything the other server sends, and shows as soon as
-its release runs here. A release published more than 12 months ago is still shown, with a note
+published release; the copy still takes everything the other server sends, waiting to be applied,
+and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note
 asking the other household to update.
 
 **Allow Downloads** lets this server fetch a linked server's MoolaKata release from GitHub,

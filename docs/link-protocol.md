@@ -178,8 +178,9 @@ S10.10.1), used only for gifts.
    `upTo` of the last change it took from the answering side (section 4.4), `wantFull` asks
    for everything (a new or reset copy, a change out of sequence, a copy at a later schema
    revision than the change), `registryOnly` asks for the registry alone, while the caller's
-   copy can't take data (its inbox at its cap, S11.9.5.4; a copy with no worker yet for the
-   answering side's release takes everything, section 5.5), or its removals and narrowings
+   copy can't take data (its inbox at its cap, S11.9.5.4, until the inbox is applied, which
+   needs the copy unlocked and a worker for the answering side's release; until then a copy
+   takes everything into its inbox, section 5.5), or its removals and narrowings
    alone, while its link is
    paused (section 4.3.6), and `copyKey` is the public key of the caller's linked copy for
    this link (S11.9.2.2), which the answering side seals its change to, and `cursor`, sent
@@ -327,7 +328,8 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    its `changeSeq` is above the one its copy holds for that row, so nothing steps back. It
    keeps the registry in its main database and writes `sealed` into the link's copy's inbox
    as it came (S11.9.5), its registry beside it sealed to the copy's key (S11.9.1), where it
-   is applied, its signature and its `from` checked again, once the copy is unlocked.
+   is applied, its signature and its `from` checked again, once the copy is unlocked and a
+   worker can run the sender's release (section 5.5), which writes it into the copy.
    Until the copy has an access key (S11.9.2.1), a pull keeps the registry only; making the
    key asks for everything at the next exchange.
 5. **Nothing counts as sent until the receiver has it.** The sender keeps a change's totals'
@@ -397,17 +399,18 @@ the two servers have, and the join is refused `already-linked`. The new link pul
    peer last spoke (from its `hello` when this side joins, its calls' `MK-Link-Protocol`, and
    the `protocol` its `exchange` answers name).
 5. **The copy follows the sender's release** (S11.10). Each change names the sender's release
-   and schema revision (`release`, section 4.4). The receiver draws and migrates the copy with
-   a worker running that release, its window's pages the release's own (S11.10.1.1),
-   installed from the release's bundle on GitHub (S17.10.2),
+   and schema revision (`release`, section 4.4). The receiver draws the copy, applies its
+   changes and migrates it with a worker running that release, its window's pages the
+   release's own (S11.10.1.1), installed from the release's bundle on GitHub (S17.10.2),
    checked against its attestation, once its admin has allowed downloads for the link. When
    an exchange shows the peer on a release the receiver doesn't have, it fetches it at once. A
    change from a later revision than the copy's is applied after that release's worker
    migrates the copy; one from an earlier revision asks for everything. A release's bundle is
    one per architecture, MoolaKata's wheel and every dependency's, attested, so the worker
    needs nothing but GitHub. A release that wasn't published isn't run; until a worker can
-   run, the receiver still takes every change in full, so the copy stays current, and its
-   window says what's missing (S12.10.6). Any published release is run however old; one
+   run, the receiver still takes every change in full into the copy's inbox, applied once
+   one can, up to the inbox's cap (S11.9.5.4), and its window says what's missing
+   (S12.10.6). Any published release is run however old; one
    published more than 12 months before the day the receiver checks (whatever release it
    runs) is shown with a notice asking the sender's household to update (S11.10.5). A sender
    on the receiver's own release needs no bundle: the receiver's own code draws the copy.
