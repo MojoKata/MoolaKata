@@ -320,7 +320,7 @@ The rulings the rest of the requirements apply.
     or any other (a file that cannot be read, a session that has expired), describes the
     problem, not the field, and says what is needed, never only what is wanted (*One of the
     palette's colors.* is guidance, not a refusal): *Must be a whole number.*, *At most 2
-    places.*, *Can't change an account's type.*, *Unsupported segwit version (0 and 1 are
+    places.*, *Cannot change an account's type.*, *Unsupported segwit version (0 and 1 are
     supported).*, *That upload has expired: choose the file again.* It is read whole, as the
     person sees it, and says plainly why: one statement, its object named before any pronoun
     refers to it (*Cannot remove this line: it is part of the split of Whole Foods, Mar 3.*,

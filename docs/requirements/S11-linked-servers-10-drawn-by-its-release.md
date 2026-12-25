@@ -34,7 +34,7 @@
           (S12.10.4), what's missing (S12.10.6), and every window of a source on this server's
           own release (S11.10.5). Once the copy opens, the window asks for its page again and
           gets the release's; if this server's own comes back again, the window says so, *MoolaKata
-          1.6 couldn't draw this window: reload the page*, and reads nothing of the copy.
+          1.6 could not draw this window: reload the page*, and reads nothing of the copy.
     2. **Consent**: fetching a release from GitHub is a call out (R3.1), which the receiving
        admin allows once per link with **Allow downloads** (Settings › Linked Servers,
        S11.7.3). It covers that server's later releases until the link ends.
@@ -54,10 +54,10 @@
        the inbox is applied (S11.9.5.4), its sync state naming what's missing: *synced 2 days
        ago · inbox full: allow downloads in Settings › Linked Servers*, and, while the copy is
        locked as well, *… · inbox full: waiting for an unlock, and allow downloads in Settings ›
-       Linked Servers*. Its window says what's
-       missing (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server can't show yet:
-       allow downloads in Settings › Linked Servers*, *…: downloading it*, *…: it isn't a
-       published release*, or *…: it couldn't be fetched*, with why. It shows as soon as a
+       Linked Servers*. Its window says what is
+       missing (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server cannot show yet:
+       allow downloads in Settings › Linked Servers*, *…: downloading it*, *…: it is not a
+       published release*, or *…: it could not be fetched*, with why. It shows as soon as a
        worker can run.
     5. **An old release**: any published, attested release is drawn in its sandbox, however
        old. One that GitHub dates more than 12 months before today, counted back from the day

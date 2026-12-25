@@ -109,7 +109,7 @@
          in for one the server doesn't have (price sources are off until set up, R3.5):
          *Compare models* shows *No bitcoin price yet*, with where an admin sets up a price
          source, and a projection's bitcoin grows by the crypto assumption, with *No bitcoin
-         price yet: the model isn't used* under its chart.
+         price yet: the model is not used* under its chart.
       6. **A target stops at its year.** A model of targets (ARK's for 2030, Saylor's for 2045)
          says nothing of the years after them: *Compare models* draws its path to its target's
          year and shows *—* for its figures after it, and a projection following it grows its

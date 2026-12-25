@@ -6,7 +6,7 @@
        **Welcome to MoolaKata** says the data will be kept under a master key that is a
        recovery phrase of 12 words, written down by the admin, asked for at every restart and
        recoverable by nobody; **Show my recovery phrase** shows a new phrase (S15.4.4): the 12
-       words numbered, with the fingerprint, to write on paper. *I've written down the 12 words*,
+       words numbered, with the fingerprint, to write on paper. *I have written down the 12 words*,
        ticked, turns on **Continue** (S12.15.8.4), which asks
        for three of them by number; wrong ones are refused with "check your sheet", and
        **Back** shows the same words again. Right, the key is made and the server unlocked,
