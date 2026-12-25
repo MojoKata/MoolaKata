@@ -1,7 +1,9 @@
 """Changes to a linked copy (requirements S11.4, S11.9.5, link-protocol.md §4.4): each signed by
 its source's link key, its contents sealed by the source to the copy's key, kept in the copy's
 inbox as they came whether or not the copy is unlocked, and applied in order, in one
-transaction, once it is, with every signature checked again first.
+transaction, once it is and a worker can run its release (S11.10.4): this server checks every
+signature again, opens each sealed part with the copy's key, checks the order and types the
+receipts; the copy's worker writes them into the copy (`copyapply.py`).
 
 A change is JSON with two parts. The **registry**, which the receiving server keeps in its main
 database: the `have` it starts from (`from`) and the source's data version it reaches (`upTo`),
@@ -16,20 +18,18 @@ SHA-256 of `sealed`, as canonical JSON (keys sorted, no spaces)."""
 import contextlib
 import datetime as dt
 import hashlib
-import json
-import re
 import shutil
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from sqlalchemy import delete, func, select
+from sqlalchemy import select
 
 from .. import clock, exactjson
 from ..checkpoints import checkpoint
 from ..people import one_line
 from ..store.entities.links import Link
 from ..store.sortings import ordered
-from . import copydb, sealed
+from . import sealed
 from .client import NOT_SHOWN, shown
 from .copy import folder, private, private_key
 from .keys import b64, unb64
@@ -161,10 +161,6 @@ def inbox(data_dir, link_id: str):
     return folder(data_dir, link_id) / "inbox"
 
 
-# A linked item's own name is kept as long as a local account's or plan's may be, so it
-# shows as theirs do (link protocol §4.4).
-ITEM_NAME_MOST = 80
-
 ENTRY = ".mke"  # beside each waiting change: its registry and local names, sealed
 
 
@@ -188,8 +184,8 @@ def keep(d, link_id: str, name: str, change: dict, local: dict | None, public: b
 def enqueue(srv, link_id: str, change: dict, local: dict | None = None) -> bool:
     """Keep a signed change's sealed part in the inbox as it came, beside its registry and
     what this side added (the random names its receipts were written under, or that it is a
-    paused link's removals alone); apply it at once if the copy is unlocked. Returns False
-    when the inbox overflowed and was discarded: the next pull asks for everything."""
+    paused link's removals alone); apply it at once if the copy is unlocked and a worker can
+    run its release. Returns True."""
     with srv.db.read(unscoped="links.changes: enqueue") as s:
         link = s.get(Link, link_id)
         public = unb64(link.copyPublicKey) if link and link.copyPublicKey else None
@@ -199,8 +195,8 @@ def enqueue(srv, link_id: str, change: dict, local: dict | None = None) -> bool:
     have = waiting(srv.config.data_dir, link_id)
     seq = int(have[-1].stem) + 1 if have else 1
     name = f"{seq:010d}"
-    # At the inbox's cap nothing is discarded: the exchanges ask for the registry alone until an
-    # unlock applies it (S11.9.5.4, `workers.blocked`), so a change on its way is kept too.
+    # At the inbox's cap nothing is discarded: the exchanges ask for the registry alone until
+    # the inbox is applied (S11.9.5.4, `workers.blocked`), so a change on its way is kept too.
     keep(d, link_id, name, change, local, public)
     with srv.db.tx(unscoped="links.changes: enqueue") as s:
         row = s.get(Link, link_id)
@@ -218,37 +214,56 @@ def _as_of(change: dict) -> dt.datetime | None:
 
 
 def apply(srv, link_id: str) -> int:
-    """Apply the inbox to the unlocked copy: every change opened and its signature checked,
-    then all of them in one transaction; applied files are deleted. A change that fails stops
-    the apply and is reported on the link. One apply of a copy at a time: an unlock's and a
-    pull's may start together, and the second waits, then finds the first's changes applied
-    and gone, so none is applied twice (S11.9.5.3)."""
-    with srv.copies.applying(link_id):
+    """Apply the inbox once the copy is unlocked and a worker can run its release (S11.9.5.3,
+    S11.10.4): every change's signature checked, its sealed part opened with the copy's key, its
+    order checked against how far the copy has come and its receipts typed, here; then all of
+    them handed to the worker in order, which writes them into the copy in its release's schema
+    in one transaction. Applied files are deleted. A change that fails sets the inbox aside and
+    is reported on the link; until both hold, the inbox waits. One apply of a copy at a time: an
+    unlock's and a pull's may start together, and the second waits, then finds the first's
+    changes applied and gone, so none is applied twice. Its receipts are named only in the inbox
+    until it is applied, so the copy's sweep waits for it (filestore.py)."""
+    from .copies import receipt_files
+
+    with receipt_files(srv, link_id).busy(), srv.copies.applying(link_id):
         return _apply(srv, link_id)
 
 
+def apply_waiting(srv, link_id: str) -> int:
+    """What waits in the inbox applied, now that a worker may run for it (S11.10.4); a change
+    that fails is reported on the link, as an unlock's is."""
+    if not waiting(srv.config.data_dir, link_id):
+        return 0
+    try:
+        return apply(srv, link_id)
+    except ChangeError:
+        return 0
+
+
 def _apply(srv, link_id: str) -> int:
+    from . import workers
+    from .copies import receipt_files
+    from .keys import direction, fingerprint, public_of
+
     o = srv.copies.get(link_id, for_person=False)
     if o is None:
         return 0
     files = waiting(srv.config.data_dir, link_id)
     if not files:
         return 0
-    from .keys import direction, fingerprint, public_of
-
     with srv.db.read(unscoped="links.changes: apply") as s:
-        peer = unb64(s.get(Link, link_id).peerKey)
+        link = s.get(Link, link_id)
+        peer = unb64(link.peerKey)
         way = direction(fingerprint(peer), fingerprint(public_of(s, srv.keys.secrets)))
+    try:
+        w = workers.opened(srv, link)
+    except workers.WindowError:
+        return 0  # no worker can run its release yet, or open the copy: the inbox waits
+    order = _order_of(w.job("applied", link=link_id))
+    if order is None:
+        return 0  # its worker answered in no shape this server reads: the inbox waits
+    after = order.last.n if order.last is not None else None
     priv = private_key(bytes(o.key))
-    with o.engine.connect() as conn:
-        last = conn.execute(
-            ordered(select(copydb.Applied), "newest first", model=copydb.Applied).limit(1)
-        ).first()
-        done = conn.execute(
-            select(func.max(copydb.Applied.c.upTo)).where(copydb.Applied.c.more == 0)
-        ).scalar()
-    order = _Order(done or 0, last)
-    revision = last.revision if last is not None else None
     changes = []
     try:
         for p in files:
@@ -266,9 +281,6 @@ def _apply(srv, link_id: str) -> int:
                     f"change {seq_of(change)} holds more than removals and narrowings"
                 )
             verify(peer, {**change, "sealed": b64(raw)})
-            # A change from a later revision than the copy's is applied once that release's
-            # worker has migrated the copy (S11.9.11, link-protocol.md §5.5).
-            revision = _migrated(srv, link_id, change, revision)
             # Each must follow the last applied, so an older change put back is refused: `from`
             # and `upTo` are the source's, signed and sealed with the change (S11.9.5.3).
             order.follow(change, removals)
@@ -285,90 +297,194 @@ def _apply(srv, link_id: str) -> int:
         AttributeError,
         OSError,
     ) as e:
-        # Nothing of the inbox is applied: it is set aside, the failure recorded on the link,
-        # and the next pull asks for everything (S11.9.5.3). Another error's words may quote
-        # what the peer sent, so only as `shown` keeps them (S13.7.9).
+        # Another error's words may quote what the peer sent, so only as `shown` keeps them
+        # (S13.7.9).
         why = str(e) if isinstance(e, ChangeError) else shown(str(e), type(e).__name__)
-        aside = folder(srv.config.data_dir, link_id) / "set-aside"
-        shutil.rmtree(aside, ignore_errors=True)
-        private(srv.config.data_dir, link_id, "set-aside")
-        for f in files:
-            for part in (f, f.with_suffix(ENTRY)):
-                with contextlib.suppress(OSError):
-                    part.rename(aside / part.name)
-        with srv.db.tx(unscoped="links.changes: apply") as s:
-            row = s.get(Link, link_id)
-            row.lastError = f"A pulled change can't be applied, so everything is asked for: {why}"
-            row.needsFull, row.inboxAsOf = True, None
+        _set_aside(srv, link_id, files, why)
         raise ChangeError(why) from None
     receipts_dir = folder(srv.config.data_dir, link_id) / "receipts"
-    lost: list[str] = []
-    with o.engine.begin() as conn:
-        for change, local in changes:
-            names = local.get("fileNames") or {}
-            # A receipt whose file is gone (whatever took it) is one not yet arrived, asked
-            # for again (S11.4), never a row naming a file that isn't there.
-            lost += [fid for fid, n in names.items() if not (receipts_dir / n).is_file()]
-            names = {fid: n for fid, n in names.items() if (receipts_dir / n).is_file()}
-            types = {fid: _type_of(priv, way, fid, receipts_dir / n) for fid, n in names.items()}
-            for name in _apply_one(conn, change, names, types):
-                (receipts_dir / name).unlink(missing_ok=True)
-            if local.get("registryOnly"):
-                continue  # a paused link's removals: the next change follows the one before
-            conn.execute(
-                copydb.Applied.insert(),
-                {
-                    "upTo": int(change["upTo"]),
-                    "since": change.get("from"),
-                    "more": 1 if change.get("cursor") else 0,
-                    "appliedAt": clock.now().isoformat(),
-                    "revision": _revision_of(change),
-                },
-            )
+    batch = []
+    for change, local in changes:
+        # A receipt whose file is gone (whatever took it) is one not yet arrived, asked for
+        # again (S11.4), never a row naming a file that isn't there. One here is typed from
+        # its bytes, never from what the change calls it (S11.9.6.5).
+        names = {
+            fid: n
+            for fid, n in (local.get("fileNames") or {}).items()
+            if (receipts_dir / n).is_file()
+        }
+        placed = {
+            fid: {"fileName": n, "contentType": _type_of(priv, way, fid, receipts_dir / n)}
+            for fid, n in names.items()
+        }
+        batch.append(
+            {"change": change, "files": placed, "registryOnly": bool(local.get("registryOnly"))}
+        )
+    failed = _written(w, link_id, after, batch)
+    if failed == workers.NOT_STARTED:
+        return 0  # its worker couldn't start: the inbox waits for the next try
+    if failed is not None:
+        why = f"its copy's worker couldn't apply it: {failed}"
+        _set_aside(srv, link_id, files, why)
+        raise ChangeError(why)
+    gone = _recorded(srv, link_id, batch)
     for p in files:
         p.unlink(missing_ok=True)
         p.with_suffix(ENTRY).unlink(missing_ok=True)
+    store = receipt_files(srv, link_id)
+    for name in gone:
+        store.remove(name)
     with srv.db.tx(unscoped="links.changes: apply") as s:
         s.get(Link, link_id).inboxAsOf = None
-        from ..store.entities.links import LinkFile
-        from .receive import _missing
+    from .receive import _place
 
-        for fid in lost:
-            if _missing(s, link_id, fid) is None:
-                s.add(LinkFile(linkId=link_id, fileId=fid, missedAt=clock.now()))
-    from .receive import place_arrived
-
-    place_arrived(srv, link_id)
+    _place(srv, link_id)
     return len(changes)
 
 
-def _revision_of(change: dict) -> str | None:
-    """The source's schema revision a change was read at (`release`, link-protocol.md §4.4),
-    when it names one as text."""
-    release = change.get("release")
-    rev = release.get("revision") if isinstance(release, dict) else None
-    return rev if isinstance(rev, str) else None
+def _set_aside(srv, link_id: str, files: list, why: str) -> None:
+    """Nothing of the inbox is applied: it is set aside, the failure recorded on the link, and
+    the next pull asks for everything (S11.9.5.3)."""
+    aside = folder(srv.config.data_dir, link_id) / "set-aside"
+    shutil.rmtree(aside, ignore_errors=True)
+    private(srv.config.data_dir, link_id, "set-aside")
+    for f in files:
+        for part in (f, f.with_suffix(ENTRY)):
+            with contextlib.suppress(OSError):
+                part.rename(aside / part.name)
+    with srv.db.tx(unscoped="links.changes: apply") as s:
+        row = s.get(Link, link_id)
+        row.lastError = f"A pulled change can't be applied, so everything is asked for: {why}"
+        row.needsFull, row.inboxAsOf = True, None
 
 
-def _migrated(srv, link_id: str, change: dict, revision: str | None) -> str | None:
-    """Before a change from a later revision than the copy's (`revision`, that of the last change
-    applied), the worker for its release migrates the copy (S11.9.11); returns the revision the
-    copy is at for the next change. Revisions are numbered, so later is larger."""
-    rev = _revision_of(change)
-    if rev is None:
-        return revision
-    if revision is not None and _rank(rev) > _rank(revision):
-        from . import workers
+def _order_of(out) -> _Order | None:
+    """How far the copy has come, as its worker answered it (`copyapply.applied`), for the
+    order check; None for an answer in no shape this server reads."""
 
-        with srv.db.read(unscoped="links.changes: migrate") as s:
-            link = s.get(Link, link_id)
-        workers.migrate(srv, link, change["release"])
-    return rev
+    def whole(v) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool)
+
+    if not isinstance(out, dict) or "error" in out or not whole(out.get("done")):
+        return None
+    last = out.get("last")
+    if last is None:
+        return _Order(out["done"], None)
+    if not (
+        isinstance(last, dict)
+        and whole(last.get("n"))
+        and whole(last.get("upTo"))
+        and (last.get("since") is None or whole(last.get("since")))
+        and isinstance(last.get("more"), bool)
+    ):
+        return None
+    return _Order(out["done"], _Applied(last["upTo"], last["since"], last["more"], last["n"]))
 
 
-def _rank(revision: str) -> tuple[int, str]:
-    """A revision's place: its number, or, for one that isn't a number, after every number."""
-    return (int(revision), "") if revision.isdigit() else (10**9, revision)
+def _batches(batch: list[dict]) -> list[list[dict]]:
+    """The changes in batches of about APPLY_BATCH bytes of JSON each, in order, so none
+    passes the worker's frame; a change larger than that goes alone."""
+    from .workers import APPLY_BATCH
+
+    out: list[list[dict]] = [[]]
+    size = 0
+    for one in batch:
+        n = len(exactjson.dumps(one, separators=(",", ":")))
+        if out[-1] and size + n > APPLY_BATCH:
+            out.append([])
+            size = 0
+        out[-1].append(one)
+        size += n
+    return out
+
+
+def _written(w, link_id: str, after: int | None, batch: list[dict]) -> str | None:
+    """The changes handed to the worker, a batch a job, in one transaction its last batch
+    commits, which starts only if the copy is still where it was read (`after`); None once they
+    are, else why not. A batch that fails rolls back those before it, as a worker that stops
+    does."""
+    from .workers import APPLY_LIMIT
+
+    parts = _batches(batch)
+    at = clock.now().isoformat()
+    for i, part in enumerate(parts):
+        out = w.job(
+            "apply",
+            limit=APPLY_LIMIT,
+            link=link_id,
+            after=after,
+            changes=part,
+            last=i == len(parts) - 1,
+            appliedAt=at,
+        )
+        if "error" in out:
+            return str(out["error"])
+    return None
+
+
+def _recorded(srv, link_id: str, batch: list[dict]) -> list[str]:
+    """What the applied changes did to the copy's receipts, kept in `LinkFile`, from which this
+    server serves them without reading the copy (S11.9.6.4): each receipt's item, file name,
+    type, length and hash, in the order the worker applied them. Returns the receipts' files no
+    row names any more, to delete."""
+    from ..store.entities.links import LinkFile
+
+    gone: list[str] = []
+    now = clock.now()
+    with srv.db.tx(unscoped="links.changes: apply") as s:
+        rows = {
+            r.fileId: r
+            for r in s.scalars(
+                ordered(select(LinkFile).where(LinkFile.linkId == link_id), "default")
+            )
+        }
+
+        def drop(fid: str) -> None:
+            r = rows.pop(fid)
+            if r.fileName:
+                gone.append(r.fileName)
+            s.delete(r)
+            s.flush()  # gone before a change sends it again under the same id
+
+        for one in batch:
+            c, placed = one["change"], one["files"]
+            if c.get("full"):
+                # Everything replaced: a receipt it sends again starts over, its file in the
+                # copy gone but one fetched after the change it came with kept to place, with
+                # what its fetches came to; any other goes.
+                again = {f["id"] for f in c.get("files") or []}
+                for fid in list(rows):
+                    r = rows[fid]
+                    if fid not in again:
+                        drop(fid)
+                    elif r.contentType is not None:
+                        gone.append(r.fileName)
+                        r.fileName = r.contentType = None
+            removed = set(c.get("removed") or [])
+            for fid in [fid for fid, r in rows.items() if r.itemId in removed]:
+                drop(fid)
+            for fid in c.get("filesRemoved") or []:
+                if fid in rows:
+                    drop(fid)
+            for f in c.get("files") or []:
+                r, p = rows.get(f["id"]), placed.get(f["id"])
+                if p is None and r is not None and r.contentType is not None:
+                    continue  # in the copy already: it stays as it is
+                if r is None:
+                    r = rows[f["id"]] = LinkFile(linkId=link_id, fileId=f["id"])
+                    s.add(r)
+                if p is not None:
+                    if r.fileName and r.fileName != p["fileName"]:
+                        gone.append(r.fileName)
+                    r.fileName, r.contentType = p["fileName"], p["contentType"]
+                    r.missedAt, r.error, r.tries = None, None, 0
+                else:
+                    # Not arrived: asked for again at each exchange (S11.4), unless its file
+                    # came after its change already, to be placed once the change is applied.
+                    r.missedAt = r.missedAt or now
+                r.itemId, r.length, r.sha256 = f["itemId"], int(f.get("length") or 0), f["sha256"]
+        named = {r.fileName for r in rows.values() if r.fileName}
+    return [g for g in gone if g not in named]
 
 
 class _Order:
@@ -409,8 +525,8 @@ class _Order:
 
 
 class _Applied:
-    def __init__(self, up_to: int, since, more: bool):
-        self.upTo, self.since, self.more = up_to, since, more
+    def __init__(self, up_to: int, since, more: bool, n: int | None = None):
+        self.upTo, self.since, self.more, self.n = up_to, since, more, n
 
 
 def _shape(c: dict) -> None:
@@ -475,211 +591,3 @@ def _type_of(private, way: str, file_id: str, path) -> str:
     except OSError, sealed.SealError:
         return "application/octet-stream"
     return sniff(first[:16]) or "application/octet-stream"
-
-
-def received_type(srv, o, link_id: str, file_id: str, path) -> str:
-    """`_type_of` for a receipt that arrived after its change, the copy `o` open."""
-    from .keys import direction, fingerprint, public_of
-
-    with srv.db.read(unscoped="links.changes: received type") as s:
-        peer = unb64(s.get(Link, link_id).peerKey)
-        way = direction(fingerprint(peer), fingerprint(public_of(s, srv.keys.secrets)))
-    return _type_of(private_key(bytes(o.key)), way, file_id, path)
-
-
-def _apply_totals(conn, c: dict) -> None:
-    """A budget's monthly totals, kept by item, person and key, as its source worked them out
-    for that person (S11.3.1.2)."""
-    T = copydb.Totals
-    for d in c.get("totalsRemoved") or []:
-        conn.execute(
-            delete(T).where(
-                T.c.itemId == d["itemId"], T.c.viewer == d["viewer"], T.c.key == d["key"]
-            )
-        )
-    for d in c.get("totals") or []:
-        conn.execute(
-            T.insert().prefix_with("OR REPLACE"),
-            {
-                "itemId": d["itemId"],
-                "viewer": d["viewer"],
-                "key": d["key"],
-                "figures": exactjson.dumps(d["figures"], separators=(",", ":")),
-            },
-        )
-
-
-def _apply_one(conn, c: dict, names: dict[str, str], types: dict[str, str]) -> list[str]:
-    """Apply one change; returns the sealed files it leaves unnamed, to delete."""
-    gone: list[str] = []
-    if c.get("full"):
-        gone += list(
-            conn.execute(
-                ordered(select(copydb.File.c.fileName), "default", model=copydb.File)
-            ).scalars()
-        )
-        for t in (copydb.Doc, copydb.File, copydb.Item, copydb.Row, copydb.Totals):
-            conn.execute(delete(t))
-    for item_id in c.get("whole") or []:
-        # Sent whole: its rows are the ones that follow, so none it no longer sends is kept,
-        # and the copy holds only what is shared (link-protocol.md §4.4.1, S11.9.1).
-        conn.execute(delete(copydb.Row).where(copydb.Row.c.itemId == item_id))
-    for item_id in c.get("removed") or []:
-        conn.execute(delete(copydb.Row).where(copydb.Row.c.itemId == item_id))
-        conn.execute(delete(copydb.Doc).where(copydb.Doc.c.itemId == item_id))
-        conn.execute(delete(copydb.Totals).where(copydb.Totals.c.itemId == item_id))
-        conn.execute(delete(copydb.File).where(copydb.File.c.itemId == item_id))
-        conn.execute(delete(copydb.Item).where(copydb.Item.c.id == item_id))
-    for n in c.get("narrowed") or []:
-        # People taken off an item still shared (S11.4): hidden from them, their documents
-        # gone; nothing else about it changes until the next full change.
-        had = conn.execute(select(copydb.Item.c.viewers).where(copydb.Item.c.id == n["id"]))
-        for (viewers,) in had.all():
-            left = [v for v in json.loads(viewers) if v not in n["viewers"]]
-            conn.execute(
-                copydb.Item.update()
-                .where(copydb.Item.c.id == n["id"])
-                .values(viewers=json.dumps(left))
-            )
-        conn.execute(
-            delete(copydb.Doc).where(
-                copydb.Doc.c.itemId == n["id"], copydb.Doc.c.viewer.in_(n["viewers"])
-            )
-        )
-        conn.execute(
-            delete(copydb.Totals).where(
-                copydb.Totals.c.itemId == n["id"], copydb.Totals.c.viewer.in_(n["viewers"])
-            )
-        )
-    for it in c.get("items") or []:
-        conn.execute(delete(copydb.Item).where(copydb.Item.c.id == it["id"]))
-        conn.execute(
-            copydb.Item.insert(),
-            {
-                "id": it["id"],
-                "kind": it["kind"],
-                "name": one_line(str(it.get("name") or ""))[:ITEM_NAME_MOST],  # §4.4
-                "ownerName": one_line(it["ownerName"])[:120],  # §4.2
-                "viewers": json.dumps(it.get("viewers") or []),
-                "version": it["version"],
-                "asOf": c["asOf"],
-            },
-        )
-    for r in c.get("rows") or []:
-        _apply_row(conn, r)
-    for d in c.get("docsRemoved") or []:
-        conn.execute(
-            delete(copydb.Doc).where(
-                copydb.Doc.c.itemId == d["itemId"],
-                copydb.Doc.c.path == d["path"],
-                copydb.Doc.c.viewer == d["viewer"],
-            )
-        )
-    for d in c.get("docs") or []:
-        body = d["body"]
-        if d.get("append"):
-            # A later piece of a long list (S11.4): its records go ahead of the older ones.
-            had = conn.execute(
-                select(copydb.Doc.c.body).where(
-                    copydb.Doc.c.itemId == d["itemId"],
-                    copydb.Doc.c.path == d["path"],
-                    copydb.Doc.c.viewer == d["viewer"],
-                )
-            ).scalar()
-            before = exactjson.loads(had) if had else {}
-            body = {**before, **body, "items": body["items"] + (before.get("items") or [])}
-        conn.execute(
-            copydb.Doc.insert().prefix_with("OR REPLACE"),
-            {
-                "itemId": d["itemId"],
-                "path": d["path"],
-                "viewer": d["viewer"],
-                "body": exactjson.dumps(body, separators=(",", ":")),
-            },
-        )
-    _apply_totals(conn, c)
-    for fid in c.get("filesRemoved") or []:
-        gone += list(
-            conn.execute(select(copydb.File.c.fileName).where(copydb.File.c.id == fid)).scalars()
-        )
-        conn.execute(delete(copydb.File).where(copydb.File.c.id == fid))
-    for f in c.get("files") or []:
-        if f["id"] not in names:
-            # Not arrived (S11.4): its row waits for the file, which is asked for again at each
-            # exchange; one already here stays as it is.
-            had = conn.execute(select(copydb.File.c.id).where(copydb.File.c.id == f["id"]))
-            if had.first() is None:
-                conn.execute(
-                    copydb.File.insert(),
-                    {
-                        "id": f["id"],
-                        "itemId": f["itemId"],
-                        "fileName": "",
-                        "contentType": "application/octet-stream",
-                        "length": int(f.get("length") or 0),
-                        "sha256": f["sha256"],
-                        "thumbnail": _thumbnail(f.get("thumbnail")),
-                        "meta": json.dumps(f.get("meta") or {}),
-                    },
-                )
-            continue
-        gone += list(
-            conn.execute(
-                select(copydb.File.c.fileName).where(copydb.File.c.id == f["id"])
-            ).scalars()
-        )
-        conn.execute(
-            copydb.File.insert().prefix_with("OR REPLACE"),
-            {
-                "id": f["id"],
-                "itemId": f["itemId"],
-                "fileName": names[f["id"]],
-                # Found from its bytes as it arrived, never the type the change names.
-                "contentType": types.get(f["id"], "application/octet-stream"),
-                "length": int(f.get("length") or 0),
-                "sha256": f["sha256"],
-                "thumbnail": _thumbnail(f.get("thumbnail")),
-                "meta": json.dumps(f.get("meta") or {}),
-            },
-        )
-    # A row whose file never arrived ("") has none to delete.
-    return [g for g in gone if g and g not in names.values()]
-
-
-def _apply_row(conn, r: dict) -> None:
-    """A record as its source wrote it, kept only when its `changeSeq` is above the one the
-    copy holds for it, so nothing steps back (link-protocol.md §4.4.4)."""
-    seq = r["row"]["changeSeq"]
-    where = (
-        (copydb.Row.c.itemId == r["itemId"])
-        & (copydb.Row.c.tbl == r["table"])
-        & (copydb.Row.c.key == r["key"])
-    )
-    held = conn.execute(select(copydb.Row.c.changeSeq).where(where)).scalar()
-    if held is not None and held >= seq:
-        return
-    conn.execute(
-        copydb.Row.insert().prefix_with("OR REPLACE"),
-        {
-            "itemId": r["itemId"],
-            "tbl": r["table"],
-            "key": r["key"],
-            "changeSeq": seq,
-            "body": exactjson.dumps(r["row"], separators=(",", ":")),
-        },
-    )
-
-
-THUMBNAIL = re.compile(r"data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*")
-# The longest thumbnail kept, as text: a bound no requirement names (S11.9.6.5 and the protocol
-# say only "thumbnail"), well past any this server makes, so tuning.
-THUMBNAIL_MOST = 1_000_000  # pragma: no mutate
-
-
-def _thumbnail(value) -> str | None:
-    """A thumbnail from the source, kept only as an image's data URL (S11.9.6.5)."""
-    if not isinstance(value, str):
-        return None
-    # How long one may be is tuning, as THUMBNAIL_MOST's own mark says.
-    fits = len(value) < THUMBNAIL_MOST  # pragma: no mutate
-    return value if fits and THUMBNAIL.fullmatch(value) else None

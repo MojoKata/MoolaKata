@@ -5,12 +5,13 @@ import json
 import time
 
 import pytest
+from copyview import copy_engine
 from linkpair import Wire, make_server
 from sqlalchemy import select
 
 from moolakata import alerts, clock, ids
 from moolakata.ids import SYSTEM
-from moolakata.links import client, keys, signing
+from moolakata.links import client, copyapply, keys, signing
 from moolakata.store.entities.alerts import Alert
 from moolakata.store.entities.links import Link
 
@@ -549,8 +550,7 @@ from moolakata.links import copydb  # noqa: E402
 
 
 def docs_in(srv, link_id):
-    o = srv.copies.get(link_id)
-    with o.engine.connect() as conn:
+    with copy_engine(srv, link_id).connect() as conn:
         items = {r.id: r for r in conn.execute(copydb.Item.select())}
         docs = {
             (r.itemId, r.path, r.viewer): json.loads(r.body, parse_float=str)
@@ -693,9 +693,16 @@ def test_receipts_cross_only_when_included_and_open_through_decryption(admins):
     assert got.headers["content-disposition"].startswith("inline")
     assert got.headers["x-content-type-options"] == "nosniff"
     assert "no-store" in got.headers["cache-control"]
-    # A type the bytes don't bear out is never served, whatever the copy's row says.
-    with b.copies.get(b_id).engine.begin() as conn:
+    # Its type is this server's record, found from its bytes, never the copy's row's.
+    with copy_engine(b, b_id).begin() as conn:
         conn.execute(copydb.File.update().values(contentType="text/html"))
+    got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
+    assert got.status_code == 200 and got.headers["content-type"] == "image/png"
+    # And one the bytes don't bear out is never served (S11.9.6.5).
+    from moolakata.store.entities.links import LinkFile
+
+    with b.db.tx(unscoped="test") as s:
+        s.query(LinkFile).one().contentType = "text/html"
     got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
     assert got.status_code == 415 and got.json()["code"] == "receipt-type"
     # Not included any more: the receipt and its sealed file go.
@@ -751,9 +758,9 @@ def test_a_linked_receipts_type_comes_from_its_bytes(tmp_path):
         assert changes._type_of(copy, "r>s", fid, path) == "application/octet-stream", (
             "sealed for one direction, it opens for no other"
         )
-    assert changes._thumbnail("data:image/webp;base64,AAAA") == "data:image/webp;base64,AAAA"
+    assert copyapply._thumbnail("data:image/webp;base64,AAAA") == "data:image/webp;base64,AAAA"
     for bad in ("javascript:alert(1)", "data:text/html;base64,AAAA", None, 7):
-        assert changes._thumbnail(bad) is None
+        assert copyapply._thumbnail(bad) is None
 
 
 def test_a_share_waiting_for_its_access_key_alerts_the_admins(admins):
@@ -1379,7 +1386,8 @@ def test_a_receipt_that_cant_be_fetched_holds_nothing_back_and_comes_later(admin
     got = bart.get(f"/ui/api/linked/{b_id}/files/{f['id']}")
     assert got.status_code == 200 and got.content == image
     with b.db.read(unscoped="test") as s:
-        assert s.query(LinkFile).count() == 0
+        (row,) = s.query(LinkFile).all()
+        assert (row.contentType, row.tries, row.error) == ("image/png", 0, None), "placed"
 
 
 def test_a_receipt_fetched_while_the_copy_is_locked_reaches_it_at_the_unlock(admins):

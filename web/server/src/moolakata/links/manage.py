@@ -663,8 +663,9 @@ def _exchange(srv, link_id: str) -> None:
         link = _get(s, link_id)
         pending = link.state == "pending"
         paused = link.state == "paused"
-        # A locked copy whose inbox is at its cap takes no data: it asks for the registry alone
-        # (link-protocol.md §4.3.2, S11.9.5.4). One with no worker yet still takes it all.
+        # A copy whose inbox is at its cap takes no data: it asks for the registry alone
+        # (link-protocol.md §4.3.2, S11.9.5.4) until its inbox is applied, which needs an
+        # unlock and a worker for its release (S11.10.4).
         from . import workers
 
         blocked = workers.blocked(srv, link) is not None
@@ -756,6 +757,11 @@ def _exchange(srv, link_id: str) -> None:
                 if e.code not in FOR_NOW:
                     link.failingSince = link.failingSince or clock.now()
         raise
+    # What still waits in the inbox, a worker for it having failed to start before, is tried
+    # again at each exchange, as an inbox at its cap brings no change that would (S11.10.4).
+    from .changes import apply_waiting
+
+    apply_waiting(srv, link_id)
 
 
 def _rest_of_exchange(srv, link_id: str, out: dict) -> None:

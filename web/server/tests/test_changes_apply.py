@@ -5,13 +5,14 @@ in one transaction; a failure sets the whole inbox aside and is recorded on the 
 import datetime as dt
 
 import pytest
+from copyview import copy_engine
 from sqlalchemy import create_engine, select
 from test_changes_inbox import _keyed, _peer
 from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
 
 from moolakata import checkpoints, clock, exactjson
-from moolakata.links import changes, copydb, keys
+from moolakata.links import changes, copyapply, copydb, keys
 from moolakata.links import copy as lcopy
 from moolakata.store.entities.links import Link, LinkFile
 
@@ -48,13 +49,13 @@ def _removals(peer, seq, removed: list[str], **more) -> dict:
     )
 
 
-def _items(o) -> list[str]:
-    with o.engine.connect() as conn:
+def _items(server, link_id) -> list[str]:
+    with copy_engine(server, link_id).connect() as conn:
         return sorted(conn.execute(select(copydb.Item.c.id)).scalars())
 
 
-def _applied(o) -> list[tuple]:
-    with o.engine.connect() as conn:
+def _applied(server, link_id) -> list[tuple]:
+    with copy_engine(server, link_id).connect() as conn:
         q = select(copydb.Applied.c.upTo, copydb.Applied.c.appliedAt).order_by(copydb.Applied.c.n)
         return [tuple(r) for r in conn.execute(q).all()]
 
@@ -96,9 +97,9 @@ def test_an_entry_longer_than_a_chunk_is_read_back_whole(server, locked):
         link_id,
         signed_change(peer, 1, server, link_id, items=[{**ITEM, "ownerName": owner}]),
     )
-    o = open_copy()
+    open_copy()
     assert changes.apply(server, link_id) == 1
-    with o.engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.Item.c.ownerName)).scalar_one() == "C" * 120  # §4.2
 
 
@@ -134,12 +135,12 @@ def test_a_change_numbered_0_doesnt_follow_an_empty_copy(server, locked):
     # change numbered 0 doesn't follow it.
     link_id, peer, open_copy = locked
     changes.enqueue(server, link_id, signed_change(peer, 0, server, link_id, items=[ITEM]))
-    o = open_copy()
+    open_copy()
     assert _refused(server, link_id) == (
         "change 0 doesn't follow the last one applied (0); if the other server was restored "
         "from a backup, reset the copy"
     )
-    assert _items(o) == []
+    assert _items(server, link_id) == []
 
 
 def test_a_sequence_too_long_to_show_is_named_as_not_shown(server, locked):
@@ -198,11 +199,11 @@ def test_a_change_without_its_entry_sets_the_whole_inbox_aside(server, locked):
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     (p,) = changes.waiting(server.config.data_dir, link_id)
     p.with_suffix(changes.ENTRY).unlink()
-    o = open_copy()
+    open_copy()
     assert _refused(server, link_id).startswith("[Errno 2] No such file or directory")
     aside = lcopy.folder(server.config.data_dir, link_id) / "set-aside"
     assert sorted(x.name for x in aside.iterdir()) == ["0000000001.mks"]
-    assert _items(o) == []
+    assert _items(server, link_id) == []
 
 
 def _with_file(peer, seq, server, link_id, fid) -> dict:
@@ -238,16 +239,16 @@ def test_a_receipt_already_gone_from_the_disk_is_removed_without_fault(server, l
     changes.enqueue(
         server, link_id, _with_file(peer, 1, server, link_id, "F1"), {"fileNames": {"F1": "r1"}}
     )
-    o = open_copy()
+    open_copy()
     assert changes.apply(server, link_id) == 1
-    with o.engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.File.c.fileName)).scalars().all() == ["r1"]
     (receipts / "r1").unlink()
     changes.enqueue(
         server, link_id, signed_change(peer, 2, server, link_id, items=[ITEM], filesRemoved=["F1"])
     )
     assert changes.waiting(server.config.data_dir, link_id) == [], "applied as it arrived"
-    with o.engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.File.c.id)).all() == []
 
 
@@ -259,13 +260,13 @@ def test_a_paused_links_removals_are_no_applied_change(server, locked, monkeypat
     # sent, which they don't move: the copy's record of that change stays as it was applied.
     link_id, peer, open_copy = locked
     monkeypatch.setattr(clock, "_fixed", T1)
-    o = open_copy()
+    open_copy()
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     monkeypatch.setattr(clock, "_fixed", T1 + dt.timedelta(hours=1))
     changes.enqueue(server, link_id, _removals(peer, 1, ["Acct_1"]), {"registryOnly": True})
     assert changes.waiting(server.config.data_dir, link_id) == [], "applied as it arrived"
-    assert _items(o) == []
-    assert _applied(o) == [(1, T1.isoformat())]
+    assert _items(server, link_id) == []
+    assert _applied(server, link_id) == [(1, T1.isoformat())]
 
 
 def test_a_change_after_a_paused_links_removals_is_applied_with_them(server, locked):
@@ -276,10 +277,10 @@ def test_a_change_after_a_paused_links_removals_is_applied_with_them(server, loc
     changes.enqueue(server, link_id, _removals(peer, 1, ["Acct_1"]), {"registryOnly": True})
     two = {**ITEM, "id": "Acct_2", "name": "Dad's IRA", "version": 2}
     changes.enqueue(server, link_id, signed_change(peer, 2, server, link_id, items=[two]))
-    o = open_copy()
+    open_copy()
     assert changes.apply(server, link_id) == 3
-    assert _items(o) == ["Acct_2"]
-    assert [seq for seq, _ in _applied(o)] == [1, 2]
+    assert _items(server, link_id) == ["Acct_2"]
+    assert [seq for seq, _ in _applied(server, link_id)] == [1, 2]
 
 
 def test_the_sequence_recorded_is_the_sources(server, locked):
@@ -289,29 +290,21 @@ def test_the_sequence_recorded_is_the_sources(server, locked):
     changes.enqueue(
         server, link_id, signed_change(peer, 7, server, link_id, items=[ITEM], full=True)
     )
-    o = open_copy()
+    open_copy()
     assert changes.apply(server, link_id) == 1
-    assert [seq for seq, _ in _applied(o)] == [7]
+    assert [seq for seq, _ in _applied(server, link_id)] == [7]
     with pytest.raises(
         changes.ChangeError, match=r"^change 6 doesn't follow the last one applied \(7\)"
     ):
         changes.enqueue(server, link_id, signed_change(peer, 6, server, link_id, items=[ITEM]))
 
 
-def test_a_change_from_a_later_revision_migrates_the_copy_before_it_is_applied(
-    server, locked, monkeypatch
-):
-    """S11.9.11, link-protocol.md §5.5: the apply has the worker for a later release migrate
-    the copy before that release's change is applied; a change from the copy's own revision,
-    or the first, doesn't."""
-    from moolakata.links import workers
-
+def test_each_change_applied_records_the_revision_it_was_read_at(server, locked):
+    """S11.9.11, link-protocol.md §5.5: the copy's release's worker applies every change, its
+    open having migrated the copy; each applied change records the source's revision it was read
+    at, as text, or none."""
     link_id, peer, open_copy = locked
-    o = open_copy()
-    calls = []
-    monkeypatch.setattr(
-        workers, "migrate", lambda srv, link, release: calls.append((link.id, release, _applied(o)))
-    )
+    open_copy()
 
     def at(seq, revision, **body):
         release = {"version": "1.6.0", "revision": revision}
@@ -320,22 +313,12 @@ def test_a_change_from_a_later_revision_migrates_the_copy_before_it_is_applied(
         )
 
     at(7, "0096", items=[ITEM], full=True)
-    at(8, "0096")
-    assert calls == [], "the first, and one from the copy's own revision, migrate nothing"
-    at(9, "0098")
-    (call,) = calls
-    assert call[:2] == (link_id, {"version": "1.6.0", "revision": "0098"})
-    assert [seq for seq, _ in call[2]] == [7, 8], "migrated before the change is applied"
-    assert [seq for seq, _ in _applied(o)] == [7, 8, 9]
-
-
-def test_a_revision_that_isnt_a_number_ranks_after_every_number():
-    """S11.9.11: revisions are numbered; one that isn't (a development build's) is later than
-    any number, so it migrates rather than being taken for an older one."""
-    assert changes._rank("0098") > changes._rank("0097")
-    assert changes._rank("abc1") > changes._rank("9999")
-    assert changes._revision_of({"release": {"revision": 98}}) is None
-    assert changes._revision_of({}) is None
+    at(8, "0098")
+    at(9, 98)
+    with copy_engine(server, link_id).connect() as conn:
+        q = select(copydb.Applied.c.upTo, copydb.Applied.c.revision).order_by(copydb.Applied.c.n)
+        assert [tuple(r) for r in conn.execute(q)] == [(7, "0096"), (8, "0098"), (9, None)]
+    assert copyapply.revision_of({}) is None
 
 
 def test_two_applies_started_together_apply_each_change_once(server, locked, monkeypatch):
@@ -351,7 +334,7 @@ def test_two_applies_started_together_apply_each_change_once(server, locked, mon
         changes.enqueue(
             server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM], docs=[body])
         )
-    o = open_copy()
+    open_copy()
     second: list = []
     waited: list[bool] = []
 
@@ -368,7 +351,7 @@ def test_two_applies_started_together_apply_each_change_once(server, locked, mon
     assert changes.apply(server, link_id) == 2
     second[0].join()
     assert waited == [True] and second[1:] == [0]
-    with o.engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         body = conn.execute(select(copydb.Doc.c.body)).scalar_one()
     assert exactjson.loads(body)["items"] == ["b", "a"]
     assert changes.waiting(server.config.data_dir, link_id) == []
@@ -405,7 +388,7 @@ def test_an_inbox_file_already_gone_when_the_apply_ends_is_no_fault(server, lock
     link_id, peer, open_copy = locked
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     (p,) = changes.waiting(server.config.data_dir, link_id)
-    o = open_copy()
+    open_copy()
 
     def taken():
         p.unlink()
@@ -413,7 +396,8 @@ def test_an_inbox_file_already_gone_when_the_apply_ends_is_no_fault(server, lock
 
     monkeypatch.setitem(checkpoints.HOOKS, "apply.opened", taken)
     assert changes.apply(server, link_id) == 1
-    assert _items(o) == ["Acct_1"] and [seq for seq, _ in _applied(o)] == [1]
+    assert _items(server, link_id) == ["Acct_1"]
+    assert [seq for seq, _ in _applied(server, link_id)] == [1]
     assert _link(server, link_id).lastError is None
 
 
@@ -491,13 +475,13 @@ def test_a_change_with_any_part_out_of_its_shape_is_refused_whole(part):
     assert str(e.value) == "change 7 isn't in the shape of a change"
 
 
-# ---------- One change applied to the copy's tables (`_apply_one`, S11.4)
+# ---------- One change applied to the copy's tables, in its worker (`copyapply`, S11.4)
 
 PNG = "data:image/png;base64,iVBORw0KGgo="  # a thumbnail kept as it came (S11.9.6.5)
 
 
 def _copydb():
-    """A copy's tables, empty, in memory: `_apply_one` works on a connection alone."""
+    """A copy's tables, empty, in memory: `copyapply._apply_one` works on a connection alone."""
     engine = create_engine("sqlite://")
     copydb.metadata.create_all(engine)
     return engine
@@ -509,9 +493,9 @@ def _put(engine, table, *rows: dict) -> None:
             conn.execute(table.insert(), r)
 
 
-def _one(engine, c: dict, names=None, types=None) -> list[str]:
+def _one(engine, c: dict, files=None) -> None:
     with engine.begin() as conn:
-        return changes._apply_one(conn, c, names or {}, types or {})
+        copyapply._apply_one(conn, c, files or {})
 
 
 def _rows(engine, table) -> list[dict]:
@@ -534,18 +518,16 @@ def _file(id_: str, item_id: str, file_name: str, **more) -> dict:
     return {**row, "contentType": "image/png", "thumbnail": None, "meta": "{}", **more}
 
 
-def test_a_full_change_replaces_everything_and_its_files_go():
+def test_a_full_change_replaces_everything():
     # S11.4: a full change is the whole of what is shared: every item, doc and file the copy
-    # held before goes, and the files that had arrived are returned to delete; a row whose
-    # file never arrived ("") has none.
+    # held before goes, a row whose file never arrived ("") too.
     e = _copydb()
     _put(e, copydb.Item, _item("Acct_1"))
     _put(e, copydb.Doc, _doc("Acct_1", "", "Per_1"))
     _put(e, copydb.File, _file("F1", "Acct_1", "r1"), _file("F2", "Acct_1", "r2"))
     _put(e, copydb.File, _file("F3", "Acct_1", ""))
     whole = {"id": "Acct_2", "kind": "account", "ownerName": "Jane", "version": 1}
-    gone = _one(e, {"full": True, "asOf": "2026-03-02T09:00:00+00:00", "items": [whole]})
-    assert sorted(gone) == ["r1", "r2"]
+    _one(e, {"full": True, "asOf": "2026-03-02T09:00:00+00:00", "items": [whole]})
     assert [r["id"] for r in _rows(e, copydb.Item)] == ["Acct_2"]
     assert _rows(e, copydb.Doc) == [] and _rows(e, copydb.File) == []
 
@@ -644,12 +626,11 @@ def test_a_first_appended_piece_follows_no_other_docs_records():
     assert bodies[("Acct_1", "Per_1")] == '{"items":[3]}'
 
 
-def test_every_removed_file_is_returned_to_delete():
-    # S11.4: each file a change removes goes with its row, and its file is returned to delete;
-    # another file stays.
+def test_every_removed_file_goes_with_its_row():
+    # S11.4: each file a change removes goes with its row; another file stays.
     e = _copydb()
     _put(e, copydb.File, *(_file(f"F{n}", "Acct_1", f"r{n}") for n in (1, 2, 3)))
-    assert _one(e, {"filesRemoved": ["F1", "F2"]}) == ["r1", "r2"]
+    _one(e, {"filesRemoved": ["F1", "F2"]})
     assert [r["id"] for r in _rows(e, copydb.File)] == ["F3"]
 
 
@@ -666,7 +647,7 @@ def test_a_file_not_arrived_waits_as_a_row_without_one():
         {"id": "F3", "itemId": "Acct_1", "sha256": "01"},
     ]
     files[1]["meta"] = {"payee": "Cafe"}
-    assert _one(e, {"files": files}) == []
+    _one(e, {"files": files})
     waiting = {"fileName": "", "contentType": "application/octet-stream"}
     assert _rows(e, copydb.File) == [
         here,
@@ -677,18 +658,21 @@ def test_a_file_not_arrived_waits_as_a_row_without_one():
     ]
 
 
-def test_an_arrived_file_takes_its_found_type_and_returns_the_one_it_replaces():
-    # S11.4, S11.9.6.5: an arrived file's row names it, its type the one found from its bytes
-    # (unknown when none was), its length and thumbnail as the change names them (left out:
-    # 0, none); the file it replaces is returned to delete, never another's.
+def test_an_arrived_file_takes_the_name_and_type_it_was_placed_under():
+    # S11.4, S11.9.6.5: an arrived file's row names it, its type the one the server found from
+    # its bytes, its length and thumbnail as the change names them (left out: 0, none);
+    # another's row stays.
     e = _copydb()
     _put(e, copydb.File, _file("F1", "Acct_1", "old"), _file("F4", "Acct_1", "r4"))
     files = [
         {"id": "F1", "itemId": "Acct_1", "sha256": "cd", "length": 5, "thumbnail": PNG},
         {"id": "F2", "itemId": "Acct_1", "sha256": "ef"},
     ]
-    names = {"F1": "new", "F2": "r2"}
-    assert _one(e, {"files": files}, names, {"F1": "image/jpeg"}) == ["old"]
+    placed = {
+        "F1": {"fileName": "new", "contentType": "image/jpeg"},
+        "F2": {"fileName": "r2", "contentType": "application/octet-stream"},
+    }
+    _one(e, {"files": files}, placed)
     got = {r["id"]: r for r in _rows(e, copydb.File)}
     assert got["F1"] == {"id": "F1", "itemId": "Acct_1", "fileName": "new"} | {
         "contentType": "image/jpeg",
@@ -705,11 +689,3 @@ def test_an_arrived_file_takes_its_found_type_and_returns_the_one_it_replaces():
         "meta": "{}",
     }
     assert got["F4"]["fileName"] == "r4"
-
-
-def test_a_file_sent_again_under_its_own_name_is_not_deleted():
-    # S11.4: a file the change names under the name it already has is the same file, kept.
-    e = _copydb()
-    _put(e, copydb.File, _file("F1", "Acct_1", "r1"))
-    files = [{"id": "F1", "itemId": "Acct_1", "sha256": "ab"}]
-    assert _one(e, {"files": files}, {"F1": "r1"}, {"F1": "image/png"}) == []

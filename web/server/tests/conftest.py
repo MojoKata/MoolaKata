@@ -77,6 +77,29 @@ def _background_writes_checked():
 
 
 @pytest.fixture(autouse=True)
+def _link_workers_stopped(monkeypatch):
+    """Every linked copy's worker a test started ends with it, whichever server started it (a
+    pair of linked servers' too), as at a server's stop (S11.10.1): an apply starts one. And
+    the copies the test opened to look into are closed."""
+    import copyview
+
+    from moolakata.links import workers
+
+    made = []
+    real = workers.Workers.__init__
+
+    def init(self) -> None:
+        real(self)
+        made.append(self)
+
+    monkeypatch.setattr(workers.Workers, "__init__", init)
+    yield
+    copyview.dispose()
+    for w in made:
+        w.stop_all()
+
+
+@pytest.fixture(autouse=True)
 def _household_left_as_found(request):
     """A browser test on the shared household takes away the accounts it made, with what is
     in them: the household is shared by every test on a worker, in whatever order they come,

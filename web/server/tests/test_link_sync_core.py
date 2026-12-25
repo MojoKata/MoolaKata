@@ -9,7 +9,7 @@ from edits import make
 from test_link_serve import _made, _paired, _to_bart, jane  # noqa: F401 - fixture
 
 from moolakata import clock, exactjson
-from moolakata.links import changes, keys, parts, records, serve
+from moolakata.links import changes, copyapply, keys, parts, records, serve
 from moolakata.store import data_version, migrate
 from moolakata.store.entities.links import Link, LinkSent
 
@@ -556,7 +556,7 @@ def test_a_row_steps_back_never():
     copydb.metadata.create_all(engine)
     with engine.begin() as conn:
         for seq, payee in ((5, "new"), (3, "old"), (5, "same")):
-            changes._apply_row(
+            copyapply._apply_row(
                 conn,
                 {"table": "Transaction", "itemId": "Acct_x", "key": "Txn_x",
                  "row": {"changeSeq": seq, "payee": payee}},

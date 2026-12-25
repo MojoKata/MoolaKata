@@ -7,6 +7,7 @@ import datetime as dt
 import json
 
 import pytest
+from copyview import copy_engine
 from sqlalchemy import insert
 from test_copies import setup  # noqa: F401 - the fixture
 
@@ -79,8 +80,7 @@ def test_a_worker_that_wont_start_says_so(server, tmp_path):
 
 def _shared(server, link_id, viewer: str) -> None:
     """An item and its row in the copy, as an applied change leaves them."""
-    o = server.copies.get(link_id, for_person=False)
-    with o.engine.begin() as conn:
+    with copy_engine(server, link_id).begin() as conn:
         conn.execute(
             insert(copydb.Item).values(
                 id="Acct_x",
@@ -126,8 +126,7 @@ def test_a_shared_budgets_screens_are_worked_out_in_the_worker(server, setup):  
     them out from its rows and totals, here its recurring series as its source listed them."""
     link_id, _, jane, _ = _unlocked(server, setup)
     viewer = _jane_id(jane)
-    o = server.copies.get(link_id, for_person=False)
-    with o.engine.begin() as conn:
+    with copy_engine(server, link_id).begin() as conn:
         conn.execute(
             insert(copydb.Item).values(
                 id="Bdgt_x",
@@ -192,29 +191,36 @@ def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # 
 
 
 def test_a_worker_migrates_the_copy_forward_and_refuses_a_later_one(server, setup):  # noqa: F811
+    # S11.9.11: the worker that opens the copy, for a view or an apply, brings it to its
+    # release's revision with that release's own; one a later release wrote it refuses.
     link_id, *_ = _unlocked(server, setup)
-    o = server.copies.get(link_id, for_person=False)
-    with o.engine.begin() as conn:
+    with copy_engine(server, link_id).begin() as conn:
         conn.exec_driver_sql('DELETE FROM "Revision"')  # as an earlier release left it
-    out = workers.migrate(server, _link(server, link_id))
-    assert out == {"revision": len(copydb.REVISIONS), "from": 0, "id": out["id"]}
-    with o.engine.begin() as conn:
+    w = workers.opened(server, _link(server, link_id))
+    assert link_id in w.opened
+    with copy_engine(server, link_id).begin() as conn:
         n = conn.exec_driver_sql('SELECT max(n) FROM "Revision"').scalar()
         assert n == len(copydb.REVISIONS), "the release's own revisions applied"
         conn.exec_driver_sql('INSERT INTO "Revision" (n) VALUES (99)')  # a later release's
-    out = workers.migrate(server, _link(server, link_id))
-    assert out["error"] == "later" and out["revision"] == 99
+    assert workers.opened(server, _link(server, link_id)) is w, "open already: as it is"
+    workers.workers(server).closed(link_id)
+    with pytest.raises(workers.WindowError) as e:
+        workers.opened(server, _link(server, link_id))
+    assert (e.value.status, e.value.code) == (409, "copy-later")
 
 
-def test_migrating_waits_for_a_release_and_an_unlock(server, setup):  # noqa: F811
+def test_opening_the_copy_in_its_worker_waits_for_a_release_and_an_unlock(server, setup):  # noqa: F811
     link_id, *_ = setup
-    assert workers.migrate(server, _link(server, link_id)) == {"error": "locked"}
+    with pytest.raises(workers.WindowError) as e:
+        workers.opened(server, _link(server, link_id))
+    assert (e.value.status, e.value.code) == (423, "copy-locked")
     _set(server, link_id, peerVersion="1.6.0")
-    assert workers.migrate(server, _link(server, link_id)) == {"error": workers.NO_CONSENT}
-    # A change's own release names the worker, whatever the source last said (S11.9.11).
-    _set(server, link_id, peerVersion=server.version)
-    later = {"version": "1.7.0", "revision": 9}
-    assert workers.migrate(server, _link(server, link_id), later) == {"error": workers.NO_CONSENT}
+    with pytest.raises(workers.WindowError) as e:
+        workers.opened(server, _link(server, link_id))
+    assert (e.value.code, e.value.message) == (
+        "cant-show",
+        "allow downloads in Settings › Linked Servers",
+    )
 
 
 # --- which release can run, and taking data --------------------------------------------------
@@ -300,6 +306,8 @@ def test_an_old_releases_notice_shows_in_settings_and_its_window(server, setup):
 
 
 def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # noqa: F811
+    # S11.9.5.4, S11.10.4: only an inbox at its cap takes no data, a copy with no worker yet
+    # taking everything until then; at the cap the sync state says what applying it needs.
     link_id, admin, jane, _ = setup
     link = lambda: _link(server, link_id)  # noqa: E731
     _set(server, link_id, peerVersion="1.6.0")
@@ -307,7 +315,7 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     r = admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
     assert r.status_code == 200, r.text
     words = " ".join(r.json()["words"])
-    assert workers.blocked(server, link()) is None, "no worker yet: it still takes everything"
+    assert workers.blocked(server, link()) is None, "no worker yet: it takes everything"
     _set(server, link_id, peerVersion=server.version)
     assert workers.blocked(server, link()) is None
     inbox = folder(server.config.data_dir, link_id) / "inbox"
@@ -316,7 +324,7 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
         (inbox / f"{n:010d}.mks").write_bytes(b"")
     assert workers.blocked(server, link()) == "waiting for an unlock"
     settings = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
-    assert settings["waitingForUnlock"] is True
+    assert settings["inboxFull"] == "waiting for an unlock"
     jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
     assert workers.blocked(server, link()) is None, "unlocked, its inbox is applied"
 
@@ -341,6 +349,7 @@ def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everythi
     with pytest.raises(manage.LinkError):
         manage._exchange(server, link_id)
     assert "registryOnly" not in sent["/link/v1/exchange"], "no worker yet: everything (S11.10.4)"
+    _set(server, link_id, peerVersion=server.version)
     inbox = folder(server.config.data_dir, link_id) / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
     for n in range(workers.MAX_CHANGES):

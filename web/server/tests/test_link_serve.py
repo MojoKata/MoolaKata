@@ -588,7 +588,7 @@ def test_an_accounts_receipts_cross_with_their_files_and_what_was_read_from_them
     from edits import detach, edit, remove
     from test_receipts import png
 
-    from moolakata.links import changes, serve
+    from moolakata.links import copyapply, serve
     from moolakata.receipts import retention
     from moolakata.store.entities.receipts import Receipt
 
@@ -635,7 +635,7 @@ def test_an_accounts_receipts_cross_with_their_files_and_what_was_read_from_them
         got = sorted(got, key=lambda f: f["id"])
         url = {f["id"]: f.pop("thumbnail") for f in got}
         assert url[bare["id"]] is None
-        assert changes.THUMBNAIL.fullmatch(url[read["id"]])
+        assert copyapply.THUMBNAIL.fullmatch(url[read["id"]])
         assert base64.b64decode(url[read["id"]].split(",", 1)[1]) == thumbnail
         known = {"date": "2026-01-31", "amount": "10.00", "payee": "Corner Shop",
                  "text": "CORNER SHOP 10.00", "transactionId": spent["id"]}  # fmt: skip
@@ -694,7 +694,7 @@ def test_a_tax_books_document_files_cross_named_by_form_and_issuer_with_what_was
     from edits import edit
     from test_receipts import png
 
-    from moolakata.links import changes, serve
+    from moolakata.links import copyapply, serve
     from moolakata.receipts import retention
     from moolakata.store.entities.receipts import Receipt
 
@@ -733,7 +733,7 @@ def test_a_tax_books_document_files_cross_named_by_form_and_issuer_with_what_was
         got = sorted(got, key=lambda f: f["id"])
         url = {f["id"]: f.pop("thumbnail") for f in got}
         assert url[bare["id"]] is None
-        assert changes.THUMBNAIL.fullmatch(url[read["id"]])
+        assert copyapply.THUMBNAIL.fullmatch(url[read["id"]])
         assert base64.b64decode(url[read["id"]].split(",", 1)[1]) == thumbnail
         read_from = {"date": "2026-01-31", "payee": "W-2 · Acme Corp",
                      "text": "W-2 WAGE AND TAX STATEMENT"}  # fmt: skip

@@ -89,8 +89,12 @@ class LinkFile(Kept):
     id: str = field(default_factory=lambda: new_id("LkFil"))
     linkId: str
     fileId: str
-    missedAt: dt.datetime
+    itemId: str | None = None
     fileName: str | None = None
+    contentType: str | None = None
+    length: int | None = None
+    sha256: str | None = None
+    missedAt: dt.datetime | None = None
     tries: int = 0
     error: str | None = None
 

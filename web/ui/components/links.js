@@ -210,10 +210,20 @@ const linkColumns = (rows, fmt, act, pause) => [
   },
 ];
 
-// The inbox at its cap while the copy is locked: *inbox full*, waiting for an unlock (S11.9.5.4).
-const WAITING_WHY =
-  'Waiting for an unlock: no more data is pulled until someone unlocks the copy. ' +
-  'What is shared and removed still arrives, and the next pull after the unlock carries on from here.';
+/**
+ * Why the inbox at its cap takes no more data (S11.9.5.4): waiting for an unlock, or for what
+ * applying it needs (S11.10.4, S12.10.6).
+ * @param {any} l
+ */
+function inboxFullWhy(l) {
+  const full = l.linkedCopy.inboxFull;
+  const until = full === 'waiting for an unlock'
+    ? 'Waiting for an unlock: no more data is pulled until someone unlocks the copy.'
+    : 'No more data is pulled until its changes are applied, which needs the release ' +
+      `${l.peerName} runs: ${full.replace(/^inbox full: /, '')}.`;
+  return `${until} What is shared and removed still arrives, and the next pull after the ` +
+    'changes are applied carries on from here.';
+}
 
 /**
  * The source's release, which draws its copy here (S11.7.3, S11.10): *ready*, or *can't show
@@ -294,11 +304,11 @@ const copyColumns = (fmt, act, reload) => [
           ? `${c.waiting} change${c.waiting === 1 ? '' : 's'}`
           : html`<span class="dim">none</span>`
       }${
-        c.waitingForUnlock
+        c.inboxFull
           ? html`
             <div data-help="inbox-full">
               <${StatePill} tone="warn"
-                why=${WAITING_WHY}>inbox full</${StatePill}></div>
+                why=${inboxFullWhy(l)}>inbox full</${StatePill}></div>
           `
           : ''
       }</span>`;

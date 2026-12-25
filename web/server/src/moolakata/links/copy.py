@@ -7,9 +7,12 @@ SQLCipher database under the link's own access key.
 2. **Unlocking** (S11.9.3) checks the words' checksum and that they derive the stored public
    key, then holds the key in memory for the whole server. Five wrong tries in a row make that
    user wait 15 minutes; a copy takes at most 20 tries an hour from everyone together.
-3. **Locking** (S11.9.4) closes the copy's connections and overwrites the key's bytes: when it
-   has gone unused for the time Settings › Linked Servers sets, at Lock now, and at restart
-   (the key only ever lived in memory)."""
+3. **Locking** (S11.9.4) overwrites the key's bytes, and the copy's worker closes the copy and
+   overwrites its own: when it has gone unused for the time Settings › Linked Servers sets, at
+   Lock now, and at restart (the key only ever lived in memory).
+
+The copy's database is its worker's alone (S11.10.1): this server holds its key while it is
+unlocked, to hand the worker, and reads none of its tables."""
 
 import datetime as dt
 import os
@@ -24,12 +27,10 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from sqlalchemy import Engine
 
 from ..keys import phrase
 from ..keys.files import open_private, private_folder
-from ..store.db import HeldKey, make_engine
-from . import copydb
+from ..store.db import HeldKey
 from .keys import b64
 
 DB_LABEL = b"moolakata link database"
@@ -108,11 +109,11 @@ def new_key() -> tuple[bytes, list[str]]:
 @dataclass
 class Open:
     key: bytearray
-    engine: Engine
     by: str  # the user who unlocked it
     at: dt.datetime
     used: float  # monotonic time of the last read for a person
-    db_key: HeldKey | None = None  # the database's key, overwritten at the release
+    # The database's key, handed to the copy's worker and overwritten at the release.
+    db_key: HeldKey | None = None
 
 
 @dataclass
@@ -171,36 +172,32 @@ class Copies:
             if link_id in self.open:
                 self.open[link_id].used = self.clock()
                 return self.open[link_id]
-            engine, db_key = self._made(data_dir, link_id, key)
-            o = Open(bytearray(key), engine, user_id, at, self.clock(), db_key)
+            db_key = self._made(data_dir, link_id, key)
+            o = Open(bytearray(key), user_id, at, self.clock(), db_key)
             self.open[link_id] = o
             return o
 
-    def _made(self, data_dir, link_id, key: bytes) -> tuple[Engine, HeldKey]:
-        """The copy's database opened under its key, made and brought to its revision first
-        when it is new."""
+    def _made(self, data_dir, link_id, key: bytes) -> HeldKey:
+        """The copy's folders, and its database's key. The database is its worker's alone,
+        which makes it at its release's revision when it first opens it (S11.10.1); this server
+        only makes its file, 0600 before SQLite opens it, so its journal files are made the
+        same (S14.2)."""
         path = private(data_dir, link_id)
         private(data_dir, link_id, "receipts")
         private(data_dir, link_id, "inbox")
-        # 0600 before SQLite opens it, so its journal files are made the same (S14.2).
         os.close(open_private(path / "shared.db", truncate=False))
-        db_key = HeldKey(_derive(key, DB_LABEL))
-        engine = make_engine(path / "shared.db", db_key)
-        copydb.upgrade(engine)
-        return engine, db_key
+        return HeldKey(_derive(key, DB_LABEL))
 
     def create(self, data_dir: Path, link_id: str) -> tuple[str, list[str], str]:
-        """A new copy key: the copy made empty, in a folder with a new random name, then
-        closed, since its maker may not be someone its shares name. Returns its public key,
+        """A new copy key: the copy's folder made empty, with a new random name, and left
+        locked, since its maker may not be someone its shares name. Returns its public key,
         the words, shown once, and the folder's name, for the Link row."""
         key, words = new_key()
         with self.lock:
             self.release(link_id)
             shutil.rmtree(folder(data_dir, link_id), ignore_errors=True)
             NAMES[link_id] = new_name()
-            engine, db_key = self._made(data_dir, link_id, key)
-            engine.dispose()
-            db_key.release()
+            self._made(data_dir, link_id, key).release()
         return public_of(key), words, NAMES[link_id]
 
     def applying(self, link_id: str) -> threading.Lock:
@@ -216,12 +213,11 @@ class Copies:
             return o
 
     def release(self, link_id: str) -> bool:
-        """Close the copy's connections and overwrite the key's bytes."""
+        """Overwrite the key's bytes; the copy's worker, told, closes it and overwrites its own."""
         with self.lock:
             o = self.open.pop(link_id, None)
             if o is None:
                 return False
-            o.engine.dispose()
             if o.db_key is not None:
                 o.db_key.release()
             for i in range(len(o.key)):

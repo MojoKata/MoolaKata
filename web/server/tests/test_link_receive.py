@@ -711,38 +711,17 @@ def test_with_no_receipt_left_to_ask_for_those_fetched_are_placed_in_the_open_co
     """S11.4: an exchange with no receipt left to ask for still places those fetched after
     their change in the copy, when it is open, where their rows wait for them; none arrived
     in this exchange."""
-    from sqlalchemy import insert
-
-    from moolakata.links import copydb
-
     calls = _peer_files(monkeypatch, {})
     link_id, _ = _link(server)
-    data_dir = server.config.data_dir
-    public, words, _ = server.copies.create(data_dir, link_id)
-    o = server.copies.unlock(data_dir, link_id, public, " ".join(words), "User_x", NOW)
+    _opened(server, link_id, ("Rcpt_1", ""))
     try:
-        with o.engine.begin() as conn:
-            conn.execute(
-                insert(copydb.File).values(
-                    id="Rcpt_1",
-                    itemId="Acct_1",
-                    fileName="",
-                    contentType="",
-                    length=1,
-                    sha256="h",
-                    meta="{}",
-                )
-            )
-        with server.db.tx(unscoped="test") as s:
-            s.add(LinkFile(linkId=link_id, fileId="Rcpt_1", missedAt=EARLIER, fileName="k.mkr"))
-            keys.public_of(s, server.keys.secrets)  # this server's link key, made as it first links
+        _fetched(server, link_id, ("Rcpt_1", "k.mkr"))
+        (copy.folder(server.config.data_dir, link_id) / "receipts" / "k.mkr").write_bytes(b"x")
         assert receive.fetch_missing(server, link_id) == 0
         assert calls == []
-        with o.engine.connect() as conn:
-            placed = conn.execute(select(copydb.File.c.fileName, copydb.File.c.contentType)).all()
-        # The file itself isn't there, so its type is unknown (S11.9.6.5).
-        assert placed == [("k.mkr", "application/octet-stream")]
-        assert _files(server, link_id) == {}
+        # Its bytes open to no receipt's type, so its type is unknown (S11.9.6.5).
+        assert _placed(server, link_id) == {"Rcpt_1": ("k.mkr", "application/octet-stream")}
+        assert _copy_names(server, link_id) == {"Rcpt_1": "k.mkr"}
     finally:
         server.copies.release(link_id)
 
@@ -751,9 +730,11 @@ def test_with_no_receipt_left_to_ask_for_those_fetched_are_placed_in_the_open_co
 
 
 def _opened(srv, link_id: str, *files: tuple[str, str]):
-    """The link's copy made and unlocked, each receipt record of `files` in it (its id and
-    its file's name, "" while it hasn't arrived), and this server's link key made as it is
-    when it first links. Released by the caller."""
+    """The link's copy made and unlocked, each receipt of `files` in it as an applied change
+    leaves it (its id and its file's name, "" while it hasn't arrived): its row in the copy, and
+    this server's record of it (`LinkFile`); and this server's link key made as it is when it
+    first links. Released by the caller."""
+    from copyview import copy_engine
     from sqlalchemy import insert
 
     from moolakata.links import copydb
@@ -761,40 +742,65 @@ def _opened(srv, link_id: str, *files: tuple[str, str]):
     data_dir = srv.config.data_dir
     public, words, _ = srv.copies.create(data_dir, link_id)
     o = srv.copies.unlock(data_dir, link_id, public, " ".join(words), "User_x", NOW)
-    with o.engine.begin() as conn:
+    with copy_engine(srv, link_id).begin() as conn:
         for fid, name in files:
             row = {"id": fid, "itemId": "Acct_1", "fileName": name, "contentType": ""}
             conn.execute(insert(copydb.File).values(**row, length=1, sha256="h", meta="{}"))
     with srv.db.tx(unscoped="test") as s:
+        for fid, name in files:
+            placed = {"fileName": name, "contentType": "image/png"} if name else {}
+            s.add(
+                LinkFile(
+                    linkId=link_id,
+                    fileId=fid,
+                    itemId="Acct_1",
+                    sha256="h",
+                    missedAt=None if name else EARLIER,
+                    **placed,
+                )
+            )
         keys.public_of(s, srv.keys.secrets)
     return o
 
 
-def _copy_names(o) -> dict[str, str]:
-    """The copy's receipt records: each id with its file's name."""
+def _copy_names(srv, link_id: str) -> dict[str, str]:
+    """The copy's receipt records, as its worker wrote them: each id with its file's name."""
+    from copyview import copy_engine
+
     from moolakata.links import copydb
 
-    with o.engine.connect() as conn:
+    with copy_engine(srv, link_id).connect() as conn:
         return dict(conn.execute(select(copydb.File.c.id, copydb.File.c.fileName)).all())
 
 
+def _placed(srv, link_id: str) -> dict[str, tuple]:
+    """This server's records of the copy's receipts: each id with its file's name and type."""
+    with srv.db.read(unscoped="test") as s:
+        return {
+            f.fileId: (f.fileName, f.contentType)
+            for f in s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
+        }
+
+
 def _fetched(srv, link_id: str, *names: tuple[str, str | None]) -> None:
-    """The link's receipts waiting to be placed: each id with the name it was fetched under,
-    None for one not yet fetched."""
+    """The link's receipts fetched after their change: each id with the name it was fetched
+    under, None for one not yet fetched, on its record, or a new one no applied change names
+    yet."""
     with srv.db.tx(unscoped="test") as s:
         for fid, name in names:
-            s.add(LinkFile(linkId=link_id, fileId=fid, missedAt=EARLIER, fileName=name))
+            row = receive._missing(s, link_id, fid)
+            row = row or LinkFile(linkId=link_id, fileId=fid, missedAt=EARLIER)
+            row.fileName = name
+            s.add(row)
 
 
 def test_a_receipt_fetched_is_placed_in_its_own_record_of_the_open_copy_alone(server, monkeypatch):
-    """S11.9.5.2: a receipt fetched after its change reaches the copy as soon as it is open,
-    in the one record of the copy that waits for it, and stops waiting. A record that already
-    has its file keeps it, and the receipt fetched for it counts as placed, its file deleted
-    (the owner's walk, #839); one still waiting for another receipt stays waiting, as does one
-    no record names yet, and another link's receipts are its own. Placing them is no use of the
-    copy by a person, so it doesn't put off when the copy locks (S11.9.4)."""
-    from moolakata.links import copy as lcopy
-
+    """S11.9.5.2: a receipt fetched after its change reaches the copy as soon as it is open and
+    its worker can run, in the one record of the copy that waits for it, and stops waiting. A
+    record that already has its file keeps it; one still waiting for another receipt stays
+    waiting, as does one no record names yet, and another link's receipts are its own. Placing
+    them is no use of the copy by a person, so it doesn't put off when the copy locks
+    (S11.9.4)."""
     now = [100.0]
     monkeypatch.setattr(server.copies, "clock", lambda: now[0])
     link_id, _ = _link(server)
@@ -802,15 +808,24 @@ def test_a_receipt_fetched_is_placed_in_its_own_record_of_the_open_copy_alone(se
     o = _opened(server, link_id, ("Rcpt_1", ""), ("Rcpt_2", ""), ("Rcpt_3", "had.mkr"))
     try:
         _fetched(server, other, ("Rcpt_2", "theirs.mkr"))
-        _fetched(server, link_id, ("Rcpt_1", "k1.mkr"), ("Rcpt_3", "k3.mkr"), ("Rcpt_4", None))
-        _fetched(server, link_id, ("Rcpt_5", "k5.mkr"))
-        d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
-        for name in ("k1.mkr", "k3.mkr", "had.mkr", "k5.mkr"):
+        _fetched(server, link_id, ("Rcpt_1", "k1.mkr"), ("Rcpt_4", None), ("Rcpt_5", "k5.mkr"))
+        d = copy.folder(server.config.data_dir, link_id) / "receipts"
+        for name in ("k1.mkr", "had.mkr", "k5.mkr"):
             (d / name).write_bytes(b"sealed")
         now[0] = 1000.0
         assert receive.place_arrived(server, link_id) is None
-        assert _copy_names(o) == {"Rcpt_1": "k1.mkr", "Rcpt_2": "", "Rcpt_3": "had.mkr"}
-        assert set(_files(server, link_id)) == {"Rcpt_4", "Rcpt_5"}
+        assert _copy_names(server, link_id) == {
+            "Rcpt_1": "k1.mkr",
+            "Rcpt_2": "",
+            "Rcpt_3": "had.mkr",
+        }
+        assert _placed(server, link_id) == {
+            "Rcpt_1": ("k1.mkr", "application/octet-stream"),
+            "Rcpt_2": (None, None),
+            "Rcpt_3": ("had.mkr", "image/png"),
+            "Rcpt_4": (None, None),
+            "Rcpt_5": ("k5.mkr", None),
+        }
         assert sorted(p.name for p in d.iterdir()) == ["had.mkr", "k1.mkr", "k5.mkr"]
         assert _files(server, other) == {"Rcpt_2": (0, None, True)}
         assert o.used == 100.0
@@ -826,11 +841,10 @@ def test_nothing_is_placed_while_the_copy_is_locked_or_no_receipt_has_been_fetch
     receive.place_arrived(server, locked)
     assert _files(server, locked) == {"Rcpt_1": (0, None, True)}
     link_id, _ = _link(server)
-    o = _opened(server, link_id, ("Rcpt_1", ""))
+    _opened(server, link_id, ("Rcpt_1", ""))
     try:
-        _fetched(server, link_id, ("Rcpt_1", None))
         receive.place_arrived(server, link_id)
-        assert _copy_names(o) == {"Rcpt_1": ""}
+        assert _copy_names(server, link_id) == {"Rcpt_1": ""}
         assert _files(server, link_id) == {"Rcpt_1": (0, None, False)}
     finally:
         server.copies.release(link_id)
@@ -850,14 +864,17 @@ def test_a_receipt_delivered_with_its_change_is_kept_sealed_in_the_copys_receipt
 
 
 def test_a_receipt_no_record_names_yet_holds_back_none_fetched_after_it(server):
-    """S11.9.5.2: a receipt fetched before any record of the copy names it waits for its
-    change, and those fetched after it are each placed in their own record all the same."""
+    """S11.9.5.2: a receipt fetched before any applied change names it waits for its change,
+    and those fetched after it are each placed in their own record all the same."""
     link_id, _ = _link(server)
-    o = _opened(server, link_id, ("Rcpt_2", ""))
+    _opened(server, link_id, ("Rcpt_2", ""))
     try:
         _fetched(server, link_id, ("Rcpt_1", "k1.mkr"), ("Rcpt_2", "k2.mkr"))
+        d = copy.folder(server.config.data_dir, link_id) / "receipts"
+        for name in ("k1.mkr", "k2.mkr"):
+            (d / name).write_bytes(b"sealed")
         assert receive.place_arrived(server, link_id) is None
-        assert _copy_names(o) == {"Rcpt_2": "k2.mkr"}
-        assert set(_files(server, link_id)) == {"Rcpt_1"}
+        assert _copy_names(server, link_id) == {"Rcpt_2": "k2.mkr"}
+        assert _placed(server, link_id)["Rcpt_1"] == ("k1.mkr", None)
     finally:
         server.copies.release(link_id)

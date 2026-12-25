@@ -5411,6 +5411,17 @@
           "household": {
             "$ref": "#/components/schemas/moolakata__ui__linked__Household"
           },
+          "inboxFull": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inboxfull"
+          },
           "locksInSeconds": {
             "anyOf": [
               {
@@ -32812,6 +32823,17 @@
             "title": "Downloadsallowed",
             "type": "boolean"
           },
+          "inboxFull": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inboxfull"
+          },
           "items": {
             "title": "Items",
             "type": "integer"
@@ -32926,11 +32948,6 @@
           "waiting": {
             "title": "Waiting",
             "type": "integer"
-          },
-          "waitingForUnlock": {
-            "default": false,
-            "title": "Waitingforunlock",
-            "type": "boolean"
           }
         },
         "required": [
@@ -39849,7 +39866,7 @@
     },
     "/ui/api/linked/{link_id}/files": {
       "get": {
-        "description": "The receipts that crossed with items shared with you (S11.5.1).",
+        "description": "The receipts that crossed with items shared with you (S11.5.1), as the copy's worker\nlists them.",
         "operationId": "files_ui_api_linked__link_id__files_get",
         "parameters": [
           {
@@ -39930,7 +39947,7 @@
     },
     "/ui/api/linked/{link_id}/files/{file_id}": {
       "get": {
-        "description": "A receipt, streamed through decryption into the answer: its plain bytes never touch the\ndisk, and its hash, signed at the source, is checked as it goes (S11.9.6.4, S11.9.6.5).",
+        "description": "A receipt, streamed through decryption into the answer: its plain bytes never touch the\ndisk, and its hash, signed at the source, is checked as it goes (S11.9.6.4, S11.9.6.5).\nWho it is shared with, its file, its type and its hash are this server's own records\n(`LinkedItem`, `LinkFile`): the copy's database is its worker's, which this server reads\nnothing of (S11.10.1).",
         "operationId": "file_ui_api_linked__link_id__files__file_id__get",
         "parameters": [
           {

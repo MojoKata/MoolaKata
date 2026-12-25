@@ -1,21 +1,23 @@
 """Linked copies' workers, as this server runs them (requirements S11.10): which release draws
-each link's copy, whether it can run here, the workers themselves, and the linked window
-reverse-proxied to them.
+each link's copy, whether it can run here, the workers themselves, the changes they apply and
+the linked window reverse-proxied to them.
 
 1. **Its release** is the source's, as its exchanges name it (`Link.peerVersion`). This
    server's own release needs nothing fetched: its worker runs this server's own code. Any
    other runs from its bundle (`releases.catalog`), once the admin has allowed downloads for
    the link (S11.10.2), however old, if it was published. One published more than 12 months
    ago is still drawn, with a notice asking its source to update (S11.10.5).
-2. **Taking data**: a copy takes everything its pulls bring whether or not a worker can run
-   its release yet, so its data stays current (S11.10.4); only a locked copy's inbox at its
-   cap (*waiting for an unlock*, S11.9.5.4) takes no data: its exchanges send `registryOnly`,
-   so only what is shared and removed arrives (S11.4, link-protocol.md §4.4.6), and the first
-   exchange after the unlock carries on from the last change it took. `blocked` is what the
-   exchange asks.
+2. **Taking data**: a copy takes everything its pulls bring into its inbox, whether or not it
+   is unlocked or a worker can run its release yet (S11.9.5, S11.10.4); the inbox is applied
+   once both hold (`changes.apply`). Only an inbox at its cap takes no data: its exchanges
+   send `registryOnly`, so only what is shared and removed arrives (S11.4, link-protocol.md
+   §4.4.6), and the first exchange after its inbox is applied carries on from the last change
+   it took. `blocked` is what the exchange asks, and the sync state says what is needed:
+   *waiting for an unlock*, or *inbox full:* and what's missing (S11.9.5.4, S12.10.6).
 3. **A worker** serves every link whose source runs its release, sandboxed (`worker.py`); it
-   starts when one of those copies is first viewed while unlocked, is handed the copy's
-   database key then, and stops once none of its copies is open (S11.10.1).
+   starts when one of those copies is viewed or has changes to apply while unlocked, is handed
+   the copy's database key then, and stops once none of its copies is open (S11.10.1). The
+   copy's database is its alone: this server reads none of its tables.
 4. **The window** (S12.10): its reads go to the worker as they came, path and query unchanged,
    with the person viewing named in `MK-Viewer`, after this server has checked that the
    copy's shares name them and the copy is unlocked. So do its page and its files, from the
@@ -31,7 +33,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import clock
+from .. import clock, exactjson
 from ..receipts.reading import Worker as _Pipe
 from ..releases import catalog, published_kind, this_arch
 from .changes import MAX_BYTES, MAX_CHANGES, waiting
@@ -40,6 +42,13 @@ from .copy import folder
 # How long a window's read may take in the worker, in seconds.
 READ_LIMIT = 60
 START_LIMIT = 120
+# How long a batch of an apply may take in the worker, in seconds: a tuning value no
+# requirement names, well past the time a batch of APPLY_BATCH bytes takes.
+APPLY_LIMIT = 600  # pragma: no mutate
+# The most of the changes' JSON one batch of an apply carries, well under the worker's frame.
+APPLY_BATCH = 16 * 1024 * 1024  # pragma: no mutate
+# What Worker.job answers when its process couldn't start: the release can't run here now.
+NOT_STARTED = "the worker couldn't start"
 
 # The states of a copy's release, as Settings and the window say them (S11.7.3, S12.10.6).
 READY = "ready"
@@ -130,7 +139,7 @@ def _installed(data_dir: Path, version: str) -> dict | None:
 
 
 def at_cap(data_dir: Path, link_id: str) -> bool:
-    """The inbox of a locked copy at its cap: 1,000 changes or 500 MB (S11.9.5.4)."""
+    """A copy's inbox at its cap: 1,000 changes or 500 MB (S11.9.5.4)."""
     have = waiting(data_dir, link_id)
     if len(have) >= MAX_CHANGES:
         return True
@@ -138,21 +147,27 @@ def at_cap(data_dir: Path, link_id: str) -> bool:
 
 
 def blocked(srv, link) -> str | None:
-    """Why this link's copy takes no data now, or None when it does: its exchanges then send
-    `registryOnly` (link-protocol.md §4.3.2). Only a locked copy's inbox at its cap does
-    (S11.9.5.4): a copy whose release can't run yet still takes everything (S11.10.4). A link
-    with no copy yet is never blocked: a pull without a copy key keeps the registry alone
-    anyway (§4.4.4)."""
-    if not link.copyPublicKey:
+    """Why this link's copy takes no data now, as its sync state says it, or None when it does:
+    its exchanges then send `registryOnly` (link-protocol.md §4.3.2). Only an inbox at its cap
+    does (S11.9.5.4), until it is applied, which needs the copy unlocked and a worker for its
+    release (S11.10.4): what's missing for the release is named first, as an unlock alone
+    doesn't apply it; an unlocked copy whose ready release still left it full has a worker
+    that couldn't apply it. A link with no copy yet is never blocked: a pull without a copy key
+    keeps the registry alone anyway (§4.4.4)."""
+    if not link.copyPublicKey or not at_cap(srv.config.data_dir, link.id):
         return None
-    if srv.copies.get(link.id, for_person=False) is None and at_cap(srv.config.data_dir, link.id):
+    r = release_of(srv, link)
+    if not r.ready:
+        return f"inbox full: {r.missing()}"
+    if srv.copies.get(link.id, for_person=False) is None:
         return "waiting for an unlock"
-    return None
+    return "inbox full: its worker couldn't apply it"
 
 
 def ahead(srv, link) -> bool:
     """Fetch the link's release now if it isn't here and may be fetched, so its worker is
-    ready before the first change in its schema is applied (S11.10.3)."""
+    ready before the first change in its schema is applied (S11.10.3); once it is, what waits
+    in the copy's inbox is applied (S11.10.4)."""
     version = link.peerVersion
     if (
         not version
@@ -163,7 +178,14 @@ def ahead(srv, link) -> bool:
         or this_arch() is None
     ):
         return False
-    return catalog.fetch_soon(srv, version)
+    link_id = link.id
+
+    def done() -> None:
+        from .changes import apply_waiting
+
+        apply_waiting(srv, link_id)
+
+    return catalog.fetch_soon(srv, version, done)
 
 
 def command(srv, version: str | None) -> list[str] | None:
@@ -237,9 +259,12 @@ class Worker(_Pipe):
                     self._start()
                 except OSError, ValueError, EOFError, TimeoutError, MemoryError:
                     self.stop()
-                    return {"error": "the worker couldn't start"}
+                    return {"error": NOT_STARTED}
             self._n += 1
-            head = json.dumps({"op": op, "id": self._n, **params}).encode()
+            # Exact numbers, as the changes an apply hands it carry them (S13.8.2).
+            head = exactjson.dumps(
+                {"op": op, "id": self._n, **params}, separators=(",", ":")
+            ).encode()
             deadline = time.monotonic() + limit
             try:
                 self._send(len(head).to_bytes(4, "big") + head, deadline)
@@ -322,23 +347,11 @@ class WindowError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
-def forward(
-    srv,
-    link,
-    viewer: str,
-    method: str,
-    path: str,
-    query: str,
-    body: bytes = b"",
-    accept: str = "application/json",
-    page: tuple[tuple[str, str], ...] = (),
-):
-    """A read of the linked window, reverse-proxied to the worker of the copy's release:
-    returns its status, headers and body. The caller has checked the person and the unlock.
-    A request for its page names, in `page`, where its files are and its import map's nonce
-    (`mk-base`, `mk-nonce`), which this server's policy for the page allows."""
-    import base64
-
+def opened(srv, link) -> Worker:
+    """The worker of the copy's release, with the copy open in it: started, and handed the
+    copy's database key, if it hasn't it open yet, which migrates the copy forward with that
+    release's own revisions (S11.9.11). Raises WindowError when it can't be: the release can't
+    run here yet (S11.10.4), the copy is locked, or its worker couldn't open it."""
     r = release(srv, link)
     if not r.ready:
         raise WindowError(409, "cant-show", r.missing() or "")
@@ -360,6 +373,27 @@ def forward(
         if "error" in out:
             raise WindowError(503, "worker", f"Its copy couldn't be opened: {out['error']}")
         w.opened.add(link.id)
+    return w
+
+
+def forward(
+    srv,
+    link,
+    viewer: str,
+    method: str,
+    path: str,
+    query: str,
+    body: bytes = b"",
+    accept: str = "application/json",
+    page: tuple[tuple[str, str], ...] = (),
+):
+    """A read of the linked window, reverse-proxied to the worker of the copy's release:
+    returns its status, headers and body. The caller has checked the person and the unlock.
+    A request for its page names, in `page`, where its files are and its import map's nonce
+    (`mk-base`, `mk-nonce`), which this server's policy for the page allows."""
+    import base64
+
+    w = opened(srv, link)
     out = w.job(
         "http",
         method=method,
@@ -379,25 +413,6 @@ def forward(
         ]
         return status, headers, base64.b64decode(out.get("body") or "")
     raise WindowError(503, "worker", "Its window answered in no shape this server reads.")
-
-
-def migrate(srv, link, release: dict | None = None) -> dict:
-    """Bring the copy to its release's revision with that release's own (S11.9.11): the worker
-    of `release` (a change's `{version, revision}`, link-protocol.md §4.4; else the release its
-    source last named) opens it, which migrates it forward. Called at the apply of a change
-    whose revision is later than the copy's, which goes by the copy's revision afterwards and
-    not by this answer; the answer says what was done, or why not."""
-    r = release_of(srv, link, (release or {}).get("version") if isinstance(release, dict) else None)
-    o = srv.copies.get(link.id, for_person=False)
-    if not r.ready or o is None or o.db_key is None:
-        return {"error": r.state if not r.ready else "locked"}
-    w = workers(srv).get(srv, r.version or srv.version, link.id)
-    if w is None:
-        return {"error": DOWNLOADING}
-    out = w.job("open", link=link.id, key=o.db_key.text())
-    if "error" not in out:
-        w.opened.add(link.id)
-    return out
 
 
 def hosts(s) -> list[str]:

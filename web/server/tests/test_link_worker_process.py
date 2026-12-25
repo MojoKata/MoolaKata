@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import insert, select
 
 from moolakata import sandbox
 from moolakata.links import copydb, worker, workers
@@ -105,6 +105,114 @@ def test_the_loop_opens_migrates_serves_and_closes_a_copy(monkeypatch, tmp_path)
     assert by[11]["status"] == 422, "a required query missing answers as its route does"
 
 
+def _part(n: int, **body) -> dict:
+    """One opened change, as the server hands it to the worker to apply (S11.9.5.3)."""
+    since = n - 1 if n > 1 else None
+    return {"change": {"upTo": n, "from": since, "asOf": "2026-12-22T10:00:00+00:00", **body}}
+
+
+def test_the_loop_applies_the_inbox_in_one_transaction_and_places_late_receipts(
+    monkeypatch, tmp_path
+):
+    """S11.9.5.3, S11.10.1: how far the copy has come, for the server's order check; an apply's
+    batches written in one transaction the last commits, from the copy as the server read it
+    and recorded at the server's time; a late receipt placed in its row; an apply under way
+    given up when the copy closes, and one from where the copy no longer is refused."""
+    copy = tmp_path / "copy"
+    _copy(copy)
+    key = f"x'{KEY.hex()}'"
+    item = {"id": "Acct_y", "kind": "account", "ownerName": "Jo", "version": 1}
+    receipt = {"id": "F1", "itemId": "Acct_y", "sha256": "a" * 64, "length": 3}
+    at = "2026-12-24T09:00:00+00:00"
+    got, _ = _run(
+        monkeypatch,
+        {"folders": {"L": str(copy)}},
+        {"id": 1, "op": "applied", "link": "L"},
+        {"id": 2, "op": "open", "link": "L", "key": key},
+        {"id": 3, "op": "applied", "link": "L"},
+        {"id": 4, "op": "apply", "link": "L", "after": None, "last": False, "appliedAt": at,
+         "changes": [_part(1, items=[item], files=[receipt])]},
+        {"id": 5, "op": "applied", "link": "L"},
+        {"id": 6, "op": "apply", "link": "L", "last": True, "appliedAt": at,
+         "changes": [_part(2, cursor={"at": 1}), {**_part(2), "registryOnly": True}]},
+        {"id": 7, "op": "applied", "link": "L"},
+        {"id": 8, "op": "place", "link": "L",
+         "files": {"F1": {"fileName": "f.mkr", "contentType": "image/png"}, "F9": {
+             "fileName": "x.mkr", "contentType": "image/png"}}},
+        {"id": 9, "op": "http", "method": "GET", "path": "/ui/api/linked/L/files/F1",
+         "headers": [["mk-viewer", "User_jane"]]},
+        {"id": 10, "op": "apply", "link": "L", "after": None, "last": True, "changes": []},
+        {"id": 11, "op": "apply", "link": "L", "after": 2, "last": False,
+         "changes": [_part(3, items=[{**item, "id": "Acct_z"}])]},
+        {"id": 12, "op": "close", "link": "L"},
+        {"id": 13, "op": "open", "link": "L", "key": key},
+        {"id": 14, "op": "applied", "link": "L"},
+        {"id": 15, "op": "http", "method": "GET", "path": "/ui/api/linked/L/items",
+         "headers": [["mk-viewer", "Jo"]]},
+    )  # fmt: skip
+    by = {a["id"]: a for a in got[1:]}
+    assert by[1]["error"] == "the worker failed (LookupError)", "not open: nothing to read"
+    assert by[3] == {"done": 0, "last": None, "id": 3}
+    assert by[4] == {"applied": 1, "id": 4}
+    assert by[5] == {"done": 0, "last": None, "id": 5}, "not committed until its last batch"
+    assert by[6] == {"applied": 2, "id": 6}
+    last = {"n": 2, "upTo": 2, "since": 1, "more": True}
+    assert by[7] == {"done": 1, "last": last, "id": 7}, "removals alone record nothing"
+    assert by[8] == {"placed": 1, "id": 8}, "only a row there takes one"
+    import base64
+
+    row = json.loads(base64.b64decode(by[9]["body"]))
+    assert by[9]["status"] == 404, "Acct_y names nobody: not shared with jane"
+    assert row["code"] == "not-shared"
+    assert by[10]["error"] == "the worker failed (LookupError)", "the copy moved on"
+    assert by[11] == {"applied": 1, "id": 11}
+    assert by[12] == {"closed": True, "id": 12}
+    assert by[14]["last"]["n"] == 2, "closed mid-apply: none of it kept"
+    engine = make_engine(copy / "shared.db", HeldKey(KEY))
+    with engine.connect() as conn:
+        files = conn.execute(select(copydb.File.c.fileName, copydb.File.c.contentType)).all()
+        when = conn.execute(select(copydb.Applied.c.appliedAt)).scalars().all()
+    engine.dispose()
+    assert files == [("f.mkr", "image/png")] and when == [at, at]
+
+
+def test_a_receipts_row_is_answered_to_the_person_its_item_names(monkeypatch, tmp_path):
+    """S11.5.1: one receipt's row, as the list has it, for the name it is shown under; only to
+    the person its item names."""
+    import base64
+
+    copy = tmp_path / "copy"
+    _copy(copy)
+    engine = make_engine(copy / "shared.db", HeldKey(KEY))
+    with engine.begin() as conn:
+        conn.execute(
+            insert(copydb.File).values(
+                id="F1", itemId="Acct_x", fileName="f.mkr", contentType="image/png", length=3,
+                sha256="a" * 64, meta='{"fileName": "lunch.png"}',
+            )
+        )  # fmt: skip
+    engine.dispose()
+
+    def ask(n: int, who: str) -> dict:
+        path = "/ui/api/linked/L/files/F1"
+        return {"id": n, "op": "http", "method": "GET", "path": path,
+                "headers": [["mk-viewer", who]]}  # fmt: skip
+
+    got, _ = _run(
+        monkeypatch,
+        {"folders": {"L": str(copy)}},
+        ask(1, "User_jane"),
+        {"id": 2, "op": "open", "link": "L", "key": f"x'{KEY.hex()}'"},
+        ask(3, "User_jane"),
+        ask(4, "User_john"),
+    )
+    by = {a["id"]: a for a in got[1:]}
+    assert by[1]["status"] == 423, "locked"
+    row = json.loads(base64.b64decode(by[3]["body"]))
+    assert (row["meta"]["fileName"], row["arrived"]) == ("lunch.png", True)
+    assert by[4]["status"] == 404
+
+
 def test_a_copy_a_later_release_wrote_is_refused_and_left_as_it_is(monkeypatch, tmp_path):
     copy = tmp_path / "copy"
     _copy(copy)
@@ -136,10 +244,13 @@ def test_the_lock_down_gives_up_sockets_files_and_dumps(monkeypatch, tmp_path):
     monkeypatch.setattr(sandbox, "not_dumpable", lambda: True)
     monkeypatch.setattr(sandbox, "no_network", lambda: True)
     monkeypatch.setattr(
-        sandbox, "read_only", lambda roots, writable: seen.update(w=writable) or False
+        sandbox,
+        "read_only",
+        lambda roots, writable, filed: seen.update(w=writable, f=filed) or False,
     )
     assert worker._lock_down([tmp_path]) == {"seccomp": True, "landlock": False, "core": True}
-    assert seen["w"] == [Path("/dev"), tmp_path]
+    # Its copies' folders alone: their databases' journals made and removed there (S11.10.1).
+    assert (seen["w"], seen["f"]) == ([Path("/dev")], [tmp_path])
 
 
 # --- the server's side ---------------------------------------------------------------------------
@@ -332,12 +443,14 @@ def test_a_worker_that_starts_but_isnt_ready_is_stopped(tmp_path):
         w.stop()
 
 
-def test_migrating_waits_for_a_worker_of_its_release(tmp_path, monkeypatch):
-    """S11.9.11: a copy is migrated by its release's own worker; with none to be had for it,
-    nothing is done, and the answer says its release is on its way."""
+def test_opening_a_copy_waits_for_a_worker_of_its_release(tmp_path, monkeypatch):
+    """S11.9.11, S11.10.4: a copy is opened, and migrated, by its release's own worker; with
+    none to be had for it, nothing is done, and it says its release is on its way."""
     srv = _server(tmp_path)
     monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: None)
-    assert workers.migrate(srv, LINK) == {"error": workers.DOWNLOADING}
+    with pytest.raises(workers.WindowError) as e:
+        workers.opened(srv, LINK)
+    assert (e.value.code, e.value.message) == ("cant-show", "downloading it")
 
 
 # --- the window's routes, in the worker ---------------------------------------------------------

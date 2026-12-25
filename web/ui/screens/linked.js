@@ -230,6 +230,18 @@ function HouseAvatar({ h, size }) {
 }
 
 /**
+ * A linked copy's sync line (S11.9.5.5): when it last synced and the changes waiting, a locked
+ * copy saying so; at the inbox's cap, what applying them needs instead (S12.10.6).
+ * @param {any} st @param {boolean} locked
+ */
+function syncLine(st, locked) {
+  const synced = `synced ${ago(st.pulledAt || st.household.syncedAt)}`;
+  if (st.inboxFull) return `${synced} · ${st.inboxFull}`;
+  const waiting = st.waiting ? ` · ${st.waiting} change${st.waiting === 1 ? '' : 's'} waiting` : '';
+  return `${synced}${waiting}${locked ? ' · locked' : ''}`;
+}
+
+/**
  * Can't show yet (S12.10.6, S11.10.4): no worker runs its source's release here, so the window
  * shows only the household, its sync line and what's missing.
  * @param {{ st: any }} p
@@ -241,9 +253,7 @@ function CantShow({ st }) {
     <div class="card locked-card" data-help="cant-show">
       <${HouseAvatar} h=${h} size=${56} />
       <h3>${h.name}</h3>
-      <p class="small dim">synced ${ago(st.pulledAt || h.syncedAt)}${st.waiting
-        ? ` · ${st.waiting} change${st.waiting === 1 ? '' : 's'} waiting`
-        : ''}</p>
+      <p class="small dim">${syncLine(st, false)}</p>
       <p>${h.serverName} runs MoolaKata ${st.release}, which this server can’t show yet: ${st
         .releaseMissing}.</p>
     </div>
@@ -267,9 +277,7 @@ function Locked({ id, st, reload }) {
   }}>
     <${HouseAvatar} h=${h} size=${56} />
     <h3>${h.name}</h3>
-    <p class="small dim">synced ${ago(st.pulledAt || h.syncedAt)}${
-    st.waiting ? ` · ${st.waiting} change${st.waiting === 1 ? '' : 's'} waiting` : ''
-  } · locked</p>
+    <p class="small dim">${syncLine(st, true)}</p>
     ${
     st.hasKey
       ? html`

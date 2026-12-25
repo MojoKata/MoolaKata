@@ -949,6 +949,7 @@
  * @property {(string | null)} [release]
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
+ * @property {(string | null)} [inboxFull]
  */
 
 /**
@@ -6693,7 +6694,7 @@
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
  * @property {boolean} [downloadsAllowed]
- * @property {boolean} [waitingForUnlock]
+ * @property {(string | null)} [inboxFull]
  */
 
 /**

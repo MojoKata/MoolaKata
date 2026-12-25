@@ -48,7 +48,9 @@
        totals, charts, search, portfolios, budgets, taxes or Activity, but for S11.8's records
        of the link, which name kinds, owners and counts, never an item's name.
     6. **Can't show yet**: while no worker can run the source's release (S11.10.4), the
-       window shows only the household's name and avatar, its sync line and what's missing:
+       window shows only the household's name and avatar, its sync line (at the inbox's cap,
+       *synced 2 days ago · inbox full: allow downloads in Settings › Linked Servers*,
+       S11.9.5.5) and what's missing:
        *doe-parents runs MoolaKata 1.6, which this server can't show yet: allow downloads in
        Settings › Linked Servers*. A source on a release more than 12 months old is shown, with
        a notice under the header strip: *doe-parents runs MoolaKata 1.2 from March 2025: ask

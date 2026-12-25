@@ -49,6 +49,7 @@ LANDLOCK_CREATE_RULESET, LANDLOCK_ADD_RULE, LANDLOCK_RESTRICT_SELF = 444, 445, 4
 LANDLOCK_CREATE_RULESET_VERSION = 1
 LANDLOCK_RULE_PATH_BENEATH = 1
 FS_EXECUTE, FS_WRITE_FILE, FS_READ_FILE, FS_READ_DIR = 1, 2, 4, 8
+FS_REMOVE_FILE, FS_MAKE_REG = 32, 256
 FS_ALL_V1 = (1 << 13) - 1  # every right of Landlock's first version
 READ = FS_EXECUTE | FS_READ_FILE | FS_READ_DIR
 
@@ -161,9 +162,15 @@ def landlock_abi() -> int:
     return int(v) if v > 0 else 0
 
 
-def read_only(roots: list[Path], writable: list[Path] = (), refuse: Path | None = None) -> bool:
+def read_only(
+    roots: list[Path],
+    writable: list[Path] = (),
+    refuse: Path | None = None,
+    filed: list[Path] = (),
+) -> bool:
     """Landlock: from now on this process reads only beneath `roots` (and writes only beneath
-    `writable`), so the data directory, which no root contains, is closed to it. A root that
+    `writable`, and makes and removes files only beneath `filed`, its database's own journal
+    among them), so the data directory, which no root contains, is closed to it. A root that
     contains `refuse` is left out. False where the kernel has no Landlock."""
     if landlock_abi() < 1:
         return False
@@ -178,6 +185,7 @@ def read_only(roots: list[Path], writable: list[Path] = (), refuse: Path | None 
         return False
     try:
         rules = [(p, READ) for p in roots] + [(p, READ | FS_WRITE_FILE) for p in writable]
+        rules += [(p, READ | FS_WRITE_FILE | FS_MAKE_REG | FS_REMOVE_FILE) for p in filed]
         for path, access in rules:
             path = Path(path)
             if refuse is not None and (refuse == path or path in refuse.parents):

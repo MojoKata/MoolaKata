@@ -20,9 +20,8 @@ from .keys import unb64
 
 
 def _missing(s, link_id: str, file_id: str):
-    """The row saying a receipt's file hasn't reached the copy yet, if there is one."""
-    from ..store.entities.links import LinkFile
-
+    """This server's record of one of the copy's receipts (`LinkFile`), if it has one: placed
+    in the copy, or not yet arrived."""
     return s.scalars(
         select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileId == file_id)
     ).first()
@@ -100,12 +99,17 @@ def take(
         link = s.get(Link, link_id)
         now = clock.now()
         for fid in names:
+            # Arrived with this change: named in the inbox until it is applied. A receipt in
+            # the copy already keeps its record until then.
             row = _missing(s, link_id, fid)
-            if row is not None:
+            if row is not None and row.contentType is None:
                 s.delete(row)
         for fid, why in failed.items():
             row = _missing(s, link_id, fid) or LinkFile(linkId=link_id, fileId=fid, missedAt=now)
+            if row.contentType is not None:
+                continue  # in the copy already: it stays as it is (S11.9.5.2)
             row.fileName, row.tries, row.error = None, row.tries + 1, why
+            row.missedAt = row.missedAt or now
             s.add(row)
         local = set(s.scalars(select(User.id).where(User.linkId.is_(None))))
         if full:
@@ -304,6 +308,7 @@ def forget(srv, link_id: str) -> None:
     with srv.db.tx(unscoped="links.receive: forget") as s:
         s.execute(sql_delete(LinkedItem).where(LinkedItem.linkId == link_id))
         s.execute(sql_delete(LinkSent).where(LinkSent.linkId == link_id))
+        s.execute(sql_delete(LinkFile).where(LinkFile.linkId == link_id))
         link = s.get(Link, link_id)
         if link is not None:
             link.copyPublicKey = link.copyKeyAt = link.copyKeyById = None
@@ -387,15 +392,23 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
 
 
 def place_arrived(srv, link_id: str) -> None:
-    """Receipts fetched after their change: put into the open copy, where its rows wait for
-    them as not arrived. One whose record already holds its file counts as placed, and the
-    file fetched for it goes (S11.9.5.2). A copy that is locked gets them when it is next
-    unlocked."""
-    from sqlalchemy import update
+    """Receipts fetched after their change: placed in the copy, where their rows wait for them
+    as not arrived, once it is unlocked and its worker can run (S11.9.5.2, S11.10.4); one whose
+    change waits in the inbox is placed once that is applied. One apply or placing of a copy
+    at a time."""
+    with srv.copies.applying(link_id):
+        _place(srv, link_id)
 
-    from . import copydb
-    from .copies import receipt_files
-    from .copy import folder
+
+def _place(srv, link_id: str) -> None:
+    """`place_arrived`, under the copy's apply lock: each receipt typed here from its bytes as
+    this server opens it (S11.9.6.5), the copy's worker told its name and type, then its record
+    here (`LinkFile`) made the one it is served from. One whose file is gone is asked for again
+    (S11.4)."""
+    from . import workers
+    from .changes import _type_of
+    from .copy import folder, private_key
+    from .keys import direction, fingerprint, public_of
 
     o = srv.copies.get(link_id, for_person=False)
     if o is None:
@@ -405,45 +418,50 @@ def place_arrived(srv, link_id: str) -> None:
             s.scalars(
                 ordered(
                     select(LinkFile).where(
-                        LinkFile.linkId == link_id, LinkFile.fileName.is_not(None)
+                        LinkFile.linkId == link_id,
+                        LinkFile.fileName.is_not(None),
+                        LinkFile.contentType.is_(None),
+                        LinkFile.itemId.is_not(None),
                     ),
                     "default",
                 )
             )
         )
+        link = s.get(Link, link_id)
+        peer = unb64(link.peerKey)
+        way = direction(fingerprint(peer), fingerprint(public_of(s, srv.keys.secrets)))
     if not rows:
         return
-    from .changes import received_type
-
     d = folder(srv.config.data_dir, link_id) / "receipts"
-    placed, spare = [], []
-    with o.engine.begin() as conn:
-        for r in rows:
-            held = conn.execute(
-                select(copydb.File.c.fileName).where(copydb.File.c.id == r.fileId)
-            ).scalar()
-            if held == "":
-                conn.execute(
-                    update(copydb.File)
-                    .where(copydb.File.c.id == r.fileId)
-                    .values(
-                        fileName=r.fileName,
-                        contentType=received_type(srv, o, link_id, r.fileId, d / r.fileName),
-                    )
-                )
-            elif held is None:
-                continue  # no record waits for it yet: it waits for its change
-            elif held != r.fileName:
-                spare.append(r.fileName)
-            placed.append(r.fileId)
+    here = [r for r in rows if (d / r.fileName).is_file()]
+    lost = [r.fileId for r in rows if not (d / r.fileName).is_file()]
+    if lost:
+        with srv.db.tx(unscoped="links.receive: place arrived") as s:
+            for row in filter(None, (_missing(s, link_id, fid) for fid in lost)):
+                row.fileName = None
+    if not here:
+        return
+    try:
+        w = workers.opened(srv, link)
+    except workers.WindowError:
+        return  # no worker can run its release yet: placed once one can
+    priv = private_key(bytes(o.key))
+    files = {
+        r.fileId: {
+            "fileName": r.fileName,
+            "contentType": _type_of(priv, way, r.fileId, d / r.fileName),
+        }
+        for r in here
+    }
+    if "error" in w.job("place", link=link_id, files=files):
+        return  # placed at the next try
     with srv.db.tx(unscoped="links.receive: place arrived") as s:
-        for fid in placed:
+        for fid, f in files.items():
             row = _missing(s, link_id, fid)
-            if row is not None:
-                s.delete(row)
-    store = receipt_files(srv, link_id)
-    for name in spare:
-        store.remove(name)
+            if row is None or row.fileName != f["fileName"]:
+                continue  # taken again meanwhile by a change that sends it: that one places it
+            row.contentType = f["contentType"]
+            row.missedAt, row.error, row.tries = None, None, 0
 
 
 def keep_delivered(srv, link_id: str, chunks) -> str:
