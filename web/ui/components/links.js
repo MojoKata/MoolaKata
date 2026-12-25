@@ -212,22 +212,33 @@ const linkColumns = (rows, fmt, act, pause) => [
 
 // The server's words for an inbox at its cap whose worker couldn't apply it (S11.9.5.5).
 const COULDNT_APPLY = "inbox full: its worker couldn't apply it";
+// The step a locked copy's full inbox waits on first, as the server says it (S11.9.5.5).
+const UNLOCK = 'waiting for an unlock';
+// Why a copy's worker folder past the size admins are alerted at is said (S11.7.3).
+const WORKER_LARGE = "Its worker's own folder has passed 2 GB. Reset Copy starts it over.";
 
 /**
- * Why the inbox at its cap takes no more data (S11.9.5.4): waiting for an unlock, for what
- * applying it needs (S11.10.4, S12.10.6), or, unlocked with its release ready, for its worker,
- * which couldn't apply it (S11.9.5.3, S11.9.5.5).
+ * Why the inbox at its cap takes no more data (S11.9.5.4): each step applying it still waits
+ * on, an unlock and what its release needs (S11.10.4, S12.10.6), each gone once done; or,
+ * unlocked with its release ready, its worker, which could not apply it (S11.9.5.3,
+ * S11.9.5.5).
  * @param {any} l
  */
 function inboxFullWhy(l) {
   const full = l.linkedCopy.inboxFull;
-  const until = full === 'waiting for an unlock'
-    ? 'Waiting for an unlock: no more data is pulled until someone unlocks the copy.'
-    : full === COULDNT_APPLY
-    ? "No more data is pulled until its changes are applied: its worker couldn't apply them, " +
+  const steps = full.replace(/^inbox full: /, '').split(', and ');
+  const locked = steps[0] === UNLOCK;
+  const missing = steps.filter((x) => x !== UNLOCK).join(', and ');
+  const release = `the release ${l.peerName} runs: ${missing}`;
+  const until = full === COULDNT_APPLY
+    ? 'No more data is pulled until its changes are applied: its worker could not apply them, ' +
       'and each exchange tries again.'
-    : 'No more data is pulled until its changes are applied, which needs the release ' +
-      `${l.peerName} runs: ${full.replace(/^inbox full: /, '')}.`;
+    : locked && missing
+    ? 'Waiting for an unlock, and for ' + release + '. No more data is pulled until its ' +
+      'changes are applied.'
+    : locked
+    ? 'Waiting for an unlock: no more data is pulled until someone unlocks the copy.'
+    : `No more data is pulled until its changes are applied, which needs ${release}.`;
   return `${until} What is shared and removed still arrives, and the next pull after the ` +
     'changes are applied carries on from here.';
 }
@@ -292,9 +303,16 @@ const copyColumns = (fmt, act, reload) => [
     value: (/** @type {any} */ l) => l.linkedCopy.sizeBytes,
     cell: (/** @type {any} */ l) => {
       const c = l.linkedCopy;
-      return html`<span class="small">${size(c.sizeBytes)}${
-        c.receipts ? ` · ${c.receipts} receipt${c.receipts === 1 ? '' : 's'}` : ''
-      }</span>`;
+      const files = c.receipts ? ` · ${c.receipts} file${c.receipts === 1 ? '' : 's'}` : '';
+      const worker = `its worker: ${size(c.workerBytes || 0)}`;
+      const large = c.workerLarge
+        ? html`
+          <div>
+            <${StatePill} tone="warn" why=${WORKER_LARGE}>large</${StatePill}></div>
+        `
+        : '';
+      return html`<span class="small">${size(c.sizeBytes)}${files}<div
+          class="dim" data-help="worker-folder">${worker}</div>${large}</span>`;
     },
   },
   {

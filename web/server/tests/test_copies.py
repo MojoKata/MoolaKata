@@ -63,9 +63,9 @@ def test_an_admin_makes_the_words_and_a_named_person_unlocks_with_them(server, s
     assert len(words) == 12
     again = admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
     assert again.status_code == 409
-    path = lcopy.database(server.config.data_dir, link_id) / lcopy.DB_FILE
-    # Made empty, its tables its worker's to make (S11.10.1).
-    assert path.exists() and path.stat().st_size == 0
+    path = lcopy.worker_folder(server.config.data_dir, link_id) / lcopy.DB_FILE
+    # Its folders made, its database its worker's to make (S11.10.1).
+    assert path.parent.is_dir() and not path.exists()
     with server.db.read(unscoped="test") as s:
         row = s.get(Link, link_id)
         assert row.copyPublicKey and " ".join(words) not in str(vars(row))
@@ -154,29 +154,41 @@ def test_an_unused_copy_locks_and_reset_starts_again(server, setup):
 
 
 def test_files_no_row_names_are_swept_once_old_enough(server, setup):
-    # A crash's leftovers go; a file still arriving, or delivered for a change to come,
-    # stays (S11.9.6.6).
+    # A crash's leftovers go: a staged blob no record names, a fetch half written, a delivered
+    # file no change came for; a file still arriving, or delivered for a change to come,
+    # stays (S11.9.6.6). A copy locked is swept the same: its records are this server's.
     import os
     import time
 
     from moolakata.links import copies
     from moolakata.links.routes import DELIVERED
 
-    link_id, admin, jane, _ = setup
-    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
-    jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
+    link_id, admin, _, _ = setup
+    admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
+    data = server.config.data_dir
+    files = lcopy.handoff(data, link_id, "files")
+    fetching = lcopy.private(data, link_id, "server", "fetching")
+    incoming = lcopy.private(data, link_id, "server", "incoming")
     old = time.time() - 3600
-    for name in ("left.mkr", "half.mkr.tmp", "waiting.mkr", "new.mkr"):
+    made = [
+        (files, "left.mkr"),
+        (files, "new.mkr"),
+        (fetching, "half.tmp"),
+        (incoming, "waiting.mkr"),
+        (incoming, "lost.mkr"),
+    ]
+    for d, name in made:
         (d / name).write_bytes(b"x")
         if name != "new.mkr":
             os.utime(d / name, (old, old))
     DELIVERED.put(link_id, "Rcpt_1", "waiting.mkr")
     try:
-        assert copies.orphans(server, link_id) == 2
+        assert copies.orphans(server, link_id) == 3
     finally:
         DELIVERED.take(link_id)
-    assert sorted(p.name for p in d.iterdir()) == ["new.mkr", "waiting.mkr"]
+    assert [p.name for p in files.iterdir()] == ["new.mkr"]
+    assert [p.name for p in incoming.iterdir()] == ["waiting.mkr"]
+    assert list(fetching.iterdir()) == []
 
 
 def test_who_viewed_linked_data_is_recorded_once_an_hour(server, setup):
@@ -254,7 +266,7 @@ def test_a_copys_folder_is_found_again_after_a_restart_by_the_name_kept_on_its_l
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
     copies.make_key(server, link_id, jane_id)
     made = lcopy.folder(server.config.data_dir, link_id)
-    assert made.name != link_id and (made / lcopy.DATABASE / lcopy.DB_FILE).exists()
+    assert made.name != link_id and (made / lcopy.WORKER).is_dir()
     lcopy.NAMES.pop(link_id)
     runtime.load_copy_folders(server)
     assert lcopy.folder(server.config.data_dir, link_id) == made
@@ -347,13 +359,13 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
 
 
 def _receipt_in_copy(
-    server, link_id, words, jane, data: bytes, *, viewers=None, sha=None, in_copy=None
+    server, link_id, words, jane, data: bytes, *, viewers=None, sha=None, in_copy=None, name=None
 ):
-    """A receipt that crossed, sealed by its source to the copy's key and named by an item of
-    the copy (S11.9.6): its rows in the copy, as its worker wrote them, and this server's own
-    records of them, the item's people (`LinkedItem`, `viewers`) and the receipt's file, type,
-    length and hash (`LinkFile`), which are what it is served by; `in_copy`, the people the
-    copy's item names, else the same. Its id, its sealed file and its item's id."""
+    """A file that crossed, staged as a fetch stages it (sealed by its source to the copy's
+    key, under a random name in the hand-off) and named by an item of the copy (S11.9.6): its
+    rows in the copy, as its worker wrote them, and this server's own records, the item's
+    people (`LinkedItem`, `viewers`) and the file's blob (`LinkFile`); `in_copy`, the people
+    the copy's item names, else the same. Its id, its blob and its item's id."""
     import hashlib
 
     from copyview import copy_engine
@@ -372,14 +384,14 @@ def _receipt_in_copy(
             keys.fingerprint(keys.public_of(s, server.keys.secrets)),
         )
     fid, item = ids.new_id("Rcpt"), ids.new_id("Acct")
-    name = f"{fid}.mkr"
-    path = lcopy.folder(server.config.data_dir, link_id) / "receipts" / name
-    sealed.write(path, sealed.seal(public, sealed.RECEIPT, way, fid, [data]))
+    blob = sealed.random_name(".mkr")
+    path = lcopy.handoff(server.config.data_dir, link_id, "files") / blob
+    sha = sha or hashlib.sha256(data).hexdigest()
+    sealed.write(path, sealed.seal_file(public, way, fid, sha, b"s" * 32, [data]))
     from moolakata.receipts import sniff
 
     people = [jane_id] if viewers is None else viewers
     kind = sniff(data[:16]) or "application/octet-stream"
-    sha = sha or hashlib.sha256(data).hexdigest()
     with copy_engine(server, link_id).begin() as conn:
         conn.execute(
             insert(copydb.Item).values(
@@ -396,11 +408,11 @@ def _receipt_in_copy(
             insert(copydb.File).values(
                 id=fid,
                 itemId=item,
-                fileName=name,
+                fileName=blob,
                 contentType=kind,
                 length=len(data),
                 sha256=sha,
-                meta=json.dumps({"fileName": "lunch.png"}),
+                meta=json.dumps({"fileName": name} if name else {}),
             )
         )
     with server.db.tx(unscoped="test") as s:
@@ -416,26 +428,16 @@ def _receipt_in_copy(
                 createdAt=clock.now(),
             )
         )
-        s.add(
-            LinkFile(
-                linkId=link_id,
-                fileId=fid,
-                itemId=item,
-                fileName=name,
-                contentType=kind,
-                length=len(data),
-                sha256=sha,
-            )
-        )
+        s.add(LinkFile(linkId=link_id, fileId=fid, name=name, blobName=blob))
     return fid, path, item
 
 
-def test_a_linked_receipt_is_served_whole_only_to_its_people_and_only_as_its_source_sent_it(
+def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source_sent_it(
     server, setup
 ):
-    # S11.9.6.4, S11.9.6.5: a receipt of more than one sealed piece streams whole; one of an
-    # item not shared with the caller, one whose file can't be opened, and one that isn't what
-    # its source sent are refused.
+    # S11.9.6.4, S11.9.6.5, S11.10.1: a file of more than one sealed piece streams whole from
+    # its worker; one of an item not shared with the caller, one whose blob can't be opened,
+    # and one that isn't what its source sent are refused.
     from test_receipts import png
 
     from moolakata.links import sealed
@@ -443,86 +445,53 @@ def test_a_linked_receipt_is_served_whole_only_to_its_people_and_only_as_its_sou
     link_id, admin, jane, _ = setup
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
     big = png() + bytes(3 * sealed.CHUNK)  # a PNG's bytes run past one sealed piece
-    fid, _, item = _receipt_in_copy(server, link_id, words, jane, big)
+    fid, _, item = _receipt_in_copy(server, link_id, words, jane, big, name="lunch.png")
     got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
     assert got.status_code == 200 and got.content == big
-    # Shown under its source's own name, which only the copy holds: its worker answers it.
+    # Shown under its source's own name, which only the copy holds.
     assert got.headers["content-disposition"] == "inline; filename*=UTF-8''lunch.png"
+    assert got.headers["content-security-policy"] == "sandbox"
     other, _, _ = _receipt_in_copy(server, link_id, words, jane, png(), viewers=[])
     r = jane.get(f"/ui/api/linked/{link_id}/files/{other}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         404,
         "not-shared",
-        "That receipt isn't shared with you.",
+        "That file is not shared with you.",
     )
     listed = [x["id"] for x in jane.get(f"/ui/api/linked/{link_id}/items").json()["items"]]
     assert listed == [item], "an item of the copy that names someone else isn't listed"
     # Who it is shared with is this server's record, never what the copy says (S11.9.7).
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
-    copied, _, _ = _receipt_in_copy(
+    copied, _, held = _receipt_in_copy(
         server, link_id, words, jane, png(), viewers=[], in_copy=[jane_id]
     )
     r = jane.get(f"/ui/api/linked/{link_id}/files/{copied}")
     assert (r.status_code, r.json()["code"]) == (404, "not-shared")
+    listed = [x["id"] for x in jane.get(f"/ui/api/linked/{link_id}/items").json()["items"]]
+    assert held not in listed, "nor listed, though the copy names her"
     broken, path, _ = _receipt_in_copy(server, link_id, words, jane, png())
     path.write_bytes(b"not sealed")
     r = jane.get(f"/ui/api/linked/{link_id}/files/{broken}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         500,
-        "receipt-unreadable",
-        "The receipt's file can't be opened.",
+        "file-unreadable",
+        "This file cannot be opened.",
     )
     changed, _, _ = _receipt_in_copy(server, link_id, words, jane, big, sha="0" * 64)
-    with pytest.raises(sealed.SealError, match="not the one its source sent"):
-        jane.get(f"/ui/api/linked/{link_id}/files/{changed}")
+    r = jane.get(f"/ui/api/linked/{link_id}/files/{changed}")
+    assert (r.status_code, r.json()["code"]) == (503, "worker"), "cut off before its last piece"
 
 
-def test_a_linked_receipt_its_worker_names_no_name_for_is_a_receipt(server, setup, monkeypatch):
-    # S11.9.6.5: the name a receipt is shown under is the copy's, from its worker; an answer
-    # it can't read names none, and it is shown as a *receipt*.
+def test_a_linked_file_the_copy_names_no_name_for_is_a_file(server, setup):
+    # S11.9.6.5: the name a file is shown under is the copy's; one it has none for is a *file*.
     from test_receipts import png
-
-    from moolakata.links import workers
 
     link_id, admin, jane, _ = setup
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
     fid, _, _ = _receipt_in_copy(server, link_id, words, jane, png())
-    monkeypatch.setattr(workers, "forward", lambda *a, **k: (200, [], b"[not json"))
     got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
     assert got.status_code == 200
-    assert got.headers["content-disposition"] == "inline; filename*=UTF-8''receipt"
-
-
-def test_a_linked_photo_is_shown_as_a_jpeg_or_refused_when_it_cant_be(server, setup, monkeypatch):
-    # S9.8.4.2: a HEIC photo is decoded, as a local one is; one that can't be is refused.
-    from moolakata import parsing
-
-    link_id, admin, jane, _ = setup
-    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
-    heic = b"\x00\x00\x00\x18ftypheic\x00\x00" + b"h" * 100
-    fid, _, _ = _receipt_in_copy(server, link_id, words, jane, heic)
-    seen = []
-
-    def as_jpeg(data, user):
-        seen.append((data, user))
-        return b"\xff\xd8jpeg"
-
-    monkeypatch.setattr(parsing, "as_jpeg", as_jpeg)
-    got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
-    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
-    assert got.status_code == 200 and got.headers["content-type"] == "image/jpeg"
-    assert got.content == b"\xff\xd8jpeg" and seen == [(heic, f"{link_id}/{jane_id}")]
-
-    def unreadable(data, user):
-        raise parsing.ReadError("not a photo")
-
-    monkeypatch.setattr(parsing, "as_jpeg", unreadable)
-    r = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
-    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
-        415,
-        "receipt-type",
-        "That photo can't be shown.",
-    )
+    assert got.headers["content-disposition"] == "inline; filename*=UTF-8''file"
 
 
 def test_a_copy_is_shown_unlocked_at_the_time_its_words_opened_it(server, setup):
@@ -603,29 +572,17 @@ def test_a_restart_records_a_release_only_for_a_live_links_copy_with_a_key(serve
     assert got == {active, paused}
 
 
-def test_a_copys_sweep_keeps_a_receipt_its_copy_or_its_own_links_late_files_name(server, setup):
-    # S11.9.6.6: a receipt file stays while this server's record of a receipt of the copy
-    # names it, one placed or a late one of this link; a name on another link's record keeps
-    # nothing here.
+def test_a_copys_sweep_keeps_a_blob_its_own_links_records_name(server, setup):
+    # S11.9.6.6: a staged blob stays while this server's record of one of the copy's files
+    # names it; a name on another link's record keeps nothing here.
     import os
     import time
 
     from moolakata.links import copies
     from moolakata.store.entities.links import LinkFile
 
-    link_id, admin, jane, _ = setup
-    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
-    jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    with server.db.tx(unscoped="test") as s:
-        s.add(
-            LinkFile(
-                linkId=link_id,
-                fileId="Rcpt_copy",
-                itemId="Acct_x",
-                fileName="copy.mkr",
-                contentType="image/png",
-            )
-        )
+    link_id, admin, _, _ = setup
+    admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
     with server.db.tx(unscoped="test") as s:
         other = Link(
             createdById=SYSTEM,
@@ -637,45 +594,34 @@ def test_a_copys_sweep_keeps_a_receipt_its_copy_or_its_own_links_late_files_name
         )
         s.add(other)
         s.flush()
-        for on, name in ((link_id, "late.mkr"), (other.id, "elsewhere.mkr"), (link_id, None)):
-            s.add(
-                LinkFile(linkId=on, fileId=ids.new_id("Rcpt"), missedAt=clock.now(), fileName=name)
-            )
-    d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
+        for on, name in ((link_id, "kept.mkr"), (other.id, "elsewhere.mkr"), (link_id, None)):
+            s.add(LinkFile(linkId=on, fileId=ids.new_id("Rcpt"), blobName=name))
+    d = lcopy.handoff(server.config.data_dir, link_id, "files")
     old = time.time() - 3600
-    for name in ("copy.mkr", "late.mkr", "elsewhere.mkr"):
+    for name in ("kept.mkr", "elsewhere.mkr"):
         (d / name).write_bytes(b"x")
         os.utime(d / name, (old, old))
     assert copies.orphans(server, link_id) == 1
-    assert sorted(p.name for p in d.iterdir()) == ["copy.mkr", "late.mkr"]
+    assert sorted(p.name for p in d.iterdir()) == ["kept.mkr"]
 
 
-def test_an_unlocks_receipts_arent_swept_until_what_waited_is_applied(server, setup, monkeypatch):
-    # S11.9.5.3: from the copy's opening until the changes that waited are applied, their
-    # receipts are named only in the inbox, so the folder's sweep leaves it alone meanwhile.
+def test_a_pull_holds_the_copys_files_from_the_sweep(server, setup):
+    # S11.9.6.6: a pull moves a file in before its record names it, so the sweep leaves the
+    # folder alone while one is under way.
     import os
     import time
 
-    from moolakata import checkpoints
     from moolakata.links import copies
 
-    link_id, admin, jane, _ = setup
-    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
-    d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
-    (d / "waiting.mkr").write_bytes(b"x")
+    link_id, admin, _, _ = setup
+    admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
+    d = lcopy.handoff(server.config.data_dir, link_id, "files")
+    (d / "moving.mkr").write_bytes(b"x")
     old = time.time() - 3600
-    os.utime(d / "waiting.mkr", (old, old))
-    swept = []
-
-    def meanwhile():
-        assert server.copies.get(link_id) is not None, "the copy is open by now"
-        swept.append(copies.orphans(server, link_id))
-
-    monkeypatch.setitem(checkpoints.HOOKS, "unlock.opened", meanwhile)
-    r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    assert r.status_code == 200, r.text
-    assert swept == [0] and (d / "waiting.mkr").exists()
-    assert copies.orphans(server, link_id) == 1, "named by nothing once the unlock is done"
+    os.utime(d / "moving.mkr", (old, old))
+    with copies.file_store(server, link_id).busy():
+        assert copies.orphans(server, link_id) == 0
+    assert copies.orphans(server, link_id) == 1
 
 
 def test_a_sealed_file_a_stopped_server_left_on_its_way_in_or_out_is_swept_once_old(server):
@@ -720,7 +666,7 @@ def test_a_sweep_clears_an_open_copys_leftovers_and_records_each_lock_as_unused(
     now = [1000.0]
     server.copies.clock = lambda: now[0]
     assert jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)}).is_success
-    d = lcopy.folder(server.config.data_dir, link_id) / "receipts"
+    d = lcopy.handoff(server.config.data_dir, link_id, "files")
     (d / "left.mkr").write_bytes(b"x")
     old = time.time() - 3600
     os.utime(d / "left.mkr", (old, old))
@@ -736,27 +682,38 @@ def test_a_sweep_clears_an_open_copys_leftovers_and_records_each_lock_as_unused(
     assert "System locked the linked copy from doe-parents (unused)" in texts
 
 
-def test_a_copys_size_counts_every_file_in_its_folder_and_its_receipts_alone(server, setup):
-    # Settings › Linked Servers shows a copy's size on disk and its number of receipts
-    # (S11.9.1): every file under its folder, and only the receipts folder's .mkr files.
+def test_a_copys_size_counts_every_file_its_files_staged_and_its_workers_folder(server, setup):
+    # S11.7.3: Settings › Linked Servers shows a copy's size on disk, its number of files
+    # staged, and its worker's own folder's size, whatever the worker keeps there, measured
+    # and never read; past the alert's size it says so.
+    from moolakata.links import workers
+
     link_id, admin, _, _ = setup
 
     def shown():
         [out] = admin.get("/ui/api/settings/links").json()["links"]
-        return out["linkedCopy"]["sizeBytes"], out["linkedCopy"]["receipts"]
+        c = out["linkedCopy"]
+        return c["sizeBytes"], c["receipts"], c["workerBytes"], c["workerLarge"]
 
-    assert shown() == (0, 0), "no folder yet"
+    assert shown() == (0, 0, 0, False), "no folder yet"
     path = lcopy.folder(server.config.data_dir, link_id)
-    (path / lcopy.DATABASE).mkdir(parents=True)
-    (path / lcopy.DATABASE / lcopy.DB_FILE).write_bytes(b"x" * 5)
-    assert shown() == (5, 0), "no receipts folder yet"
-    (path / "receipts").mkdir()
-    (path / "inbox").mkdir()
-    (path / "receipts" / "a.mkr").write_bytes(b"x" * 3)
-    (path / "receipts" / "b.mkr").write_bytes(b"x" * 4)
-    (path / "receipts" / "c.mkr.tmp").write_bytes(b"x" * 2)
-    (path / "inbox" / "1.mks").write_bytes(b"x" * 6)
-    assert shown() == (20, 2)
+    (path / lcopy.WORKER / "cache").mkdir(parents=True)
+    (path / lcopy.WORKER / lcopy.DB_FILE).write_bytes(b"x" * 5)
+    (path / lcopy.WORKER / "cache" / "x").write_bytes(b"x" * 2)
+    assert shown() == (7, 0, 7, False), "no files staged yet"
+    (path / "handoff" / "files").mkdir(parents=True)
+    (path / "handoff" / "inbox").mkdir()
+    (path / "handoff" / "files" / "a.mkr").write_bytes(b"x" * 3)
+    (path / "handoff" / "files" / "b.mkr").write_bytes(b"x" * 4)
+    (path / "handoff" / "files" / "c.mkr.tmp").write_bytes(b"x" * 2)
+    (path / "handoff" / "inbox" / "1.mkc").write_bytes(b"x" * 6)
+    assert shown() == (22, 2, 7, False)
+    original = workers.WORKER_ALERT_BYTES
+    try:
+        workers.WORKER_ALERT_BYTES = 7
+        assert shown()[3] is True
+    finally:
+        workers.WORKER_ALERT_BYTES = original
 
 
 def test_a_file_gone_between_the_listing_and_its_size_counts_as_none(server, setup, monkeypatch):
@@ -886,12 +843,12 @@ def test_an_open_copy_holds_who_opened_it_when_and_its_database_key_which_a_rele
     assert (o.by, o.at, o.used) == ("u1", at, 1000.0)
     key = lcopy.phrase.from_words(words)
     assert bytes(o.key) == key
-    path = lcopy.database(tmp_path, "Link_o") / lcopy.DB_FILE
+    path = lcopy.worker_folder(tmp_path, "Link_o") / lcopy.DB_FILE
     mine = make_engine(path, HeldKey(lcopy._derive(key, lcopy.DB_LABEL)))
     with mine.connect() as conn:
         assert conn.exec_driver_sql("select count(*) from sqlite_master").scalar() == 0
     mine.dispose()
-    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700, "its worker's own folder, 0700"
     held = o.db_key
     assert isinstance(held, HeldKey) and not held.released
     assert c.release("Link_o") is True

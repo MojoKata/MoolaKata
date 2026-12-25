@@ -230,20 +230,20 @@ def test_a_value_the_peer_sent_is_quoted_in_this_servers_refusals_only_as_shown(
     # S13.7.9: a change's sequence, chosen by the peer, is quoted in each of this server's own
     # reasons for refusing it with its tags stripped, as one line of at most 200 characters,
     # else not at all.
-    from moolakata.links import changes, receive
+    from moolakata.links import changes, copyapply, receive
 
     said = said or "(not shown)"
     with pytest.raises(changes.ChangeError) as e:
         changes.verify(keys.raw_public(_key().public_key()), {"upTo": seq})
-    assert str(e.value) == f"change {said} fails its signature check"
+    assert str(e.value) == f"Change {said} is not signed by the linked server's key."
     if not isinstance(seq, int):  # a sequence that isn't a whole number isn't a change's
         with pytest.raises(changes.ChangeError) as e:
-            changes._shape({"upTo": seq})
-        assert str(e.value) == f"change {said} isn't in the shape of a change"
+            copyapply.shape({"upTo": seq})
+        assert str(e.value) == f"Change {said} is not in the shape of a change."
     with pytest.raises(changes.ChangeError) as e:
         receive._take_removals(None, "Lnk_1", {"upTo": seq, "items": []})
     assert str(e.value) == (
-        f"change {said} comes over a paused link but holds more than removals and narrowings"
+        f"Change {said} holds more than removals and narrowings: a paused link takes only those."
     )
 
 
@@ -355,7 +355,10 @@ def test_a_receipt_not_shared_or_not_sealable_is_refused_not_shared(link_side, m
     monkeypatch.setattr(serve, "allowed_file", lambda srv, link_id, rid: True)
     assert _post(link_side, "/link/v1/file", {"id": "Rcpt_x"}) == (
         403,
-        {"code": "not-shared", "message": "the peer's copy has no access key yet"},
+        {
+            "code": "not-shared",
+            "message": "No file is sent yet: the other server's copy has no access key.",
+        },
     )
 
 
@@ -365,11 +368,11 @@ def test_a_delivered_change_that_doesnt_check_is_refused_and_the_link_shows_it(l
 
     assert _post(link_side, "/link/v1/deliver", {"change": {"upTo": 1, "removed": []}}) == (
         403,
-        {"code": "change-refused", "message": "change 1 fails its signature check"},
+        {"code": "change-refused", "message": "Change 1 is not signed by the linked server's key."},
     )
     with link_side.srv.db.read(unscoped="test") as s:
         row = s.get(Link, link_side.counted)
-        assert row.refusal == "change 1 fails its signature check"
+        assert row.refusal == "Change 1 is not signed by the linked server's key."
         assert row.failingSince is None
 
 

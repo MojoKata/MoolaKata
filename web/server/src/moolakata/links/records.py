@@ -331,6 +331,15 @@ def _receipts(it) -> bool:
     return it.includeReceipts
 
 
+def _file_unless_ticked(row: dict, items, m) -> dict:
+    """A tax book's document names its file only while the share includes receipts: without
+    the tick the file stays home, and the document crosses alone (S11.5.1)."""
+    it = items.get(m["_i"])
+    if it is not None and it.includeReceipts:
+        return row
+    return {**row, "receiptId": None}
+
+
 def _account_not_shared(row: dict, items, m) -> dict:
     """A gift's transaction as a small entry: its date and amount, and its account only when
     that account is shared with the same people, else none: *an account not shared*
@@ -756,7 +765,7 @@ SOURCES: tuple[Source, ...] = (
         "dueDate",
         via=(("Filing", _on("EstimatedPayment", "filingId", "Filing")),),
     ),
-    Source("tax-book", "TaxDocument", "bookId"),
+    Source("tax-book", "TaxDocument", "bookId", mask=_file_unless_ticked),
     Source(
         "tax-book",
         "Receipt",

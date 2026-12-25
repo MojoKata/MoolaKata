@@ -21464,6 +21464,7 @@
               "cadence-invalid",
               "cannot-join",
               "cannot-unlock",
+              "cant-show",
               "card-unknown",
               "cash-invalid",
               "cash-missing",
@@ -21496,6 +21497,7 @@
               "contracts-missing",
               "contribution-fixed",
               "contributor-invalid",
+              "copy-later",
               "copy-locked",
               "copy-unknown",
               "corporate-kind",
@@ -21561,6 +21563,8 @@
               "file-empty",
               "file-pruned",
               "file-refused",
+              "file-type",
+              "file-unreadable",
               "filed-after-amendment",
               "filed-before-original",
               "filed-on-missing",
@@ -21820,7 +21824,6 @@
               "reauth-required",
               "receipt-linked",
               "receipt-read-only",
-              "receipt-type",
               "receipt-unreadable",
               "receipt-unshowable",
               "receipt-uploaded",
@@ -21969,6 +21972,7 @@
               "weight-invalid",
               "word-wrong",
               "words-wrong",
+              "worker",
               "write-refused",
               "year-invalid",
               "year-missing",
@@ -22072,6 +22076,7 @@
                   "cadence-invalid",
                   "cannot-join",
                   "cannot-unlock",
+                  "cant-show",
                   "card-unknown",
                   "cash-invalid",
                   "cash-missing",
@@ -22104,6 +22109,7 @@
                   "contracts-missing",
                   "contribution-fixed",
                   "contributor-invalid",
+                  "copy-later",
                   "copy-locked",
                   "copy-unknown",
                   "corporate-kind",
@@ -22169,6 +22175,8 @@
                   "file-empty",
                   "file-pruned",
                   "file-refused",
+                  "file-type",
+                  "file-unreadable",
                   "filed-after-amendment",
                   "filed-before-original",
                   "filed-on-missing",
@@ -22428,7 +22436,6 @@
                   "reauth-required",
                   "receipt-linked",
                   "receipt-read-only",
-                  "receipt-type",
                   "receipt-unreadable",
                   "receipt-unshowable",
                   "receipt-uploaded",
@@ -22577,6 +22584,7 @@
                   "weight-invalid",
                   "word-wrong",
                   "words-wrong",
+                  "worker",
                   "write-refused",
                   "year-invalid",
                   "year-missing",
@@ -32948,6 +32956,16 @@
           "waiting": {
             "title": "Waiting",
             "type": "integer"
+          },
+          "workerBytes": {
+            "default": 0,
+            "title": "Workerbytes",
+            "type": "integer"
+          },
+          "workerLarge": {
+            "default": false,
+            "title": "Workerlarge",
+            "type": "boolean"
           }
         },
         "required": [
@@ -39947,7 +39965,7 @@
     },
     "/ui/api/linked/{link_id}/files/{file_id}": {
       "get": {
-        "description": "A receipt, streamed through decryption into the answer: its plain bytes never touch the\ndisk, and its hash, signed at the source, is checked as it goes (S11.9.6.4, S11.9.6.5).\nWho it is shared with, its file, its type and its hash are this server's own records\n(`LinkedItem`, `LinkFile`): the copy's database is its worker's, which this server reads\nnothing of (S11.10.1).",
+        "description": "One of the copy's files (a receipt, a document), served by the copy's worker through\nthis server's guard (S11.10.1, S12.10.3): the worker opens it, checks its type and its hash\nand streams it; this server opens nothing of it, and adds its own rules for a file on the\nway out (`workers.guarded`): a sandbox, `nosniff`, and only an image or a PDF shown in the\npage, any other a download.",
         "operationId": "file_ui_api_linked__link_id__files__file_id__get",
         "parameters": [
           {

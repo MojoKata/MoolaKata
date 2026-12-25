@@ -306,7 +306,11 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
 
     def doc(it: Item, viewer: str, fn):
         got = _document(fn(caller(viewer)))
-        return _without_documents(got) if it.kind == "gift-plan" and not it.includeReceipts else got
+        if it.includeReceipts:
+            return got
+        if it.kind == "gift-plan":
+            return _without_documents(got)
+        return _without_files(got) if it.kind == "tax-book" else got
 
     for it in items.values():
         for viewer in sorted(it.viewers):
@@ -406,6 +410,19 @@ def _without_documents(doc):
             "items": [{**g, "documents": []} if "documents" in g else g for g in doc["items"]],
         }
     return doc
+
+
+def _without_files(doc):
+    """A tax book's documents without Include receipts (S11.5.1): each still listed, its file
+    and file name staying home."""
+    if isinstance(doc, list):
+        return [_without_files(x) for x in doc]
+    if not isinstance(doc, dict):
+        return doc
+    out = {k: _without_files(v) for k, v in doc.items()}
+    if "receiptId" in out and "fileName" in out:
+        out["receiptId"] = out["fileName"] = None
+    return out
 
 
 def _thumbnail(r) -> str | None:
@@ -563,43 +580,126 @@ def removals_for(srv, link_id: str) -> tuple[dict | None, list[str]]:
             r.hash = REMOVED
             if r.pendingHash is not None:
                 r.pendingHash = REMOVED
+        # The files of the items removed: the receiving server knows a file by its id alone,
+        # and deletes those named (link-protocol.md §4.3.6).
+        files_gone = sorted(
+            {
+                r.path[len("file:") :]
+                for r in lost
+                if r.itemId not in items and r.path.startswith("file:")
+            }
+        )
         change = {
             # The last change sent, which it doesn't move: the copy takes it as following it.
             "upTo": max(link.sentUpTo, link.pendingUpTo or 0),
             "asOf": clock.now().isoformat(),
             "removed": gone,
             "narrowed": [{"id": i, "viewers": sorted(v)} for i, v in sorted(narrowed.items())],
+            **({"filesRemoved": files_gone} if files_gone else {}),
         }
         own = keys.private_key(s, srv.keys.secrets)
     return changes.sign(own, change), newly
 
 
+def sealing(srv, link_id: str):
+    """What a file is sealed for this link with: the peer's copy key, the direction, and this
+    server's own secret its sealing is derived from (`sealed.seal_file`)."""
+    from cryptography.hazmat.primitives.serialization import (
+        Encoding,
+        NoEncryption,
+        PrivateFormat,
+    )
+
+    # This server's link key is made the first time it is needed.
+    with srv.db.tx(unscoped="links.serve: sealing") as s:
+        link = s.get(Link, link_id)
+        own = keys.private_key(s, srv.keys.secrets)
+        copy_key = keys.unb64(link.peerCopyKey) if link.peerCopyKey else None
+        peer = keys.unb64(link.peerKey)
+    way = keys.direction(
+        keys.fingerprint(keys.raw_public(own.public_key())), keys.fingerprint(peer)
+    )
+    secret = own.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+    return copy_key, way, secret
+
+
+def _sealed_of(srv, r, copy_key: bytes, way: str, secret: bytes):
+    """A file's bytes sealed to the peer's copy key, the same each time it is sealed."""
+    from .. import receipts
+    from . import sealed
+
+    return sealed.seal_file(copy_key, way, r.id, r.sha256, secret, receipts.read_file(srv, r))
+
+
+# Each file's sealed length and SHA-256 as last worked out, by the copy key, direction, file
+# and content it was sealed for: sealing it again gives the same bytes, so a file sent again
+# isn't sealed again just to name its hash.
+_DIGESTS: dict[tuple, tuple[int, str]] = {}
+DIGESTS_KEPT = 10_000  # pragma: no mutate
+
+
+def sealed_digest(srv, sealed_for, file: dict, stored: dict) -> tuple[int, str] | None:
+    """A file's sealed length and SHA-256, as its registry names them (link-protocol.md §4.4):
+    worked out by sealing it, as `file` will seal it when asked. None when its bytes can't be
+    read here: it is named in the change, and not to fetch. `sealed_for`: the link's
+    `sealing`."""
+    from types import SimpleNamespace
+
+    from ..keys.files import FileError
+
+    copy_key, way, secret = sealed_for
+    if copy_key is None:
+        return None
+    key = (copy_key, way, file["id"], file["sha256"])
+    if key in _DIGESTS:
+        return _DIGESTS[key]
+    r = SimpleNamespace(id=file["id"], fileId=stored["fileId"], sha256=file["sha256"])
+    h, n = hashlib.sha256(), 0
+    try:
+        for piece in _sealed_of(srv, r, copy_key, way, secret):
+            h.update(piece)
+            n += len(piece)
+    except OSError, FileError:
+        return None
+    if len(_DIGESTS) >= DIGESTS_KEPT:
+        _DIGESTS.clear()
+    _DIGESTS[key] = (n, h.hexdigest())
+    return _DIGESTS[key]
+
+
+def fetch_entry(srv, sealed_for, file: dict, stored: dict) -> dict | None:
+    """A file as its change's registry names it, for the receiving server to fetch and check
+    without opening it: its id, its name, and the sealed length and SHA-256 of the blob that
+    crosses. None for a copy with no key yet, or a file whose bytes can't be read here."""
+    from ..people import one_line
+
+    got = sealed_digest(srv, sealed_for, file, stored)
+    if got is None:
+        return None
+    name = one_line(str(stored.get("fileName") or ""))[: changes.FILE_NAME_MOST]
+    return {"id": file["id"], "name": name, "sealedLength": got[0], "sealedSha256": got[1]}
+
+
 def sealed_receipt(srv, link_id: str, receipt_id: str):
-    """One receipt sealed to the peer's copy key, written aside so its sealed bytes can be
-    hashed and signed before they are sent; the caller removes the file once it is sent. The
-    receipt is read through this server's own decryption and is never on disk in the clear.
+    """One file sealed to the peer's copy key, written aside so its sealed bytes can be hashed
+    and signed before they are sent; the caller removes the file once it is sent. It is read
+    through this server's own decryption and is never on disk in the clear, and sealed as it is
+    whenever it is asked for, so its sealed SHA-256 is the one its change's registry names.
     Returns the path and the sealed bytes' SHA-256."""
 
-    from .. import receipts
     from ..store.entities.receipts import Receipt
     from . import sealed
 
+    copy_key, way, secret = sealing(srv, link_id)
     with srv.db.read(unscoped="links.serve: sealed receipt") as s:
-        link = s.get(Link, link_id)
         r = s.get(Receipt, receipt_id)
-        own = keys.public_of(s, srv.keys.secrets)
-        copy_key = keys.unb64(link.peerCopyKey) if link.peerCopyKey else None
-        peer = keys.unb64(link.peerKey)
     if copy_key is None:
-        raise changes.ChangeError("the peer's copy has no access key yet")
+        raise changes.ChangeError("No file is sent yet: the other server's copy has no access key.")
     if r is None:
-        raise changes.ChangeError("this server has no such receipt")
+        raise changes.ChangeError("No such file is kept on this server.")
     out = srv.config.data_dir / "links-out"
     path = out / sealed.random_name(".mkr")
-    way = keys.direction(keys.fingerprint(own), keys.fingerprint(peer))
-    sealed.write(
-        path, sealed.seal(copy_key, sealed.RECEIPT, way, receipt_id, receipts.read_file(srv, r))
-    )
+    sealed.write(path, _sealed_of(srv, r, copy_key, way, secret))
     h = hashlib.sha256()
     with open(path, "rb") as f:
         while chunk := f.read(sealed.READ):

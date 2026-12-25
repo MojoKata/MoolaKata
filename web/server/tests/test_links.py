@@ -682,30 +682,25 @@ def test_receipts_cross_only_when_included_and_open_through_decryption(admins):
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     files = bart.get(f"/ui/api/linked/{b_id}/files").json()["items"]
     assert len(files) == 1 and files[0]["meta"]["transactionId"] == t["id"]
-    sealed_dir = lcopy.folder(b.config.data_dir, b_id) / "receipts"
+    # Staged sealed, as it came, in the hand-off the copy's worker reads (S11.9.1).
+    sealed_dir = lcopy.handoff(b.config.data_dir, b_id, "files")
     on_disk = list(sealed_dir.glob("*.mkr"))
     assert len(on_disk) == 1 and image[:64] not in on_disk[0].read_bytes()
     got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
     assert got.status_code == 200 and got.content == image
-    # Served as a local receipt is (S11.9.6.5, S13.7.7): its type from its bytes, in a sandbox.
+    # Served by the copy's worker through this server's guard (S11.10.1, S12.10.3): its type
+    # from its bytes, in a sandbox, shown in the page as an image is, never sniffed.
     assert got.headers["content-type"] == "image/png"
     assert got.headers["content-security-policy"] == "sandbox"
-    assert got.headers["content-disposition"].startswith("inline")
+    assert got.headers["content-disposition"] == "inline; filename*=UTF-8''r.png"
     assert got.headers["x-content-type-options"] == "nosniff"
     assert "no-store" in got.headers["cache-control"]
-    # Its type is this server's record, found from its bytes, never the copy's row's.
+    # One the bytes don't bear out is never served (S11.9.6.5).
     with copy_engine(b, b_id).begin() as conn:
         conn.execute(copydb.File.update().values(contentType="text/html"))
     got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
-    assert got.status_code == 200 and got.headers["content-type"] == "image/png"
-    # And one the bytes don't bear out is never served (S11.9.6.5).
-    from moolakata.store.entities.links import LinkFile
-
-    with b.db.tx(unscoped="test") as s:
-        s.query(LinkFile).one().contentType = "text/html"
-    got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
-    assert got.status_code == 415 and got.json()["code"] == "receipt-type"
-    # Not included any more: the receipt and its sealed file go.
+    assert got.status_code == 415 and got.json()["code"] == "file-type"
+    # Not included any more: the file's record and its blob go.
     share(jane, "account", acct["id"], users={bart_here["id"]: "read"}, receipts={a_id: False})
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     assert bart.get(f"/ui/api/linked/{b_id}/files").json()["items"] == []
@@ -741,10 +736,12 @@ def test_a_linked_receipts_type_comes_from_its_bytes(tmp_path):
     """What a source calls a file never decides how it is shown (S11.9.6.5): a page with a
     script is unknown, a PNG a PNG, once the copy opens what its source sealed; and a thumbnail
     is kept only as an image."""
+    import hashlib
+
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     from test_receipts import png
 
-    from moolakata.links import changes, sealed
+    from moolakata.links import sealed
 
     copy = X25519PrivateKey.generate()
     public = copy.public_key().public_bytes_raw()
@@ -753,11 +750,14 @@ def test_a_linked_receipts_type_comes_from_its_bytes(tmp_path):
         ("Rcpt_b", png(), "image/png"),
     ):
         path = tmp_path / f"{fid}.mkr"
-        sealed.write(path, sealed.seal(public, sealed.RECEIPT, "s>r", fid, [data]))
-        assert changes._type_of(copy, "s>r", fid, path) == (kind or "application/octet-stream")
-        assert changes._type_of(copy, "r>s", fid, path) == "application/octet-stream", (
+        sha = hashlib.sha256(data).hexdigest()
+        sealed.write(path, sealed.seal_file(public, "s>r", fid, sha, b"s" * 32, [data]))
+        got = copyapply.opened_type(copy, "s>r", fid, path, sha)
+        assert got == (kind or "application/octet-stream")
+        assert copyapply.opened_type(copy, "r>s", fid, path, sha) is None, (
             "sealed for one direction, it opens for no other"
         )
+        assert copyapply.opened_type(copy, "s>r", fid, path, "0" * 64) is None, "not as signed"
     assert copyapply._thumbnail("data:image/webp;base64,AAAA") == "data:image/webp;base64,AAAA"
     for bad in ("javascript:alert(1)", "data:text/html;base64,AAAA", None, 7):
         assert copyapply._thumbnail(bad) is None
@@ -983,15 +983,31 @@ def test_a_malformed_change_is_set_aside_and_everything_asked_for(admins, monkey
     texts = [e["text"] for e in cb.get("/ui/api/activity").json()["items"]]
     assert "Admin B asked moolakata for its changes now" in texts, texts[:4]
     assert any("changed items: Jane" in t and "account for Bart" in t for t in texts), texts[:4]
-    real = changes.open_part
-    monkeypatch.setattr(changes, "open_part", lambda *x: {**real(*x), "items": [{"id": 5}]})
+    # The next change the source seals holds a document with no path: signed as it is, and
+    # refused by the copy's worker once opened.
+    real = changes.seal_part
+    monkeypatch.setattr(
+        changes,
+        "seal_part",
+        lambda part, *x: real({**part, "docs": [{"itemId": acct["id"], "viewer": ""}]}, *x),
+    )
+    add(jane, acct["id"], amount="-2.00", payee="Shop")
+    cb.post(f"/ui/api/settings/links/{b_id}/pull")
+    monkeypatch.setattr(changes, "seal_part", real)
     bart = sign_in(b, "bart")
     r = bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)})
     assert r.status_code == 200, r.text
     assert changes.waiting(b.config.data_dir, b_id) == []
     with b.db.read(unscoped="test") as s:
         link = s.get(Link, b_id)
-        assert link.needsFull and "asked for" in link.lastError
+        assert link.needsFull and link.refusal.endswith("is not in the shape of a change.")
+    # Told at the next exchange: the source shows refused by, with the copy's reason; the
+    # copy, asking for everything once, takes the next change whole.
+    cb.post(f"/ui/api/settings/links/{b_id}/pull")
+    assert links_of(ca)["links"][0]["peerRefusal"] == link.refusal
+    with b.db.read(unscoped="test") as s:
+        link = s.get(Link, b_id)
+        assert link.refusal is None and link.refusedRelease is None, "everything applied"
 
 
 def test_a_peers_own_certificate_is_pinned_announced_and_accepted(admins):
@@ -1109,10 +1125,13 @@ def test_a_person_crosses_a_link_with_their_relationships_and_a_pull_names_its_l
     assert pulled and all((x.subjectKind, x.subjectId) == ("link", b_id) for x in pulled)
 
 
-def test_a_change_put_back_in_the_inbox_is_refused_and_everything_asked_for(admins):
-    # S11.9.5.3: a change must follow the last one applied, so an older one put back while
-    # the copy is locked can't bring back what was since removed.
+def test_a_change_put_back_in_the_inbox_is_taken_as_applied_and_brings_nothing_back(admins):
+    # S11.9.5.3: the copy records each change applied by its signature, so an older one put
+    # back while the copy is locked is taken as applied, and can't bring back what was since
+    # removed.
     import shutil as sh
+
+    from moolakata.links import changes
 
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
@@ -1122,23 +1141,29 @@ def test_a_change_put_back_in_the_inbox_is_refused_and_everything_asked_for(admi
     acct = make(jane, "Acct", name="Old", type="checking").json()
     bart_here = next(u for u in links_of(ca)["links"][0]["users"] if u["username"] == "bart")
     share(jane, "account", acct["id"], users={bart_here["id"]: "read"})
+    stays = make(jane, "Acct", name="Stays", type="checking").json()
+    share(jane, "account", stays["id"], users={bart_here["id"]: "read"})
     words = " ".join(cb.post(f"/ui/api/settings/links/{b_id}/copy-key").json()["words"])
     cb.post(f"/ui/api/settings/links/{b_id}/pull")  # waits in the inbox: the copy is locked
-    inbox = lcopy.folder(b.config.data_dir, b_id) / "inbox"
+    inbox = lcopy.handoff(b.config.data_dir, b_id, "inbox")
     kept = b.config.data_dir / "kept"
     sh.copytree(inbox, kept)
     bart = sign_in(b, "bart")
     assert bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": words}).status_code == 200
     assert [r["name"] for r in bart.get(f"/ui/api/linked/{b_id}/items").json()["items"]]
-    add(jane, acct["id"], amount="-1.00", payee="Later")  # a later change, applied
+    share(jane, "account", acct["id"], users={bart_here["id"]: "none"})  # removed, applied
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     bart.post(f"/ui/api/linked/{b_id}/lock")
     for f in kept.iterdir():
         sh.copy(f, inbox / f.name)
     bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": words})
+    assert changes.waiting(b.config.data_dir, b_id) == []
     with b.db.read(unscoped="test") as s:
         link = s.get(Link, b_id)
-        assert link.needsFull and "doesn't follow the last one applied" in (link.lastError or "")
+        assert link.refusal is None and not link.needsFull
+    with copy_engine(b, b_id).connect() as conn:
+        held = conn.execute(select(copydb.Item.c.id)).scalars().all()
+    assert held == [stays["id"]], "nothing brought back"
 
 
 def test_a_released_copys_key_opens_nothing_more():
@@ -1377,7 +1402,7 @@ def test_a_receipt_that_cant_be_fetched_holds_nothing_back_and_comes_later(admin
     assert link["lastError"] is None and link["failingSince"] is None, "the link is fine"
     with b.db.read(unscoped="test") as s:
         (row,) = s.query(LinkFile).all()
-        assert row.fileName is None and row.tries == 1 and row.error
+        assert row.blobName is None and row.tries == 1 and row.error
     # The next exchange asks for it again, and it reaches the open copy.
     wire.fail = None
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
@@ -1387,7 +1412,7 @@ def test_a_receipt_that_cant_be_fetched_holds_nothing_back_and_comes_later(admin
     assert got.status_code == 200 and got.content == image
     with b.db.read(unscoped="test") as s:
         (row,) = s.query(LinkFile).all()
-        assert (row.contentType, row.tries, row.error) == ("image/png", 0, None), "placed"
+        assert (bool(row.blobName), row.tries, row.error) == (True, 0, None), "staged"
 
 
 def test_a_receipt_fetched_while_the_copy_is_locked_reaches_it_at_the_unlock(admins):
@@ -1445,7 +1470,7 @@ def test_the_limits_fit_the_paths_a_receipt_travels(pair, monkeypatch):
 
     key = X25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     for n in (0, 1, sealed.CHUNK - 1, sealed.CHUNK, sealed.CHUNK + 1, 3 * sealed.CHUNK + 7):
-        out = b"".join(sealed.seal(key, sealed.RECEIPT, "l", "f", [b"x" * n]))
+        out = b"".join(sealed.seal(key, sealed.FILE, "l", "f", [b"x" * n]))
         assert len(out) == sealed.sealed_size(n), n
     assert sealed.max_receipt() <= middleware.IN_FLIGHT
     # A linked server's receipt body may be the largest, whatever this server's own setting.
@@ -1482,9 +1507,9 @@ def test_a_locked_copys_inbox_names_no_one(admins):
     make_user(b, "bart")
     jane, words, b_id, _image = _shared_receipt(a, ca, cb)
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
-    inbox = lcopy.folder(b.config.data_dir, b_id) / "inbox"
+    inbox = lcopy.handoff(b.config.data_dir, b_id, "inbox")
     files = list(inbox.iterdir())
-    assert files and {f.suffix for f in files} == {".mks", ".mke"}
+    assert files and {f.suffix for f in files} == {".mkc"}
     acct = jane.get("/ui/api/accounts").json()["items"][0]["id"]
     with b.db.read(unscoped="test") as s:
         bart_id = s.query(User).filter(User.username == "bart").one().id
@@ -1524,12 +1549,28 @@ def test_a_tax_books_document_files_cross_when_included(admins):
     bart = sign_in(b, "bart")
     bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)})
     assert bart.get(f"/ui/api/linked/{b_id}/files").json()["items"] == [], "not included"
+    # #184: the document crosses alone, naming neither its file nor its file's name, in its
+    # row and in the book as its screens read it.
+
+    def crossed():
+        with copy_engine(b, b_id).connect() as conn:
+            rows = conn.execute(select(copydb.Row.c.tbl, copydb.Row.c.body)).all()
+            docs = conn.execute(select(copydb.Doc.c.path, copydb.Doc.c.body)).all()
+        row = next(json.loads(body) for tbl, body in rows if tbl == "TaxDocument")
+        book_doc = next(
+            json.loads(body) for path, body in docs if path == f"/tax-books/{book['id']}"
+        )
+        listed = [d for d in json.dumps(book_doc).split('"receiptId": ')[1:]]
+        return row["receiptId"], {x.split(",")[0] for x in listed}, "w2.png" in json.dumps(book_doc)
+
+    assert crossed() == (None, {"null"}, False)
     share(jane, "tax-book", book["id"], users={bart_here["id"]: "read"}, receipts={a_id: True})
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     files = bart.get(f"/ui/api/linked/{b_id}/files").json()["items"]
     assert [f["meta"]["payee"] for f in files] == ["W-2 · Acme Corp"]
     got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
     assert got.status_code == 200 and got.content == image
+    assert crossed() == (rid, {f'"{rid}"'}, True), "ticked: the file named"
 
 
 # ---------- a paused link (S11.4, S11.7.2, link-protocol.md §4.3.6)
@@ -1749,7 +1790,7 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
         serve, "removals_for", lambda srv, link_id: (changes.sign(own_a, beyond), [])
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "change 0 comes over a paused link but holds more than removals and narrowings"
+    why = "Change 0 holds more than removals and narrowings: a paused link takes only those."
     assert out["refusal"] == why
     assert out["failingSince"] is None and out["state"] == "active"
     # The side that answers refuses a delivered change that doesn't check, and says so too.
@@ -1757,8 +1798,10 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
         manage.call(b, b_id, "/link/v1/deliver", {"change": {"upTo": 4, "removed": []}})
     assert e.value.code == "change-refused"
     with a.db.read(unscoped="test") as s:
-        assert s.get(Link, a_id).refusal == "change 4 fails its signature check"
-    assert links_of(ca)["links"][0]["refusal"] == "change 4 fails its signature check"
+        assert s.get(Link, a_id).refusal == "Change 4 is not signed by the linked server's key."
+    assert (
+        links_of(ca)["links"][0]["refusal"] == "Change 4 is not signed by the linked server's key."
+    )
 
 
 def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(admins, monkeypatch):
@@ -1785,7 +1828,7 @@ def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(a
 
     monkeypatch.setattr(manage, "call", call)
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "change 0 comes over a paused link but holds more than removals and narrowings"
+    why = "Change 0 holds more than removals and narrowings: a paused link takes only those."
     assert out["refusal"] == why and out["state"] == "active"
     with a.db.read(unscoped="test") as s:
         assert s.get(Link, a_id).peerRefusal is None, "not told"
@@ -1800,10 +1843,10 @@ def test_a_value_the_peer_sent_reaches_the_refusing_alert_only_as_shown(server):
     peer = keys.raw_public(signing.Ed25519PrivateKey.generate().public_key())
     link_id = link(server, "https://1.test", peer)
     for seq, said in (("<b>4</b>", "4"), ("9" * 201, "(not shown)")):
-        why = f"change {said} fails its signature check"
+        why = f"Change {said} is not signed by the linked server's key."
         with server.db.read(unscoped="test") as s:
             row = s.get(Link, link_id)
-        with pytest.raises(changes.ChangeError, match=r"^change"):
+        with pytest.raises(changes.ChangeError, match=r"^Change"):
             manage.answer_deliver(server, row, {"change": {"upTo": seq, "removed": []}})
         with server.db.read(unscoped="test") as s:
             assert s.get(Link, link_id).refusal == why
@@ -1837,22 +1880,27 @@ def test_an_exchanges_failure_reaches_the_refusing_alert_only_as_shown(server, m
         assert f"A linked server answered, but what it sent was refused: {why}" in titles
 
 
-def test_a_receipt_that_came_unsigned_is_named_only_as_shown(server, monkeypatch):
-    # S13.7.9: a receipt's id is the peer's, so the reason it wasn't taken quotes it only with
-    # its tags stripped, as one line of at most 200 characters.
+def test_a_file_that_came_unsigned_is_named_only_as_shown(server, monkeypatch):
+    # S13.7.9: a file's name is the peer's, so the reason it wasn't taken quotes it only with
+    # its tags stripped, as one line cut to its bound.
+    from moolakata.links import changes, receive
     from moolakata.links import client as lclient
-    from moolakata.links import receive
 
     link_id = link(server, "https://1.test", bytes([1]) * 32)
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).copyPublicKey = keys.b64(bytes(32))
     monkeypatch.setattr(lclient, "iter_file", lambda *a, **k: iter([b"sealed"]))
-    names, failed = receive.fetch_files(server, link_id, ["<b>r1</b>", "r" * 201])
-    assert names == {}
-    assert failed == {
-        "<b>r1</b>": "receipt r1 came unsigned",
-        "r" * 201: "receipt (not shown) came unsigned",
-    }
+    entry = {"id": "Rcpt_1", "sealedLength": 6, "sealedSha256": "0" * 64}
+    said = []
+    for name in ("<b>r1</b>", "r" * 201, "<<b>b>"):
+        with pytest.raises(changes.ChangeError) as e:
+            receive.fetch_one(server, link_id, {**entry, "name": name})
+        said.append(str(e.value))
+    assert said == [
+        "File r1 came with no signature.",
+        f"File {'r' * 120} came with no signature.",
+        "File a file came with no signature.",
+    ]
 
 
 def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refusing(
@@ -1872,7 +1920,7 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
         parts, "change_for", lambda srv, *a, **k: bad if srv is b else own(srv, *a, **k)
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "change 7 fails its signature check"
+    why = "Change 7 is not signed by the linked server's key."
     assert out["peerRefusal"] == why
     assert out["refusal"] is None, "nothing the peer sent was refused here"
     assert out["failingSince"] is None and out["lastError"] is None, "it answered"
@@ -1911,7 +1959,7 @@ def test_a_change_refused_from_an_answer_shows_refused_by_on_the_side_that_answe
         parts, "change_for", lambda srv, *x, **k: bad if srv is a else own(srv, *x, **k)
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "change 7 fails its signature check"
+    why = "Change 7 is not signed by the linked server's key."
     assert out["refusal"] == why or why in (out["refusal"] or ""), "refused on the calling side"
     there = ca.get("/ui/api/settings/links").json()["links"]
     (mine,) = [x for x in there if x["id"] == a_id]

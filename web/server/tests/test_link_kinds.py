@@ -974,9 +974,10 @@ def test_a_budget_goes_whole_when_an_account_it_counts_is_shared_or_unshared(ser
     assert copy.rows("BudgetLeaveOuts") == set()
 
 
-def test_an_items_files_leave_with_it_when_it_is_unshared(server, jane):  # noqa: F811
+def test_an_items_files_are_named_removed_when_it_is_unshared(server, jane):  # noqa: F811
     """S11.5.1, link-protocol.md §4.4.1: an item taken off the link is removed, and its files
-    with it: they aren't named one by one as files taken back."""
+    with it, each named in `filesRemoved`, as the receiving server knows a file by its id alone
+    and deletes it by that."""
     from edits import attach
 
     a, other = _account(jane), _account(jane, "Savings")
@@ -989,7 +990,7 @@ def test_an_items_files_leave_with_it_when_it_is_unshared(server, jane):  # noqa
     assert [f["id"] for f in first["files"]] == [rid]
     copy.unshare("account", a, "Bart")
     (second,) = copy.pull()
-    assert second["removed"] == [a] and second["filesRemoved"] == []
+    assert second["removed"] == [a] and second["filesRemoved"] == [rid]
 
 
 def test_an_item_reticked_holds_its_documents_only_while_ticked(server, jane):  # noqa: F811

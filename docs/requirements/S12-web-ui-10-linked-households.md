@@ -35,7 +35,14 @@
           source has, `?month=YYYY-MM` opening one further back, S12.2.6), Gifts, Giving (with its
           months and organizations), Taxes and Receipts. The source sends what each screen
           needs (S11.3.1). A receipt still on its way (S11.4) is listed, *not arrived*, with
-          what came with it (its date, amount and payee), and opens once it has. Positions with their gains and option trades, a loan's view and a
+          what came with it (its date, amount and payee), and opens once it has. A receipt
+          or a document opens from the copy's worker, as everything else in the window does
+          (S11.10.1); this server is the window's reverse proxy, with a guard: for each read it
+          checks that the person is signed in, the copy is unlocked and this server's own
+          records of the shares name them (S11.9.7), names them to the worker, and on the way
+          back passes only the headers it allows and adds its own rules for the browser: its
+          page policy, and for a file a sandbox and `nosniff`, shown in the page only as an
+          image or a PDF, any other file a download. Positions with their gains and option trades, a loan's view and a
           physical-asset account's items come later ([F#562](https://github.com/MojoKata/MoolaKata/issues/562)). The
           navigation lists only the kinds you have something from. There is no Settings,
           Profile, Watchlist, import, sharing or editing;

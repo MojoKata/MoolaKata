@@ -4,8 +4,9 @@ it, and the pages that draw it, that release's own. The server in front checks w
 copy and that it is unlocked, and names the person (`MK-Viewer`); this app sees only the copies
 its worker opened, never the main database.
 
-A receipt's bytes are not served here: they are sealed to the copy's own key, which never
-leaves the server (S11.9.3.1), so the server streams them itself."""
+The copy's own files (receipts and documents) are served here too, from the blobs the server
+staged, opened with the copy's private key, which the server handed this worker at the unlock
+(S11.9.3.1)."""
 
 import json
 import re
@@ -20,6 +21,9 @@ from .. import pages as pages_rules
 from ..store.sortings import ordered
 
 VIEWER = "mk-viewer"
+# The items the server in front's own records name the person for (`LinkedItem`), which bound
+# what the copy shows them: who sees what is the main database's, never the copy's (S11.9.7).
+ITEMS = "mk-items"
 
 
 def _engine(request: Request, link_id: str):
@@ -35,16 +39,33 @@ def _locked() -> JSONResponse:
     )
 
 
-def _mine_items(conn, user_id: str) -> set[str]:
+def _mine_items(conn, user_id: str, request: Request | None = None) -> set[str]:
+    """The items the copy shares with this person, of those the server in front names them
+    for, when it names them (`ITEMS`)."""
     from . import copydb
 
-    return {
+    mine = {
         r.id
         for r in conn.execute(
             ordered(select(copydb.Item.c.id, copydb.Item.c.viewers), "default", model=copydb.Item)
         )
         if user_id in json.loads(r.viewers)
     }
+    allowed = _allowed(request)
+    return mine if allowed is None else mine & allowed
+
+
+def _allowed(request: Request | None) -> set[str] | None:
+    """The items the server in front names the person for; None when it names none (a test
+    of this app alone), and none at all when what it sent doesn't read."""
+    raw = request.headers.get(ITEMS) if request is not None else None
+    if raw is None:
+        return None
+    try:
+        got = json.loads(raw)
+    except ValueError:
+        return set()
+    return {x for x in got if isinstance(x, str)} if isinstance(got, list) else set()
 
 
 # A shared budget's screens, worked out in the worker from its rows and the monthly totals its
@@ -152,6 +173,7 @@ def app(pages: dict | None = None) -> FastAPI:
     the release."""
     api = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     api.state.copies = {}
+    api.state.files = {}  # by link: how to open one of its staged files
     pages = pages or {}
     ui = Path(str(pages["ui"])).resolve() if pages.get("ui") else None
     api.state.ui = ui
@@ -221,8 +243,9 @@ def app(pages: dict | None = None) -> FastAPI:
                     )
                 )
             }
+            mine = _mine_items(conn, viewer, request)
             for it in conn.execute(ordered(select(copydb.Item), "default", model=copydb.Item)):
-                if viewer not in json.loads(it.viewers or "[]"):
+                if it.id not in mine:
                     continue
                 out.append(
                     {
@@ -245,20 +268,23 @@ def app(pages: dict | None = None) -> FastAPI:
         if engine is None:
             return _locked()
         with engine.connect() as conn:
+            mine = _mine_items(conn, viewer, request)
             screen = _BUDGET.match(path)
             if screen:
                 body = _budget_doc(conn, viewer, *screen.groups())
+                owner = screen.group(1)
             else:
-                body = conn.execute(
-                    select(copydb.Doc.c.body).where(
+                got = conn.execute(
+                    select(copydb.Doc.c.body, copydb.Doc.c.itemId).where(
                         copydb.Doc.c.path == path, copydb.Doc.c.viewer == viewer
                     )
-                ).scalar()
-        if body is None:
+                ).first()
+                body, owner = (got.body, got.itemId) if got is not None else (None, None)
+        if body is None or owner not in mine:
             return JSONResponse(
                 {
                     "code": "not-shared",
-                    "detail": "That isn't shared with you, or hasn't arrived yet.",
+                    "detail": "That is not shared with you, or has not arrived yet.",
                 },
                 status_code=404,
             )
@@ -274,7 +300,7 @@ def app(pages: dict | None = None) -> FastAPI:
         if engine is None:
             return _locked()
         with engine.connect() as conn:
-            mine = _mine_items(conn, viewer)
+            mine = _mine_items(conn, viewer, request)
             out = [
                 _file(r)
                 for r in conn.execute(ordered(select(copydb.File), "default", model=copydb.File))
@@ -283,21 +309,107 @@ def app(pages: dict | None = None) -> FastAPI:
         return Response(exactjson.dumps(out), media_type="application/json")
 
     @api.get("/ui/api/linked/{link_id}/files/{file_id}")
-    def file_row(link_id: str, file_id: str, request: Request, viewer: str = Header(alias=VIEWER)):
-        """One receipt's row, as the list has it: the server in front serves its bytes, and
-        asks here only for what the copy alone holds, the name it is shown under."""
-        from . import copydb
+    def file_bytes(
+        link_id: str, file_id: str, request: Request, viewer: str = Header(alias=VIEWER)
+    ):
+        """One of the copy's files, for a person its item names: streamed from its staged blob
+        through decryption, its type found from its bytes when it was placed and again now, and
+        its hash, signed at its source, checked before its last piece goes (S11.9.6.4,
+        S11.9.6.5). The server in front adds its own rules for files on the way out."""
+        from . import copydb, sealed
 
         engine = _engine(request, link_id)
         if engine is None:
             return _locked()
         with engine.connect() as conn:
             r = conn.execute(select(copydb.File).where(copydb.File.c.id == file_id)).first()
-            if r is None or r.itemId not in _mine_items(conn, viewer):
-                return _missing("not-shared", "That receipt isn't shared with you.")
-            return Response(exactjson.dumps(_file(r)), media_type="application/json")
+            if r is None or r.itemId not in _mine_items(conn, viewer, request):
+                return _missing("not-shared", "That file is not shared with you.")
+        if not r.fileName:
+            return _missing(
+                "not-arrived",
+                "This file has not arrived yet: it is asked for again at the next exchange.",
+            )
+        opener = request.app.state.files.get(link_id)
+        chunks = opener(r.fileName, r.id) if opener is not None else None
+        if chunks is None:
+            return _missing("not-arrived", "This file has not arrived yet.")
+        try:
+            first = next(chunks, b"")
+        except OSError, sealed.SealError:
+            return JSONResponse(
+                {"code": "file-unreadable", "detail": "This file cannot be opened."},
+                status_code=500,
+            )
+        return _served(r, first, chunks)
 
     return api
+
+
+def _served(r, first: bytes, chunks):
+    """A file's answer: shown inline under its own name when its bytes are a type a receipt
+    may be and the one found when it was placed (S9.4), an iPhone photo as JPEG."""
+    import hashlib
+    from urllib.parse import quote
+
+    from fastapi.responses import StreamingResponse
+
+    from .. import receipts
+    from . import sealed
+
+    kind = receipts.sniff(first[:16])
+    if kind is None or kind != r.contentType:
+        _close(chunks)
+        return JSONResponse(
+            {"code": "file-type", "detail": "That file is not of a type that can be shown."},
+            status_code=415,
+        )
+    meta = json.loads(r.meta or "{}")
+    name = meta.get("fileName") if isinstance(meta, dict) else None
+    shown = name if isinstance(name, str) and name.strip() else "file"
+    headers = {
+        "Content-Disposition": "inline; filename*=UTF-8''" + quote(shown),
+        "Cache-Control": "private, no-store",
+    }
+    h = hashlib.sha256(first)
+
+    def checked():
+        # Each piece goes once the next is read, so the last goes only after the hash checks:
+        # a file that is not the one its source sent ends the answer cut off (S11.9.6.5).
+        held = first
+        try:
+            for chunk in chunks:
+                h.update(chunk)
+                yield held
+                held = chunk
+        finally:
+            _close(chunks)
+        if h.hexdigest() != r.sha256:
+            raise sealed.SealError("the file is not the one its source sent")
+        yield held
+
+    if kind == "image/heic":
+        try:
+            jpeg = receipts.as_jpeg(b"".join(checked()))
+        except Exception:
+            return JSONResponse(
+                {"code": "file-type", "detail": "That photo cannot be shown."}, status_code=415
+            )
+        return Response(jpeg, media_type="image/jpeg", headers=headers)
+
+    async def pieces():
+        # Read in the worker's own loop, a piece a job: no thread is left waiting between the
+        # server's asks for the next piece.
+        for piece in checked():
+            yield piece
+
+    return StreamingResponse(pieces(), media_type=kind, headers=headers)
+
+
+def _close(chunks) -> None:
+    close = getattr(chunks, "close", None)
+    if close is not None:
+        close()
 
 
 def _file(r) -> dict:

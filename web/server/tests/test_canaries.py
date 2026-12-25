@@ -113,7 +113,7 @@ def test_no_canary_is_readable_on_the_disk_or_in_the_logs(admins, caplog):  # no
     cb.post(f"/ui/api/settings/links/{b_id}/copy-key")
     share(jane, "account", acct["id"], users={bart["id"]: "read"}, receipts={a_id: True})
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
-    inbox = lcopy.folder(b.config.data_dir, b_id) / "inbox"
+    inbox = lcopy.handoff(b.config.data_dir, b_id, "inbox")
     assert any(inbox.iterdir()), "the change waits in the inbox, sealed"
     from moolakata.store.maintenance import backup
 

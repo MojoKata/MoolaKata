@@ -936,6 +936,24 @@ def test_a_paused_link_sends_what_was_taken_off_and_counts_each_once(server, jan
     assert (again, newly) == (first, [])
 
 
+def test_a_paused_link_names_the_files_of_the_items_it_removes(server, jane):
+    """link-protocol.md §4.3.6, S11.5.1: the receiving server knows a file by its id alone, so
+    a paused link's change names, with each item removed, the files it sent of it; an item
+    still shared, only narrowed, keeps its files."""
+    from moolakata.links import serve
+
+    made = _bart_and_lisa(server, jane)
+    link, a, receipt = made["link"], made["account"], made["receipt"]
+    peer = _paired(server, link)
+    _opened(server, link, peer, 0, full=True)
+    _unshare(server, "account", a, "lisa")
+    narrowed, _ = serve.removals_for(server, link)
+    assert "filesRemoved" not in narrowed, "still shared with Bart: its files stay"
+    _unshare(server, "account", a, "bart")
+    gone, _ = serve.removals_for(server, link)
+    assert gone["removed"] == [a] and gone["filesRemoved"] == [receipt]
+
+
 def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
     """S11.9.6, S11.5.1: a receipt crosses sealed to the peer's copy key, opening there to its
     own bytes, with the sealed file's hash to sign; with no copy key yet, or no such receipt,
@@ -951,11 +969,14 @@ def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
     with server.db.tx(unscoped="test") as s:
         link = _link(s, "doe-parents")
     _paired(server, link, copy_key=False)
-    with pytest.raises(changes.ChangeError, match=r"^the peer's copy has no access key yet$"):
+    with pytest.raises(
+        changes.ChangeError,
+        match=r"^No file is sent yet: the other server's copy has no access key\.$",
+    ):
         serve.sealed_receipt(server, link, receipt)
     copy, way = _paired(server, link)
     # Its words say what happened; the route refuses it as not shared (S11.5.1).
-    with pytest.raises(changes.ChangeError, match=r"^this server has no such receipt$"):
+    with pytest.raises(changes.ChangeError, match=r"^No such file is kept on this server\.$"):
         serve.sealed_receipt(server, link, "Rcpt_00000000000000000000000000")
 
     path, digest = serve.sealed_receipt(server, link, receipt)
@@ -965,9 +986,56 @@ def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
         assert (path.parent.name, path.suffix) == ("links-out", ".mkr")
         assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
         with open(path, "rb") as f:
-            assert b"".join(sealed.open_sealed(copy, sealed.RECEIPT, way, receipt, f)) == image
+            assert b"".join(sealed.open_sealed(copy, sealed.FILE, way, receipt, f)) == image
     finally:
         path.unlink()
+
+
+def test_a_file_is_sealed_the_same_each_time_and_its_registry_names_that_blob(server, jane):
+    """link-protocol.md §4.4, S11.9.5.2: a file is sealed to the peer's copy the same way each
+    time it is asked for, so the sealed length and SHA-256 its registry names (with its id and
+    name) are those of what `file` and `deliver` send; another copy key seals it otherwise."""
+    import hashlib
+
+    from test_receipts import png
+
+    from moolakata.links import sealed, serve
+
+    image = png(color=(9, 40, 40))
+    receipt = _upload(jane, "lunch.png", image)["id"]
+    with server.db.tx(unscoped="test") as s:
+        link = _link(s, "doe-parents")
+    _paired(server, link)
+    one, digest = serve.sealed_receipt(server, link, receipt)
+    two, again = serve.sealed_receipt(server, link, receipt)
+    try:
+        assert digest == again and one.read_bytes() == two.read_bytes()
+        assert len(one.read_bytes()) == sealed.sealed_size(len(image))
+    finally:
+        one.unlink()
+        two.unlink()
+    file = {"id": receipt, "sha256": hashlib.sha256(image).hexdigest()}
+    with server.db.read(unscoped="test") as s:
+        from moolakata.store.entities.receipts import Receipt
+
+        r = s.get(Receipt, receipt)
+    stored = {"fileId": r.fileId, "fileName": "lunch\nnote.png"}
+    entry = serve.fetch_entry(server, serve.sealing(server, link), file, stored)
+    assert entry == {
+        "id": receipt,
+        "name": "lunch note.png",
+        "sealedLength": sealed.sealed_size(len(image)),
+        "sealedSha256": digest,
+    }
+    assert serve.fetch_entry(server, (None, "", b""), file, stored) is None, "no copy key yet"
+    gone = {"fileId": "Rcfil_missing", "fileName": "x.png"}
+    moved = {**file, "sha256": "0" * 64}
+    assert serve.fetch_entry(server, serve.sealing(server, link), moved, gone) is None, (
+        "a file whose bytes can't be read here is named in the change, not to fetch"
+    )
+    _paired(server, link)  # another copy key: sealed otherwise
+    other = serve.sealing(server, link)
+    assert serve.fetch_entry(server, other, file, stored)["sealedSha256"] != digest
 
 
 def test_a_sealed_receipt_is_hashed_as_it_is_read_never_whole_in_memory(server, jane, monkeypatch):

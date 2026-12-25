@@ -38,7 +38,11 @@ class CopyOut(Model):
     keyMadeAt: dt.datetime | None
     keyMadeBy: str | None
     sizeBytes: int
-    receipts: int
+    receipts: int  # the files staged for the copy: receipts and documents
+    # Its worker's own folder, which this server measures but never reads (S11.7.3), and
+    # whether it is past the size admins are alerted at.
+    workerBytes: int = 0
+    workerLarge: bool = False
     items: int
     waiting: int  # changes waiting to be applied (S11.9.5)
     unlocked: bool
@@ -55,8 +59,8 @@ class CopyOut(Model):
     releaseNotice: str | None = None
     downloadsAllowed: bool = False
     # The inbox at its cap: no data until it is applied, and what that needs, as the sync
-    # state says it (*waiting for an unlock*, or *inbox full:* and what's missing, S11.9.5.4,
-    # S12.10.6); None while it takes data.
+    # state says it (*inbox full:* and each step still missing, S11.9.5.4, S12.10.6); None
+    # while it takes data.
     inboxFull: str | None = None
 
 
@@ -141,7 +145,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
     from ..links.changes import waiting
     from ..store.entities.links import LinkedItem
 
-    size, receipts = copies.size(srv, link.id)
+    size, receipts, worker = copies.size(srv, link.id)
     o = srv.copies.get(link.id, for_person=False)
     r = workers.release(srv, link)
     by = owners.name(s, link.copyKeyById) if link.copyKeyById else None
@@ -151,6 +155,8 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         keyMadeAt=link.copyKeyAt,
         keyMadeBy=by,
         sizeBytes=size,
+        workerBytes=worker,
+        workerLarge=worker >= workers.WORKER_ALERT_BYTES,
         receipts=receipts,
         items=s.scalar(
             select(func.count()).select_from(LinkedItem).where(LinkedItem.linkId == link.id)
@@ -384,7 +390,14 @@ def pull_now(link_id: str, request: Request, c: Caller = Depends(admin)):
     with server(request).db.tx(user=c.id) as s:
         if s.get(Link, link_id) is not None:
             activity.record(s, "link.pull-asked", actor=c.id, **activity.about_link(link_id))
-    return _act(request, c, link_id, lambda srv: manage.exchange(srv, link_id))
+
+    def pull(srv):
+        # A copy that refused its source, and refused again what it asked for after, asks
+        # for everything once more (S11.9.5.3).
+        manage.again(srv, link_id)
+        manage.exchange(srv, link_id)
+
+    return _act(request, c, link_id, pull)
 
 
 class Words(Model):

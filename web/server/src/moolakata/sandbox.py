@@ -167,11 +167,13 @@ def read_only(
     writable: list[Path] = (),
     refuse: Path | None = None,
     filed: list[Path] = (),
+    owned: list[Path] = (),
 ) -> bool:
     """Landlock: from now on this process reads only beneath `roots` (and writes only beneath
-    `writable`, and makes and removes files only beneath `filed`, its database's own journal
-    among them), so the data directory, which no root contains, is closed to it. A root that
-    contains `refuse` is left out. False where the kernel has no Landlock."""
+    `writable`, makes and removes files only beneath `filed`, its database's own journal among
+    them, and does anything at all only beneath `owned`, folders of its own), so the data
+    directory, which no root contains, is closed to it. A root that contains `refuse` is left
+    out. False where the kernel has no Landlock."""
     if landlock_abi() < 1:
         return False
     attr = struct.pack("Q", FS_ALL_V1)
@@ -186,6 +188,7 @@ def read_only(
     try:
         rules = [(p, READ) for p in roots] + [(p, READ | FS_WRITE_FILE) for p in writable]
         rules += [(p, READ | FS_WRITE_FILE | FS_MAKE_REG | FS_REMOVE_FILE) for p in filed]
+        rules += [(p, FS_ALL_V1) for p in owned]
         for path, access in rules:
             path = Path(path)
             if refuse is not None and (refuse == path or path in refuse.parents):

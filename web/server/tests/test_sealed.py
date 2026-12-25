@@ -33,10 +33,10 @@ def keypair():
 
 
 def roundtrip(priv, pub, data: bytes, name="r1", link="Link_x", open_name=None, open_link=None):
-    blob = b"".join(sealed.seal(pub, sealed.RECEIPT, link, name, [data]))
+    blob = b"".join(sealed.seal(pub, sealed.FILE, link, name, [data]))
     out = b"".join(
         sealed.open_sealed(
-            priv, sealed.RECEIPT, open_link or link, open_name or name, io.BytesIO(blob)
+            priv, sealed.FILE, open_link or link, open_name or name, io.BytesIO(blob)
         )
     )
     return blob, out
@@ -59,7 +59,7 @@ def test_a_changed_cut_reordered_or_renamed_file_fails():
 
     def opens(b, name="r1", link="Link_x", key=priv):
         try:
-            b"".join(sealed.open_sealed(key, sealed.RECEIPT, link, name, io.BytesIO(b)))
+            b"".join(sealed.open_sealed(key, sealed.FILE, link, name, io.BytesIO(b)))
             return True
         except sealed.SealError:
             return False
@@ -139,7 +139,7 @@ def test_changes_wait_in_the_inbox_and_apply_in_order_once_unlocked(server, setu
         ),
     )
     inbox = changes.waiting(server.config.data_dir, link_id)
-    assert [p.name for p in inbox] == ["0000000001.mks", "0000000002.mks"]
+    assert [p.name for p in inbox] == ["0000000001.mkc", "0000000002.mkc"]
     assert all(b"Roth" not in p.read_bytes() for p in inbox), "sealed: no names on disk"
     with server.db.read(unscoped="test") as s:
         assert s.get(Link, link_id).inboxAsOf is not None
@@ -179,8 +179,9 @@ def _private(modes: dict[str, int]) -> dict[str, int]:
 
 def test_a_copys_files_are_0600_in_0700_folders(server, setup, tmp_path):  # noqa: F811
     """S14.2: a linked copy's files are the server's own as receipts are, 0600 in folders of
-    0700 (its database, its receipts, its inbox), set when written, and a folder made looser
-    (by an image or a restore) set back at the next write into it."""
+    0700 (its hand-off and its inbox, its worker's folder and database, this server's own), set
+    when written, and a folder made looser (by an image or a restore) set back at the next
+    write into it."""
     from moolakata.links import receive
 
     link_id, admin, jane, _ = setup
@@ -192,13 +193,15 @@ def test_a_copys_files_are_0600_in_0700_folders(server, setup, tmp_path):  # noq
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
     top = server.config.data_dir / "links"
     made = _modes(top)
-    assert any(k.endswith("shared.db") for k in made) and _private(made) == {}
+    names = {k.split("/", 2)[-1] for k in made if k.count("/") >= 2}
+    assert {"handoff", "handoff/inbox", "handoff/files", "worker", "server"} <= names
+    assert _private(made) == {}
     _loosen(top)
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[]))
     receive.keep_delivered(server, link_id, [b"sealed by the peer"])
     kept = _modes(top)
-    assert any("/inbox/" in k for k in kept) and any("/receipts/" in k for k in kept)
-    assert _private({k: m for k, m in kept.items() if "inbox" in k or "receipts" in k}) == {}
+    assert any("/inbox/" in k for k in kept) and any("/incoming/" in k for k in kept)
+    assert _private({k: m for k, m in kept.items() if "inbox" in k or "incoming" in k}) == {}
     assert kept["links"] == 0o700, "the folders above it too"
     _loosen(top)
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
@@ -206,32 +209,46 @@ def test_a_copys_files_are_0600_in_0700_folders(server, setup, tmp_path):  # noq
     with copy_engine(server, link_id).connect() as conn:
         conn.execute(select(copydb.Item.c.id)).all()
     opened = _modes(top)
-    assert _private({k: m for k, m in opened.items() if "receipts/" not in k}) == {}
+    assert any(k.endswith("worker/shared.db") for k in opened)
+    assert _private({k: m for k, m in opened.items() if "worker/" in k}) == {}
     # What is sent the peer waits in links-out, sealed by the same write.
     out = tmp_path / "out" / "a.mkr"
     sealed.write(out, [b"x"])
     assert _private(_modes(out.parent)) == {}
 
 
-def test_a_change_not_signed_by_the_peer_stops_the_apply(server, setup):  # noqa: F811
+def test_a_change_sealed_to_another_copy_is_set_aside_by_its_worker(server, setup):  # noqa: F811
+    """S11.9.5.3: the worker opens each staged change; one that doesn't open with this copy's
+    key is refused, set aside with those after it in this server's own folder, the link shows
+    refusing with the worker's reason, and everything is asked for."""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
     link_id, admin, jane, _ = setup
-    peer, stranger = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    peer = Ed25519PrivateKey.generate()
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).peerKey = b64(
             peer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         )
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
-    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[]))
-    forged = signed_change(stranger, 2, server, link_id, items=[{"id": "x", "kind": "account"}])
-    changes.enqueue(server, link_id, forged)
+    with server.db.tx(unscoped="test") as s:
+        s.get(Link, link_id).needsFull = False
+    other = X25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    elsewhere = changes.sign(
+        peer,
+        changes.seal_part(
+            {"upTo": 1, "from": None, "full": True, "asOf": clock.now().isoformat()}, other, "x"
+        ),
+    )
+    changes.enqueue(server, link_id, elsewhere)
+    changes.enqueue(server, link_id, signed_change(peer, 2, server, link_id, items=[]))
     jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    # Nothing applied: set aside, recorded, and everything asked for again (S11.9.5.3).
     assert changes.waiting(server.config.data_dir, link_id) == []
-    aside = lcopy.folder(server.config.data_dir, link_id) / "set-aside"
-    assert len(list(aside.glob("*.mks"))) == 2
+    aside = lcopy.server_folder(server.config.data_dir, link_id, "aside")
+    assert len(list(aside.glob("*.mkc"))) == 2
     with server.db.read(unscoped="test") as s:
         link = s.get(Link, link_id)
-        assert "signature" in link.lastError and link.needsFull
+        assert link.refusal.startswith("Change 1 does not open with this copy's key")
+        assert link.needsFull and link.refusedRelease is not None and not link.refusedStuck
     with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.Item.c.id)).all() == []
 
@@ -256,11 +273,11 @@ def test_an_inbox_at_its_cap_discards_nothing_and_waits_for_an_unlock(server, se
     for n in range(3, 5):
         assert changes.enqueue(server, link_id, signed_change(peer, n, server, link_id))
     kept = changes.waiting(server.config.data_dir, link_id)
-    assert [p.name for p in kept] == [f"{n:010d}.mks" for n in range(1, 5)]
+    assert [p.name for p in kept] == [f"{n:010d}.mkc" for n in range(1, 5)]
     with server.db.read(unscoped="test") as s:
         link = s.get(Link, link_id)
         assert not link.needsFull
-        assert workers.blocked(server, link) == "waiting for an unlock"
+        assert workers.blocked(server, link) == "inbox full: waiting for an unlock"
 
 
 def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():
@@ -271,10 +288,10 @@ def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():
     from moolakata import paths
     from moolakata.keys import files
 
-    text = (paths.ROOT / "docs/requirements/S11-linked-servers.md").read_text()
+    text = (paths.ROOT / "docs/requirements/S11-linked-servers-09-linked-copies.md").read_text()
     item = text[text.index("2. **Key**: HKDF-SHA256") : text.index("3. **Chunks**")]
     named = set(re.findall(r"`(moolakata [a-z ]+)`", re.sub(r"\s+", " ", item)))
-    labels = {files.RECEIPT, *(x.decode() for x in (sealed.RECEIPT, sealed.CHANGE, sealed.ENTRY))}
+    labels = {files.RECEIPT, *(x.decode() for x in (sealed.FILE, sealed.CHANGE, sealed.ENTRY))}
     assert named == labels
 
 
@@ -296,7 +313,7 @@ def _opened_by_the_text(priv, label: bytes, link: str, name: str, blob: bytes) -
     return b"".join(out)
 
 
-@pytest.mark.parametrize("label", [sealed.RECEIPT, sealed.CHANGE, sealed.ENTRY])
+@pytest.mark.parametrize("label", [sealed.FILE, sealed.CHANGE, sealed.ENTRY])
 def test_a_sealed_file_is_the_format_the_requirements_write(label):
     """S11.9.6: `MKR1`, the one-time key, a 32-byte salt, a 7-byte nonce prefix and the chunk
     size; the key HKDF-SHA256 over the exchange with the salt under the file's label; each
@@ -328,7 +345,7 @@ def test_a_file_that_doesnt_open_says_why_in_the_words_the_link_shows():
 
     def why(b: bytes) -> str:
         with pytest.raises(sealed.SealError) as e:
-            b"".join(sealed.open_sealed(priv, sealed.RECEIPT, "Link_x", "r1", io.BytesIO(b)))
+            b"".join(sealed.open_sealed(priv, sealed.FILE, "Link_x", "r1", io.BytesIO(b)))
         return str(e.value)
 
     assert why(b"MKR0" + blob[4:]) == "not a sealed file"
@@ -344,7 +361,7 @@ def test_a_file_is_written_under_a_temporary_name_and_renamed_once_whole(tmp_pat
     """S11.9.6.6: written under the name and `.tmp`, the suffix the receipts' sweeper and a
     failed fetch remove, and renamed once whole; every piece is written, whatever its size,
     and the bytes written counted."""
-    path = tmp_path / "receipts" / "a.mkr"
+    path = tmp_path / "files" / "a.mkr"
     sealed.write(path, [b"ab", b"", b"cde"])
     assert path.read_bytes() == b"abcde"
     assert [p.name for p in path.parent.iterdir()] == ["a.mkr"]

@@ -53,6 +53,11 @@ class Link(Record):
     peerRefusal: str | None = None
     downloadsAllowedAt: dt.datetime | None = None
     downloadsAllowedById: str | None = None
+    refusedRelease: str | None = None
+    refusedStuck: bool = False
+    refusedTold: bool = False
+    applyDying: str | None = None
+    applyDeaths: int = 0
 
 
 @dataclass(kw_only=True, eq=False)
@@ -89,11 +94,11 @@ class LinkFile(Kept):
     id: str = field(default_factory=lambda: new_id("LkFil"))
     linkId: str
     fileId: str
-    itemId: str | None = None
-    fileName: str | None = None
-    contentType: str | None = None
-    length: int | None = None
-    sha256: str | None = None
+    name: str | None = None
+    sealedLength: int | None = None
+    sealedSha256: str | None = None
+    blobName: str | None = None
+    listedUpTo: int | None = None
     missedAt: dt.datetime | None = None
     tries: int = 0
     error: str | None = None

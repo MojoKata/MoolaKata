@@ -280,13 +280,14 @@ def test_the_lock_down_leaves_its_pages_readable(monkeypatch, tmp_path):
     monkeypatch.setattr(sandbox, "not_dumpable", lambda: True)
     monkeypatch.setattr(sandbox, "no_network", lambda: True)
     monkeypatch.setattr(
-        sandbox, "read_only", lambda roots, w, filed: seen.update(roots=roots) or True
+        sandbox, "read_only", lambda roots, w, owned: seen.update(roots=roots) or True
     )
-    worker._lock_down([tmp_path / "copy"], tmp_path)
+    folders = {"L": {"worker": tmp_path / "copy" / "worker", "handoff": tmp_path / "copy" / "h"}}
+    worker._lock_down(folders, tmp_path)
     assert tmp_path in seen["roots"]
-    worker._lock_down([tmp_path / "copy"], tmp_path / "missing")
+    worker._lock_down(folders, tmp_path / "missing")
     assert tmp_path / "missing" not in seen["roots"]
-    worker._lock_down([tmp_path / "copy"])
+    worker._lock_down(folders)
     assert tmp_path not in seen["roots"]
 
 

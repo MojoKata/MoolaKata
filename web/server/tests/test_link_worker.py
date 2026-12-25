@@ -13,7 +13,7 @@ from test_copies import setup  # noqa: F401 - the fixture
 
 from moolakata import clock
 from moolakata.links import copydb, workers
-from moolakata.links.copy import folder
+from moolakata.links.copy import handoff
 from moolakata.releases import catalog, this_arch
 from moolakata.sandbox import landlock_abi
 from moolakata.store.entities.links import Link
@@ -49,13 +49,19 @@ def _link(server, link_id) -> Link:
 # --- the sandbox ---------------------------------------------------------------------------------
 
 
+def _copy_folders(tmp_path) -> dict:
+    """A copy's three folders, as `copy.made` lays them out."""
+    copy = tmp_path / "copy"
+    for d in ("handoff/inbox", "handoff/files", "worker", "server/aside"):
+        (copy / d).mkdir(parents=True)
+    return {"worker": copy / "worker", "handoff": copy / "handoff"}
+
+
 @pytest.mark.skipif(this_arch() is None, reason="no release is built for this machine")
 def test_the_worker_has_no_socket_no_signal_and_no_folder_but_its_copys(server, tmp_path):
-    copy = tmp_path / "copy"
-    copy.mkdir()
     other = tmp_path / "other"
     other.mkdir()
-    w = workers.Worker(workers.command(server, server.version), {"L": copy})
+    w = workers.Worker(workers.command(server, server.version), {"L": _copy_folders(tmp_path)})
     try:
         out = w.job("selftest", path=str(other))
         assert w.state["seccomp"] is True
@@ -72,37 +78,57 @@ def test_the_worker_has_no_socket_no_signal_and_no_folder_but_its_copys(server, 
 
 @pytest.mark.skipif(this_arch() is None, reason="no release is built for this machine")
 @pytest.mark.skipif(landlock_abi() < 1, reason="the kernel has no Landlock")
-def test_the_worker_makes_and_removes_files_only_in_its_copys_database_folder(server, tmp_path):
-    """S11.9.1, S11.10.1: the worker is handed its copy's database folder alone; it makes and
-    removes its journals there, and can neither make, remove nor overwrite a file anywhere else
-    in the copy, its receipts and inbox among them."""
-    copy = tmp_path / "copy"
-    db, receipts, inbox = copy / "database", copy / "receipts", copy / "inbox"
-    for d in (db, receipts, inbox):
-        d.mkdir(parents=True)
-    journal, receipt, change = db / "shared.db-wal", receipts / "r.mkr", inbox / "1.mks"
-    for f in (journal, receipt, change):
+def test_the_worker_reads_the_handoff_owns_its_folder_and_never_reaches_the_servers(
+    server, tmp_path
+):
+    """S11.9.1, S11.10.1: the worker reads its copy's hand-off and nothing more of it; in its
+    own folder it makes, writes and removes files and folders as its release needs; this
+    server's own folder beside them it can neither read nor change."""
+    folders = _copy_folders(tmp_path)
+    copy = folders["worker"].parent
+    own, handoff, mine = folders["worker"], folders["handoff"], copy / "server"
+    staged, blob, aside = handoff / "inbox" / "1.mkc", handoff / "files" / "b.mkr", mine / "x"
+    journal = own / "shared.db-wal"
+    for f in (staged, blob, aside, journal):
         f.write_bytes(b"x")
-    w = workers.Worker(workers.command(server, server.version), {"L": db})
+    w = workers.Worker(workers.command(server, server.version), {"L": folders})
     try:
         out = w.job(
             "selftest",
-            path=str(receipts),
-            make=[str(db / "shared.db-shm"), str(copy / "x"), str(receipts / "x")],
-            remove=[str(journal), str(receipt), str(change)],
-            write=[str(receipt), str(change)],
+            path=str(mine),
+            make=[
+                str(own / "cache"),
+                str(handoff / "inbox" / "x"),
+                str(mine / "y"),
+                str(copy / "z"),
+            ],
+            remove=[str(journal), str(staged), str(blob), str(aside)],
+            write=[str(staged), str(blob), str(aside)],
+            read=[str(staged), str(blob), str(aside)],
+            mkdir=[str(own / "release"), str(handoff / "x"), str(mine / "x2")],
         )
         assert w.state["landlock"] is True
         assert out["made"] == {
-            str(db / "shared.db-shm"): True,
-            str(copy / "x"): False,
-            str(receipts / "x"): False,
+            str(own / "cache"): True,
+            str(handoff / "inbox" / "x"): False,
+            str(mine / "y"): False,
+            str(copy / "z"): False,
         }
-        assert out["removed"] == {str(journal): True, str(receipt): False, str(change): False}
-        assert out["written"] == {str(receipt): False, str(change): False}
-        assert out["readable"] is False, "its receipts unread"
-        assert receipt.exists() and change.exists() and not journal.exists()
-        assert sorted(p.name for p in copy.iterdir()) == ["database", "inbox", "receipts"]
+        assert out["removed"] == {
+            str(journal): True,
+            str(staged): False,
+            str(blob): False,
+            str(aside): False,
+        }
+        assert out["written"] == {str(staged): False, str(blob): False, str(aside): False}
+        assert out["read"] == {str(staged): True, str(blob): True, str(aside): False}
+        assert out["folder"] == {
+            str(own / "release"): True,
+            str(handoff / "x"): False,
+            str(mine / "x2"): False,
+        }
+        assert out["readable"] is False, "this server's own folder unread"
+        assert staged.exists() and blob.exists() and aside.exists() and not journal.exists()
     finally:
         w.stop()
 
@@ -180,7 +206,21 @@ def test_a_shared_budgets_screens_are_worked_out_in_the_worker(server, setup):  
                 itemId="Bdgt_x", viewer=viewer, key="recurring", figures='[{"amount": 12.10}]'
             )
         )
-    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/budgets/Bdgt_x/recurring"})
+    path = {"path": "/budgets/Bdgt_x/recurring"}
+    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params=path)
+    assert doc.status_code == 404, "this server's records name her for it not yet (S11.9.7)"
+    from moolakata import ids
+    from moolakata.store.entities.links import LinkedItem
+
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            LinkedItem(
+                id=ids.new_id("LItem"), linkId=link_id, remoteId="Bdgt_x", kind="budget",
+                ownerName="Candace Doe", sharedAt=clock.now(), viewers=json.dumps([viewer]),
+                createdAt=clock.now(),
+            )
+        )  # fmt: skip
+    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params=path)
     assert doc.status_code == 200, doc.text
     assert doc.text == '[{"amount":12.10}]', "exact numbers kept through it"
     month = jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/budgets/Bdgt_x/month"})
@@ -212,16 +252,27 @@ def test_a_copy_whose_release_cant_run_says_whats_missing(server, setup):  # noq
 
 def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # noqa: F811
     link_id, _, jane, _ = _unlocked(server, setup)
-    monkeypatch.setattr(workers, "forward", lambda *a, **k: (200, [], b'{"not": "a list"}'))
+
+    def answers(status, body):
+        monkeypatch.setattr(workers, "forward", lambda *a, **k: (status, [], iter([body])))
+
+    answers(200, b'{"not": "a list"}')
     r = jane.get(f"/ui/api/linked/{link_id}/items")
     assert r.status_code == 503 and r.json()["code"] == "worker"
-    monkeypatch.setattr(workers, "forward", lambda *a, **k: (200, [], b"[not json"))
+    answers(200, b"[not json")
     r = jane.get(f"/ui/api/linked/{link_id}/files")
     assert r.status_code == 503 and r.json()["code"] == "worker", "nor one that isn't JSON"
-    monkeypatch.setattr(
-        workers, "forward", lambda *a, **k: (423, [], b'{"code": "copy-locked", "detail": "x"}')
-    )
-    assert jane.get(f"/ui/api/linked/{link_id}/files").json()["code"] == "copy-locked"
+    # #157: a worker's refusal answers in this server's own codes, its own code only when this
+    # server declares it, and its words only as `shown` keeps them.
+    answers(423, b'{"code": "copy-locked", "detail": "x"}')
+    got = jane.get(f"/ui/api/linked/{link_id}/files")
+    assert (got.status_code, got.json()["code"]) == (423, "copy-locked")
+    answers(404, b'{"code": "made-up", "detail": "<b>gone</b>"}')
+    got = jane.get(f"/ui/api/linked/{link_id}/doc?path=/x")
+    assert (got.status_code, got.json()["code"], got.json()["detail"]) == (404, "worker", "gone")
+    answers(418, b"not json")
+    got = jane.get(f"/ui/api/linked/{link_id}/files/F1")
+    assert (got.status_code, got.json()["code"]) == (418, "worker")
 
 
 # --- migrating the copy forward ------------------------------------------------------------------
@@ -355,13 +406,13 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     assert workers.blocked(server, link()) is None, "no worker yet: it takes everything"
     _set(server, link_id, peerVersion=server.version)
     assert workers.blocked(server, link()) is None
-    inbox = folder(server.config.data_dir, link_id) / "inbox"
+    inbox = handoff(server.config.data_dir, link_id, "inbox")
     inbox.mkdir(parents=True, exist_ok=True)
     for n in range(workers.MAX_CHANGES):
-        (inbox / f"{n:010d}.mks").write_bytes(b"")
-    assert workers.blocked(server, link()) == "waiting for an unlock"
+        (inbox / f"{n:010d}.mkc").write_bytes(b"")
+    assert workers.blocked(server, link()) == "inbox full: waiting for an unlock"
     settings = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
-    assert settings["inboxFull"] == "waiting for an unlock"
+    assert settings["inboxFull"] == "inbox full: waiting for an unlock"
     jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
     assert workers.blocked(server, link()) is None, "unlocked, its inbox is applied"
 
@@ -387,10 +438,10 @@ def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everythi
         manage._exchange(server, link_id)
     assert "registryOnly" not in sent["/link/v1/exchange"], "no worker yet: everything (S11.10.4)"
     _set(server, link_id, peerVersion=server.version)
-    inbox = folder(server.config.data_dir, link_id) / "inbox"
+    inbox = handoff(server.config.data_dir, link_id, "inbox")
     inbox.mkdir(parents=True, exist_ok=True)
     for n in range(workers.MAX_CHANGES):
-        (inbox / f"{n:010d}.mks").write_bytes(b"")
+        (inbox / f"{n:010d}.mkc").write_bytes(b"")
     with pytest.raises(manage.LinkError):
         manage._exchange(server, link_id)
     assert sent["/link/v1/exchange"]["registryOnly"] is True, "waiting for an unlock"

@@ -195,6 +195,7 @@ ALERT_WORDS = {
     "link-broken": ("one marked broken",),
     "link-certificate": ("one whose certificate changed",),
     "link-key-waiting": ("a first share waiting for its access key",),
+    "link-worker-large": ("a linked copy whose worker's folder passes 2 GB",),
     "node-certificate": ("the bitcoin node showing a certificate other than the one trusted",),
     "connector-locked": ("the MoolaKata Connector locked",),
     "connector-silent": ("not heard from for 15 minutes",),

@@ -261,6 +261,24 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
                 since=link.failingSince,
                 delay=limit,
             )
+        if link.copyPublicKey and server is not None:
+            # Its worker's own folder past the size admins are told of (S11.7.3): measured
+            # here, never read.
+            from .links.copies import worker_bytes
+            from .links.copy import worker_folder
+            from .links.workers import WORKER_ALERT_BYTES
+
+            took = worker_bytes(worker_folder(server.config.data_dir, link.id))
+            if took >= WORKER_ALERT_BYTES:
+                yield Cause(
+                    key=f"link-worker:{link.id}",
+                    kind="link-worker-large",
+                    title=f"{name}'s copy takes {took / 1024**3:.1f} GB on this server",
+                    about="its worker's folder · reset the copy to start it over",
+                    link="/ui/settings/links",
+                    fix="Linked Servers",
+                    icon="link",
+                )
         if (
             not link.copyPublicKey
             and s.scalars(select(LinkedItem.id).where(LinkedItem.linkId == link.id)).first()
@@ -1086,6 +1104,7 @@ _KEYS = {
         "link-key",
         "link-refused",
         "link-refused-by",
+        "link-worker",
     },
     "backups": {"backups"},
     "reader_sandbox": {"reader-sandbox"},

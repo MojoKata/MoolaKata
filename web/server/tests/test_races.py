@@ -75,7 +75,13 @@ def age(folder):
 
 
 def receipts_of(srv, link_id):
-    return copy.folder(srv.config.data_dir, link_id) / "receipts"
+    """The copy's staged files, in its hand-off."""
+    return copy.handoff(srv.config.data_dir, link_id, "files")
+
+
+def incoming_of(srv, link_id):
+    """The files a peer delivered, waiting in this server's own folder for their change."""
+    return copy.private(srv.config.data_dir, link_id, "server", "incoming")
 
 
 def opened(bart, b_id, image):
@@ -121,8 +127,8 @@ def add_receipt(jane, acct_id: str, payee: str = "Blue Bottle") -> bytes:
 
 
 def test_the_sweep_during_an_unlocks_apply(admins, monkeypatch):  # noqa: F811
-    """A receipt pulled while the copy was locked is named only in the inbox until the
-    unlock's apply writes its row: the sweep, run as the apply opens the inbox, keeps it."""
+    """A file pulled while the copy was locked is named by its record here from the pull on:
+    the sweep, run as the unlock's apply begins, keeps it."""
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
     _jane, words, b_id, image = _shared_receipt(a, ca, cb)
@@ -137,8 +143,8 @@ def test_the_sweep_during_an_unlocks_apply(admins, monkeypatch):  # noqa: F811
 
 
 def test_the_sweep_during_a_pull(admins, monkeypatch):  # noqa: F811
-    """A pull's fetched receipts are named only in what it holds until its rows are written:
-    the sweep, run as each arrives with the copy open, keeps them."""
+    """A pull's fetched files are moved in before their records name them: the sweep, run as
+    each arrives, keeps them."""
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
     jane, words, b_id, acct = shared_account(a, ca, cb)
@@ -152,7 +158,7 @@ def test_the_sweep_during_a_pull(admins, monkeypatch):  # noqa: F811
         age(receipts_of(b, b_id))
         swept.append(copies.orphans(b, b_id))
 
-    ran = at(monkeypatch, "receipt.fetched", sweep)
+    ran = at(monkeypatch, "file.fetched", sweep)
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     assert ran and swept == [0], "the store was busy: nothing went"
     opened(bart, b_id, image)
@@ -174,6 +180,7 @@ def test_the_sweep_while_a_receipt_is_delivered(admins, monkeypatch):  # noqa: F
 
     def sweep():
         age(receipts_of(a, a_id))
+        age(incoming_of(a, a_id))
         swept.append(copies.orphans(a, a_id))
 
     ran = at(monkeypatch, "deliver.kept", sweep)
@@ -183,8 +190,8 @@ def test_the_sweep_while_a_receipt_is_delivered(admins, monkeypatch):  # noqa: F
 
 
 def test_a_receipt_whose_file_is_gone_by_the_unlock_is_asked_for_again(admins):  # noqa: F811
-    """Whatever took the file, the receipt is one not yet arrived, and the next exchange fetches it,
-    never a row naming a missing file."""
+    """Whatever took the file, it is one not yet arrived, and the next exchange fetches it,
+    never a record naming a missing file."""
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
     _jane, words, b_id, image = _shared_receipt(a, ca, cb)

@@ -1,6 +1,7 @@
 """Applying a linked copy's inbox (requirements S11.4, S11.9.5.3, link-protocol.md §4.3.6):
-every waiting change opened and checked, each following the last one applied, then all of them
-in one transaction; a failure sets the whole inbox aside and is recorded on the link."""
+each staged change handed to the copy's worker in order, which opens it, checks its shape and
+that it follows the last one applied, and writes it in one transaction; one it refuses is set
+aside with those after it, and recorded on the link."""
 
 import datetime as dt
 
@@ -12,12 +13,12 @@ from test_copies import setup  # noqa: F401
 from test_sealed import signed_change
 
 from moolakata import checkpoints, clock, exactjson
-from moolakata.links import changes, copyapply, copydb, keys
+from moolakata.links import changes, copyapply, copydb, keys, receive
 from moolakata.links import copy as lcopy
-from moolakata.store.entities.links import Link, LinkFile
+from moolakata.store.entities.links import Link
 
 ITEM = {"id": "Acct_1", "kind": "account", "name": "Mom's IRA", "ownerName": "Jane", "version": 1}
-PREFIX = "A pulled change can't be applied, so everything is asked for: "
+FOLLOW = "if the other server was restored from a backup, reset the copy."
 
 
 @pytest.fixture
@@ -66,11 +67,12 @@ def _link(server, link_id) -> Link:
 
 
 def _refused(server, link_id) -> str:
-    """The apply's refusal, which is also what the link records."""
+    """The worker's refusal, which is what the link records: the inbox set aside, and
+    everything asked for."""
     with pytest.raises(changes.ChangeError) as e:
         changes.apply(server, link_id)
     link = _link(server, link_id)
-    assert link.lastError == PREFIX + str(e.value) and link.needsFull
+    assert link.refusal == str(e.value) and link.needsFull
     assert changes.waiting(server.config.data_dir, link_id) == [], "the inbox is set aside"
     return str(e.value)
 
@@ -88,8 +90,8 @@ def test_an_open_copy_with_nothing_waiting_applies_nothing_and_is_not_used(serve
 
 
 def test_an_entry_longer_than_a_chunk_is_read_back_whole(server, locked):
-    # The entry beside a change is sealed in chunks of sealed.CHUNK; one longer than a chunk
-    # (here a long owner's name in the registry) opens to the bytes written, joined as they are.
+    # A staged change is sealed in chunks of sealed.CHUNK; one longer than a chunk (here a
+    # long owner's name in the registry) opens to the bytes written, joined as they are.
     link_id, peer, open_copy = locked
     owner = "C" * (70 * 1024)
     changes.enqueue(
@@ -106,28 +108,65 @@ def test_an_entry_longer_than_a_chunk_is_read_back_whole(server, locked):
 @pytest.mark.parametrize("extra", ["a field", "a sealed part"])
 def test_a_paused_links_removals_holding_anything_more_are_refused(server, locked, extra):
     # link-protocol.md §4.3.6: a paused link's change is its removals and narrowings alone,
-    # with no sealed part; either more is refused before any of it is applied.
-    link_id, peer, open_copy = locked
+    # with no sealed part; either more is refused as it arrives, before any of it is kept.
+    link_id, peer, _ = locked
     if extra == "a field":
-        change = _removals(peer, 1, ["Acct_x"], items=[{"id": "Acct_2", "kind": "account"}])
+        change = _removals(peer, 1, ["Acct_x"], rows=[])
     else:
         change = _removals(peer, 1, ["Acct_x"], sealed=changes.b64(b"more"))
-    changes.enqueue(server, link_id, change, {"registryOnly": True})
-    open_copy()
-    assert _refused(server, link_id) == "change 1 holds more than removals and narrowings"
-
-
-def test_this_servers_own_words_are_recorded_whole_however_long(server, locked):
-    # S13.7.9 bounds the text a peer chose (here the sequence, 161 digits, under its 200),
-    # never this server's own refusal around it, which is recorded as it was raised.
-    link_id, peer, open_copy = locked
-    seq = 10**160
-    changes.enqueue(
-        server, link_id, _removals(peer, seq, ["Acct_x"], full=True), {"registryOnly": True}
+    with pytest.raises(changes.ChangeError) as e:
+        receive.take(server, link_id, change, registry_only=True)
+    assert str(e.value) == (
+        "Change 1 holds more than removals and narrowings: a paused link takes only those."
     )
+    assert changes.waiting(server.config.data_dir, link_id) == []
+
+
+def test_a_paused_change_staged_holding_more_is_refused_by_the_worker(server, locked):
+    # S11.9.5.3: the worker checks a staged change with no sealed part again: one holding
+    # more than a paused link's change is refused.
+    link_id, peer, open_copy = locked
+    d = lcopy.private(server.config.data_dir, link_id, "handoff", "inbox")
+    with server.db.read(unscoped="test") as s:
+        public = keys.unb64(s.get(Link, link_id).copyPublicKey)
+    changes.keep(d, link_id, "0000000001", _removals(peer, 1, ["Acct_x"], rows=[]), public)
     open_copy()
+    assert _refused(server, link_id) == (
+        "Change 1 holds more than removals and narrowings: a paused link takes only those."
+    )
+
+
+def test_this_servers_own_words_are_raised_whole_however_long(server, locked):
+    # S13.7.9 bounds the text a peer chose (here the sequence, 161 digits, under its 200),
+    # never this server's own refusal around it, which is raised as it was written.
+    link_id, peer, _ = locked
+    seq = 10**160
+    with pytest.raises(changes.ChangeError) as e:
+        receive.take(
+            server, link_id, _removals(peer, seq, ["Acct_x"], full=True), registry_only=True
+        )
+    why = str(e.value)
+    assert why.startswith(f"Change {seq} holds more than removals") and len(why) > 200
+
+
+def test_a_worker_reason_past_its_bound_is_cut_to_it(server, locked, monkeypatch):
+    # S13.7.9: the worker's reason is its release's words: kept on one line, its tags
+    # stripped, and cut to the bound a peer's text has.
+    from moolakata.links import workers
+
+    link_id, peer, open_copy = locked
+    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
+    open_copy()
+    real = workers.Worker.job
+
+    def job(self, op, limit=workers.READ_LIMIT, **params):
+        if op == "apply":
+            return {"refused": params["change"], "why": "<b>Change 1</b> " + "x" * 400}
+        return real(self, op, limit, **params)
+
+    monkeypatch.setattr(workers.Worker, "job", job)
     why = _refused(server, link_id)
-    assert why == f"change {seq} holds more than removals and narrowings" and len(why) > 200
+    assert why.startswith("Change 1 xxx") and len(why) == 200
 
 
 def test_a_change_numbered_0_doesnt_follow_an_empty_copy(server, locked):
@@ -137,15 +176,14 @@ def test_a_change_numbered_0_doesnt_follow_an_empty_copy(server, locked):
     changes.enqueue(server, link_id, signed_change(peer, 0, server, link_id, items=[ITEM]))
     open_copy()
     assert _refused(server, link_id) == (
-        "change 0 doesn't follow the last one applied (0); if the other server was restored "
-        "from a backup, reset the copy"
+        f"Change 0 does not follow the last one applied (0): {FOLLOW}"
     )
     assert _items(server, link_id) == []
 
 
 def test_a_sequence_too_long_to_show_is_named_as_not_shown(server, locked):
     # S13.7.9: a peer's text past 200 characters is never quoted; a sequence of 251 digits,
-    # sent twice, is refused the second time as "(not shown)", the one applied before it too.
+    # sent first in full, is named "(not shown)" when the copy cannot hold it.
     link_id, peer, open_copy = locked
     seq = 10**250
     for full in (True, False):
@@ -154,16 +192,15 @@ def test_a_sequence_too_long_to_show_is_named_as_not_shown(server, locked):
         )
     open_copy()
     assert _refused(server, link_id) == (
-        "change (not shown) doesn't follow the last one applied ((not shown)); if the other "
-        "server was restored from a backup, reset the copy"
+        "Change (not shown) cannot be written into the copy (OverflowError)."
     )
 
 
 def _bad_entry(server, link_id, peer) -> None:
-    """A waiting change whose sealed entry isn't one: this server's own words say so."""
+    """A staged change whose sealed file isn't one."""
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     (p,) = changes.waiting(server.config.data_dir, link_id)
-    p.with_suffix(changes.ENTRY).write_bytes(b"junk")
+    p.write_bytes(b"junk")
 
 
 def _long_seq(server, link_id, peer) -> None:
@@ -175,81 +212,34 @@ def _long_seq(server, link_id, peer) -> None:
 @pytest.mark.parametrize(
     ("make", "why"),
     [
-        (_bad_entry, "not a sealed file"),
-        (
-            _long_seq,
-            "change (not shown) doesn't follow the last one applied (0); if the other server "
-            "was restored from a backup, reset the copy",
-        ),
+        (_bad_entry, "The change waiting next cannot be opened (SealError)."),
+        (_long_seq, f"Change (not shown) does not follow the last one applied (0): {FOLLOW}"),
     ],
 )
-def test_another_errors_words_are_recorded_only_as_shown(server, locked, make, why):
-    # S13.7.9: an error other than this server's refusals may quote what the peer sent, so
-    # its words are kept only as `shown` keeps them, and past that only the error's kind.
+def test_another_errors_words_are_recorded_only_by_kind(server, locked, make, why):
+    # S13.7.9: an error other than the worker's own refusals may quote what the peer sent, so
+    # it is named by its kind alone.
     link_id, peer, open_copy = locked
     make(server, link_id, peer)
     open_copy()
     assert _refused(server, link_id) == why
 
 
-def test_a_change_without_its_entry_sets_the_whole_inbox_aside(server, locked):
-    # S11.9.5.3: whatever fails, nothing of the inbox is applied; what of it is there is set
-    # aside, the part already gone skipped, and the failure recorded.
+def test_a_change_gone_before_its_apply_sets_the_inbox_aside(server, locked, monkeypatch):
+    # S11.9.5.3: whatever fails, the change and those after it are set aside, the one already
+    # gone skipped, and the failure recorded.
     link_id, peer, open_copy = locked
-    changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
-    (p,) = changes.waiting(server.config.data_dir, link_id)
-    p.with_suffix(changes.ENTRY).unlink()
+    for seq in (1, 2):
+        changes.enqueue(server, link_id, signed_change(peer, seq, server, link_id, items=[ITEM]))
+    first, _ = changes.waiting(server.config.data_dir, link_id)
     open_copy()
-    assert _refused(server, link_id).startswith("[Errno 2] No such file or directory")
-    aside = lcopy.folder(server.config.data_dir, link_id) / "set-aside"
-    assert sorted(x.name for x in aside.iterdir()) == ["0000000001.mks"]
+    monkeypatch.setitem(checkpoints.HOOKS, "apply.opened", first.unlink)
+    assert _refused(server, link_id) == (
+        "The change waiting next cannot be opened (FileNotFoundError)."
+    )
+    aside = lcopy.server_folder(server.config.data_dir, link_id, "aside")
+    assert sorted(x.name for x in aside.iterdir()) == ["0000000002.mkc"]
     assert _items(server, link_id) == []
-
-
-def _with_file(peer, seq, server, link_id, fid) -> dict:
-    f = {"id": fid, "itemId": ITEM["id"], "sha256": "0" * 64, "length": 3}
-    return signed_change(peer, seq, server, link_id, items=[ITEM], files=[f])
-
-
-def test_every_receipt_not_arrived_is_asked_for_once_from_every_change(server, locked):
-    # S11.4: a receipt whose file isn't there is one not yet arrived, asked for again: from
-    # each change applied together, and never twice for one already asked for.
-    link_id, peer, open_copy = locked
-    with server.db.tx(unscoped="test") as s:
-        s.add(LinkFile(linkId=link_id, fileId="F1", missedAt=clock.now()))
-    changes.enqueue(
-        server, link_id, _with_file(peer, 1, server, link_id, "F2"), {"fileNames": {"F2": "r2"}}
-    )
-    changes.enqueue(
-        server, link_id, _with_file(peer, 2, server, link_id, "F1"), {"fileNames": {"F1": "r1"}}
-    )
-    open_copy()
-    assert changes.apply(server, link_id) == 2
-    with server.db.read(unscoped="test") as s:
-        missed = s.scalars(select(LinkFile.fileId).where(LinkFile.linkId == link_id)).all()
-    assert sorted(missed) == ["F1", "F2"]
-
-
-def test_a_receipt_already_gone_from_the_disk_is_removed_without_fault(server, locked):
-    # S11.4: a receipt the change removes is deleted with its row; one whose file is already
-    # gone (whatever took it) leaves only its row to delete.
-    link_id, peer, open_copy = locked
-    receipts = lcopy.private(server.config.data_dir, link_id, "receipts")
-    (receipts / "r1").write_bytes(b"abc")
-    changes.enqueue(
-        server, link_id, _with_file(peer, 1, server, link_id, "F1"), {"fileNames": {"F1": "r1"}}
-    )
-    open_copy()
-    assert changes.apply(server, link_id) == 1
-    with copy_engine(server, link_id).connect() as conn:
-        assert conn.execute(select(copydb.File.c.fileName)).scalars().all() == ["r1"]
-    (receipts / "r1").unlink()
-    changes.enqueue(
-        server, link_id, signed_change(peer, 2, server, link_id, items=[ITEM], filesRemoved=["F1"])
-    )
-    assert changes.waiting(server.config.data_dir, link_id) == [], "applied as it arrived"
-    with copy_engine(server, link_id).connect() as conn:
-        assert conn.execute(select(copydb.File.c.id)).all() == []
 
 
 T1 = dt.datetime(2026, 3, 2, 9, 0, tzinfo=dt.UTC)
@@ -263,7 +253,7 @@ def test_a_paused_links_removals_are_no_applied_change(server, locked, monkeypat
     open_copy()
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     monkeypatch.setattr(clock, "_fixed", T1 + dt.timedelta(hours=1))
-    changes.enqueue(server, link_id, _removals(peer, 1, ["Acct_1"]), {"registryOnly": True})
+    changes.enqueue(server, link_id, _removals(peer, 1, ["Acct_1"]))
     assert changes.waiting(server.config.data_dir, link_id) == [], "applied as it arrived"
     assert _items(server, link_id) == []
     assert _applied(server, link_id) == [(1, T1.isoformat())]
@@ -274,7 +264,7 @@ def test_a_change_after_a_paused_links_removals_is_applied_with_them(server, loc
     # inbox holding both applies both, in order.
     link_id, peer, open_copy = locked
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
-    changes.enqueue(server, link_id, _removals(peer, 1, ["Acct_1"]), {"registryOnly": True})
+    changes.enqueue(server, link_id, _removals(peer, 1, ["Acct_1"]))
     two = {**ITEM, "id": "Acct_2", "name": "Dad's IRA", "version": 2}
     changes.enqueue(server, link_id, signed_change(peer, 2, server, link_id, items=[two]))
     open_copy()
@@ -293,10 +283,32 @@ def test_the_sequence_recorded_is_the_sources(server, locked):
     open_copy()
     assert changes.apply(server, link_id) == 1
     assert [seq for seq, _ in _applied(server, link_id)] == [7]
-    with pytest.raises(
-        changes.ChangeError, match=r"^change 6 doesn't follow the last one applied \(7\)"
-    ):
-        changes.enqueue(server, link_id, signed_change(peer, 6, server, link_id, items=[ITEM]))
+    # Refused as it arrives at the unlocked copy, recorded on the link, never raised into the
+    # exchange that brought it.
+    changes.enqueue(server, link_id, signed_change(peer, 6, server, link_id, items=[ITEM]))
+    assert _link(server, link_id).refusal == (
+        f"Change 6 does not follow the last one applied (7): {FOLLOW}"
+    )
+
+
+def test_a_change_staged_again_after_it_was_applied_is_taken_as_applied(server, locked):
+    # S11.9.5.3: the copy records each change by its signature's hash, so one this server
+    # stopped before deleting, and hands over again, is never applied twice nor refused.
+    link_id, peer, open_copy = locked
+    log = {"itemId": "Acct_1", "path": "log", "viewer": "", "append": True, "body": {"items": [1]}}
+    change = signed_change(peer, 1, server, link_id, items=[ITEM], docs=[log])
+    changes.enqueue(server, link_id, change)
+    open_copy()
+    assert changes.apply(server, link_id) == 1
+    changes.enqueue(server, link_id, change)
+    # Applied as it arrived at the unlocked copy: taken as applied, nothing written again.
+    assert changes.waiting(server.config.data_dir, link_id) == []
+    with copy_engine(server, link_id).connect() as conn:
+        assert exactjson.loads(conn.execute(select(copydb.Doc.c.body)).scalar_one()) == {
+            "items": [1]
+        }
+    assert [seq for seq, _ in _applied(server, link_id)] == [1]
+    assert _link(server, link_id).refusal is None
 
 
 def test_each_change_applied_records_the_revision_it_was_read_at(server, locked):
@@ -355,7 +367,7 @@ def test_two_applies_started_together_apply_each_change_once(server, locked, mon
         body = conn.execute(select(copydb.Doc.c.body)).scalar_one()
     assert exactjson.loads(body)["items"] == ["b", "a"]
     assert changes.waiting(server.config.data_dir, link_id) == []
-    assert _link(server, link_id).lastError is None
+    assert _link(server, link_id).refusal is None
 
 
 def test_a_locked_copy_applies_nothing_and_its_inbox_waits(server, locked):
@@ -389,19 +401,14 @@ def test_an_inbox_file_already_gone_when_the_apply_ends_is_no_fault(server, lock
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     (p,) = changes.waiting(server.config.data_dir, link_id)
     open_copy()
-
-    def taken():
-        p.unlink()
-        p.with_suffix(changes.ENTRY).unlink()
-
-    monkeypatch.setitem(checkpoints.HOOKS, "apply.opened", taken)
+    monkeypatch.setitem(checkpoints.HOOKS, "apply.applied", p.unlink)
     assert changes.apply(server, link_id) == 1
     assert _items(server, link_id) == ["Acct_1"]
     assert [seq for seq, _ in _applied(server, link_id)] == [1]
-    assert _link(server, link_id).lastError is None
+    assert _link(server, link_id).refusal is None
 
 
-# Every part a change can carry, each in its shape: what `_shape` lets through.
+# Every part a change can carry, each in its shape: what `shape` lets through.
 WELL_FORMED = {
     "upTo": 7,
     "from": 6,
@@ -425,9 +432,9 @@ FILE = {"id": "File_1", "itemId": "Acct_1", "sha256": "ab"}
 
 
 def test_a_change_with_every_part_in_its_shape_is_let_through():
-    assert changes._shape(WELL_FORMED) is None
+    assert copyapply.shape(WELL_FORMED) is None
     every_but_its_time = {"upTo": 7, "asOf": WELL_FORMED["asOf"]}
-    assert changes._shape(every_but_its_time) is None, (
+    assert copyapply.shape(every_but_its_time) is None, (
         "every part but its time and how far it reaches may be left out"
     )
 
@@ -471,8 +478,8 @@ def test_a_change_with_any_part_out_of_its_shape_is_refused_whole(part):
     # part checked: a list of texts, rows holding each key they're read by as text, a whole
     # number where one is counted, an appended doc's body a list of items.
     with pytest.raises(changes.ChangeError) as e:
-        changes._shape({**WELL_FORMED, **part})
-    assert str(e.value) == "change 7 isn't in the shape of a change"
+        copyapply.shape({**WELL_FORMED, **part})
+    assert str(e.value) == "Change 7 is not in the shape of a change."
 
 
 # ---------- One change applied to the copy's tables, in its worker (`copyapply`, S11.4)
@@ -594,8 +601,8 @@ def test_an_item_is_kept_as_it_came_at_its_changes_time():
 def test_a_change_missing_its_time_or_an_items_owner_or_version_is_refused_by_the_copy(c):
     # link-protocol.md §4.4, R3.11: the copy checks again what the receiver checked: none of
     # them is filled in (GH #890).
-    with pytest.raises(changes.ChangeError, match=r"without when it was read|version or owner"):
-        changes._shape({"upTo": 7, **c})
+    with pytest.raises(changes.ChangeError, match=r"not say when it was read|no version or no"):
+        copyapply.shape({"upTo": 7, **c})
 
 
 def test_a_removed_doc_is_the_one_named_by_item_path_and_viewer():
@@ -637,7 +644,8 @@ def test_every_removed_file_goes_with_its_row():
 def test_a_file_not_arrived_waits_as_a_row_without_one():
     # S11.4: a file whose bytes haven't arrived gets a row naming none ("") and an unknown
     # type, with its length, thumbnail and details as the change names them (a part left out
-    # blank); one already here stays as it is, and each later file is still kept.
+    # blank); one already here keeps its blob and type, its details as the change names them
+    # now; and each later file is still kept.
     e = _copydb()
     here = _file("F1", "Acct_1", "r1")
     _put(e, copydb.File, here)
@@ -650,7 +658,7 @@ def test_a_file_not_arrived_waits_as_a_row_without_one():
     _one(e, {"files": files})
     waiting = {"fileName": "", "contentType": "application/octet-stream"}
     assert _rows(e, copydb.File) == [
-        here,
+        {**here, "length": 9, "sha256": "cd"},
         {"id": "F2", "itemId": "Acct_1", **waiting, "length": 3, "sha256": "ef"}
         | {"thumbnail": PNG, "meta": '{"payee": "Cafe"}'},
         {"id": "F3", "itemId": "Acct_1", **waiting, "length": 0, "sha256": "01"}
