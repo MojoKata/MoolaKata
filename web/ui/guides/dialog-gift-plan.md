@@ -38,7 +38,7 @@ When known, the occasion is no date of theirs before that year.
 ## Receivers
 
 Who the plan is for: one for a birthday, the couple for a wedding anniversary, one or more for any
-other occasion. **New Person…** adds someone who isn't here yet, saved with the plan: **Done** keeps
+other occasion. **New Person…** adds someone who is not here yet, saved with the plan: **Done** keeps
 them in it, and cancelling the plan leaves no one behind. A receiver with gifts in the plan can be
 taken away only once those gifts are for the others alone. A receiver who is deleted leaves the
 plan: their bought and given gifts stay, shown as _Lisa (deleted)_, and their ideas and planned
@@ -46,9 +46,9 @@ gifts go. A plan whose last receiver is deleted is a past plan.
 
 ## Givers
 
-Users or groups here who plan it together, a group's members while they're in it. Every giver reads
+Users or groups here who plan it together, a group's members while they are in it. Every giver reads
 and changes the plan and its gifts, adds or removes givers, and may delete the plan. Whoever makes a
-plan is its first giver, and the last giver can't leave. A giver who leaves loses the plan's gifts,
+plan is its first giver, and the last giver cannot leave. A giver who leaves loses the plan's gifts,
 their own among them: the save asks first, naming them, and a gift its maker takes out of the plan
 first stays theirs. A receiver is never a giver: a receiver's own user is refused, and a group
 holding a receiver counts only its other members, as its name says.
@@ -56,7 +56,7 @@ holding a receiver counts only its other members, as its name says.
 ## Budget
 
 What the givers mean to spend on the occasion this year. A budget set in a year holds for the years
-after it until it's changed; blank, there is none from this year. The yearly _Gifts_ line of your
+after it until it is changed; blank, there is none from this year. The yearly _Gifts_ line of your
 budgets is the budgets of the plans you give in.
 
 ## Remind us
@@ -81,7 +81,7 @@ gifts, and reaches nobody else there. A linked user whose person is one of its r
 ## Include receipts
 
 One tick for all the plan's linked readers: its gifts' receipts and documents go to their server
-only when it's ticked. Off by default.
+only when it is ticked. Off by default.
 
 ## Delete Plan
 

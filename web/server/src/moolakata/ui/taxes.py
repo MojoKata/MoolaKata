@@ -219,7 +219,7 @@ def _one_a_year(s, user_id: str, year: int, field: str, but: str | None = None) 
         with_ = [f.name.split(" ")[0] for f in fs if f.id != user_id]
         whose = f" with {' and '.join(with_)}" if with_ else ""
         raise refuse(
-            field, "filer-has-a-book", f"Already a filer: you're on {year}'s tax book{whose}."
+            field, "filer-has-a-book", f"Already a filer: you are on {year}'s tax book{whose}."
         )
 
 
@@ -809,7 +809,7 @@ def _dependent_values(s, c: Caller, b: TaxBook, body: DependentIn, row_id: str |
             "personId", "person-unknown", "Must be one of the household's people."
         ) from None
     if p.id in dependents.filer_people(s, b):
-        raise refuse("personId", "dependent-filer", "A filer isn't their own dependent.")
+        raise refuse("personId", "dependent-filer", "A filer is not their own dependent.")
     for d in dependents.of_book(s, b):
         if d.personId == p.id and d.id != row_id:
             raise refuse("personId", "dependent-twice", "Already a dependent in this book.")
@@ -1081,9 +1081,9 @@ def _filing_current(ctx, f: Filing) -> dict:
 def _filing_update(ctx, f: Filing, body: FilingRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.bookId != f.bookId:
-        raise refuse("bookId", "filing-fixed", "Can't move a filing to another book.")
+        raise refuse("bookId", "filing-fixed", "Cannot move a filing to another book.")
     if body.amendsId == f.id:
-        raise refuse("amendsId", "amends-itself", "A filing can't amend itself.")
+        raise refuse("amendsId", "amends-itself", "A filing cannot amend itself.")
     b, _ = books.get(s, c.id, f.bookId, "write")
     was = f.jurisdiction == "federal" and f.amendsId is not None
     values = _filing_values(s, c, b, body)
@@ -1153,7 +1153,7 @@ PAYMENT_FIELDS = ("quarter", "dueDate", "amount", "paidOn", "transactionId")
 
 def _payment_update(ctx, p: EstimatedPayment, body: PaymentRecord) -> None:
     if body.filingId != p.filingId:
-        raise refuse("filingId", "payment-fixed", "Can't move a payment to another filing.")
+        raise refuse("filingId", "payment-fixed", "Cannot move a payment to another filing.")
     for k, v in _payment_values(ctx, body).items():
         setattr(p, k, v)
 
@@ -1257,7 +1257,7 @@ def _book_update(ctx, b: TaxBook, body: BookRecord) -> None:
     current = _book_current(ctx, b)
     for fixed in ("year", "filers", "fromLastYear"):
         if getattr(body, fixed) != current[fixed]:
-            raise refuse(fixed, "book-fixed", "Can't change a book's year or filers.")
+            raise refuse(fixed, "book-fixed", "Cannot change a book's year or filers.")
     b.bitcoinFees = body.bitcoinFees
     for share, v in _carryover_shares(body).items():
         setattr(b, share, v)
@@ -1309,7 +1309,7 @@ def _dep_current(ctx, d: TaxBookDependent) -> dict:
 def _dep_update(ctx, d: TaxBookDependent, body: DependentRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.bookId != d.bookId:
-        raise refuse("bookId", "dependent-fixed", "Can't move a dependent to another book.")
+        raise refuse("bookId", "dependent-fixed", "Cannot move a dependent to another book.")
     _, b, _ = _own_dependent(s, c, d.id)
     for k, v in _dependent_values(s, c, b, body, d.id).items():
         setattr(d, k, v)
@@ -1340,7 +1340,7 @@ def _doc_update(ctx, d: TaxDocument, body: DocumentRecord) -> None:
     when it is newly given, so a co-filer changes a document the other filer filed."""
     s, c = ctx.s, ctx.caller
     if body.bookId != d.bookId:
-        raise refuse("bookId", "document-fixed", "Can't move a document to another book.")
+        raise refuse("bookId", "document-fixed", "Cannot move a document to another book.")
     _, b, _ = _own_doc(s, c, d.id)
     for k, v in _doc_values(s, c, b, body, d.receiptId).items():
         setattr(d, k, v)

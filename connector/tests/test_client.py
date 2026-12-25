@@ -44,7 +44,7 @@ def test_a_certificate_not_pinned_or_not_trusted_is_refused(tmp_path, local, mon
             local.request("GET", url + "/", {}, b"", pins=frozenset(["0" * 64]))
         assert e.value.fingerprint == pin
         assert str(e.value) == (
-            f"MoolaKata's certificate key {pin[:16]} isn't the one this pairing pinned: pair "
+            f"MoolaKata's certificate key {pin[:16]} is not the one this pairing pinned: pair "
             "again, or wait for the server to announce it"
         )
         with pytest.raises(client.ServerError) as e:
@@ -129,7 +129,7 @@ def test_a_deadline_passed_while_connecting_sends_nothing(tmp_path, local, monke
 
 def test_a_host_that_resolves_to_nothing_is_refused(monkeypatch):
     monkeypatch.setattr(socket_mod, "getaddrinfo", lambda *a, **k: [])
-    with pytest.raises(client.EgressRefused, match=r"api\.example doesn't resolve"):
+    with pytest.raises(client.EgressRefused, match=r"api\.example does not resolve"):
         client.vetted("api.example", 443)
 
 
@@ -152,7 +152,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
             server.call("/connector/v1/report", {}, key=key)
         assert (e.value.code, e.value.message, e.value.signed) == (
             "answer-unsigned",
-            "MoolaKata's answer (502) wasn't signed.",
+            "MoolaKata's answer (502) was not signed.",
             False,
         )
     # A refusal it acts on, with a wait that isn't a number of seconds: no wait read.
@@ -167,7 +167,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
             client.hello(Answering(status, body), "https://money.lan")
         assert (e.value.code, str(e.value)) == (
             "not-moolakata",
-            "https://money.lan doesn't answer as a MoolaKata server.",
+            "https://money.lan does not answer as a MoolaKata server.",
         )
 
 

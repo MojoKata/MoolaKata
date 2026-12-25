@@ -202,7 +202,7 @@ def _update(ctx, t: Tag, body: TagRecord) -> None:
         raise refuse(
             "public",
             "tag-kind-fixed",
-            "Can't make a public tag private."
+            "Cannot make a public tag private."
             if t.public
             else "Cannot make this tag public by saving it: use Make Public.",
         )

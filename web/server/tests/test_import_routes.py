@@ -145,7 +145,7 @@ def test_a_persons_oldest_uploads_give_way_until_what_they_hold_fits(monkeypatch
     c = hold(4, 3)
     assert janes() == {b, c}, "the oldest goes, and only it"
     d = hold(7, 4)
-    assert janes() == {d}, "both older ones go when one isn't enough"
+    assert janes() == {d}, "both older ones go when one is not enough"
     assert other in imports._held
 
 
@@ -262,7 +262,7 @@ def test_a_statement_the_reader_cant_open_or_that_holds_no_lines(server, jane):
     for keep in (False, True):
         job = _import(jane, a["id"], broken, keep=keep)
         assert job["state"] == "failed" and job["error"]["code"] == "statement-unreadable", job
-        assert job["error"]["message"].startswith("Couldn't read it: ")
+        assert job["error"]["message"].startswith("Could not read it: ")
     lines = ["UMB Bank, n.a.", "Statement Period: 09/01/26 - 09/30/26", "Nothing happened."]
     job = _import(jane, a["id"], text_pdf(lines))
     err = job["error"]
@@ -764,13 +764,13 @@ def test_a_row_left_out_is_never_made_or_changed_by_a_save_and_says_so(server):
     assert (e["field"], e["code"], e["message"]) == (
         None,
         "left-out-kept",
-        "Can't add a row left out here: it is kept by its import.",
+        "Cannot add a row left out here: it is kept by its import.",
     )
     [e] = change(c, "ImpLO", payment, reason="changed").json()["errors"]
     assert (e["field"], e["code"], e["message"], e["id"]) == (
         None,
         "left-out-unchanged",
-        "Can't change a row left out: add it, or leave it out.",
+        "Cannot change a row left out: add it, or leave it out.",
         payment["id"],
     )
     assert _kept(c, imp)[0] == payment
@@ -1668,7 +1668,7 @@ def test_a_statement_the_reader_refuses_is_offered_to_be_kept_saying_why(
     assert job.state == "failed"
     assert job.error == {
         "code": "statement-refused",
-        "message": f"The line “{line}” can't be read: {amount} must have a minus or CR, not "
+        "message": f"The line “{line}” cannot be read: {amount} must have a minus or CR, not "
         "both. It can be kept as it is.",
         "uploadId": job.error["uploadId"],
         "fileName": "s.pdf",
@@ -1765,7 +1765,7 @@ def test_a_brokerage_photo_is_held_to_be_kept_naming_its_period_or_none(server, 
     assert (job.state, job.progress, job.result) == ("failed", 0.1, None)
     assert job.error == {
         "code": "brokerage-photo",
-        "message": "A photo of a brokerage statement isn't read: its tables don't survive OCR "
+        "message": "A photo of a brokerage statement is not read: its tables do not survive OCR "
         "reliably. Upload the PDF to have it read, or keep this one.",
         "uploadId": job.error["uploadId"],
         "fileName": "s.pdf",
@@ -1881,7 +1881,7 @@ def test_a_brokerage_statement_is_read_for_its_check_against_what_the_account_ho
                 False,
                 "140",
                 "25200.00",
-                "the Sep 12 purchase of 10.0000 isn't entered yet",
+                "the Sep 12 purchase of 10.0000 is not entered yet",
             ),
             position(
                 "VTI VANGUARD TOTAL STOCK MARKET ETF",
@@ -1898,7 +1898,7 @@ def test_a_brokerage_statement_is_read_for_its_check_against_what_the_account_ho
                 False,
                 "598.102",
                 "15550.65",
-                "the Sep 24 reinvestment of 5.1120 isn't entered yet",
+                "the Sep 24 reinvestment of 5.1120 is not entered yet",
             ),
             # The cash on the period's last day: the deposits less the buys before it.
             position(
@@ -1963,7 +1963,7 @@ def test_a_difference_is_pointed_at_only_by_a_trade_line_of_its_quantity(server,
     assert job.state == "done", job.error
     got = [(p["symbol"], p["difference"], p["hint"]) for p in job.result["positions"]]
     assert got == [
-        ("AAPL", D("-10.0000"), "the Sep 12 sale of 10.0000 isn't entered yet"),
+        ("AAPL", D("-10.0000"), "the Sep 12 sale of 10.0000 is not entered yet"),
         ("MSFT", D("10.0000"), None),
         ("NVDA", D("10.0000"), None),
     ]

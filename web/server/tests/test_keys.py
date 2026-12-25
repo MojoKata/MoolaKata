@@ -234,7 +234,7 @@ def test_keys_verify_says_whether_the_phrase_matches(
     assert _queued(keyed_config) == [
         ("key.verified", {"fingerprint": fp}),
         ("key.verify-failed", {"fingerprint": fp}),
-    ], "a phrase that isn't one names no key"
+    ], "a phrase that is not one names no key"
     said = []
     assert cli.verify(  # with nothing to record it to
         keyed_config, ask=lambda _: " ".join(phrase.to_words(master_key)), say=said.append

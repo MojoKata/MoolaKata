@@ -372,7 +372,7 @@ def test_a_time_zone_from_a_date_is_replaced_never_changed_and_its_users_alone(s
     john = sign_in(server, "john")
     assert change(john, "UsrTz", entry, since="2027-02-01").status_code == 404
     with server.db.read(user=_me(john)) as s:
-        assert s.get(UserTimeZone, entry["id"]) is None, "her history isn't his to read"
+        assert s.get(UserTimeZone, entry["id"]) is None, "her history is not his to read"
     other = create(john, "UsrTz", timeZone="Asia/Tokyo", since="2027-03-01")
     with server.db.read(unscoped="test") as s:
         row = s.get(UserTimeZone, saved(other)["id"])

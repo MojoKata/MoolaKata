@@ -10,7 +10,7 @@ The inbox holds receipts not yet attached to anything; a receipt dropped above l
 ## Drop PDFs or photos here {#receipt-files}
 
 PDF, JPEG, PNG, WebP and HEIC (iPhone photos), many at once, each up to the size in Settings ›
-Receipts. The type is checked from the file itself. A file you already uploaded isn't stored twice:
+Receipts. The type is checked from the file itself. A file you already uploaded is not stored twice:
 you get the receipt you have.
 
 ## Show
@@ -32,7 +32,7 @@ notes and tags.
 
 ## Being read
 
-Each upload is read on this server in the background: **Reading…** until it's done, then its fields
+Each upload is read on this server in the background: **Reading…** until it is done, then its fields
 are filled in. **unreadable** says why; the receipt still works with its fields typed by hand.
 
 ## Sharing

@@ -738,7 +738,7 @@ def _apply_import(
     for pos in parsed.positions:
         inst = instruments.get(pos.security)
         if inst is None:
-            result.warnings.append("a position names a security the file doesn't describe")
+            result.warnings.append("a position names a security the file does not describe")
             continue
         keep_position(
             s,
@@ -798,7 +798,7 @@ def after_closing(account: Account, day: dt.date) -> bool:
 
 def closed_after(closed: dt.date) -> str:
     """The words refusing a transaction dated after its account closed (S1.2)."""
-    return f"A closed account's transaction can't be dated after it closed ({closed:%b %-d, %Y})."
+    return f"A closed account's transaction cannot be dated after it closed ({closed:%b %-d, %Y})."
 
 
 def within_open(account: Account, day: dt.date, field: str = "date") -> None:
@@ -1060,7 +1060,7 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
 
     inst = instruments.get(row.security) if row.security else None
     word = {"expire": "expired", "assign": "assigned", "exercise": "exercised"}[row.kind]
-    why = "The file doesn't describe the option." if inst is None else None
+    why = "The file does not describe the option." if inst is None else None
     if inst is not None:
         try:
             made = settle(
@@ -1077,7 +1077,8 @@ def _settle(s, account, user_id, imp, row, instruments, leg, result) -> list[Tra
     if why is not None:
         name = shown(inst.symbol) if inst is not None else "An option"
         result.warnings.append(
-            f"{name} {word} on {row.date:%b %-d, %Y} wasn't recorded: {why} Settle it on Positions."
+            f"{name} {word} on {row.date:%b %-d, %Y} was not recorded: {why} "
+            "Settle it on Positions."
         )
         if leg is None:
             return []

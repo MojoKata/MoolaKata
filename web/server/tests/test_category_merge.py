@@ -364,7 +364,7 @@ REFUSALS = [
         "lonely",
         "lonely",
         {},
-        (422, "into", "merge-itself", "Must be another category: it can't be merged into itself."),
+        (422, "into", "merge-itself", "Must be another category: it cannot be merged into itself."),
     ),
     (
         "into one deleted",

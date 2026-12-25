@@ -125,7 +125,7 @@ def test_an_extended_private_key_is_refused_even_past_the_secret_check():
         bk.extended(xprv)
     assert (e.value.code, str(e.value)) == (
         "private-key",
-        "Private keys aren't accepted: that is an extended private key. Export the extended "
+        "Private keys are not accepted: that is an extended private key. Export the extended "
         "public key (xpub, ypub or zpub) instead. Nothing was saved.",
     )
 

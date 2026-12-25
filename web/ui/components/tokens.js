@@ -156,7 +156,7 @@ function TokenShown({ close, made }) {
   useDialogGuide('dialog-token-shown');
   return html`
     <${Dialog} title="Your New Access Token" close=${close} onSubmit=${() => close(true)}
-      note="It is shown once and can't be shown again."
+      note="It is shown once and cannot be shown again."
       footer=${html`
         <button type="button" class="btn" onClick=${() =>
           navigator.clipboard?.writeText(made.secret).then(() => toast('Copied'))}>Copy</button>

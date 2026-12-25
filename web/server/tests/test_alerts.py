@@ -338,7 +338,7 @@ def broken_check(name: str):
     """The check called `name` raises while the block runs."""
 
     def broken(s, server):
-        raise RuntimeError("a check that can't run")
+        raise RuntimeError("a check that cannot run")
         yield
 
     i = next(i for i, fn in enumerate(alerts.CHECKS) if fn.__name__ == name)
@@ -541,7 +541,7 @@ def test_email_that_cant_be_sent_alerts_admins_from_the_oldest_waiting(server, f
     [cause] = _causes(server, alerts.email)
     assert (cause.key, cause.title, cause.about) == (
         "mail",
-        "Email can't be sent: 2 waiting",
+        "Email cannot be sent: 2 waiting",
         "SMTP · could not reach it",
     )
     assert (cause.since, cause.link, cause.user_id) == (queued, "/ui/settings/email", None)

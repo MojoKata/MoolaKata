@@ -139,7 +139,7 @@ export default function TagsPage() {
       before anything is typed. What is typed is added in one of two modes: auto-add, where a
       name that matches none becomes a new item; and confirmed-add, where only an item's exact
       name becomes a chip, the rest staying in the box while the caller's slot at the list's
-      foot offers to make it. Where the list can't grow (people), a name that matches none is
+      foot offers to make it. Where the list cannot grow (people), a name that matches none is
       refused. An item may carry its chip's look, a color and a padlock. The field grows a
       row at a time to <code>maxRows</code> rows of chips and then scrolls; kept to one line,
       it scrolls sideways behind a count of the chips out of sight.`}

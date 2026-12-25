@@ -265,7 +265,7 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
     current = _user_current(ctx, u)
     sent = {f for f in UserRecord.model_fields if getattr(body, f) != current[f]}
     if "username" in sent:
-        raise refuse("username", "username-fixed", "Can't change a user's username.")
+        raise refuse("username", "username-fixed", "Cannot change a user's username.")
     if u.id == ctx.caller.id and not sent & {"email", "active", "groupIds"}:
         # Their own Profile: their name among it.
         profile.change(ctx.s, u, body, sent & set(profile.PROFILE_FIELDS))
@@ -302,7 +302,7 @@ def _user_read(ctx, record_id: str):
 
 
 def _user_delete(ctx, u: User) -> None:
-    raise refuse(None, "user-delete", "Can't delete a user: make them inactive.")
+    raise refuse(None, "user-delete", "Cannot delete a user: make them inactive.")
 
 
 def _group_create(ctx, record_id: str, body: GroupRecord) -> None:
@@ -337,7 +337,7 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
 
 
 def _group_delete(ctx, g: Group) -> None:
-    raise refuse(None, "group-delete", "Can't delete a group: make it inactive.")
+    raise refuse(None, "group-delete", "Cannot delete a group: make it inactive.")
 
 
 save.register(

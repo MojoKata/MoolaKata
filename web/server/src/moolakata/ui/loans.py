@@ -1118,7 +1118,7 @@ def _loan_current(ctx, row: Loan) -> dict:
 
 def _loan_update(ctx, row: Loan, body: LoanRecord) -> None:
     if body.accountId != row.accountId:
-        raise refuse("accountId", "loan-fixed", "Can't move terms to another loan.")
+        raise refuse("accountId", "loan-fixed", "Cannot move terms to another loan.")
     a = _loan_account(ctx, row.accountId)
     for k, v in _terms(ctx.s, ctx.caller, a, body).items():
         setattr(row, k, v)
@@ -1128,7 +1128,7 @@ def _loan_update(ctx, row: Loan, body: LoanRecord) -> None:
 
 def _loan_delete(ctx, row: Loan) -> None:
     raise refuse(
-        None, "loan-delete", "Can't change a loan's terms this way: delete the account instead."
+        None, "loan-delete", "Cannot change a loan's terms this way: delete the account instead."
     )
 
 
@@ -1177,7 +1177,7 @@ def _payoff_editable(ctx, record_id: str) -> PayoffPlan:
 
 def _payoff_update(ctx, p: PayoffPlan, body: PayoffRecord) -> None:
     if body.accountId != p.accountId:
-        raise refuse("accountId", "plan-fixed", "Can't move a plan to another loan.")
+        raise refuse("accountId", "plan-fixed", "Cannot move a plan to another loan.")
     _check_plan(body.inputs)
     p.name = _check_name(body.name)
     p.inputs = exactjson.unmark(body.inputs.model_dump_json())

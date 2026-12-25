@@ -149,7 +149,7 @@ def test_make_public_asks_first_and_the_tag_is_then_the_households(browser, hous
     row(page, "cov-mine").get_by_role("button", name="Make Public…").click()
     ask = page.get_by_role("alertdialog")
     expect(ask).to_contain_text("Make “cov-mine” Public?")
-    expect(ask).to_contain_text("It can’t be made private again.")
+    expect(ask).to_contain_text("It cannot be made private again.")
     ask.get_by_role("button", name="No").click()
     expect(row(page, "cov-mine").locator(".tag-lock")).to_have_count(1)
     row(page, "cov-mine").get_by_role("button", name="Make Public…").click()
@@ -177,7 +177,7 @@ def test_make_public_beside_a_public_tag_of_its_name_says_the_private_one_joins_
     ask = page.get_by_role("alertdialog")
     expect(ask).to_contain_text(
         "A public cov-pair is there already: your 0 transactions and 0 receipts take that one,"
-        " and its color, and your private tag goes. It can’t be undone."
+        " and its color, and your private tag goes. It cannot be undone."
     )
     ask.get_by_role("button", name="Yes").click()
     expect(pair).to_have_count(1)
@@ -241,7 +241,7 @@ def test_rename_saves_a_new_name_and_delete_asks_naming_what_it_comes_off(
     ask = page.get_by_role("alertdialog")
     expect(ask).to_contain_text("Delete “cov-older”?")
     expect(ask).to_contain_text(
-        "It comes off 1 transaction and 0 receipts, everyone’s, and can’t be put back."
+        "It comes off 1 transaction and 0 receipts, everyone’s, and cannot be put back."
     )
     ask.get_by_role("button", name="Yes").click()
     expect(row(page, "cov-older")).to_have_count(0)

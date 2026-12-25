@@ -66,7 +66,7 @@ class PlanOut(Model):
 def _account(s, c: Caller, account_id: str, need: str = "read") -> tuple[Account, Perms]:
     a, held = access.account(s, c.id, account_id, need)
     if a.type != "529":
-        raise Problem(409, "not-a-529", "This account isn't a 529 plan.")
+        raise Problem(409, "not-a-529", "This account is not a 529 plan.")
     return a, held
 
 
@@ -184,7 +184,7 @@ PLAN_FIELDS = ("planState", "planName", "beneficiaryId", "openedOn", "stateDeduc
 
 def _plan_update(ctx, plan: EducationPlan, body: EducationPlanRecord) -> None:
     if body.accountId != plan.accountId:
-        raise refuse("accountId", "plan-fixed", "Can't move a plan to another account.")
+        raise refuse("accountId", "plan-fixed", "Cannot move a plan to another account.")
     # The writer's access to it was checked by _plan_editable, which the save runs first.
     a = ctx.s.get(Account, plan.accountId)
     for k, v in _plan_values(ctx, body, plan.beneficiaryId).items():
@@ -193,7 +193,7 @@ def _plan_update(ctx, plan: EducationPlan, body: EducationPlanRecord) -> None:
 
 
 def _plan_delete(ctx, plan: EducationPlan) -> None:
-    raise refuse(None, "plan-delete", "Can't change a 529's plan: delete the account instead.")
+    raise refuse(None, "plan-delete", "Cannot change a 529's plan: delete the account instead.")
 
 
 def _plan_read(ctx, record_id: str) -> PlanOut:
@@ -552,7 +552,7 @@ def _expense_create(ctx, record_id: str, body: ExpenseRecord) -> None:
 
 def _expense_update(ctx, e: QualifiedExpense, body: ExpenseRecord) -> None:
     if body.accountId != e.accountId:
-        raise refuse("accountId", "expense-fixed", "Can't move an expense to another 529.")
+        raise refuse("accountId", "expense-fixed", "Cannot move an expense to another 529.")
     for k, v in _expense_values(body).items():
         setattr(e, k, v)
 

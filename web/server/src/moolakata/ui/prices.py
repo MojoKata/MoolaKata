@@ -212,7 +212,7 @@ def refresh_prices(request: Request, c: Caller = Depends(caller)):
     srv = server(request)
     job = srv.jobs.create("prices", c.id)
     if not srv.tasks.run_now("prices", srv.jobs.follow(job)):
-        raise Problem(503, "not-available", "Prices can't be refreshed right now.")
+        raise Problem(503, "not-available", "Prices cannot be refreshed right now.")
     return accepted(job)
 
 
@@ -294,7 +294,7 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
     srv = server(ctx.request)
     cls = SOURCES[src.name]
     if body.name != src.name:
-        raise refuse("name", "source-fixed", "Can't change a source's name: add another.")
+        raise refuse("name", "source-fixed", "Cannot change a source's name: add another.")
     fields = []
     if body.apiKey is not None:
         recent_auth(c)  # a secret set: the password again (S13.7.2)
@@ -312,13 +312,13 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
             and not secret_repo.info(s, "PriceSource", src.id, "apiKey")
         ):
             raise refuse(
-                "enabled", "key-needed", f"Can't enable {cls.label} without its key: add it first."
+                "enabled", "key-needed", f"Cannot enable {cls.label} without its key: add it first."
             )
         src.enabled = body.enabled
         fields.append("enabled")
     if body.preference != json.loads(src.preference):
         errors = [
-            FieldError(f"preference.{k}", "class-not-served", f"{cls.label} doesn't serve {k}.")
+            FieldError(f"preference.{k}", "class-not-served", f"{cls.label} does not serve {k}.")
             for k in body.preference
             if k not in cls.classes
         ]
@@ -397,9 +397,9 @@ class TypedPriceRecord(Model):
 
 def _typed_check(ctx, body: TypedPriceRecord) -> None:
     if body.date > clock.today():
-        raise refuse("date", "date-in-future", "A price can't be dated in the future.")
+        raise refuse("date", "date-in-future", "A price cannot be dated in the future.")
     if body.close < 0:
-        raise refuse("close", "price-negative", "A price can't be negative.")
+        raise refuse("close", "price-negative", "A price cannot be negative.")
     inst = ctx.s.get(Instrument, body.instrumentId)
     if inst is None or inst.deleted or not _held_writable(ctx.s, ctx.caller.id, inst.id):
         raise refuse("instrumentId", "not-found", "Must be one of your holdings.", 404)
@@ -451,7 +451,7 @@ def _typed_editable(ctx, record_id: str) -> Typed:
 
 def _typed_update(ctx, t: Typed, body: TypedPriceRecord) -> None:
     if (body.instrumentId, body.date) != (t.instrumentId, t.date):
-        raise refuse("date", "price-fixed", "Can't change a typed price's day: type another.")
+        raise refuse("date", "price-fixed", "Cannot change a typed price's day: type another.")
     _typed_check(ctx, body)
     t.close = body.close
     _typed_told(ctx, t.instrumentId)

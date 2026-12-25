@@ -1,7 +1,7 @@
 # Connector
 
 The MoolaKata Connector is a second service that keeps people's sign-ins at their institutions,
-fetches with its drivers, and pushes what it fetches into imports. MoolaKata can't reach it or
+fetches with its drivers, and pushes what it fetches into imports. MoolaKata cannot reach it or
 read its vault: it only hears its signed reports, every five minutes. Admins only.
 
 ![Connector](shots/settings-connector.png)
@@ -59,7 +59,7 @@ sign-in can be sealed yet.
 Shown when the connector reported from an address other than the one known, and kept until an
 admin answers it, whichever address reports next. If the connector moved (a laptop on another
 network, a new host), **Accept** the new address, after your password, and the alert closes. If
-it didn't, its host or volume may have been copied: **Unpair** at once, since whoever has the
+it did not, its host or volume may have been copied: **Unpair** at once, since whoever has the
 copy can report as the connector.
 
 ## Unpair {#unpair}
@@ -78,12 +78,12 @@ Schwab), the accounts it keeps current, the host its credentials go to and no ot
 server's, from the address its owner gave, or the institution's own), and its state from the
 last report: **ok**, **waiting** for credentials, **needs sign-in** or **failing**, with what the last
 run added or the connector's words in its tooltip. **sealed** marks new credentials sealed
-by their owner that the connector hasn't collected yet. Credentials are never shown here, or anywhere: they exist
+by their owner that the connector has not collected yet. Credentials are never shown here, or anywhere: they exist
 only in the connector's vault. People start and change their own under Profile › Connections.
 
 ## Host {#host}
 
 The host each Connection's credentials go to, and no other: an OFX server's, from the address
 its owner gave and sealed with the sign-in, or the institution's own for a driver with a fixed
-one (`api.schwabapi.com`). An address that isn't the institution's is worth a word with its
+one (`api.schwabapi.com`). An address that is not the institution's is worth a word with its
 owner.

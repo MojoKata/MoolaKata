@@ -367,14 +367,14 @@ def uses_words(seen: int, unseen: int) -> str:
     if not unseen:
         return f"{seen} use{s} you can see"
     if not seen:
-        return f"{unseen} use{'' if unseen == 1 else 's'} you can't see"
-    return f"{seen} use{s} you can see, and {unseen} you can't"
+        return f"{unseen} use{'' if unseen == 1 else 's'} you cannot see"
+    return f"{seen} use{s} you can see, and {unseen} you cannot"
 
 
 def _counts(s, cat_id: str) -> tuple[cats.Uses, int]:
     """The uses the reader sees, and how many more there are: counted, never named (S13.8.10)."""
     mine = cats.uses(s, cat_id)
-    why = "categories: how many uses the reader can't see"  # pragma: no mutate
+    why = "categories: how many uses the reader cannot see"  # pragma: no mutate
     with scoping.as_server(s, why, expire=False) as srv:  # pragma: no mutate
         every = cats.uses(srv, cat_id).count
     return mine, every - mine.count

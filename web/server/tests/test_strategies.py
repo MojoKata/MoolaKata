@@ -793,7 +793,7 @@ def test_a_contract_delivering_unpriced_shares_is_not_priced():
     assert capital_at_risk([_taken_over(None)], None) is None
     assert capital_at_risk([_taken_over(None)], D(5000)) == 5000
     closed = Leg(**{**_taken_over(None).__dict__, "quantity": D(0)})
-    assert figures([closed, opt("put", -1, 480, "-300")]).priced, "a closed leg's isn't asked"
+    assert figures([closed, opt("put", -1, 480, "-300")]).priced, "a closed leg's is not asked"
 
 
 def test_a_strategy_prices_another_companys_shares_today_and_on_its_opening_day(world):
@@ -868,7 +868,7 @@ def test_a_leg_opened_the_day_another_closed_is_proposed_as_its_roll(world):
     ]  # fmt: skip
     world.dismissed = [strategy("No")]
     world.legs["No"] = [LegRow("N1", D3, None)]
-    assert proposals(book.s, ACCOUNT, book) == [], "a roll turned down isn't offered again"
+    assert proposals(book.s, ACCOUNT, book) == [], "a roll turned down is not offered again"
 
 
 def test_a_roll_turned_down_leaves_the_next_offered_and_groups_after_it(world):
@@ -1315,7 +1315,7 @@ def test_a_strategys_legs_account_and_turning_down_are_fixed(jane):
             (
                 field,
                 "strategy-fixed",
-                "Can't regroup: its legs change by a roll. Undo it to regroup.",
+                "Cannot regroup: its legs change by a roll. Undo it to regroup.",
             )
         ]
     r = change(jane, "Strat", st, accountId=a, legs=same, marginRequirement="-1")
@@ -1326,7 +1326,7 @@ def test_a_strategys_legs_account_and_turning_down_are_fixed(jane):
     assert (v["name"], v["cashSecured"], v["marginRequirement"], v["version"]) == (
         "N" * 80, True, "0.00", st["version"] + 1)  # fmt: skip
     v = saved(change(jane, "Strat", v, accountId=a, legs=same, marginRequirement="10"))
-    assert (v["name"], v["cashSecured"]) == ("N" * 80, True), "what isn't sent stays"
+    assert (v["name"], v["cashSecured"]) == ("N" * 80, True), "what is not sent stays"
     for blank in ("  ", None):
         v = saved(change(jane, "Strat", v, accountId=a, legs=same, name=blank,
                          cashSecured=False, marginRequirement=None))  # fmt: skip

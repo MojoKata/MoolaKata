@@ -44,7 +44,7 @@ def test_an_attestation_naming_its_certificate_in_a_chain_checks(signer):  # noq
         (lambda b: b["dsseEnvelope"].update(payload=base64.b64encode(b"{x").decode()), "shape"),
         (
             lambda b: b["verificationMaterial"]["tlogEntries"][0].pop("inclusionPromise"),
-            "isn't in a transparency log",
+            "is not in a transparency log",
         ),
     ],
 )
@@ -74,7 +74,7 @@ def test_an_attestation_whose_certificate_holds_another_kind_of_key_is_refused(s
     other = signer.leaf(ed25519.Ed25519PrivateKey.generate())
     der = other.public_bytes(serialization.Encoding.DER)
     b["verificationMaterial"]["certificate"]["rawBytes"] = base64.b64encode(der).decode()
-    with pytest.raises(attest.AttestError, match="isn't signed by a key Sigstore issues"):
+    with pytest.raises(attest.AttestError, match="is not signed by a key Sigstore issues"):
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
 
 
@@ -105,8 +105,8 @@ def _body(b: dict) -> dict:
 @pytest.mark.parametrize(
     "change,why",
     [
-        (lambda body: {**body, "kind": "hashedrekord"}, "isn't for a signed statement"),
-        (lambda body: {"kind": "dsse"}, "isn't for a signed statement"),
+        (lambda body: {**body, "kind": "hashedrekord"}, "is not for a signed statement"),
+        (lambda body: {"kind": "dsse"}, "is not for a signed statement"),
         (
             lambda body: {
                 **body,
@@ -132,7 +132,7 @@ def test_an_attestation_in_rekor_v2_is_refused_until_it_can_be_checked(signer): 
     entry["integratedTime"] = "0"
     entry["kindVersion"] = {"kind": "dsse", "version": "0.0.2"}
     entry["inclusionProof"] = {"logIndex": "7", "treeSize": "8", "hashes": [], "checkpoint": {}}
-    with pytest.raises(attest.AttestError, match="of a kind this server can't check yet"):
+    with pytest.raises(attest.AttestError, match="of a kind this server cannot check yet"):
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
 
 
@@ -188,7 +188,7 @@ def test_a_wheels_programs_keep_their_mode_and_its_other_data_stays_out(tmp_path
     "answer,why",
     [
         (lambda r: httpx.Response(500), "answered 500 for the release"),
-        (lambda r: httpx.Response(200, content=b"not json"), "isn't one it gives"),
+        (lambda r: httpx.Response(200, content=b"not json"), "is not one it gives"),
     ],
 )
 def test_githubs_answer_for_a_release_that_isnt_one_is_refused(tmp_path, github, answer, why):  # noqa: F811
@@ -244,7 +244,7 @@ def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(tmp_path, mon
     assert catalog.fetch_soon(srv, "1.7.0", done.set)
     assert done.wait(30)
     failed = catalog.fetches(srv.config.data_dir).failed["1.7.0"]
-    assert failed == "it couldn't be downloaded (OSError)"
+    assert failed == "it could not be downloaded (OSError)"
     d = catalog.folder(srv.config.data_dir, "1.7.0", ARCH)
     d.mkdir(parents=True)
     (d / "installed.json").write_text("{}")

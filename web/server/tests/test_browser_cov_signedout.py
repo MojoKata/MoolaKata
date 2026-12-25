@@ -97,7 +97,7 @@ def test_an_invitations_link_refuses_a_short_password_then_signs_in(site, browse
 
     page, problems = open_page(browser, base + "/ui/welcome#" + token)
     heading(page, "Welcome, Erin Shaw")
-    assert sub(page) == "You're invited to Our household's MoolaKata. Your username is erin."
+    assert sub(page) == "You are invited to Our household's MoolaKata. Your username is erin."
     page.locator("#f-password").fill("too short")
     page.get_by_role("button", name="Join").click()
     wait(page, "#f-password-err", problems)
@@ -294,7 +294,7 @@ def test_the_two_step_code_switches_to_a_recovery_code_and_back(site, browser):
     page.locator("#f-code").fill("000000")
     page.get_by_role("button", name="Sign In", exact=True).click()
     wait(page, "#f-code-err", problems)
-    assert page.locator("#f-code-err").inner_text() == "That code isn't right."
+    assert page.locator("#f-code-err").inner_text() == "That code is not right."
     page.get_by_role("button", name="Use a recovery code").click()
     page.locator("#f-recovery-code").wait_for()
     assert page.locator("#f-code-err").count() == 0  # the code's refusal goes with it
@@ -414,7 +414,7 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         assert (
             page.locator(".notice.bad")
             .inner_text()
-            .startswith("Those words aren't on offer now: show a new phrase.")
+            .startswith("Those words are not on offer now: show a new phrase.")
         )
         assert page.get_by_role("button", name="Make Key").count() == 0
         page.get_by_role("button", name="Show New Phrase").click()

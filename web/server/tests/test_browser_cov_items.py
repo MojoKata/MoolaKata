@@ -270,7 +270,7 @@ def test_a_documents_refusal_shows_under_them_and_uploading_says_so(browser, hou
     held[0].continue_()
     page.locator(".dialog .list-item", has_text="card.png").wait_for()
     page.unroute("**/ui/api/receipts")
-    why = "That receipt is shared with you to read: it can't be attached to anything else."
+    why = "That receipt is shared with you to read: it cannot be attached to anything else."
     refused = {"status": 403, "code": "receipt-read-only", "detail": why,
                "errors": [{"id": card["id"], "field": "receiptIds", "code": "receipt-read-only",
                            "message": why}]}  # fmt: skip

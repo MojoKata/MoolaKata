@@ -278,7 +278,7 @@ export function TxGrid(
               // Paired with an account the reader doesn't see: paired, never where (S1.7).
               t.transferAccountName
                 ? ' with ' + t.transferAccountName
-                : " · an account you don't see"}</div>`
+                : ' · an account you do not see'}</div>`
             : null}${// A reinvested dividend typed once is its income and the buy, one action (S2.4.8).
           t.reinvestmentId
             ? html`<div class="small dim"><${Icon} name="tx" /> reinvested</div>`

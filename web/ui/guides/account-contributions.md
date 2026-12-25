@@ -48,13 +48,13 @@ Who a deposit came from; change it for an imported one.
 
 ## State Tax Deduction
 
-What you expect to deduct on your state return, typed in the plan's settings. State rules aren't
+What you expect to deduct on your state return, typed in the plan's settings. State rules are not
 modeled.
 
 ## Rollover to a Roth IRA
 
 After 15 years, up to a lifetime limit can roll over to the beneficiary's Roth IRA. Contributions of
-the last five years, and their earnings, can't; each year's rollover is held to that year's IRA
+the last five years, and their earnings, cannot; each year's rollover is held to that year's IRA
 limit.
 
 ## Could still roll over

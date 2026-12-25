@@ -95,7 +95,7 @@ def trial_needed(before: str, after: str, root: Path = paths.ROOT) -> tuple[bool
     try:
         old = tooling_parts(before, root)
     except subprocess.CalledProcessError as e:
-        return True, f"the tooling before this push can't be read ({(e.stderr or '').strip()})"
+        return True, f"the tooling before this push cannot be read ({(e.stderr or '').strip()})"
     new = tooling_parts(after, root)
     changed = [path for path in new if old.get(path) != new[path]]
     if not changed:

@@ -110,7 +110,7 @@ export function checkNote(doc) {
     const seen = content.map((/** @type {any} */ c) => c?.type);
     if (!follows(seen, rule)) {
       problems.push(
-        seen.length ? `${at}: can't hold ${seen.join(', ')}` : `${at}: must hold something`,
+        seen.length ? `${at}: cannot hold ${seen.join(', ')}` : `${at}: must hold something`,
       );
     }
     content.forEach((/** @type {any} */ c, /** @type {number} */ i) =>

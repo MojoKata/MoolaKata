@@ -286,7 +286,7 @@ class ExtendedKey:
 
     def child(self, i: int) -> ExtendedKey:
         if i >= 2**31:
-            raise ValueError("a public key can't derive hardened children")
+            raise ValueError("a public key cannot derive hardened children")
         h = hmac.new(self.chain, self.key + i.to_bytes(4, "big"), hashlib.sha512).digest()
         t = int.from_bytes(h[:32], "big")
         if t >= N:
@@ -319,7 +319,7 @@ def extended(s: str) -> ExtendedKey:
         raise Refused(
             "private-key",
             (
-                "Private keys aren't accepted: that is an extended private key. Export "
+                "Private keys are not accepted: that is an extended private key. Export "
                 "the extended public key (xpub, ypub or zpub) instead. Nothing was saved."
             ),
         )
@@ -368,7 +368,7 @@ def _bip39() -> set[str]:
 
 
 REFUSAL = (
-    "Secrets aren't accepted: that looks like a {what}. Nothing was saved. Enter "
+    "Secrets are not accepted: that looks like a {what}. Nothing was saved. Enter "
     "an extended public key (xpub, ypub or zpub), a public descriptor or addresses "
     "instead."
 )

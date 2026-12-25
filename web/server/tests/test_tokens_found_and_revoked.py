@@ -115,6 +115,6 @@ def test_the_email_telling_of_a_token_made_says_what_to_do_if_it_wasnt_you(serve
     assert told.get_content() == (
         f'Hello {shown},\n\nAn access token named "Claude on my laptop" was just made '
         f"for jane on {server_name}. It lets an agent read what you can see until "
-        f"{expires:%b %-d, %Y}.\n\nIf you didn't make it, revoke it in Profile › Access "
+        f"{expires:%b %-d, %Y}.\n\nIf you did not make it, revoke it in Profile › Access "
         "tokens, change your password, and tell an admin.\n"
     )

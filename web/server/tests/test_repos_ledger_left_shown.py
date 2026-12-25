@@ -23,5 +23,5 @@ def test_an_import_names_each_row_it_left_out_whole(unscoped):
         "kind": "deposit",
         "amount": "1500.50",
         "payee": "PAYMENT",
-        "reason": "A loan's payment can't be dated before it starts (Oct 1, 2026).",
+        "reason": "A loan's payment cannot be dated before it starts (Oct 1, 2026).",
     }]  # fmt: skip

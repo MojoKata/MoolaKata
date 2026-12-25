@@ -261,7 +261,7 @@ def test_a_directory_that_doesnt_fit_is_refused_whole_and_said_on_the_link(admin
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
     # Refusing, never unreachable: it answered (S11.7).
     why = (
-        "its household's avatar isn't initials or an image, so the household and users kept "
+        "its household's avatar is not initials or an image, so the household and users kept "
         "before stay"
     )
     assert out["refusal"] == why
@@ -338,23 +338,23 @@ def test_a_peers_avatar_color_that_is_no_key_never_stops_the_link(admins, color)
 @pytest.mark.parametrize(
     ("payload", "why"),
     [
-        ({"household": ["x"]}, "its household isn't an object"),
-        ({"household": {"avatar": ["x"]}}, "its household's avatar isn't initials or an image"),
+        ({"household": ["x"]}, "its household is not an object"),
+        ({"household": {"avatar": ["x"]}}, "its household's avatar is not initials or an image"),
         (
             {"household": {"avatar": {"kind": "image", "image": "data:image/gif;base64,R0"}}},
-            "its household's avatar isn't a PNG, JPEG or WebP image of up to 192 KB",
+            "its household's avatar is not a PNG, JPEG or WebP image of up to 192 KB",
         ),
-        ({"household": {"serverName": 7}}, "its server name isn't text"),
+        ({"household": {"serverName": 7}}, "its server name is not text"),
         ({"household": {"name": "x" * 61}}, "its household's name is longer than 60 characters"),
-        ({"users": {"id": "u"}}, "its users aren't a list of objects"),
-        ({"users": ["u"]}, "its users aren't a list of objects"),
+        ({"users": {"id": "u"}}, "its users are not a list of objects"),
+        ({"users": ["u"]}, "its users are not a list of objects"),
         ({"users": [{"username": "jo"}]}, "a user has no id"),
-        ({"users": [{"id": 5}]}, "a user's id isn't text"),
+        ({"users": [{"id": 5}]}, "a user's id is not text"),
         ({"users": [{"id": "u" * 65}]}, "a user's id is longer than 64 characters"),
-        ({"users": [{"id": "u", "email": ["a@b.c"]}]}, "an email isn't text"),
+        ({"users": [{"id": "u", "email": ["a@b.c"]}]}, "an email is not text"),
         ({"users": [{"id": "u", "email": "a" * 255}]}, "an email is longer than 254 characters"),
-        ({"users": [{"id": "u", "displayName": {"x": 1}}]}, "a display name isn't text"),
-        ({"users": [{"id": "u", "username": 1}]}, "a username isn't text"),
+        ({"users": [{"id": "u", "displayName": {"x": 1}}]}, "a display name is not text"),
+        ({"users": [{"id": "u", "username": 1}]}, "a username is not text"),
         (
             {"users": [{"id": f"u{n}"} for n in range(201)]},
             "its directory lists 201 users, more than 200",
@@ -459,16 +459,16 @@ def test_a_refusing_link_is_alerted_even_while_paused_and_never_as_unreachable(s
     with server.db.tx(unscoped="test") as s:
         row = s.get(Link, paused)
         row.state, row.peerName = "paused", "doe-parents"
-        row.refusal = "change 3 isn't in the shape of a change"
-        row.failingSince, row.lastError = clock.now(), "doe-parents didn't answer"
+        row.refusal = "change 3 is not in the shape of a change"
+        row.failingSince, row.lastError = clock.now(), "doe-parents did not answer"
         row = s.get(Link, failing)
         row.peerName = "ortiz-cpa"
-        row.failingSince, row.lastError = clock.now(), "ortiz-cpa didn't answer"
+        row.failingSince, row.lastError = clock.now(), "ortiz-cpa did not answer"
     with server.db.read(unscoped="test") as s:
         causes = {c.kind: c for c in alerts.linked_servers(s, server)}
     assert set(causes) == {"link-refusing", "source-failing"}
     assert causes["link-refusing"].title == (
-        "doe-parents answered, but what it sent was refused: change 3 isn't in the shape of a "
+        "doe-parents answered, but what it sent was refused: change 3 is not in the shape of a "
         "change"
     )
     assert causes["link-refusing"].key == f"link-refused:{paused}"
@@ -503,7 +503,7 @@ def test_an_unreachable_peer_is_recorded_on_the_link(admins):
     a_id, _ = linked(ca, cb)
     wire.down.add("b.test")
     out = ca.post(f"/ui/api/settings/links/{a_id}/pull").json()
-    assert out["state"] == "active" and "didn't answer" in out["lastError"]
+    assert out["state"] == "active" and "did not answer" in out["lastError"]
     assert out["failingSince"]
 
 
@@ -1228,7 +1228,7 @@ def test_a_new_certificate_is_told_again_until_each_peer_has_it(admins, monkeypa
 
 
 UNREAD = (
-    "This server can't read its own certificate at its link address: check the link address in "
+    "This server cannot read its own certificate at its link address: check the link address in "
     "Settings › Linked Servers."
 )
 
@@ -1333,7 +1333,7 @@ def test_a_link_at_the_smtp_servers_loopback_address_is_still_refused(pair):
         settings.put(s, "smtpHost", "127.0.0.1", SYSTEM)
     link(a, "https://127.0.0.1:2019", public(b))
     apply_egress(a)
-    with pytest.raises(client.LinkError, match=r"didn't answer \(EgressRefused\)"):
+    with pytest.raises(client.LinkError, match=r"did not answer \(EgressRefused\)"):
         client.hello(a, "https://127.0.0.1:2019")
 
 
@@ -1823,7 +1823,7 @@ def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(a
 
     def call(srv, link_id, path, data=None):
         if path == "/link/v1/deliver" and "refused" in (data or {}):
-            raise client.LinkError("unreachable", "the linked server couldn't be reached")
+            raise client.LinkError("unreachable", "the linked server could not be reached")
         return real(srv, link_id, path, data)
 
     monkeypatch.setattr(manage, "call", call)
@@ -1938,7 +1938,7 @@ def test_a_change_the_peer_refuses_shows_refused_by_it_never_unreachable_or_refu
         s.get(Link, b_id).state = "active"
     monkeypatch.setattr(parts, "change_for", own)
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    assert out["peerRefusal"] is None, "nothing it hasn't taken is left to send"
+    assert out["peerRefusal"] is None, "nothing it has not taken is left to send"
     alerts.evaluate(b)
     assert not [x for x in cb.get("/ui/api/alerts").json()["open"] if x["kind"] == "link-refused"]
 

@@ -256,7 +256,7 @@ def test_a_log_entry_outside_the_certificates_time_or_altered_is_refused(signer)
         attest.verify(late, DIGEST, NAME, VERSION, signer.trust)
     b = signer.attest(NAME, DIGEST)
     b["verificationMaterial"]["tlogEntries"][0]["logIndex"] = "8"
-    with pytest.raises(attest.AttestError, match="doesn't check"):
+    with pytest.raises(attest.AttestError, match="does not check"):
         attest.verify(b, DIGEST, NAME, VERSION, signer.trust)
 
 
@@ -307,7 +307,7 @@ def test_a_bundle_is_made_and_installed_whole(tmp_path):
     dest = bundle.install(path, tmp_path / "rel" / f"{VERSION}-{ARCH}", VERSION, ARCH)
     assert (dest / "site" / "moolakata" / "links" / "worker.py").is_file()
     assert (dest / "site" / "extra.py").is_file(), "a wheel's purelib data"
-    assert not (dest / "site" / "x").exists(), "its scripts aren't installed"
+    assert not (dest / "site" / "x").exists(), "its scripts are not installed"
     assert (dest / "ui" / "screens" / "linked.js").read_text() == "export {}"
     assert json.loads((dest / "installed.json").read_text())["version"] == VERSION
 
@@ -365,28 +365,28 @@ def _without_moolakata(members):
         (_manifest_edit(arch="riscv64"), "another architecture"),
         (_manifest_edit(version="1.5.0"), "another release"),
         (_manifest_edit(python="cp312"), "Python"),
-        (_manifest_edit(format=9), "isn't a MoolaKata release bundle"),
+        (_manifest_edit(format=9), "is not a MoolaKata release bundle"),
         (
             lambda ms: [(m, b"PK" + d if m.name.startswith("wheels/lib") else d) for m, d in ms],
-            "isn't the one its manifest lists",
+            "is not the one its manifest lists",
         ),
         (
             lambda ms: [*ms, (tarfile.TarInfo("ui/../../escape"), b"x")],
             "outside its folder",
         ),
-        (lambda ms: [*ms, (tarfile.TarInfo("extra/thing"), b"x")], "doesn't list"),
+        (lambda ms: [*ms, (tarfile.TarInfo("extra/thing"), b"x")], "does not list"),
         (
             lambda ms: [(m, d) for m, d in ms if not m.name.startswith("wheels/lib")],
             "is missing",
         ),
-        (_manifest_edit(wheels=[]), "isn't a MoolaKata release bundle"),
+        (_manifest_edit(wheels=[]), "is not a MoolaKata release bundle"),
         (
             lambda ms: [(m, b"{" if m.name == bundle.MANIFEST else d) for m, d in ms],
-            "isn't a MoolaKata release bundle",
+            "is not a MoolaKata release bundle",
         ),
         (
             lambda ms: [(m, d) for m, d in ms if m.name != bundle.MANIFEST],
-            "isn't a MoolaKata release bundle",
+            "is not a MoolaKata release bundle",
         ),
         (_without_moolakata, "own wheel is missing"),
     ],
@@ -533,7 +533,7 @@ def test_a_release_is_fetched_checked_and_installed(tmp_path, github, signer):
 @pytest.mark.parametrize(
     "setup,why",
     [
-        (lambda gh: setattr(gh, "published", None), "isn't a published release"),
+        (lambda gh: setattr(gh, "published", None), "is not a published release"),
         (lambda gh: setattr(gh, "proof", False), "missing"),
         (lambda gh: setattr(gh, "data", gh.data + b"tampered"), "another file"),
     ],

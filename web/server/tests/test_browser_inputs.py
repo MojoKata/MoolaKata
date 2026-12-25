@@ -60,7 +60,7 @@ def test_a_gifts_link_is_marked_when_left_and_refused_at_save(browser, household
     link = page.locator("#f-link")
     assert link.get_attribute("placeholder") == "ex: https://example.com/item"
     link.press_sequentially("shop example")
-    assert link.input_value() == "shopexample", "a space isn't a web address's"
+    assert link.input_value() == "shopexample", "a space is not a web address's"
     link.fill("shop.example.com/item")
     assert link.get_attribute("data-tip") is None, "not while typed"
     link.press("Tab")

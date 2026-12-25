@@ -7,10 +7,10 @@ day's.
 ## Days of backups kept
 
 More days keeps more. Fewer days than the backups there are deletes some at the next backup,
-which can't be undone.
+which cannot be undone.
 
 ## Recovery phrase
 
 Asked only when the number is fewer than the days of backups kept: the server's 12 words, with
-your password, so a session someone took over can't delete the backups. A wrong phrase counts
+your password, so a session someone took over cannot delete the backups. A wrong phrase counts
 like a wrong password.

@@ -318,7 +318,7 @@ for backups and emails.
 3. **Write the 12 words down**, in order, with the fingerprint. They're the master key, and
    nothing shows them again: keep two copies in two places, one of them offline, and never
    with the backups (S15.6). Every visit, or another browser, shows other words; only the ones
-   you confirm become the key. Then **I've written them down**.
+   you confirm become the key. Then tick **I have written down the 12 words**.
 
    ![The recovery phrase (blurred here: never put a real one in a picture)](deploy/moolakata-phrase.png)
 
@@ -411,7 +411,7 @@ household's password manager.
 
 2. Open `https://192.168.1.50:37374`, past the certificate's warning as for MoolaKata. **Welcome
    to MoolaKata Connector**, then **Show my words**: put the 12 words in the password manager,
-   **I've kept them**, type three of them back, and **Make the vault**. The page then shows
+   **I have kept them**, type three of them back, and **Make the vault**. The page then shows
    its status, unlocked.
 
    ![The welcome makes the vault](deploy/connector-welcome.png)

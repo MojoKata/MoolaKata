@@ -347,7 +347,7 @@ def test_a_transfer_proposed_asks_to_pair_them_answered_by_yes_or_no(browser, ho
     expect(notice).to_contain_text("left Cov transfer on")
     notice.get_by_role("button", name="Yes, pair them as one transfer").click()
     expect(page.locator(SAVED_TOAST, has_text="Matched: they carry their lots")).to_be_visible()
-    notice.get_by_role("button", name="No, it isn't a transfer").click()
+    notice.get_by_role("button", name="No, it is not a transfer").click()
     expect(page.locator(SAVED_TOAST, has_text="Not a transfer between")).to_be_visible()
     assert sent == [{"confirm": True}, {"confirm": False}]
     assert problems == []

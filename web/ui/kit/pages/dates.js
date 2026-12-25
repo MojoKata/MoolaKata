@@ -21,7 +21,7 @@ export default function DatesPage() {
       rest and is typed as people write it; the calendar under it opens from its button or ↓.
       A time of day reads <code>5:30 PM</code> and is typed the same way. Each holds its value
       as text: a date <code>YYYY-MM-DD</code>, a time <code>HH:MM</code>, or what was typed
-      while it isn't one yet, which is marked when the field is left.`}
+      while it is not one yet, which is marked when the field is left.`}
       keys=${[
         [
           'Typing a date',

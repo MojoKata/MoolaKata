@@ -199,7 +199,7 @@ def timings(argv: list[str] | None = None) -> int:
     # Whatever stops the runs' times being had (gh refusing or missing, an artifact not what
     # parts.py writes), the split goes on by the committed times rather than fail (S17.10.1).
     except Exception as e:
-        new, why = None, f"main's runs couldn't be read: {type(e).__name__}: {str(e).strip()}"
+        new, why = None, f"main's runs could not be read: {type(e).__name__}: {str(e).strip()}"
         if isinstance(e, subprocess.CalledProcessError) and e.stderr:
             why += f" ({said(e)})"
     if new is not None:

@@ -90,7 +90,7 @@ def test_inactive_users_cant_be_added(server, admin_client):
     )
     saved(change(admin_client, "User", row, active=False))
     r = shared(c["jane"], "account", a["id"], users={u["bart"].id: "read"})
-    _refused(r, 422, "userId", "user-inactive", "Bart is not active and can't be added.")
+    _refused(r, 422, "userId", "user-inactive", "Bart is not active and cannot be added.")
 
 
 def test_count_in_my_totals_and_all_my_accounts(server):
@@ -292,12 +292,13 @@ def test_a_grant_names_one_active_user_or_group_once(server, admin_client):
     idle = make(admin_client, "Group", name="Idle", memberIds=[u["bart"].id]).json()
     saved(change(admin_client, "Group", idle, active=False))
     _refused(create(c["jane"], "AcShr", **grant, groupId=idle["id"]), 422, "groupId",
-             "group-inactive", "Idle is not active and can't be added.")  # fmt: skip
+             "group-inactive", "Idle is not active and cannot be added.")  # fmt: skip
     first = saved(create(c["jane"], "AcShr", **grant, groupId=g["id"]))
     _refused(create(c["jane"], "AcShr", **grant, groupId=g["id"]), 409, "groupId", "shared",
              "Already shared with them: change what it allows.")  # fmt: skip
     _refused(change(c["jane"], "AcShr", first, groupId=None, userId=u["bart"].id), 422,
-             "userId", "share-fixed", "Can't move a grant to another item or grantee.")  # fmt: skip
+             "userId", "share-fixed",
+             "Cannot move a grant to another item or grantee.")  # fmt: skip
     johns = saved(create(c["jane"], "AcShr", **grant, userId=u["john"].id))
     _refused(create(c["jane"], "AcShr", **grant, userId=u["john"].id), 409, "userId", "shared",
              "Already shared with them: change what it allows.")  # fmt: skip
@@ -327,7 +328,7 @@ def test_a_grant_to_a_linked_server_is_read_only_and_needs_its_link_live(server)
     _refused(create(c["jane"], "AcShr", **grant, userId=ann, allow="write"), 422, "allow",
              "read-only", "Ann is on a linked server: shares there are read only.")  # fmt: skip
     _refused(create(c["jane"], "AcShr", **grant, userId=ended, allow="read"), 422, "userId",
-             "link-not-active", "That server's link isn't active.")  # fmt: skip
+             "link-not-active", "That server's link is not active.")  # fmt: skip
     v = c["jane"].get(f"/ui/api/shares/account/{a['id']}").json()
     assert gone_link not in [x["linkId"] for x in v["links"]]
     assert [x["users"][0]["displayName"] for x in v["links"]] == ["Ann"]

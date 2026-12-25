@@ -1422,7 +1422,7 @@ def _set_left_out(s: Session, c: Caller, t: Transaction, was: list[str], now: li
             errors.append(FieldError("leftOutOf", "budget-unknown", "Not a budget you can change."))
             continue
         if t.accountId not in budgets.account_ids(s, b, c.id, t.date):
-            errors.append(FieldError("leftOutOf", "not-in-budget", f"{b.name} doesn't count it."))
+            errors.append(FieldError("leftOutOf", "not-in-budget", f"{b.name} does not count it."))
             continue
         row = s.get(BudgetLeaveOut, (b.id, t.id))
         if out and row is None:
@@ -1597,7 +1597,7 @@ def _transfer_with(ctx, t: Transaction, other_id: str) -> None:
             raise refuse("transferWithId", "transaction-unknown", "No such transaction.")
         access.account(ctx.s, ctx.caller.id, other.accountId, "write")
         if other.transferId not in (None, t.id) and other.id not in made:
-            raise refuse("transferWithId", "transfer-taken", "That transaction isn't free.")
+            raise refuse("transferWithId", "transfer-taken", "That transaction is not free.")
         if other.accountId == t.accountId or other.instrumentId or t.instrumentId:
             raise refuse("transferWithId", "not-a-transfer", "Must be between two accounts.")
         if other.amount != -t.amount:
@@ -1681,7 +1681,7 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
     for fixed in fixed_fields:
         if fixed in sent:
             raise refuse(
-                fixed, "transaction-fixed", "Can't change a transaction's account or holding."
+                fixed, "transaction-fixed", "Cannot change a transaction's account or holding."
             )
     if "transferWithId" in sent:
         # What an action made keeps its pairing as it keeps its figures: a corporate action's
@@ -1828,7 +1828,7 @@ def _split_txn(ctx, txn_id: str) -> tuple[Transaction, Account]:
     t = ctx.s.get(Transaction, txn_id)
     a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
     if t.instrumentId:
-        raise refuse("transactionId", "split-trade", "A trade isn't split across categories.")
+        raise refuse("transactionId", "split-trade", "A trade is not split across categories.")
     return t, a
 
 
@@ -1885,7 +1885,7 @@ def _split_current(ctx, sp: Split) -> dict:
 def _split_update(ctx, sp: Split, body: SplitRecord) -> None:
     """In place, so what pays the part back stays paired with it (S2.9)."""
     if body.transactionId != sp.transactionId:
-        raise refuse("transactionId", "split-fixed", "Can't move a part to another transaction.")
+        raise refuse("transactionId", "split-fixed", "Cannot move a part to another transaction.")
     t, _ = _split_checked(ctx, body)
     _reconciled(ctx, t)
     for f, v in _split_values(body).items():
@@ -1998,7 +1998,7 @@ def _pick_current(ctx, p: LotPick) -> dict:
 
 def _pick_update(ctx, p: LotPick, body: LotPickRecord) -> None:
     if body.saleId != p.saleId or body.lotId != p.lotId:
-        raise refuse("lotId", "pick-fixed", "Can't change a pick's sale or lot.")
+        raise refuse("lotId", "pick-fixed", "Cannot change a pick's sale or lot.")
     _pick_checked(ctx, body)
     p.quantity = body.quantity
 

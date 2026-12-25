@@ -193,7 +193,7 @@ def test_a_public_connection_carries_no_pinned_key_and_a_pinned_one_names_its_ow
     is refused before anything is sent."""
     public = net._Stream(_Plain(), None).start_tls(None, "peer.lan")
     assert public.get_extra_info(net.PRESENTED) is None
-    assert public.get_extra_info("alpn") == "h2", "what it doesn't keep, the connection says"
+    assert public.get_extra_info("alpn") == "h2", "what it does not keep, the connection says"
     with pytest.raises(net.CertificateRefused) as e:
         net._Stream(_Plain(), frozenset({"ab" * 32})).start_tls(None, "peer.lan")
     assert e.value.fingerprint == ""

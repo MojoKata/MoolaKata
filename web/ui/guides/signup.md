@@ -1,6 +1,6 @@
 # Request Account
 
-This server lets people ask for an account. An admin approves or rejects each request; you'll get an
+This server lets people ask for an account. An admin approves or rejects each request; you will get an
 email either way.
 
 ## Your name {#display-name}
@@ -18,7 +18,7 @@ An admin may have limited sign-up to some email domains.
 
 ## Username
 
-What you'll sign in with: lowercase letters, digits, dots, dashes or underscores. Whether it is
+What you will sign in with: lowercase letters, digits, dots, dashes or underscores. Whether it is
 taken is checked once your email is confirmed, and you choose another then if it is.
 
 ## Password

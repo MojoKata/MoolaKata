@@ -29,7 +29,7 @@ def entries(name: str, key: str, shape: str) -> dict[str, tuple[str, ...]]:
     for part in re.split(r"^## ", (GUIDES / name).read_text(), flags=re.M)[1:]:
         head, *body = part.strip().split("\n")
         m = re.fullmatch(rf"({key}): (.+)", head)
-        assert m, f"{name}: '## {head}' isn't '{shape}'"
+        assert m, f"{name}: '## {head}' is not '{shape}'"
         link = re.fullmatch(r"\[([^\]]+)\]\((\S+)\)", body[-1])
         if link:
             body.pop()
@@ -71,7 +71,7 @@ def test_every_acronym_in_a_guide_is_explained():
         for word in re.findall(r"\b([A-Z][A-Z0-9]{1,5}?)s?\b", text):
             if word not in terms and word not in PLAIN:
                 missing.setdefault(word, stem)
-    assert missing == {}, f"acronyms terms.md doesn't explain (first guide using each): {missing}"
+    assert missing == {}, f"acronyms terms.md does not explain (first guide using each): {missing}"
 
 
 def test_each_term_says_what_it_stands_for_in_a_sentence_or_two():
@@ -81,7 +81,7 @@ def test_each_term_says_what_it_stands_for_in_a_sentence_or_two():
         says_what_it_is(term, title, text)
         assert term not in PLAIN, f"{term} is both a term and plain"
         if source:
-            assert source[1].startswith("https://"), f"{term}: {source[1]} isn't https"
+            assert source[1].startswith("https://"), f"{term}: {source[1]} is not https"
 
 
 def test_the_hand_written_mockup_carries_the_same_terms():
@@ -115,7 +115,7 @@ def test_every_form_a_guide_names_is_explained_with_its_page():
                 name = "Form " + name
             if name not in listed:
                 missing.setdefault(name, stem)
-    assert missing == {}, f"forms forms.md doesn't list (first guide naming each): {missing}"
+    assert missing == {}, f"forms forms.md does not list (first guide naming each): {missing}"
 
 
 def test_the_hand_written_mockup_carries_the_same_forms():
@@ -156,9 +156,9 @@ def test_the_wallet_and_loan_guides_say_the_rules_the_ledger_applies():
     assert "from 1 to 200" in wallet and "1,000" not in wallet
     for name in LOANS:
         text = " ".join(prose[f"account-{name}"].split())
-        assert "aren't a transfer yet or filed under another category" in text, name
+        assert "are not a transfer yet or filed under another category" in text, name
     mock = " ".join(MOCKUP.read_text().split())
-    assert "aren’t a transfer yet or filed under another category" in mock
+    assert "are not a transfer yet or filed under another category" in mock
     assert "once two reads in a row miss it" in mock
     assert "'spin', '1-1000'" not in mock
 
@@ -209,7 +209,7 @@ ALERT_WORDS = {
     "statement-overdue": ("the next statement or import overdue",),
     "reconcile-mismatch": ("a balance that has disagreed with the institution's for a week",),
     "off-chain": ("a wallet transaction the chain has dropped",),
-    "option-expired": ("an option past its expiry that wasn't settled",),
+    "option-expired": ("an option past its expiry that was not settled",),
     "statement-value-old": ("a holding still valued from an older statement",),
     "import-left-out": ("a loan's rows an import left out",),
     "share-asked": ("a request to share a private person they made",),

@@ -299,7 +299,7 @@ export function Dialog(
             <div class="dialog-ask" role="alertdialog" aria-labelledby=${ids + 'dialog-ask-title'}>
               <div class="dialog-ask-box">
                 <h3 id=${ids + 'dialog-ask-title'}>Save Your Changes?</h3>
-                <p class="small dim">What you changed in this dialog isn't saved. Save it, or
+                <p class="small dim">What you changed in this dialog is not saved. Save it, or
                   discard it and go on.</p>
                 <div class="dialog-ask-buttons">
                   <button type="button" class="btn" ref=${keep}

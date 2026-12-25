@@ -294,7 +294,7 @@ def test_split_by_lines_saves_the_parts_and_marks_each_line_with_its_part(server
     r = jane.post("/ui/api/save", json={"ops": ops})
     assert r.status_code == 200, r.text
     got = _lines(jane, rid)
-    assert all(x["fromReading"] for x in got), "the part it went into isn't a change of the line"
+    assert all(x["fromReading"] for x in got), "the part it went into is not a change of the line"
     assert {x["splitId"] for x in got} == {p1, p2}
     assert got[0]["usedBy"] == "Part of the split of Whole Foods, Oct 3"
     r = remove(jane, "RcLin", got[0])

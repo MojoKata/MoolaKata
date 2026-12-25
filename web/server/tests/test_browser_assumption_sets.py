@@ -84,7 +84,7 @@ def test_a_set_is_added_renamed_made_the_default_and_deleted(browser, household)
     _named(page, "Delete…").click()
     ask = page.get_by_role("alertdialog")
     expect(ask).to_contain_text("Delete My assumptions?")
-    expect(ask).to_contain_text("On mine uses it: it’ll follow your default, Cautious.")
+    expect(ask).to_contain_text("On mine uses it: it will follow your default, Cautious.")
     ask.get_by_role("button", name="Yes").click()
     wait(page, '.toast:has-text("My assumptions deleted")', problems)
     assert [x["name"] for x in _sets(h, "sela")] == ["Cautious"]

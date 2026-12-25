@@ -133,7 +133,7 @@ def plan_of(cursor) -> Plan:
         and _texts(c.get("filesWhole", []))
     )
     if not ok:
-        raise CursorError("the cursor isn't one this server's parts carry")
+        raise CursorError("the cursor is not one this server's parts carry")
     return Plan(
         upTo=c["upTo"],
         since=c["from"],

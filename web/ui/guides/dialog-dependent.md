@@ -1,6 +1,6 @@
 # A Dependent
 
-Someone the filers claim for the year, from the household's people. MoolaKata doesn't decide who
+Someone the filers claim for the year, from the household's people. MoolaKata does not decide who
 qualifies: what you enter here feeds the panels, the documents expected and a few flags. Each
 dependent's age on Dec 31 shows in the panels: under 17, under 13, and who ages out this year.
 

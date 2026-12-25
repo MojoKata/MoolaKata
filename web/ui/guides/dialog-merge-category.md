@@ -2,7 +2,7 @@
 
 Moves everything filed under a category into another, then deletes it: transactions, their
 parts, rules, budget plan lines and moves, and a loan's whole-payment category, for every user. An
-admin's, and it can't be undone, though Activity records what went where.
+admin's, and it cannot be undone, though Activity records what went where.
 
 ## Into {#merge-into}
 
@@ -13,7 +13,7 @@ its own merges into another top-level one.
 
 Where each of its own categories goes: across, as it is, under the category it merges into; or into
 one of that category's own. One with the same name is chosen to start with. One that moves across
-can't keep a name the other already has.
+cannot keep a name the other already has.
 
 ## Budgets {#merge-budgets}
 

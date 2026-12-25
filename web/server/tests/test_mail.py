@@ -544,7 +544,7 @@ def test_links_come_from_the_public_url_or_in_dev_mode_localhost(stored, config)
     [error] = e.value.errors
     assert (e.value.status, error.field, error.code) == (422, "publicUrl", "public-url-needed")
     assert error.message == (
-        "Can't send: set the server's public URL in Settings › General first. Links in emails "
+        "Cannot send: set the server's public URL in Settings › General first. Links in emails "
         "are built from it."
     )
     stored["publicUrl"] = "https://money.example.lan"

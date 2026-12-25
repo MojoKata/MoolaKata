@@ -62,7 +62,9 @@ def words_wrong(made: Offer, typed: dict[str, str]) -> None:
             FieldError(f"word{i + 1}", "word-wrong", "Not the word shown: check your sheet.")
             for i in wrong
         ]
-        raise Problem(422, "words-wrong", "Those aren't the words shown: check your sheet.", errors)
+        raise Problem(
+            422, "words-wrong", "Those are not the words shown: check your sheet.", errors
+        )
 
 
 def _uninitialized(srv) -> None:
@@ -98,7 +100,7 @@ async def make_key(body: Confirm, request: Request):
     _uninitialized(srv)
     made = srv.phrases.get(body.token)
     if made is None:
-        raise Problem(410, "phrase-gone", "Those words aren't on offer now: show a new phrase.")
+        raise Problem(410, "phrase-gone", "Those words are not on offer now: show a new phrase.")
     words_wrong(made, body.words)
     srv.phrases.clear()
     _uninitialized(srv)  # another browser's welcome may have made one meanwhile

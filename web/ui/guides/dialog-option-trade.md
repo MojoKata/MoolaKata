@@ -13,16 +13,16 @@ wallet, **Stock / ETF** for any other).
 **Buy to open** a long call or put; **sell to open** writes one, a short position: a negative lot
 whose credit is its basis, realized at close or expiry; **buy to close** and **sell to close** end them. Expiry, assignment and exercise are
 recorded on their own. An open option's **Close…** starts the dialog on that contract itself,
-an adjusted one with its own root too, so its underlying, strike and expiry aren't asked, and
+an adjusted one with its own root too, so its underlying, strike and expiry are not asked, and
 with the trade that closes it: buy to close a short one, sell to close a long one.
 
 A contract is held one way at a time: a buy to open while the account is short it, or a sell to
-open while it's long, is refused, naming the close to record instead. So is a trade dated before
+open while it is long, is refused, naming the close to record instead. So is a trade dated before
 another trade to open that it would leave opening against it.
 
 ## Account
 
-The investing account it's in.
+The investing account it is in.
 
 ## Date
 
@@ -57,4 +57,4 @@ typed, the dialog shows the cash paid or received, fees included.
 ## Fees and commission {#fees}
 
 What the broker charged. They come off the cash, and so out of the gain. The dialog starts at
-$0.65, and **default** under the field puts that back; type 0 for none. Left blank, they're refused.
+$0.65, and **default** under the field puts that back; type 0 for none. Left blank, they are refused.

@@ -117,7 +117,7 @@ def _many_addresses(n: int) -> str:
             20,
             "walletKeys",
             "secret-refused",
-            "Secrets aren't accepted: that looks like a seed phrase. Nothing was saved. Enter an "
+            "Secrets are not accepted: that looks like a seed phrase. Nothing was saved. Enter an "
             "extended public key (xpub, ypub or zpub), a public descriptor or addresses instead.",
         ),
         (
@@ -413,7 +413,7 @@ def test_a_failing_source_says_what_to_fix_without_naming_an_address(server, jan
 
     class Down:
         def history(self, addresses):
-            raise sources.SourceError("https://mempool.space/api didn't answer (ConnectTimeout).")
+            raise sources.SourceError("https://mempool.space/api did not answer (ConnectTimeout).")
 
     monkeypatch.setattr(sync, "source", lambda srv, s: Down())
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
@@ -610,10 +610,10 @@ def test_a_header_notice_mid_read_is_never_taken_for_an_answer():
             lambda req, res: res | {"id": req["id"] + 7, "method": "blockchain.headers.subscribe"},
             "answered another request",
         ),
-        (lambda req, res: [res], "couldn't be read"),
-        (lambda req, res: b"{not json", "couldn't be read"),
-        (lambda req, res: res | {"result": None}, "isn't what was asked"),
-        (lambda req, res: res | {"result": {"height": 1}}, "isn't what was asked"),
+        (lambda req, res: [res], "could not be read"),
+        (lambda req, res: b"{not json", "could not be read"),
+        (lambda req, res: res | {"result": None}, "is not what was asked"),
+        (lambda req, res: res | {"result": {"height": 1}}, "is not what was asked"),
     ],
 )
 def test_an_electrum_answer_not_to_the_request_is_refused(reply, words):
@@ -640,8 +640,8 @@ def test_an_answer_a_read_cant_use_is_the_wallets_reported_failure(server, jane,
     monkeypatch.setattr(sync, "source", lambda srv, s: _electrum(Wire(short)))
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
     assert r.status_code == 502 and r.json()["code"] == "source-failed", r.text
-    assert "couldn't be read" in r.json()["detail"] and FIRST not in r.text
-    with pytest.raises(sources.SourceError, match="couldn't be read"):
+    assert "could not be read" in r.json()["detail"] and FIRST not in r.text
+    with pytest.raises(sources.SourceError, match="could not be read"):
         sync.sync_all(server)
 
 
@@ -881,7 +881,7 @@ def test_a_transaction_that_leaves_the_chain_is_marked_and_kept_or_deleted(
         items = jane.get("/ui/api/transactions", params={"account": w["id"]}).json()["items"]
         return [t for t in items if t["offChainAt"]]
 
-    assert gone() == [], "one read that misses it isn't enough"
+    assert gone() == [], "one read that misses it is not enough"
     assert [t["quantity"] for t in gone()] == ["0.5"], "two in a row: marked, never deleted"
     from moolakata import alerts
 
@@ -955,7 +955,7 @@ def test_one_wallet_failing_leaves_the_others_read(server, jane, monkeypatch):
     def sync_one(srv, account_id):
         read.append(account_id)
         if account_id == one["id"]:
-            raise RuntimeError("an answer it couldn't read")
+            raise RuntimeError("an answer it could not read")
 
     monkeypatch.setattr(sync, "sync_account", sync_one)
     with pytest.raises(sync.SourceError):
@@ -1102,7 +1102,7 @@ def test_taking_a_key_out_never_marks_its_transactions_off_the_chain(server, jan
     sync.sync_account(server, w["id"])  # a miss while unread is no miss
     saved(wallet(jane, w["id"], ZPUB))
     sync.sync_account(server, w["id"])
-    assert not _off_chain(server, w["id"])["a" * 64][0], "one read that misses it isn't enough"
+    assert not _off_chain(server, w["id"])["a" * 64][0], "one read that misses it is not enough"
     sync.sync_account(server, w["id"])
     assert _off_chain(server, w["id"])["a" * 64] == (True, True)
 

@@ -46,7 +46,7 @@ def test_a_socket_folder_that_cant_be_made_or_is_anothers_refuses_the_start(
     blocked = dataclasses.replace(config, socket_path=tmp_path / "file" / "run" / "sock")
     with pytest.raises(RefuseStart) as e:
         host.prepare(blocked)
-    assert str(e.value).startswith(f"the host commands' socket can't be made in {tmp_path}/file")
+    assert str(e.value).startswith(f"the host commands' socket cannot be made in {tmp_path}/file")
     assert "(the container needs a tmpfs there owned by its account" in str(e.value)
     monkeypatch.setattr(os, "geteuid", lambda: os.getuid() + 1)
     with pytest.raises(RefuseStart, match="belongs to another account: it must be this server"):
@@ -63,7 +63,7 @@ def test_the_command_line_says_when_no_server_answers(config):
     left.bind(str(config.socket_path))
     left.close()
     with (
-        pytest.raises(host.NotRunning, match="the server isn't answering on"),
+        pytest.raises(host.NotRunning, match="the server is not answering on"),
         host.client(config, timeout=2) as c,
     ):
         c.get("/host/unlock")

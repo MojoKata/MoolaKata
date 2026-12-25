@@ -265,7 +265,7 @@ def test_a_chosen_items_token_reads_only_its_portfolios_and_positions(server, ja
     assert [x["id"] for x in listed] == [mine["id"]], "never every account's together"
     refused = call(agent, secret, "get_portfolio", portfolio_id=other["id"])
     assert refused["isError"]
-    assert refused["content"][0]["text"] == "This token doesn't read that portfolio."
+    assert refused["content"][0]["text"] == "This token does not read that portfolio."
     assert not call(agent, secret, "get_portfolio", portfolio_id=mine["id"])["isError"]
 
 
@@ -291,7 +291,7 @@ def test_a_chosen_items_token_reads_only_its_portfolios_and_positions(server, ja
         (
             "get_budget_month",
             {"budget_id": "Bdgt_x", "month": "2026-1"},
-            "month doesn't have the form ^\\d{4}-\\d{2}$.",
+            "month does not have the form ^\\d{4}-\\d{2}$.",
         ),
         ("get_giving", {"year": 1899}, "year is from 1900 to 2200."),
     ],
@@ -442,7 +442,7 @@ def test_an_account_outside_a_chosen_items_token_is_refused_saying_so(server, ja
     a = new_account(jane, name="Chosen", type="brokerage")
     b = new_account(jane, name="Other", type="brokerage")
     secret = token(jane, scope="chosen", items=[{"kind": "account", "id": a["id"]}])
-    said = {"content": [{"type": "text", "text": "This token doesn't read that account."}]}
+    said = {"content": [{"type": "text", "text": "This token does not read that account."}]}
     for name, args in (
         ("get_account_holdings", {"account_id": b["id"]}),
         ("list_transactions", {"account_id": b["id"]}),
@@ -473,8 +473,8 @@ def test_an_item_outside_a_chosen_items_token_is_not_found_as_the_screens_answer
     with pytest.raises(Problem) as portfolio:
         mcp._portfolio_ok(w, "Portf_b")
     assert [(e.value.status, e.value.code, e.value.detail) for e in (account, portfolio)] == [
-        (404, "not-found", "This token doesn't read that account."),
-        (404, "not-found", "This token doesn't read that portfolio."),
+        (404, "not-found", "This token does not read that account."),
+        (404, "not-found", "This token does not read that portfolio."),
     ]
     mcp._account_ok(w, "Acct_a")
     mcp._portfolio_ok(w, "Portf_a")

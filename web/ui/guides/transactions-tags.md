@@ -17,10 +17,10 @@ is its maker's and an admin's to change, and everyone sees it; a private one's i
 
 ## Make Public
 
-Makes one of your private tags the household's, keeping its color. It can't be made private
+Makes one of your private tags the household's, keeping its color. It cannot be made private
 again. When a public tag has its name already, your transactions and receipts take that one, with
 its color, and your private tag goes. While it is on transactions or receipts you can now only
-read, it isn't made public, as it would show on them: take it off them first.
+read, it is not made public, as it would show on them: take it off them first.
 
 ## Rename and Delete {#rename-delete}
 
@@ -30,5 +30,5 @@ first.
 
 ## Name
 
-A tag of up to 40 characters, without a comma, kept in lower case. A private tag isn't named as a
+A tag of up to 40 characters, without a comma, kept in lower case. A private tag is not named as a
 public one is; a public one may share its name with private tags.

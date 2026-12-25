@@ -282,7 +282,7 @@ def test_a_receivers_own_user_is_refused_as_a_giver(doe):
     r = make(doe.jane, "GfPln", receivers=[doe.john_p], givers=[doe.jane_id, doe.john_id])
     assert refused(r) == [("givers", "giver-receives")]
     assert r.json()["errors"][0]["message"] == (
-        "Can't give: John receives in this plan, and a receiver is never a giver."
+        "Cannot give: John receives in this plan, and a receiver is never a giver."
     )
     p = plan(doe.jane, [doe.john_p])
     r = change(doe.jane, "GfPln", p, givers={"add": [doe.john_id], "remove": []})

@@ -131,7 +131,7 @@ def join(s: Session, user_id: str, p: Person, remote: User) -> None:
     """A remote user joined to a person here, by someone who may change that person; the
     person stays as private as it was, and the remote user's own person goes."""
     if remote not in may_join(s, user_id, p):
-        raise Problem(409, "cannot-join", "That user can't be joined to this person.")
+        raise Problem(409, "cannot-join", "That user cannot be joined to this person.")
     # The remote user's record and its own person are the link's, not the joiner's to
     # change: the server joins them, for one who may change the person.
     with scoping.as_server(s, "a linked server's user joined to a person") as srv:

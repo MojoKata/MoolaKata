@@ -134,7 +134,7 @@ def test_a_gift_within_a_plan_is_for_its_receivers_alone_and_its_occasion_the_pl
     )
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa, doe.bart])
     assert refused(r) == [("people", "not-a-receiver")]
-    assert r.json()["errors"][0]["message"] == "Must be this plan's receivers: Bart Doe isn't."
+    assert r.json()["errors"][0]["message"] == "Must be this plan's receivers: Bart Doe is not."
     r = make(doe.jane, "Gift", description="X", planId=p["id"], people=[doe.lisa],
              occasion="birthday")  # fmt: skip
     assert refused(r) == [("occasion", "not-of-kind")]
@@ -1291,7 +1291,11 @@ def test_a_gift_within_a_plan_is_refused_at_each_field_another_kind_has(doe):
         ("occasion", "not-of-kind", "Not a field of the kind chosen."),
         ("occasionName", "not-of-kind", "Not a field of the kind chosen."),
         ("status", "received-direct", "Must be a direct gift: a gift received is never in a plan."),
-        ("people", "not-a-receiver", "Must be this plan's receivers: Bart Doe and Kim Doe aren't."),
+        (
+            "people",
+            "not-a-receiver",
+            "Must be this plan's receivers: Bart Doe and Kim Doe are not.",
+        ),
     ]
 
 

@@ -105,8 +105,8 @@ def test_cost_from_lines_is_off_saying_why_without_a_receipt_with_lines(browser,
 
 
 def test_a_quantity_of_none_or_more_than_is_left_is_refused_and_done_waits(browser, household):
-    """S7.8.9.1: a line of several takes a quantity above none and no more than is left; until
-    then Done keeps the dialog open, the cell saying why."""
+    """S7.8.9.1, R3.11: a line of several takes a quantity above none and no more than is left,
+    and a blank is missing; until then Done keeps the dialog open, the cell saying why."""
     h = household
     rid = _receipt(h.c, (78, 20, 140), [("MARKERS", "3", "9.00")], "9.00", None)
     _gift(h.c, "Markers", rid)
@@ -119,6 +119,7 @@ def test_a_quantity_of_none_or_more_than_is_left_is_refused_and_done_waits(brows
     # Ticked, its Qty is all that is left (as its Left, 3); refused, the cell is marked.
     qty = markers.locator("[role=gridcell]", has_text="3").last
     for typed, why in (
+        ("", "This field is required."),
         ("0", "Must be more than none."),
         ("5", "At most 3: the rest is another gift's."),
     ):
@@ -158,7 +159,7 @@ def test_a_gifts_saved_lines_come_ticked_and_lines_that_dont_add_up_are_offered_
     _gift(h.c, "Glue", short)
     page, problems = _open(browser, h, "Glue")
     button = page.locator(DIALOG).get_by_role("button", name="Cost from Lines…")
-    expect(button).to_have_attribute("data-tip", "The receipt's lines don't add up to its total")
+    expect(button).to_have_attribute("data-tip", "The receipt's lines do not add up to its total")
     assert problems == []
     page.close()
 

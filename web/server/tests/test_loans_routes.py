@@ -1171,7 +1171,7 @@ def test_a_loans_terms_stay_with_their_loan_and_a_change_is_stamped(book):
     row.updatedAt = dt.datetime(2026, 2, 1, tzinfo=dt.UTC)
     cabin = _account(s, uid, name="Cabin")
     moved = UL.LoanRecord(accountId=cabin.id, **_body().model_dump())
-    words = "Can't move terms to another loan."
+    words = "Cannot move terms to another loan."
     assert _refusal(lambda: UL._loan_update(_ctx(s, uid), row, moved)) == _problem(
         "accountId", "loan-fixed", words
     )
@@ -1188,7 +1188,7 @@ def test_a_loans_terms_are_never_deleted_on_their_own(book):
     # whole, saying to delete the account.
     s, uid = book
     row = _loan(s, _account(s, uid))
-    words = "Can't change a loan's terms this way: delete the account instead."
+    words = "Cannot change a loan's terms this way: delete the account instead."
     assert _refusal(lambda: UL._loan_delete(_ctx(s, uid), row)) == (
         422,
         "loan-delete",
@@ -1240,7 +1240,7 @@ def test_a_saved_plan_stays_with_its_loan_and_a_change_is_checked_and_stamped(bo
 
     cabin = _account(s, uid, name="Cabin")
     assert _refusal(lambda: update(cabin.id)) == _problem(
-        "accountId", "plan-fixed", "Can't move a plan to another loan."
+        "accountId", "plan-fixed", "Cannot move a plan to another loan."
     )
     assert _refusal(lambda: update(a.id, monthly=D("-0.01"))) == _problem(
         "monthly", "amount-invalid", "Must be zero or more."
@@ -1269,7 +1269,7 @@ def test_a_loans_payment_or_draw_dated_before_it_starts_is_refused_at_its_date(s
     """S1.9.3: a payment or draw dated before the loan starts is a date mistyped, refused at
     its date in its words; one on the start day, and a row of nothing before it, are kept."""
     c, bank, loan = _mortgage_and_checking(server)
-    words = "A loan's {} can't be dated before it starts (Jan 1, 2026)."
+    words = "A loan's {} cannot be dated before it starts (Jan 1, 2026)."
     r = loan_payment(c, loan["id"], "2025-12-31", "500.00", from_account=bank["id"])
     assert _refused_at(r) == (422, [("date", "date-before-loan", words.format("payment"))])
     r = make(c, "Txn", accountId=loan["id"], date="2025-12-31", amount="-25.00", payee="Fee")
@@ -1288,7 +1288,7 @@ def test_a_loans_row_of_nothing_before_it_starts_given_an_amount_is_refused_at_i
     """S1.9.3: a row of nothing dated before the loan starts is kept, but given an amount, its
     date unchanged, it is a payment or draw dated before the start: refused at its date."""
     c, _, loan = _mortgage_and_checking(server)
-    words = "A loan's {} can't be dated before it starts (Jan 1, 2026)."
+    words = "A loan's {} cannot be dated before it starts (Jan 1, 2026)."
     zero = add(c, loan["id"], "0.00", "2025-12-01", payee="Statement")
     r = change(c, "Txn", zero, amount="100.00")
     assert _refused_at(r) == (422, [("date", "date-before-loan", words.format("payment"))])
@@ -1335,7 +1335,7 @@ def test_the_split_offered_for_a_payment_dated_before_the_loan_starts_is_refused
     c, _, loan = _mortgage_and_checking(server)
     path = f"/ui/api/accounts/{loan['id']}/loan/split"
     r = c.get(path, params={"date": "2025-12-31", "amount": "500.00"})
-    words = "A loan's payment can't be dated before it starts (Jan 1, 2026)."
+    words = "A loan's payment cannot be dated before it starts (Jan 1, 2026)."
     assert _refused_at(r) == (422, [("date", "date-before-loan", words)])
     assert c.get(path, params={"date": "2026-01-01", "amount": "500.00"}).status_code == 200
 
@@ -1389,7 +1389,7 @@ def test_a_loan_import_leaves_out_and_keeps_rows_dated_before_the_start(server, 
     c, _, loan = _mortgage_and_checking(server)
     data = loan_ofx(*BEFORE, ("20260101", "1798.65", "p2"), ("20251201", "0.00", "z"))
     done = upload(c, loan["id"], "home.ofx", data)["result"]
-    words = "A loan's {} can't be dated before it starts (Jan 1, 2026)."
+    words = "A loan's {} cannot be dated before it starts (Jan 1, 2026)."
     assert done["added"] == 2
     assert [(x["date"], x["amount"], x["reason"]) for x in done["leftOutLines"]] == [
         ("2025-12-15", "500.00", words.format("payment")),
@@ -1439,7 +1439,7 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     payment, draw = _kept(c, imp)
     path = f"/ui/api/imports/{imp}/left-out"
     r = c.post(path, json={"rows": [payment["id"]]})
-    words = "A loan's payment can't be dated before it starts (Jan 1, 2026)."
+    words = "A loan's payment cannot be dated before it starts (Jan 1, 2026)."
     assert _refused_at(r) == (422, [("rows.0", "date-before-loan", words)])
     twice = [draw["id"], draw["id"]]
     for body, field, code in (({"rows": []}, "rows", "rows-missing"),
@@ -1466,7 +1466,7 @@ def test_rows_left_out_alert_the_owner_until_the_start_moves_and_they_are_added(
     saved(terms(c, loan["id"], startDate="2025-12-16"))
     assert [x["fits"] for x in _kept(c, imp)] == [False, True]
     r = c.post(path, json={"rows": [draw["id"], payment["id"]]})
-    words = "A loan's payment can't be dated before it starts (Dec 16, 2025)."
+    words = "A loan's payment cannot be dated before it starts (Dec 16, 2025)."
     assert _refused_at(r) == (422, [("rows.1", "date-before-loan", words)])
     left = c.post(path, json={"rows": [draw["id"]]}).json()
     assert [x["id"] for x in left] == [payment["id"]]
@@ -1497,7 +1497,7 @@ def test_a_row_left_out_dated_after_the_loan_closed_is_refused_at_its_place(serv
     saved(edit(c, "Acct", f"/ui/api/accounts/{loan['id']}", closedOn="2025-12-16"))
     path = f"/ui/api/imports/{imp}/left-out"
     r = c.post(path, json={"rows": [payment["id"], draw["id"]]})
-    words = "A closed account's transaction can't be dated after it closed (Dec 16, 2025)."
+    words = "A closed account's transaction cannot be dated after it closed (Dec 16, 2025)."
     assert _refused_at(r) == (422, [("rows.1", "date-after-closing", words)])
     assert [x["id"] for x in c.post(path, json={"rows": [payment["id"]]}).json()] == [draw["id"]]
 

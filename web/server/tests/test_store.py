@@ -2031,7 +2031,7 @@ def test_a_change_the_users_access_doesnt_allow_is_refused_by_name(db):
         assert (e.value.status, e.value.code, e.value.detail) == (
             403,
             "write-refused",
-            f"This change needs {wants} on a Account the user can't.",
+            f"This change needs {wants} on a Account the user cannot.",
         )
 
 

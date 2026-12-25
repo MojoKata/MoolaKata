@@ -201,7 +201,7 @@ REFUSED = [
     ("$all of a single value", {"payee": {"$all": ["x"]}}),
     ("$period of a number", {"amount": {"$period": "today"}}),
     ("no such period", {"date": {"$period": "nextWeek"}}),
-    ("a day that isn't", {"date": {"$eq": "2026-02-30"}}),
+    ("a day that is not", {"date": {"$eq": "2026-02-30"}}),
     ("a number as text", {"amount": {"$gte": "10"}}),
     ("true as a number", {"amount": {"$gte": True}}),
     ("text that is empty", {"payee": {"$contains": ""}}),

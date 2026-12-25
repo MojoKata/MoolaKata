@@ -847,7 +847,7 @@ export default function GridPage() {
         ],
       ]}>
       <${Demo} id="held" title="Held whole: open positions" report=${line}
-        note="2,000 positions, Instrument frozen, a total at the foot; tick rows (the second can't be: canTick); ▸ or Enter opens a row to its lots, a grid of their own.">
+        note="2,000 positions, Instrument frozen, a total at the foot; tick rows (the second cannot be: canTick); ▸ or Enter opens a row to its lots, a grid of their own.">
         <div class="grid-demo">
           <${Grid} label="Open positions" columns=${POSITION_COLUMNS} source=${rows}
             sort=${sort} foot=${[TOTAL_ROW]}
@@ -880,7 +880,7 @@ export default function GridPage() {
           </div>
           </${Demo}>
           <${Demo} id="paged" title="Fetched as it comes into view: transactions" report=${tline}
-            note="50,000 rows, 100 a request, 150 ms each; sort by Date; tick all, though most aren't fetched; Enter or a double click on an Amount edits it. A transaction that arrives shows the reload tool at once; one deleted, once a block read after it doesn't meet the one held beside it. The rows in view stay as they are.">
+            note="50,000 rows, 100 a request, 150 ms each; sort by Date; tick all, though most are not fetched; Enter or a double click on an Amount edits it. A transaction that arrives shows the reload tool at once; one deleted, once a block read after it does not meet the one held beside it. The rows in view stay as they are.">
             <div class="toolbar grid-demo-bar">
               <button type="button" class="btn sm" onClick=${() => {
                 SERVER.arrived++;
@@ -1044,7 +1044,7 @@ export default function GridPage() {
                             )} />
                         </div>
                         </${Demo}>
-                        <${Demo} id="failed" title="Rows that didn't load"
+                        <${Demo} id="failed" title="Rows that did not load"
                           note="The first request fails; Try Again asks once more.">
                           <div class="grid-demo tiny">
                             <${Grid} label="Transactions that failed" source=${failing}

@@ -425,7 +425,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     page.locator(DIALOG).get_by_role("button", name="Continue", exact=True).click()
     page.fill(f"#f-rotate-word-{numbers[0]}", words[numbers[0] - 1])
     page.get_by_role("button", name="Rotate and Restart").click()
-    wait(page, f"{DIALOG} .notice.bad:has-text(\"That isn't this server's recovery phrase.\")",
+    wait(page, f"{DIALOG} .notice.bad:has-text(\"That is not this server's recovery phrase.\")",
          problems)  # fmt: skip
     # Back goes to the phrase, refused at its field.
     page.get_by_role("button", name="Back").click()
@@ -464,12 +464,12 @@ def test_a_copys_removal_asks_for_the_phrase(browser, household):
     page.get_by_role("button", name="Cancel").click()
     first.get_by_role("button", name="Remove").click()
     wait(page, f'{DIALOG}:has-text("Remove {name}") #f-recovery-phrase', problems)
-    assert "It can't be put back." in page.locator(DIALOG).inner_text()
+    assert "It cannot be put back." in page.locator(DIALOG).inner_text()
     page.fill(f"{DIALOG} #f-recovery-phrase", WRONG)
     page.locator(DIALOG).get_by_role("button", name="Remove", exact=True).click()
     err = f"{DIALOG} .field:has(#f-recovery-phrase) .err"
     wait(page, err, problems)
-    assert page.locator(err).inner_text() == "That isn't this server's recovery phrase."
+    assert page.locator(err).inner_text() == "That is not this server's recovery phrase."
     page.click(".dialog-x")
     wait(page, DIALOG, problems, state="detached")
     assert page.locator(copies).count() >= 1
@@ -506,7 +506,7 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
         "note": "Snapshots the host keeps are listed by the host."}  # fmt: skip
     failed = {"ok": False, "checks": [
         {"name": "keyring", "ok": True, "detail": "opens"},
-        {"name": "a secret", "ok": False, "detail": "won't open"}]}  # fmt: skip
+        {"name": "a secret", "ok": False, "detail": "will not open"}]}  # fmt: skip
     page, problems = signed_in(browser, h, "/ui/", "main")
     page.route("**/ui/api/settings/keys", lambda route: route.fulfill(json=keys))
     page.route("**/ui/api/settings/keys/copies", lambda route: route.fulfill(json=copies))
@@ -524,10 +524,10 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
     assert "Last confirmed with moolakata keys verify on " in text
     assert "Without the recovery phrase, nothing here or in a backup opens." in text
     assert ", on the host: set aside 1 receipt files and left 0 secrets" in text
-    assert "The rotation didn't finish: re-encrypted under e5f6-a7b8" in text
+    assert "The rotation did not finish: re-encrypted under e5f6-a7b8" in text
     expect(page.locator("main .pill.warn:has-text('old key')")).to_have_count(1)
     assert "A re-encryption, brought by a rotation, waits for the restart" in text
-    assert "After the restore of backup-1.tar: 1 receipts' files don't open" in text
+    assert "After the restore of backup-1.tar: 1 receipts' files do not open" in text
     # Waiting for the restart, there is nothing to rotate or re-encrypt.
     expect(page.get_by_role("button", name="Rotate", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Forget").click()
@@ -543,7 +543,7 @@ def test_what_only_the_host_brings_about_is_said_on_key_storage(browser, househo
     assert "Snapshots the host keeps are listed by the host." in said
     page.get_by_role("button", name="Test", exact=True).click()
     wait(page, "main h3 .pill.bad:text-is('a problem')", problems)
-    assert "✗ a secret: won't open" in page.locator("main ul.small").last.inner_text()
+    assert "✗ a secret: will not open" in page.locator("main ul.small").last.inner_text()
     # Never confirmed: unchecked, and Verify Key from its row.
     keys["confirmations"] = []
     keys["scheduled"] = None

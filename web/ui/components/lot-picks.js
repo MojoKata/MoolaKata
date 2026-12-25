@@ -83,10 +83,10 @@ const lotColumns = (qty) => [
 
 /** What isn't picked goes by, as the lots say it (S2.3): the account's method, or first in. */
 const REST = /** @type {{ [k: string]: string }} */ ({
-  fifo: "What isn't picked goes by the account's method: FIFO.",
-  lifo: "What isn't picked goes by the account's method: LIFO.",
-  hifo: "What isn't picked goes by the account's method: HIFO.",
-  'first-in': "What isn't picked goes first in.",
+  fifo: "What is not picked goes by the account's method: FIFO.",
+  lifo: "What is not picked goes by the account's method: LIFO.",
+  hifo: "What is not picked goes by the account's method: HIFO.",
+  'first-in': 'What is not picked goes first in.',
 });
 
 /**

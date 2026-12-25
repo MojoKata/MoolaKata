@@ -8,9 +8,9 @@ The tax year.
 
 ## Filing jointly
 
-With your spouse (from your relationships in Profile), married on the last day of the year. They're
+With your spouse (from your relationships in Profile), married on the last day of the year. They are
 asked to accept before the book counts their accounts, or may decline. Each filer is on one book a
-year: one already a filer on a book of the year can't be named on another, nor accept one.
+year: one already a filer on a book of the year cannot be named on another, nor accept one.
 
 ## Start from last year
 

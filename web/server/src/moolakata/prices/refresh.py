@@ -491,7 +491,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
                 if not isinstance(e, SourceError):
                     log.warning("%s failed for %s: %r", src.name, inst.symbol, e)
                 run["error"] = (
-                    str(e) if isinstance(e, SourceError) else "an answer it couldn't read"
+                    str(e) if isinstance(e, SourceError) else "an answer it could not read"
                 )
                 unknown = unknown and isinstance(e, NotListed)
                 continue

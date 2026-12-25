@@ -13,7 +13,7 @@ Spouse, couple, parent, child, friend, colleague, or family (with a label). At m
 time, and no one is their own ancestor. A spouse counts for wash sales on the date of each sale, and
 for a joint tax book on the last day of its year, once either of the two has confirmed the
 marriage: adding or changing one you are in confirms your side, either spouse may confirm from their
-own Profile, and an admin confirms for someone who isn't a user. Until then it counts for gifts
+own Profile, and an admin confirms for someone who is not a user. Until then it counts for gifts
 only.
 
 ## Other person {#other-person}

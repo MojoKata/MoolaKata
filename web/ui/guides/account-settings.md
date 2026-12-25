@@ -1,6 +1,6 @@
 # Account: Settings
 
-The account's name, how it's kept current, and its lot method.
+The account's name, how it is kept current, and its lot method.
 
 ![An account's Settings](shots/account-settings.png)
 
@@ -69,7 +69,7 @@ CSV's columns are asked once per institution and remembered.
 
 The connector fetches this account from its institution with one of your connections and
 imports what it fetches as an upload would; the sign-in stays yours. Only the account's owner
-turns it on; an account shared with write can't be. **Save** keeps the choice with the rest of the
+turns it on; an account shared with write cannot be. **Save** keeps the choice with the rest of the
 settings. Each post shows in Activity as by the connector and the connection.
 
 ## Connection
@@ -90,7 +90,7 @@ and loans; quarterly for 401(k)s, 403(b)s, 457(b)s, 529s and donor-advised funds
 accounts and other accounts kept by hand, watched wallets and physical assets. A statement is overdue once
 its period has passed and a grace after it (15 days monthly, 30 quarterly, 60 yearly): an alert
 names the one missing, and clears when it arrives, read or kept. Once three statements or imports
-have arrived, MoolaKata proposes the interval they arrive at when it differs; dismissed, it isn't
+have arrived, MoolaKata proposes the interval they arrive at when it differs; dismissed, it is not
 proposed again once the settings are saved.
 
 ## Withdrawals allowed a month {#withdrawals-a-month}

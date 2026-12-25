@@ -78,7 +78,7 @@ def test_a_schwab_connection_is_made_and_its_seal_refused_unconfirmed(page):
     page.fill("#f-landed", "https://127.0.0.1/?code=abc")
     dialog.get_by_role("button", name="Seal and Send").click()
     expect(dialog.locator(".notice.bad")).to_contain_text(
-        "The connector's sealing key isn't signed by the key an admin confirmed"
+        "The connector's sealing key is not signed by the key an admin confirmed"
     )
     dialog.get_by_role("button", name="Close").click()
     ask = page.locator(".dialog-ask")
@@ -96,7 +96,7 @@ def test_a_browser_that_cant_seal_says_so(page):
     )
     dialog.get_by_role("button", name="Close").click()
     page.locator(CARD).get_by_role("button", name="New Connection").click()
-    expect(dialog).to_contain_text("This browser can't seal credentials")
+    expect(dialog).to_contain_text("This browser cannot seal credentials")
     dialog.get_by_role("button", name="Close").click()
     expect(dialog).to_have_count(0)
     assert page.problems == []

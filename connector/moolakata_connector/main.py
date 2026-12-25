@@ -127,7 +127,8 @@ def cmd_reset(args, tty=None) -> int:
     print(f"Made {out['fingerprint']}, unpaired. Pair again: every credential is entered anew.")
     if not out.get("told"):
         print(
-            "MoolaKata couldn't be told: Unpair it there, in Settings › Connector.", file=sys.stderr
+            "MoolaKata could not be told: Unpair it there, in Settings › Connector.",
+            file=sys.stderr,
         )
     return 0
 
@@ -170,7 +171,7 @@ def cmd_serve(args) -> int:
         print(f"refusing to start: {e}", file=sys.stderr)
         return 78
     except OSError as e:
-        print(f"refusing to start: its page can't listen on {settings.port}: {e}", file=sys.stderr)
+        print(f"refusing to start: its page cannot listen on {settings.port}: {e}", file=sys.stderr)
         return 78
     where = settings.address or f"port {settings.port}"
     if not core.vault.exists():

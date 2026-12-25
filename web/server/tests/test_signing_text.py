@@ -50,5 +50,5 @@ def test_an_answer_signed_by_another_key_is_refused_naming_who_should_have_signe
         signing.verify_answer(public, 200, b"{}", asked, answer, now=1000, scheme=scheme)
     assert (e.value.code, e.value.message) == (
         "bad-signature",
-        f"The answer isn't signed by the {who}.",
+        f"The answer is not signed by the {who}.",
     )

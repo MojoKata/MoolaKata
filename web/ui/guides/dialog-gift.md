@@ -30,7 +30,7 @@ What it is: a watercolor set.
 
 ## Year
 
-The year it's for, from 1900 to a hundred years on. An idea has none; choosing a year makes it
+The year it is for, from 1900 to a hundred years on. An idea has none; choosing a year makes it
 planned. A gift counts in its own year for everyone; linking its purchase offers the purchase's
 year.
 
@@ -50,12 +50,12 @@ Ticked once the thanks have gone. Only a received gift has it.
 
 ## Cost
 
-What it cost. Linked to a purchase, it's that purchase's amount unless you type another, so one
+What it cost. Linked to a purchase, it is that purchase's amount unless you type another, so one
 purchase can pay for several gifts.
 
 ## Paid with {#paid-with}
 
-The purchase that paid for it, from the last 90 days; one purchase can pay for several gifts. It's
+The purchase that paid for it, from the last 90 days; one purchase can pay for several gifts. It is
 then categorized Gifts in budgets, unless it already had a category.
 
 ## Cost from Lines… {#cost-from-lines}
@@ -69,7 +69,7 @@ the receipt from it, leaves its lines for other gifts; the cost stays as it is.
 
 It is off, saying why, until a receipt kept with the gift has lines that add up to its total, and
 while every line is another gift's. Attach the receipt first, and correct its lines in the
-receipt's dialog if they don't add up.
+receipt's dialog if they do not add up.
 
 ## Given in money
 

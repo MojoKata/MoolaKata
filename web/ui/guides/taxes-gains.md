@@ -5,7 +5,7 @@ rows, with the Schedule D totals.
 
 ![Capital gains (8949)](shots/taxes-gains.png)
 
-A sale TXF can't carry is left out of it: enter those from the CSV.
+A sale TXF cannot carry is left out of it: enter those from the CSV.
 
 ## Tax book
 

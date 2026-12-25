@@ -247,7 +247,7 @@ class Gate:
         if h.hexdigest() != digest:
             if call.file is not None:
                 call.file.unlink(missing_ok=True)
-            raise signing.Refused("bad-signature", "The body isn't the one the call signed.")
+            raise signing.Refused("bad-signature", "The body is not the one the call signed.")
         return call
 
     def route(
@@ -282,7 +282,7 @@ class Gate:
                         request,
                         signing.Refused(
                             "server-error",
-                            "Can't answer: this call failed here, and it is logged.",
+                            "Cannot answer: this call failed here, and it is logged.",
                         ),
                     )
                 finally:

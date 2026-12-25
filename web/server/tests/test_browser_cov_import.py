@@ -193,7 +193,7 @@ def test_a_statement_checked_line_by_line_and_imported_short(browser, household)
     ask.fill("pos kroger")
     ask.press("Enter")
     kroger.get_by_text("Ignored next time").wait_for()
-    kroger.get_by_role("button", name="Don't ignore it next time").click()
+    kroger.get_by_role("button", name="Do not ignore it next time").click()
     kroger.get_by_text("Remember…").click()
     dialog.locator(".ask-inline").get_by_role("button", name="OK").click()
     kroger.get_by_text("Ignored next time").wait_for()
@@ -302,7 +302,7 @@ def test_a_statement_the_reader_refuses_says_why_and_is_offered_to_be_kept(brows
     wait(page, ".dialog .notice.warn", problems, timeout=60_000)
     said = page.locator(".dialog .notice.warn").inner_text()
     assert said.startswith(
-        "The line “09/22 DUKE ENERGY -188.40 CR” can't be read: -188.40 CR must have a minus or "
+        "The line “09/22 DUKE ENERGY -188.40 CR” cannot be read: -188.40 CR must have a minus or "
         "CR, not both. It can be kept as it is."
     )
     page.get_by_role("button", name="Keep It without Reading").click()
@@ -321,7 +321,7 @@ def test_a_file_the_reader_cant_open_says_why(browser, household):
     upload(page, "broken.pdf", b"%PDF-1.4\n" + b"\x00" * 64, PDF)
     page.locator(".dialog footer button.primary").click()
     wait(page, ".dialog .notice.bad", problems, timeout=60_000)
-    assert page.locator(".dialog .notice.bad").inner_text().startswith("Couldn't read it: ")
+    assert page.locator(".dialog .notice.bad").inner_text().startswith("Could not read it: ")
     assert title(page) == "Import Transactions"
     assert problems == []
     page.close()
@@ -518,7 +518,7 @@ def test_a_brokerage_statement_that_doesnt_add_up_names_what_it_cant_read(browse
     said = dialog.inner_text()
     assert "margin: enter it by hand" in said
     assert "corporate action: enter it by hand" in said
-    assert "The lines read don't add up to the summary's deposits." in said
+    assert "The lines read do not add up to the summary's deposits." in said
     page.keyboard.press("Escape")
     wait(page, ".dialog", problems, state="detached")
     assert problems == []
@@ -579,7 +579,7 @@ def test_a_statements_period_is_refused_at_its_field_and_a_guessed_sign_is_marke
     pill = grid_named(dialog, "The statement's lines").locator(
         ".pill.info", has_text="sign guessed"
     )
-    assert pill.get_attribute("data-tip") == "The reader wasn't sure of its sign: check it."
+    assert pill.get_attribute("data-tip") == "The reader was not sure of its sign: check it."
     dialog.locator("#f-period-end").fill("Aug 1, 2026")
     dialog.locator("#f-period-end").press("Tab")
     dialog.locator("footer button.primary").click()

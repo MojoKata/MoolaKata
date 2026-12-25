@@ -196,7 +196,7 @@ export function ConnectionDialog({ close, connection }) {
     const v = /** @type {any} */ (info.data);
     if (!(await sealingKeyIsSigned(key, v?.actionKey, v?.sealingSignature))) {
       throw new Error(
-        "The connector's sealing key isn't signed by the key an admin confirmed: nothing was sent. Pair the connector again.",
+        "The connector's sealing key is not signed by the key an admin confirmed: nothing was sent. Pair the connector again.",
       );
     }
     const box = await seal(plain, key, c.id);
@@ -329,7 +329,7 @@ export function ConnectionDialog({ close, connection }) {
         ${f.how === 'host' ? null : !sealedOk
           ? html`
             <div>
-              <${Attention} icon=${html`<${Icon} name="alert" />`}>This browser can't seal
+              <${Attention} icon=${html`<${Icon} name="alert" />`}>This browser cannot seal
               credentials</${Attention}>
             </div>
           `

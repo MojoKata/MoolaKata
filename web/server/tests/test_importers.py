@@ -81,7 +81,7 @@ def test_csv_option_rows_are_contracts():
     with pytest.raises(ReadError) as refused:
         csvfile.read(plain, csvfile.propose(plain, trades=True)["mapping"])
     assert str(refused.value) == (
-        "Row 2: AAPL260918P00150000 is an option, and its action doesn't say whether it opens "
+        "Row 2: AAPL260918P00150000 is an option, and its action does not say whether it opens "
         "or closes (Buy to Open, Sell to Close, Expired, Assigned). Record it on Positions, or "
         "fix the file's action."
     )
@@ -99,7 +99,7 @@ def test_an_option_row_of_part_of_a_contract_refuses_the_file_naming_the_row():
         with pytest.raises(ReadError) as refused:
             csvfile.read(data, csvfile.propose(data, trades=True)["mapping"])
         assert str(refused.value) == (
-            f"Row 3: AAPL260918P00150000 is an option, and {n} isn't a whole number of "
+            f"Row 3: AAPL260918P00150000 is an option, and {n} is not a whole number of "
             "contracts. Record it on Positions, or fix the file's quantity."
         )
     data = head + b"08/03/2026,Sell to Open,AAPL 09/18/2026 150.00 P,-2,3.00,,600.00\n"
@@ -122,7 +122,7 @@ def test_an_ofx_option_row_of_part_of_a_contract_refuses_the_file(written, becom
     with pytest.raises(ReadError) as refused:
         ofx.read(data.replace(written, becomes))
     assert str(refused.value) == (
-        f"AAPL260918P00150000 on {day}: {n} isn't a whole number of contracts. Fix the file, "
+        f"AAPL260918P00150000 on {day}: {n} is not a whole number of contracts. Fix the file, "
         "or record it on Positions."
     )
 
@@ -367,7 +367,7 @@ def test_a_csv_that_cant_be_read_says_why():
     isn't one, named by its row."""
     with pytest.raises(ReadError, match=r"^This is not a text file\.$"):
         csvfile.decode(b"Date\x00,Amount\n")
-    with pytest.raises(ReadError, match=r"^The file's text can't be read\.$"):
+    with pytest.raises(ReadError, match=r"^The file's text cannot be read\.$"):
         csvfile.decode(b"Date,Payee\n\x81\x8d\x8f\xff\n")
     assert csvfile.decode("Date,Payee\nCafé\n".encode("cp1252")) == "Date,Payee\nCafé\n"
     with pytest.raises(ReadError, match=r"^The file is empty\.$"):
@@ -890,7 +890,7 @@ def test_a_row_moving_shares_whose_action_names_no_kind_is_refused_naming_it(row
         csvfile.read(data, m)
     _, action, symbol, quantity, _ = row.decode().split(",")
     assert str(refused.value) == (
-        f"Row 2: {symbol} moves {quantity}, and its action ({action or 'blank'}) doesn't say "
+        f"Row 2: {symbol} moves {quantity}, and its action ({action or 'blank'}) does not say "
         "how (Buy, Sell, Reinvest, Transfer, Split). Record it on Positions, or fix the file's "
         "action."
     )

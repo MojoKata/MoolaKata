@@ -139,7 +139,7 @@ const takes = (k, b, c) =>
  */
 export function says(k, b) {
   if (!k.chars) return '';
-  if (!k.takes.length) return "Invalid characters (spaces aren't allowed).";
+  if (!k.takes.length) return 'Invalid characters (spaces are not allowed).';
   const w = andWords([...k.takes, ...(b.negative && k.numeric ? ['-'] : [])]);
   return `Invalid characters (allowed: ${w[0].toLowerCase() + w.slice(1)}).`;
 }

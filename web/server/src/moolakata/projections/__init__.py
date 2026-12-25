@@ -318,7 +318,7 @@ def person_row(s: Session, ident) -> Any:
 def no_birth_year(row) -> str:
     """Why a person's age can't be worked out: where their birth year is set."""
     where = "in their Profile" if row.userId else "on Gifts › People"
-    return f"{row.name}'s birth year isn't set: it is set {where}."
+    return f"{row.name}'s birth year is not set: it is set {where}."
 
 
 def people_of(s: Session, inputs: dict) -> list[dict]:

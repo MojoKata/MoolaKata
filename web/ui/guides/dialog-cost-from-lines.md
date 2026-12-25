@@ -5,14 +5,14 @@ Nothing is saved until the gift is.
 
 ## Tick {#tick}
 
-Tick each line the gift is. A line other gifts have taken all of isn't listed. A discount or a
-coupon is listed under the line above it and goes with it, in the same share: it isn't ticked on
+Tick each line the gift is. A line other gifts have taken all of is not listed. A discount or a
+coupon is listed under the line above it and goes with it, in the same share: it is not ticked on
 its own.
 
 ## Qty {#qty}
 
 How many of a line the gift is, on a line of several: 1 of a line of 3, say. Ticking a line takes
-all that is left of it; **Left** is how many other gifts haven't taken. A line of one is taken
+all that is left of it; **Left** is how many other gifts have not taken. A line of one is taken
 whole.
 
 ## Cost {#cost}

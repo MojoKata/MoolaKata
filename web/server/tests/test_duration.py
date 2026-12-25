@@ -27,12 +27,12 @@ def test_durations_read_as_typed(text, want):
     "text, why",
     [
         ("", "This field is required"),
-        ("3", "isn't a number and a unit"),
-        ("2x", "isn't a unit"),
+        ("3", "is not a number and a unit"),
+        ("2x", "is not a unit"),
         ("1d 2d", "must be given once"),
         ("4h 2d", "largest first"),
         ("0d", "at least a minute"),
-        ("1 day", "isn't a unit"),
+        ("1 day", "is not a unit"),
         # At most 52 weeks (S12.13), however far past: never an overflow.
         ("52w 1m", "at most 52w"),
         ("1000000w", "at most 52w"),

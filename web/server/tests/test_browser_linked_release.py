@@ -175,7 +175,7 @@ def test_a_window_its_release_couldnt_draw_says_so(server, setup, release, brows
         page.goto(f"{ORIGIN}/ui/linked/{link_id}/")
         _reloaded_itself(page, served)
         failed = page.locator(".content .notice.bad")
-        expect(failed).to_have_text("MoolaKata 1.6.0 couldn’t draw this window: reload the page.")
+        expect(failed).to_have_text("MoolaKata 1.6.0 could not draw this window: reload the page.")
         expect(page.locator('meta[name="mk-version"]')).to_have_attribute("content", server.version)
         assert asked == [], "nothing of the copy read by another release's code"
     finally:

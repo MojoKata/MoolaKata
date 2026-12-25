@@ -82,12 +82,12 @@ def _dump(x):
 
 def _account_ok(w: Who, account_id: str) -> None:
     if w.chosen is not None and account_id not in w.chosen["account"]:
-        raise Problem(404, "not-found", "This token doesn't read that account.")
+        raise Problem(404, "not-found", "This token does not read that account.")
 
 
 def _portfolio_ok(w: Who, portfolio_id: str) -> None:
     if w.chosen is not None and portfolio_id not in w.chosen["portfolio"]:
-        raise Problem(404, "not-found", "This token doesn't read that portfolio.")
+        raise Problem(404, "not-found", "This token does not read that portfolio.")
 
 
 def _accounts_of(w: Who, rows: list[dict]) -> list[dict]:
@@ -217,7 +217,7 @@ def _budgets(srv, w, args):
 
 @tool(
     "get_budget_month",
-    "One budget's month: planned and spent by category, income, and what wasn't planned.",
+    "One budget's month: planned and spent by category, income, and what was not planned.",
     {"budget_id": {"type": "string"}, "month": {"type": "string", "pattern": "^\\d{4}-\\d{2}$"}},
     ["budget_id"],
     whole=True,
@@ -239,7 +239,7 @@ def _gifts(srv, w, args):
     "get_giving",
     "A year's giving: donations by organization, the giving plan and what is left of it. "
     "The user's own plan, or with `plan` the id of one shared with them for that year "
-    "(listed under `shared`); one they can't read is refused.",
+    "(listed under `shared`); one they cannot read is refused.",
     {"year": {"type": "integer", "minimum": 1900, "maximum": 2200}, "plan": {"type": "string"}},
     whole=True,
 )
@@ -394,7 +394,7 @@ def _invalid(t: Tool, args: dict) -> str | None:
         elif "enum" in schema and value not in schema["enum"]:
             return f"{key} is one of {', '.join(schema['enum'])}."
         elif "pattern" in schema and not re.fullmatch(schema["pattern"], value):
-            return f"{key} doesn't have the form {schema['pattern']}."
+            return f"{key} does not have the form {schema['pattern']}."
         elif schema.get("format") == "date":
             try:
                 dt.date.fromisoformat(value)
@@ -425,7 +425,7 @@ def _answer(body: dict, status_code: int = 200) -> Response:
 async def mcp_post(request: Request):
     srv = request.app.state.server
     if not _origin_ok(request):
-        raise Problem(403, "origin-refused", "MCP calls don't come from web pages.")
+        raise Problem(403, "origin-refused", "MCP calls do not come from web pages.")
     w = _who(srv, request)
     try:
         msg = exactjson.loads(await request.body())
@@ -460,7 +460,7 @@ async def mcp_post(request: Request):
 
         out = await run_in_threadpool(_call, srv, w, params)
         return _answer(_result(id_, out))
-    return _answer(_error(id_, -32601, f"MoolaKata's MCP doesn't do {method!r}."))
+    return _answer(_error(id_, -32601, f"MoolaKata's MCP does not do {method!r}."))
 
 
 @router.get("/mcp")

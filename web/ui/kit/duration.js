@@ -21,10 +21,10 @@ export function parseDuration(text) {
   while (pos < s.length) {
     part.lastIndex = pos;
     const m = part.exec(s);
-    if (!m) return { error: `“${s.slice(pos).trim()}” isn't a number and a unit (w, d, h or m).` };
+    if (!m) return { error: `“${s.slice(pos).trim()}” is not a number and a unit (w, d, h or m).` };
     const unit = m[2].toLowerCase();
     const at = ORDER.indexOf(unit);
-    if (at < 0 || m[2].length !== 1) return { error: `“${m[2]}” isn't a unit: use w, d, h or m.` };
+    if (at < 0 || m[2].length !== 1) return { error: `“${m[2]}” is not a unit: use w, d, h or m.` };
     if (at === last) return { error: `“${unit}” must be given once.` };
     if (at < last) {
       return { error: 'Must give the units largest first: w, then d, then h, then m.' };

@@ -26,7 +26,7 @@ Cover one category from another for a month. An envelope budget always has moves
 ## Accounts
 
 The accounts whose transactions count: usually your checking accounts and cards. Investment accounts
-aren't offered. An account you leave out that often gets transfers from these is named, so you can
+are not offered. An account you leave out that often gets transfers from these is named, so you can
 include it: a cash account, a savings account. Left out, a transfer to it counts by its category, or
 waits to be sorted. To share a household budget, use **Share** on it afterwards and give a group
 **Write**.
@@ -34,4 +34,4 @@ waits to be sorted. To share a household budget, use **Share** on it afterwards 
 ## Estimate from history
 
 Proposes a plan line per category from its average over the months you pick, and the recurring
-payments as lines of their own. You keep, change or drop each before it's saved.
+payments as lines of their own. You keep, change or drop each before it is saved.

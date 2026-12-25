@@ -21,20 +21,20 @@ balance shows until it is explained: a fee, a missed payment, a wrong rate.
 
 ## Equity
 
-When the loan is secured by a property or vehicle: what it's worth less every loan it secures, the
+When the loan is secured by a property or vehicle: what it is worth less every loan it secures, the
 loan-to-value, and for a mortgage with PMI, when it can be dropped.
 
 ## Following
 
-The payoff plan you're following (the Payoff tab), and whether what you've overpaid since you chose
+The payoff plan you are following (the Payoff tab), and whether what you have overpaid since you chose
 it is ahead of the plan or behind.
 
 ## Looks like a Payment
 
-Bank transactions of the last 90 days within 2% of the payment that aren't a transfer yet or filed under another category. **Link**
+Bank transactions of the last 90 days within 2% of the payment that are not a transfer yet or filed under another category. **Link**
 makes one the transfer into this loan, split by the schedule. When the loan already holds the
 payment, recorded with _From account: None_, **Pair** makes the two one transfer and records nothing
-new; a transaction a few days from a payment of another amount isn't offered, as it is most likely
+new; a transaction a few days from a payment of another amount is not offered, as it is most likely
 that payment.
 
 ## Left Out of Imports
@@ -111,7 +111,7 @@ The closing day: by the first payment at the latest.
 
 **Buying the home**: the points show in Taxes in the year paid, as on Form 1098. **A refinance**:
 they are deducted over the loan, so Taxes shows each year's share, spread evenly over its payments,
-and what's left in the year it's paid off.
+and what is left in the year it is paid off.
 
 ## Secured by {#secured-by}
 
@@ -134,35 +134,35 @@ split.
 
 ## Counts in {#budget-category}
 
-The category the whole payment counts in. It can't be left blank: **default** fills in _Loan
+The category the whole payment counts in. It cannot be left blank: **default** fills in _Loan
 payments_.
 
 ## Interest {#interest-category}
 
-The category a payment's interest counts in, _Loan payments › Interest_ to start with. It can't be
+The category a payment's interest counts in, _Loan payments › Interest_ to start with. It cannot be
 left blank: **default** fills in that one.
 
 ## Escrow {#escrow-category}
 
 The category a payment's escrow counts in, its property tax and insurance together: _Loan payments
 › Escrow_ to start with, or _Housing › Property tax_ for a household that budgets them there. It
-can't be left blank: **default** fills in _Loan payments › Escrow_.
+cannot be left blank: **default** fills in _Loan payments › Escrow_.
 
 ## PMI {#pmi-category}
 
 The category a payment's private mortgage insurance counts in, _Loan payments › PMI_ to start
-with. It can't be left blank: **default** fills in that one.
+with. It cannot be left blank: **default** fills in that one.
 
 ## Fees {#fees-category}
 
-The category a payment's fees count in, _Loan payments › Fees_ to start with. It can't be left
+The category a payment's fees count in, _Loan payments › Fees_ to start with. It cannot be left
 blank: **default** fills in that one.
 
 ## Principal {#principal-category}
 
 The savings category a payment's principal counts in as saved, an overpayment with it:
 _Loan payments › Principal_ to start with, or a savings category of your own. Only a savings
-category can hold it, and it can't be left blank: **default** fills in _Loan payments ›
+category can hold it, and it cannot be left blank: **default** fills in _Loan payments ›
 Principal_.
 
 ## New category…

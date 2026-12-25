@@ -165,7 +165,7 @@ def test_an_entry_is_never_changed(admin_client):
     r = change(admin_client, "Watch", entry, symbol="MSFT")
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "watch-fixed", "An entry isn't changed: remove it and add another.")
+        (None, "watch-fixed", "An entry is not changed: remove it and add another.")
     ]
     assert [x["symbol"] for x in items(admin_client)] == ["AAPL"]
 

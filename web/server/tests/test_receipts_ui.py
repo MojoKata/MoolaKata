@@ -485,7 +485,7 @@ def test_a_link_to_an_id_of_another_kind_or_a_link_changed_is_refused_in_words(s
         422,
         None,
         "link-unchanged",
-        "Can't change a link: make one, or take it away.",
+        "Cannot change a link: make one, or take it away.",
     )
 
 

@@ -87,7 +87,7 @@ with the institution's ORG when signing in, and both come from the OFX directory
 
 ## FIFO: First In, First Out
 
-Sells the oldest shares first. It is the IRS's default when you don't name the lots you sold.
+Sells the oldest shares first. It is the IRS's default when you do not name the lots you sold.
 
 [IRS Publication 550](https://www.irs.gov/publications/p550)
 
@@ -100,7 +100,7 @@ The format iPhones save photos in by default: smaller than a JPEG of the same qu
 ## HELOC: Home Equity Line of Credit
 
 A revolving loan secured by your home. During the draw period you borrow up to a limit and pay
-interest on what's drawn; after it, the balance is repaid over the repayment period.
+interest on what is drawn; after it, the balance is repaid over the repayment period.
 
 [CFPB: What is a HELOC?](https://www.consumerfinance.gov/ask-cfpb/my-lender-offered-me-a-home-equity-line-of-credit-heloc-what-is-a-heloc-en-107/)
 
@@ -113,7 +113,7 @@ loss.
 
 ## HSA: Health Savings Account
 
-An account paired with a high-deductible health plan. Contributions are deductible, growth isn't
+An account paired with a high-deductible health plan. Contributions are deductible, growth is not
 taxed, and withdrawals for medical costs are tax-free.
 
 [IRS Publication 969](https://www.irs.gov/publications/p969)
@@ -154,7 +154,7 @@ The US federal tax agency. Its forms, limits and tables are the ones MoolaKata's
 
 ## LAN: Local Area Network
 
-The network in your home or office: the devices behind your router, which reach each other but can't
+The network in your home or office: the devices behind your router, which reach each other but cannot
 be reached from the internet.
 
 ## LIFO: Last In, First Out
@@ -207,7 +207,7 @@ in for you.
 ## OFX: Open Financial Exchange
 
 The standard file format banks and brokers use for downloads and direct connections. Each
-transaction carries an id of its own, so importing the same file again adds only what's new.
+transaction carries an id of its own, so importing the same file again adds only what is new.
 
 [OFX specification (Financial Data Exchange)](https://financialdataexchange.org/about-fdx/ofx-work-group/)
 

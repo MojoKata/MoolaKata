@@ -56,8 +56,8 @@ export function defaultMapping(kids, theirs) {
 export function usesWords(seen, unseen) {
   const s = seen === 1 ? '' : 's';
   if (!unseen) return `${seen} use${s} you can see`;
-  if (!seen) return `${unseen} use${unseen === 1 ? '' : 's'} you can't see`;
-  return `${seen} use${s} you can see, and ${unseen} you can't`;
+  if (!seen) return `${unseen} use${unseen === 1 ? '' : 's'} you cannot see`;
+  return `${seen} use${s} you can see, and ${unseen} you cannot`;
 }
 
 /** The kinds of use, in the tour's order, with each step's title (S12.17.6). */

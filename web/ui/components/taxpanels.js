@@ -151,7 +151,7 @@ function txfLeftOut(n) {
 }
 
 /** Why a sale's loss is no deduction: situational words, its tooltip (R3.12). */
-const PERSONAL_LOSS = "A loss on property you used yourself isn't deductible.";
+const PERSONAL_LOSS = 'A loss on property you used yourself is not deductible.';
 
 /** Why a possible wash sale is the preparer's to decide, by its rule (S3.8.5). */
 const REVIEW_WHY = /** @type {Record<string, string>} */ ({

@@ -154,7 +154,7 @@ def check_sortings(t: Table) -> list[str]:
             (len(k) for k in sorted(keys, key=len) if set(cols[len(cols) - len(k) :]) == k), 0
         )
         if not ending:
-            out.append(f"{t.name} sorting {name!r} doesn't end on a key (schema.md §9)")
+            out.append(f"{t.name} sorting {name!r} does not end on a key (schema.md §9)")
         grouped = [c for c in cols[: len(cols) - ending] if c in fks]
         if sorting.grouping is None and grouped:
             out.append(

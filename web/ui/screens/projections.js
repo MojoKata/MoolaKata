@@ -519,7 +519,7 @@ export function Tracking({ x }) {
       class=${'pill ' + (TONE[t.status] || '')}>${t.status}</span>${t.partial
         ? html`
           ${' '}<${StatePill}
-            why="Some of the accounts it is built on aren't shared with you: the status is the whole projection's, the balance only that of the accounts you can see."
+            why="Some of the accounts it is built on are not shared with you: the status is the whole projection's, the balance only that of the accounts you can see."
           >partly shared</${StatePill}>
         `
         : null}</h3>
@@ -1124,7 +1124,7 @@ function BuiltOn({ value, onChange: given, error, label }) {
     : value.kind === 'accounts' && !value.ids?.length
     ? 'None of the accounts it is built on is shared with you: it stays built on them.'
     : value.kind === 'portfolio' && !value.id
-    ? 'The portfolio it is built on isn’t shared with you: it stays built on it.'
+    ? 'The portfolio it is built on is not shared with you: it stays built on it.'
     : null;
   if (unseen) {
     return html`

@@ -497,7 +497,7 @@ def _person_update(ctx, p: Person, body: PersonRecord) -> None:
         raise refuse(
             "private",
             "person-is-user",
-            "Can't make a user private: a user is seen by the whole household.",
+            "Cannot make a user private: a user is seen by the whole household.",
         )
     if body.private != p.private and p.ownerId != c.id:
         raise refuse("private", "not-creator", "Only whoever added them makes them private.")
@@ -519,7 +519,7 @@ def _person_delete(ctx, p: Person) -> None:
     saver or not (S1.10.4, R3.10)."""
     if people.user_of(ctx.s, p.id) is not None:
         raise refuse(
-            None, "person-is-user", "Can't delete a user's person: make the user inactive."
+            None, "person-is-user", "Cannot delete a user's person: make the user inactive."
         )
     gifts.delete_person(ctx.s, p, ctx.caller.id)
     with scoping.as_server(ctx.s, "a deleted person's residence periods go with them") as srv:

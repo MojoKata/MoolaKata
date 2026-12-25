@@ -26,9 +26,9 @@ receipts crossing, both ways, for a time you choose (a share taken back, a perso
 one, or the link ended, still crosses); it shows **paused** (until when, in its tooltip) and resumes on its own, or at
 once with **Resume Now**. **End Link** ends it on both sides: the other side learns at once, or
 at its next call; its users are removed here, and nothing is deleted on the server that shared.
-A server that can't be reached shows **unreachable**, since when in its tooltip, and the reason.
-One that answers, but whose data this server refuses (a list of users that doesn't fit, a change
-that doesn't check, a file that came damaged), shows **refusing**, what was refused and why in its
+A server that cannot be reached shows **unreachable**, since when in its tooltip, and the reason.
+One that answers, but whose data this server refuses (a list of users that does not fit, a change
+that does not check, a file that came damaged), shows **refusing**, what was refused and why in its
 tooltip, and admins are alerted at once; it is fixed on the other server, and clears at the first
 exchange that takes all it sends. A change the copy's own release cannot apply is refusing too:
 the other server is told why at the next exchange, and everything is asked for once. If that
@@ -46,7 +46,7 @@ nothing between the two servers, not even a proxy in front of one of them, reads
 The connection to each server is TLS, checked before anything is sent: a public certificate
 against the system's trusted roots, and a server's own certificate by its key, pinned when the
 link was made. A server whose own certificate's key changes tells its peers first. One that
-presents a key it didn't announce is refused, and the link shows the new key: ask its admin to
+presents a key it did not announce is refused, and the link shows the new key: ask its admin to
 read out **Its own certificate's key** from their Linked servers, compare it, and **Accept It**
 (it asks for your password again). This server's own certificate's key, when it has one of its
 own, is shown at the top of this section.
@@ -65,7 +65,7 @@ most of the records. A pull cut short carries on where it stopped.
 ## Linked Copies {#linked-copies}
 
 What each link brings in is kept apart from this household's data, in its own encrypted copy under
-its own **access key**: 12 words. This server's master key can't open it, and backups leave it
+its own **access key**: 12 words. This server's master key cannot open it, and backups leave it
 out. **Create Access Key** once the link is active: MoolaKata shows the words once, for the
 household's password manager, where the people its shares name can reach them. Once you say they
 are saved, everything shared is pulled into the copy. A copy is kept for each active link, so there
@@ -93,8 +93,8 @@ applied carries on from the last change it took, so nothing is lost or sent twic
 ## Its release {#its-release}
 
 A linked household's copy is shown by their own MoolaKata release, which this server runs apart,
-with no network, so the two servers needn't run the same one. **ready**: it runs here. **can't
-show yet**: downloads aren't allowed, it is being downloaded, it couldn't be fetched, or it isn't a
+with no network, so the two servers need not run the same one. **ready**: it runs here. **cannot
+show yet**: downloads are not allowed, it is being downloaded, it could not be fetched, or it is not a
 published release; the copy still takes everything the other server sends, waiting to be applied,
 and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note
 asking the other household to update.
@@ -121,7 +121,7 @@ is pulled again.
 How long an unlocked copy's key stays in memory with nobody viewing it: a duration such as `30m`,
 `1h` or `4h`, largest unit first, `5m` to `1d`, `1h` by default (**min**, **default** and
 **max** under the field fill those in). It is saved when you leave the field or press Enter.
-Background work, such as a pull, doesn't count as viewing. A restart locks every copy.
+Background work, such as a pull, does not count as viewing. A restart locks every copy.
 
 ## Shared from here {#outgoing}
 
@@ -133,7 +133,7 @@ and only what changes travels after the first pull.
 
 What each linked server shares with people here, as an admin sees it: only its kind, its owner's
 name, when it was shared and the people here it names. Its name and figures stay inside the
-encrypted copy, for those people. The owner there decides who sees what; an admin here can't
+encrypted copy, for those people. The owner there decides who sees what; an admin here cannot
 change it, and nothing shared from there can be shared on.
 
 ## Users on Linked Servers {#linked-users}

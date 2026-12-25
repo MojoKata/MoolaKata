@@ -115,11 +115,11 @@ def test_a_worker_that_never_says_it_is_ready_couldnt_start(started, caplog):
     started(frame({"ready": False}))
     w = Worker()
     with caplog.at_level("WARNING", logger="moolakata.receipts"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     assert w.proc is None and w.user is None
     [said] = caplog.messages
     assert said.startswith(
-        "the reader couldn't start: OSError(\"the reader didn't start\"), exit code -9, after "
+        "the reader could not start: OSError('the reader did not start'), exit code -9, after "
     )
     assert said.endswith(" s; its error output ends:\n(nothing)")
 
@@ -135,9 +135,9 @@ def test_a_worker_that_cant_be_run_logs_no_exit_code(monkeypatch, caplog):
     w = Worker()
     w.proc = SimpleNamespace(poll=lambda: 1, stdin=io.BytesIO(), stdout=io.BytesIO())
     with caplog.at_level("WARNING", logger="moolakata.receipts"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
-    assert said.startswith("the reader couldn't start: OSError('no such file'), exit code None,")
+    assert said.startswith("the reader could not start: OSError('no such file'), exit code None,")
     assert w.proc is None and w._err is None
 
 
@@ -148,9 +148,9 @@ def test_a_worker_with_no_room_for_its_error_output_logs_it_wrote_nothing(monkey
     monkeypatch.setattr(reading.tempfile, "TemporaryFile", full)
     w = Worker()
     with caplog.at_level("WARNING", logger="moolakata.receipts"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
-    assert said.startswith("the reader couldn't start: OSError('No space left on device'),")
+    assert said.startswith("the reader could not start: OSError('No space left on device'),")
     assert said.endswith(" s; its error output ends:\n(nothing)")
 
 
@@ -672,7 +672,7 @@ def test_a_receipt_whose_file_is_lost_fails_saying_so(server, jane):
         r.thumbnail = None  # one the upload couldn't draw: drawn as it is read, if it can be
         file_path(server.config.receipts_dir, r.fileId).unlink()
     Reader(server, workers=1).read_one(rid, Worker())
-    assert status(server, rid) == ("failed", "its file can't be opened (FileNotFoundError)")
+    assert status(server, rid) == ("failed", "its file cannot be opened (FileNotFoundError)")
     with server.db.read(unscoped="test") as s:
         assert s.get(Receipt, rid).thumbnail is None, "nothing drawn, nothing kept"
 

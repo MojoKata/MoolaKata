@@ -658,7 +658,7 @@ def test_one_of_two_admins_may_be_switched_off_and_the_last_is_refused_with_the_
     rows = {u["username"]: u for u in admin_client.get("/ui/api/users").json()["items"]}
     assert saved(change(admin_client, "User", rows["amy"], active=False))["id"] == amy.id
     r = change(admin_client, "User", rows["admin"], active=False)
-    words = "Can't: this is the last active admin. Make someone else an admin first."
+    words = "Cannot make the last active admin inactive: make someone else an admin first."
     assert r.status_code == 409
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == ("active", "last-admin", words)
@@ -1400,7 +1400,7 @@ def test_a_changed_password_is_the_users_own_doing_and_mailed_with_the_tokens_it
     assert (msg["To"], msg["Subject"]) == ("gus@home.lan", "Your MoolaKata password was changed")
     assert msg.get_content() == (
         "Hello Gus,\n\nThe password for gus was just changed, and every session was signed out"
-        f"{said}. If you didn't do this, ask an admin to reset your account.\n"
+        f"{said}. If you did not do this, ask an admin to reset your account.\n"
     )
 
 

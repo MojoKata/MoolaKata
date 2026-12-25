@@ -138,7 +138,7 @@
          step still missing, the unlock first, each dropping once it is done (*inbox full:
          waiting for an unlock, and allow downloads in Settings › Linked Servers*, S11.10.4,
          S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its
-         worker couldn't apply it*.
+         worker could not apply it*.
    6. **Encrypted files** (the copy's files and its inbox's changes) use one streaming
       format, so a 25 MB receipt is never held whole in memory. A household's own receipts use it too (S9.2),
       under the receipts key (S15.3.2.2) in place of the copy's key.

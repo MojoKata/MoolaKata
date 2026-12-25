@@ -64,7 +64,7 @@
    9. **Cost from lines**: a gift's dialog offers **Cost from Lines…** when a receipt kept
       with the gift, or being attached by its draft, has lines that add up (S9.8.9.3);
       otherwise it is shown off, its tooltip saying why (*No receipt with lines is attached*,
-      *The receipt's lines don't add up to its total*, *Every line is another gift's*).
+      *The receipt's lines do not add up to its total*, *Every line is another gift's*).
       1. **Its dialog** lists the receipt's lines that are left: each line less what other
          gifts use of it. The person ticks the line or lines the gift is, and gives a
          quantity on a line of several of the same item (1 of a line of 3); a discount line

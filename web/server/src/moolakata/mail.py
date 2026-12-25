@@ -64,7 +64,7 @@ def base_url(s: Session, config: Config) -> str:
         "publicUrl",
         "public-url-needed",
         (
-            "Can't send: set the server's public URL in Settings › General first. Links "
+            "Cannot send: set the server's public URL in Settings › General first. Links "
             "in emails are built from it."
         ),
     )

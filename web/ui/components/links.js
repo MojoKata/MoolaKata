@@ -211,7 +211,7 @@ const linkColumns = (rows, fmt, act, pause) => [
 ];
 
 // The server's words for an inbox at its cap whose worker couldn't apply it (S11.9.5.5).
-const COULDNT_APPLY = "inbox full: its worker couldn't apply it";
+const COULDNT_APPLY = 'inbox full: its worker could not apply it';
 // The step a locked copy's full inbox waits on first, as the server says it (S11.9.5.5).
 const UNLOCK = 'waiting for an unlock';
 // Why a copy's worker folder past the size admins are alerted at is said (S11.7.3).
@@ -262,7 +262,7 @@ function releaseLine(l, act) {
     }: the copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
   return html`<div class="small" style="margin-top:4px" data-help="its-release">MoolaKata ${c.release}${' '}
     <${StatePill} tone=${ready ? 'ok' : 'warn'} why=${why}>${
-    ready ? 'ready' : 'can’t show yet'
+    ready ? 'ready' : 'cannot show yet'
   }</${StatePill}>${
     c.releaseNotice ? html`<div data-help="old-release">${c.releaseNotice}</div>` : ''
   }${

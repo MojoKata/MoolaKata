@@ -46,13 +46,13 @@ def test_the_lines_grid_edits_adds_and_removes_and_flags_what_doesnt_add_up(brow
     dialog = page.locator(TOP)
     grid = grid_named(dialog, "Lines")
     expect(grid_rows(grid)).to_have_count(2)
-    assert dialog.get_by_text("The lines don't add up to the total").count() == 0
+    assert dialog.get_by_text("The lines do not add up to the total").count() == 0
     # A cell changed by its own field: the lines then don't add up.
     scone = grid_rows(grid).filter(has_text="SCONE")
     grid_cell(scone, 3).dblclick()
     dialog.get_by_label("Amount", exact=True).last.fill("3.50")
     page.keyboard.press("Enter")
-    expect(dialog.get_by_text("The lines don't add up to the total")).to_be_visible()
+    expect(dialog.get_by_text("The lines do not add up to the total")).to_be_visible()
     # A line added; then taken away again before Save.
     dialog.get_by_role("button", name="Add Line").click()
     expect(grid_rows(grid)).to_have_count(3)
@@ -146,7 +146,7 @@ def test_split_by_lines_is_off_saying_why_while_the_lines_dont_add_up(browser, h
     dialog = _open_transaction(page, problems, "Lines Kiosk")
     off = dialog.get_by_role("button", name="Split by Lines…")
     expect(off).to_have_attribute("aria-disabled", "true")
-    expect(off).to_have_attribute("data-tip", "The receipt's lines don't add up to its total")
+    expect(off).to_have_attribute("data-tip", "The receipt's lines do not add up to its total")
     assert problems == []
     page.close()
 
@@ -166,7 +166,7 @@ def test_the_flag_counts_no_tax_as_none_and_says_when_there_is_no_amount(browser
     page, problems = signed_in(browser, h, "/ui/receipts", ".gallery .receipt")
     page.get_by_role("button", name="Receipt Lines Bare").click()
     wait(page, f"{TOP} footer", problems)
-    flag = page.locator(TOP).get_by_text("The lines don't add up to the total")
+    flag = page.locator(TOP).get_by_text("The lines do not add up to the total")
     expect(flag).to_contain_text("tax $0.00")
     expect(flag).to_contain_text("amount none")
     assert problems == []

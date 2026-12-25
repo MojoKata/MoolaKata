@@ -60,7 +60,7 @@ def test_the_wait_over_a_limit_runs_to_when_its_oldest_event_lapses():
     now[0] = 110.0
     assert w.wait("k") == 50.0
     assert w.hit("k") == 50.0
-    assert w.count("k") == 1, "a refused event isn't counted"
+    assert w.count("k") == 1, "a refused event is not counted"
 
 
 def test_a_limit_is_refused_with_429_its_words_and_the_seconds_to_wait_rounded_up():

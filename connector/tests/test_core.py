@@ -127,7 +127,7 @@ def test_signed_calls_and_checked_answers():
     good = {"MK-Conn-Time": t, "MK-Conn-Signature": keys.b64(server.sign(answer))}
     pub = server.public_key().public_bytes_raw()
     signing.verify_answer(pub, 200, b"ok", nonce, good, me, call)
-    with pytest.raises(signing.Refused, match="isn't signed by the server"):
+    with pytest.raises(signing.Refused, match="is not signed by the server"):
         signing.verify_answer(
             Ed25519PrivateKey.generate().public_key().public_bytes_raw(),
             200,
@@ -139,9 +139,9 @@ def test_signed_calls_and_checked_answers():
         )
     # An answer to another caller, or to another request, is refused (protocol §3.3).
     for who, what in (("d" * 64, call), (me, signing.body_hash(b'{"x":1}'))):
-        with pytest.raises(signing.Refused, match="isn't signed by the server"):
+        with pytest.raises(signing.Refused, match="is not signed by the server"):
             signing.verify_answer(pub, 200, b"ok", nonce, good, who, what)
-    with pytest.raises(signing.Refused, match="wasn't signed"):
+    with pytest.raises(signing.Refused, match="was not signed"):
         signing.verify_answer(pub, 200, b"ok", nonce, {}, me, call)
 
 
@@ -225,7 +225,7 @@ def test_each_drivers_size_is_listed_with_its_color_and_nothing_imports_moolakat
         lines = _code_lines(Path(inspect.getfile(type(driver))))
         size = f"{_color(lines)} {lines:,}"
         assert listed.get(name) == size, f"connector-protocol.md §6: {name}'s size is {size}"
-    assert set(listed) == set(drivers), "the table of drivers lists one that isn't a driver"
+    assert set(listed) == set(drivers), "the table of drivers lists one that is not a driver"
     for p in PACKAGE.rglob("*.py"):
         assert not re.search(r"^\s*(from|import)\s+moolakata\b", p.read_text(), re.M), p
 
@@ -246,7 +246,7 @@ def test_the_socket_commands_talk_to_the_running_connector(tmp_path):
     # Credentials typed here are filed for a Connection the connector knows, bound to the
     # host its settings name (S18.7.3); an unknown one is refused.
     out = sock.ask(path, {"command": "goes-to", "id": "Conn_1"})
-    assert "hasn't heard of that Connection" in out["error"]
+    assert "has not heard of that Connection" in out["error"]
     core.connections["Conn_1"] = ConnectionState(
         "Conn_1", "ofx-direct", "CU", {"url": "https://ofx.cu.example/x"}, []
     )
@@ -586,7 +586,7 @@ def test_a_box_older_than_the_credential_held_is_refused(tmp_path):
     assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and "older" in c.message
     core._collect(c, box(3000, host="evil.example"), "t3")
     assert core.vault.get("Conn_1") == {"appSecret": "s2000"} and "another server" in c.message
-    assert len(taken) == 1, "MoolaKata isn't told a refused box was taken"
+    assert len(taken) == 1, "MoolaKata is not told a refused box was taken"
     # The box filed but whose `taken` failed comes back with the same time: it is
     # acknowledged again, nothing else changes, and a failing call stops nothing.
     failing = [True]

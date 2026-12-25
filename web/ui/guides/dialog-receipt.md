@@ -9,13 +9,13 @@ stays yours and is never replaced. **Read Again** reads it once more.
 
 A receipt whose file is pruned keeps its record: its amounts, dates and links, and the text read
 from it; with no file, it has no **Read Again**. One being read on the server fills in its fields
-when it's done, and they can be typed meanwhile; one that couldn't be read is typed by hand.
+when it is done, and they can be typed meanwhile; one that could not be read is typed by hand.
 
 A PDF is read page by page: a page with text in it directly, a scanned page by OCR, so an emailed
 letter with a scanned receipt behind it is read whole.
 
 A transaction of the receipt's amount within five days of its date is offered to attach it to; one
-that hasn't arrived is attached from the transaction when it does. A receipt without a date and
+that has not arrived is attached from the transaction when it does. A receipt without a date and
 amount is attached from the transaction itself.
 
 ## The text and the scan disagree
@@ -85,7 +85,7 @@ The transactions it supports, and what else it is kept with. Until it is attache
 waits in the inbox. **Attach** takes the best match among
 your transactions with the same amount near its date; the buttons beside it are the next two.
 **Detach** returns it to the inbox when nothing else links to it. Both happen when you save.
-What it is kept with that isn't shared with you is only counted: _Also kept with 2 things not
+What it is kept with that is not shared with you is only counted: _Also kept with 2 things not
 shared with you_, never named.
 
 ## Text read from the receipt
@@ -94,7 +94,7 @@ Everything the reader found, which the Receipts screen searches.
 
 ## Delete
 
-Only its owner, and only once nothing links to it, including what isn't shared with them.
+Only its owner, and only once nothing links to it, including what is not shared with them.
 
 ## Lines {#lines}
 
@@ -105,11 +105,11 @@ again keeps it. Double-click a cell, or press Enter on it, to change it; **Add L
 **Remove** takes one away, except while a split part or a gift uses it (its tooltip says which).
 Lines are saved with the rest of the receipt.
 
-A line the reader couldn't make sense of is left out, and is still in the text read from the
+A line the reader could not make sense of is left out, and is still in the text read from the
 receipt.
 
-## The lines don't add up to the total
+## The lines do not add up to the total
 
-The lines and the tax should add up to the amount. While they don't (a line misread, one missing),
+The lines and the tax should add up to the amount. While they do not (a line misread, one missing),
 the receipt says so, with the lines' sum, the tax and the amount, until the lines are corrected.
 Only lines that add up can split a transaction or make a gift's cost.

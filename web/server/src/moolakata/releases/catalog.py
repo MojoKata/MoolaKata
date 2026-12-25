@@ -158,7 +158,7 @@ def published(srv, version: str) -> dt.datetime | None:
                 stamp = doc.get("published_at") if not doc.get("draft") else None
                 at = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")) if stamp else None
         except ValueError, AttributeError:
-            raise FetchError("GitHub's answer for the release isn't one it gives") from None
+            raise FetchError("GitHub's answer for the release is not one it gives") from None
         finally:
             r.close()
     _keep_date(data_dir, version, at)
@@ -196,7 +196,7 @@ def fetch(srv, version: str, trust: attest.Trust | None = None) -> Path:
         return folder(data_dir, version, arch)
     at = published(srv, version)
     if at is None:
-        raise FetchError("it isn't a published release")
+        raise FetchError("it is not a published release")
     work = root(data_dir) / f".fetch-{version}-{arch}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -260,7 +260,7 @@ def fetch_soon(srv, version: str, done=None) -> bool:
             state.failed[version] = str(e)
         except Exception as e:  # the network, the disk: said by kind, logged here
             log.warning("fetching release %s failed: %s", version, e)
-            state.failed[version] = f"it couldn't be downloaded ({type(e).__name__})"
+            state.failed[version] = f"it could not be downloaded ({type(e).__name__})"
         finally:
             with state.lock:
                 state.running.discard(version)

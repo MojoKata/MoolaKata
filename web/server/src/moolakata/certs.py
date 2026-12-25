@@ -35,7 +35,7 @@ def _from_file(path) -> str | None:
     try:
         cert = x509.load_pem_x509_certificate(path.read_bytes())
     except (OSError, ValueError) as e:
-        log.warning("the certificate %s can't be read: %s", path, e)
+        log.warning("the certificate %s cannot be read: %s", path, e)
         raise Unread from None
     der = cert.public_bytes(Encoding.DER)
     if cert.issuer != cert.subject and _public_by_name(cert):
@@ -71,12 +71,12 @@ class Unread(Exception):
 # Why no invitation or pairing code is made meanwhile (S11.1.3, S18.4.1): it would carry no
 # key for the peer or the connector to pin.
 UNREAD = (
-    "This server can't read its own certificate at its link address: check the link address in "
+    "This server cannot read its own certificate at its link address: check the link address in "
     "Settings › Linked Servers."
 )
 # A pairing code's address is the connector's own (S18.4.1), set apart from the link address.
 UNREAD_CONNECTOR = (
-    "This server can't read its own certificate at the address the connector reaches it at: "
+    "This server cannot read its own certificate at the address the connector reaches it at: "
     "check that address in Settings › Connector."
 )
 
@@ -105,7 +105,7 @@ def _probe(guard: net.Guard, address: str) -> str | None:
     except net.httpx.HTTPError as e:
         if not _verify_failed(e):
             log.info(
-                "this server's own link address %s can't be read for its certificate: %s",
+                "this server's own link address %s cannot be read for its certificate: %s",
                 address,
                 type(e).__name__,
             )

@@ -222,7 +222,7 @@ def test_an_unreadable_answer_falls_back_like_a_failure(server):
     assert pricing.refresh(server)["stored"] > 10
     with server.db.read(unscoped="test") as s:
         rows = {r.name: r for r in s.scalars(select(PriceSource))}
-        assert rows["garbled-test"].lastError == "an answer it couldn't read"
+        assert rows["garbled-test"].lastError == "an answer it could not read"
 
 
 def test_only_what_is_held_is_priced(server):
@@ -412,7 +412,7 @@ def test_cboe_prices_listed_stocks_and_waits_for_the_close():
         assert rows[-1] == (day, D("367.16")) and len(rows) == 8
     finally:
         clock.fix(None)
-    with pytest.raises(SourceError, match="doesn't list VFIAX"):
+    with pytest.raises(SourceError, match="does not list VFIAX"):
         Cboe(FakeClient(answer), None).history(Ref("f", "VFIAX", "etf"), start, day)
     assert "mutual-fund" not in Cboe.classes
 
@@ -1202,7 +1202,7 @@ def test_a_symbol_no_source_knows_is_recorded_until_its_first_close(server, mond
             r.txn(acct, i, _d(10, 1))
         r.price(known, _d(10, 9))
         flaky.priceMissedAt = sold.priceMissedAt = earlier  # an earlier refresh's
-    ANSWERS.update({"VTIX": NotListed("Recorder doesn't list VTIX"),
+    ANSWERS.update({"VTIX": NotListed("Recorder does not list VTIX"),
                     "FLAKY": SourceError("Recorder answered HTTP 500")})  # fmt: skip
 
     def missed():
@@ -1512,7 +1512,7 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
     with server.db.read(unscoped="test") as s:
         rows = {x.id: x for x in s.scalars(select(PriceSource))}
     assert rows[broken.id].lastError == "Broken answered HTTP 500"
-    assert rows[garbled.id].lastError == "an answer it couldn't read"
+    assert rows[garbled.id].lastError == "an answer it could not read"
     assert rows[rec.id].lastError is None and rows[rec.id].lastOkAt == MONDAY
     ANSWERS["VTX"] = Stopping()
     with pytest.raises(Stopping):
@@ -1636,7 +1636,7 @@ def test_a_keyed_source_is_on_only_with_its_key_and_the_guard_follows_it_on_and_
     r = change(admin, "Src", src, enabled=True)
     assert r.status_code == 422
     assert _refusals(r) == [
-        ("enabled", "key-needed", "Can't enable Tiingo without its key: add it first.")
+        ("enabled", "key-needed", "Cannot enable Tiingo without its key: add it first.")
     ]
     keyed = saved(change(admin, "Src", src, apiKey="abcdef0123456789"))
     with pytest.raises(Exception, match="not a host"):

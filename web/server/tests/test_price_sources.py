@@ -132,7 +132,7 @@ def test_cboe_names_what_it_cant_read():
         Cboe(Client((200, {"data": {"options": []}})), None).chain("_SPX")
     cases = [
         (TimeoutError(), "CBOE delayed quotes could not be reached (TimeoutError)"),
-        ((404, {}), "CBOE delayed quotes doesn't list VTI"),
+        ((404, {}), "CBOE delayed quotes does not list VTI"),
         ((500, {}), "CBOE delayed quotes answered HTTP 500"),
         ((200, b"nope"), "CBOE delayed quotes answered with something that is not JSON"),
         ((200, [1, 2]), "CBOE delayed quotes answered with something that is not JSON"),

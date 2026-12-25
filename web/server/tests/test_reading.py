@@ -292,11 +292,11 @@ def test_what_the_reader_cant_open_is_refused_in_words_safe_to_show():
     from test_reader_worker import huge_png
 
     for data, media, why in (
-        (b"%PDF-1.4 broken", "application/pdf", "the PDF can't be opened"),
+        (b"%PDF-1.4 broken", "application/pdf", "the PDF cannot be opened"),
         (
             b"\x89PNG\r\n\x1a\nbroken",
             "image/png",
-            "the image can't be opened (UnidentifiedImageError)",
+            "the image cannot be opened (UnidentifiedImageError)",
         ),
     ):
         with pytest.raises(ocr.ReadError) as e:
@@ -322,7 +322,7 @@ def test_an_image_of_40_million_pixels_is_opened_and_one_more_is_refused():
 
     with pytest.raises(ocr.ReadError) as e:
         ocr.read(huge_png(8_000, 5_000), "image/png")
-    assert str(e.value) == "the image can't be opened (OSError)"
+    assert str(e.value) == "the image cannot be opened (OSError)"
     with pytest.warns(Image.DecompressionBombWarning), pytest.raises(ocr.ReadError) as e:
         ocr.read(huge_png(40_000_001, 1), "image/png")
     assert str(e.value) == "the image is too large (over 40 million pixels)"
@@ -741,7 +741,7 @@ def test_a_broken_file_fails_with_a_reason_and_the_worker_lives_on(caplog):
         assert caplog.messages == [], "a worker that starts logs nothing of its start"
         assert w._err is None, "its error output let go once it is ready"
         status = w.read(b"%PDF-1.4 nothing", "application/pdf", user="User_a")
-        assert status == ("error", "the PDF can't be opened")
+        assert status == ("error", "the PDF cannot be opened")
     finally:
         w.stop()
 
@@ -769,10 +769,10 @@ def test_a_worker_that_cant_start_logs_why_and_the_person_is_told_it_couldnt(
         monkeypatch, tmp_path, "head -c 5000 /dev/zero | tr '\\0' x >&2\necho ' gone' >&2\nexit 3\n"
     )
     with caplog.at_level("WARNING", logger="moolakata.receipts"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
     head, tail = said.split("\n", 1)
-    assert head.startswith("the reader couldn't start: EOFError(), exit code 3, after ")
+    assert head.startswith("the reader could not start: EOFError(), exit code 3, after ")
     assert head.endswith(" s; its error output ends:")
     assert tail == "x" * (4096 - len(" gone\n")) + " gone"
     assert w.proc is None and w._err is None
@@ -784,10 +784,10 @@ def test_a_worker_that_never_says_it_is_ready_is_stopped_and_logged(monkeypatch,
     monkeypatch.setattr(reading, "START_LIMIT", 0.5)
     w = _a_worker_that(monkeypatch, tmp_path, "echo 'still loading' >&2\nexec sleep 60\n")
     with caplog.at_level("WARNING", logger="moolakata.receipts"):
-        assert w.call("text", b"x", user="User_a") == {"error": "the reader couldn't start"}
+        assert w.call("text", b"x", user="User_a") == {"error": "the reader could not start"}
     [said] = caplog.messages
     found = re.fullmatch(
-        r"the reader couldn't start: TimeoutError\(\), exit code -9, after ([\d.]+) s; "
+        r"the reader could not start: TimeoutError\(\), exit code -9, after ([\d.]+) s; "
         r"its error output ends:\nstill loading",
         said,
     )
@@ -1451,7 +1451,7 @@ def test_the_quick_worker_answering_an_error_or_nothing_is_told_as_the_reader_te
     assert parsing.as_jpeg(b"", user="User_a") == jpeg
     answering({})
     assert parsing.thumbnail(b"", "image/png", user="User_a") is None, "none drawn"
-    with pytest.raises(parsed.ReadError, match="the photo can't be shown"):
+    with pytest.raises(parsed.ReadError, match="the photo cannot be shown"):
         parsing.as_jpeg(b"", user="User_a")
     assert parsing.text_layer(b"", user="User_a") is None, "no text layer worth reading"
     for lines in ("one line", ["x" * 2001], [None]):

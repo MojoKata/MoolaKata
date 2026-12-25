@@ -83,7 +83,7 @@ export default function Locked() {
     return html`
       <${AuthCard} title="MoolaKata Is Restarting" guide="locked">
         ${late
-          ? html`<${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>It hasn't come
+          ? html`<${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>It has not come
             back</${Attention}>`
           : null}
         </${AuthCard}>
@@ -113,7 +113,7 @@ export default function Locked() {
   }
   return html`
     <${AuthCard} title="MoolaKata Is Locked" guide="locked"
-      sub=${lostChanges.value ? "Changes you hadn't saved were lost." : null}>
+      sub=${lostChanges.value ? 'Changes you had not saved were lost.' : null}>
       <form onSubmit=${(/** @type {Event} */ e) => {
         e.preventDefault();
         unlock.run().catch(() => {});
@@ -123,7 +123,7 @@ export default function Locked() {
             autocorrect="off" />
           </${Field}>
           ${lock?.error
-            ? html`<div class="notice small bad" role="status">The last unlock couldn't
+            ? html`<div class="notice small bad" role="status">The last unlock could not
               finish: ${lock.error}</div>`
             : null}
           <${FormError} error=${unlock.error} />

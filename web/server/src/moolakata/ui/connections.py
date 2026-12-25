@@ -287,7 +287,7 @@ def _connection_current(ctx, row: Connection) -> dict:
 def _connection_update(ctx, row: Connection, body: ConnectionRecord) -> None:
     c = ctx.caller
     if body.driver != row.driver:
-        raise refuse("driver", "driver-fixed", "Can't change a connection's driver: make another.")
+        raise refuse("driver", "driver-fixed", "Cannot change a connection's driver: make another.")
     changed = []
     label = body.label.strip()
     if not 1 <= len(label) <= 60:

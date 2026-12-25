@@ -98,7 +98,9 @@ def test_the_text_job_gives_a_pdfs_text_layer_or_none():
         "lines": ["ACME BANK STATEMENT 2026"]
     }
     assert worker.handle({"op": "text"}, scanned_pdf()) == {"lines": None}
-    assert worker.handle({"op": "text"}, b"%PDF-1.4 broken") == {"error": "the PDF can't be opened"}
+    assert worker.handle({"op": "text"}, b"%PDF-1.4 broken") == {
+        "error": "the PDF cannot be opened"
+    }
 
 
 def test_a_thumbnail_and_a_photo_for_the_browser_are_answered_in_base64():
@@ -254,7 +256,7 @@ def test_the_loop_answers_ready_then_each_job_until_its_input_ends(monkeypatch, 
         monkeypatch, frame(job) + frame(b"") + frame(job) + frame(b""), ["worker", str(tmp_path)]
     )
     assert code == 0 and locked == [tmp_path]
-    none = {"error": "the PDF can't be opened"}
+    none = {"error": "the PDF cannot be opened"}
     assert got == [{"ready": True, "seccomp": True}, none, none]
 
 

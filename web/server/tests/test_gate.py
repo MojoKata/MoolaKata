@@ -773,7 +773,7 @@ def test_a_route_through_the_gate_answers_its_refusals_and_its_faults_signed(lin
     gate, find = link_routes.gate, link_routes.link_in("ping")
 
     def refuses(call):
-        raise signing.Refused("file-refused", "The file isn't named.")
+        raise signing.Refused("file-refused", "The file is not named.")
 
     def fails(call):
         raise RuntimeError("a fault in the route's work")

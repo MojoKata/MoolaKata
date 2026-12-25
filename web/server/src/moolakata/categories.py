@@ -374,7 +374,7 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
     wrong, at the first child (in the order they were made) for a child's."""
     if target.id == source.id:
         raise Refused(
-            "into", "merge-itself", "Must be another category: it can't be merged into itself."
+            "into", "merge-itself", "Must be another category: it cannot be merged into itself."
         )
     if target.kind != source.kind:
         raise Refused("into", "merge-kind", f"Must be another {source.kind} category.")

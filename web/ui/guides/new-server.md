@@ -3,7 +3,7 @@
 A new server's first visit: its master key, the admin's account, then the price sources that
 need no key. Everything MoolaKata keeps is encrypted under one master key, which is a recovery
 phrase of 12 words. You write it down; nothing keeps it for you. MoolaKata asks for it after every
-restart, and nobody can recover it if it's lost.
+restart, and nobody can recover it if it is lost.
 
 ## Show My Recovery Phrase
 
@@ -17,7 +17,7 @@ Write the 12 words on paper, in order, with the fingerprint. Keep two copies in 
 them offline, and never with the backups. Nothing shows them again; **Verify Key** in Settings ›
 Key Storage checks a copy later.
 
-## I've written down the 12 words {#phrase-written}
+## I have written down the 12 words {#phrase-written}
 
 **Continue** waits for this tick, and then asks for three of the words back.
 

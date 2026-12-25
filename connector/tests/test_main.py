@@ -135,7 +135,7 @@ def test_a_command_with_no_connector_running_says_so(at):
     with pytest.raises(SystemExit) as e:
         main.main(["status"])
     assert str(e.value) == (
-        f"the connector isn't running (no socket at {main.SOCKET}); start it first"
+        f"the connector is not running (no socket at {main.SOCKET}); start it first"
     )
 
 
@@ -195,7 +195,7 @@ def test_reset_on_the_host_asks_twice_and_says_when_moolakata_wasnt_told(running
     made = fingerprint(words.from_words(tty.phrase))
     out = capsys.readouterr()
     assert out.out == (f"Made {made}, unpaired. Pair again: every credential is entered anew.\n")
-    assert out.err == "MoolaKata couldn't be told: Unpair it there, in Settings › Connector.\n"
+    assert out.err == "MoolaKata could not be told: Unpair it there, in Settings › Connector.\n"
     assert core.vault.fingerprint() == made and not core.vault.locked
     assert not any(w in out.out.split() for w in tty.phrase.split()), "the words stay on the tty"
 
@@ -251,7 +251,7 @@ def test_connect_shows_where_the_credentials_go_before_any_is_typed(running, mon
     with pytest.raises(SystemExit) as e:
         main.main(["connect", "Conn_9"])
     assert e.value.code == 1
-    assert "refused: the connector hasn't heard of that Connection yet" in capsys.readouterr().err
+    assert "refused: the connector has not heard of that Connection yet" in capsys.readouterr().err
 
 
 def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch, capsys):
@@ -434,7 +434,7 @@ def test_serve_refuses_to_start_with_the_reason(at, monkeypatch, capsys):
         monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(port))
         assert main.main(["serve"]) == 78
     err = capsys.readouterr().err
-    assert err.startswith(f"refusing to start: its page can't listen on {port}: ")
+    assert err.startswith(f"refusing to start: its page cannot listen on {port}: ")
 
 
 def test_serve_refuses_a_certificate_or_key_it_cant_read(at, tmp_path, monkeypatch, capsys):
@@ -452,21 +452,21 @@ def test_serve_refuses_a_certificate_or_key_it_cant_read(at, tmp_path, monkeypat
     gone = tmp_path / "gone.pem"
     monkeypatch.setenv("MOOLAKATA_CONNECTOR_PORT", str(reserved_port()))
     cases = [
-        (gone, key, f"its certificate can't be read: {gone}: No such file or directory"),
-        (junk, key, f"its certificate can't be read: {junk}: "),
-        (cert, gone, f"its key can't be read: {gone}: No such file or directory"),
-        (cert, junk, f"its key can't be read: {junk}: "),
-        (cert, other_key, f"its key {other_key} isn't its certificate's: KEY_VALUES_MISMATCH"),
+        (gone, key, f"its certificate cannot be read: {gone}: No such file or directory"),
+        (junk, key, f"its certificate cannot be read: {junk}: "),
+        (cert, gone, f"its key cannot be read: {gone}: No such file or directory"),
+        (cert, junk, f"its key cannot be read: {junk}: "),
+        (cert, other_key, f"its key {other_key} is not its certificate's: KEY_VALUES_MISMATCH"),
     ]
     if os.geteuid() != 0:  # root reads whatever the mode says
-        cases.append((cert, hidden, f"its key can't be read: {hidden}: Permission denied"))
+        cases.append((cert, hidden, f"its key cannot be read: {hidden}: Permission denied"))
     for c, k, said in cases:
         monkeypatch.setenv("MOOLAKATA_CONNECTOR_TLS_CERT", str(c))
         monkeypatch.setenv("MOOLAKATA_CONNECTOR_TLS_KEY", str(k))
         assert main.main(["serve"]) == 78, said
         err = capsys.readouterr().err
         assert err.startswith(f"refusing to start: {said}"), (said, err)
-        assert err.count("\n") == 1 and "can't listen" not in err
+        assert err.count("\n") == 1 and "cannot listen" not in err
     assert other_cert.exists()
 
 

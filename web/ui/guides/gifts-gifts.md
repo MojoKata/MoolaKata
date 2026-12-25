@@ -1,12 +1,12 @@
 # Gifts: Gifts
 
-Every gift you can see, from idea to given, and those you've received.
+Every gift you can see, from idea to given, and those you have received.
 
 ![Gifts](shots/gifts-gifts.png)
 
 ## Show
 
-Only the ideas, or only what's planned, bought, given or received.
+Only the ideas, or only what is planned, bought, given or received.
 
 ## Gifts
 

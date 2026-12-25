@@ -135,7 +135,7 @@ def test_the_worker_reads_the_handoff_owns_its_folder_and_never_reaches_the_serv
 
 def test_a_worker_that_wont_start_says_so(server, tmp_path):
     w = workers.Worker(["/nonexistent/python"], {})
-    assert w.job("selftest") == {"error": "the worker couldn't start"}
+    assert w.job("selftest") == {"error": "the worker could not start"}
 
 
 # --- the window, reverse-proxied ---------------------------------------------------------------
@@ -261,7 +261,7 @@ def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # 
     assert r.status_code == 503 and r.json()["code"] == "worker"
     answers(200, b"[not json")
     r = jane.get(f"/ui/api/linked/{link_id}/files")
-    assert r.status_code == 503 and r.json()["code"] == "worker", "nor one that isn't JSON"
+    assert r.status_code == 503 and r.json()["code"] == "worker", "nor one that is not JSON"
     # #157: a worker's refusal answers in this server's own codes, its own code only when this
     # server declares it, and its words only as `shown` keeps them.
     answers(423, b'{"code": "copy-locked", "detail": "x"}')
@@ -339,7 +339,7 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
     assert look().state == workers.DOWNLOADING
     catalog.fetches(dated).failed["1.6.0"] = "its attestation is missing"
-    assert look().missing() == "it couldn't be fetched: its attestation is missing"
+    assert look().missing() == "it could not be fetched: its attestation is missing"
     catalog.fetches(dated).failed.clear()
     _date(dated, "1.6.0", None)
     assert look().state == workers.UNPUBLISHED, "GitHub has no such release"

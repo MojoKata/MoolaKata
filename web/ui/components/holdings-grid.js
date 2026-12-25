@@ -42,7 +42,7 @@ const LOT_COLUMNS = [
         l.standIn
           ? html`
             ${' '}<${StatePill}
-              why="From the broker's positions: earlier history wasn't imported">stand-in</${StatePill}>
+              why="From the broker's positions: earlier history was not imported">stand-in</${StatePill}>
           `
           : null
       }`,
@@ -80,7 +80,7 @@ const LOT_COLUMNS = [
     width: 130,
     cell: (/** @type {any} */ l) =>
       l.acquiredMissing
-        ? html`<${StatePill} tone="warn" why="When they were bought isn't known yet">term unknown</${StatePill}>`
+        ? html`<${StatePill} tone="warn" why="When they were bought is not known yet">term unknown</${StatePill}>`
         : l.longTerm
         ? 'Long'
         : 'Short',

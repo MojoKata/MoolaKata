@@ -106,7 +106,7 @@ def test_the_listeners_file_gives_its_key_unless_it_is_public(ca, tmp_path, capl
         certs._from_file(path)
     with pytest.raises(certs.Unread):
         certs._from_file(tmp_path / "missing.crt")
-    assert f"the certificate {tmp_path / 'missing.crt'} can't be read" in caplog.text
+    assert f"the certificate {tmp_path / 'missing.crt'} cannot be read" in caplog.text
 
 
 def test_in_tls_mode_with_its_address_unread_the_key_is_read_from_the_certificate_it_serves(

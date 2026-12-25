@@ -108,7 +108,7 @@ def pins(link: Link) -> frozenset[str] | None:
 def decode_code(code: str) -> dict:
     code = "".join(code.split())
     if not code.startswith("mkl1."):
-        raise LinkError("code-invalid", "That isn't a MoolaKata link code: it starts mkl1.")
+        raise LinkError("code-invalid", "That is not a MoolaKata link code: it starts mkl1.")
     try:
         out = json.loads(keys.unb64(code[5:]))
         assert isinstance(out, dict) and {"a", "f", "c"} <= set(out)
@@ -284,7 +284,7 @@ def join(srv, code: str, by: str) -> Link:
     if keys.fingerprint(peer) != c["f"]:
         raise LinkError(
             "fingerprint-mismatch",
-            "The server at that address doesn't have the key the code names: nothing was sent.",
+            "The server at that address does not have the key the code names: nothing was sent.",
         )
     with srv.db.tx(unscoped="links.manage: join") as s:
         address = own_address(s)
@@ -372,7 +372,7 @@ def _text(v, field: str, most: int, cut: bool = False, least: int = 0) -> str | 
     if v is None:
         return None
     if not isinstance(v, str):
-        raise BadDirectory(f"{field} isn't text")
+        raise BadDirectory(f"{field} is not text")
     if len(v) < least:
         raise BadDirectory(f"{field} is empty")
     if len(v) > most and not cut:
@@ -396,13 +396,13 @@ def _checked(payload: dict) -> tuple[dict | None, list[dict] | None]:
     h = payload.get("household")
     if h is not None:
         if not isinstance(h, dict):
-            raise BadDirectory("its household isn't an object")
+            raise BadDirectory("its household is not an object")
         avatar = h.get("avatar")
         if avatar is not None:
             try:
                 avatar = settings.avatar(avatar)
             except settings.Invalid as e:
-                raise BadDirectory(f"its household's avatar isn't {e}") from e
+                raise BadDirectory(f"its household's avatar is not {e}") from e
         h = {
             "serverName": _name(h.get("serverName"), "its server name", 60),
             "name": _name(h.get("name"), "its household's name", 60),
@@ -411,7 +411,7 @@ def _checked(payload: dict) -> tuple[dict | None, list[dict] | None]:
     users = payload.get("users")
     if users is not None:
         if not isinstance(users, list) or not all(isinstance(r, dict) for r in users):
-            raise BadDirectory("its users aren't a list of objects")
+            raise BadDirectory("its users are not a list of objects")
         if len(users) > MAX_USERS:
             raise BadDirectory(f"its directory lists {len(users)} users, more than {MAX_USERS}")
         users = [
@@ -571,7 +571,7 @@ def set_state(srv, link_id: str, by: str, state: str, until: dt.datetime | None 
             lifecycle.apply(link, event)
         except LinkError:
             raise LinkError(
-                "state-invalid", f"A link that is {link.state} can't be {state}."
+                "state-invalid", f"A link that is {link.state} cannot be {state}."
             ) from None
         link.pausedUntil = until if state == "paused" else None
         if state == "ended":

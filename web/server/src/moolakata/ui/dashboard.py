@@ -282,7 +282,7 @@ def _attention(
                 Attention(
                     kind="mismatch",
                     count=1,
-                    text=f"{a.name}: a reported balance doesn't match",
+                    text=f"{a.name}: a reported balance does not match",
                     link=reconcile.page(a),
                 )
             )

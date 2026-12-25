@@ -492,7 +492,7 @@ def test_a_residence_period_stays_with_its_home(jane):
     oak = item(jane, homes["id"], name="Oak St", acquiredOn="2015-01-01", costBasis="1")
     p = _made(_period(jane, elm["id"], _me(jane), fromDate="2016-01-01"))
     r = change(jane, "RsPrd", {**p, "itemId": elm["id"]}, itemId=oak["id"])
-    assert refused(r) == [("itemId", "period-fixed", "Can't move a period to another home.")]
+    assert refused(r) == [("itemId", "period-fixed", "Cannot move a period to another home.")]
     assert len(jane.get(f"/ui/api/items/{elm['id']}").json()["residencePeriods"]) == 1
     assert jane.get(f"/ui/api/items/{oak['id']}").json()["residencePeriods"] == []
 
@@ -989,15 +989,15 @@ def test_items_are_only_in_physical_asset_accounts_and_stay_in_their_own(jane):
     checking = new_account(jane)
     r = jane.get(f"/ui/api/accounts/{checking['id']}/items")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
-        409, "not-physical", "This account doesn't hold items."
+        409, "not-physical", "This account does not hold items."
     )  # fmt: skip
     r = make(jane, "Item", accountId=checking["id"], name="X", acquiredOn=TODAY, costBasis="1")
-    assert refused(r, 409) == [(None, "not-physical", "This account doesn't hold items.")]
+    assert refused(r, 409) == [(None, "not-physical", "This account does not hold items.")]
     coll = new_account(jane, name="Coll", type="collectibles")
     other = new_account(jane, name="Other", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     r = edit(jane, "Item", f"/ui/api/items/{coin['id']}", accountId=other["id"])
-    assert refused(r) == [("accountId", "item-fixed", "Can't move an item to another account.")]
+    assert refused(r) == [("accountId", "item-fixed", "Cannot move an item to another account.")]
 
 
 def test_an_item_its_valuations_and_improvements_not_there_or_deleted_are_not_found(jane):
@@ -1134,7 +1134,7 @@ def test_a_valuation_is_zero_or_more_from_a_known_source_on_a_day_not_ahead(jane
     assert (v["date"], v["value"], v["source"], v["note"]) == (TODAY, "0.00", "estimate", None)
     # Changed, by the same rules, and it stays with its item.
     assert refused(change(jane, "Valtn", v, itemId=other["id"])) == [
-        ("itemId", "valuation-fixed", "Can't move a valuation to another item.")
+        ("itemId", "valuation-fixed", "Cannot move a valuation to another item.")
     ]
     assert refused(change(jane, "Valtn", v, value="-0.01")) == amount
     assert refused(change(jane, "Valtn", v, source="hunch")) == source
@@ -1165,7 +1165,7 @@ def test_an_improvement_says_what_was_done_for_more_than_nothing_on_a_day_not_ah
     m = improvement(description=" Roof ", amount="0.01").json()
     assert (m["date"], m["description"], m["amount"]) == ("2025-05-20", "Roof", "0.01")
     assert refused(change(jane, "Imprv", m, itemId=other["id"])) == [
-        ("itemId", "improvement-fixed", "Can't move an improvement to another item.")
+        ("itemId", "improvement-fixed", "Cannot move an improvement to another item.")
     ]
     assert refused(change(jane, "Imprv", m, description=" ")) == missing
     assert refused(change(jane, "Imprv", m, amount="0")) == nothing

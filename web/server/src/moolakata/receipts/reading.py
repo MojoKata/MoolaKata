@@ -117,7 +117,7 @@ class Worker:
         self._buf = b""
         hello = self._recv(self._began + START_LIMIT)
         if not isinstance(hello, dict) or hello.get("ready") is not True:
-            raise OSError("the reader didn't start")
+            raise OSError("the reader did not start")
         self.state = {k: bool(hello.get(k)) for k in ("seccomp", "landlock", "core")}
         self._err.close()
         self._err = None
@@ -140,7 +140,8 @@ class Worker:
             err.close()
         self._err = None
         log.warning(
-            "the reader couldn't start: %r, exit code %s, after %.1f s; its error output ends:\n%s",
+            "the reader could not start: %r, exit code %s, after %.1f s; "
+            "its error output ends:\n%s",
             e,
             code,
             took,
@@ -213,7 +214,7 @@ class Worker:
                 self._start()
             except (OSError, ValueError, EOFError, TimeoutError, MemoryError) as e:
                 self._not_started(e)
-                return {"error": "the reader couldn't start"}
+                return {"error": "the reader could not start"}
         head = json.dumps({"op": op, **params, "length": len(data)}).encode()
         # The limit counts from the job's start, its sending included.
         deadline = time.monotonic() + limit
@@ -413,7 +414,7 @@ class Reader:
             if not drawn:  # one the upload couldn't draw is tried again
                 thumb = parsing.thumbnail(data, media, user=owner)
         except Exception as e:
-            outcome = ("error", f"its file can't be opened ({type(e).__name__})")
+            outcome = ("error", f"its file cannot be opened ({type(e).__name__})")
         with srv.db.tx(unscoped="receipts.reading: read one") as s:
             r = s.get(Receipt, rid)  # a receipt row is never removed
             # A picture its file pruned meanwhile took away stays away (S14.10.5).

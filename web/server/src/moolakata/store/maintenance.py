@@ -328,7 +328,7 @@ def made_of(path: Path) -> dt.datetime | None:
     try:
         made = dt.datetime.fromisoformat(json.loads(manifest.read_text())["made"])
     except (OSError, KeyError, TypeError, ValueError) as e:
-        raise RefuseStart(f"{path.name}'s manifest doesn't say when it was made: {e}") from None
+        raise RefuseStart(f"{path.name}'s manifest does not say when it was made: {e}") from None
     if path.name.startswith(BACKUP_PREFIX):
         try:
             named = dt.datetime.strptime(path.name[len(BACKUP_PREFIX) :], "%Y%m%d-%H%M%S")
@@ -507,7 +507,7 @@ def _rewrap_restored(config: Config, aside: Path, master_key: bytes, ask) -> lis
     try:
         old = master.DataKeys.derive(master.unwrap(key, replaced))
     except ValueError as e:
-        raise RefuseStart(f"that phrase doesn't open the replaced keyring: {e}") from None
+        raise RefuseStart(f"that phrase does not open the replaced keyring: {e}") from None
     return reencrypt.rewrap_files(folder, old.receipts, target.receipts)
 
 

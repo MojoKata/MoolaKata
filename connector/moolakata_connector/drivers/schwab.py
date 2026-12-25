@@ -429,7 +429,7 @@ class Schwab(Driver):
                 raise PermissionError("the address pasted carries no sign-in code")
             if back.get("state", [""])[0] != self._state.get(settings.get("appKey") or ""):
                 raise PermissionError(
-                    "the address pasted back isn't from the sign-in this connector started"
+                    "the address pasted back is not from the sign-in this connector started"
                 )
             fields = {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT}
         else:

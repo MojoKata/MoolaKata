@@ -17,4 +17,4 @@ with its acknowledgment. One is needed for any single gift of $250 or more.
 ## Not Deducted
 
 QCDs (excluded from income instead), grants from a donor-advised fund, and gifts to organizations
-that aren't deductible.
+that are not deductible.

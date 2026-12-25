@@ -315,7 +315,7 @@ def test_ids_made_in_the_browser_are_checked(admin_client):
     off = made_at("Orgzn", clock.now() - dt.timedelta(days=2))
     r = post(admin_client, [create("Orgzn", off, name="Old clock")])
     assert code_of(r) == [
-        ("id", "id-clock", "Can't save: this computer's clock is off by more than a day.")
+        ("id", "id-clock", "Cannot save: this computer's clock is off by more than a day.")
     ]
     org = new("Orgzn")
     assert post(admin_client, [create("Orgzn", org, name="First")]).is_success

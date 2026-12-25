@@ -290,7 +290,7 @@ def sign_in_code(body: TwoStepCode, request: Request):
                                 f"{user.username} with one of your two-step recovery codes; "
                                 f"{left} {'is' if left == 1 else 'are'} left. If it was you, "
                                 "make new codes in Profile once you have your app again. If it "
-                                "wasn't, change your password now and tell an admin.\n"
+                                "was not, change your password now and tell an admin.\n"
                             ),
                         ),
                     )
@@ -299,7 +299,7 @@ def sign_in_code(body: TwoStepCode, request: Request):
     if ended:
         raise Problem(401, "two-step-expired", "Too many wrong codes. Sign in again.")
     if how is None:
-        raise refuse("code", "code-wrong", "That code isn't right.", 401)
+        raise refuse("code", "code-wrong", "That code is not right.", 401)
     set_cookie(request, token)
     return info(request, user, admin)
 
@@ -405,7 +405,7 @@ def _note_address(s, user: User, address: str | None, svc, before: bool) -> None
                     (
                         f"Hello {user.displayName},\n\nSomeone signed in as {user.username} "
                         f"from {address}, an address not used in the last {ADDRESS_DAYS} "
-                        "days. If it was you, there is nothing to do. If it wasn't, change "
+                        "days. If it was you, there is nothing to do. If it was not, change "
                         "your password now and tell an admin.\n"
                     ),
                 ),

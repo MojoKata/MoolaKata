@@ -160,7 +160,7 @@ def cmd_check() -> int:
     moved = base.get("movedAt")
     if base.get("digest") != digest or not moved:
         print(
-            f"warning: {image}'s digest isn't recorded in web/audit.json: "
+            f"warning: {image}'s digest is not recorded in web/audit.json: "
             "run `web/dev.sh base-update`"
         )
         return 0

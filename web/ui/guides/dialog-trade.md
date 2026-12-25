@@ -36,7 +36,7 @@ received, fees included.
 
 ## Fees
 
-Commission and fees, 0 for none: a trade starts at 0, and left blank they're refused. They come
+Commission and fees, 0 for none: a trade starts at 0, and left blank they are refused. They come
 off the cash, and so out of the gain.
 
 ## Date
@@ -48,7 +48,7 @@ The trade date. Type it as `10/12/2026`, `10/12` (this year), `oct 12`, `today`,
 
 A sale lists the lots held on its date: when each was bought, how many are held, their cost, and
 whether a sale that day is long or short term. Type how many to take from each to pick them
-(specific identification): the sale takes those, and what isn't picked goes by the account's lot
+(specific identification): the sale takes those, and what is not picked goes by the account's lot
 method, named under the lots: FIFO, LIFO or HIFO; first in when the account uses specific
 identification, or average cost for a listed share. Leave them empty and the account's lot method
 chooses. A lot a wash sale split is shown whole, and a pick takes from both parts. A fund's or

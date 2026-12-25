@@ -125,7 +125,7 @@ def test_a_year_has_one_plan_which_keeps_its_year(jane):
     refused(_new_plan(jane, year=2026), "year", "plan-exists",
             "Already set: this year has its plan. Change it.", 409)  # fmt: skip
     refused(
-        change(jane, "GvPln", p, year=2027), "year", "plan-fixed", "Can't change a plan's year."
+        change(jane, "GvPln", p, year=2027), "year", "plan-fixed", "Cannot change a plan's year."
     )
     ghost = {**p, "id": new_id("GvPln")}
     refused(change(jane, "GvPln", ghost, percent="5"), None, "not-found", "Not found", 404)

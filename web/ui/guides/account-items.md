@@ -12,7 +12,7 @@ spot and the gain. Sold items leave it.
 
 ## Items
 
-Each item with the day it was acquired and how long it's been held, its cost basis, its value and
+Each item with the day it was acquired and how long it has been held, its cost basis, its value and
 what that rests on (a valuation's source and date, spot, or depreciation), and the gain. An item
 whose latest valuation is over a year old is marked **stale**. Gold's spot is from `PAXG`,
 and silver's, platinum's and palladium's from their trusts' metal per share; gains on metals are

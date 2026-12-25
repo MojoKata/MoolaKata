@@ -43,7 +43,7 @@ Deno.test('each kind takes its own characters, and says which', () => {
   equal(says(count, neg), 'Invalid characters (allowed: digits and -).');
   equal(says(KINDS.percent, none), 'Invalid characters (allowed: digits, . and %).');
   equal(says(KINDS.duration, none), 'Invalid characters (allowed: digits, w, d, h, m and spaces).');
-  equal(says(KINDS.url, none), "Invalid characters (spaces aren't allowed).");
+  equal(says(KINDS.url, none), 'Invalid characters (spaces are not allowed).');
   equal(says(KINDS.text, none), '');
 });
 
@@ -138,7 +138,7 @@ Deno.test('a duration is bounded by durations, by its length however it is typed
   ]);
   equal(check(span, b, '59m'), 'At least 1h.');
   equal(check(span, b, '1w 1m'), 'At most 1w.');
-  equal(check(span, b, '8x'), "“x” isn't a unit: use w, d, h or m.", 'its form first');
+  equal(check(span, b, '8x'), '“x” is not a unit: use w, d, h or m.', 'its form first');
   equal(check(span, { atMost: '2d' }, '49h'), 'At most 2d.');
   equal(check(span, b, ''), null, 'a blank is refused at Save, never marked');
 });

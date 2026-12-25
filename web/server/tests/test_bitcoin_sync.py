@@ -252,7 +252,7 @@ def test_one_wallets_failure_is_reported_once_the_others_are_read(server, jane, 
     monkeypatch.setattr(sync, "source", lambda srv, s: src)
     with pytest.raises(sources.SourceError) as e:
         sync.sync_all(server)
-    assert str(e.value) == "a wallet couldn't be read; the server's log says why"
+    assert str(e.value) == "a wallet could not be read; the server's log says why"
     assert sorted(src.asked) == [[LONE], [FIRST]]
 
 
@@ -262,12 +262,12 @@ def test_a_failure_before_the_server_stops_is_still_reported(server, jane, monke
     _wallet(jane, LONE)
     _wallet(jane, FIRST)
     stop = threading.Event()
-    src = Asked(None, sources.SourceError("the explorer couldn't be reached"), stop.set)
+    src = Asked(None, sources.SourceError("the explorer could not be reached"), stop.set)
     monkeypatch.setattr(sync, "source", lambda srv, s: src)
     with pytest.raises(sources.SourceError) as e:
         sync.sync_all(server, types.SimpleNamespace(stop=stop))
-    assert str(e.value) == "the explorer couldn't be reached"
-    assert len(src.asked) == 1, "the second wallet isn't read once the server stops"
+    assert str(e.value) == "the explorer could not be reached"
+    assert len(src.asked) == 1, "the second wallet is not read once the server stops"
 
 
 def test_a_fee_valued_later_moves_its_own_wallets_cash_only(server, jane):

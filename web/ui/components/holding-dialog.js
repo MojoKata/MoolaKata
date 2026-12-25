@@ -84,7 +84,7 @@ function lotColumns(h, portfolio) {
       width: 140,
       cell: (/** @type {any} */ l) =>
         l.acquiredMissing
-          ? html`<${StatePill} tone="warn" why="When they were bought isn't known yet">missing</${StatePill}>`
+          ? html`<${StatePill} tone="warn" why="When they were bought is not known yet">missing</${StatePill}>`
           : date(l.acquiredOn),
     },
     {

@@ -200,7 +200,7 @@ export default function NotesPage() {
       <${Editing} id="note-empty" title="Empty" first=${null}
         extra=${{ placeholder: 'No note' }} />
       <${Demo} id="note-read" title="Read"
-        note="As a linked household's window draws it: the Backups link names a screen it doesn't show. This card claims h4 to h6 for its headings (heading={ top: 4, count: 3 }); they look as the note's own levels do, whatever their tags.">
+        note="As a linked household's window draws it: the Backups link names a screen it does not show. This card claims h4 to h6 for its headings (heading={ top: 4, count: 3 }); they look as the note's own levels do, whatever their tags.">
         <${NoteView} doc=${SAMPLE} pages=${pages} open=${setOpened}
           heading=${{ top: 4, count: 3 }} />
         <div class="report small" data-report="note-read">Reported: ${opened

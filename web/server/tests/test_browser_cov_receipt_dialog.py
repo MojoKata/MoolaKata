@@ -167,7 +167,7 @@ def test_one_that_could_not_be_read_offers_its_matches_and_is_read_again(browser
     d = page.locator(DIALOG)
     assert d.locator("a.pdf-open img").count() == 0
     assert "Read from the PDF's text layer and with OCR" in d.locator(".toolbar").first.inner_text()
-    assert "Couldn't read it: The file is torn." in " ".join(
+    assert "Could not read it: The file is torn." in " ".join(
         d.locator(".notice.bad").inner_text().split()
     )
     assert d.locator("#x-also-kept").inner_text() == "Also kept with 2 things not shared with you."

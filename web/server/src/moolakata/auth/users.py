@@ -475,7 +475,7 @@ def request_reset(s: Db, svc: Services, login: str) -> None:
             (
                 f"Hello {user.displayName},\n\n"
                 f"Someone asked to reset the password for {user.username}. If it was you, choose a "
-                f"new one here:\n\n{url}\n\nThe link works once, for an hour. If it wasn't you, "
+                f"new one here:\n\n{url}\n\nThe link works once, for an hour. If it was not you, "
                 f"ignore this email: your password stays as it is.\n"
             ),
             keep=dt.timedelta(hours=RESET_HOURS),
@@ -536,7 +536,7 @@ def _set_password(s: Db, svc: Services, user: User, password_hash: str, kind: st
                     "just changed, and every session was signed out"
                     + (f" and its {revoked} access tokens revoked" if revoked > 1 else "")
                     + (" and its access token revoked" if revoked == 1 else "")
-                    + ". If you didn't do this, ask an admin to reset your account.\n"
+                    + ". If you did not do this, ask an admin to reset your account.\n"
                 ),
             ),
         )
@@ -616,7 +616,7 @@ def _last_admin_guard(s: Db, user_id: str) -> None:
         raise refuse(
             "active",
             "last-admin",
-            "Can't: this is the last active admin. Make someone else an admin first.",
+            "Cannot make the last active admin inactive: make someone else an admin first.",
             409,
         )
 

@@ -2,7 +2,7 @@
 
 ## Name
 
-What it's called.
+What it is called.
 
 ## EIN
 
@@ -12,7 +12,7 @@ a hyphen and seven more (36-3136294). Blank, it has none recorded.
 ## Deductible
 
 Gifts to a 501(c)(3) charity are deductible; to a political campaign, a GoFundMe or a person they
-aren't.
+are not.
 
 ## Causes
 

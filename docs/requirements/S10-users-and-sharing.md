@@ -53,7 +53,7 @@
          accepted twice. Its seed is a secret (S14.4).
       2. **Turning it on**, in Profile: a QR code and the same key as text, then a code from
          the app to confirm it, and only then is it on. The ten **recovery codes** follow,
-         shown once, to copy or download, closed once *I've saved the recovery codes* is ticked
+         shown once, to copy or download, closed once *I have saved the recovery codes* is ticked
          (S12.15.8.4): each 16 characters of a 31-letter alphabet (about
          79 bits, so a hash of one cannot be searched), written in four groups of four, and
          taken with any case or spacing; only their hashes are kept. Profile shows how many

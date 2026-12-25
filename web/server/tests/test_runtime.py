@@ -84,7 +84,7 @@ def test_a_failure_after_the_store_opens_leaves_the_server_locked(
     (keyed_config.data_dir / maintenance.RESTORED_MARK).write_text('{"at": null}')
 
     def fail(*a):
-        raise RuntimeError("a secret that won't open")
+        raise RuntimeError("a secret that will not open")
 
     monkeypatch.setattr(runtime, "check_restored", fail)
     server = Server(config=keyed_config)
@@ -283,7 +283,7 @@ def test_a_restores_check_reads_in_activity_as_how_many_receipts_and_secrets_don
     with server.db.read(unscoped="test") as s:
         entry = s.query(Activity).filter(Activity.kind == "db.restore-checked").one()
         text = activity_ui.render(entry, {})
-    assert text == "After the restore: 0 receipts and 0 secrets don't open"
+    assert text == "After the restore: 0 receipts and 0 secrets do not open"
 
 
 def test_no_reencryption_done_records_nothing(server):

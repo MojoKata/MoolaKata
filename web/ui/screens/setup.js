@@ -33,7 +33,7 @@ export default function Setup() {
   return html`
     <${AuthCard} title="Set Up the Admin Account" guide="setup"
       sub=${html`
-        The key is made and MoolaKata is open. Now your account: you'll sign in as <b
+        The key is made and MoolaKata is open. Now your account: you will sign in as <b
         >admin</b>.
       `}>
       <form onSubmit=${(/** @type {Event} */ e) => {

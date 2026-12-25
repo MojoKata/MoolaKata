@@ -172,7 +172,7 @@ def test_a_restores_check_says_how_many_receipts_and_secrets_dont_open(receipts,
     """S15.6.8: the unlock after a restore records how many receipts and secrets it can't
     open, each count with its noun, one said singular (GH #832)."""
     got = _entry("db.restore-checked", receipts=receipts, secrets=secrets, setAside=0)
-    assert got == f"After the restore: {said} don't open"
+    assert got == f"After the restore: {said} do not open"
 
 
 def test_a_forgotten_previous_key_is_named_by_its_fingerprint():

@@ -336,7 +336,7 @@ def test_a_link_that_cant_be_told_now_keeps_none_of_the_others_from_being_told(
 
     def answer(path, data):
         if len(peer.calls) == 1:
-            raise client.LinkError("unreachable", "https://peer-?.test didn't answer.")
+            raise client.LinkError("unreachable", "https://peer-?.test did not answer.")
         return {"ok": True}
 
     peer.answer = answer
@@ -498,7 +498,7 @@ def test_a_server_without_the_key_the_code_names_is_sent_nothing(server, peer, i
         manage.join(server, inviter.code(), _admin(server))
     assert (e.value.code, e.value.message) == (
         "fingerprint-mismatch",
-        "The server at that address doesn't have the key the code names: nothing was sent.",
+        "The server at that address does not have the key the code names: nothing was sent.",
     )
     assert peer.calls == []
     with server.db.read(unscoped="test") as s:
@@ -803,7 +803,7 @@ def test_ending_a_link_removes_its_users_now_and_one_gone_before_stays_gone_sinc
 
 # ---------- approving, pausing, resuming and ending (S11.1, S11.6, S11.7.2)
 
-UNREACHABLE = client.LinkError("unreachable", "peer.test didn't answer.")
+UNREACHABLE = client.LinkError("unreachable", "peer.test did not answer.")
 
 
 def test_approving_a_request_names_the_admin_and_tells_the_other_server_when_it_can(server, peer):

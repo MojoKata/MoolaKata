@@ -775,7 +775,7 @@ def _gplan_editable(ctx, record_id: str) -> GivingPlan:
 
 def _gplan_update(ctx, p: GivingPlan, body: GivingPlanRecord) -> None:
     if body.year != p.year:
-        raise refuse("year", "plan-fixed", "Can't change a plan's year.")
+        raise refuse("year", "plan-fixed", "Cannot change a plan's year.")
     for k, v in _plan_checked(body).items():
         setattr(p, k, v)
 

@@ -1,6 +1,6 @@
 @@ overview
 
-> Precious metals, valued at spot: fine ounces times the metal's price, adjusted by what you'd
+> Precious metals, valued at spot: fine ounces times the metal's price, adjusted by what you would
 > expect when selling.
 
 @@ settings

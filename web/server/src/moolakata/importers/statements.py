@@ -205,7 +205,7 @@ def _amounts(texts: list[str], line: str) -> list[Decimal | None]:
     try:
         return [parse_amount(a) for a in texts]
     except ReadError as e:
-        raise ReadError(f"The line “{line.strip()[:80]}” can't be read: {e}") from None
+        raise ReadError(f"The line “{line.strip()[:80]}” cannot be read: {e}") from None
 
 
 def _balance(lines: list[str], label: re.Pattern) -> Decimal | None:

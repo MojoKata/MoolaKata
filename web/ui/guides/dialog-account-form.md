@@ -6,7 +6,7 @@ basis, notes and documents.
 
 ## Name
 
-What it's called in your lists, such as _Individual brokerage_ or _Everyday checking_.
+What it is called in your lists, such as _Individual brokerage_ or _Everyday checking_.
 
 ## Institution
 
@@ -125,7 +125,7 @@ The closing day: by the first payment at the latest.
 
 **Buying the home**: the points show in Taxes in the year paid, as on Form 1098. **A refinance**:
 they are deducted over the loan, so Taxes shows each year's share, spread evenly over its payments,
-and what's left in the year it's paid off.
+and what is left in the year it is paid off.
 
 ## Secured by {#secured-by}
 
@@ -153,35 +153,35 @@ split.
 
 ## Counts in {#budget-category}
 
-The category the whole payment counts in. It can't be left blank: **default** fills in _Loan
+The category the whole payment counts in. It cannot be left blank: **default** fills in _Loan
 payments_.
 
 ## Interest {#interest-category}
 
-The category a payment's interest counts in, _Loan payments › Interest_ to start with. It can't be
+The category a payment's interest counts in, _Loan payments › Interest_ to start with. It cannot be
 left blank: **default** fills in that one.
 
 ## Escrow {#escrow-category}
 
 The category a payment's escrow counts in, its property tax and insurance together: _Loan payments
 › Escrow_ to start with, or _Housing › Property tax_ for a household that budgets them there. It
-can't be left blank: **default** fills in _Loan payments › Escrow_.
+cannot be left blank: **default** fills in _Loan payments › Escrow_.
 
 ## PMI {#pmi-category}
 
 The category a payment's private mortgage insurance counts in, _Loan payments › PMI_ to start
-with. It can't be left blank: **default** fills in that one.
+with. It cannot be left blank: **default** fills in that one.
 
 ## Fees {#fees-category}
 
-The category a payment's fees count in, _Loan payments › Fees_ to start with. It can't be left
+The category a payment's fees count in, _Loan payments › Fees_ to start with. It cannot be left
 blank: **default** fills in that one.
 
 ## Principal {#principal-category}
 
 The savings category a payment's principal counts in as saved, an overpayment with it:
 _Loan payments › Principal_ to start with, or a savings category of your own. Only a savings
-category can hold it, and it can't be left blank: **default** fills in _Loan payments ›
+category can hold it, and it cannot be left blank: **default** fills in _Loan payments ›
 Principal_.
 
 ## New category…

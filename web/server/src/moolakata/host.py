@@ -116,7 +116,7 @@ def prepare(config: Config) -> Path:
         st = folder.stat()
     except OSError as e:
         raise RefuseStart(
-            f"the host commands' socket can't be made in {folder}: {e.strerror} (the container "
+            f"the host commands' socket cannot be made in {folder}: {e.strerror} (the container "
             f"needs a tmpfs there owned by its account, as compose.yaml gives it)"
         ) from None
     if st.st_uid != os.geteuid():
@@ -154,7 +154,7 @@ def client(config: Config, timeout: float = 30):
         try:
             yield c
         except httpx.TransportError as e:
-            raise NotRunning(f"the server isn't answering on {config.socket_path}: {e}") from None
+            raise NotRunning(f"the server is not answering on {config.socket_path}: {e}") from None
 
 
 def detail(r) -> str:

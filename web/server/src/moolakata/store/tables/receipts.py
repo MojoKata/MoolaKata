@@ -117,7 +117,7 @@ ReceiptLink = record(
                     "receiptId",
                     refused=(
                         "receipt-read-only",
-                        "That receipt is shared with you to read: it can't be attached to "
+                        "That receipt is shared with you to read: it cannot be attached to "
                         "anything else.",
                     ),
                 ),

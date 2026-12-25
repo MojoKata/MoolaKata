@@ -52,7 +52,7 @@ APPLY_LIMIT = 600  # pragma: no mutate
 # The most of the changes' JSON one batch of an apply carries, well under the worker's frame.
 APPLY_BATCH = 16 * 1024 * 1024  # pragma: no mutate
 # What Worker.job answers when its process couldn't start: the release can't run here now.
-NOT_STARTED = "the worker couldn't start"
+NOT_STARTED = "the worker could not start"
 # The size past which a copy's worker folder is alerted to admins (S11.7.3): a copy's database
 # and what its release keeps beside it, many times what a household's shared history takes.
 WORKER_ALERT_BYTES = 2 * 1024**3
@@ -85,8 +85,10 @@ class Release:
             READY: None,
             NO_CONSENT: "allow downloads in Settings › Linked Servers",
             DOWNLOADING: "downloading it",
-            UNPUBLISHED: "it isn't a published release",
-            FAILED: f"it couldn't be fetched: {self.why}" if self.why else "it couldn't be fetched",
+            UNPUBLISHED: "it is not a published release",
+            FAILED: f"it could not be fetched: {self.why}"
+            if self.why
+            else "it could not be fetched",
         }[self.state]
 
     def notice(self, peer_name: str | None) -> str | None:
@@ -172,7 +174,7 @@ def blocked(srv, link) -> str | None:
         steps.append(r.missing())
     if steps:
         return "inbox full: " + ", and ".join(steps)
-    return "inbox full: its worker couldn't apply it"
+    return "inbox full: its worker could not apply it"
 
 
 def ahead(srv, link) -> bool:
@@ -257,7 +259,7 @@ class Worker(_Pipe):
         self._send(len(first).to_bytes(4, "big") + first, deadline)
         hello = self._recv(deadline)
         if not isinstance(hello, dict) or hello.get("ready") is not True:
-            raise OSError("the worker didn't start")
+            raise OSError("the worker did not start")
         sandbox = hello.get("sandbox") or {}
         self.state = {k: bool(sandbox.get(k)) for k in ("seccomp", "landlock", "core")}
         self.opened = set()

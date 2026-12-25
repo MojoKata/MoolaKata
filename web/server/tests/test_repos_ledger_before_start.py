@@ -18,6 +18,6 @@ def test_a_row_of_exactly_one_dollar_in_is_a_payment_and_one_out_a_draw(unscoped
     got = _apply(s, uid, a, Row(early, "deposit", D(1), payee="IN"),
                  Row(early, "withdrawal", D(-1), payee="OUT"))  # fmt: skip
     assert [x["reason"] for x in got.leftOut] == [
-        "A loan's payment can't be dated before it starts (Oct 1, 2026).",
-        "A loan's draw can't be dated before it starts (Oct 1, 2026).",
+        "A loan's payment cannot be dated before it starts (Oct 1, 2026).",
+        "A loan's draw cannot be dated before it starts (Oct 1, 2026).",
     ]

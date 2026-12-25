@@ -18,7 +18,7 @@ lists them. Any month further back that it has figures for opens from the addres
 
 ## Left or Entered the Budget
 
-Transfers between one of the budget's accounts and one it doesn't count, with no category yet, as
+Transfers between one of the budget's accounts and one it does not count, with no category yet, as
 that household lists them to sort: each one of an account shared with you by its day and payee,
 and those of an account not shared with you as one amount each way under its name.
 

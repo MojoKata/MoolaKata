@@ -1,6 +1,7 @@
 // An account's page (requirements S12.2.2): Overview (its balance chart), Holdings (investing),
-// Positions (investing, but a 529's and a DAF's), Transactions, Reconcile (banking, card and
-// brokerage, S1.11), Receipts, Sharing and Settings, with the tabs its type adds.
+// Positions (investing, but a 529's and a DAF's), Transactions, Reconcile (every account kept
+// from files or statements, never a loan, S1.11), Receipts, Sharing and Settings, with the tabs
+// its type adds.
 import { useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -1163,7 +1164,7 @@ function TransferPairs({ a, reload }) {
             )} and arrived in ${x
             .toAccount} on ${date(
               x.toDate,
-            )}. Pair them as one transfer? <${Answers} yes="Yes, pair them as one transfer" no="No, it isn't a transfer"
+            )}. Pair them as one transfer? <${Answers} yes="Yes, pair them as one transfer" no="No, it is not a transfer"
               busy=${act.busy} onYes=${() => act.run(x, true).catch(() => {})}
               onNo=${() => act.run(x, false).catch(() => {})} /></div>
         </div>

@@ -1,6 +1,6 @@
 # Set Up the Admin Account
 
-Once the key is made: the account you'll sign in with, as **admin**; the price sources follow. (A
+Once the key is made: the account you will sign in with, as **admin**; the price sources follow. (A
 server made before the welcome leads its admin's first sign-in here too.)
 
 ## Your name

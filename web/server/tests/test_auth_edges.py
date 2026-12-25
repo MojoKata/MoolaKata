@@ -188,7 +188,7 @@ def test_password_asks_count_against_the_address_they_come_from_with_the_words_s
     r = client.post("/ui/api/password-reset/confirm", json={"token": "x", "password": NEW_PW})
     problem(r, 429, "rate-limited", "Too many attempts. Try again in a moment.")
     assert asks.seconds - 10 < int(r.headers["retry-after"]) <= asks.seconds
-    assert asks.count("127.0.0.1") == asks.limit, "a refused ask isn't counted"
+    assert asks.count("127.0.0.1") == asks.limit, "a refused ask is not counted"
 
 
 def test_an_address_that_isnt_one_is_not_remembered(server):
@@ -278,7 +278,7 @@ def test_a_sign_in_from_a_new_address_is_the_users_own_doing_recorded_and_emaile
     assert (m["To"], m["Subject"]) == ("gil@home.lan", "A sign-in to MoolaKata from a new address")
     assert m.get_content() == (
         "Hello Gil,\n\nSomeone signed in as gil from 203.0.113.9, an address not used in the last "
-        "30 days. If it was you, there is nothing to do. If it wasn't, change your password now "
+        "30 days. If it was you, there is nothing to do. If it was not, change your password now "
         "and tell an admin.\n"
     )
 
@@ -375,14 +375,14 @@ def test_two_step_refuses_steps_out_of_order(server):
         409,
         None,
         "two-step-off",
-        "Can't make new codes: two-step sign-in is off.",
+        "Cannot make new codes: two-step sign-in is off.",
     )
     refused(
         c.post("/ui/api/profile/two-step/confirm", json={"code": "123456"}),
         409,
         None,
         "two-step-not-started",
-        "Can't confirm yet: start setting up two-step sign-in first.",
+        "Cannot confirm yet: start setting up two-step sign-in first.",
     )
     _set(server, u.id, email=None)
     sent = len(mails(server))
@@ -458,7 +458,7 @@ def test_a_username_is_its_shape_and_stays(admin_client, server):
         422,
         "username",
         "username-fixed",
-        "Can't change a user's username.",
+        "Cannot change a user's username.",
     )
 
 
@@ -477,11 +477,11 @@ def test_a_joined_users_email_is_theirs_to_change(admin_client, server):
 def test_a_user_and_a_group_stay_made_inactive_not_deleted(admin_client, server):
     u = make_user(server, "wes")
     r = remove(admin_client, "User", _row(admin_client, u.id))
-    refused(r, 422, None, "user-delete", "Can't delete a user: make them inactive.")
+    refused(r, 422, None, "user-delete", "Cannot delete a user: make them inactive.")
     g = make(admin_client, "Group", name="Lodgers", memberIds=[], active=False).json()
     assert g["active"] is False, "made inactive at once"
     r = remove(admin_client, "Group", g)
-    refused(r, 422, None, "group-delete", "Can't delete a group: make it inactive.")
+    refused(r, 422, None, "group-delete", "Cannot delete a group: make it inactive.")
 
 
 def test_an_admin_sets_a_users_groups_from_their_row(admin_client, server):
@@ -659,7 +659,7 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
         422,
         None,
         "token-fixed",
-        "A token isn't changed: revoke it and make another.",
+        "A token is not changed: revoke it and make another.",
     )
 
 
@@ -976,7 +976,7 @@ def test_a_sign_up_mails_its_link_once_while_its_request_waits(server, frozen):
     assert body == (
         "Hello Erin Shaw,\n\nYou asked for an account on Shaw's MoolaKata. Confirm this "
         f"address here:\n\n{url}\n\nThe link works once, for 24 hours. An admin then approves "
-        "or rejects the request, and you'll get an email either way. If you didn't ask, ignore "
+        "or rejects the request, and you will get an email either way. If you did not ask, ignore "
         "this email.\n"
     )
 

@@ -195,7 +195,7 @@ class ImprovementIn(Model):
 def _account(s, c: Caller, account_id: str, need: str = "read") -> tuple[Account, Perms]:
     a, held = access.account(s, c.id, account_id, need)
     if not assets.is_physical(a.type):
-        raise Problem(409, "not-physical", "This account doesn't hold items.")
+        raise Problem(409, "not-physical", "This account does not hold items.")
     return a, held
 
 
@@ -688,7 +688,7 @@ def _item_current(ctx, it: Item) -> dict:
 def _item_update(ctx, it: Item, body: ItemRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.accountId != it.accountId:
-        raise refuse("accountId", "item-fixed", "Can't move an item to another account.")
+        raise refuse("accountId", "item-fixed", "Cannot move an item to another account.")
     a = s.get(Account, it.accountId)  # written by the caller: `_item_editable` asked
     sold = it.soldOn
     owned = (it.acquiredOn, it.soldOn)
@@ -755,7 +755,7 @@ def _part_of_item(ctx, entity, what: str, record_id: str):
 
 def _valuation_update(ctx, v: ItemValuation, body: ValuationRecord) -> None:
     if body.itemId != v.itemId:
-        raise refuse("itemId", "valuation-fixed", "Can't move a valuation to another item.")
+        raise refuse("itemId", "valuation-fixed", "Cannot move a valuation to another item.")
     _valuation_checked(body)
     v.date, v.value, v.source, v.note = body.date, body.value, body.source, _clean(body.note)
 
@@ -788,7 +788,7 @@ def _improvement_create(ctx, record_id: str, body: ImprovementRecord) -> None:
 
 def _improvement_update(ctx, m: Improvement, body: ImprovementRecord) -> None:
     if body.itemId != m.itemId:
-        raise refuse("itemId", "improvement-fixed", "Can't move an improvement to another item.")
+        raise refuse("itemId", "improvement-fixed", "Cannot move an improvement to another item.")
     _improvement_checked(body)
     m.date, m.description, m.amount = body.date, body.description.strip(), body.amount
 
@@ -942,7 +942,7 @@ def _period_create(ctx, record_id: str, body: PeriodRecord) -> None:
 
 def _period_update(ctx, p: ResidencePeriod, body: PeriodRecord) -> None:
     if body.itemId != p.itemId:
-        raise refuse("itemId", "period-fixed", "Can't move a period to another home.")
+        raise refuse("itemId", "period-fixed", "Cannot move a period to another home.")
     _period_checked(ctx, body, p.id)
     p.personId, p.fromDate, p.toDate = body.personId, body.fromDate, body.toDate
 

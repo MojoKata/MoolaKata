@@ -664,7 +664,7 @@ function RecoveryCodes({ close, codes, fresh }) {
   return html`
     <${Dialog} title=${fresh ? 'New Recovery Codes' : 'Two-Step Sign-In Is On'} close=${close}
       onSubmit=${() => saved && close(true)}
-      note="They won't be shown again."
+      note="They will not be shown again."
       footer=${html`
         <button type="button" class="btn" onClick=${() =>
           navigator.clipboard?.writeText(text).then(() => toast('Copied'))}>Copy</button>
@@ -676,7 +676,7 @@ function RecoveryCodes({ close, codes, fresh }) {
       `}>
       ${fresh ? html`<${Attention}>The old ones no longer work.</${Attention}>` : null}
       <ul class="codes">${codes.map((c) => html`<li><code>${c}</code></li>`)}</ul>
-      <${Acknowledge} label="I've saved the recovery codes" id="codes-saved" on=${saved}
+      <${Acknowledge} label="I have saved the recovery codes" id="codes-saved" on=${saved}
         onChange=${setSaved} />
       </${Dialog}>
   `;
@@ -785,7 +785,7 @@ function Assumptions() {
       title: `Delete ${shown.name}?`,
       detail: using.length
         ? `${andWords(using)} ${
-          using.length > 1 ? 'use it: they’ll' : 'uses it: it’ll'
+          using.length > 1 ? 'use it: they will' : 'uses it: it will'
         } follow your default, ${first}.`
         : undefined,
     });

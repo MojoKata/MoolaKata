@@ -330,7 +330,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 householdName="Jeremy & Candace", householdAvatar=json.dumps({"emoji": "🏡"}),
                 address="https://parents.test", peerKey=keys.b64(key), peerVersion="0.4.1",
                 peerProtocol=1, codeExpiresAt=T0 - 29 * day,  # its code's, joined since
-                lastOkAt=T0 - 2 * hour, lastError="parents.test didn't answer",
+                lastOkAt=T0 - 2 * hour, lastError="parents.test did not answer",
                 failingSince=T0 - hour, refusal="a change from the future",
                 peerRefusal="a directory too long", createdAt=T0 - 30 * day,
                 syncFrom=dt.date(2020, 1, 2), syncThrough=dt.date(2026, 5, 1),
@@ -374,7 +374,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
             "address": "https://parents.test",
             "fingerprint": keys.short(keys.fingerprint(key)), "peerVersion": "0.4.1",
             "peerProtocol": 1, "codeExpiresAt": None, "lastOkAt": _iso(T0 - 2 * hour),
-            "lastError": "parents.test didn't answer", "failingSince": _iso(T0 - hour),
+            "lastError": "parents.test did not answer", "failingSince": _iso(T0 - hour),
             "refusal": "a change from the future", "peerRefusal": "a directory too long",
             "createdAt": _iso(T0 - 30 * day), "endedAt": None, "pausedUntil": None,
             "syncFrom": "2020-01-02", "syncThrough": "2026-05-01", "syncRecords": 1200,
@@ -429,7 +429,7 @@ def test_a_link_code_that_isnt_one_is_refused_at_the_code(admin_client):
     code, in words saying which."""
     join = "/ui/api/settings/links/join"
     _refused(admin_client.post(join, json={"code": "hello"}), 422, "code", "code-invalid",
-             "That isn't a MoolaKata link code: it starts mkl1.")  # fmt: skip
+             "That is not a MoolaKata link code: it starts mkl1.")  # fmt: skip
     _refused(admin_client.post(join, json={"code": "mkl1.!!"}), 422, "code", "code-invalid",
              "The link code is damaged: copy it again whole.")  # fmt: skip
 
@@ -458,7 +458,7 @@ def test_joining_a_server_that_doesnt_answer_is_refused_as_a_bad_gateway(
     Wire().install(monkeypatch)  # a network on which no server answers
     code = manage.encode_code("https://far.test", "0" * 64, "secret")
     _refused(admin_client.post("/ui/api/settings/links/join", json={"code": code}), 502, None,
-             "unreachable", "https://far.test didn't answer (ConnectError).")  # fmt: skip
+             "unreachable", "https://far.test did not answer (ConnectError).")  # fmt: skip
 
 
 def test_a_change_to_a_link_answers_the_link_with_its_copy_and_what_it_sends(

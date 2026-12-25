@@ -74,7 +74,7 @@ def test_the_ofx_request_escapes_what_it_carries_and_alters_nothing():
     sent = Fake(lambda *a: (200, OFX_OK))
     out = OfxDirect().run(settings, {"username": "al", "password": "zażółć"}, [], sent)
     assert out.state == "failing" and "password holds a character" in out.message
-    assert sent.calls == [], "nothing is sent when a value can't be carried as typed"
+    assert sent.calls == [], "nothing is sent when a value cannot be carried as typed"
 
 
 def test_ofx_direct_posts_the_statement_to_the_account_with_those_last_four():
@@ -206,7 +206,7 @@ def test_schwab_signs_in_from_the_landed_address_keeps_the_refresh_token_and_pos
         [],
         Fake(schwab_answers()),
     )
-    assert forged.state == "needs-sign-in" and "isn't from the sign-in" in forged.message
+    assert forged.state == "needs-sign-in" and "is not from the sign-in" in forged.message
     http = Fake(schwab_answers())
     http.egress.allow(*d.hosts)
     accounts = [

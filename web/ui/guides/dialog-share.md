@@ -6,7 +6,7 @@ access, it ends on their next request.
 Sharing a budget shows the names of the accounts it counts; a portfolio, a tax book, a gift plan
 or a projection shows the names of what it is built from the same way, to everyone you share it with,
 here and on a linked server. Nothing more of them shows: no transactions, no balances beyond the
-item's own figures. If an account's name shouldn't be seen, don't share what counts it.
+item's own figures. If an account's name should not be seen, do not share what counts it.
 
 ## People
 
@@ -19,20 +19,20 @@ Someone with access through a group is shown with the group's name.
 
 ## Groups
 
-The same, for every member while they're in the group. Admins is never one of them: an admin's
+The same, for every member while they are in the group. Admins is never one of them: an admin's
 reach comes from being one. Shown when there are groups.
 
 ## A gift plan's person
 
 The person a gift plan is for never sees it, even when it is shared with them or with a group
-they're in, so a surprise stays one. Everyone else it is shared with sees it.
+they are in, so a surprise stays one. Everyone else it is shared with sees it.
 
 ## People on a linked server {#linked-people}
 
 The users of each server this one is linked with, under that server's name: it confirms who they
 are. They can only **Read**. What you share reaches their server at its next exchange and shows
 only in that household's window there, only to the people you name; nobody else there sees its
-name or figures, and it can't be shared on from there.
+name or figures, and it cannot be shared on from there.
 
 ## Include receipts {#include-receipts}
 

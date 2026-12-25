@@ -628,7 +628,7 @@ def test_a_failing_tick_is_logged_and_the_runner_goes_on_until_stopped(monkeypat
     def tick():
         ticks.append(1)
         if len(ticks) == 1:
-            raise RuntimeError("a schedule that can't be read")
+            raise RuntimeError("a schedule that cannot be read")
         tasks._stop.set()
 
     monkeypatch.setattr(tasks, "tick", tick)

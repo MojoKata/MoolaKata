@@ -66,7 +66,7 @@ def unlock(srv, link_id: str, user_id: str, words: str) -> None:
         if not named(s, link_id, user_id):
             raise CopyError("not-named", "This household has not shared anything with you.")
         if not link.copyPublicKey:
-            raise CopyError("no-key", "An admin hasn't created this copy's access key yet.")
+            raise CopyError("no-key", "An admin has not created this copy's access key yet.")
         public = link.copyPublicKey
     from .changes import ChangeError, apply
 

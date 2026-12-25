@@ -22,7 +22,7 @@ LOCAL = ("file:", "blob:", "data:")
 @pytest.fixture(scope="module", autouse=True)
 def built():
     if not PAGE.exists():
-        pytest.fail(f"{PAGE.name} isn't built: run web/dev.sh mockup first")
+        pytest.fail(f"{PAGE.name} is not built: run web/dev.sh mockup first")
 
 
 @pytest.fixture(scope="module")

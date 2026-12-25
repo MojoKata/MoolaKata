@@ -253,7 +253,7 @@ export default function SignIn() {
 
   return html`
     <${AuthCard} title="Sign In" guide="signin"
-      sub=${(lostChanges.value ? "Changes you hadn't saved were lost. " : '') +
+      sub=${(lostChanges.value ? 'Changes you had not saved were lost. ' : '') +
         (ended.value === 'expired'
           ? 'Your session ended. Sign in again.'
           : "Your household's finances, on your own server.")}>

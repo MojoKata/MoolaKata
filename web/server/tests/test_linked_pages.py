@@ -156,7 +156,7 @@ def test_this_servers_own_page_draws_the_rest(server, setup, release, client):  
     _unlocked(server, (link_id, admin, jane, john))
     assert not _own(jane.get(path))
     _on(server, link_id, "1.7.0")
-    assert _own(jane.get(path)), "a release that can't show yet"
+    assert _own(jane.get(path)), "a release that cannot show yet"
     _on(server, link_id, server.version)
     assert _own(jane.get(path)), "this server's own release: its own code draws it"
     r = jane.get(f"/ui/linked/{link_id}/v/{server.version}/app/main.js")
@@ -172,7 +172,7 @@ def test_a_page_its_worker_couldnt_give_is_this_servers_own(server, setup, relea
     assert _own(jane.get(path))
 
     def broken(*a, **k):
-        raise workers.WindowError(503, "worker", "Its window couldn't be drawn")
+        raise workers.WindowError(503, "worker", "Its window could not be drawn")
 
     monkeypatch.setattr(workers, "forward", broken)
     assert _own(jane.get(path))

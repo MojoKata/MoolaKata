@@ -951,7 +951,7 @@ class AnchorOut(AnchorRecord):
 
 def _anchor_check(body: AnchorRecord) -> None:
     if body.date > clock.today():
-        raise refuse("date", "date-in-future", "A reported balance can't be in the future.")
+        raise refuse("date", "date-in-future", "A reported balance cannot be in the future.")
 
 
 def _anchor_create(ctx, record_id: str, body: AnchorRecord) -> None:
@@ -995,7 +995,7 @@ def _anchor_editable(ctx, record_id: str) -> Anchor:
 
 def _anchor_update(ctx, an: Anchor, body: AnchorRecord) -> None:
     if body.accountId != an.accountId:
-        raise refuse("accountId", "anchor-fixed", "Can't move a balance to another account.")
+        raise refuse("accountId", "anchor-fixed", "Cannot move a balance to another account.")
     _anchor_check(body)
     an.date, an.balance = body.date, body.balance
     an.note = (body.note or "").strip() or None
@@ -1103,7 +1103,7 @@ def _recon_update(ctx, r: Reconciliation, body: ReconciliationRecord) -> None:
     current = _recon_current(ctx, r)
     if current["finished"]:
         raise refuse(
-            None, "reconciled", "Can't change a reconciled period: it stays as it was reconciled."
+            None, "reconciled", "Cannot change a reconciled period: it stays as it was reconciled."
         )
     if body.accountId != r.accountId:
         raise refuse(
@@ -1118,7 +1118,7 @@ def _recon_update(ctx, r: Reconciliation, body: ReconciliationRecord) -> None:
 def _recon_delete(ctx, r: Reconciliation) -> None:
     if r.finishedAt is not None:
         raise refuse(
-            None, "reconciled", "Can't change a reconciled period: it stays as it was reconciled."
+            None, "reconciled", "Cannot change a reconciled period: it stays as it was reconciled."
         )
     r.mark_deleted(ctx.caller.id)
 
@@ -1188,7 +1188,7 @@ def _account_update(ctx, a: Account, body: AccountRecord) -> None:
     version = a.version
     sent = {f for f in AccountRecord.model_fields if getattr(body, f) != current[f]}
     if "type" in sent:
-        raise refuse("type", "type-fixed", "Can't change an account's type.")
+        raise refuse("type", "type-fixed", "Cannot change an account's type.")
     refuse_all(_check(body, sent))
     p = access.account(ctx.s, ctx.caller.id, a.id, "write")[1]
     _change(ctx.s, ctx.caller, a, p, body, sent - set(WALLET_FIELDS))

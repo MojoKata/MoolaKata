@@ -51,11 +51,11 @@ class AttestError(Exception):
 
 def _b64(value) -> bytes:
     if not isinstance(value, str):
-        raise AttestError("its attestation isn't in the shape of one")
+        raise AttestError("its attestation is not in the shape of one")
     try:
         return base64.b64decode(value, validate=True)
     except ValueError:
-        raise AttestError("its attestation isn't in the shape of one") from None
+        raise AttestError("its attestation is not in the shape of one") from None
 
 
 def _time(value: str) -> dt.datetime:
@@ -156,7 +156,7 @@ def _authority(trust: Trust, cert: x509.Certificate, at: dt.datetime) -> None:
         except ValueError, TypeError, InvalidSignature:
             continue
         return
-    raise AttestError("its certificate wasn't issued by Sigstore")
+    raise AttestError("its certificate was not issued by Sigstore")
 
 
 def _log(trust: Trust, entry: dict, cert: x509.Certificate, envelope: dict) -> dt.datetime:
@@ -166,7 +166,7 @@ def _log(trust: Trust, entry: dict, cert: x509.Certificate, envelope: dict) -> d
         # Rekor v2 gives no signed promise, only an inclusion proof and a timestamp authority's
         # time, which this check doesn't read yet: such an attestation installs nothing.
         raise AttestError(
-            "its attestation is in a transparency log of a kind this server can't check yet"
+            "its attestation is in a transparency log of a kind this server cannot check yet"
         )
     try:
         log_id = _b64(entry["logId"]["keyId"])
@@ -174,26 +174,26 @@ def _log(trust: Trust, entry: dict, cert: x509.Certificate, envelope: dict) -> d
         body = entry["canonicalizedBody"]
         promise = _b64(entry["inclusionPromise"]["signedEntryTimestamp"])
     except KeyError, TypeError, ValueError:
-        raise AttestError("its attestation isn't in a transparency log") from None
+        raise AttestError("its attestation is not in a transparency log") from None
     key = trust.logs.get(log_id)
     if key is None:
-        raise AttestError("its attestation is in a transparency log this server doesn't trust")
+        raise AttestError("its attestation is in a transparency log this server does not trust")
     signed = _canonical(
         {"body": body, "integratedTime": when, "logID": log_id.hex(), "logIndex": index}
     )
     try:
         key.verify(promise, signed, ec.ECDSA(hashes.SHA256()))
     except InvalidSignature:
-        raise AttestError("its transparency log entry doesn't check") from None
+        raise AttestError("its transparency log entry does not check") from None
     try:
         rekor = json.loads(_b64(body))
         spec = rekor["spec"]
         payload_hash = spec["payloadHash"]["value"]
         logged = {(s["signature"], s["verifier"]) for s in spec["signatures"]}
     except KeyError, TypeError, ValueError:
-        raise AttestError("its transparency log entry isn't for a signed statement") from None
+        raise AttestError("its transparency log entry is not for a signed statement") from None
     if rekor.get("kind") != "dsse":
-        raise AttestError("its transparency log entry isn't for a signed statement")
+        raise AttestError("its transparency log entry is not for a signed statement")
     pem = base64.b64encode(cert.public_bytes(serialization.Encoding.PEM)).decode()
     if payload_hash != hashlib.sha256(_b64(envelope["payload"])).hexdigest() or not any(
         (s.get("sig"), pem) in logged for s in envelope["signatures"]
@@ -209,7 +209,7 @@ def verify(bundle: dict | None, data_sha256: str, name: str, version: str, trust
     if not isinstance(bundle, dict):
         raise AttestError("its attestation is missing")
     if not str(bundle.get("mediaType", "")).startswith("application/vnd.dev.sigstore.bundle"):
-        raise AttestError("its attestation isn't in the shape of one")
+        raise AttestError("its attestation is not in the shape of one")
     try:
         material = bundle["verificationMaterial"]
         raw = (material.get("certificate") or material["x509CertificateChain"]["certificates"][0])[
@@ -222,9 +222,9 @@ def verify(bundle: dict | None, data_sha256: str, name: str, version: str, trust
         kind = envelope["payloadType"]
         sigs = [_b64(s["sig"]) for s in envelope["signatures"]]
     except KeyError, TypeError, IndexError, ValueError:
-        raise AttestError("its attestation isn't in the shape of one") from None
+        raise AttestError("its attestation is not in the shape of one") from None
     if kind != IN_TOTO or not sigs or not entries:
-        raise AttestError("its attestation isn't in the shape of one")
+        raise AttestError("its attestation is not in the shape of one")
 
     # 1. The statement: for this file, by its hash.
     try:
@@ -236,20 +236,20 @@ def verify(bundle: dict | None, data_sha256: str, name: str, version: str, trust
             for s in subjects
         )
     except KeyError, TypeError, ValueError, AttributeError:
-        raise AttestError("its attestation isn't in the shape of one") from None
+        raise AttestError("its attestation is not in the shape of one") from None
     if not ok:
-        raise AttestError("its attestation isn't a build's provenance")
+        raise AttestError("its attestation is not a build's provenance")
     if not named:
         raise AttestError("its attestation is for another file")
 
     # 2. The envelope's signature, by the certificate's key.
     key = cert.public_key()
     if not isinstance(key, ec.EllipticCurvePublicKey):
-        raise AttestError("its attestation isn't signed by a key Sigstore issues")
+        raise AttestError("its attestation is not signed by a key Sigstore issues")
     try:
         key.verify(sigs[0], _pae(kind, payload), ec.ECDSA(hashes.SHA256()))
     except InvalidSignature:
-        raise AttestError("its attestation's signature doesn't check") from None
+        raise AttestError("its attestation's signature does not check") from None
 
     # 3 and 4. The log's time, then the certificate as of then: its issuer and its identity.
     at = _log(trust, entries[0], cert, envelope)
@@ -258,5 +258,5 @@ def verify(bundle: dict | None, data_sha256: str, name: str, version: str, trust
     _authority(trust, cert, at)
     for oid, want in identity(version).items():
         if _extension(cert, oid) != want:
-            raise AttestError(f"it wasn't built by MoolaKata's release workflow for v{version}")
+            raise AttestError(f"it was not built by MoolaKata's release workflow for v{version}")
     return statement

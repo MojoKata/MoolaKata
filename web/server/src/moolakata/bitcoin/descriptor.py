@@ -40,7 +40,9 @@ def checksum(desc: str) -> str:
     for ch in desc:
         pos = INPUT_CHARSET.find(ch)
         if pos == -1:
-            raise bk.Refused("descriptor-invalid", "Invalid character: a descriptor can't hold it.")
+            raise bk.Refused(
+                "descriptor-invalid", "Invalid character: a descriptor cannot hold it."
+            )
         c = _polymod(c, pos & 31)
         cls = cls * 3 + (pos >> 5)
         clscount += 1
@@ -118,7 +120,7 @@ def taproot(pub: bytes) -> str:
     internal = bk._point(b"\x02" + x)
     t = int.from_bytes(_tagged("TapTweak", x), "big")
     if t >= bk.N:
-        raise bk.Refused("descriptor-invalid", "Unsupported key: it can't make a taproot address.")
+        raise bk.Refused("descriptor-invalid", "Unsupported key: it cannot make a taproot address.")
     q = bk._add(internal, bk._mul(t))
     return bk.segwit_encode(1, q[0].to_bytes(32, "big"))
 
@@ -148,7 +150,7 @@ def _key(text: str) -> tuple[Key, str]:
         raise bk.Refused(
             "private-key",
             (
-                "Private keys aren't accepted: that descriptor holds an extended private "
+                "Private keys are not accepted: that descriptor holds an extended private "
                 "key. Export the wallet's public descriptor instead. Nothing was saved."
             ),
         )
@@ -156,7 +158,7 @@ def _key(text: str) -> tuple[Key, str]:
         raise bk.Refused(
             "private-key",
             (
-                "Private keys aren't accepted: that descriptor holds a private key. Export "
+                "Private keys are not accepted: that descriptor holds a private key. Export "
                 "the wallet's public descriptor instead. Nothing was saved."
             ),
         )
@@ -183,7 +185,7 @@ def parse(text: str) -> Descriptor:
     if given and checksum(body) != given:
         raise bk.Refused(
             "descriptor-checksum",
-            "The descriptor's checksum doesn't match: check it was copied whole.",
+            "The descriptor's checksum does not match: check it was copied whole.",
         )
     m = re.match(r"^(\w+)\((.*)\)$", body)
     if not m:
@@ -207,7 +209,7 @@ def parse(text: str) -> Descriptor:
         if "," in inner:
             raise bk.Refused(
                 "descriptor-unsupported",
-                "A taproot descriptor with scripts isn't read yet: its key path only.",
+                "A taproot descriptor with scripts is not read yet: its key path only.",
             )
         k, ending = _key(inner)
         return Descriptor(outer, (k,), ENDINGS[ending], 1, ending)
@@ -236,4 +238,4 @@ def parse(text: str) -> Descriptor:
         return Descriptor(
             f"wsh-{kind}", tuple(k for k, _ in parsed), ENDINGS[ending], threshold, ending
         )
-    raise bk.Refused("descriptor-unsupported", f"{outer}() descriptors aren't read.")
+    raise bk.Refused("descriptor-unsupported", f"{outer}() descriptors are not read.")

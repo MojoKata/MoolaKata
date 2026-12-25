@@ -8,8 +8,8 @@ What needs you. Activity records what happened; an alert asks you to do somethin
 
 One alert per cause: a failing price source raises one alert, not one per try. It stays open while
 the cause lasts and **resolves by itself** when the cause clears. The button beside it goes where to
-fix it. **Dismiss** hides it for you alone; it stays open for anyone else it's for. The badge on
-Alerts counts the open ones you haven't dismissed. An admin who owns
+fix it. **Dismiss** hides it for you alone; it stays open for anyone else it is for. The badge on
+Alerts counts the open ones you have not dismissed. An admin who owns
 what failed, such as their own Connection, sees it once, as its owner.
 
 What raises one, by whom it is for:
@@ -22,12 +22,12 @@ What raises one, by whom it is for:
   the MoolaKata Connector locked, not heard from for 15 minutes, or reporting from a new address;
   a Connection needing a sign-in or failing; a failed backup; the yearly check of the master
   key's recovery phrase, and its rotation once due; a break-glass code asked for on the host; and
-  the receipt reader running without its file sandbox on a host that doesn't offer Landlock.
+  the receipt reader running without its file sandbox on a host that does not offer Landlock.
 - **An account's owner**: their wallets' explorer or node failing; the next statement or import
   overdue; a balance that has disagreed with the institution's for a week (a loan's with the
   servicer's balance typed on its Overview); a Connection that keeps their accounts current
   needing a sign-in or failing; a wallet transaction the chain has dropped; an option past its
-  expiry that wasn't settled, asking what happened; a holding still valued from an older
+  expiry that was not settled, asking what happened; a holding still valued from an older
   statement while newer ones arrive; and a loan's rows an import left out for being dated before
   the loan starts. That alert has **Move Start**, which opens the loan's terms, and **Leave
   Them Out**, which lets the rows go and ends it at once; once the start is on or before them,

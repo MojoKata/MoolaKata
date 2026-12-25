@@ -523,7 +523,7 @@ def test_uploads_counted_as_they_arrive_are_refused_past_everyones_ceiling(monke
         )
         assert [s["status"] for s in starts] == [expected]
         if answer_first:
-            assert content == b"", "the answer was started: the refusal isn't sent after it"
+            assert content == b"", "the answer was started: the refusal is not sent after it"
         assert mw.in_flight == {"user:u2": 1000}
 
 

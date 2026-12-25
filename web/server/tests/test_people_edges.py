@@ -255,7 +255,7 @@ def test_a_user_not_offered_is_never_joined(db):
     assert (e.value.status, e.value.code, e.value.detail) == (
         409,
         "cannot-join",
-        "That user can't be joined to this person.",
+        "That user cannot be joined to this person.",
     )
 
 
@@ -306,7 +306,7 @@ def test_a_person_is_offered_the_remote_users_of_their_name_whose_own_person_is_
         local = _user(s, "Bart Doe", "bartdoe", remote=False)
         local_person, offered_id = local.personId, offered.id
     assert [u["id"] for u in jane.get(f"/ui/api/persons/{bart}").json()["sameAs"]] == [offered_id]
-    assert john.get(f"/ui/api/persons/{bart}").json()["sameAs"] == [], "John can't change Bart"
+    assert john.get(f"/ui/api/persons/{bart}").json()["sameAs"] == [], "John cannot change Bart"
     assert admin_client.get(f"/ui/api/persons/{local_person}").json()["sameAs"] == []
     # Whatever session asks, as the server does: a removed user is never offered.
     with server.db.tx(unscoped="test") as s:
@@ -349,7 +349,7 @@ def test_a_remote_user_whose_person_anything_here_names_is_offered_to_no_one(
     seen = admin_client.get(f"/ui/api/persons/{bart}").json()
     assert [u["id"] for u in seen["sameAs"]] == [offered_id]
     r = admin_client.post(f"/ui/api/persons/{bart}/join", json={"userId": named_id})
-    problem(r, 409, "cannot-join", "That user can't be joined to this person.")
+    problem(r, 409, "cannot-join", "That user cannot be joined to this person.")
     with server.db.read(unscoped="test") as s:
         assert not s.get(Person, named_person).deleted
 

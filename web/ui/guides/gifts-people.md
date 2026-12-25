@@ -8,7 +8,7 @@ was spent on them this year and the last gift they were given.
 ## People
 
 A person's name opens their page; the pencil changes their details. People are the household's,
-each shown with how they're related to you. A private one is listed only for whoever added them
+each shown with how they are related to you. A private one is listed only for whoever added them
 and whoever they share them with.
 
 ## Add Person

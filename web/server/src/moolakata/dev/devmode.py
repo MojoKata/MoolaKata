@@ -33,7 +33,7 @@ def prepare(config: Config) -> bytes:
         return phrase.from_words(phrase_file.read_text())
     except (OSError, phrase.PhraseError) as e:
         raise RefuseStart(
-            f"dev: {config.keyring_path} exists but {phrase_file} doesn't hold its phrase ({e}); "
+            f"dev: {config.keyring_path} exists but {phrase_file} does not hold its phrase ({e}); "
             f"remove {config.data_dir.parent} to start over"
         ) from None
 

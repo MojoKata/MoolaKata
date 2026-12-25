@@ -22,6 +22,6 @@ not shared with you*.
 
 ## Left Out {#left-out}
 
-What a projection doesn't grow, named under its chart with its value today: a loan, a home, a
+What a projection does not grow, named under its chart with its value today: a loan, a home, a
 car or another item, and options. A projection grows cash, securities and precious metals, the
-money that can be drawn on; a home isn't sold to pay for retirement, and a car loses value.
+money that can be drawn on; a home is not sold to pay for retirement, and a car loses value.

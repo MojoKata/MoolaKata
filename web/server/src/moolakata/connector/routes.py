@@ -128,7 +128,7 @@ def sign_in(call: Call, connection_id: str):
         )
     took = manage.sign_in_address(call.srv, row, connection_id, address)
     if took is None:
-        raise signing.Refused("address-invalid", "That isn't the institution's own sign-in page.")
+        raise signing.Refused("address-invalid", "That is not the institution's own sign-in page.")
     if not took:
         raise signing.Refused("not-found", "No such Connection.")
     call.srv.tasks.run_now("alerts")
@@ -169,7 +169,7 @@ def post_file(call: Call, account_id: str):
         ).first()
         if c is None or a is None or a.connectionId != c.id or a.ownerId != c.ownerId:
             raise signing.Refused(
-                "account-not-synced", "The account's sync doesn't name this Connection."
+                "account-not-synced", "The account's sync does not name this Connection."
             )
     try:
         return files.post(srv, c, a, data, meta)

@@ -122,9 +122,9 @@ def test_a_difference_the_statements_trades_explain_is_pointed_at():
         (line,) = hc.compare(led, D2, [row("VTI", "VTI", D(qty))], trades)
         return line.hint
 
-    assert hint(7, [(D2, "VTI", D(2), "buy")]) == "the Mar 9 buy of 2 isn't entered yet"
+    assert hint(7, [(D2, "VTI", D(2), "buy")]) == "the Mar 9 buy of 2 is not entered yet"
     both = [(D2, "VTI", D(1), "buy"), (D2, "VTI", D(1), "reinvestment")]
-    assert hint(7, both) == "the statement's trades in it aren't entered yet"
+    assert hint(7, both) == "the statement's trades in it are not entered yet"
     assert hint(9, both) is None
     assert hint(7, [(D2, "KO", D(2), "buy")]) is None
     assert hint(5, both) is None

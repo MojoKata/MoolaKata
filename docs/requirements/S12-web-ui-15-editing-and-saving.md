@@ -82,7 +82,7 @@
           Restart**), with **Cancel** beside it, which closes it and does nothing.
        4. **A secret shown once** (two-step sign-in's recovery codes, a recovery phrase, a
           linked copy's access key) asks that it was kept with a checkbox carrying the
-          promise (*I've saved the recovery codes*) and its button, off until the box is
+          promise (*I have saved the recovery codes*) and its button, off until the box is
           ticked, its tooltip saying why: **Continue** where a step follows (a phrase's words
           typed back), **Done** where the dialog closes. An acknowledgment that is ticked is a checkbox; a
           setting that is on or off stays a switch.

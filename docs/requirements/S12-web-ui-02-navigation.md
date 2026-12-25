@@ -20,7 +20,9 @@
       **Add trade**, the trade dialog of S12.2.5 on that account), *Positions* (investing, but
       not a 529 or a DAF: the Positions screen's open and closed positions, of this account
       alone),
-      *Transactions*, *Reconcile* (banking, card, brokerage and loan accounts, S1.11),
+      *Transactions*, *Reconcile* (every account kept from files or statements: banking,
+      card, brokerage, retirement, plan, 529, HSA, DAF and exchange accounts, S1.11; a loan
+      is checked on its Overview instead, S1.9.4),
       *Receipts* (those kept with the account, its statements among them, or with its
       transactions or what it holds, newest first, with upload as on the Receipts screen),
       *Sharing* and *Settings* (how it is kept current, lot method, import mappings).
@@ -109,7 +111,7 @@
          quantity (bitcoin in the person's unit, S1.6.4), price, fees (0 to start, S3.2) and
          date, and the cash paid or received once the quantity and price are given, fees
          included. A sale lists the lots held on its date to pick (S2.3), as the transaction
-         dialog's does, naming under them what isn't picked goes by (*What isn't picked goes by
+         dialog's does, naming under them what is not picked goes by (*What is not picked goes by
          the account's method: HIFO*); a fund's or coin's shares sold at average cost show
          *Average cost: no lots to pick* in its place. The accounts offered are those that hold
          the kind: for a stock, ETF or fund an investing account that holds securities, for
@@ -133,7 +135,7 @@
       **Edit** (its name, parent, kind and tax tag; what the reader may not change shown
       locked, with why), **Delete** and **Merge** as S7.2.3 and S7.2.4 allow. A category
       in use says in its dialog how many of its uses the reader can see and how many they
-      can't (*47 uses you can see, and 22 you can't*; a transaction counts once, whatever
+      cannot (*47 uses you can see, and 22 you cannot*; a transaction counts once, whatever
       its parts), and the refused delete says the same; **Find them**, while there are any
       the reader can see, closes the dialog (asking first if it holds changes, S12.15.6)
       and starts the *Find uses* tour (S12.17.6). Every list

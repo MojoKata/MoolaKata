@@ -541,7 +541,7 @@ def test_recurring_finds_series_and_flags_missed_and_changed():
     ]
     found = {x.payee.split()[0]: x for x in recurring.detect(txns, d(2026, 10, 20))}
     assert set(found) == {"NETFLIX.COM", "City", "Acme", "Spotify", "Power", "Bluebird"}
-    assert not found["Power"].changed, "a bill that varies isn't flagged"
+    assert not found["Power"].changed, "a bill that varies is not flagged"
     assert found["Bluebird"].every == "twice a month"
     assert found["NETFLIX.COM"].every == "month" and not found["NETFLIX.COM"].missed
     # On the calendar (S7.5.1): the 1st stays the 1st, the 1st and 15th stay so.

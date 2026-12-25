@@ -62,8 +62,8 @@ export function TagsTab() {
       detail: twin
         ? `A public ${t.name} is there already: your ${count(t.transactions, 'transaction')} and ${
           count(t.receipts, 'receipt')
-        } take that one, and its color, and your private tag goes. It can’t be undone.`
-        : 'A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It can’t be made private again.',
+        } take that one, and its color, and your private tag goes. It cannot be undone.`
+        : 'A public tag is the household’s: everyone who can see a transaction or receipt sees it, and anyone who can change it sets it. It cannot be made private again.',
     });
     if (sure) {
       act.run(() =>
@@ -78,7 +78,7 @@ export function TagsTab() {
       title: `Delete “${t.name}”?`,
       detail: `It comes off ${count(t.transactions, 'transaction')} and ${
         count(t.receipts, 'receipt')
-      }${t.public ? ', everyone’s' : ''}, and can’t be put back.`,
+      }${t.public ? ', everyone’s' : ''}, and cannot be put back.`,
     });
     if (sure) act.run(() => saveNow((d) => d.remove(d.load(TagRec, t))));
   };

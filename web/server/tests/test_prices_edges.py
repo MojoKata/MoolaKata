@@ -71,7 +71,7 @@ def test_a_sources_key_is_set_with_it_or_after_and_refused_when_it_cant_be_one(a
         assert tiingo["key"]
     tiingo = admin_client.get("/ui/api/price-sources").json()["sources"][0]
     _refused(change(admin_client, "Src", tiingo, name="cboe"), 422, "name", "source-fixed",
-             "Can't change a source's name: add another.")  # fmt: skip
+             "Cannot change a source's name: add another.")  # fmt: skip
 
 
 def test_a_sources_order_is_for_the_classes_it_serves(admin_client):
@@ -82,7 +82,7 @@ def test_a_sources_order_is_for_the_classes_it_serves(admin_client):
     assert r.status_code == 422, r.text
     [e] = r.json()["errors"]
     assert (e["field"], e["code"], e["message"]) == (
-        "preference.bond", "class-not-served", "Coinbase doesn't serve bond.")  # fmt: skip
+        "preference.bond", "class-not-served", "Coinbase does not serve bond.")  # fmt: skip
     got = saved(change(admin_client, "Src", src, preference={"crypto": 2}))
     assert got["preference"] == {"crypto": 2}
     # The same again changes nothing, and records nothing.
@@ -127,12 +127,12 @@ def test_a_typed_price_is_refused_in_the_future_below_zero_and_on_another_day(se
     today = clock.today()
     tomorrow = (today + dt.timedelta(days=1)).isoformat()
     _refused(create(jane, "TyPrc", instrumentId=inst, date=tomorrow, close="10"), 422, "date",
-             "date-in-future", "A price can't be dated in the future.")  # fmt: skip
+             "date-in-future", "A price cannot be dated in the future.")  # fmt: skip
     _refused(create(jane, "TyPrc", instrumentId=inst, date=today.isoformat(), close="-0.01"),
-             422, "close", "price-negative", "A price can't be negative.")  # fmt: skip
+             422, "close", "price-negative", "A price cannot be negative.")  # fmt: skip
     typed = saved(create(jane, "TyPrc", instrumentId=inst, date=today.isoformat(), close="0"))
     _refused(change(jane, "TyPrc", typed, date=(today - dt.timedelta(days=1)).isoformat()), 422,
-             "date", "price-fixed", "Can't change a typed price's day: type another.")  # fmt: skip
+             "date", "price-fixed", "Cannot change a typed price's day: type another.")  # fmt: skip
     _turned_away(change(john, "TyPrc", typed, close="11"), 404, "not-found")
     week = (today - dt.timedelta(days=7)).isoformat()
     older = saved(create(jane, "TyPrc", instrumentId=inst, date=week, close="9"))

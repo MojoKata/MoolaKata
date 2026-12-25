@@ -66,11 +66,11 @@ def test_a_settings_save_refused_whole_is_in_the_bar_until_its_x_or_the_next_sav
     expect(page.locator(f"{EMAIL} .info-bar")).to_have_count(0)
     answering(page, 422, refused(lambda ops: [
         {"id": "Setng_01k8nfgq4g0000000000000000", "field": "value", "code": "invalid",
-         "message": "A setting this form doesn't hold."}]))  # fmt: skip
+         "message": "A setting this form does not hold."}]))  # fmt: skip
     page.click(f"{EMAIL} button.primary")
     wait(page, f"{EMAIL} .info-bar", problems)
     # Away from its field, followed by the field its words do not name (S12.15.4).
-    bar_under_heading(page, EMAIL, "A setting this form doesn't hold. [value]")
+    bar_under_heading(page, EMAIL, "A setting this form does not hold. [value]")
     assert [p for p in problems if not p.startswith(("403 for", "422 for"))] == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()

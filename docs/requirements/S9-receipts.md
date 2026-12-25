@@ -146,8 +146,8 @@
          CPU priority, a memory cap (1.5 GB resident, watched from the server: an address-space
          limit can't be used, since ONNX Runtime and OpenCV map far more than they touch) and a
          60-second limit per receipt. The worker is restarted after a crash or a timeout, so a
-         hostile or broken file cannot take down the server. A worker that can't start leaves
-         the file *the reader couldn't start*, and the server's log says why: the error, the
+         hostile or broken file cannot take down the server. A worker that cannot start leaves
+         the file *the reader could not start*, and the server's log says why: the error, the
          worker's exit code, the end of what it wrote while starting and how long it took.
          **The worker is a sandbox**, for a
          file that exploits the libraries that read it:
@@ -220,7 +220,7 @@
          Oct 3*, *Part of the gift Watercolor set*). Lines are saved with the receipt's one
          **Save** (S12.15.4), with its other fields.
       3. **Adding up.** The lines and the receipt's tax add up to its amount, or the receipt
-         is flagged *The lines don't add up to the total*, showing the lines' sum, the tax
+         is flagged *The lines do not add up to the total*, showing the lines' sum, the tax
          and the amount, as the text-versus-scan check is (S9.8.2.1.1). The flag follows the
          lines as they stand, in the dialog as they are edited; a receipt with no lines has
          none.
@@ -228,8 +228,8 @@
          its receipt's lines. It is offered when a receipt attached to the transaction, or
          being attached by its draft, has lines that add up (S9.8.9.3) and an amount equal to
          the transaction's, its sign aside; otherwise it is shown off, its tooltip saying why
-         (*No receipt with lines is attached*, *The receipt's lines don't add up to its
-         total*, *The receipt's total isn't the transaction's amount*). With several that
+         (*No receipt with lines is attached*, *The receipt's lines do not add up to its
+         total*, *The receipt's total is not the transaction's amount*). With several that
          qualify, the first attached is used.
          1. **Its dialog** lists the lines, each with a category: by default the one that
             description last went to at this merchant (a line of the same description, case

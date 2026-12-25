@@ -476,7 +476,7 @@ const OCCASIONS = /** @type {[string, string][]} */ ([
   ['custom', 'Custom'],
 ]);
 /** Why the last giver's chip can't be taken off (S7.7.5). */
-const LAST_GIVER = 'The last giver can’t leave: add another giver first.';
+const LAST_GIVER = 'The last giver cannot leave: add another giver first.';
 
 /** A plan as `/gift-plans` reads it, as its record holds it. @param {any} x */
 const planFields = (x) => ({
@@ -1128,7 +1128,7 @@ function useLinesOffer(ids, saved) {
   if (!withLines.length) return { receipt: null, why: 'No receipt with lines is attached' };
   const adding = withLines.filter((r) => addsUp(r.lines, r.tax, r.amount));
   if (!adding.length) {
-    return { receipt: null, why: "The receipt's lines don't add up to its total" };
+    return { receipt: null, why: "The receipt's lines do not add up to its total" };
   }
   const left = adding.find((r) =>
     r.lines.some((/** @type {any} */ l) =>

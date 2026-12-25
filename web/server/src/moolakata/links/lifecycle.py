@@ -76,7 +76,7 @@ def step(state: str | None, broken: bool, event: str) -> Step:
     moves = MOVES[event]
     if state not in moves or (event == "link-again" and state != "ended" and not broken):
         code, message = REFUSED.get(
-            event, ("state-invalid", f"A link that is {state or 'not made'} can't take {event}.")
+            event, ("state-invalid", f"A link that is {state or 'not made'} cannot take {event}.")
         )
         raise LinkError(code, message)
     to = moves[state]

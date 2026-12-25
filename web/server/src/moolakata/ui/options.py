@@ -40,7 +40,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
         inst = s.get(Instrument, body.instrumentId)
         given = options.contract_of(s, inst.id) if inst is not None and not inst.deleted else None
         if given is None:
-            raise refuse("instrumentId", "not-an-option", "That isn't an option.")
+            raise refuse("instrumentId", "not-an-option", "That is not an option.")
     else:
         if body.right not in ("call", "put"):
             e.append(FieldError("right", "right-invalid", "Must be a call or a put."))
@@ -125,7 +125,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
     amount = options.cash(body.kind, contracts, body.price, fees, contract.multiplier)
     if body.amount != amount:
         raise refuse(
-            "amount", "amount-mismatch", said("Doesn't match: the trade comes to {0}.", amount)
+            "amount", "amount-mismatch", said("Does not match: the trade comes to {0}.", amount)
         )
     t = Transaction(
         id=record_id,
@@ -597,7 +597,7 @@ def _action_update(ctx, action: CorporateAction, body: CorporateActionRecord) ->
     raise refuse(
         None,
         "action-fixed",
-        "Can't change a corporate action: delete it, and record it again if it differs.",
+        "Cannot change a corporate action: delete it, and record it again if it differs.",
     )
 
 

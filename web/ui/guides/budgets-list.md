@@ -17,7 +17,7 @@ Which budget the other tabs show.
 
 ## Refresh
 
-Works the month's figures out again at once; they're kept once worked out, and worked out again
+Works the month's figures out again at once; they are kept once worked out, and worked out again
 on their own when anything they come from changes.
 
 ## Active and scenarios

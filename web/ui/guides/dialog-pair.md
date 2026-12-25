@@ -1,7 +1,7 @@
 # Pair Payback
 
 A deposit paired with spending awaiting being paid back: that much of the deposit pays it back, so
-it isn't income, and the spending stops being awaited.
+it is not income, and the spending stops being awaited.
 
 ## Deposits that may pay it back {#deposits}
 

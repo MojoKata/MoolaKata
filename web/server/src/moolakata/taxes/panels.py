@@ -1547,7 +1547,7 @@ def issues(s: Session, book: TaxBook, rows: list[Row], washes: list[Wash] = ()) 
                 text = (
                     f"{a.name}: {_qty(lot.quantity)} {inst.symbol} held on "
                     f"{lot.acquiredOn:%b %-d, %Y}, as a statement reported it: when it was "
-                    "bought, and its basis, aren't known"
+                    "bought, and its basis, are not known"
                 )
                 link = f"/ui/accounts/{a.id}/holdings"
                 unknown.append(

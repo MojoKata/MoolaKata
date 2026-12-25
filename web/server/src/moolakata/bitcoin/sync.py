@@ -415,7 +415,7 @@ def sync_all(server, ctx=None) -> str | None:
         except Exception:
             # One wallet's failure is its own: the others are still read.
             log.exception("bitcoin: reading wallet %s failed", account_id)
-            error = error or "a wallet couldn't be read; the server's log says why"
+            error = error or "a wallet could not be read; the server's log says why"
     if error:
         raise SourceError(error)
     return None
