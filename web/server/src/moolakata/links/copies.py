@@ -154,6 +154,14 @@ def record_restart(s) -> None:
         )
 
 
+def incoming_store(srv, link_id: str):
+    """The store of the files a peer delivers ahead of their change, in this server's own
+    folder: a delivery holds it busy until the file is named for the change to come."""
+    from .copy import server_folder
+
+    return srv.files.of(server_folder(srv.config.data_dir, link_id, "incoming"))
+
+
 def file_store(srv, link_id: str):
     """The store of the copy's staged files, in its hand-off (filestore.py): a pull, and an
     unlock's apply, hold it busy, so its sweep never takes a file a change being taken names."""
@@ -185,7 +193,7 @@ def orphans(srv, link_id: str) -> int:
 
     data_dir = srv.config.data_dir
     gone = len(file_store(srv, link_id).sweep(named, (".mkr", ".tmp")))
-    incoming = srv.files.of(server_folder(data_dir, link_id, "incoming"))
+    incoming = incoming_store(srv, link_id)
     gone += len(incoming.sweep(lambda: set(DELIVERED.names(link_id)), (".mkr", ".tmp")))
     fetching = srv.files.of(server_folder(data_dir, link_id, "fetching"))
     return gone + len(fetching.sweep(set, (".tmp",)))

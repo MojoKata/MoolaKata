@@ -1657,9 +1657,7 @@ def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetche
     """§4.3.4, S11.4: a receipt the peer sent before the change naming it is the change's,
     under the name it was kept by; it is neither fetched nor waited for, and nothing is held
     for the link once the change is taken. The answer is the change's `have`."""
-    from moolakata.links import routes
-
-    from moolakata.links import receive
+    from moolakata.links import receive, routes
 
     src = Source()
     link_id = _link(server, peerKey=src.public, copyPublicKey="Y29weQ")

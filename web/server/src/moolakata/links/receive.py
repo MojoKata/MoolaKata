@@ -540,7 +540,9 @@ MISSING_PER_EXCHANGE = 20  # the files not yet arrived asked for again at one ex
 def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
     """The files not yet arrived, asked for again (S11.4), the longest waiting first, but those
     `tried` already in this exchange; then each fetched one placed in the copy if it is open.
-    Returns how many arrived."""
+    A file whose blob is gone, whatever took it, is one not arrived. Returns how many
+    arrived."""
+    _lost(srv, link_id)
     with srv.db.read(unscoped="links.receive: fetch missing") as s:
         rows = list(
             s.scalars(
@@ -573,6 +575,28 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
     _recorded(srv, link_id, stored, failed)
     place_arrived(srv, link_id)
     return len(stored)
+
+
+def _lost(srv, link_id: str) -> None:
+    """The files whose staged blob is no longer there, whatever took it: not arrived again,
+    to be fetched (S11.4)."""
+    d = copy_files_dir(srv, link_id)
+    with srv.db.tx(unscoped="links.receive: lost") as s:
+        for row in s.scalars(
+            ordered(
+                select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.blobName.is_not(None)),
+                "default",
+            )
+        ).all():
+            if not (d / row.blobName).is_file():
+                row.blobName = None
+                row.missedAt = row.missedAt or clock.now()
+
+
+def copy_files_dir(srv, link_id: str):
+    from .copy import handoff
+
+    return handoff(srv.config.data_dir, link_id, "files")
 
 
 def place_arrived(srv, link_id: str) -> None:

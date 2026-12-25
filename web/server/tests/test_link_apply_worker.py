@@ -252,7 +252,10 @@ def test_a_worker_that_dies_on_a_change_three_times_has_it_set_aside(server, loc
         assert len(changes.waiting(server.config.data_dir, link_id)) == 1
     with pytest.raises(changes.ChangeError) as e:
         changes.apply(server, link_id)
-    assert str(e.value) == "The change waiting next stopped its worker 3 times, so it is set aside."
+    assert str(e.value) == (
+        "The change waiting next cannot be applied: it stopped its worker 3 times, so it is set "
+        "aside."
+    )
     link = _link(server, link_id)
     assert link.refusal == str(e.value) and link.needsFull and link.applyDeaths == 0
     assert changes.waiting(server.config.data_dir, link_id) == []
@@ -539,8 +542,10 @@ def _set_blob(server, link_id, fid, name) -> None:
 
 
 def test_nothing_is_placed_while_the_copy_is_locked_or_its_release_cant_run(
-    server, locked, monkeypatch
-):  # noqa: F811
+    server,
+    locked,
+    monkeypatch,  # noqa: F811
+):
     link_id, _, open_copy = locked
     sent = _jobs(monkeypatch)
     receive.place_arrived(server, link_id)

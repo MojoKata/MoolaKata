@@ -124,8 +124,8 @@ def _keep(server, link_id: str, change: dict) -> None:
     """The change in the copy's inbox as a pull keeps it (link-protocol.md §4.4)."""
     from ..links.copy import private
 
-    d = private(server.config.data_dir, link_id, "inbox")
-    changes.keep(d, link_id, "0000000001", change, {}, keys.unb64(public_of(DEV_COPY_KEY)))
+    d = private(server.config.data_dir, link_id, "handoff", "inbox")
+    changes.keep(d, link_id, "0000000001", change, keys.unb64(public_of(DEV_COPY_KEY)))
 
 
 def _months(n: int, end: float, start: float) -> list[dict]:

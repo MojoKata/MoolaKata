@@ -736,10 +736,10 @@ def test_a_linked_receipts_type_comes_from_its_bytes(tmp_path):
     """What a source calls a file never decides how it is shown (S11.9.6.5): a page with a
     script is unknown, a PNG a PNG, once the copy opens what its source sealed; and a thumbnail
     is kept only as an image."""
+    import hashlib
+
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     from test_receipts import png
-
-    import hashlib
 
     from moolakata.links import sealed
 
