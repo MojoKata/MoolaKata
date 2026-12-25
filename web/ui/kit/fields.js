@@ -3,7 +3,7 @@
 import { cloneElement, createContext, isValidElement } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
-import { amountsHidden, Amt, refusal, said } from './amount.js';
+import { amountsHidden, Amt, awayFrom, problems, refusal, said } from './amount.js';
 import { slug } from './format.js';
 import { Icon } from './icon.js';
 import { Picker, ServerPicker } from './picker.js';
@@ -935,9 +935,10 @@ export function Seg({ value, onChange, options, label, disabled = [], readonly, 
 export function FormError({ error, shown = [] }) {
   if (!error) return null;
   const errs = (error.errors || []).filter((/** @type {any} */ e) => !shown.includes(e.field));
+  // Away from their fields, each names its field where its words don't (S12.15.4).
   const text = errs.length
     ? errs.map((/** @type {any} */ e, /** @type {number} */ i) =>
-      html`${i ? ' ' : ''}${said(refusal(e))}`
+      html`${i ? ' ' : ''}${said(awayFrom({ field: e.field, message: refusal(e) }))}`
     )
     : error.message;
   if (error.errors?.length && !errs.length) return null;
@@ -947,11 +948,12 @@ export function FormError({ error, shown = [] }) {
 }
 
 /**
- * The message for a field from an ApiError, if any.
+ * The refusal at a field from an ApiError, if any: every problem found there, listed when
+ * there are several (S12.15.4).
  * @param {any} error
  * @param {string} field
  */
 export function errAt(error, field) {
-  const e = error?.errors?.find((/** @type {any} */ x) => x.field === field);
-  return e ? refusal(e) : null;
+  const at = (error?.errors || []).filter((/** @type {any} */ x) => x.field === field);
+  return at.length ? problems(at.map(refusal)) : null;
 }

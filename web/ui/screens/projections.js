@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
-import { said } from '../kit/amount.js';
+import { awayFrom, said } from '../kit/amount.js';
 import { api } from '../api/client.js';
 import { useApi, useList, useSubmit } from '../app/hooks.js';
 import { date, money } from '../kit/format.js';
@@ -418,9 +418,13 @@ export function Projected({ x }) {
   `;
 }
 
+/** The inputs' names on the screen, for a refusal said away from its field (S12.15.4). */
+const LABELS = { builtOn: 'Built on' };
+
 /**
  * Why it can't be worked out yet, in place of its figures: a person it names without a birth
- * year, or gone (R3.11, S10.10). Each is refused at its field at Run until set.
+ * year, or gone (R3.11, S10.10). Each is refused at its field at Run until set; here, away from
+ * it, each names its field where its words don't (S12.15.4).
  * @param {{ x: any }} p
  */
 export function Unready({ x }) {
@@ -431,7 +435,7 @@ export function Unready({ x }) {
         <${Icon} name="alert" />
         <div>Not worked out:<ol
         class="asks">${x.result.unready.map((/** @type {any} */ u) =>
-          html`<li>${u.message}</li>`
+          html`<li>${said(awayFrom(u, LABELS))}</li>`
         )}</ol></div>
       </div>
     </div>
@@ -1208,7 +1212,9 @@ function MakeActive({ close, p }) {
     } catch (e) {
       if (/** @type {any} */ (e)?.code !== 'confirm-needed') throw e;
       asks.reload();
-      throw new Error('Another plan became active meanwhile: it is named above now.');
+      throw new Error(
+        'Cannot make this plan active: another plan became active meanwhile, and is named above now.',
+      );
     }
     close(true);
   });
