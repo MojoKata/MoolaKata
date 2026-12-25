@@ -234,7 +234,7 @@ def test_keys_moolakata_cant_read_are_refused_in_its_words_and_nothing_is_kept(
         core.pair(code)
     assert e.value.code == "keys-invalid"
     assert e.value.message == (
-        "The connector's keys can't be read; update the connector and pair again."
+        "The connector's keys cannot be read; update the connector and pair again."
     )
     assert core.pairing is None and not (tmp_path / "data" / "pairing.json").exists()
     assert admin.get("/ui/api/settings/connector").json()["state"] == "pairing"

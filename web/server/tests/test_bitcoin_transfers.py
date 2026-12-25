@@ -72,7 +72,7 @@ def test_two_wallets_sides_pair_by_their_transaction_whatever_their_dates(server
         sync.record(s, hot, [SENT])
         sync.record(s, cold, [GOT])
         _side(s, cold, "btc:" + "a" * 64).date += dt.timedelta(days=9)
-        assert btcmatch.propose(s, me) == 1, "one transaction on the chain: days don't matter"
+        assert btcmatch.propose(s, me) == 1, "one transaction on the chain: days do not matter"
 
 
 def test_two_different_transactions_never_pair_however_close(server):

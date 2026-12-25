@@ -247,6 +247,8 @@ def _plan_refusals(**fields) -> list[tuple]:
         ),
         ({"name": "Two\nlines"}, [("name", "name-invalid", "ONE_LINE")]),
         ({"month": 0}, [("month", "date-invalid", "Must be a month from 1 to 12.")]),
+        ({"month": None}, [("month", "date-invalid", "This field is required.")]),
+        ({"day": None}, [("day", "day-invalid", "This field is required.")]),
         ({"month": 4, "day": 31}, [("day", "day-invalid", "Must be a day its month has.")]),
         ({"year": 1899}, [("year", "year-invalid", "Must be a year from 1900 to 2126.")]),
         ({"leadDays": 121}, [("leadDays", "lead-invalid", "Must be 0 to 120 days.")]),
@@ -416,7 +418,7 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of_in_word
         (
             "readers",
             "reader-receives",
-            "Can't include Ann: someone this plan is for is a user of their server, and a plan "
+            "Cannot include Ann: someone this plan is for is a user of their server, and a plan "
             "never goes there.",
         ),
     ]
@@ -425,7 +427,7 @@ def test_a_plan_never_goes_to_a_server_one_of_its_receivers_is_a_user_of_in_word
 def test_a_plan_with_no_giver_but_receivers_is_refused_in_words(doe, admin_client):
     solo = make(admin_client, "Group", name="Just John", memberIds=[doe.john_id]).json()["id"]
     r = make(doe.jane, "GfPln", receivers=[doe.john_p], givers=[], giverGroups=[solo])
-    assert said(r) == [("givers", "givers-missing", "At least one giver, who isn't a receiver.")]
+    assert said(r) == [("givers", "givers-missing", "At least one giver, who is not a receiver.")]
 
 
 def test_givers_and_readers_gone_since_stay_and_those_after_them_are_still_checked(doe):
@@ -800,7 +802,7 @@ def test_a_budget_stays_with_its_plan_in_words(doe):
     p = plan(doe.jane, [doe.lisa], budget="100")
     other = plan(doe.jane, [doe.bart])
     r = change(doe.jane, "GfBdg", p["budgets"][0], planId=other["id"])
-    assert said(r) == [("planId", "budget-fixed", "Can't move a budget to another plan.")]
+    assert said(r) == [("planId", "budget-fixed", "Cannot move a budget to another plan.")]
 
 
 def test_a_budget_deleted_is_not_found(doe):

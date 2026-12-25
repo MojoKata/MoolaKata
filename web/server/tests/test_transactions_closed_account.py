@@ -46,7 +46,7 @@ def test_a_transaction_dated_after_its_account_closed_is_refused_at_its_date(jan
     a = new_account(c, name="Checking")["id"]
     path = f"/ui/api/accounts/{a}"
     saved(edit(c, "Acct", path, closedOn="2026-10-15"))
-    words = "A closed account's transaction can't be dated after it closed (Oct 15, 2026)."
+    words = "A closed account's transaction cannot be dated after it closed (Oct 15, 2026)."
     late = make(c, "Txn", accountId=a, date="2026-10-16", amount="-1.00", payee="Late")
     assert _refused(late) == (("date", "date-after-closing", words),)
     t = add(c, a, "-1.00", "2026-10-15", payee="On the day")
@@ -121,7 +121,7 @@ def test_a_files_new_line_dated_after_the_account_closed_refuses_the_import(clos
     assert _import(closed, late).matched == 1
 
 
-WORDS = "A closed account's transaction can't be dated after it closed (Oct 15, 2026)."
+WORDS = "A closed account's transaction cannot be dated after it closed (Oct 15, 2026)."
 
 
 def test_each_account_closed_in_one_save_is_checked_against_its_own_transactions(jane):
@@ -327,6 +327,6 @@ def test_each_transaction_of_one_save_is_held_to_its_account_closing(jane):
             "fields": {"accountId": a, "date": day, "amount": "-1.00", "payee": "Shop"}}
            for i, day in ((new_id("Txn"), "2026-10-14"), (later, "2026-10-16"))]  # fmt: skip
     r = c.post("/ui/api/save", json={"ops": ops})
-    words = "A closed account's transaction can't be dated after it closed (Oct 15, 2026)."
+    words = "A closed account's transaction cannot be dated after it closed (Oct 15, 2026)."
     assert _refused(r) == (("date", "date-after-closing", words),)
     assert [e["id"] for e in r.json()["errors"]] == [later]

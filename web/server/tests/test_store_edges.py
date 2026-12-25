@@ -626,7 +626,7 @@ def test_a_backups_time_comes_from_its_manifest(keyed_config):
     b = _folder_copy(keyed_config, "moolakata-20261001-000000")
     manifest = {"made": "2026-10-01T00:00:00+00:00", "files": {}}
     (b / "manifest.json").write_text(json.dumps({k: v for k, v in manifest.items() if k != "made"}))
-    with pytest.raises(RefuseStart, match="manifest doesn't say when it was made"):
+    with pytest.raises(RefuseStart, match="manifest does not say when it was made"):
         maintenance.made_of(b)
     (b / "manifest.json").write_text(json.dumps(manifest))
     renamed = b.with_name("moolakata-latest")
@@ -719,7 +719,7 @@ def test_receipts_under_a_replaced_keyring_of_another_phrase_take_that_phrase(
     )
     with pytest.raises(RefuseStart, match="its phrase is needed to re-wrap them"):
         maintenance._rewrap_restored(keyed_config, aside, master_key, None)
-    with pytest.raises(RefuseStart, match="that phrase doesn't open the replaced keyring"):
+    with pytest.raises(RefuseStart, match="that phrase does not open the replaced keyring"):
         maintenance._rewrap_restored(keyed_config, aside, master_key, lambda q: os.urandom(16))
     asked = []
     assert (
@@ -1270,7 +1270,7 @@ def test_a_copy_whose_database_opens_under_neither_key_is_left_and_the_run_goes_
     before = (folder / "keyring").read_bytes()
     store.db.dispose()
     done = journaled.at_once(keyed_config, master_key, {folder.name: "reencrypt"}, "host")
-    assert done["copies"][folder.name] == "left: its database doesn't open under its keyring"
+    assert done["copies"][folder.name] == "left: its database does not open under its keyring"
     assert (folder / "keyring").read_bytes() == before
     assert sorted(p.name for p in folder.iterdir()) == ["keyring", "moolakata.db"]
 

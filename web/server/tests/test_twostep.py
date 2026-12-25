@@ -377,7 +377,7 @@ def test_a_wrong_code_while_turning_it_on_is_refused_at_the_code_with_the_words_
     good = {code(seed, offset) for offset in (-1, 0, 1)}
     wrong = next(w for w in ("000000", "111111", "222222", "333333") if w not in good)
     r = c.post("/ui/api/profile/two-step/confirm", json={"code": wrong})
-    words = "That code isn't right: check the app shows this server's name, and the phone's clock."
+    words = "That code is not right: check the app shows this server's name, and the phone's clock."
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (422, "code-wrong", words)
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == ("code", "code-wrong", words)
@@ -451,7 +451,7 @@ def test_turning_it_off_keeps_nothing_of_it_and_tells_the_admins_and_the_user(se
     assert (mail["To"], mail["Subject"]) == ("jane@home.lan", "Two-step sign-in was turned off")
     assert mail.get_content().endswith(
         "was just turned off. Signing in now needs only your password.\n\n"
-        "If you didn't do this, tell an admin.\n"
+        "If you did not do this, tell an admin.\n"
     )
 
 
@@ -468,7 +468,7 @@ def test_an_admins_reset_is_logged_as_the_admins_doing_and_tells_the_user_how_to
     assert mail["To"] == "jane@home.lan"
     assert mail.get_content().endswith(
         "was just turned off. Ada Admin, an admin, turned it off for you. Sign in with your "
-        "password, and turn it on again in Profile.\n\nIf you didn't do this, tell an admin.\n"
+        "password, and turn it on again in Profile.\n\nIf you did not do this, tell an admin.\n"
     )
 
 

@@ -282,7 +282,7 @@ def test_a_paragraph_around_a_value_is_found():
 # action, a result the screen works out, a state line, a tour's step. Each by its file and words
 # in it, so a new one is a choice made here.
 AROUND_VALUES = {
-    ("components/draft-form.js", "isn't saved. Save it, or discard"),  # Save Your Changes?
+    ("components/draft-form.js", "is not saved. Save it, or discard"),  # Save Your Changes?
     ("components/edu.js", "five-year election"),  # a year's figure worked out from an election
     ("components/links.js", "Its certificate changed to"),  # a security prompt: its fingerprint
     ("components/loan.js", "already holds this payment"),  # the save's consequence: paired
@@ -291,7 +291,7 @@ AROUND_VALUES = {
     ("components/taxpanels.js", "at the end of last year ÷"),  # an RMD worked out
     ("components/taxpanels.js", "Last year's total tax:"),  # figures worked out, each labeled
     ("components/tour.js", "uses you can see"),  # a tour's step (S12.17)
-    ("components/tour.js", "more you can't see"),  # a tour's step
+    ("components/tour.js", "more you cannot see"),  # a tour's step
     ("components/tour.js", "Nothing uses it:"),  # a tour's step
     (
         "screens/account.js",
@@ -300,16 +300,16 @@ AROUND_VALUES = {
     ("screens/budgets.js", "paid for a reserve"),  # the money to move, worked out
     ("screens/import.js", "below the rows"),  # what the mapping read: lines left out
     ("screens/import.js", "read from its text layer"),  # a statement's state: how it was read
-    ("screens/import.js", "don't add up to the summary's"),  # a check worked out, before Save
+    ("screens/import.js", "do not add up to the summary's"),  # a check worked out, before Save
     ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
     ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
     ("screens/linked.js", "as of their last sync"),  # a count's state
     ("screens/linked.js", "by a newer MoolaKata"),  # a state: items this one can't show
-    ("screens/linked.js", "which this server can’t show yet"),  # a state: what's missing
+    ("screens/linked.js", "which this server cannot show yet"),  # a state: what's missing
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
-    ("screens/settings.js", "more in accounts you don't see"),  # symbols counted, not named
+    ("screens/settings.js", "more in accounts you do not see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send
     ("screens/signin.js", "can ask for an account"),  # the answer to Request Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
@@ -358,7 +358,7 @@ const WHY = 'Its latest valuation is over a year old now.';"""
 # AROUND_VALUES keep are kept here too.
 KEPT = {
     ("components/categories.js", "No budget you can see"): "the merge's consequence: none",
-    ("components/items.js", "… fine oz × spot"): "a value worked out, or why it isn't yet",
+    ("components/items.js", "… fine oz × spot"): "a value worked out, or why it is not yet",
     ("components/loan.js", "… · on or after the start"): "a row's state: it fits the start now",
     ("components/loan.js", "can be dropped on request"): "PMI's state, with its date",
     ("components/receipt.js", "Read from the PDF's text layer"): "how this receipt was read",
@@ -464,11 +464,11 @@ SUBTITLES = {
     ("screens/signup-confirm.js", "Ask for an account again"),  # an expired link's remedy
     ("screens/signup-confirm.js", "Your email is confirmed; the username"),  # the request's state
     ("screens/welcome.js", "Ask an admin to send a new one"),  # an expired invitation's remedy
-    ("screens/new-server.js", "They're shown here once"),  # the consequence of going on
+    ("screens/new-server.js", "They are shown here once"),  # the consequence of going on
     ("screens/signin.js", "An admin switched it off"),  # the account's state
     ("screens/signin.js", "Your session ended"),  # the answer to a session that expired
-    ("screens/signin.js", "Changes you hadn't saved"),  # what a session that ended cost
-    ("screens/locked.js", "Changes you hadn't saved"),  # what the lock cost
+    ("screens/signin.js", "Changes you had not saved"),  # what a session that ended cost
+    ("screens/locked.js", "Changes you had not saved"),  # what the lock cost
 }
 
 

@@ -37,7 +37,7 @@ def test_an_answer_unsigned_or_from_a_clock_a_minute_off_is_refused(scheme, who)
             signing.verify_answer(b"", 200, b"{}", asked, headers, scheme=scheme)
         assert (e.value.code, e.value.message) == (
             "answer-unsigned",
-            f"The {who}'s answer wasn't signed.",
+            f"The {who}'s answer was not signed.",
         )
     signed = signing.sign_answer(k, 200, b"{}", asked, now=1000, scheme=scheme)
     public = keys.raw_public(k.public_key())
@@ -152,7 +152,7 @@ def test_a_hello_that_isnt_a_moolakata_servers_is_refused(peer):
         client.hello(srv, ADDRESS)
     assert (e.value.code, e.value.message) == (
         "not-moolakata",
-        "https://peer.test doesn't answer as a MoolaKata server.",
+        "https://peer.test does not answer as a MoolaKata server.",
     )
 
 
@@ -163,7 +163,7 @@ NONE_SHOWN = "it gave no reason this server shows"
     ("message", "reason"),
     [
         ("change 1 fails its signature check", "change 1 fails its signature check"),
-        ("  change 1 isn't in the shape of a change ", "change 1 isn't in the shape of a change"),
+        ("  change 1 is not in the shape of a change ", "change 1 is not in the shape of a change"),
         ("change <b>1</b> is <i>refused</i>", "change 1 is refused"),
         ("<script>alert(1)</script>change 1", "alert(1)change 1"),
         ('<a href="https://x.example">click</a> <!-- note -->', "click"),
@@ -256,7 +256,7 @@ def test_the_protocols_a_peer_says_it_speaks_are_quoted_only_as_shown():
     assert client.refusal("protocol-unsupported", 426, [2, 3]).startswith(
         "The other server speaks link protocol 2, 3; this one speaks"
     )
-    alone = "The other server doesn't answer this protocol."
+    alone = "The other server does not answer this protocol."
     assert client.refusal("protocol-unsupported", 426, list(range(100))) == alone
     assert client.refusal("protocol-unsupported", 426, ["<b>2</b>"]) == alone
 
@@ -279,7 +279,7 @@ def test_a_receipt_refused_or_unsigned_is_never_taken(peer):
         list(client.iter_file(srv, ADDRESS, public, "Rcpt_x", got))
     assert (e.value.code, e.value.message) == (
         "answer-unsigned",
-        "The linked server's answer wasn't signed.",
+        "The linked server's answer was not signed.",
     )
     assert got == [], "no digest is given for bytes no signature covers"
     digest = hashlib.sha256(b"sealed").hexdigest()
@@ -313,11 +313,11 @@ def test_a_receipt_sent_to_a_peer_unreachable_limiting_or_not_signing_is_refused
         raise httpx.ConnectError("down")
 
     answer(down)
-    assert send() == ("unreachable", "https://peer.test didn't answer (ConnectError).")
+    assert send() == ("unreachable", "https://peer.test did not answer (ConnectError).")
     answer(lambda r: httpx.Response(429, json={"code": "limit"}))
     assert send() == ("limit", "The other server is limiting calls; it is asked again later.")
     answer(lambda r: httpx.Response(200, json={"ok": True}))
-    assert send() == ("answer-unsigned", "The linked server's answer wasn't signed.")
+    assert send() == ("answer-unsigned", "The linked server's answer was not signed.")
     seen = []
 
     def kept(r):
@@ -350,7 +350,7 @@ def test_a_receipt_not_shared_or_not_sealable_is_refused_not_shared(link_side, m
 
     assert _post(link_side, "/link/v1/file", {"id": "Rcpt_x"}) == (
         403,
-        {"code": "not-shared", "message": "That receipt isn't shared."},
+        {"code": "not-shared", "message": "That receipt is not shared."},
     )
     monkeypatch.setattr(serve, "allowed_file", lambda srv, link_id, rid: True)
     assert _post(link_side, "/link/v1/file", {"id": "Rcpt_x"}) == (
@@ -388,7 +388,7 @@ def test_an_answer_failing_on_a_link_error_of_its_own_is_a_server_error(link_sid
         500,
         {
             "code": "server-error",
-            "message": "Can't answer: this call failed here, and it is logged.",
+            "message": "Cannot answer: this call failed here, and it is logged.",
         },
     )
 
@@ -417,7 +417,7 @@ def _a_link(srv, state="active") -> str:
 @pytest.mark.parametrize(
     ("code", "why"),
     [
-        ("xyz", "That isn't a MoolaKata link code: it starts mkl1."),
+        ("xyz", "That is not a MoolaKata link code: it starts mkl1."),
         ("mkl1.a", "The link code is damaged: copy it again whole."),
         ("mkl1." + keys.b64(b"[1]"), "The link code is damaged: copy it again whole."),
         (
@@ -705,7 +705,7 @@ def test_joining_from_a_dev_server_may_reach_the_inviting_one_on_this_machine(
     assert _refused(r) == (
         422,
         "not-moolakata",
-        "https://peer.test doesn't answer as a MoolaKata server.",
+        "https://peer.test does not answer as a MoolaKata server.",
     )
     assert reached == ["peer.test"]
     hosts, named = server.guard.snapshot()
@@ -715,7 +715,7 @@ def test_joining_from_a_dev_server_may_reach_the_inviting_one_on_this_machine(
 def test_resuming_a_link_that_isnt_paused_is_refused_in_its_words(server, admin_client):
     link_id = _a_link(server)
     r = admin_client.post(f"/ui/api/settings/links/{link_id}/resume")
-    assert _refused(r) == (422, "state-invalid", "A link that is active can't be active.")
+    assert _refused(r) == (422, "state-invalid", "A link that is active cannot be active.")
 
 
 def test_what_is_shared_from_here_leaves_out_an_item_since_deleted(server, admin_client):

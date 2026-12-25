@@ -244,8 +244,8 @@ def test_left_out_by_one_who_writes_the_budget_and_counted_again(server, frozen)
     others = [make(john, "Bdgt", name=n, accountIds=[]).json()["id"] for n in ("Other", "Third")]
     r = change(john, "Txn", t, leftOutOf={"add": others, "remove": []})
     assert sorted(_errors(r)) == [
-        ("leftOutOf", "not-in-budget", "Other doesn't count it."),
-        ("leftOutOf", "not-in-budget", "Third doesn't count it."),
+        ("leftOutOf", "not-in-budget", "Other does not count it."),
+        ("leftOutOf", "not-in-budget", "Third does not count it."),
     ]
     t = saved(change(john, "Txn", t, leftOutOf={"add": [b["id"]], "remove": []}))
     t = saved(change(john, "Txn", t, leftOutOf={"add": [], "remove": [b["id"]]}))
@@ -345,7 +345,7 @@ def test_a_half_matched_elsewhere_is_taken_unless_this_save_made_it(server, froz
     assert _paired(c, paid["id"]) == out["id"]
     moved = add(c, sav["id"], "-500.00", "2026-10-01")
     r = edit(c, "Txn", f"/ui/api/transactions/{moved['id']}", transferWithId=paid["id"])
-    assert _errors(r) == [("transferWithId", "transfer-taken", "That transaction isn't free.")]
+    assert _errors(r) == [("transferWithId", "transfer-taken", "That transaction is not free.")]
     assert (_paired(c, paid["id"]), _paired(c, moved["id"])) == (out["id"], None)
     # Made in one save: the card's half matches the checking on its own, then is named.
     early = add(c, chk["id"], "-700.00", "2026-10-01")
@@ -433,7 +433,7 @@ def test_a_transaction_keeps_its_account_holding_and_contract_each_refused_on_it
     ):
         r = edit(c, "Txn", path, **{field: value})
         assert _errors(r) == [
-            (field, "transaction-fixed", "Can't change a transaction's account or holding.")
+            (field, "transaction-fixed", "Cannot change a transaction's account or holding.")
         ], field
     assert c.get(path).json()["version"] == buy["version"]
 
@@ -624,7 +624,7 @@ def test_a_part_keeps_its_transaction_and_who_owes_it_is_kept_without_spaces(ser
     ]
     r = change(c, "Split", parts[0], transactionId=other)
     assert _errors(r) == [
-        ("transactionId", "split-fixed", "Can't move a part to another transaction.")
+        ("transactionId", "split-fixed", "Cannot move a part to another transaction.")
     ]
 
 

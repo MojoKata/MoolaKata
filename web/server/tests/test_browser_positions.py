@@ -668,7 +668,7 @@ def test_a_roll_is_proposed_and_kept_or_left_on_its_own(browser, household, keep
     said = f"the day a leg of {shown['name']} on {sym} closed. Keep it in the strategy?"
     assert said in notice.inner_text()
     assert notice.locator("b").inner_text() == shown["name"] != ""
-    yes, no = "Yes, keep it in the strategy", "No, it isn't a roll"
+    yes, no = "Yes, keep it in the strategy", "No, it is not a roll"
     notice.get_by_role("button", name=yes if keep else no).click()
     toast(page, "Rolled into the strategy" if keep else "Left on its own", problems)
     wait(page, f'.notice:has-text("in Rolled {sym}")', problems, state="detached")

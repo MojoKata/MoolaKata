@@ -143,7 +143,7 @@ def test_a_stock_sale_picks_its_lots_in_the_trade_dialog(browser, household):
     page.fill("#f-price", "250")
     expect(lot_row(page, NEWER)).to_have_count(1)
     take_from(page, NEWER, "8")
-    line = "8 of 12 picked. What isn't picked goes by the account's method: LIFO."
+    line = "8 of 12 picked. What is not picked goes by the account's method: LIFO."
     expect(page.locator(".dialog").get_by_text(line, exact=True)).to_be_visible()
     cash_line(page, "Received: $3,000.00.")
     page.click(".dialog footer button.primary")
@@ -181,13 +181,13 @@ def test_a_saved_picks_take_emptied_goes_and_typed_again_comes_back(browser, hou
     expect(lot_row(page, NEWER)).to_have_count(1)
     status = page.locator(".dialog fieldset [role=status]")
     expect(status).to_have_text(
-        "8 of 12 picked. What isn't picked goes by the account's method: FIFO."
+        "8 of 12 picked. What is not picked goes by the account's method: FIFO."
     )
     take_from(page, NEWER, "")
     expect(status).to_have_text("None picked: the account's lot method chooses.")
     take_from(page, NEWER, "6")
     expect(status).to_have_text(
-        "6 of 12 picked. What isn't picked goes by the account's method: FIFO."
+        "6 of 12 picked. What is not picked goes by the account's method: FIFO."
     )
     page.click(".dialog footer button.primary")
     wait(page, ".dialog", problems, state="detached")

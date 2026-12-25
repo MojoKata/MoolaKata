@@ -105,7 +105,7 @@ def test_the_welcome_makes_the_vault_from_three_words_typed_back(running):
     assert len(picks) == 3
     wrong = {"token": tb, **{f"word{n}": "zoo" for n in picks}}
     status, _, text = call(running, "POST", "/welcome/vault", wrong)
-    assert status == 422 and "aren’t the words shown" in text and not core.vault.exists()
+    assert status == 422 and "are not the words shown" in text and not core.vault.exists()
     status, _, text = call(running, "POST", "/welcome/words", {"token": tb})
     assert offered(text) == (tb, wb)  # Back shows the same words
     right = {"token": tb, **{f"word{n}": wb[n - 1] for n in picks}}
@@ -281,16 +281,16 @@ def test_a_pairing_code_that_leads_nowhere_is_refused_on_its_form(running, monke
     fp = "0" * 64
     damaged = "The pairing code is damaged: copy it whole."
     cases = [
-        ("nope", "That isn't a pairing code: it starts mkp1."),
+        ("nope", "That is not a pairing code: it starts mkp1."),
         ("mkp1.!!!", damaged),
         ("mkp1." + keys.b64(b"[1, 2]"), damaged),
         (pairing_code(a=7, f=fp, c="s"), damaged),
         (pairing_code(a="https://money.lan", f=None, c="s"), damaged),
         (pairing_code(a="http://money.lan", f=fp, c="s"), "is not https"),
-        (pairing_code(a="https://127.0.0.1:9", f=fp, c="s"), "can't be reached"),
+        (pairing_code(a="https://127.0.0.1:9", f=fp, c="s"), "cannot be reached"),
         (
             pairing_code(a=f"https://127.0.0.1:{port}", f=fp, c="s", t=pin),
-            "doesn't answer as a MoolaKata server",
+            "does not answer as a MoolaKata server",
         ),
     ]
     try:
@@ -406,7 +406,7 @@ def test_the_status_says_how_long_ago_and_how_the_connections_are(monkeypatch):
     assert counted(["ok", "failing"], locked=True) == "2, waiting for the unlock"
     text = page.status_rows({**base, "connections": {}})
     assert "c2f1 08aa 5e7d 91b3" in text and "not confirmed yet" in text
-    assert "2 min ago" in text and "MoolaKata isn’t answering" in text
+    assert "2 min ago" in text and "MoolaKata is not answering" in text
 
 
 def test_the_status_names_no_institution_connection_or_account(running, monkeypatch):

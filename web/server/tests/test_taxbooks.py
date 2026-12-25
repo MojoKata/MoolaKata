@@ -853,7 +853,7 @@ def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
     assert refused(2027, [a_id]) == (
         "filers",
         "filer-has-a-book",
-        "Already a filer: you're on 2027's tax book.",
+        "Already a filer: you are on 2027's tax book.",
     )
 
 
@@ -1000,7 +1000,7 @@ def test_a_filer_on_a_book_of_the_year_is_refused_naming_its_other_filer_by_firs
     assert (e["field"], e["code"], e["message"]) == (
         "filers",
         "filer-has-a-book",
-        "Already a filer: you're on 2026's tax book with John.",
+        "Already a filer: you are on 2026's tax book with John.",
     )
 
 
@@ -1019,7 +1019,7 @@ def test_a_filers_one_book_a_year_leaves_aside_the_book_it_is_asked_for(server, 
         assert (no.value.errors[0].field, no.value.code, no.value.detail) == (
             "bookId",
             "filer-has-a-book",
-            "Already a filer: you're on 2026's tax book.",
+            "Already a filer: you are on 2026's tax book.",
         )
 
 
@@ -1489,7 +1489,7 @@ def test_a_dependents_refusals_name_their_field_code_and_words(couple):
     assert refused(kid, months=-1) == [months]
     assert refused(kid, months=13) == [months]
     assert refused(kid, claimedAs="dependent", months=13) == [claimed, months]
-    assert refused(pa) == [("personId", "dependent-filer", "A filer isn't their own dependent.")]
+    assert refused(pa) == [("personId", "dependent-filer", "A filer is not their own dependent.")]
     assert refused(kid, accountIds=[new_id("Acct")]) == [
         ("accountIds", "account-not-counted", "Must be accounts this book counts.")
     ]
@@ -1876,10 +1876,10 @@ def test_a_filing_stays_in_its_book_and_never_amends_itself(couple):
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
     assert refused(bookId=other["id"]) == [
-        ("bookId", "filing-fixed", "Can't move a filing to another book.")
+        ("bookId", "filing-fixed", "Cannot move a filing to another book.")
     ]
     assert refused(form="1040-X", amendsId=f["id"]) == [
-        ("amendsId", "amends-itself", "A filing can't amend itself.")
+        ("amendsId", "amends-itself", "A filing cannot amend itself.")
     ]
 
 
@@ -2060,7 +2060,7 @@ def test_a_book_keeps_its_year_filers_and_whether_it_copied_last_year(couple):
     jane, john, a_id, b_id = couple
     book(john, 2026, [b_id])
     b = book(jane, 2026, [a_id])
-    fixed = "Can't change a book's year or filers."
+    fixed = "Cannot change a book's year or filers."
     for k, v in (("year", 2025), ("filers", [a_id, b_id]), ("fromLastYear", False)):
         r = change(jane, "TaxBk", b, **{k: v})
         assert r.status_code == 422, r.text

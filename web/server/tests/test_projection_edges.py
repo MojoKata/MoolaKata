@@ -147,7 +147,7 @@ def test_a_person_without_a_birth_year_is_refused_by_name(jane):
                               {"personId": "@john", "retireAge": 62}])  # fmt: skip
     refused(r, "inputs.people.1.birthYear")
     assert r.json()["errors"][0]["message"] == (
-        "John's birth year isn't set: it is set on Gifts › People."
+        "John's birth year is not set: it is set on Gifts › People."
     )
 
 
@@ -205,7 +205,7 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     assert now["result"]["answer"]["retireYear"] == 2045
     saved(change(jane, "Persn", jim, birthYear=None))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
-    words = "Jim's birth year isn't set: it is set on Gifts › People."
+    words = "Jim's birth year is not set: it is set on Gifts › People."
     assert now["result"]["unready"] == [{"field": "inputs.people.0.birthYear", "message": words}]
     assert now["result"]["answer"] is None and now["headline"] == words
     r = jane.post(f"/ui/api/projections/{p['id']}/activate")
@@ -244,7 +244,7 @@ def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
     r = _retire(sign_in(server, "john"))
     refused(r, "inputs.people.0.birthYear")
     assert r.json()["errors"][0]["message"] == (
-        "John's birth year isn't set: it is set in their Profile."
+        "John's birth year is not set: it is set in their Profile."
     )
 
 
@@ -326,7 +326,7 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
     r = car({"age": 10, "personId": sam})
     refused(r, "inputs.until.personId")
     assert r.json()["errors"][0]["message"] == (
-        "Sam Roe's birth year isn't set: choose a date, or set it."
+        "Sam Roe's birth year is not set: choose a date, or set it."
     )
     full = _median(jane, "savings", target, cash)
     # Lisa is 10 in 2028: nothing goes in from then.
@@ -477,7 +477,7 @@ def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
              inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING,
                      **SPENT, "firstYear": 2040, "until": {"age": 10}})  # fmt: skip
     refused(r, "inputs.until.age")
-    assert r.json()["errors"][0]["message"] == "Kid Doe's birth year isn't set: choose a date."
+    assert r.json()["errors"][0]["message"] == "Kid Doe's birth year is not set: choose a date."
 
 
 def test_an_education_goal_saves_until_a_date_before_school(jane):
@@ -2131,7 +2131,7 @@ def test_a_projection_keeps_its_goal_refused_at_its_goal_saying_so(jane):
     p = made(_retire(jane))
     r = change(jane, "Prjct", p, goal="education", name="Schooling")
     assert r.status_code == 422, r.text
-    words = "Can't change a projection's goal: make another."
+    words = "Cannot change a projection's goal: make another."
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("goal", "goal-fixed", words)
     ]
@@ -3599,7 +3599,7 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     kid = made(make(jane, "Persn", name="Kid Doe", sex="female"))
     inputs = {"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING, **SPENT}
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED, inputs=inputs)
-    words = "Kid Doe's birth year isn't set: it is set on Gifts › People."
+    words = "Kid Doe's birth year is not set: it is set on Gifts › People."
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
     assert got == [("inputs.beneficiary", "input-invalid", words)]

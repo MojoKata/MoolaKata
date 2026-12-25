@@ -55,7 +55,7 @@ def test_a_call_signed_by_another_key_than_it_names_is_refused():
     forged["mk-link-key"] = keys.b64(keys.raw_public(key.public_key()))
     assert _refused(Headers(forged)) == (
         "bad-signature",
-        "The call's signature doesn't match its key.",
+        "The call's signature does not match its key.",
     )
 
 

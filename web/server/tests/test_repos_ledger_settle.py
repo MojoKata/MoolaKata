@@ -109,7 +109,7 @@ def test_an_exercise_the_file_doesnt_describe_is_a_warning_and_its_trade_kept_as
                   Row(DAY, "exercise", D(0), fitId="X1", quantity=D(1), relFitId="B1"),
                   name="a.ofx")  # fmt: skip
     assert got.warnings == [
-        "An option exercised on Oct 1, 2026 wasn't recorded: The file doesn't describe the "
+        "An option exercised on Oct 1, 2026 was not recorded: The file does not describe the "
         "option. Settle it on Positions."
     ]
     aapl = s.query(Instrument).filter_by(symbol="AAPL").one()
@@ -130,7 +130,7 @@ def test_an_options_end_the_account_doesnt_hold_is_named_as_people_read_its_cont
     got = _import(book, Row(DAY, "expire", D(0), fitId="E1", security=CALL, quantity=D(1)),
                   name="a.ofx")  # fmt: skip
     assert got.warnings == [
-        "AAPL 18 Dec 26 250 C expired on Oct 1, 2026 wasn't recorded: Not open in this account. "
+        "AAPL 18 Dec 26 250 C expired on Oct 1, 2026 was not recorded: Not open in this account. "
         "Settle it on Positions."
     ]
 

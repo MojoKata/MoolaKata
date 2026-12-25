@@ -209,18 +209,18 @@ def test_esplora_pages_an_addresses_confirmed_transactions_25_at_a_time():
     e = _esplora(answer)
     got = e.history([FIRST])
     assert len(got) == 27 and sum(t.net for t in got) == 27_000
-    assert {t.confirmations for t in got} == {10, None}, "the unconfirmed one isn't counted"
+    assert {t.confirmations for t in got} == {10, None}, "the unconfirmed one is not counted"
 
 
 @pytest.mark.parametrize(
     "answer, words",
     [
-        (httpx.ConnectTimeout(f"/address/{FIRST}"), " didn't answer (ConnectTimeout)."),
+        (httpx.ConnectTimeout(f"/address/{FIRST}"), " did not answer (ConnectTimeout)."),
         (httpx.Response(429), " asked to slow down (429); it is tried again later."),
         (httpx.Response(400), " answered 400."),
         (httpx.Response(503), " answered 503."),
-        (httpx.Response(200, json=[{"status": {}}]), "'s answer couldn't be read (KeyError)."),
-        (httpx.Response(200, json={"txid": FIRST}), "'s answer couldn't be read (TypeError)."),
+        (httpx.Response(200, json=[{"status": {}}]), "'s answer could not be read (KeyError)."),
+        (httpx.Response(200, json={"txid": FIRST}), "'s answer could not be read (TypeError)."),
     ],
 )
 def test_an_explorers_failure_says_what_to_fix_without_naming_an_address(answer, words):
@@ -315,7 +315,7 @@ def _over_tls(monkeypatch, **cfg):
         (None, "Confirm the Electrum server's certificate in Settings › Bitcoin first."),
         (
             "00" * 32,
-            "The Electrum server's certificate isn't the one trusted: an admin confirms it in "
+            "The Electrum server's certificate is not the one trusted: an admin confirms it in "
             "Settings › Bitcoin.",
         ),
     ],
@@ -542,7 +542,7 @@ def test_an_electrum_answer_of_another_kind_than_asked_is_refused_naming_its_req
     e, _ = _connected(monkeypatch, lambda m, *p: wrong if m == method else answer(m, *p))
     with pytest.raises(sources.SourceError) as got:
         e.history([FIRST])
-    assert str(got.value) == f"The Electrum server's answer to {method} isn't what was asked."
+    assert str(got.value) == f"The Electrum server's answer to {method} is not what was asked."
 
 
 class Recorded(Wire):
@@ -587,8 +587,8 @@ def test_a_raw_transaction_is_asked_for_as_hex():
 @pytest.mark.parametrize(
     "refused, words",
     [
-        (ConnectionRefusedError(111, "Connection refused"), "node.lan:50001 didn't answer"),
-        (net.EgressRefused("node.lan is not a host"), "node.lan:50001 didn't answer"),
+        (ConnectionRefusedError(111, "Connection refused"), "node.lan:50001 did not answer"),
+        (net.EgressRefused("node.lan is not a host"), "node.lan:50001 did not answer"),
     ],
 )
 def test_an_electrum_server_that_cant_be_reached_says_so(monkeypatch, refused, words):
@@ -659,7 +659,7 @@ def test_an_electrum_servers_refusal_names_what_it_refused():
     [
         (
             httpx.ConnectError("refused"),
-            "The Bitcoin node at http://node.lan:8332 didn't answer (ConnectError).",
+            "The Bitcoin node at http://node.lan:8332 did not answer (ConnectError).",
         ),
         (httpx.Response(401), "The Bitcoin node refused the RPC user or password."),
         (httpx.Response(502, text="<html>Bad gateway</html>"), "The Bitcoin node answered 502."),
@@ -668,8 +668,8 @@ def test_an_electrum_servers_refusal_names_what_it_refused():
             "The Bitcoin node refused getblockchaininfo: Method not found",
         ),
         (_rpc({"chain": "test", "blocks": 1}), "The Bitcoin node follows test, not mainnet."),
-        (_rpc(["main"]), "The Bitcoin node's answer couldn't be read (AttributeError)."),
-        (_rpc({"chain": "main"}), "The Bitcoin node's answer couldn't be read (KeyError)."),
+        (_rpc(["main"]), "The Bitcoin node's answer could not be read (AttributeError)."),
+        (_rpc({"chain": "main"}), "The Bitcoin node's answer could not be read (KeyError)."),
     ],
 )
 def test_a_nodes_failure_says_what_to_fix(answer, words):

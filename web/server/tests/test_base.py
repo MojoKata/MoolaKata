@@ -212,7 +212,7 @@ def test_check_warns_without_failing_on_an_old_move(repo, moved, warns, capsys):
 def test_check_warns_when_the_pinned_digest_isn_t_recorded(repo, rec, capsys):
     (repo / "audit.json").write_text(json.dumps(rec))
     assert base.main(["base", "check"]) == 0
-    assert "isn't recorded in web/audit.json" in capsys.readouterr().out
+    assert "is not recorded in web/audit.json" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

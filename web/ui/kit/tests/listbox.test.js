@@ -62,7 +62,7 @@ Deno.test('the arrows open the list and move round it', () => {
   );
 });
 
-Deno.test('Home and End move the list while it is open, and are the caret’s while it isn’t', () => {
+Deno.test('Home and End move the list while it is open, and are the caret’s while it is not', () => {
   equal(listAction('Home', open(2), 3), { state: open(0), prevent: true, stop: false, pick: -1 });
   equal(listAction('End', open(0), 3), { state: open(2), prevent: true, stop: false, pick: -1 });
   equal(listAction('Home', closed, 3), { state: closed, prevent: false, stop: false, pick: -1 });

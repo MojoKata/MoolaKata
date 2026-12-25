@@ -1031,7 +1031,7 @@ def test_a_file_is_sealed_the_same_each_time_and_its_registry_names_that_blob(se
     gone = {"fileId": "Rcfil_missing", "fileName": "x.png"}
     moved = {**file, "sha256": "0" * 64}
     assert serve.fetch_entry(server, serve.sealing(server, link), moved, gone) is None, (
-        "a file whose bytes can't be read here is named in the change, not to fetch"
+        "a file whose bytes cannot be read here is named in the change, not to fetch"
     )
     _paired(server, link)  # another copy key: sealed otherwise
     other = serve.sealing(server, link)

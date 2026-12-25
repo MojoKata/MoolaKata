@@ -58,7 +58,7 @@ def test_settings_says_a_release_cant_show_yet_and_allows_downloads(page):
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         line = row.locator('[data-help="its-release"]')
         expect(line).to_contain_text("MoolaKata 1.6.0")
-        expect(line.locator(".pill")).to_have_text("can’t show yet")
+        expect(line.locator(".pill")).to_have_text("cannot show yet")
         line.get_by_role("button", name="Allow Downloads").click()
         toast(page, "Downloads allowed for doe-parents: fetching MoolaKata 1.6.0")
         assert len(posted) == 1
@@ -106,7 +106,7 @@ def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
 def test_settings_says_a_full_inbox_its_worker_couldnt_apply_is_tried_again(page):
     # S11.9.5.3, S11.9.5.5: unlocked with its release ready, a full inbox waits on its worker,
     # which couldn't start or open the copy; each exchange tries again.
-    _links(page, inboxFull="inbox full: its worker couldn't apply it", waiting=1000)
+    _links(page, inboxFull="inbox full: its worker could not apply it", waiting=1000)
     try:
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
@@ -115,7 +115,7 @@ def test_settings_says_a_full_inbox_its_worker_couldnt_apply_is_tried_again(page
         expect(pill).to_have_text("inbox full")
         expect(pill).to_have_attribute(
             "data-tip",
-            "No more data is pulled until its changes are applied: its worker couldn't apply "
+            "No more data is pulled until its changes are applied: its worker could not apply "
             "them, and each exchange tries again. What is shared and removed still arrives, and "
             "the next pull after the changes are applied carries on from here.",
         )
@@ -131,8 +131,8 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     def state(route):
         r = pass_on(route)
         body = r.json()
-        body.update(release="1.6.0-dev", releaseMissing="it isn't a published release")
-        body.update(inboxFull="inbox full: it isn't a published release", waiting=1000)
+        body.update(release="1.6.0-dev", releaseMissing="it is not a published release")
+        body.update(inboxFull="inbox full: it is not a published release", waiting=1000)
         route.fulfill(response=r, body=json.dumps(body))
 
     page.route(f"**/ui/api/linked/{link}", state)
@@ -140,15 +140,15 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
         visit(page, f"/ui/linked/{link}/")
         card = page.locator('.content [data-help="cant-show"]')
         expect(card).to_contain_text(
-            "doe-parents runs MoolaKata 1.6.0-dev, which this server can’t show yet: "
-            "it isn't a published release."
+            "doe-parents runs MoolaKata 1.6.0-dev, which this server cannot show yet: "
+            "it is not a published release."
         )
         # Its sync line at the inbox's cap says what applying it needs (S11.9.5.5, S12.10.6).
         expect(card.locator("p.small")).to_have_text(
-            re.compile(r"^synced .+ · inbox full: it isn't a published release$")
+            re.compile(r"^synced .+ · inbox full: it is not a published release$")
         )
         expect(page.locator(".side nav .nav-item")).to_have_count(0)
-        expect(page.locator(".topbar h1")).to_contain_text("Can’t Show Yet")
+        expect(page.locator(".topbar h1")).to_contain_text("Cannot Show Yet")
         wait_guide(page, "linked-cant-show")
     finally:
         _unroute(page)

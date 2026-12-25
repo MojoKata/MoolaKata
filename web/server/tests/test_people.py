@@ -145,7 +145,7 @@ def test_only_the_person_their_creator_or_an_admin_changes_them(server, two):
     r = remove(jane, "Persn", jane.get(f"/ui/api/persons/{mine}").json())
     assert r.status_code == 422
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        (None, "person-is-user", "Can't delete a user's person: make the user inactive.")
+        (None, "person-is-user", "Cannot delete a user's person: make the user inactive.")
     ]
 
 
@@ -467,7 +467,7 @@ def test_a_marriage_counts_once_either_spouse_confirms_it(server, two, admin_cli
     made = relate(admin_client, a, b, "spouse", fromDate="2009-11-02")
     assert make(admin_client, "GfPln", occasion="wedding", receivers=[a, b]).status_code == 200
     assert made["confirmed"] is False and {w["id"] for w in made["waitingFor"]} == {a, b}
-    assert counted() == (False, False, True), "gifts don't wait for it"
+    assert counted() == (False, False, True), "gifts do not wait for it"
     waiting = john.get("/ui/api/relationships").json()["items"][0]
     assert waiting["canConfirm"]
     done = john.post(f"/ui/api/relationships/{made['id']}/confirm").json()
@@ -543,7 +543,7 @@ def test_a_person_who_is_a_user_is_never_made_private(server, two, admin_client)
             (
                 "private",
                 "person-is-user",
-                "Can't make a user private: a user is seen by the whole household.",
+                "Cannot make a user private: a user is seen by the whole household.",
             )
         ]
     assert not jane.get(f"/ui/api/persons/{bob['id']}").json()["private"]

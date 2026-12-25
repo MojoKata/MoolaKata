@@ -517,7 +517,7 @@ def test_a_form_holding_changes_asks_before_discarding_them(browser, household):
     assert page.locator(".dialog-ask").count() == 0
     assert amount_shown(page) == "$12.00", "what was typed stays, at its places"
     page.mouse.click(5, 5)
-    assert page.locator(".dialog").count() == 1, "a click outside doesn't close it"
+    assert page.locator(".dialog").count() == 1, "a click outside does not close it"
     page.click(".dialog-x")
     asked_discard(page).click()
     wait(page, ".dialog", problems, state="detached")
@@ -2006,7 +2006,7 @@ def test_legs_proposed_together_are_grouped_or_turned_down_as_a_strategy(browser
     yes = 'button[aria-label="Yes, group them as a strategy"]'
     page.locator('.notice:has-text("on QQQ")').locator(yes).click()
     wait(page, '.toast:has-text("Grouped")', problems)
-    no = 'button[aria-label="No, they aren\'t a strategy"]'
+    no = 'button[aria-label="No, they are not a strategy"]'
     page.locator('.notice:has-text("on IWM")').locator(no).click()
     wait(page, '.toast:has-text("Left as they are")', problems)
     v = h.c.get("/ui/api/positions/strategies").json()

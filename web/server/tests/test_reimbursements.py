@@ -232,7 +232,7 @@ def test_a_pairing_names_live_spending_its_own_part_and_a_live_deposit(server, f
     r = change(c, "Rmbrs", pair, amount="6.00")
     e = r.json()["errors"][0]
     assert (r.status_code, e["code"]) == (422, "pairing-fixed")
-    assert e["message"] == "A pairing isn't changed: unpair it, and pair again."
+    assert e["message"] == "A pairing is not changed: unpair it, and pair again."
     assert remove(c, "Rmbrs", pair).status_code == 200
     r = remove(c, "Rmbrs", {**pair, "version": pair["version"] + 1})
     e = r.json()["errors"][0]

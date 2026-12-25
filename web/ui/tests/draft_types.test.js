@@ -52,7 +52,7 @@ Deno.test('a list of words is typed with commas; any other list is chosen', () =
   const words = { type: 'list', items: { type: 'text' } };
   equal(typeOf(words).parse(' a, b ,, c', words), { value: ['a', 'b', 'c'] });
   const ids = { type: 'list', items: { type: 'ref' } };
-  equal(typeOf(ids).parse('x', ids), { error: "Can't be typed: choose from the list." });
+  equal(typeOf(ids).parse('x', ids), { error: 'Cannot be typed: choose from the list.' });
   // A list whose items aren't declared compares and sends them as JSON.
   const bare = { type: 'list' };
   truthy(typeOf(bare).equal([{ a: 1 }], [{ a: 1 }], bare));

@@ -56,7 +56,7 @@ def test_a_links_calls_are_judged_as_the_link_clients_by_the_guard(wire):
             client.hello(srv, ADDRESS)
         assert (e.value.code, e.value.message) == (
             "unreachable",
-            "https://peer.test didn't answer (EgressRefused).",
+            "https://peer.test did not answer (EgressRefused).",
         ), named
     srv.guard.allow(["peer.test"], {"link": ["peer.test"]})
     assert client.hello(srv, ADDRESS) == HELLO
@@ -116,7 +116,7 @@ def test_a_receipt_crosses_a_link_up_to_the_largest_sealed_one_not_a_json_answer
         list(client.iter_file(srv, ADDRESS, public, "Rcpt_x", []))
     assert (e.value.code, e.value.message) == (
         "unreachable",
-        "https://peer.test didn't answer (ResponseTooLarge).",
+        "https://peer.test did not answer (ResponseTooLarge).",
     )
 
 
@@ -126,7 +126,7 @@ def test_a_link_address_keeps_its_path_without_the_slashes_that_end_it():
     assert client.checked_address("https://peer.test/mkX") == "https://peer.test/mkX"
 
 
-ALONE = "The other server doesn't answer this protocol."
+ALONE = "The other server does not answer this protocol."
 
 
 def test_a_peer_that_doesnt_answer_this_protocol_says_which_it_speaks_and_which_needs_updating():
@@ -221,7 +221,7 @@ def test_a_peer_that_cant_be_reached_is_named_by_its_address(wire):
         client.call(srv, ADDRESS + "/mk", PEER_PUBLIC, "/link/v1/ping")
     assert (e.value.code, e.value.message) == (
         "unreachable",
-        "https://peer.test/mk didn't answer (ConnectError).",
+        "https://peer.test/mk did not answer (ConnectError).",
     )
 
 
@@ -246,7 +246,7 @@ def test_an_answer_the_peers_key_didnt_sign_is_refused_saying_why(wire):
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
     assert (e.value.code, e.value.message) == (
         "answer-unsigned",
-        "The linked server's answer wasn't signed.",
+        "The linked server's answer was not signed.",
     )
 
 
@@ -313,7 +313,7 @@ def test_a_signed_answer_that_isnt_json_is_a_refusal_in_this_servers_words(linke
         client.call(srv, ADDRESS, PEER_PUBLIC, "/link/v1/ping")
     assert (e.value.code, e.value.message) == (
         "not-moolakata",
-        "https://peer.test answered with a body that isn't JSON.",
+        "https://peer.test answered with a body that is not JSON.",
     )
 
 
@@ -430,7 +430,7 @@ def test_a_receipts_peer_that_cant_be_reached_is_named_by_its_address(wire):
         list(client.iter_file(srv, ADDRESS + "/mk", PEER_PUBLIC, "Rcpt_x", []))
     assert (e.value.code, e.value.message) == (
         "unreachable",
-        "https://peer.test/mk didn't answer (ConnectError).",
+        "https://peer.test/mk did not answer (ConnectError).",
     )
 
 
@@ -577,5 +577,5 @@ def test_a_signed_refusal_of_a_delivered_receipt_that_isnt_json_names_the_peers_
         client.send_file(srv, ADDRESS, PEER_PUBLIC, RECEIPT_ID, path, digest)
     assert (e.value.code, e.value.message) == (
         "not-moolakata",
-        "https://peer.test answered with a body that isn't JSON.",
+        "https://peer.test answered with a body that is not JSON.",
     )

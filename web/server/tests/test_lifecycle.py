@@ -227,7 +227,7 @@ def test_an_event_a_links_state_doesnt_allow_is_refused_in_words_naming_the_stat
             lifecycle.step(state, False, "pause")
         assert (e.value.code, e.value.message) == (
             "state-invalid",
-            f"A link that is {said} can't take pause.",
+            f"A link that is {said} cannot take pause.",
         )
 
 

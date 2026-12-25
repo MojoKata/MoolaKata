@@ -756,10 +756,10 @@ def test_a_typed_balance_changes_in_place_and_one_from_a_file_never(server):
     r = change(c, "Anchr", an, accountId=other["id"])
     assert r.status_code == 422, r.text
     assert refusals(r) == [
-        ("accountId", "anchor-fixed", "Can't move a balance to another account.")
+        ("accountId", "anchor-fixed", "Cannot move a balance to another account.")
     ]
     tomorrow = (clock.today() + dt.timedelta(days=1)).isoformat()
-    future = [("date", "date-in-future", "A reported balance can't be in the future.")]
+    future = [("date", "date-in-future", "A reported balance cannot be in the future.")]
     r = change(c, "Anchr", an, date=tomorrow)
     assert (r.status_code, refusals(r)) == (422, future), r.text
     r = create(c, "Anchr", accountId=a["id"], date=tomorrow, balance="980.00")
@@ -830,7 +830,7 @@ REFUSED_WORDS = {
     "statementIntervalDismissed": "Must be an interval.",
     "withdrawalsAMonth": "Must be 1 to 99, or empty.",
     "hsaCoverage": "Must be self-only or family.",
-    "type": "Can't change an account's type.",
+    "type": "Cannot change an account's type.",
     "name": "This field is required.",
     "openingDate": "Must have both: an opening balance needs its date, and a date its balance.",
 }
@@ -1017,7 +1017,7 @@ def test_a_reconciliation_made_finished_stays_and_an_unfinished_one_may_go(serve
     done = saved(create(c, "Recon", finished=True, **fields))
     assert done["finishedAt"]
     stays = [
-        (None, "reconciled", "Can't change a reconciled period: it stays as it was reconciled.")
+        (None, "reconciled", "Cannot change a reconciled period: it stays as it was reconciled.")
     ]
     r = change(c, "Recon", done, statementBalance="90.00")
     assert (r.status_code, refusals(r)) == (422, stays), r.text
@@ -1520,7 +1520,7 @@ def test_a_split_is_of_a_known_transaction_not_a_trade_and_a_known_category(serv
     saved(remove(c, "Txn", gone))
     for txn in (new_id("Txn"), gone["id"]):  # the save finds no such record
         assert create(c, "Split", transactionId=txn, amount="-40.00").status_code == 404
-    trade = ("transactionId", "split-trade", "A trade isn't split across categories.")
+    trade = ("transactionId", "split-trade", "A trade is not split across categories.")
     unknown = ("categoryId", "category-unknown", "Must be a category from the list.")
     for txn, fields, refusal in (
         (bought["id"], {}, trade),

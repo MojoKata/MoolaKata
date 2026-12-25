@@ -181,7 +181,7 @@ def test_a_receipt_shared_to_read_is_kept_with_none_of_the_readers_things(server
         r,
         "receiptIds",
         "receipt-read-only",
-        "That receipt is shared with you to read: it can't be attached to anything else.",
+        "That receipt is shared with you to read: it cannot be attached to anything else.",
         403,
     )
 
@@ -477,7 +477,7 @@ def test_the_routes_refuse_at_their_field_or_status(server, jane, admin_client):
     refused(r, "file", "file-empty", "Empty file: choose one with something in it.", 422)
     made = {"op": "create", "entity": "Rcpt", "id": new_id("Rcpt"), "fields": {}}
     refused(jane.post("/ui/api/save", json={"ops": [made]}), None, "receipt-uploaded",
-            "Can't make a receipt here: upload its file.", 422)  # fmt: skip
+            "Cannot make a receipt here: upload its file.", 422)  # fmt: skip
     rid = upload(jane, png((8, 1, 8))).json()["id"]
     got = jane.get(f"/ui/api/receipts/{rid}").json()
     refused(change(jane, "Rcpt", got, payee="p" * 201), "payee", "payee-too-long",
@@ -521,7 +521,7 @@ def test_a_heic_photo_is_served_as_jpeg_drawn_in_the_worker(server, jane, monkey
     monkeypatch.setattr(parsing, "as_jpeg", broken)
     got = jane.get(f"/ui/api/receipts/{rid}/file")
     assert (got.status_code, got.json()["code"], got.json()["detail"]) == (
-        415, "receipt-unshowable", "The photo can't be shown: not a photo"
+        415, "receipt-unshowable", "The photo cannot be shown: not a photo"
     )  # fmt: skip
 
 
@@ -533,7 +533,7 @@ def test_a_file_lost_on_disk_is_refused_naming_no_path(server, jane):
     path.unlink()
     r = jane.get(f"/ui/api/receipts/{rid}/file")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
-        500, "receipt-unreadable", "The receipt's file can't be read."
+        500, "receipt-unreadable", "The receipt's file cannot be read."
     )  # fmt: skip
     assert str(server.config.receipts_dir) not in r.text
 
@@ -594,7 +594,7 @@ def test_a_receipt_shared_to_read_is_attached_to_nothing_refused_where_its_named
     rid = upload(jane, png((6, 2, 1))).json()["id"]
     saved(attach(jane, rid, t["id"]))
     john = john_reads(server, jane, acct["id"])
-    words = "That receipt is shared with you to read: it can't be attached to anything else."
+    words = "That receipt is shared with you to read: it cannot be attached to anything else."
     his = add(john, new_account(john, name="John's")["id"], "-42.18", "2026-10-02")
     refused(attach(john, rid, his["id"]), "receiptId", "receipt-read-only", words, 403)
     taxes = book(john, 2026, [user_id(server, "john")])
@@ -741,7 +741,7 @@ def test_a_receipt_shared_to_read_is_kept_with_none_of_the_readers_gifts_or_dona
     rid = upload(jane, png((8, 3, 1))).json()["id"]
     saved(attach(jane, rid, t["id"]))
     john = john_reads(server, jane, acct["id"])
-    words = "That receipt is shared with you to read: it can't be attached to anything else."
+    words = "That receipt is shared with you to read: it cannot be attached to anything else."
     g = gift(
         john, people=[person(john, "Lisa Doe")], status="given", occasionYear=2026, cost="40.00"
     )
@@ -836,7 +836,7 @@ def suggested(server, c, receipt_id: str) -> list[str]:
             m["transactionId"] for m in c.get(f"/ui/api/receipts/{receipt_id}").json()["matches"]
         ],
     )
-    assert first == again, "an order the store doesn't promise decided it"
+    assert first == again, "an order the store does not promise decided it"
     return first
 
 

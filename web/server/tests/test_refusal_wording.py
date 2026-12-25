@@ -34,8 +34,8 @@ PROBLEM_WORDS = (
     "unsupported",  # what reads but isn't taken: "Unsupported segwit version (…)"
     "not",  # "Not a setting.", "Not now: …"
     "no",  # "No such transaction."
-    "can't",  # an action refused: "Can't change an account's type."
-    "cannot",  # an action refused, its why after a colon: "Cannot remove this line: it is …"
+    "cannot",  # an action refused: "Cannot change an account's type.", its why after a colon
+    # ("Cannot remove this line: it is …")
     "already",  # a clash: "Already taken: …"
     "only",  # who or what may: "Only admins merge categories."
     "empty",  # "Empty file: choose one with something in it."
@@ -44,13 +44,11 @@ PROBLEM_WORDS = (
     "expired",  # "That upload has expired: choose the file again."
     "changed",  # a stale copy: "This tag changed since you read it: reload it and try again."
 )
-PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS) + r")\b|n't\b")
+PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS) + r")\b")
 PRODUCT = "MoolaKata"
 # An action refused that names its object only as a pronoun: "Cannot delete it: this category
 # is …" reads backwards; the object comes first (R3.11).
-PRONOUN_FIRST = re.compile(
-    r"(?i)^(?:(?:cannot|can.t)\s+\w+\s+(?:it|them)|it|its|it.s|they|their|them)\b"
-)
+PRONOUN_FIRST = re.compile(r"(?i)^(?:cannot\s+\w+\s+(?:it|them)|it|its|they|their|them)\b")
 # Where in a file the words put in belong, before them: "Row 3: …".
 PLACE = re.compile(r"^(?:Row|Line) …: ")
 
@@ -75,15 +73,15 @@ def fault(text: str) -> str | None:
         ("At most 2 places.", None),
         ("Unsupported segwit version (0 and 1 are supported).", None),
         ("Bitcoin testnet keys are unsupported: use mainnet only.", None),
-        ("Can't change an account's type.", None),
+        ("Cannot change an account's type.", None),
         ("This field is required.", None),
         ("Cannot delete this trade: it came with the assignment of ….", None),
-        ("That code isn't right.", None),
+        ("That code is not right.", None),
         ("…: …", None),  # all its words are put in: checked where they are written
         ("Row …: …", None),  # a place in a file, then words put in
         ("Row …: the amount is blank.", "names no problem"),
         ("Cannot delete this category: it is used.", None),
-        ("Can't delete it: this category is used.", "names its object after a pronoun"),
+        ("Cannot delete it: this category is used.", "names its object after a pronoun"),
         ("Cannot change them: they are fixed.", "names its object after a pronoun"),
         ("It changed since you read it.", "names its object after a pronoun"),
         ("The server is locked: unlock it first.", None),
@@ -91,7 +89,7 @@ def fault(text: str) -> str | None:
         ("One of the palette's colors.", "names no problem"),
         ("Zero or more.", "names no problem"),
         ("Nothing of it is held here.", "names no problem"),  # "no" is a whole word only
-        ("A key MoolaKata can't read.", "names the product"),
+        ("A key MoolaKata cannot read.", "names the product"),
     ],
 )
 def test_fault(text, want):
@@ -307,13 +305,13 @@ def test_the_server_refusals_are_gathered(server_refusals):
     got = {(str(f), w) for f, _, w in server_refusals}
     assert len(got) > 500
     for f, w in [
-        ("ui/accounts.py", "Can't change an account's type."),  # at the call
+        ("ui/accounts.py", "Cannot change an account's type."),  # at the call
         ("people/__init__.py", "Must be a name on one line, without tabs or control characters."),
         ("palette.py", "Must be one of the palette's colors."),  # a constant, by module.NAME
-        ("ui/options.py", "Doesn't match: the trade comes to {0}."),  # said(…)
+        ("ui/options.py", "Does not match: the trade comes to {0}."),  # said(…)
         (
             "store/repos/ledger.py",
-            "A closed account's transaction can't be dated after it closed (…).",
+            "A closed account's transaction cannot be dated after it closed (…).",
         ),
         ("settings.py", "At least …."),  # a setting's words
         ("host.py", "The server is locked: unlock it first."),  # a problem's detail

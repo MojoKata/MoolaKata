@@ -222,7 +222,7 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
     assert refused(copies.make_key, "Link_none", jane_id) == ("not-found", "No such link.")
     assert refused(copies.unlock, link_id, jane_id, "words") == (
         "no-key",
-        "An admin hasn't created this copy's access key yet.",
+        "An admin has not created this copy's access key yet.",
     )
     with server.db.tx(unscoped="test") as s:
         s.get(Link, link_id).state = "pending"
@@ -236,7 +236,7 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
     copies.lock(server, link_id, john_id, True)  # an admin locks whomever it names
     with server.db.read(unscoped="test") as s:
         assert copies.named(s, link_id, jane_id) and not copies.named(s, link_id, john_id)
-    assert copies.orphans(server, link_id) == 0, "a locked copy's files aren't swept"
+    assert copies.orphans(server, link_id) == 0, "a locked copy's files are not swept"
 
 
 def test_a_paused_links_copy_gets_its_access_key_once_and_then_only_by_reset(server, setup):
@@ -459,7 +459,7 @@ def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source
         "That file is not shared with you.",
     )
     listed = [x["id"] for x in jane.get(f"/ui/api/linked/{link_id}/items").json()["items"]]
-    assert listed == [item], "an item of the copy that names someone else isn't listed"
+    assert listed == [item], "an item of the copy that names someone else is not listed"
     # Who it is shared with is this server's record, never what the copy says (S11.9.7).
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
     copied, _, held = _receipt_in_copy(
@@ -778,7 +778,7 @@ def test_five_wrong_words_in_a_row_make_that_person_wait_15_minutes_and_then_cou
     now = [0.0]  # a monotonic clock's start is arbitrary: no wait before any wrong try
     c, public, words = _made(tmp_path, "Link_w", now)
     wrong = " ".join(lcopy.phrase.to_words(bytes(16)))
-    wrong_words = ("words-wrong", "Those aren't this copy's words.", 0)
+    wrong_words = ("words-wrong", "Those are not this copy's words.", 0)
     assert _refused(c, tmp_path, "Link_w", public, wrong, "u1") == wrong_words
     for _ in range(3):
         assert _refused(c, tmp_path, "Link_w", public, wrong, "u1")[0] == "words-wrong"

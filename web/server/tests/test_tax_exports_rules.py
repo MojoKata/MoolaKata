@@ -1123,7 +1123,7 @@ def test_a_stand_in_lot_is_an_issue_crypto_first(st):
     st.put(Holding(id=ids.new_id("Hold"), accountId=ex.id, instrumentId=btc.id,
                    asOf=dt.date(2026, 2, 28), quantity=D("0.5")))  # fmt: skip
     got = [(i.kind, plain(i.text), i.link) for i in panels.issues(st.s, b, [])]
-    said = "as a statement reported it: when it was bought, and its basis, aren't known"
+    said = "as a statement reported it: when it was bought, and its basis, are not known"
     assert got == [
         ("acquired-unknown", f"Exchange: 0.5 BTC held on Feb 28, 2026, {said}",
          f"/ui/accounts/{ex.id}/holdings"),

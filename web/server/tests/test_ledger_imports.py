@@ -97,7 +97,7 @@ def test_shares_a_csv_moves_in_are_a_lot_without_a_basis_and_those_moved_out_tak
 def test_a_position_of_a_security_the_file_doesnt_describe_is_a_warning(book):
     """S1.3.3.8.2: the position is left out, and the import says why."""
     got = _import(book, positions=[Position("912828XX", DAY, D(10))])
-    assert got.warnings == ["a position names a security the file doesn't describe"]
+    assert got.warnings == ["a position names a security the file does not describe"]
 
 
 def test_a_balance_the_file_gives_no_day_is_left_out(book):
@@ -116,7 +116,7 @@ def test_an_options_end_the_file_doesnt_describe_is_a_warning_and_its_trade_kept
     Positions. An assignment's stock trade, when the file has it, is kept as a trade."""
     got = _import(book, Row(DAY, "expire", D(0), fitId="E1", quantity=D(1)))
     assert got.warnings == [
-        "An option expired on Oct 1, 2026 wasn't recorded: The file doesn't describe the "
+        "An option expired on Oct 1, 2026 was not recorded: The file does not describe the "
         "option. Settle it on Positions."
     ]
     assert got.added == 0
@@ -124,7 +124,7 @@ def test_an_options_end_the_file_doesnt_describe_is_a_warning_and_its_trade_kept
               price=D(250))  # fmt: skip
     got = _import(book, buy, Row(DAY, "assign", D(0), fitId="A1", quantity=D(1), relFitId="B1"),
                   securities=[_stock()], name="g.ofx")  # fmt: skip
-    assert got.warnings[0].startswith("An option assigned on Oct 1, 2026 wasn't recorded")
+    assert got.warnings[0].startswith("An option assigned on Oct 1, 2026 was not recorded")
     s, _, a = book
     kept = s.query(Transaction).filter_by(accountId=a.id, fitId="B1").one()
     assert (kept.kind, kept.amount) == ("buy", D(-25000))

@@ -45,7 +45,7 @@ def test_a_loan_payment_under_a_dollar_before_the_start_is_refused_as_a_payment(
     starts is refused in a payment's words, not a draw's."""
     c, _, loan = _mortgage_and_checking(server)
     r = make(c, "Txn", accountId=loan["id"], date="2025-12-31", amount="0.50", payee="Extra")
-    words = "A loan's payment can't be dated before it starts (Jan 1, 2026)."
+    words = "A loan's payment cannot be dated before it starts (Jan 1, 2026)."
     assert _refused_at(r) == (422, [("date", "date-before-loan", words)])
 
 

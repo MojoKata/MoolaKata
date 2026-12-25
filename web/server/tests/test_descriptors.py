@@ -97,9 +97,9 @@ def _refusals():
     )
     return (
         (f"wpkh({x}/0/*)#aaaaaaaa", "descriptor-checksum",
-         "The descriptor's checksum doesn't match: check it was copied whole."),
+         "The descriptor's checksum does not match: check it was copied whole."),
         ("wpkh(é)#aaaaaaaa", "descriptor-invalid",
-         "Invalid character: a descriptor can't hold it."),
+         "Invalid character: a descriptor cannot hold it."),
         (f"wpkh({x}/0/*", "descriptor-invalid",
          "Unsupported descriptor: use pkh(), wpkh(), sh(wpkh()), tr() or wsh() with multi() or "
          "sortedmulti()."),
@@ -109,7 +109,7 @@ def _refusals():
         (f"wpkh({ZPUB}/0/*)", "descriptor-invalid", ("Unsupported descriptor key: each "
             "one must be an xpub.")),
         (f"tr({x}/0/*,{{pk({x}/1/*)}})", "descriptor-unsupported",
-         "A taproot descriptor with scripts isn't read yet: its key path only."),
+         "A taproot descriptor with scripts is not read yet: its key path only."),
         (f"sh(wsh(sortedmulti(1,{x}/0/*)))", "descriptor-unsupported",
          "Of sh() descriptors, only sh(wpkh(…)) is read."),
         (f"wsh(pk({x}/0/*))", "descriptor-unsupported",
@@ -122,7 +122,7 @@ def _refusals():
         # A private key's length whose first character no WIF has is not taken for one.
         (f"wpkh(X{'1' * 51}/0/*)", "descriptor-invalid", ("Unsupported descriptor key: each "
             "one must be an xpub.")),
-        (f"combo({x}/0/*)", "descriptor-unsupported", "combo() descriptors aren't read."),
+        (f"combo({x}/0/*)", "descriptor-unsupported", "combo() descriptors are not read."),
     )  # fmt: skip
 
 
@@ -172,7 +172,7 @@ def test_a_key_whose_tweak_is_out_of_range_makes_no_taproot_address(monkeypatch)
             dsc.taproot(pub)
         assert (e.value.code, str(e.value)) == (
             "descriptor-invalid",
-            "Unsupported key: it can't make a taproot address.",
+            "Unsupported key: it cannot make a taproot address.",
         )
 
 
@@ -181,11 +181,11 @@ def test_arguments_split_only_at_top_level_commas_however_deep():
 
 
 XPRV_WORDS = (
-    "Private keys aren't accepted: that descriptor holds an extended private key. Export the "
+    "Private keys are not accepted: that descriptor holds an extended private key. Export the "
     "wallet's public descriptor instead. Nothing was saved."
 )
 WIF_WORDS = (
-    "Private keys aren't accepted: that descriptor holds a private key. Export the wallet's "
+    "Private keys are not accepted: that descriptor holds a private key. Export the wallet's "
     "public descriptor instead. Nothing was saved."
 )
 

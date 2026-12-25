@@ -620,7 +620,7 @@ def test_a_worker_is_started_again_for_a_new_copy_and_stops_with_its_last(tmp_pa
     assert srv.version not in pool.by_release and ("stop", c) in started
     d = pool.get(srv, srv.version, "Link_1")
     pool.forget("Link_9")
-    assert pool.by_release == {srv.version: d}, "a copy it doesn't reach"
+    assert pool.by_release == {srv.version: d}, "a copy it does not reach"
     pool.forget("Link_1")
     assert pool.by_release == {} and ("stop", d) in started
     pool.get(srv, srv.version, "Link_1")
@@ -707,10 +707,10 @@ def test_a_worker_that_starts_but_isnt_ready_is_stopped(tmp_path):
     )
     w = workers.Worker([sys.executable, "-I", "-c", script], {})
     try:
-        with pytest.raises(OSError, match="the worker didn't start"):
+        with pytest.raises(OSError, match="the worker did not start"):
             w._start()  # its answer came, and it wasn't ready
         w.stop()
-        assert w.job("selftest") == {"error": "the worker couldn't start"}
+        assert w.job("selftest") == {"error": "the worker could not start"}
         assert w.proc is None or w.proc.poll() is not None
     finally:
         w.stop()

@@ -698,7 +698,7 @@ def test_a_connections_change_keeps_its_driver_and_settings_and_records_the_fiel
     made = make(c, "Conn", driver="schwab", label="Schwab", settings=schwab).json()
     cid = made["id"]
     r = change(c, "Conn", made, driver="ofx-direct", settings=ofx)
-    refused(r, "driver", "driver-fixed", "Can't change a connection's driver: make another.")
+    refused(r, "driver", "driver-fixed", "Cannot change a connection's driver: make another.")
     r = change(c, "Conn", made, label="x" * 61)
     refused(r, "label", "label-invalid", "Must be a name of up to 60 letters.")
     # The name alone, its settings left out: they stay as they were.

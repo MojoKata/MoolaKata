@@ -403,7 +403,7 @@ def test_a_lump_sum_half_filled_is_left_out_then_refused_at_its_row(browser, hou
     assert page.locator("#x-lump-amount-0-err").count() == 0, "not the row left out"
     worked_out(page, problems, lambda: page.fill("#x-lump-amount-1", "5000"))
     assert_outcome(page, plan(h, a, lumps=[{"date": ahead(2), "amount": "5000"}]))
-    assert page.locator(".field .err").count() == 0, "a row being filled isn't refused"
+    assert page.locator(".field .err").count() == 0, "a row being filled is not refused"
     page.fill("#f-plan-name", "Half filled")
     page.click(f'{SAVED} button:has-text("Save Plan")')
     wait(page, "#x-lump-amount-0-err", problems)
@@ -455,7 +455,7 @@ def test_a_plan_saved_followed_shown_again_and_deleted(browser, household, new_l
     assert kept["following"]
     # The text runs on into the headline: no space is written after the "·".
     since = flat(item.locator(".small").inner_text())
-    assert since.startswith(f"the plan you're following, since {day(kept['followingSince'])} ·")
+    assert since.startswith(f"the plan you are following, since {day(kept['followingSince'])} ·")
     # With the help pane open, the plan's words keep their width and its buttons go
     # below them, never one word to a line.
     if page.locator(".help .guide").count() == 0:
@@ -994,7 +994,7 @@ def test_rows_an_import_left_out_are_shown_and_let_go(browser, household, new_lo
     assert wait_job(h.c, r.json())["state"] == "done"
     card = '.card:has(h3:text("Left Out of Imports"))'
     page, problems = signed_in(browser, h, f"/ui/accounts/{a['id']}", card)
-    words = f"A loan's payment can't be dated before it starts ({day(start)})."
+    words = f"A loan's payment cannot be dated before it starts ({day(start)})."
     assert page.locator(f"{card} .pill.warn").get_attribute("aria-description") == words
     add = page.locator(card).get_by_role("button", name="Add Them")
     assert add.get_attribute("data-tip") == "Dated before the loan starts: move the start first"

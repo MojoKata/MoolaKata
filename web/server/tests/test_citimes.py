@@ -173,9 +173,9 @@ def test_ci_hands_its_parts_the_mean_of_mains_last_passing_runs(gh, committed, c
         ("runs", "as runs 21 22 gave no durations"),
         ("downloads refused", "as runs 21 22 gave no durations"),
         ("no runs", "as main has no passing runs"),
-        ("refused", "as main's runs couldn't be read: CalledProcessError: "),
-        ("no gh", "as main's runs couldn't be read: FileNotFoundError: "),
-        ("malformed", "as main's runs couldn't be read: KeyError: 'tests'"),
+        ("refused", "as main's runs could not be read: CalledProcessError: "),
+        ("no gh", "as main's runs could not be read: FileNotFoundError: "),
+        ("malformed", "as main's runs could not be read: KeyError: 'tests'"),
     ],
 )
 def test_ci_hands_its_parts_the_committed_times_when_mains_cant_be_had(

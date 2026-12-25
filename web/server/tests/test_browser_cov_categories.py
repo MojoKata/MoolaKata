@@ -55,7 +55,7 @@ def as_seen(page, name: str, **shape) -> None:
         ({"serverNamed": True}, "This category is counted by its own rules"),
         ({"shipped": True}, "Only admins change a shipped category’s parent, kind and tax tag."),
         ({"createdById": "User_other"}, "Only admins change another user’s category’s parent"),
-        ({}, "It’s in use now: only admins change its parent, kind and tax tag."),
+        ({}, "It is in use now: only admins change its parent, kind and tax tag."),
     ],
 )
 def test_a_category_locked_for_the_reader_says_why(browser, household, shape, why):

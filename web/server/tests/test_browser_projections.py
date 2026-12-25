@@ -484,7 +484,7 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         choose(page, "#f-saving-until", "age")
         page.fill("#f-saving-until-age", "10")
         # Their birth year isn't set: an age would be reached in no known year.
-        _run(page, problems, refused="School kid's birth year isn't set: choose a date.")
+        _run(page, problems, refused="School kid's birth year is not set: choose a date.")
         choose(page, "#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2099-01-01")
         _run(page, problems, refused="Must be before school starts.")
@@ -509,7 +509,7 @@ def test_a_new_retirement_without_a_birth_year_is_refused_at_who(browser, househ
         page.click('button:has-text("New Projection")')
         page.fill(".dialog #f-name", "No birth year")
         page.click('.dialog footer button:has-text("Save")')
-        words = f"{person['name']}'s birth year isn't set: it is set in their Profile."
+        words = f"{person['name']}'s birth year is not set: it is set in their Profile."
         wait(page, f'.dialog .err:has-text("{words}")', problems)
         names = [x["name"] for x in h.c.get("/ui/api/projections").json()["items"]]
         assert "No birth year" not in names
@@ -574,7 +574,7 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-saving-until")
         choose(page, "#f-saving-until", f"who:{sam['id']}")
         page.fill("#f-saving-until-age", "50")
-        _run(page, problems, refused="Until Sam's birth year isn't set")
+        _run(page, problems, refused="Until Sam's birth year is not set")
         choose(page, "#f-saving-until", f"who:{lisa}")
         page.fill("#f-saving-until-age", "13")
         _run(page, problems, refused="Must be before the target date.")

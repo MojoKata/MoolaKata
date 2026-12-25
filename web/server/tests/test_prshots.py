@@ -19,7 +19,7 @@ def test_the_fork_is_named_by_its_remote(url):
 
 
 def test_a_remote_elsewhere_is_refused():
-    with pytest.raises(SystemExit, match="isn't a GitHub repository"):
+    with pytest.raises(SystemExit, match="is not a GitHub repository"):
         prshots.fork_of("https://gitlab.com/someone/thing.git")
 
 

@@ -37,7 +37,7 @@ def test_a_setting_is_saved_once_by_its_key_and_keeps_it(admin_client):
     op = {"op": "update", "entity": "Setng", "id": ref["id"], "version": ref["version"]}
     e = _error(post(admin_client, [{**op, "fields": {"key": "smtpHost"}}]), 422)
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-fixed",
-                                                     "Can't change a setting's key.")  # fmt: skip
+                                                     "Cannot change a setting's key.")  # fmt: skip
     e = _error(post(admin_client, [{**op, "id": new("Setng")}]), 404)
     assert (e["code"], e["message"]) == ("not-found", "Not found")
 
@@ -159,7 +159,7 @@ def test_sign_up_without_email_is_refused_at_the_record_that_turned_it_on(admin_
     e = _error(post(admin_client, ops), 422)
     assert (e["field"], e["code"], e["id"]) == ("signupEnabled", "signup-needs-email", signup)
     assert e["message"] == (
-        "Can't turn on sign-up yet: it sends links by email. Set up SMTP and the public URL first."
+        "Cannot turn on sign-up yet: it sends links by email. Set up SMTP and the public URL first."
     )
 
 
@@ -294,7 +294,7 @@ def test_key_storage_answers_what_isnt_there(server, admin_client, master_key, m
     body = {"token": "gone", "words": {"1": "abandon"}, "phrase": "x"}
     r = admin_client.post("/ui/api/settings/keys/rotate", json=body)
     assert r.status_code == 410 and r.json()["code"] == "phrase-gone"
-    assert r.json()["detail"] == "That phrase isn't on offer now: show a new one."
+    assert r.json()["detail"] == "That phrase is not on offer now: show a new one."
     path = "/ui/api/settings/keys/copies/moolakata-20260101-000000"
     r = admin_client.request("DELETE", path, json={"phrase": "not twelve words"})
     assert r.status_code == 403 and r.json()["errors"][0]["code"] == "phrase-wrong"
@@ -306,7 +306,7 @@ def test_key_storage_answers_what_isnt_there(server, admin_client, master_key, m
     monkeypatch.setattr(server.tasks, "run_now", lambda *a, **k: False)
     r = admin_client.post("/ui/api/settings/backups/run")
     assert r.status_code == 503 and r.json()["code"] == "not-available"
-    assert r.json()["detail"] == "Backups can't run right now."
+    assert r.json()["detail"] == "Backups cannot run right now."
 
 
 def test_a_setting_changed_or_put_back_only_by_an_admin(server, admin_client):

@@ -678,7 +678,7 @@ def test_a_pick_keeps_its_sale_and_lot_and_one_taken_away_is_gone(jane):
     older, newer = held[("IBM", "2025-01-06")]["lotId"], held[("IBM", "2025-06-02")]["lotId"]
     saved(save_picks(jane, (sale, older, "2"))[0])
     (pick,) = picks_of(jane, sale)
-    fixed = (422, [("lotId", "pick-fixed", "Can't change a pick's sale or lot.")])
+    fixed = (422, [("lotId", "pick-fixed", "Cannot change a pick's sale or lot.")])
     assert refusals(change(jane, "LotPk", pick, lotId=newer)) == fixed
     assert refusals(change(jane, "LotPk", pick, saleId=other)) == fixed
     pick = saved(change(jane, "LotPk", pick, quantity="3"))

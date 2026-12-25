@@ -89,7 +89,7 @@ def test_a_new_tags_color_is_the_count_of_tags_its_maker_sees_modulo_the_palette
     private tags and deleted ones count for nothing."""
     s, jane, john, _, _ = world
     assert tags.make(s, jane, "a").color == "c1"
-    assert tags.make(s, john, "b").color == "c1", "Jane's private tag isn't John's to see"
+    assert tags.make(s, john, "b").color == "c1", "Jane's private tag is not John's to see"
     assert tags.make(s, john, "c", public=True).color == "c2"
     assert tags.make(s, jane, "d").color == "c3", "her a and John's public c"
     tags.make(s, jane, "gone").mark_deleted(jane)

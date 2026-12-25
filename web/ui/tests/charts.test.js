@@ -71,7 +71,7 @@ Deno.test('Compare models with nothing to draw: no rows, and the axis is left to
   equal([o.xAxis.min, o.xAxis.max], [undefined, undefined]);
 });
 
-Deno.test("a bar's color the theme doesn't hold is drawn as given", () => {
+Deno.test("a bar's color the theme does not hold is drawn as given", () => {
   const series = [
     { name: 'Planned', color: '#808080', values: ['10'] },
     { name: 'Actual', color: '--c8', values: ['12'] },

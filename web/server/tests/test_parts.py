@@ -184,7 +184,7 @@ def test_a_part_splits_by_the_times_mk_timings_names_and_says_which_in_its_log(
     monkeypatch.delenv("MK_TIMINGS", raising=False)
     assert parts.timings() == parts.DURATIONS
     assert parts.load() == ({"t::a": 2.0}, 0.5, {})
-    assert parts.source() == str(parts.DURATIONS), "a file that doesn't say: its path"
+    assert parts.source() == str(parts.DURATIONS), "a file that does not say: its path"
     monkeypatch.setenv("MK_TIMINGS", str(handed))
     assert parts.load() == ({"t::b": 3.0}, 0.25, {"static": 9.0})
     assert parts.source() == "the mean of main's check runs 11 12"

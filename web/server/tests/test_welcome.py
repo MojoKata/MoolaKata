@@ -120,7 +120,7 @@ def test_words_not_the_ones_shown_are_refused_each_under_its_own_field(new_serve
     }
     r = c.post("/ui/api/welcome/key", json={"token": offer["token"], "words": typed})
     assert (r.status_code, r.json()["code"]) == (422, "words-wrong")
-    assert r.json()["detail"] == "Those aren't the words shown: check your sheet."
+    assert r.json()["detail"] == "Those are not the words shown: check your sheet."
     assert r.json()["errors"] == [
         {
             "field": f"word{n}",

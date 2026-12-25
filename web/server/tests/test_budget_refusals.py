@@ -92,7 +92,7 @@ def test_a_budget_is_renamed_but_keeps_its_method(server, frozen):
         change(c, "Bdgt", b, method="envelope"),
         "method",
         "method-fixed",
-        "Can't change a budget's method: copy it as a scenario.",
+        "Cannot change a budget's method: copy it as a scenario.",
     )
     # A method other than the two is the record's own refusal, before any rule of the budget's.
     r = change(c, "Bdgt", b, method="zero")
@@ -265,7 +265,7 @@ def test_a_line_keeps_its_category_and_one_not_there_is_not_found(server, frozen
         save(c, update("BdgLn", ln, categoryId=cat["Travel"])),
         "categoryId",
         "line-fixed",
-        "Can't move a line to another budget or category.",
+        "Cannot move a line to another budget or category.",
     )
     gone = {**ln, "id": new_id("BdgLn")}
     refused(save(c, update("BdgLn", gone, amount="1.00")), None, "not-found", "Not found", 404)
@@ -337,7 +337,7 @@ def test_a_category_is_planned_once_a_line_changed_from_its_own_month_and_never_
         remove(c, "BdgLn", ln),
         None,
         "plan-line-delete",
-        "Can't take a plan line out this way: set it to nothing from a month on.",
+        "Cannot take a plan line out this way: set it to nothing from a month on.",
     )
 
 
@@ -394,7 +394,7 @@ def test_a_move_is_of_more_than_nothing_between_categories_with_a_short_note(ser
         save(c, op),
         None,
         "move-fixed",
-        "A move isn't changed: delete it, and move again.",
+        "A move is not changed: delete it, and move again.",
     )
     saved(remove(c, "BdgMv", made))
     refused(remove(c, "BdgMv", made), None, "not-found", "No such move.", 404)
@@ -660,7 +660,7 @@ def test_a_budgets_accounts_are_the_owners_to_choose_in_whole_months(server, fro
         save(c, update("BdgAc", counted, accountId=savings["id"])),
         "accountId",
         "account-fixed",
-        "Can't change a budget account's account.",
+        "Cannot change a budget account's account.",
     )
     gone = {**counted, "id": new_id("BdgAc")}
     refused(

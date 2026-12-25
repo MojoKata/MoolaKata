@@ -452,7 +452,7 @@ def test_an_empty_grid_says_so_and_keeps_the_keyboard_on_its_header(page, kit):
 def test_rows_that_didnt_load_say_why_and_load_on_try_again(page, kit):
     open_page(page, kit, "grid")
     g = grid(page, "failed")
-    expect(g).to_contain_text("These rows didn't load: the server is not answering.")
+    expect(g).to_contain_text("These rows did not load: the server is not answering.")
     g.get_by_role("button", name="Try Again").click()
     expect(g).to_have_attribute("aria-rowcount", "41")
     expect(cell(page, "failed", 0, 1)).to_contain_text("Global Market")

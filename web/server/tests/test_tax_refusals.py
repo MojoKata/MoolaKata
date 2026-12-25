@@ -226,7 +226,7 @@ def test_a_dependent_is_one_of_the_households_people_and_stays_in_its_book(jane)
     record = {"id": dep["id"], "version": dep["version"]}
     other = make(jane, "TaxBk", year=2026, filers=[_me(jane)]).json()
     _said(change(jane, "TxDep", record, bookId=other["id"]), "bookId", "dependent-fixed",
-          "Can't move a dependent to another book.")  # fmt: skip
+          "Cannot move a dependent to another book.")  # fmt: skip
     assert change(jane, "TxDep", _unknown("TxDep"), months=6).status_code == 404
 
 
@@ -265,7 +265,7 @@ def test_a_payment_stays_with_its_filing(jane):
     other = next(x for x in two.parent()["filings"] if x["id"] != f["id"])
     record = {"id": p["id"], "version": p["version"]}
     _said(change(jane, "EstPy", record, filingId=other["id"]), "filingId", "payment-fixed",
-          "Can't move a payment to another filing.")  # fmt: skip
+          "Cannot move a payment to another filing.")  # fmt: skip
     assert change(jane, "EstPy", _unknown("EstPy"), amount="5").status_code == 404
     assert saved(change(jane, "EstPy", record, amount="250"))
     (f,) = [x for x in jane.get(f"/ui/api/tax-books/{b['id']}").json()["filings"]
@@ -297,5 +297,5 @@ def test_a_tax_document_stays_in_its_book(jane):
     record = {"id": doc["id"], "version": doc["version"]}
     other = make(jane, "TaxBk", year=2026, filers=[_me(jane)]).json()
     _said(change(jane, "TxDoc", record, bookId=other["id"]), "bookId", "document-fixed",
-          "Can't move a document to another book.")  # fmt: skip
+          "Cannot move a document to another book.")  # fmt: skip
     assert change(jane, "TxDoc", _unknown("TxDoc"), form="W-2").status_code == 404

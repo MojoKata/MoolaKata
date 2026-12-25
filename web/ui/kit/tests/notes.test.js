@@ -49,7 +49,7 @@ Deno.test('what is refused: other schemes, a password in it, half an address, to
       'Only http and https addresses.',
       'Only http and https addresses.',
       'Only http and https addresses.',
-      "Can't have a password in the address.",
+      'Cannot have a password in the address.',
       'Must be a whole address, starting https://.',
       'Must be a whole address, starting https://.',
       'Must be a whole address, starting https://.', // no host: the URL doesn't parse
@@ -164,14 +164,14 @@ Deno.test('what a note refuses, each in its place', () => {
   equal(problems(doc()), ['doc: must hold something']);
   equal(problems({ ...doc(p(t('x'))), extra: 1 }), ['doc: extra not known']);
   equal(problems(doc({ type: 'table' })), [
-    "doc: can't hold table",
+    'doc: cannot hold table',
     'doc[0]: “table” is not a kind a note holds',
   ]);
   equal(problems(doc({ type: 'doc' })), [
-    "doc: can't hold doc",
+    'doc: cannot hold doc',
     'doc[0]: “doc” is not a kind a note holds',
   ]);
-  equal(problems(doc(p(t('x')), 'x')), ["doc: can't hold paragraph, ", 'doc[1]: not a node']);
+  equal(problems(doc(p(t('x')), 'x')), ['doc: cannot hold paragraph, ', 'doc[1]: not a node']);
   equal(problems(doc({ ...p(t('x')), style: 'x' })), ['doc[0]: style not known']);
   // Attributes: a heading's level, and none where none belong.
   equal(problems(doc({ type: 'heading', content: [t('x')] })), ['doc[0].heading: no level']);
@@ -195,14 +195,14 @@ Deno.test('what a note refuses, each in its place', () => {
   ]);
   // What each holds: a list its items, an item a paragraph first, a quote no heading.
   equal(problems(doc({ type: 'bullets', content: [p(t('x'))] })), [
-    "doc[0].bullets: can't hold paragraph",
+    'doc[0].bullets: cannot hold paragraph',
   ]);
   equal(
     problems(
       doc({ type: 'bullets', content: [li({ type: 'bullets', content: [li(p(t('x')))] })] }),
     ),
     [
-      "doc[0].bullets[0].item: can't hold bullets",
+      'doc[0].bullets[0].item: cannot hold bullets',
     ],
   );
   equal(
@@ -213,10 +213,10 @@ Deno.test('what a note refuses, each in its place', () => {
       }),
     ),
     [
-      "doc[0].quote: can't hold heading",
+      'doc[0].quote: cannot hold heading',
     ],
   );
-  equal(problems(doc(p(p(t('x'))))), ["doc[0].paragraph: can't hold paragraph"]);
+  equal(problems(doc(p(p(t('x'))))), ['doc[0].paragraph: cannot hold paragraph']);
 });
 
 Deno.test('marks: known, once, none in pre-formatted text, a link to one place a note keeps', () => {
@@ -269,7 +269,7 @@ Deno.test('the limits: characters, lists three deep, the size kept', () => {
   equal(problems(marked).includes('Too much formatting for its length.'), true);
 });
 
-Deno.test("a content rule's terms, and lists of kinds that follow it or don't", () => {
+Deno.test("a content rule's terms, and lists of kinds that follow it or do not", () => {
   const item = terms('paragraph (bullets | numbers)*');
   equal(item.map((x) => [[...x.names], x.min, x.max]), [
     [['paragraph'], 1, 1],

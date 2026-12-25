@@ -116,7 +116,7 @@ def test_the_last_admin_cant_be_switched_off(browser, household):
     page, problems = signed_in(browser, h, "/ui/users", USERS)
     drawn_row(page, USERS, "admin@home.lan")
     page.click("#x-active-admin")
-    words = "Can't: this is the last active admin. Make someone else an admin first."
+    words = "Cannot make the last active admin inactive: make someone else an admin first."
     wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
     assert page.get_attribute("#x-active-admin", "aria-checked") == "true"
     assert [p for p in problems if not p.startswith("409 for")] == []

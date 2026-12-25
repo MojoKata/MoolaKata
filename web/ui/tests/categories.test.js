@@ -77,10 +77,10 @@ Deno.test('uses are counted in words, seen and unseen', () => {
     [
       '1 use you can see',
       '2 uses you can see',
-      "1 use you can't see",
-      "3 uses you can't see",
-      "1 use you can see, and 1 you can't",
-      "47 uses you can see, and 22 you can't",
+      '1 use you cannot see',
+      '3 uses you cannot see',
+      '1 use you can see, and 1 you cannot',
+      '47 uses you can see, and 22 you cannot',
     ],
   );
 });

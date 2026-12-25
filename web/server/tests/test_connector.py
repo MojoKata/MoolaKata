@@ -282,7 +282,7 @@ def test_a_pairing_whose_keys_dont_sign_each_other_is_refused(server, admin, cli
         r = fake.call("/connector/v1/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "keys-unsigned", broken
         assert r.json()["message"] == (
-            "The status and action keys don't sign each other: update the connector."
+            "The status and action keys do not sign each other: update the connector."
         )
     assert fake.call("/connector/v1/pair", body).status_code == 200
 
@@ -454,7 +454,7 @@ def test_no_pairing_code_while_this_servers_own_certificate_cant_be_read(
     r = admin.post("/ui/api/settings/connector/pairings")
     assert r.status_code == 422 and r.json()["code"] == "certificate-unread"
     assert r.json()["detail"] == (
-        "This server can't read its own certificate at the address the connector reaches it at: "
+        "This server cannot read its own certificate at the address the connector reaches it at: "
         "check that address in Settings › Connector."
     )
     with server.db.read(unscoped="test") as s:
@@ -1156,7 +1156,7 @@ def test_a_file_posts_refusals_say_the_size_the_hash_and_the_readers_words(serve
     for data, meta, code, words in (
         (exact + b" ", {}, "too-large", "Too large: files must be at most 1 MB."),
         (OFX, {"sha256": "0" * 64}, "file-refused",
-         "The file's hash isn't the one its meta names."),
+         "The file's hash is not the one its meta names."),
         (broken, {}, "file-refused",
          "This file cannot be read as OFX or QFX (InvalidOperation)."),
     ):  # fmt: skip
@@ -1233,7 +1233,7 @@ def test_a_posted_loan_file_leaves_out_and_keeps_rows_before_the_loan_starts(ser
         imp = s.query(Import).filter_by(accountId=aid).one()
         [kept] = s.query(ImportLeftOut).filter_by(importId=imp.id).all()
     assert (kept.date, kept.amount, kept.payee) == (dt.date(2025, 12, 15), 500, "SERVICER")
-    assert kept.reason == "A loan's payment can't be dated before it starts (Jan 1, 2026)."
+    assert kept.reason == "A loan's payment cannot be dated before it starts (Jan 1, 2026)."
     alerts.evaluate(server)
     c = sign_in(server, "jane")
     got = [a for a in c.get("/ui/api/alerts").json()["open"] if a["kind"] == "import-left-out"]
@@ -1522,7 +1522,7 @@ def test_the_connector_alerts_admins_when_locked_or_silent(server, paired, admin
     clock.fix(clock.now() + dt.timedelta(minutes=16))
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
-    assert any(a["title"] == "The MoolaKata Connector hasn't been heard from" for a in open_)
+    assert any(a["title"] == "The MoolaKata Connector has not been heard from" for a in open_)
     view = admin.get("/ui/api/settings/connector").json()
     assert view["silentForSeconds"] and view["silentForSeconds"] >= 60
 
@@ -1638,7 +1638,7 @@ def test_a_sealing_key_its_identity_key_didnt_sign_is_refused(server, admin, cli
     r = fake.pair(pair_code(admin), signed=False)
     assert r.status_code == 403 and r.json()["code"] == "sealing-unsigned"
     assert r.json()["message"] == (
-        "The sealing key isn't signed by the connector's action key: update it."
+        "The sealing key is not signed by the connector's action key: update it."
     )
     assert admin.get("/ui/api/settings/connector").json()["state"] == "pairing"
 
@@ -1824,7 +1824,7 @@ def test_a_pairing_call_with_a_damaged_code_or_key_is_refused_at_its_part(server
         r = fake.call("/connector/v1/pair", {**body, **broken})
         assert r.status_code == 403 and r.json()["code"] == "keys-invalid", broken
         assert r.json()["message"] == (
-            "The connector's keys can't be read; update the connector and pair again."
+            "The connector's keys cannot be read; update the connector and pair again."
         )
     missing = {k: v for k, v in body.items() if k != "statusKey"}
     assert fake.call("/connector/v1/pair", missing).json()["code"] == "keys-invalid"
@@ -2231,7 +2231,7 @@ def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
         r = post(OFX, ctype)
         assert (r.status_code, r.json()["code"]) == (415, "type-unsupported"), ctype
     for body, ctype, words in (
-        (part("file", OFX) + part("meta", b"{not json") + end, mp, "The meta part isn't JSON."),
+        (part("file", OFX) + part("meta", b"{not json") + end, mp, "The meta part is not JSON."),
         (part("file", OFX) + end, mp, not_both),
         (part("file", OFX) + part("meta", b"[1]") + end, mp, not_both),
         (part("file", b"") + part("meta", meta) + end, mp, not_both),

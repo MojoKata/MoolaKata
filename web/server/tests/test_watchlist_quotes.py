@@ -101,7 +101,7 @@ def test_cboe_quotes_no_option_and_says_when_it_doesnt_list_a_share():
     c = Client(200, {"data": {"current_price": 5, "last_trade_time": "2026-10-14T15:59:59"}})
     assert Cboe(c, None).intraday(Ref("i", "O:X261120P00480000", "option")) is None
     assert c.urls == []
-    with pytest.raises(SourceError, match="doesn't list TSLA"):
+    with pytest.raises(SourceError, match="does not list TSLA"):
         Cboe(Client(404, {}), None).intraday(SHARE)
 
 

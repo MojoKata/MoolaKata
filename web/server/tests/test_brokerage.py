@@ -196,10 +196,10 @@ def test_a_brokerage_statement_is_checked_and_saved(server):
     assert review["summary"]["ending"] == "246550.65"
     pos = {p["symbol"]: p for p in review["positions"]}
     assert pos["VTI"]["difference"] == "0.0000"
-    assert pos["AAPL"]["difference"] == "10.0000", "the buy on the 12th isn't entered yet"
+    assert pos["AAPL"]["difference"] == "10.0000", "the buy on the 12th is not entered yet"
     assert pos["SCHD"]["difference"] == "5.1120"
-    assert pos["SCHD"]["hint"] == "the Sep 24 reinvestment of 5.1120 isn't entered yet"
-    assert pos["AAPL"]["hint"] == "the Sep 12 purchase of 10.0000 isn't entered yet"
+    assert pos["SCHD"]["hint"] == "the Sep 24 reinvestment of 5.1120 is not entered yet"
+    assert pos["AAPL"]["hint"] == "the Sep 12 purchase of 10.0000 is not entered yet"
     acts = review["activity"]
     assert [x["present"] for x in acts if x["kind"] == "deposit"] == [True]
     trade = next(x for x in acts if x["notRead"])

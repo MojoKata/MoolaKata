@@ -365,7 +365,7 @@ def test_a_traded_account_checks_each_position_by_its_symbol_past_one_unknown(bo
     positions = [Position("NOPE", DAY, D(1)), Position("ZZT", DAY, D(5)),
                  Position("LONG", DAY, D(3))]  # fmt: skip
     got = _apply(s, uid, a, buy, securities=secs, positions=positions)
-    assert got.warnings == ["a position names a security the file doesn't describe"]
+    assert got.warnings == ["a position names a security the file does not describe"]
     checks = s.query(HoldingCheck).filter_by(accountId=a.id).all()
     assert sorted((x.label, x.quantity, x.importId) for x in checks) == [
         (long_name.upper()[:200], D(3), got.importId),

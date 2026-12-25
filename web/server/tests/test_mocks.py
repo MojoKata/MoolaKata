@@ -73,7 +73,7 @@ def test_the_fake_electrum_server_speaks_the_protocol_with_tls_trusted_on_first_
     assert tested.endswith(f"certificate SHA-256 {mocks.electrum.cert_sha256}"), tested
     # Another certificate than the one confirmed: refused until an admin confirms it.
     other = sources.Config(**{**trusted.__dict__, "certSha256": "00" * 32})
-    with pytest.raises(sources.CertificateChanged, match="isn't the one trusted") as refused:
+    with pytest.raises(sources.CertificateChanged, match="is not the one trusted") as refused:
         sources.Electrum(other, guard()).history([c.first])
     assert refused.value.sha256 == mocks.electrum.cert_sha256
 

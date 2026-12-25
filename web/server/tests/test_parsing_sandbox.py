@@ -116,7 +116,7 @@ def test_without_a_started_quick_worker_the_file_sandbox_is_whether_the_host_off
         raise OSError
 
     monkeypatch.setattr(Worker, "_start", wont)
-    assert parsing.file_sandbox(start=True) is None, "a worker that won't start: none"
+    assert parsing.file_sandbox(start=True) is None, "a worker that will not start: none"
     assert parsing.file_sandbox() is True, "it found nothing: what the host offers"
 
 
@@ -213,7 +213,7 @@ def test_a_photo_is_a_jpeg_of_at_most_64_mib_sent_as_strict_base64_or_it_cant_be
     ):
         with pytest.raises(ReadError) as e:
             shown(answer)
-        assert str(e.value) == "the photo can't be shown", answer.get("jpeg", "")[:12]
+        assert str(e.value) == "the photo cannot be shown", answer.get("jpeg", "")[:12]
 
 
 def test_a_text_layer_is_at_most_20000_lines_of_at_most_2000_characters(piped):

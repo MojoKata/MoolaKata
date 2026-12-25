@@ -245,12 +245,12 @@ def _md(sorts: dict, extra=()) -> Table:
         (
             {"default": ("name",)},
             (),
-            "Thing sorting 'default' doesn't end on a key (schema.md §9)",
+            "Thing sorting 'default' does not end on a key (schema.md §9)",
         ),
         (
             {"default": ("name", "day")},
             (Index("ux_live", "name", "day", unique=True, sqlite_where=text("NOT deleted")),),
-            "Thing sorting 'default' doesn't end on a key (schema.md §9)",
+            "Thing sorting 'default' does not end on a key (schema.md §9)",
         ),
         (
             {"default": ("otherId", "id")},
@@ -306,7 +306,7 @@ def test_a_many_to_many_table_ends_on_its_two_keys():
     assert schema_check.check_sortings(ab) == []
     ab.info["sortings"] = declare({"default": ("aId", "createdAt", "bId")})
     assert schema_check.check_sortings(ab) == [
-        "As sorting 'default' doesn't end on a key (schema.md §9)",
+        "As sorting 'default' does not end on a key (schema.md §9)",
         "As sorting 'default' sorts by aId, a key to another table: declare it a grouping, "
         "with why (schema.md §9)",
     ]
@@ -317,7 +317,7 @@ def test_every_sorting_is_checked_past_one_naming_a_column_the_table_lacks():
     t = _md(sorts={"default": ("size", "id"), "by name": ("name",)})
     assert schema_check.check_sortings(t) == [
         "Thing sorting 'default': no column size",
-        "Thing sorting 'by name' doesn't end on a key (schema.md §9)",
+        "Thing sorting 'by name' does not end on a key (schema.md §9)",
     ]
 
 

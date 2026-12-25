@@ -43,7 +43,7 @@ MAP = _import_map()
 def _resolve(spec: str, at: Path) -> Path:
     if spec in MAP:
         return MAP[spec]
-    assert spec.startswith((".", "/")), f"{at.relative_to(UI)}: {spec} isn't in the import map"
+    assert spec.startswith((".", "/")), f"{at.relative_to(UI)}: {spec} is not in the import map"
     return (UI / spec.removeprefix(SERVED) if spec.startswith("/") else at.parent / spec).resolve()
 
 

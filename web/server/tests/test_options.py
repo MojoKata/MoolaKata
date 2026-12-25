@@ -652,7 +652,7 @@ def _adjusted(cash, *symbols):
 @pytest.mark.parametrize(
     ("held", "how", "contracts", "error"),
     [
-        ("shares", "assign", "1", ("instrumentId", "not-an-option", "That isn't an option.")),
+        ("shares", "assign", "1", ("instrumentId", "not-an-option", "That is not an option.")),
         ("closed", "expired", None,
          ("instrumentId", "nothing-open", "Not open in this account.")),
         ("short", "assign", "3", ("contracts", "contracts-invalid", "At most 2 contracts.")),
@@ -971,11 +971,11 @@ def test_an_option_trade_comes_to_its_cash_or_is_refused_saying_what(jane):
     brk = new_account(jane, name="Brokerage", type="brokerage")["id"]
     r = _trade(jane, brk, quantity="20", amount="12799.00")
     assert _refused(r) == [
-        ("amount", "amount-mismatch", "Doesn't match: the trade comes to $12,799.35.")
+        ("amount", "amount-mismatch", "Does not match: the trade comes to $12,799.35.")
     ]
     # Its amount is data beside the words, never written into them (S12.3).
     (e,) = r.json()["errors"]
-    assert (e["message"], e["amounts"]) == ("Doesn't match: the trade comes to {0}.", ["12799.35"])
+    assert (e["message"], e["amounts"]) == ("Does not match: the trade comes to {0}.", ["12799.35"])
 
 
 def test_a_trade_in_a_contract_named_by_id_is_refused_for_anything_else(jane):
@@ -987,7 +987,7 @@ def test_a_trade_in_a_contract_named_by_id_is_refused_for_anything_else(jane):
     [vti] = jane.get("/ui/api/positions").json()["open"]
     for iid in (vti["instrumentId"], "Instr_01m4tj4gg0f02s596bvjcn26rw"):
         assert _refused(_trade(jane, brk, instrumentId=iid)) == [
-            ("instrumentId", "not-an-option", "That isn't an option.")], iid  # fmt: skip
+            ("instrumentId", "not-an-option", "That is not an option.")], iid  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -1159,7 +1159,7 @@ def test_a_corporate_action_is_deleted_and_recorded_again_never_changed(jane):
         (
             None,
             "action-fixed",
-            "Can't change a corporate action: delete it, and record it again if it differs.",
+            "Cannot change a corporate action: delete it, and record it again if it differs.",
         )
     ]
     assert remove(jane, "CorpA", {"id": "CorpA_01m4tj4gg0f02s596bvjcn26rw", "version": 1}

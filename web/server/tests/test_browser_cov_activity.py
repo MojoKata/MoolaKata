@@ -123,7 +123,7 @@ def test_activity_that_fails_to_load_says_so(browser, household):
     page, problems = signed_in(browser, h, "/ui/", "main")
     page.route(LIST, lambda route: route.fulfill(status=500, json={}))
     page.goto(h.base + "/ui/activity")
-    wait(page, 'main .grid-bodycell:has-text("These rows didn\'t load")', problems)
+    wait(page, 'main .grid-bodycell:has-text("These rows did not load")', problems)
     expect(page.get_by_role("button", name="Try Again")).to_have_count(1)
     assert [p for p in problems if "500 for" not in p] == []
     page.close()

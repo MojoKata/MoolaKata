@@ -385,7 +385,7 @@ def test_each_open_checked_account_out_of_step_needs_its_reconcile_tab(server, j
                      fileName="jul.ofx", fileHash="x", coveredFrom=dt.date(2026, 6, 26),
                      coveredTo=dt.date(2026, 7, 25)))  # fmt: skip
     assert _kinds(jane, "mismatch", "anchor") == [
-        {"kind": "mismatch", "count": 1, "text": "B Off: a reported balance doesn't match",
+        {"kind": "mismatch", "count": 1, "text": "B Off: a reported balance does not match",
          "link": f"/ui/accounts/{off}/reconcile"},
         {"kind": "anchor", "count": 1, "text": "C Late: the August statement is overdue",
          "link": f"/ui/accounts/{late}/reconcile"},

@@ -336,7 +336,7 @@ def test_a_projection_runs_on_its_set_and_one_deleted_asks_then_follows_the_defa
     assert named["usedBy"] == ["On high"]
     r = remove(jane, "Asmpt", high)
     assert asked(r) == ["set-in-use"]
-    assert "On high uses it: it’ll follow your default, My assumptions." in r.text
+    assert "On high uses it: it will follow your default, My assumptions." in r.text
     assert remove(jane, "Asmpt", high, confirm=True).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
     assert "assumptionSetId" not in got["inputs"] and got["assumptionSet"] == "My assumptions"
@@ -751,7 +751,7 @@ def test_a_tax_figure_correction_is_one_per_figure_and_year(server, frozen, admi
     """S16.11: a correction is of a year this release ships, one per figure and year, kept
     with them, and changed in its place."""
     _refused(_figure(admin_client, year=1999, key="iraLimit", value=1), 422, "year",
-             "year-unknown", "That year's tables don't ship with this release.")  # fmt: skip
+             "year-unknown", "That year's tables do not ship with this release.")  # fmt: skip
     t = saved(_figure(admin_client, year=2026, key="iraLimit", value=8000))
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=8100), 409, "key",
              "figure-corrected", "Already corrected: change its correction.")  # fmt: skip
@@ -759,7 +759,7 @@ def test_a_tax_figure_correction_is_one_per_figure_and_year(server, frozen, admi
     correction = {"id": ira["figureId"], "version": ira["version"]}
     _refused(change(admin_client, "TaxFg", correction, year=2026, key="iraCatchUp", value=1),
              422, "key", "figure-fixed",
-             "Can't move a correction to another figure or year.")  # fmt: skip
+             "Cannot move a correction to another figure or year.")  # fmt: skip
     t = saved(change(admin_client, "TaxFg", correction, year=2026, key="iraLimit", value=8200))
     assert next(x for x in t["rows"] if x["key"] == "iraLimit")["value"] == 8200
     r = change(admin_client, "TaxFg", {"id": new_id("TaxFg"), "version": 1}, value=1)
@@ -781,7 +781,7 @@ def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(
     """S16.11: a correction names a figure its year ships, refused at the figure, and a value
     other than the shipped one, refused at the value, each in its own words."""
     _refused(_figure(admin_client, year=2016, key="collegePublic", value=1), 422, "key",
-             "figure-not-of-year", "That year doesn't ship it.")  # fmt: skip
+             "figure-not-of-year", "That year does not ship it.")  # fmt: skip
     _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "value",
              "figure-shipped", "Not a correction: that is the figure as shipped.")  # fmt: skip
 

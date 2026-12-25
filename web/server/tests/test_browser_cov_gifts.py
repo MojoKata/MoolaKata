@@ -142,7 +142,7 @@ def test_a_new_plan_for_a_holiday_is_made_with_its_budget_and_listed_on_plans(br
     # It starts with its maker as its giver, who can't be taken off while alone.
     off = page.locator(f'{DIALOG} button[aria-label="Remove Admin"]')
     assert off.get_attribute("aria-disabled") == "true"
-    assert off.get_attribute("data-tip") == "The last giver can’t leave: add another giver first."
+    assert off.get_attribute("data-tip") == "The last giver cannot leave: add another giver first."
     assert value_of(page, f"{DIALOG} #f-remind-us") == "14"
     choose(page, f"{DIALOG} #f-occasion", "holiday")
     choose(page, f"{DIALOG} #f-holiday", "valentines")

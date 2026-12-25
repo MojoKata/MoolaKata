@@ -675,7 +675,7 @@ def test_what_a_delete_refused_says(people):
                 None,
                 "category-in-use",
                 (
-                    "Cannot delete this category: it is in use (1 use you can't see). An "
+                    "Cannot delete this category: it is in use (1 use you cannot see). An "
                     "admin can merge it into another category."
                 ),
             ),
@@ -954,10 +954,10 @@ def test_the_uses_of_no_category(people):
     [
         (1, 0, "1 use you can see"),
         (2, 0, "2 uses you can see"),
-        (0, 1, "1 use you can't see"),
-        (0, 3, "3 uses you can't see"),
-        (1, 1, "1 use you can see, and 1 you can't"),
-        (47, 22, "47 uses you can see, and 22 you can't"),
+        (0, 1, "1 use you cannot see"),
+        (0, 3, "3 uses you cannot see"),
+        (1, 1, "1 use you can see, and 1 you cannot"),
+        (47, 22, "47 uses you can see, and 22 you cannot"),
     ],
 )
 def test_how_uses_are_counted_in_words(seen, unseen, words):
@@ -973,7 +973,7 @@ def test_a_refused_delete_counts_both(people):
     new(john, "Inside", parentId=pets["id"])
     r = remove(people["admin"], "Cat", row(people["admin"], pets["id"]))
     assert r.json()["errors"][0]["message"] == (
-        "Cannot delete this category: it is in use (1 use you can see, and 1 you can't)."
+        "Cannot delete this category: it is in use (1 use you can see, and 1 you cannot)."
         " An admin can merge it into another category."
     )
     r = remove(john, "Cat", row(john, pets["id"]))

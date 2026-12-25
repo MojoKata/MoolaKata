@@ -211,7 +211,7 @@ def test_what_the_institution_reported_is_what_moolakata_works_out(benches, e, p
     assert off == []
     held = {h.rsplit(" ", 1)[0] for h in state["holdings"]}
     checked = {c.rsplit(" ", 2)[0] for c in state["holding_checks"][1:]}
-    assert held == checked, "a holding the institution didn't report, or the other way"
+    assert held == checked, "a holding the institution did not report, or the other way"
 
 
 @pytest.mark.parametrize("e,part", [marked(e, "again") for e in ENTRIES if e.expect])

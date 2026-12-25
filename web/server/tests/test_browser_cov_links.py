@@ -497,7 +497,7 @@ def test_a_link_code_is_refused_at_its_field_or_asks_to_link(page):
 
 def test_an_invitation_that_cant_be_made_says_why(page):
     """S11.1.1: with no certificate to pin, no invitation is made, and the dialog says so."""
-    why = "This server can't read its own certificate at its link address."
+    why = "This server cannot read its own certificate at its link address."
     page.route(
         "**/ui/api/settings/links/invitations",
         lambda route: route.fulfill(status=409, json={"code": "no-certificate", "detail": why}),

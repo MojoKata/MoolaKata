@@ -22,7 +22,7 @@ def test_a_row_left_out_is_kept_whole_and_added_as_the_file_s_row(unscoped):
     (x,) = ledger.left_out_of(s, [got.importId])
     assert (x.importId, x.date, x.kind, x.amount, x.payee, x.memo, x.fitId, x.reason) == (
         got.importId, early, "deposit", D("1500.25"), "PAYMENT", "Escrow too", "F1",
-        "A loan's payment can't be dated before it starts (Oct 1, 2026).",
+        "A loan's payment cannot be dated before it starts (Oct 1, 2026).",
     )  # fmt: skip
     terms.startDate = early
     s.flush()

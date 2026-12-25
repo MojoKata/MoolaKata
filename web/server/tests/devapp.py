@@ -264,7 +264,7 @@ def settle(page, where: str) -> None:
         page.wait_for_function(SETTLED, timeout=60000)
     except Exception:
         waiting = page.evaluate(WAITING)
-        raise AssertionError(f"{where} didn't settle in 60 s, waiting on {waiting}") from None
+        raise AssertionError(f"{where} did not settle in 60 s, waiting on {waiting}") from None
 
 
 def toast(page, words: str) -> None:

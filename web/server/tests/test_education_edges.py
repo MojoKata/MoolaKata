@@ -66,9 +66,9 @@ def test_a_529s_plan_is_changed_through_its_save_and_stays_with_its_account(serv
             "Already set: this 529 has its plan. Change it.", 409)  # fmt: skip
     other = new_account(jane, name="Max's 529", type="529", institution="my529")
     refused(change(jane, "EdPln", p, accountId=other["id"]), "accountId", "plan-fixed",
-            "Can't move a plan to another account.")  # fmt: skip
+            "Cannot move a plan to another account.")  # fmt: skip
     refused(remove(jane, "EdPln", p), None, "plan-delete",
-            "Can't change a 529's plan: delete the account instead.")  # fmt: skip
+            "Cannot change a 529's plan: delete the account instead.")  # fmt: skip
     refused(change(jane, "EdPln", p, stateDeduction="-1"), "stateDeduction", "amount-invalid",
             "Must be zero or more.")  # fmt: skip
     refused(change(jane, "EdPln", p, openedOn="2026-10-14"), "openedOn", "date-ahead",
@@ -90,6 +90,13 @@ def test_a_529s_beneficiary_is_one_of_the_household_the_owner_sees(server, jane)
         "projection": None,
         "others": 0,
     }
+    # S1.8.5: with no one to project for, Start is refused, saying where to name them.
+    r = jane.post(f"/ui/api/accounts/{acct['id']}/goal")
+    assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
+        409,
+        "no-beneficiary",
+        "This 529 has no beneficiary: choose one in Settings first.",
+    )
 
 
 def test_a_529s_plan_is_changed_by_its_writers_only(server, jane):
@@ -117,11 +124,11 @@ def test_only_a_529_has_a_plan(jane):
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
         "not-a-529",
-        "This account isn't a 529 plan.",
+        "This account is not a 529 plan.",
     )
     op = {"op": "create", "entity": "EdPln", "id": new_id("EdPln"),
           "fields": {"accountId": bank["id"]}}  # fmt: skip
-    refused(_save(jane, op, False), None, "not-a-529", "This account isn't a 529 plan.", 409)
+    refused(_save(jane, op, False), None, "not-a-529", "This account is not a 529 plan.", 409)
 
 
 def test_a_contribution_names_the_owner_a_person_or_a_users_person(server, jane):
@@ -152,6 +159,7 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
     base = {"accountId": acct["id"], "date": "2026-02-01"}
     refused(make(jane, "Cntrb", **base, amount="0"), "amount", "amount-invalid",
             "Must be more than zero.")  # fmt: skip
+    refused(make(jane, "Cntrb", **base), "amount", "amount-invalid", "This field is required.")
     refused(make(jane, "Cntrb", accountId=acct["id"], amount="5"), "date", "date-missing",
             "This field is required.")  # fmt: skip
     bank = new_account(jane, name="Checking")
@@ -227,7 +235,7 @@ def test_a_qualified_expense_is_changed_and_stays_with_its_529(jane):
     assert [(x["id"], x["amount"]) for x in listed] == [(e["id"], "4200.00")]
     other = new_account(jane, name="Max's 529", type="529", institution="my529")
     refused(change(jane, "QExpn", e, accountId=other["id"]), "accountId", "expense-fixed",
-            "Can't move an expense to another 529.")  # fmt: skip
+            "Cannot move an expense to another 529.")  # fmt: skip
     refused(change(jane, "QExpn", e, kind="car"), "kind", "kind-invalid",
             "Must be one of the qualified expenses.")  # fmt: skip
     refused(
