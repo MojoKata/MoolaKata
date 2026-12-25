@@ -543,8 +543,8 @@ def _set_blob(server, link_id, fid, name) -> None:
 
 def test_nothing_is_placed_while_the_copy_is_locked_or_its_release_cant_run(
     server,
-    locked,
-    monkeypatch,  # noqa: F811
+    locked,  # noqa: F811
+    monkeypatch,
 ):
     link_id, _, open_copy = locked
     sent = _jobs(monkeypatch)

@@ -291,14 +291,19 @@ const copyColumns = (fmt, act, reload) => [
     value: (/** @type {any} */ l) => l.linkedCopy.sizeBytes,
     cell: (/** @type {any} */ l) => {
       const c = l.linkedCopy;
-      return html`<span class="small">${size(c.sizeBytes)}${
-        c.receipts ? ` · ${c.receipts} file${c.receipts === 1 ? '' : 's'}` : ''
-      }<div class="dim" data-help="worker-folder">its worker: ${size(c.workerBytes || 0)}${
-        c.workerLarge
-          ? html` <${StatePill} tone="warn"
-              why="Its worker's own folder has passed 2 GB. Reset Copy starts it over.">large</${StatePill}>`
-          : ''
-      }</div></span>`;
+      return html`
+        <span
+          class="small">${size(c.sizeBytes)}${c.receipts
+            ? ` · ${c.receipts} file${c.receipts === 1 ? '' : 's'}`
+            : ''}<div class="dim" data-help="worker-folder">its worker: ${size(
+              c.workerBytes || 0,
+            )}${c.workerLarge
+            ? html`
+              <${StatePill} tone="warn"
+                why="Its worker's own folder has passed 2 GB. Reset Copy starts it over.">large</${StatePill}>
+            `
+            : ''}</div></span>
+      `;
     },
   },
   {
