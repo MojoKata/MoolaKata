@@ -6,8 +6,9 @@ and no file descriptor but its two pipes.
 
 Before it reads a copy it gives up what it doesn't need, as the receipt reader does (S9.8.4.2):
 every socket (a seccomp filter: it talks only over its pipes), every file but the system's,
-its own release's and its links' copy folders (Landlock, where the kernel has it), signals to
-any process but itself, and core dumps.
+its own release's and its links' copy folders (Landlock, where the kernel has it: in those
+alone it makes and removes files, its databases' journals), signals to any process but itself,
+and core dumps.
 
 It answers framed JSON, as the reader does (`receipts.worker`): the first frame names its copy
 folders and its release's pages (`pages`: their folder, read only, and its version), and each
@@ -15,7 +16,17 @@ after it is one job with its `id`:
 - `open`: a copy opened under the database key the server hands it at the unlock (S11.9.3.1),
   and migrated forward with this release's own revisions of the copy's schema (S11.9.11);
   refused for a copy at a later revision than this release knows;
-- `close`: the copy's connections closed and its key overwritten (S11.9.4.2);
+- `close`: the copy's connections closed and its key overwritten (S11.9.4.2), and an apply
+  under way given up;
+- `applied`: how far the copy has come, which the server checks each change against
+  (`copyapply.applied`);
+- `apply`: the inbox's changes as the server checked and opened them, in order, a batch a job:
+  written into the copy and recorded applied in one transaction, which the batch marked `last`
+  commits and which starts only if the copy is where the server read it (`after`, the number of
+  the last change applied), each change recorded applied at the server's time for it
+  (`appliedAt`); a batch that fails gives the whole apply up (S11.9.5.3);
+- `place`: receipts that arrived after their change, by the name and type the server placed
+  them under;
 - `http`: a request for the linked window, its page and files among them, answered by this
   release's own routes (`window.app`), which the server reverse-proxies to the person viewing;
 - `selftest`: what the sandbox allows, for the tests."""
@@ -28,6 +39,7 @@ import socket
 import sys
 from pathlib import Path
 
+from .. import exactjson
 from ..receipts.worker import read_frame, write_frame
 
 MAX_FRAME = 64 * 1024 * 1024
@@ -40,6 +52,8 @@ class Copies:
         self.folders = folders
         self.api = api
         self.keys: dict[str, object] = {}
+        # An apply under way, by link: its connection, in the transaction its batches share.
+        self.applying: dict[str, object] = {}
 
     def open(self, link_id: str, key_text: str) -> dict:
         from ..store.db import HeldKey, make_engine
@@ -67,7 +81,55 @@ class Copies:
         self.keys[link_id] = key
         return {"revision": revision, "from": have}
 
+    def _engine(self, link_id: str):
+        engine = self.api.state.copies.get(link_id)
+        if engine is None:
+            raise LookupError("the copy isn't open")
+        return engine
+
+    def applied(self, link_id: str) -> dict:
+        from . import copyapply
+
+        # A read, which waits on no apply under way.
+        with self._engine(link_id).execution_options(mk_mode="read").connect() as conn:
+            return copyapply.applied(conn)
+
+    def apply(self, link_id: str, job: dict) -> dict:
+        """One batch of an apply (S11.9.5.3): the first opens its transaction, once the copy is
+        found where the server read it; the last commits it; one that fails rolls it all back."""
+        from . import copyapply
+
+        conn = self.applying.get(link_id)
+        try:
+            if conn is None:
+                conn = self._engine(link_id).connect()
+                self.applying[link_id] = conn
+                conn.begin()
+                if copyapply.newest(conn) != job.get("after"):
+                    raise LookupError("the copy moved on since it was read")
+            n = copyapply.write(conn, list(job.get("changes") or []), job.get("appliedAt"))
+            if job.get("last"):
+                conn.commit()
+                self._end(link_id)
+            return {"applied": n}
+        except Exception:
+            self._end(link_id)
+            raise
+
+    def _end(self, link_id: str) -> None:
+        """An apply's connection closed: what it hasn't committed is rolled back."""
+        conn = self.applying.pop(link_id, None)
+        if conn is not None:
+            conn.close()
+
+    def place(self, link_id: str, files: dict) -> dict:
+        from . import copyapply
+
+        with self._engine(link_id).begin() as conn:
+            return {"placed": copyapply.place(conn, files)}
+
     def close(self, link_id: str) -> dict:
+        self._end(link_id)
         engine = self.api.state.copies.pop(link_id, None)
         if engine is not None:
             engine.dispose()
@@ -159,7 +221,9 @@ def _lock_down(folders: list[Path], ui: Path | None = None) -> dict:
     roots |= {Path(p) for p in sys.path if p and Path(p).exists()}
     if ui is not None and ui.is_dir():
         roots.add(ui)  # its release's pages, read only (S11.10.1)
-    files = sandbox.read_only(sorted(roots), [Path("/dev"), *folders])
+    # Its copies' folders: their databases written, and their journals made and removed, as
+    # the copy's database is the worker's alone (S11.10.1).
+    files = sandbox.read_only(sorted(roots), [Path("/dev")], filed=folders)
     network = sandbox.no_network()
     return {"seccomp": network, "landlock": files, "core": dumpable}
 
@@ -171,6 +235,12 @@ def handle(copies: Copies, loop, job: dict) -> dict:
             return copies.open(str(job.get("link")), str(job.get("key") or ""))
         if op == "close":
             return copies.close(str(job.get("link")))
+        if op == "applied":
+            return copies.applied(str(job.get("link")))
+        if op == "apply":
+            return copies.apply(str(job.get("link")), job)
+        if op == "place":
+            return copies.place(str(job.get("link")), dict(job.get("files") or {}))
         if op == "http":
             return loop.run_until_complete(_asgi(copies.api, job))
         if op == "selftest":
@@ -199,12 +269,13 @@ def main() -> int:
     state = _lock_down(list(folders.values()), api.state.ui)
     write_frame(stdout, json.dumps({"ready": True, "sandbox": state}).encode())
     while (frame := read_frame(stdin, MAX_FRAME)) is not None:
-        job = json.loads(frame)
+        # Exact numbers, as the changes it applies carry them (S13.8.2).
+        job = exactjson.loads(frame)
         out = handle(copies, loop, job)
         out["id"] = job.get("id")
         write_frame(stdout, json.dumps(out).encode())
     for link_id in list(copies.keys):
-        copies.close(link_id)
+        copies.close(link_id)  # an apply under way is rolled back
     return 0
 
 

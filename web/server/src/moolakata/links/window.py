@@ -23,7 +23,10 @@ VIEWER = "mk-viewer"
 
 
 def _engine(request: Request, link_id: str):
-    return request.app.state.copies.get(link_id)
+    """The open copy, for reads: they never take its write lock, so a read waits on no apply
+    under way (S11.9.5.3)."""
+    engine = request.app.state.copies.get(link_id)
+    return engine.execution_options(mk_mode="read") if engine is not None else None
 
 
 def _locked() -> JSONResponse:
@@ -271,19 +274,39 @@ def app(pages: dict | None = None) -> FastAPI:
         with engine.connect() as conn:
             mine = _mine_items(conn, viewer)
             out = [
-                {
-                    "id": r.id,
-                    "itemId": r.itemId,
-                    "contentType": r.contentType,
-                    "length": r.length,
-                    "thumbnail": r.thumbnail,
-                    "meta": json.loads(r.meta or "{}"),
-                    # False while its file hasn't arrived: asked for again at each exchange.
-                    "arrived": bool(r.fileName),
-                }
+                _file(r)
                 for r in conn.execute(ordered(select(copydb.File), "default", model=copydb.File))
                 if r.itemId in mine
             ]
         return Response(exactjson.dumps(out), media_type="application/json")
 
+    @api.get("/ui/api/linked/{link_id}/files/{file_id}")
+    def file_row(link_id: str, file_id: str, request: Request, viewer: str = Header(alias=VIEWER)):
+        """One receipt's row, as the list has it: the server in front serves its bytes, and
+        asks here only for what the copy alone holds, the name it is shown under."""
+        from . import copydb
+
+        engine = _engine(request, link_id)
+        if engine is None:
+            return _locked()
+        with engine.connect() as conn:
+            r = conn.execute(select(copydb.File).where(copydb.File.c.id == file_id)).first()
+            if r is None or r.itemId not in _mine_items(conn, viewer):
+                return _missing("not-shared", "That receipt isn't shared with you.")
+            return Response(exactjson.dumps(_file(r)), media_type="application/json")
+
     return api
+
+
+def _file(r) -> dict:
+    """A receipt's row, as the window lists it (S11.5.1)."""
+    return {
+        "id": r.id,
+        "itemId": r.itemId,
+        "contentType": r.contentType,
+        "length": r.length,
+        "thumbnail": r.thumbnail,
+        "meta": json.loads(r.meta or "{}"),
+        # False while its file hasn't arrived: asked for again at each exchange.
+        "arrived": bool(r.fileName),
+    }
