@@ -1103,7 +1103,7 @@ def test_a_change_the_peer_sent_that_fails_here_shows_the_link_refusing_it(serve
     peer.answer = _exchanges(_answer(change={"upTo": 1, "signature": "AAAA"}))
     with pytest.raises(client.LinkError) as e:
         manage.exchange(server, link_id)
-    said = "change 1 fails its signature check"
+    said = "Change 1 is not signed by the linked server's key."
     assert (e.value.code, e.value.message) == ("change-failed", said)
     row = _row(server, link_id)
     assert (row.refusal, row.lastError, row.failingSince) == (said, None, None)
@@ -1273,12 +1273,13 @@ def test_a_receipt_that_cant_be_fetched_is_asked_for_once_in_an_exchange(server,
 
     monkeypatch.setattr(client, "iter_file", iter_file)
     parts = [src.change(2)]
-    peer.answer = _pulled(_answer(change=src.change(2, more=True, fetch=["r1"])), parts)
+    entry = {"id": "r1", "name": "r1.png", "sealedLength": 9, "sealedSha256": "0" * 64}
+    peer.answer = _pulled(_answer(change=src.change(2, more=True, fetch=[entry])), parts)
     manage.exchange(server, link_id)
     assert asked == ["r1"]
     with server.db.read(unscoped="test") as s:
         f = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id)).one()
-        assert (f.fileId, f.fileName, f.tries, f.error) == ("r1", None, 1, UNREACHABLE.message)
+        assert (f.fileId, f.blobName, f.tries, f.error) == ("r1", None, 1, UNREACHABLE.message)
     assert _row(server, link_id).gotUpTo == 2
 
     peer.answer = _pulled(_answer(have=0), [])
@@ -1466,7 +1467,10 @@ def test_a_receipt_goes_sealed_to_the_peers_copy_over_the_pinned_certificate_the
     assert pins == frozenset({PINNED, NEXT})
     assert not path.exists()
     fetch = [data["change"]["fetch"] for _, p, data in peer.calls if p == "/link/v1/deliver"]
-    assert fetch == [[rid]]
+    sealed_bytes = sealed.sealed_size(len(png()))
+    assert [[(f["id"], f["name"], f["sealedLength"]) for f in fs] for fs in fetch] == [
+        [(rid, "r.png", sealed_bytes)]
+    ]
 
 
 # ---------- an exchange answered here, and the parts pulled after it (S11.4, link-protocol.md §4.3)
@@ -1655,10 +1659,13 @@ def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetche
     for the link once the change is taken. The answer is the change's `have`."""
     from moolakata.links import routes
 
+    from moolakata.links import receive
+
     src = Source()
     link_id = _link(server, peerKey=src.public, copyPublicKey="Y29weQ")
     monkeypatch.setattr(routes, "DELIVERED", routes.Delivered())
-    routes.DELIVERED.put(link_id, "Rcpt_1", "kept.mkr")
+    data = b"sealed by the peer"
+    routes.DELIVERED.put(link_id, "Rcpt_1", receive.keep_delivered(server, link_id, [data]))
     fetched = []
 
     def iter_file(srv, address, peer_key, file_id, digest_out, pins=None):
@@ -1666,11 +1673,15 @@ def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetche
         raise UNREACHABLE
 
     monkeypatch.setattr(client, "iter_file", iter_file)
-    change = src.change(1, fetch=["Rcpt_1"])
+    entry = {"id": "Rcpt_1", "name": "r.png", "sealedLength": len(data)}
+    entry["sealedSha256"] = hashlib.sha256(data).hexdigest()
+    change = src.change(1, fetch=[entry])
     assert _delivered(server, link_id, {"change": change}) == {"have": 1}
     assert fetched == []
     with server.db.read(unscoped="test") as s:
-        assert list(s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))) == []
+        (row,) = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
+        assert (row.fileId, row.name, row.tries, row.missedAt) == ("Rcpt_1", "r.png", 0, None)
+        assert row.blobName, "staged for the copy's worker"
     assert routes.DELIVERED.take(link_id) is None
 
 

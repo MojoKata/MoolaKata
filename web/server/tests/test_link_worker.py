@@ -206,7 +206,21 @@ def test_a_shared_budgets_screens_are_worked_out_in_the_worker(server, setup):  
                 itemId="Bdgt_x", viewer=viewer, key="recurring", figures='[{"amount": 12.10}]'
             )
         )
-    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/budgets/Bdgt_x/recurring"})
+    path = {"path": "/budgets/Bdgt_x/recurring"}
+    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params=path)
+    assert doc.status_code == 404, "this server's records name her for it not yet (S11.9.7)"
+    from moolakata import ids
+    from moolakata.store.entities.links import LinkedItem
+
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            LinkedItem(
+                id=ids.new_id("LItem"), linkId=link_id, remoteId="Bdgt_x", kind="budget",
+                ownerName="Candace Doe", sharedAt=clock.now(), viewers=json.dumps([viewer]),
+                createdAt=clock.now(),
+            )
+        )  # fmt: skip
+    doc = jane.get(f"/ui/api/linked/{link_id}/doc", params=path)
     assert doc.status_code == 200, doc.text
     assert doc.text == '[{"amount":12.10}]', "exact numbers kept through it"
     month = jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/budgets/Bdgt_x/month"})

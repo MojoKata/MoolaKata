@@ -136,8 +136,9 @@ def required(change: dict) -> None:
 
 def file_name(f: dict) -> str:
     """A file's name as a registry gives it, on one line and cut to its bound, for the link's
-    reasons; *a file* when it gives none."""
-    return one_line(str(f.get("name") or ""))[:FILE_NAME_MOST] or "a file"
+    reasons; the peer chose it, so its tags stripped as `shown` keeps a text (S13.7.9), and *a
+    file* when it gives none that it keeps."""
+    return shown(one_line(str(f.get("name") or ""))[:FILE_NAME_MOST], "a file")
 
 
 def _canonical(change: dict) -> bytes:

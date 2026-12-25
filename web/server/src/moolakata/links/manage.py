@@ -731,6 +731,9 @@ def _exchange(srv, link_id: str) -> None:
     if pending:
         # Approved there: this side's directory goes now, with the first exchange proper.
         return _exchange(srv, link_id)
+    # A change the copy's worker refused is told to its source first, so its admin sees why
+    # even when what this exchange brings is applied (S11.9.5.3).
+    _tell_worker_refusal(srv, link_id)
     try:
         if removals:
             _removals_exchanged(srv, link_id, out)
@@ -766,13 +769,6 @@ def _exchange(srv, link_id: str) -> None:
     from .changes import apply_waiting
 
     apply_waiting(srv, link_id)
-    # A change the copy's worker refused is told to its source (S11.9.5.3).
-    with srv.db.read(unscoped="links.manage: exchange") as s:
-        link = _get(s, link_id)
-        tell = link.refusal if link.refusedRelease is not None else None
-    if tell and _tell_refused(srv, link_id, tell):
-        with srv.db.tx(unscoped="links.manage: exchange") as s:
-            _get(s, link_id).refusedTold = True
 
 
 def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
@@ -853,6 +849,17 @@ def _tell_refused(srv, link_id: str, why: str) -> bool:
         log.info("telling link %s of a refused change failed: %s", link_id, e.code)
         return False
     return True
+
+
+def _tell_worker_refusal(srv, link_id: str) -> None:
+    """The copy's worker's refusal of one of the peer's changes, told to it while it stands,
+    and marked told (S11.9.5.3, link-protocol.md §4.3.5)."""
+    with srv.db.read(unscoped="links.manage: tell") as s:
+        link = _get(s, link_id)
+        tell = link.refusal if link.refusedRelease is not None else None
+    if tell and _tell_refused(srv, link_id, tell):
+        with srv.db.tx(unscoped="links.manage: tell") as s:
+            _get(s, link_id).refusedTold = True
 
 
 def unrefused(link: Link) -> None:
