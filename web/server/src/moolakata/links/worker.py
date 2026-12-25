@@ -235,7 +235,7 @@ class Streams:
             return {"error": "no such answer"}
         task, queue = got
         out = self.loop.run_until_complete(_take(queue, False))
-        return self._answer(out, task, queue)
+        return self._answer(out, task, queue, sid)
 
     def cancel(self, sid) -> dict:
         got = self.open.pop(sid, None)
@@ -244,16 +244,18 @@ class Streams:
             self.loop.run_until_complete(asyncio.gather(got[0], return_exceptions=True))
         return {"cancelled": got is not None}
 
-    def _answer(self, out: dict, task, queue) -> dict:
+    def _answer(self, out: dict, task, queue, sid=None) -> dict:
         body = base64.b64encode(out.pop("body")).decode()
         if out.pop("done"):
             self.loop.run_until_complete(asyncio.gather(task, return_exceptions=True))
             return {**out, "body": body}
-        self.n += 1
-        self.open[self.n] = (task, queue)
+        if sid is None:
+            self.n += 1
+            sid = self.n
+        self.open[sid] = (task, queue)
         while len(self.open) > STREAMS:
             self.cancel(next(iter(self.open)))
-        return {**out, "body": body, "more": self.n}
+        return {**out, "body": body, "more": sid}
 
 
 async def _run(api, job: dict, queue) -> None:

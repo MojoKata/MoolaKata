@@ -370,10 +370,30 @@ def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> 
         )
     except workers.WindowError as e:
         raise Problem(e.status, e.code, e.message) from None
+    if status >= 400:
+        raise _refused(status, workers.body_of(pieces))
     passed = dict(workers.guarded(headers))
     if stream:
         return StreamingResponse(pieces, status_code=status, headers=passed)
     return Response(workers.body_of(pieces), status_code=status, headers=passed)
+
+
+def _refused(status: int, body: bytes) -> Problem:
+    """A worker's refusal as this server's own problem: its code one this server declares,
+    else `worker` (`workers.own_code`), and its words as `shown` keeps a text it didn't
+    write (S13.7.9)."""
+    from ..links import workers
+    from ..links.client import shown
+
+    try:
+        got = exactjson.loads(body)
+    except ValueError:
+        got = None
+    got = got if isinstance(got, dict) else {}
+    detail = shown(got.get("detail"), "Its window answered in no shape this server reads.")
+    return Problem(
+        status if 400 <= status < 600 else 503, workers.own_code(got.get("code")), detail
+    )
 
 
 # A Host this server names in a page's policy: a name or an address, and a port.
@@ -481,13 +501,7 @@ def _listed(answer: Response) -> list:
     except ValueError:
         got = None
     if answer.status_code != 200 or not isinstance(got, list):
-        detail = got.get("detail") if isinstance(got, dict) else None
-        code = got.get("code") if isinstance(got, dict) else None
-        raise Problem(
-            answer.status_code if answer.status_code != 200 else 503,
-            str(code or "worker"),
-            str(detail or "Its window answered in no shape this server reads."),
-        )
+        raise Problem(503, "worker", "Its window answered in no shape this server reads.")
     return exactjson.marked(got)
 
 

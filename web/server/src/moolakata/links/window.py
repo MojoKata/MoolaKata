@@ -333,7 +333,7 @@ def _served(r, first: bytes, chunks):
 
     kind = receipts.sniff(first[:16])
     if kind is None or kind != r.contentType:
-        chunks.close()
+        _close(chunks)
         return JSONResponse(
             {"code": "file-type", "detail": "That file is not of a type that can be shown."},
             status_code=415,
@@ -357,7 +357,7 @@ def _served(r, first: bytes, chunks):
                 yield held
                 held = chunk
         finally:
-            chunks.close()
+            _close(chunks)
         if h.hexdigest() != r.sha256:
             raise sealed.SealError("the file is not the one its source sent")
         yield held
@@ -370,7 +370,20 @@ def _served(r, first: bytes, chunks):
                 {"code": "file-type", "detail": "That photo cannot be shown."}, status_code=415
             )
         return Response(jpeg, media_type="image/jpeg", headers=headers)
-    return StreamingResponse(checked(), media_type=kind, headers=headers)
+
+    async def pieces():
+        # Read in the worker's own loop, a piece a job: no thread is left waiting between the
+        # server's asks for the next piece.
+        for piece in checked():
+            yield piece
+
+    return StreamingResponse(pieces(), media_type=kind, headers=headers)
+
+
+def _close(chunks) -> None:
+    close = getattr(chunks, "close", None)
+    if close is not None:
+        close()
 
 
 def _file(r) -> dict:

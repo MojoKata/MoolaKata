@@ -342,10 +342,7 @@ def _apply(srv, link_id: str) -> int:
             refuse(srv, link_id, why)
             raise ChangeError(why)
         if out.get("died") and _died(srv, link_id, p.name) >= DEATHS:
-            why = (
-                f"The change waiting next stopped its worker {DEATHS} times, so it is set "
-                "aside."
-            )
+            why = f"The change waiting next stopped its worker {DEATHS} times, so it is set aside."
             refuse(srv, link_id, why)
             raise ChangeError(why)
         # Stopped, or not started, or an answer in no shape this server reads: the inbox

@@ -367,6 +367,23 @@ def workers(srv) -> Workers:
 
 
 class WindowError(Exception):
+    """Why the linked window can't be drawn, or what its worker refused, in this server's own
+    codes: the routes answer them, so the OpenAPI document lists them (S13.8.3). A worker's own
+    code is one of these or `worker`, never passed on as it came (`own_code`)."""
+
+    CODES = (
+        "cant-show",
+        "copy-later",
+        "copy-locked",
+        "file-type",
+        "file-unreadable",
+        "not-arrived",
+        "not-found",
+        "not-shared",
+        "old-version",
+        "worker",
+    )
+
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
@@ -409,6 +426,12 @@ def opened(srv, link) -> Worker:
             raise WindowError(503, "worker", f"Its copy couldn't be opened: {out['error']}")
         w.opened.add(link.id)
     return w
+
+
+def own_code(code) -> str:
+    """A worker's refusal code as this server's own: one this server declares, else `worker`,
+    so a release never decides this server's codes."""
+    return code if isinstance(code, str) and code in WindowError.CODES else "worker"
 
 
 def way_of(srv, link) -> str:
