@@ -264,7 +264,7 @@ def test_an_accounts_institution_account_changes_alone_and_a_removed_connection_
     assert (out["connectionId"], out["syncAccount"]) == (cid, "Savings ••9001")
     r = edit(c, "Acct", path, syncAccount=None)
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("syncAccount", "sync-account-missing", "Must name which institution account this is.")
+        ("syncAccount", "sync-account-missing", "This field is required.")
     ]
     assert share(c, "account", aid, users={john: "write"}).status_code == 200
     saved(edit(j, "Acct", path, notes="Bills"))
@@ -412,11 +412,12 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
         refused(
             r, "label", "label-invalid", "Must be a name to tell it apart, of up to 60 letters."
         )
-    for key, value, words in (("org", "x" * 501, "Too long."), ("bankId", "1" * 501, "Too long."),
-                              ("bankId", 101000695, "Not text."), ("org", 7, "Must be filled in."),
-                              ("org", "  ", "Must be filled in.")):  # fmt: skip
+    long, blank = "At most 500 characters.", "This field is required."
+    for key, value, words in (("org", "x" * 501, long), ("bankId", "1" * 501, long),
+                              ("bankId", 101000695, "Not text."), ("org", 7, blank),
+                              ("org", "  ", blank)):  # fmt: skip
         r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, key: value})
-        code = "settings-missing" if words == "Must be filled in." else "settings-invalid"
+        code = "settings-missing" if words == "This field is required." else "settings-invalid"
         refused(r, f"settings.{key}", code, words)
     for bank, kept in (("", None), (None, None), ("  101000695 ", "101000695")):
         r = make(c, "Conn", driver="ofx-direct", label=f"CU {bank!r}",
@@ -511,9 +512,9 @@ def test_an_ofx_connections_days_are_1_to_90_and_its_settings_refused_all_at_onc
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("settings.url", "settings-invalid", "Must be an https address."),
-        ("settings.org", "settings-missing", "Must be filled in."),
-        ("settings.fid", "settings-invalid", "Too long."),
-        ("settings.accountId", "settings-invalid", "Too long."),
+        ("settings.org", "settings-missing", "This field is required."),
+        ("settings.fid", "settings-invalid", "At most 500 characters."),
+        ("settings.accountId", "settings-invalid", "At most 500 characters."),
         ("settings.bankId", "settings-invalid", "Not text."),
         ("settings.days", "settings-invalid", "Must be 1 to 90 days."),
     ]
@@ -521,7 +522,7 @@ def test_an_ofx_connections_days_are_1_to_90_and_its_settings_refused_all_at_onc
     # caller that reads those (as `errors.refuse_all` makes them).
     for settings, first in ((wrong, ("settings-invalid", "Must be an https address.")),
                             ({**base, "org": None}, ("settings-missing",
-                             "Must be filled in."))):  # fmt: skip
+                             "This field is required."))):  # fmt: skip
         with pytest.raises(Problem) as e:
             _check_settings("ofx-direct", settings)
         assert (e.value.status, e.value.code, e.value.detail) == (422, *first)

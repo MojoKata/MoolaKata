@@ -311,7 +311,7 @@ def test_a_blank_login_is_refused_at_its_field_before_anything_counts(
     r = client.post(path, json={"login": login, "password": PW})
     assert r.status_code == 422 and r.json()["code"] == "login-missing"
     assert r.json()["errors"] == [
-        {"field": "login", "code": "login-missing", "message": "Must be filled in."}
+        {"field": "login", "code": "login-missing", "message": "This field is required."}
     ]
     assert server.sign_in.held() == before and hashed == []
 

@@ -426,9 +426,7 @@ def test_a_pause_refuses_a_blank_then_runs_its_time_and_resumes(page):
     dialog = page.locator(".dialog")
     expect(dialog.get_by_role("heading")).to_have_text("Pause the Link with doe-parents")
     dialog.get_by_role("button", name="Pause").click()
-    expect(page.locator("#f-pause-for-err")).to_have_text(
-        "Must be a duration, such as 1d, 2w 3d or 4h."
-    )
+    expect(page.locator("#f-pause-for-err")).to_have_text("This field is required.")
     page.fill("#f-pause-for", "2h")
     expect(dialog).to_contain_text("Resumes on its own")
     dialog.get_by_role("button", name="Pause").click()

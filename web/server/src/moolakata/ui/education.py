@@ -307,7 +307,7 @@ def _new_deposit(s, c: Caller, a: Account, body) -> Transaction:
     if body.amount is None or body.amount <= 0:
         raise refuse("amount", "amount-invalid", "Must be more than zero.")
     if body.date is None:
-        raise refuse("date", "date-missing", "Must be the day it was paid in.")
+        raise refuse("date", "date-missing", "This field is required.")
     # A closed account has no money moving after the day it closed (S1.2).
     repo.within_open(a, body.date)
     other = None

@@ -248,16 +248,18 @@ def test_a_stock_trade_from_an_assignment_or_exercise_goes_only_with_it(
                   json={"how": how, "date": "2026-11-20", "contracts": "1"})  # fmt: skip
     end, stock = r.json()
     told = (
-        f"Can't delete it. This trade came with the {word} of {payee} on Nov 20, 2026: delete "
+        f"Cannot delete this trade: it came with the {word} of {payee} on Nov 20, 2026; delete "
         "that, and this goes with it."
     )
     assert _refused(remove(jane, "Txn", stock)) == [(None, "made-by-an-assignment", told)]
     fixed = f"This trade came with the {word} of {payee} on Nov 20, 2026: change that."
+    refused = (
+        f"Cannot change this trade's figures: it came with the {word} of {payee} on Nov 20, "
+        "2026. Change that instead."
+    )
     for field, value in (("quantity", "50"), ("amount", "-1.00"), ("date", "2026-11-21")):
         r = change(jane, "Txn", stock, **{field: value})
-        assert _refused(r) == [(None, "made-by-an-action", f"Can't change its figures. {fixed}")], (
-            field
-        )
+        assert _refused(r) == [(None, "made-by-an-action", refused)], field
     stock = saved(change(jane, "Txn", stock, memo="assigned early", cleared=True))
     assert (stock["memo"], stock["cleared"]) == ("assigned early", True)
     assert stock["figuresFixed"] == fixed, "the dialog shows why its figures are fixed"
@@ -280,8 +282,8 @@ def test_a_stock_trade_from_an_assignment_is_never_paired_as_a_transfer(server, 
     _, stock = r.json()
     cash = add(jane, bank["id"], "48000.00", "2026-11-20", kind="deposit")
     fixed = (
-        "Can't change its pairing. This trade came with the assignment of MSFT 20 Nov 26 480 P on "
-        "Nov 20, 2026: change that."
+        "Cannot change this trade's pairing: it came with the assignment of MSFT 20 Nov 26 480 P "
+        "on Nov 20, 2026. Change that instead."
     )
     r = change(jane, "Txn", stock, transferWithId=cash["id"])
     assert _refused(r) == [("transferWithId", "made-by-an-action", fixed)]
@@ -888,7 +890,7 @@ def _refused(r):
         ({"price": None}, ("price", "premium-invalid", "Must be zero or more, a share.")),
         ({"fees": "-0.01"}, ("fees", "fees-invalid", "Must be zero or more.")),
         ({"fees": None}, ("fees", "fees-invalid", "Must be zero or more.")),
-        ({"expiry": None}, ("expiry", "expiry-required", "Must be the day it expires.")),
+        ({"expiry": None}, ("expiry", "expiry-required", "This field is required.")),
         ({"expiry": "2026-09-01"}, ("expiry", "expired",
          "Must be after the trade: it expired before it.")),
         ({"multiplier": 0}, ("multiplier", "multiplier-invalid",
@@ -1250,7 +1252,7 @@ def test_an_adjustment_refused_names_its_contracts_field_and_says_why(jane):
         ("contracts.0.strike", "strike-invalid", "Must be a strike above 0.")]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, deliverable=()))) == [
         ("contracts.0.deliverable", "deliverable-missing",
-         "Must say what it delivers.")]  # fmt: skip
+         "This field is required.")]  # fmt: skip
 
 
 def test_an_adjustment_moves_each_contract_in_every_account_the_caller_may_change(server):
@@ -1491,8 +1493,8 @@ def test_a_corporate_actions_transactions_keep_their_figures_and_take_their_note
     made = split(jane, a, "2026-06-12", "2", symbol="META")
     assert made.status_code == 200, made.text
     words = (
-        "Can't change its figures. A corporate action's transaction changes only its memo, "
-        "category, tags and mark."
+        "Cannot change this transaction's figures: a corporate action made it, so only its "
+        "memo, category, tags and mark change."
     )
     with_split = [t for t in jane.get("/ui/api/transactions", params={"account": a}).json()[
         "items"] if t["kind"] in ("symbol-change", "split", "option-adjust")]  # fmt: skip

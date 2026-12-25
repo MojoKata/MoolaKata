@@ -283,7 +283,7 @@ def test_a_statements_save_and_keep_refuse_a_period_backwards_or_missing(server,
         422,
         "periodEnd",
         "period-missing",
-        "Must be the period the statement covers.",
+        "This field is required.",
     )
     r = jane.post(keep, json={"periodStart": "2026-10-01", "periodEnd": "2026-09-30"})
     assert _refused(r)[1:3] == ("periodEnd", "period-backwards")
@@ -659,9 +659,9 @@ def test_a_brokerage_position_saved_without_its_name_is_refused_naming_it(server
     ]:
         r = jane.post(url, json={**body, "positions": positions})
         message = (
-            f"Must have a name for each position ({named})."
+            f"A name is required for each position ({named})."
             if named
-            else "Must have a name for each position."
+            else "A name is required for each position."
         )
         assert _refused(r) == (422, "positions", "position-unnamed", message)
     r = jane.post(url, json={**body, "positions": sent})
@@ -923,7 +923,7 @@ def test_a_statements_part_is_refused_as_it_is_decided_without_an_account_it_may
         422,
         "accountId",
         "account-missing",
-        "Must be the account this part goes to.",
+        "This field is required.",
     )
     r = jane.post(url, json=_body(part, part=1, accountId=savings["id"]))
     assert _refused(r) == (

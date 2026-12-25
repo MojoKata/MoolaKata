@@ -130,6 +130,7 @@ def test_refusals_at_fields_the_form_doesnt_draw_are_said_together(browser, hous
     page.fill("#f-general-inflation", "3.2")
     page.click(f"{FORM} button.primary")
     wait(page, f"{FORM} .info-bar", problems)
-    assert page.locator(f"{FORM} .info-bar").inner_text() == "The first. The second."
+    # Each named by its field, since nothing beside it says which (R3.11).
+    assert page.locator(f"{FORM} .info-bar").inner_text() == "One: The first. Two: The second."
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.close()

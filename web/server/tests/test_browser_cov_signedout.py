@@ -253,7 +253,7 @@ def test_a_disabled_account_asks_to_be_made_active_again(site, browser):
     page.locator("#f-username-or-email").fill("")
     page.get_by_role("button", name="Ask to Be Made Active Again").click()
     wait(page, "#f-username-or-email-err", problems)
-    assert page.locator("#f-username-or-email-err").inner_text() == "Must be filled in."
+    assert page.locator("#f-username-or-email-err").inner_text() == "This field is required."
     assert page.locator(".notice.bad").count() == 0  # at its field, not the form's foot too
     page.locator("#f-username-or-email").fill("dina")
     page.get_by_role("button", name="Ask to Be Made Active Again").click()

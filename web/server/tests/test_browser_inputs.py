@@ -37,7 +37,7 @@ def test_a_mergers_cash_is_asked_and_min_fills_in_none(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, "#f-cash-for-each-share-held-err", problems)
     said = page.locator("#f-cash-for-each-share-held-err").inner_text()
-    assert said == "Must be the cash for each share held: 0 for a merger paid all in shares."
+    assert said == "This field is required: 0 for a merger paid all in shares."
     page.get_by_role("button", name="Min: $0.00").click()
     assert cash.input_value() == "0.00"
     assert page.get_by_role("button", name="Min: $0.00").is_disabled()

@@ -384,20 +384,34 @@ KINDS_REFUSED = [
     (dt.datetime, "2026-02-30", "datetime_from_date_parsing"),
     (Decimal, [1], "decimal_type"),
     (Decimal, "x", "decimal_parsing"),
-    (Annotated[int, Field(gt=1)], 1, "greater_than"),
+    (Annotated[int, Field(gt=1000)], 1, "greater_than"),
     (Annotated[int, Field(ge=1)], 0, "greater_than_equal"),
-    (Annotated[int, Field(lt=1)], 1, "less_than"),
-    (Annotated[int, Field(le=1)], 2, "less_than_equal"),
+    (Annotated[Decimal, Field(lt=Decimal("2.50"))], 3, "less_than"),
+    (Annotated[float, Field(le=0.5)], 2, "less_than_equal"),
     (list[str], "x", "list_type"),
     (Annotated[list[str], Field(min_length=1)], [], "too_short"),
     (Annotated[list[str], Field(max_length=1)], ["a", "b"], "too_long"),
 ]
 
 
+# The words of a kind that names its bound, the model's own (R3.11): an int grouped, a decimal
+# and a float without trailing zeros.
+BOUND_NAMED = {
+    "string_too_short": "At least 2 characters.",
+    "string_too_long": "At most 2 characters.",
+    "greater_than": "Must be more than 1,000.",
+    "greater_than_equal": "At least 1.",
+    "less_than": "Must be less than 2.5.",
+    "less_than_equal": "At most 0.5.",
+    "too_short": "At least 1.",
+    "too_long": "At most 1.",
+}
+
+
 @pytest.mark.parametrize(("kind", "value", "refusal"), KINDS_REFUSED)
 def test_each_kind_of_refusal_has_its_own_words_at_its_field(kind, value, refusal):
     """R3.7 (GH #840 item 2): each kind of refusal is coded by its kind and says the words the
-    save keeps for it, at the field, named by its record."""
+    save keeps for it, at the field, named by its record; a bound, named (R3.11)."""
     model = create_model("Field", __base__=Model, value=(kind, ...))
     values = {} if value is ... else {"value": value}
     with pytest.raises(Problem) as e:
@@ -405,7 +419,7 @@ def test_each_kind_of_refusal_has_its_own_words_at_its_field(kind, value, refusa
     code = "invalid-" + refusal.replace("_", "-")
     assert (e.value.status, e.value.code) == (422, code)
     assert [(x.field, x.code, x.message, x.id) for x in e.value.errors] == [
-        ("value", code, REFUSED[refusal], "Orgzn_rec")
+        ("value", code, BOUND_NAMED.get(refusal, REFUSED[refusal]), "Orgzn_rec")
     ]
 
 
@@ -413,6 +427,7 @@ def test_every_kind_of_refusal_with_words_is_tried():
     """Each kind the save words is one a test here tries (a field not in the record, below),
     so none goes unchecked."""
     tried = [k for _, _, k in KINDS_REFUSED] + ["extra_forbidden"]
+    assert {k for k, w in REFUSED.items() if "{" in w} == set(BOUND_NAMED)
     # A field not of its record's kind is the kinds' own checks' to refuse (test_not_of_kind).
     assert sorted(set(REFUSED) - {"not-of-kind"}) == sorted(tried)
 

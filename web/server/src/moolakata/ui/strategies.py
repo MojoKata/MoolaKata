@@ -286,7 +286,7 @@ def _strategy_create(ctx, record_id: str, body: StrategyRecord) -> None:
     s, c = ctx.s, ctx.caller
     a, _ = access.account(s, c.id, body.accountId)
     if not body.legs:
-        raise refuse("legs", "legs-missing", "Must be the legs it groups.")
+        raise refuse("legs", "legs-missing", "This field is required.")
     if len({x.instrumentId for x in body.legs}) != len(body.legs):
         raise refuse("legs", "legs-twice", "Must name each leg once.")
     if not body.dismissed:

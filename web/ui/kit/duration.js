@@ -15,7 +15,7 @@ const LONGEST = 52 * MINUTES.w;
  */
 export function parseDuration(text) {
   const s = String(text ?? '').trim();
-  if (!s) return { error: 'Must be a duration, such as 1d or 2w 3d 4h.' };
+  if (!s) return { error: 'This field is required.' };
   const part = /\s*(\d+)\s*([a-zA-Z]+)\s*/y;
   let total = 0, last = -1, pos = 0;
   while (pos < s.length) {

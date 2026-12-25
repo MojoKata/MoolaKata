@@ -1259,9 +1259,9 @@ def test_a_gift_refused_at_several_fields_says_why_at_each(doe):
     r = make(doe.jane, "Gift", description=" ", status="lost", people=[], cost="-1",
              link="nope", occasion="festivus")  # fmt: skip
     assert _said_at(r) == [
-        ("description", "description-missing", "Must say what it is."),
+        ("description", "description-missing", "This field is required."),
         ("status", "status-invalid", "Must be idea, planned, bought, given or received."),
-        ("people", "people-missing", "Must say who it is for."),
+        ("people", "people-missing", "This field is required."),
         ("cost", "amount-invalid", "Must be zero or more."),
         ("link", "link-invalid", "Must be a web address starting with https:// or http://."),
         (
@@ -1271,7 +1271,7 @@ def test_a_gift_refused_at_several_fields_says_why_at_each(doe):
         ),
     ]
     r = make(doe.jane, "Gift", description="Kite", people=[doe.lisa], status="given")
-    assert _said_at(r) == [("occasionYear", "year-missing", "Must be the year it is for.")]
+    assert _said_at(r) == [("occasionYear", "year-missing", "This field is required.")]
     r = make(doe.jane, "Gift", description="Kite", people=[doe.lisa], status="given",
              occasionYear=1899)  # fmt: skip
     assert _said_at(r) == [("occasionYear", "year-invalid", "Must be a year from 1900 to 2126.")]
@@ -1287,7 +1287,7 @@ def test_a_gift_within_a_plan_is_refused_at_each_field_another_kind_has(doe):
              occasion="birthday", occasionName="Party", status="received",
              occasionYear=2025, receivers=[doe.jane_id])  # fmt: skip
     assert _said_at(r) == [
-        ("description", "description-missing", "Must say what it is."),
+        ("description", "description-missing", "This field is required."),
         ("occasion", "not-of-kind", "Not a field of the kind chosen."),
         ("occasionName", "not-of-kind", "Not a field of the kind chosen."),
         ("status", "received-direct", "Must be a direct gift: a gift received is never in a plan."),

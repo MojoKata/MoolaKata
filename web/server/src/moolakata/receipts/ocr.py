@@ -71,7 +71,9 @@ def check_models() -> dict[str, Path]:
         if not path.exists():
             raise ReadError(f"the OCR model {name} is missing")
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            raise ReadError(f"the OCR model {name} is not the one MoolaKata was built with")
+            raise ReadError(
+                f"the OCR model {name} differs from the one this release was built with"
+            )
         out[key] = path
     return out
 

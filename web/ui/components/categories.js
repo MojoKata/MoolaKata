@@ -169,7 +169,7 @@ function deleteWhy(c) {
 /** Why a field is locked for the reader (S7.2.3). @param {any} c */
 function lockedWhy(c) {
   if (c.serverNamed) {
-    return 'MoolaKata counts in this category by its own rules: only admins change its parent and tax tag, and its kind stays.';
+    return 'This category is counted by its own rules: only admins change its parent and tax tag, and its kind stays.';
   }
   if (c.shipped) return 'Only admins change a shipped category’s parent, kind and tax tag.';
   if (c.createdById !== session.value?.user?.id) {

@@ -49,13 +49,14 @@ def test_a_route_outside_the_save_refuses_its_request_in_moolakatas_own_words():
     "Not accepted."; JSON that doesn't parse is 400."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from pydantic import BaseModel
+    from pydantic import BaseModel, Field
 
     from moolakata.errors import REFUSED, install
 
     class Body(BaseModel):
         name: str
         count: int
+        size: int = Field(ge=3)
         when: dict
 
     app = FastAPI()
@@ -66,7 +67,7 @@ def test_a_route_outside_the_save_refuses_its_request_in_moolakatas_own_words():
         return {}
 
     c = TestClient(app)
-    r = c.post("/x", json={"count": "x", "when": 5})
+    r = c.post("/x", json={"count": "x", "size": 1, "when": 5})
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         422,
         "invalid-request",
@@ -75,6 +76,7 @@ def test_a_route_outside_the_save_refuses_its_request_in_moolakatas_own_words():
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("name", "invalid-missing", REFUSED["missing"]),
         ("count", "invalid-int-parsing", REFUSED["int_parsing"]),
+        ("size", "invalid-greater-than-equal", "At least 3."),  # its bound named (R3.11)
         ("when", "invalid-dict-type", "Not accepted."),
     ]
     r = c.post("/x", content=b"{", headers={"content-type": "application/json"})

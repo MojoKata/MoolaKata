@@ -179,7 +179,7 @@ def sign_in(body: SignIn, request: Request):
     login = body.login.strip().lower()
     if not login:
         # R3.11: a blank names nobody, so it is refused at its field, never counted or hashed.
-        raise refuse("login", "login-missing", "Must be filled in.")
+        raise refuse("login", "login-missing", "This field is required.")
     address = _address(request)
     locked = guard.locked(address)
     if locked:
@@ -561,7 +561,7 @@ def reactivation_request(body: SignIn, request: Request):
     login = body.login.strip().lower()
     if not login:
         # R3.11: a blank names nobody, refused at its field as at sign-in, never counted.
-        raise refuse("login", "login-missing", "Must be filled in.")
+        raise refuse("login", "login-missing", "This field is required.")
     _throttle(request)
     with guarded(request, login) as address:
         with srv.db.read(unscoped="a reactivation asked") as s:

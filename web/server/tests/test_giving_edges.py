@@ -92,12 +92,12 @@ def _new_plan(c, **fields):
             "basis-invalid",
             "Must be take-home, gross or AGI.",
         ),
-        ({"incomeBasis": "agi"}, "income", "income-missing", "Must be the income, typed."),
+        ({"incomeBasis": "agi"}, "income", "income-missing", "This field is required."),
         (
             {"incomeBasis": "gross", "income": "0"},
             "income",
             "income-missing",
-            "Must be the income, typed.",
+            "This field is required.",
         ),
         (
             {"dafCounted": "never"},
@@ -165,7 +165,7 @@ def test_a_plan_chosen_that_isnt_there_is_not_found(jane):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"name": "  "}, "name", "name-missing", "Must be the organization's name."),
+        ({"name": "  "}, "name", "name-missing", "This field is required."),
         ({"ein": "36-21670"}, "ein", "ein-invalid", "Must be nine digits, such as 36-2167053."),
         ({"ein": "36-216705X"}, "ein", "ein-invalid", "Must be nine digits, such as 36-2167053."),
         ({"pledge": "-1"}, "pledge", "amount-invalid", "Must be more than zero."),
@@ -207,7 +207,7 @@ def test_an_organization_keeps_its_ein_causes_and_pledge_tidy(jane):
         None,
     )
     refused(change(jane, "Orgzn", o, name=""), "name", "name-missing",
-            "Must be the organization's name.")  # fmt: skip
+            "This field is required.")  # fmt: skip
 
 
 # ---- Donations (S7.9.3) ----
@@ -231,14 +231,14 @@ def test_a_donation_of_no_known_type_is_refused_at_its_type_alone(jane):
             {"organizationId": None},
             "organizationId",
             "organization-missing",
-            "Must say who it was given to.",
+            "This field is required.",
         ),
-        ({"kind": "daf-grant"}, "dafAccountId", "fund-missing", "Must be the donor-advised fund."),
+        ({"kind": "daf-grant"}, "dafAccountId", "fund-missing", "This field is required."),
         (
             {"kind": "daf-contribution", "organizationId": None},
             "dafAccountId",
             "fund-missing",
-            "Must be the donor-advised fund.",
+            "This field is required.",
         ),
         ({"amount": "0"}, "amount", "amount-invalid", "Must be more than zero."),
         ({"amount": None}, "amount", "amount-invalid", "Must be more than zero."),
@@ -246,9 +246,9 @@ def test_a_donation_of_no_known_type_is_refused_at_its_type_alone(jane):
             {"kind": "goods", "description": " "},
             "description",
             "description-missing",
-            "Must say what was given.",
+            "This field is required.",
         ),
-        ({"kind": "goods"}, "description", "description-missing", "Must say what was given."),
+        ({"kind": "goods"}, "description", "description-missing", "This field is required."),
     ],
 )
 def test_a_donations_kind_organization_fund_amount_and_goods_are_refused(
@@ -863,7 +863,7 @@ def test_a_refused_plan_or_organization_is_its_first_refusals_code_and_words():
     assert (e.value.status, e.value.code, e.value.detail) == (
         422,
         "name-missing",
-        "Must be the organization's name.",
+        "This field is required.",
     )
     assert [x.code for x in e.value.errors] == ["name-missing", "ein-invalid"]
 
@@ -1316,7 +1316,7 @@ def test_a_gift_of_shares_names_the_lot_they_come_from(jane):
     brk, _, _ = _bought(jane)
     r = make(jane, "Dnatn", date="2026-10-01", kind="securities", organizationId=food["id"],
              fromAccountId=brk["id"])  # fmt: skip
-    refused(r, "lotId", "lot-missing", "Must be the lot the shares come from.")
+    refused(r, "lotId", "lot-missing", "This field is required.")
 
 
 def test_only_a_grant_says_whether_it_was_paid(jane):

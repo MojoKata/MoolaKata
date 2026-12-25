@@ -191,7 +191,7 @@ def _fields(kind: Kind, values: dict, record_id: str) -> Any:
         for err in e.errors():
             loc = ".".join(str(x) for x in err["loc"])
             code = "invalid-" + err["type"].replace("_", "-")
-            words = refused_words(err["type"])
+            words = refused_words(err["type"], err.get("ctx"))
             errors.append(FieldError(loc or None, code, words, record_id))
         refuse_all(errors)
 

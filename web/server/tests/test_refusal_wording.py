@@ -23,6 +23,7 @@ from moolakata.auth import passwords
 # refusals need it; a new one is a choice made here.
 PROBLEM_WORDS = (
     "must",  # what is needed: "Must be a whole number."
+    "required",  # a blank: "This field is required.", "Portfolio is required."
     "at most",  # a limit: "At most 2 places."
     "at least",  # a limit: "At least 8."
     "too",  # past a limit: "Too large: …", "Too many: …"
@@ -31,6 +32,7 @@ PROBLEM_WORDS = (
     "not",  # "Not a setting.", "Not now: …"
     "no",  # "No such transaction."
     "can't",  # an action refused: "Can't change an account's type."
+    "cannot",  # an action refused, its why after a colon: "Cannot remove this line: it is …"
     "already",  # a clash: "Already taken: …"
     "only",  # who or what may: "Only admins merge categories."
     "empty",  # "Empty file: choose one with something in it."
@@ -57,6 +59,8 @@ def fault(text: str) -> str | None:
         ("Unsupported segwit version (0 and 1 are supported).", None),
         ("Bitcoin testnet keys are unsupported: use mainnet only.", None),
         ("Can't change an account's type.", None),
+        ("This field is required.", None),
+        ("Cannot delete this trade: it came with the assignment of ….", None),
         ("That code isn't right.", None),
         ("…: …", None),  # all its words are put in: checked where they are written
         ("A name.", "names no problem"),

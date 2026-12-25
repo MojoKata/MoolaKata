@@ -148,7 +148,7 @@ def test_an_original_return_needs_its_due_date(jane, where):
     federal filing's field offers that date as its default."""
     b = _book(jane)
     body = {"bookId": b["id"], "form": "1040", "dueDate": None, **where}
-    _said(make(jane, "Filng", **body), "dueDate", "due-date-missing", "Must be the due date.")
+    _said(make(jane, "Filng", **body), "dueDate", "due-date-missing", "This field is required.")
     assert jane.get(f"/ui/api/tax-books/{b['id']}").json()["federalDue"] == "2026-04-15"
 
 
@@ -277,7 +277,7 @@ def test_a_payment_stays_with_its_filing(jane):
     ("fields", "field", "code", "words"),
     [
         ({"direction": "sent"}, "direction", "direction-invalid", "Must be received or filed."),
-        ({"form": " "}, "form", "form-missing", "Must say which document."),
+        ({"form": " "}, "form", "form-missing", "This field is required."),
         ({"direction": "filed", "filingId": UNKNOWN_FILING}, "filingId", "filing-unknown",
          "Must be one of this book's filings."),
     ],

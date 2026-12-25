@@ -124,8 +124,8 @@ def test_a_symbol_already_known_is_that_instrument_and_a_coin_is_told_from_a_sha
 @pytest.mark.parametrize(
     ("symbol", "code", "words"),
     [
-        ("", "symbol-missing", "Must be filled in: type a symbol, such as AAPL."),
-        ("   ", "symbol-missing", "Must be filled in: type a symbol, such as AAPL."),
+        ("", "symbol-missing", "This field is required."),
+        ("   ", "symbol-missing", "This field is required."),
         ("AAPL!", "symbol-invalid", "Must be letters, such as AAPL or BRK.B."),
         ("TOOLONG", "symbol-invalid", "Must be letters, such as AAPL or BRK.B."),
         ("1A", "symbol-invalid", "Must be letters, such as AAPL or BRK.B."),

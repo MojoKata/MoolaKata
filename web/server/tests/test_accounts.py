@@ -1090,7 +1090,7 @@ W = "Not a field of the kind chosen."
 TXN_REFUSED_WORDS = {
     "not-of-kind": W,
     "kind-invalid": "Must be a kind of transaction.",
-    "note-required": "Must say why the balance is adjusted.",
+    "note-required": "This field is required: say why the balance is adjusted.",
     "corporate-kind": "Not here: record it as a corporate action on Positions.",
     "option-kind": (
         "Not here: add the trade from the account's Holdings or Positions, with Add Trade."
@@ -1639,7 +1639,7 @@ def test_a_trade_names_its_holding_and_shares_each_missing_refused_on_its_own_fi
     make_user(server, "jane")
     c = sign_in(server, "jane")
     a = new_account(c, name="Brokerage", type="brokerage")["id"]
-    words = "Must have its instrument and quantity: a trade needs both."
+    words = "This field is required: a trade needs an instrument and a quantity."
     for kind in ("buy", "sell", "reinvest", "transfer-in", "transfer-out", "reward"):
         trade = {"accountId": a, "date": "2026-09-01", "amount": "-10.00", "kind": kind,
                  "price": "10"}  # fmt: skip
@@ -1816,9 +1816,8 @@ def test_a_reinvestments_income_is_never_paired_as_a_transfer(server):
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("transferWithId", "made-by-an-action",
-         "Can't change its pairing. This came with the reinvestment of VXUS on Sep 4, 2026: "
-         "change that, and this changes "
-         "with it.")
+         "Cannot change this transaction's pairing: it came with the reinvestment of VXUS on "
+         "Sep 4, 2026. Change that, and this changes with it.")
     ]  # fmt: skip
 
 

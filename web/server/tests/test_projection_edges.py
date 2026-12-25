@@ -162,10 +162,10 @@ def test_a_person_it_names_no_longer_is_said_in_place_of_its_figures(server, jan
         row = s.get(Projection, p["id"])
         row.inputs = json.dumps({**json.loads(row.inputs), "people": [{"retireAge": 62}]})
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
-    said = [{"field": "inputs.people.0.personId", "message": "Must say who this is."}]
-    assert got["result"]["unready"] == said and got["headline"] == "Must say who this is."
+    said = [{"field": "inputs.people.0.personId", "message": "Person is required."}]
+    assert got["result"]["unready"] == said and got["headline"] == "Person is required."
     row = next(x for x in jane.get("/ui/api/projections").json()["items"] if x["id"] == p["id"])
-    assert row["headline"] == "Must say who this is."
+    assert row["headline"] == "Person is required."
     refused(change(jane, "Prjct", got, name="Retire again"), "inputs.people.0.personId")
 
 
@@ -225,7 +225,7 @@ def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
     jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][1]['personId']}").json()
     assert remove(jane, "Persn", jim).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
-    gone = {"field": "inputs.people.1.personId", "message": "Must say who this is."}
+    gone = {"field": "inputs.people.1.personId", "message": "Person is required."}
     assert got["unready"] == [gone]
     assert got["answer"] is None
     with server.db.tx(unscoped="test: a retirement naming no one") as s:
@@ -590,9 +590,9 @@ SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
         ({"builtOn": {**TYPED, "allocation": {}}}, "builtOn.allocation", "allocation-invalid",
          "Must give each class's share from 0 to 100, with some of it held."),
         ({"builtOn": {"kind": "portfolio", "id": 5}}, "builtOn", "portfolio-unknown",
-         "Must have a portfolio: choose one."),
+         "Portfolio is required."),
         ({"builtOn": {"kind": "portfolio", "id": "Prtfl_none"}}, "builtOn",
-         "portfolio-unknown", "Must have a portfolio: choose one."),
+         "portfolio-unknown", "Portfolio is required."),
         ({"builtOn": {"kind": "accounts", "ids": []}}, "builtOn", "accounts-unknown",
          "Must be accounts from the list."),
     ],
@@ -639,7 +639,7 @@ def test_a_person_its_owner_doesnt_see_is_refused_at_who_it_is(server, jane):
     make_user(server, "john")
     r = _retire(sign_in(server, "john"), people=[{"personId": lisa["id"], "retireAge": 62}])
     refused(r, "inputs.people.0.personId")
-    assert r.json()["errors"][0]["message"] == "Must say who this is."
+    assert r.json()["errors"][0]["message"] == "Must be a person from the list."
 
 
 def test_no_withdrawal_given_is_the_4_percent_rule_and_taken(jane):
@@ -2179,7 +2179,7 @@ def test_its_owner_sending_a_portfolio_without_its_id_is_refused(server, jane):
     p, port = _on_my_portfolio(jane)
     r = change(jane, "Prjct", p, builtOn={"kind": "portfolio"})
     refused(r, "builtOn", "portfolio-unknown")
-    assert r.json()["errors"][0]["message"] == "Must have a portfolio: choose one."
+    assert r.json()["errors"][0]["message"] == "Portfolio is required."
     assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
 
 
@@ -2193,7 +2193,7 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
     assert remove(jane, "Portf", port).status_code == 200
     r = change(jane, "Prjct", p, name="House deposit")
     refused(r, "builtOn", "portfolio-unknown")
-    assert r.json()["errors"][0]["message"] == "Must have a portfolio: choose one."
+    assert r.json()["errors"][0]["message"] == "Portfolio is required."
     assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
     saved(change(jane, "Prjct", p, name="House deposit", builtOn=TYPED))
     assert _stored_built_on(server, p["id"]) == TYPED
@@ -2243,12 +2243,12 @@ def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, ja
     listed = owner.get("/ui/api/projections")
     assert listed.status_code == 200, listed.text
     (row,) = [x for x in listed.json()["items"] if x["id"] == p["id"]]
-    assert (row["builtOnLabel"], row["headline"]) == (label, "Must have a portfolio: choose one.")
+    assert (row["builtOnLabel"], row["headline"]) == (label, "Portfolio is required.")
     got = owner.get(f"/ui/api/projections/{p['id']}")
     assert got.status_code == 200, got.text
     assert got.json()["builtOnLabel"] == label
     assert got.json()["result"]["unready"] == [
-        {"field": "builtOn", "message": "Must have a portfolio: choose one."}
+        {"field": "builtOn", "message": "Portfolio is required."}
     ]
     assert got.json()["result"]["answer"] is None
 
@@ -2895,7 +2895,7 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         ({"contribution": 3000}, "contribution", BAD, "Must be a group of figures."),
         ({"people": ["Jane"]}, "people.0", BAD, "Must be a group of figures."),
         ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId", BAD,
-         "Must say who this is."),
+         "This field is required."),
         # Jane, born in 1979, retires at 62 in 2041: her saving stops before it.
         ({"until": {"age": 63, "person": 0}}, "until.age", BAD, "Must be before retirement."),
         ({"until": {"date": "2041-01-01"}}, "until.date", BAD, "Must be before retirement."),
@@ -2936,7 +2936,7 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0", BAD,
          "Must have a person and their retirement age."),
         ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", BAD,
-         "Must say who this is."),
+         "This field is required."),
         ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId", BAD,
          "Must be someone else: a couple is two people."),
         ({"income": [{**PENSION, "person": None}]}, "income.0.person", BAD,
@@ -2946,7 +2946,7 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
         ({"income": [{**PENSION, "monthly": 1_000_001}]}, "income.0.monthly", BAD,
          "Must be zero or more."),
         ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", BAD, "Yes or no."),
-        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", BAD, "Must be filled in."),
+        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", BAD, "Must be text."),
         ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount", BAD,
          "Must be zero or more."),
         ({"withdrawal": {"method": "fixed", "amount": 10_000_001}}, "withdrawal.amount", BAD,

@@ -875,8 +875,8 @@ def test_a_password_removed_with_its_username_kept_is_refused_at_the_password(ad
     r = save_settings(admin_client, {"serverName": "doe-home", "smtpPassword": None})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        ("smtpPassword", "password-needed", "Must be typed: a username signs in with its password.",
-         password)
+        ("smtpPassword", "password-needed",
+         "This field is required: a username signs in with its password.", password)
     ]  # fmt: skip
 
 

@@ -1156,7 +1156,7 @@ def test_an_improvement_says_what_was_done_for_more_than_nothing_on_a_day_not_ah
         body = {"itemId": home["id"], "date": "2025-05-20", "description": "Roof", "amount": "1"}
         return make(jane, "Imprv", **{**body, **kw})
 
-    missing = [("description", "description-missing", "Must say what was done.")]
+    missing = [("description", "description-missing", "This field is required.")]
     nothing = [("amount", "amount-invalid", "Must be more than zero.")]
     assert refused(improvement(description="  ")) == missing
     assert refused(improvement(amount="0")) == nothing

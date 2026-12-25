@@ -70,13 +70,14 @@ def refuse(field_name: str | None, code: str, message: str | Said, status: int =
 
 # The words a field the request model refuses shows, by the kind of refusal (R3.7): the same
 # for every field, a save's or any other route's, MoolaKata's own and never the checking
-# library's; any other kind of refusal is "Not accepted." (`refused_words`).
+# library's; any other kind of refusal is "Not accepted." (`refused_words`). A bound the model
+# declares is named, `{…}` its value, as a form names it (R3.11, S12.18).
 REFUSED = {
-    "missing": "Must be filled in.",
+    "missing": "This field is required.",
     "extra_forbidden": "Not a field of this record.",
     "string_type": "Must be text.",
-    "string_too_short": "Too short.",
-    "string_too_long": "Too long.",
+    "string_too_short": "At least {min_length} characters.",
+    "string_too_long": "At most {max_length} characters.",
     "string_pattern_mismatch": "Not in the form this takes.",
     "int_type": "Must be a whole number.",
     "int_parsing": "Must be a whole number.",
@@ -93,21 +94,32 @@ REFUSED = {
     "datetime_from_date_parsing": "Must be a date and time.",
     "decimal_type": "Must be a number.",
     "decimal_parsing": "Must be a number.",
-    "greater_than": "Too small.",
-    "greater_than_equal": "Too small.",
-    "less_than": "Too large.",
-    "less_than_equal": "Too large.",
+    "greater_than": "Must be more than {gt}.",
+    "greater_than_equal": "At least {ge}.",
+    "less_than": "Must be less than {lt}.",
+    "less_than_equal": "At most {le}.",
     "list_type": "Must be a list.",
-    "too_short": "Too few.",
-    "too_long": "Too many.",
+    "too_short": "At least {min_length}.",
+    "too_long": "At most {max_length}.",
     # A field the record's chosen kind doesn't have (R3.11), refused at it by the kind's own
     # checks (`not_of_kind`).
     "not-of-kind": "Not a field of the kind chosen.",
 }
 
 
-def refused_words(kind: str) -> str:
-    return REFUSED.get(kind, "Not accepted.")
+def refused_words(kind: str, ctx: dict[str, Any] | None = None) -> str:
+    """The words for a kind of refusal, the bound in `ctx` (the checking library's) put in."""
+    words = REFUSED.get(kind, "Not accepted.")
+    return words.format_map({k: _bound(v) for k, v in (ctx or {}).items()})
+
+
+def _bound(v: Any) -> str:
+    """A declared bound as a form shows a count: grouped, no trailing zeros."""
+    if not isinstance(v, (int, float, Decimal)):
+        return str(v)
+    if isinstance(v, Decimal):
+        return f"{v.normalize():,f}"
+    return f"{v:,}" if isinstance(v, int) else f"{v:,g}"
 
 
 def not_of_kind(sent: dict[str, Any], has: Collection[str] = ()) -> list[FieldError]:
@@ -206,7 +218,7 @@ def install(app: FastAPI) -> None:
         for e in exc.errors():
             loc = [str(x) for x in e.get("loc", ()) if x not in ("body", "query", "path")]
             code = "invalid-" + str(e.get("type", "value")).replace("_", "-")
-            words = refused_words(str(e.get("type", "")))
+            words = refused_words(str(e.get("type", "")), e.get("ctx"))
             errors.append(FieldError(".".join(loc) or None, code, words))
         malformed = any(e.code in ("invalid-json-invalid",) for e in errors)
         status = 400 if malformed else 422

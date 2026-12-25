@@ -844,11 +844,9 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
     e: list[FieldError] = []
     place = (body.place or "").strip()
     if body.jurisdiction != "federal" and not place:
-        e.append(FieldError("place", "place-missing", "Must say which state or locality."))
+        e.append(FieldError("place", "place-missing", "This field is required."))
     if not body.form.strip():
-        e.append(
-            FieldError("form", "form-missing", "Must name the form, such as Form 1040 or IT-201.")
-        )
+        e.append(FieldError("form", "form-missing", "This field is required."))
     if body.progress not in ("not started", "in progress", "filed", "accepted", "rejected"):
         e.append(FieldError("progress", "progress-invalid", "Must say where it is."))
     if body.filingStatus and body.filingStatus not in STATUSES:
@@ -879,16 +877,16 @@ def _filing_values(s, c: Caller, b: TaxBook, body: FilingRecord) -> dict:
         }
     )
     if body.progress in ("filed", "accepted") and not body.filedOn:
-        e.append(FieldError("filedOn", "filed-on-missing", "Must be the day it was filed."))
+        e.append(FieldError("filedOn", "filed-on-missing", "This field is required."))
     # An extension is judged by its new due date, which is typed, never read from a blank
     # (R3.11, S8.15.3): a federal filing's field offers the default.
     if body.extensionFiledOn and not body.extendedDue:
-        e.append(FieldError("extendedDue", "extended-due-missing", "Must be the new due date."))
+        e.append(FieldError("extendedDue", "extended-due-missing", "This field is required."))
     # An original return's due date is typed, never read from a blank (R3.11, S8.15.3): a
     # federal filing's field offers the tax tables' date as its default. An amended return
     # has none of its own.
     if not body.amendsId and body.dueDate is None:
-        e.append(FieldError("dueDate", "due-date-missing", "Must be the due date."))
+        e.append(FieldError("dueDate", "due-date-missing", "This field is required."))
     bases = body.carried.basis8606 or {}
     on = {f.userId for f in books.filers(s, b)}
     for u, v in bases.items():
@@ -971,9 +969,9 @@ def _doc_values(s, c: Caller, b: TaxBook, body: DocumentIn, had: str | None = No
     if body.direction not in ("received", "filed"):
         e.append(FieldError("direction", "direction-invalid", "Must be received or filed."))
     if not body.form.strip():
-        e.append(FieldError("form", "form-missing", "Must say which document."))
+        e.append(FieldError("form", "form-missing", "This field is required."))
     if body.direction == "filed" and not body.filingId:
-        e.append(FieldError("filingId", "filing-missing", "Must be the filing it belongs to."))
+        e.append(FieldError("filingId", "filing-missing", "This field is required."))
     # A document filed is kept in a filing; one received, in the tax book (S8.16): a filing
     # sent with it is refused at it (R3.11).
     if body.direction == "received":

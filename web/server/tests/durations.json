@@ -352,7 +352,7 @@
   "tests/test_browser_cov_budgets.py::test_the_toolbar_moves_the_month_and_the_budget_and_works_it_out_again@cov-budgets": 25.3,
   "tests/test_browser_cov_budgets.py::test_what_recurs_is_listed_with_a_change_in_its_amount@cov-budgets": 2.5,
   "tests/test_browser_cov_budgets.py::test_where_the_reserves_money_is_kept_as_the_accounts_own_and_assigned@cov-budgets": 8.2,
-  "tests/test_browser_cov_categories.py::test_a_category_locked_for_the_reader_says_why[shape0-MoolaKata counts in this category by its own rules]@cov_categories": 31.9,
+  "tests/test_browser_cov_categories.py::test_a_category_locked_for_the_reader_says_why[shape0-This category is counted by its own rules]@cov_categories": 31.9,
   "tests/test_browser_cov_categories.py::test_a_category_locked_for_the_reader_says_why[shape1-Only admins change a shipped category\\u2019s parent, kind and tax tag.]@cov_categories": 6.0,
   "tests/test_browser_cov_categories.py::test_a_category_locked_for_the_reader_says_why[shape2-Only admins change another user\\u2019s category\\u2019s parent]@cov_categories": 5.6,
   "tests/test_browser_cov_categories.py::test_a_category_locked_for_the_reader_says_why[shape3-It\\u2019s in use now: only admins change its parent, kind and tax tag.]@cov_categories": 5.4,

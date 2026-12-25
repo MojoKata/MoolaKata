@@ -412,14 +412,14 @@ def _check(body: TermsIn, account_type: str) -> list[FieldError]:
             FieldError(
                 "budgetCategoryId",
                 "category-missing",
-                "Must be the category the whole payment counts in.",
+                "This field is required.",
             )
         )
     if body.budgetCounting == "split":
         # Escrow and PMI are a mortgage's: another loan's split names no category for them
         # (S1.9.7.1, R3.11).
         e += [
-            FieldError(f, "category-missing", f"Must be the category {what} counts in.")
+            FieldError(f, "category-missing", "This field is required.")
             for f, what in PART_NAMES.items()
             if not getattr(body, f) and (account_type == "mortgage" or f not in MORTGAGE_PARTS)
         ]
@@ -469,13 +469,13 @@ def _check_points(body: TermsIn) -> list[FieldError]:
             FieldError(
                 "points",
                 "points-missing",
-                "Must have the points paid, or clear their day and purpose.",
+                "This field is required, or clear the points' day and purpose.",
             )
         )
     elif body.points <= 0:
         e.append(FieldError("points", "amount-invalid", "Must be more than zero."))
     if body.pointsPaidOn is None:
-        e.append(FieldError("pointsPaidOn", "required", "Must be the day they were paid."))
+        e.append(FieldError("pointsPaidOn", "required", "This field is required."))
     elif body.pointsPaidOn > loans.add_months(body.startDate, 1):
         # Points are paid at closing: by the first payment at the latest.
         e.append(
@@ -866,7 +866,7 @@ def _check_plan(body: PlanIn) -> None:
                     FieldError(
                         f"lumps.{i}.{f}",
                         "lump-incomplete",
-                        "Must have a date and an amount, or remove the lump sum.",
+                        "This field is required, or remove the lump sum.",
                     )
                 )
         if x.amount is not None and x.amount <= 0:

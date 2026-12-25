@@ -1379,7 +1379,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     e: list[FieldError] = []
     desc = body.description.strip()
     if not desc:
-        e.append(FieldError("description", "description-missing", "Must say what it is."))
+        e.append(FieldError("description", "description-missing", "This field is required."))
     if body.status not in gifts.STATUSES:
         e.append(
             FieldError(
@@ -1387,7 +1387,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
             )
         )
     if not body.people:
-        e.append(FieldError("people", "people-missing", "Must say who it is for."))
+        e.append(FieldError("people", "people-missing", "This field is required."))
     if body.cost is not None and body.cost < 0:
         e.append(FieldError("cost", "amount-invalid", "Must be zero or more."))
     last = clock.today().year + 100
@@ -1398,7 +1398,7 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     elif body.status == "idea":
         e += not_of_kind({"occasionYear": body.occasionYear})
     elif body.occasionYear is None:
-        e.append(FieldError("occasionYear", "year-missing", "Must be the year it is for."))
+        e.append(FieldError("occasionYear", "year-missing", "This field is required."))
     elif body.occasionYear is not None and not 1900 <= body.occasionYear <= last:
         e.append(FieldError("occasionYear", "year-invalid", f"Must be a year from 1900 to {last}."))
     if body.status != "received":

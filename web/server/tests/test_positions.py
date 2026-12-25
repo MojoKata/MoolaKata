@@ -462,7 +462,7 @@ def test_a_mergers_cash_is_asked_of_every_merger(server, jane, symbol, cash, ref
             (
                 True,
                 "cash-missing",
-            ): "Must be the cash for each share held: 0 for a merger paid all in shares.",
+            ): "This field is required: 0 for a merger paid all in shares.",
             (False, "cash-missing"): "Must be what each share was paid.",
             (True, "cash-invalid"): "Must be zero or more.",
         }
@@ -769,12 +769,12 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
             "ratio-invalid",
             "Must be the new shares for each one held, such as 2 or 0.5.",
         ),
-        ({"kind": "symbol-change"}, "newSymbol", "symbol-missing", "Must be the new symbol."),
+        ({"kind": "symbol-change"}, "newSymbol", "symbol-missing", "This field is required."),
         (
             {"kind": "symbol-change", "newSymbol": "  "},
             "newSymbol",
             "symbol-missing",
-            "Must be the new symbol.",
+            "This field is required.",
         ),
         (
             {"kind": "symbol-change", "newSymbol": "twtr"},
@@ -792,7 +792,7 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
             {"kind": "spin-off", "ratio": "1", "basisShare": "10"},
             "newSymbol",
             "symbol-missing",
-            "Must be the new symbol.",
+            "This field is required.",
         ),
     ],
 )

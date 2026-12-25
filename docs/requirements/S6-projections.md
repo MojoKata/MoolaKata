@@ -18,7 +18,7 @@
       what-if. Built on accounts or a portfolio, it starts from their **current values** each
       time it opens, with their *as of*, and from their allocation by asset class. Built on a
       portfolio its owner no longer reads (deleted, or no longer shared with them), it waits
-      for them to choose again: it says *Must have a portfolio: choose one.* in place of its figures, and a
+      for them to choose again: it says *Portfolio is required.* in place of its figures, and a
       save asks for that choice. It names a deleted portfolio, marked deleted (*Portfolio: Nest
       egg (deleted)*), only to one who read it until it was deleted (R3.14); to anyone else,
       one its owner no longer reads, deleted since or not, is *a portfolio not shared with

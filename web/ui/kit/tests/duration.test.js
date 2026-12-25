@@ -9,7 +9,7 @@ Deno.test('one grammar, largest unit first, each at most once', () => {
   equal(parseDuration('90m'), { minutes: 90 });
   truthy('error' in parseDuration('3d 2w'), 'smaller unit first is refused');
   truthy('error' in parseDuration('1d 1d'), 'a unit twice is refused');
-  truthy('error' in parseDuration(''), 'nothing is refused');
+  equal(parseDuration(''), { error: 'This field is required.' }, 'nothing is refused');
 });
 
 Deno.test('a duration is at most 52 weeks', () => {

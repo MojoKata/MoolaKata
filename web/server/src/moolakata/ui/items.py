@@ -763,7 +763,7 @@ def _improvement_checked(body: ImprovementRecord) -> None:
     """An improvement, made or changed: what was done, for more than nothing, on a day not
     ahead (a cost not yet paid isn't basis)."""
     if not body.description.strip():
-        raise refuse("description", "description-missing", "Must say what was done.")
+        raise refuse("description", "description-missing", "This field is required.")
     if body.amount <= 0:
         raise refuse("amount", "amount-invalid", "Must be more than zero.")
     if body.date > clock.today():

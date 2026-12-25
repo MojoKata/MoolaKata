@@ -134,7 +134,7 @@ def test_a_sets_name_and_delete_are_refused_where_they_should_be(browser, househ
     # A blank name, in New Set…
     choose(page, "#f-assumption-set", "new")
     page.locator(".dialog").get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator(".dialog")).to_contain_text("Must be filled in.")
+    expect(page.locator(".dialog")).to_contain_text("This field is required.")
     page.keyboard.press("Escape")
     expect(page.locator(".dialog")).to_have_count(0)
     # A name another set has, in Rename…

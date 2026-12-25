@@ -147,8 +147,8 @@ export function Settle({ close, row }) {
   const save = useSubmit(async () => {
     // A blank is refused at its field, never sent (R3.11): its **all** fills in those held.
     if (!clean(f.contracts)) {
-      const required = { field: 'contracts', code: 'required', message: 'Must be filled in.' };
-      throw new ApiError(422, { detail: 'Must be filled in.', errors: [required] });
+      const required = { field: 'contracts', code: 'required', message: 'This field is required.' };
+      throw new ApiError(422, { detail: 'This field is required.', errors: [required] });
     }
     await api.post(`/accounts/${row.accountId}/options/${row.instrumentId}/settle`, {
       how: f.how,

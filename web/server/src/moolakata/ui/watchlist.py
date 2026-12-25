@@ -186,7 +186,7 @@ def watchlist(request: Request, c: Caller = Depends(caller)):
 def _create(ctx, record_id: str, body: WatchRecord) -> None:
     symbol = body.symbol.strip().upper()
     if not symbol:
-        raise refuse("symbol", "symbol-missing", "Must be filled in: type a symbol, such as AAPL.")
+        raise refuse("symbol", "symbol-missing", "This field is required.")
     if not repo.TICKER.fullmatch(symbol):
         raise refuse("symbol", "symbol-invalid", "Must be letters, such as AAPL or BRK.B.")
     cls = "crypto" if body.coin else repo.class_by_symbol(symbol)

@@ -310,7 +310,7 @@ def change(s, u: User, body, sent: set[str]) -> None:
         # The budget they follow from now on; the one before becomes a scenario, and nothing
         # is rewritten (S7.12.1).
         if body.activeBudgetId is None:
-            raise refuse("activeBudgetId", "budget-required", "Must be a budget from the list.")
+            raise refuse("activeBudgetId", "budget-required", "This field is required.")
         b, _ = access.budget(s, u.id, body.activeBudgetId)
         u.activeBudgetId = b.id
         activity.record(s, "budget.activated", actor=u.id, subject_kind="budget",
@@ -432,7 +432,7 @@ def _zone_create(ctx, record_id: str, body: TimeZoneRecord) -> None:
     if name != "auto" and not timezones.valid(name):
         raise refuse("timeZone", "zone-invalid", "Must be a time zone from the list.")
     if body.since is None:
-        raise refuse("since", "since-required", "Must be the date it is in effect from.")
+        raise refuse("since", "since-required", "This field is required.")
     if body.since < user_zones.ALL_ALONG:
         raise refuse("since", "since-invalid", "Must be a date from 1900 on.")
     if user_zones.start(name, body.since) > clock.now():

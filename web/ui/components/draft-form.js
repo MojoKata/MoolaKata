@@ -10,7 +10,7 @@ import { html } from '../app/html.js';
 import { plainSaid, refusal, said } from '../kit/amount.js';
 import { useSubmit } from '../app/hooks.js';
 import { api } from '../api/client.js';
-import { Draft, READ_ONLY } from '../app/draft.js';
+import { atField, Draft, READ_ONLY } from '../app/draft.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { InfoBar } from '../kit/info-bar.js';
 import { guardForm } from '../app/guard.js';
@@ -107,12 +107,12 @@ function useSave(draft, o) {
 
 /**
  * The refusals a save came to that no field drew (S12.15.4): one that belongs to no record, one
- * at a field the form doesn't draw, one at a record as a whole that it doesn't draw itself; each
- * said once.
+ * at a field the form doesn't draw, named by that field, one at a record as a whole that it
+ * doesn't draw itself; each said once.
  * @param {Draft} draft
  */
 function unshownOf(draft) {
-  const all = [draft.formError, ...draft.records.flatMap((r) => r.unshown().map((e) => e.message))]
+  const all = [draft.formError, ...draft.records.flatMap((r) => r.unshown().map(atField))]
     .filter(Boolean);
   return [...new Map(all.map((m) => [plainSaid(m), m])).values()];
 }

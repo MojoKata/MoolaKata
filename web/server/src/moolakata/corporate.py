@@ -66,7 +66,7 @@ def record(
             )
         )
     if kind in ("symbol-change", "spin-off") and new_symbol is None:
-        e.append(FieldError("newSymbol", "symbol-missing", "Must be the new symbol."))
+        e.append(FieldError("newSymbol", "symbol-missing", "This field is required."))
     if new_symbol and (len(new_symbol) > 12 or new_symbol == inst.symbol):
         e.append(FieldError("newSymbol", "symbol-invalid", "Must be another instrument's symbol."))
     if kind == "spin-off" and (basis_share is None or not 0 < basis_share < 100):
@@ -105,7 +105,7 @@ def record(
                 FieldError(
                     "cashPerShare",
                     "cash-missing",
-                    "Must be the cash for each share held: 0 for a merger paid all in shares.",
+                    "This field is required: 0 for a merger paid all in shares.",
                 )
             )
         if cash_per_share is not None and cash_per_share < 0:

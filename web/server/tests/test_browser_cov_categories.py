@@ -52,7 +52,7 @@ def as_seen(page, name: str, **shape) -> None:
 @pytest.mark.parametrize(
     ("shape", "why"),
     [
-        ({"serverNamed": True}, "MoolaKata counts in this category by its own rules"),
+        ({"serverNamed": True}, "This category is counted by its own rules"),
         ({"shipped": True}, "Only admins change a shipped category’s parent, kind and tax tag."),
         ({"createdById": "User_other"}, "Only admins change another user’s category’s parent"),
         ({}, "It’s in use now: only admins change its parent, kind and tax tag."),

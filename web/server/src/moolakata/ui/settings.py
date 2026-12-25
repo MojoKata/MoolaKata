@@ -312,7 +312,7 @@ def _sign_in_needs_password(s, notes: dict) -> list[FieldError]:
         return []
     if not settings.get(s, "smtpUsername") or secret_repo.info(s, *SMTP_SECRET) is not None:
         return []
-    message = "Must be typed: a username signs in with its password."
+    message = "This field is required: a username signs in with its password."
     return [
         FieldError("smtpPassword", "password-needed", message, notes["ids"].get("smtpPassword"))
     ]

@@ -153,7 +153,7 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
     refused(make(jane, "Cntrb", **base, amount="0"), "amount", "amount-invalid",
             "Must be more than zero.")  # fmt: skip
     refused(make(jane, "Cntrb", accountId=acct["id"], amount="5"), "date", "date-missing",
-            "Must be the day it was paid in.")  # fmt: skip
+            "This field is required.")  # fmt: skip
     bank = new_account(jane, name="Checking")
     out = add(jane, acct["id"], "-50.00", "2026-03-01")
     elsewhere = add(jane, bank["id"], "50.00", "2026-03-01")
