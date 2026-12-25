@@ -1,13 +1,15 @@
 """Changes written into a linked copy, by its release's worker (requirements S11.9.5.3,
-S11.10.1): the server in front has checked each change's signature, opened its sealed part with
-the copy's private key, put the changes in order and typed and placed their receipts; the
-worker writes them into the copy in its own release's schema and records them applied, in one
-transaction. The copy's database is the worker's alone: the server reads none of its tables.
+S11.10.1): the server in front has checked each change's signature and registry as it arrived
+and staged it in the hand-off inbox as it came, sealed; the worker opens it with the copy's
+private key, checks its shape and that it follows the last one applied, and writes it into the
+copy in its own release's schema, recorded applied in the same transaction. The files it names
+are opened from the blobs the server staged, each checked against the hash signed inside the
+change. The copy's database is the worker's alone: the server reads none of its tables.
 
-Its jobs (`worker.py`): `applied`, how far the copy has come, for the server's order check;
-`apply`, a batch of opened changes, the last batch committing them all; `place`, receipts that
-arrived after their change."""
+Its jobs (`worker.py`): `applied`, how far the copy has come; `apply`, one staged change;
+`place`, the files staged after their change, and any whose blob the server has dropped."""
 
+import hashlib
 import json
 import re
 
@@ -16,7 +18,9 @@ from sqlalchemy import delete, func, select
 from .. import clock, exactjson
 from ..people import one_line
 from ..store.sortings import ordered
-from . import copydb
+from . import copydb, sealed
+from .changes import PAUSED, ChangeError, open_part, required, seq_of, unstaged
+from .client import NOT_SHOWN, shown
 
 # A linked item's own name is kept as long as a local account's or plan's may be, so it
 # shows as theirs do (link protocol §4.4).
@@ -41,21 +45,198 @@ def applied(conn) -> dict:
     }
 
 
-def newest(conn) -> int | None:
-    """The number of the last change applied, which an apply names as the one it follows."""
-    return conn.execute(select(func.max(copydb.Applied.c.n))).scalar()
+class Order:
+    """Changes in the order their source made them (S11.9.5.3), as the copy records them: a
+    change starts from the `upTo` the last one applied whole reached, or replaces everything
+    from one at least as new; a part of a change under way follows the part before it; a
+    paused link's removals are at least as new as the last change applied whole."""
+
+    def __init__(self, done: int, last):
+        self.done = done  # the `upTo` of the last change applied whole
+        self.last = last  # the last part applied: its upTo, from, and whether more follow
+
+    @classmethod
+    def of(cls, conn) -> Order:
+        got = applied(conn)
+        last = got["last"]
+        return cls(
+            got["done"],
+            None if last is None else Applied(last["upTo"], last["since"], last["more"]),
+        )
+
+    def follow(self, change: dict, removals: bool) -> None:
+        up_to = change.get("upTo")
+        since = change.get("from")
+        last = self.last
+        ok = isinstance(up_to, int) and not isinstance(up_to, bool)
+        if ok and (removals or change.get("full")):
+            ok = up_to >= self.done
+        elif ok:
+            # The next part of the change under way, or a change from the last applied whole
+            # (one given up part-way is read again from there).
+            going = last is not None and last.more and (up_to, since) == (last.upTo, last.since)
+            ok = going or (since == self.done and up_to > self.done)
+        if not ok:
+            # Both are the peer's, so only as `shown` keeps them (S13.7.9).
+            raise ChangeError(
+                f"Change {seq_of(change)} does not follow the last one applied "
+                f"({shown(str(self.done), NOT_SHOWN)}): if the other server was restored from "
+                "a backup, reset the copy."
+            )
+        if removals:
+            return
+        more = bool(change.get("cursor"))
+        self.last = Applied(up_to, since, more)
+        if not more:
+            self.done = up_to
 
 
-def write(conn, batch: list[dict], at: str | None = None) -> int:
-    """A batch of opened changes, each with its receipts (`files`: by id, the name and type the
-    server placed it under) and whether it is a paused link's removals alone (`registryOnly`),
-    written in order, each recorded applied at `at` (the server's time for the apply, else
-    now); returns how many."""
+class Applied:
+    def __init__(self, up_to: int, since, more: bool):
+        self.upTo, self.since, self.more = up_to, since, more
+
+
+def shape(c: dict) -> None:
+    """A change's shape, checked once it is opened and before any of it is written: a signed
+    change that isn't one is refused here, never part-way through the copy's transaction
+    (S11.9.5.3)."""
+
+    def texts(v) -> bool:
+        return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+    def rows(v, *keys: str) -> bool:
+        return isinstance(v, list) and all(
+            isinstance(x, dict) and all(isinstance(x.get(k), str) for k in keys) for x in v
+        )
+
+    def whole(v) -> bool:
+        return v is None or (isinstance(v, int) and not isinstance(v, bool))
+
+    ok = (
+        whole(c.get("upTo"))
+        and whole(c.get("from"))
+        and texts(c.get("removed") or [])
+        and texts(c.get("whole") or [])
+        and rows(c.get("narrowed") or [], "id")
+        and all(texts(n.get("viewers")) for n in c.get("narrowed") or [])
+        and rows(c.get("items") or [], "id", "kind")
+        and all(whole(it.get("version")) for it in c.get("items") or [])
+        and rows(c.get("docsRemoved") or [], "itemId", "path", "viewer")
+        and rows(c.get("docs") or [], "itemId", "path", "viewer")
+        and all("body" in d for d in c.get("docs") or [])
+        and all(
+            isinstance(d["body"], dict) and isinstance(d["body"].get("items"), list)
+            for d in c.get("docs") or []
+            if d.get("append")
+        )
+        and rows(c.get("rows") or [], "table", "itemId", "key")
+        and all(
+            isinstance(r.get("row"), dict) and whole(r["row"].get("changeSeq"))
+            for r in c.get("rows") or []
+        )
+        and rows(c.get("totals", []), "itemId", "viewer", "key")
+        and all(isinstance(x.get("figures"), dict | list) for x in c.get("totals") or [])
+        and rows(c.get("totalsRemoved", []), "itemId", "viewer", "key")
+        and texts(c.get("filesRemoved") or [])
+        and rows(c.get("files") or [], "id", "itemId", "sha256")
+        and all(whole(f.get("length")) for f in c.get("files") or [])
+    )
+    if not ok:
+        raise ChangeError(f"Change {seq_of(c)} is not in the shape of a change.")
+    required(c)
+
+
+# ---------- a staged change, applied ----------
+
+
+def signature_of(change: dict) -> str:
+    """What the copy records a change applied by: its signature's hash, so one staged again (a
+    server stopped before it deleted it) is known and taken as applied, never twice."""
+    return hashlib.sha256(str(change.get("signature") or "").encode()).hexdigest()
+
+
+def apply_staged(conn, private, way: str, link_id: str, path, files: dict, folder) -> str | None:
+    """One staged change (`changes.keep`), written into the copy in the transaction `conn` holds:
+    opened with the copy's private key, its order and shape checked, its files typed from the
+    blobs staged for them (`files`: by id, the blob's name in `folder`). Returns None once
+    applied, or *already* for one the copy has applied before. Raises ChangeError naming the
+    change, and the item or file by name, for one it can't apply."""
+    with open(path, "rb") as f:
+        data = b"".join(sealed.open_sealed(private, sealed.ENTRY, link_id, path.name[:-4], f))
+    registry, raw = unstaged(data)
+    sig = signature_of(registry)
+    if conn.execute(select(copydb.Applied.c.n).where(copydb.Applied.c.sig == sig)).first():
+        return "already"
+    removals = raw is None
+    if removals and set(registry) - PAUSED:
+        raise ChangeError(
+            f"Change {seq_of(registry)} holds more than removals and narrowings: a paused link "
+            "takes only those."
+        )
+    Order.of(conn).follow(registry, removals)
+    try:
+        change = registry if removals else open_part(private, registry, way, raw)
+    except sealed.SealError:
+        raise ChangeError(
+            f"Change {seq_of(registry)} does not open with this copy's key: it was sealed to "
+            "another copy, or changed on its way."
+        ) from None
+    except ValueError:
+        raise ChangeError(
+            f"Change {seq_of(registry)} does not hold a change once opened."
+        ) from None
+    shape(change)
+    # Each file's name, from the registry the source signed, kept with what was read from it.
+    names = {f["id"]: f["name"] for f in registry.get("fetch") or [] if isinstance(f, dict)}
+    for f in change.get("files") or []:
+        if f["id"] in names and isinstance(f.get("meta") or {}, dict):
+            f["meta"] = {**(f.get("meta") or {}), "fileName": names[f["id"]]}
+    placed = {}
+    for f in change.get("files") or []:
+        blob = files.get(f["id"])
+        if blob is None:
+            continue  # not arrived: placed once it is (`place`)
+        kind = opened_type(private, way, f["id"], folder / blob, f["sha256"])
+        if kind is not None:
+            placed[f["id"]] = {"fileName": blob, "contentType": kind}
+    written(conn, {"change": change, "files": placed, "registryOnly": removals}, sig)
+    return None
+
+
+def opened_type(private, way: str, file_id: str, path, sha256: str) -> str | None:
+    """A staged file's type, from its first bytes once opened, when the whole of it opens and
+    matches the hash its change signed (S11.9.6.5); None for one that doesn't, which is not
+    arrived. One that isn't a type a receipt may be is `application/octet-stream`, never
+    shown."""
+    from ..receipts import sniff
+
+    h = hashlib.sha256()
+    first = None
+    try:
+        with open(path, "rb") as f:
+            for chunk in sealed.open_sealed(private, sealed.FILE, way, file_id, f):
+                if first is None:
+                    first = chunk
+                h.update(chunk)
+    except OSError, sealed.SealError:
+        return None
+    if h.hexdigest() != sha256:
+        return None
+    return sniff((first or b"")[:16]) or "application/octet-stream"
+
+
+def write(
+    conn, batch: list[dict], at: str | None = None, sig: str | None = None, where=None
+) -> int:
+    """Opened changes, each with its files (`files`: by id, the blob's name and the type found
+    from it) and whether it is a paused link's removals alone (`registryOnly`), written in order,
+    each recorded applied at `at` (else now) under `sig`; returns how many. `where` gets the item
+    each is writing, for a failure's reason."""
     at = at if isinstance(at, str) else clock.now().isoformat()
     for one in batch:
         change = one["change"]
         files = one.get("files") or {}
-        _apply_one(conn, change, files)
+        _apply_one(conn, change, files, where if where is not None else {})
         if one.get("registryOnly"):
             continue  # a paused link's removals: the next change follows the one before
         conn.execute(
@@ -66,22 +247,65 @@ def write(conn, batch: list[dict], at: str | None = None) -> int:
                 "more": 1 if change.get("cursor") else 0,
                 "appliedAt": at,
                 "revision": revision_of(change),
+                "sig": sig,
             },
         )
     return len(batch)
 
 
-def place(conn, files: dict[str, dict]) -> int:
-    """Receipts that arrived after their change (S11.4): each its row's file name and type, as
-    the server placed it. Returns how many rows took one."""
+def written(conn, one: dict, sig: str | None) -> None:
+    """One opened change written, a failure named by the change and the item it was writing,
+    by name (S11.9.5.3)."""
+    where: dict = {}
+    try:
+        write(conn, [one], sig=sig, where=where)
+    except Exception as e:
+        change = one["change"]
+        names = {it.get("id"): it.get("name") for it in change.get("items") or []}
+        item = where.get("item")
+        name = one_line(str(names.get(item) or ""))[:ITEM_NAME_MOST]
+        at = f" at {name}" if name else ""
+        raise ChangeError(
+            f"Change {seq_of(change)} cannot be written into the copy{at} ({type(e).__name__})."
+        ) from None
+
+
+def place(conn, private, way: str, files: dict, folder) -> dict:
+    """The copy's files as the server has staged them now (`files`: by id, the blob's name):
+    each not yet arrived whose blob is staged, typed from it and checked against its hash; and
+    each whose blob the server dropped (refetched, or removed) not arrived again. Returns how
+    many arrived, and the blobs that didn't open as their change signed them, by id, with why,
+    for the server to fetch again."""
     n = 0
-    for fid, f in files.items():
-        n += conn.execute(
+    bad = {}
+    for r in conn.execute(ordered(select(copydb.File), "default", model=copydb.File)).all():
+        blob = files.get(r.id)
+        if blob is None:
+            if r.fileName:
+                conn.execute(
+                    copydb.File.update().where(copydb.File.c.id == r.id).values(fileName="")
+                )
+            continue
+        if blob == r.fileName:
+            continue
+        kind = opened_type(private, way, r.id, folder / blob, r.sha256)
+        if kind is None:
+            bad[r.id] = f"File {file_label(r)} is not the file its change signed."
+            continue
+        conn.execute(
             copydb.File.update()
-            .where(copydb.File.c.id == fid)
-            .values(fileName=f["fileName"], contentType=f["contentType"])
-        ).rowcount
-    return n
+            .where(copydb.File.c.id == r.id)
+            .values(fileName=blob, contentType=kind)
+        )
+        n += 1
+    return {"placed": n, "bad": bad}
+
+
+def file_label(r) -> str:
+    """A file's name as the copy holds it, for a reason: its own, else its id."""
+    meta = json.loads(r.meta or "{}") if isinstance(r.meta, str) else {}
+    name = meta.get("fileName") if isinstance(meta, dict) else None
+    return one_line(str(name))[:120] if name else str(r.id)
 
 
 def revision_of(change: dict) -> str | None:
@@ -114,9 +338,10 @@ def _apply_totals(conn, c: dict) -> None:
         )
 
 
-def _apply_one(conn, c: dict, files: dict[str, dict]) -> None:
-    """Apply one change. `files`: the receipts placed with it, by id; one it names that isn't
-    among them hasn't arrived."""
+def _apply_one(conn, c: dict, files: dict[str, dict], where: dict | None = None) -> None:
+    """Apply one change. `files`: the files placed with it, by id; one it names that isn't
+    among them hasn't arrived. `where` gets the item it is writing."""
+    where = where if where is not None else {}
     if c.get("full"):
         for t in (copydb.Doc, copydb.File, copydb.Item, copydb.Row, copydb.Totals):
             conn.execute(delete(t))
@@ -152,6 +377,7 @@ def _apply_one(conn, c: dict, files: dict[str, dict]) -> None:
             )
         )
     for it in c.get("items") or []:
+        where["item"] = it["id"]
         conn.execute(delete(copydb.Item).where(copydb.Item.c.id == it["id"]))
         conn.execute(
             copydb.Item.insert(),
@@ -166,6 +392,7 @@ def _apply_one(conn, c: dict, files: dict[str, dict]) -> None:
             },
         )
     for r in c.get("rows") or []:
+        where["item"] = r["itemId"]
         _apply_row(conn, r)
     for d in c.get("docsRemoved") or []:
         conn.execute(
@@ -219,10 +446,12 @@ def _apply_one(conn, c: dict, files: dict[str, dict]) -> None:
                     copydb.File.insert(),
                     {**row, "fileName": "", "contentType": "application/octet-stream"},
                 )
+            else:
+                conn.execute(copydb.File.update().where(copydb.File.c.id == f["id"]).values(**row))
             continue
         conn.execute(
             copydb.File.insert().prefix_with("OR REPLACE"),
-            # Its type found by the server from its bytes as it arrived, never the change's.
+            # Its type found from its bytes as it was opened, never the change's.
             {**row, "fileName": placed["fileName"], "contentType": placed["contentType"]},
         )
 

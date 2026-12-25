@@ -52,14 +52,15 @@ Totals = Table(
     info={"sortings": declare({"default": ("itemId", "viewer", "key")})},
 )
 
-# A receipt or a tax book's document file that crossed (S11.9.6): its sealed file's name and
-# the length and hash of its plain bytes, as signed at the source.
+# A receipt or a tax book's document file that crossed (S11.9.6): its staged blob's name, as the
+# server in front placed it under the hand-off's files/ ("" while it hasn't arrived), the type
+# found from its bytes, and the length and hash of its plain bytes, as signed at the source.
 File = Table(
     "File",
     metadata,
     Column("id", Text, primary_key=True),  # its id at the source
     Column("itemId", Text, nullable=False),
-    Column("fileName", Text, nullable=False),  # random, under receipts/
+    Column("fileName", Text, nullable=False),  # random, under the hand-off's files/
     Column("contentType", Text, nullable=False),
     Column("length", Integer, nullable=False),
     Column("sha256", Text, nullable=False),
@@ -83,7 +84,8 @@ Row = Table(
 )
 
 # The changes applied, in order (S11.9.5): each part's `upTo` and `from`, whether more parts
-# of its change follow it, and the source's schema revision it was read at (S11.9.11).
+# of its change follow it, the source's schema revision it was read at (S11.9.11), and its
+# signature's hash, so one staged again after a stop is taken as applied, never twice.
 Applied = Table(
     "Applied",
     metadata,
@@ -93,6 +95,7 @@ Applied = Table(
     Column("more", Integer, nullable=False),
     Column("appliedAt", Text, nullable=False),
     Column("revision", Text),
+    Column("sig", Text),
     info={"sortings": declare({"default": ("n",), "newest first": ("-n",)})},
 )
 
@@ -127,8 +130,21 @@ def _with_totals(conn) -> None:
     Totals.create(conn, checkfirst=True)
 
 
+def _with_signature(conn) -> None:
+    """Each change applied names its signature's hash (S11.9.5.3)."""
+    had = [r[1] for r in conn.exec_driver_sql('PRAGMA table_info("Applied")').fetchall()]
+    if "sig" not in had:
+        conn.exec_driver_sql('ALTER TABLE "Applied" ADD COLUMN sig TEXT')
+
+
 # Each revision of the copy's schema, in order; the copy records the last one applied.
-REVISIONS = [lambda conn: metadata.create_all(conn), _by_up_to, _with_revision, _with_totals]
+REVISIONS = [
+    lambda conn: metadata.create_all(conn),
+    _by_up_to,
+    _with_revision,
+    _with_totals,
+    _with_signature,
+]
 
 
 def upgrade(engine: Engine) -> int:

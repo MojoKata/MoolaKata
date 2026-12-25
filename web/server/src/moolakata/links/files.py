@@ -265,21 +265,28 @@ def entry(m, tags: list[str], s, thumbnails: bool = True) -> dict:
         "sha256": m["sha256"],
         "thumbnail": _thumbnail(m["thumbnail"]) if thumbnails else None,
         "meta": meta,
+        # For the sender alone, never sent: where its bytes are kept here, and its name, which
+        # the registry names it by (`parts.py`).
+        STORED: {"fileId": m["fileId"], "fileName": m["fileName"]},
     }
+
+
+STORED = "_stored"
 
 
 def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
     """The files sent for the items that they no longer send (S11.5.1, S14.10.6): a receipt
-    unlinked, deleted or pruned since `from`, or one whose share stopped including receipts.
-    `sent`: by item, the files the peer has of it."""
+    unlinked, deleted or pruned since `from`, one whose share stopped including receipts, and
+    every file of an item no longer shared, so the receiving server, which knows a file only by
+    its id, deletes it too. `sent`: by item, the files the peer has of it."""
     since = since or 0
     out: set[str] = set()
     r = T("Receipt")
     for item, ids in sent.items():
         it = items.get(item)
-        if it is None or not ids:
+        if not ids:
             continue
-        if not it.includeReceipts or it.kind not in KINDS:
+        if it is None or not it.includeReceipts or it.kind not in KINDS:
             out |= ids
             continue
         ever = _reach(it.kind, live=False).subquery()

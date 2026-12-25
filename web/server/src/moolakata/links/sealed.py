@@ -1,5 +1,6 @@
-"""Encrypted files in a linked copy (requirements S11.9.6): receipts and inbox changes, sealed to
-the copy's public key so they can be written while the copy is locked, in one streaming format.
+"""Encrypted files in a linked copy (requirements S11.9.6): its files (receipts and documents) and
+inbox changes, sealed to the copy's public key so they can be written while the copy is locked,
+in one streaming format.
 
 Header: `MKR1`, the one-time X25519 public key (32 bytes), a random salt (32), a nonce prefix (7)
 and the chunk size (4, big-endian). Key: HKDF-SHA256 over the X25519 exchange between the
@@ -7,7 +8,14 @@ one-time key and the copy's key, with the salt, under a label naming the kind of
 each chunk of up to 64 KiB is sealed with AES-256-GCM, its nonce the prefix, a 4-byte counter and
 a last-chunk flag, and its associated data naming the link, the file and the chunk's number. A
 chunk reordered, dropped or cut off, or a file renamed onto another, fails to open. This is the
-AES-GCM-HKDF streaming construction, built on `cryptography`."""
+AES-GCM-HKDF streaming construction, built on `cryptography`.
+
+A file a source sends is sealed the same way each time it is asked for (`seal_file`): its
+one-time key, salt and nonce prefix are derived from a secret of the source's, the copy's key,
+the direction, the file's id and the SHA-256 of its plain bytes, so the sealed SHA-256 the
+change's registry names (link-protocol.md §4.4) is that of every copy of it sent. Only the same
+plain bytes are ever sealed under the same key and nonces, so nothing more is learned than that
+the same file was sent again, which its id says already."""
 
 import os
 import secrets
@@ -28,7 +36,7 @@ MAGIC = b"MKR1"
 CHUNK = 64 * 1024
 TAG = 16
 HEADER = len(MAGIC) + 32 + 32 + 7 + 4
-RECEIPT = b"moolakata link receipt"
+FILE = b"moolakata link file"
 CHANGE = b"moolakata link change"
 # A change's registry and the names its receipts were kept under, waiting in a locked copy's
 # inbox beside the change (S11.9.1): sealed too, so the folder names no one.
@@ -90,11 +98,22 @@ def _chunks(data: Iterable[bytes]) -> Iterator[bytes]:
 
 
 def seal(
-    public: bytes, label: bytes, link_id: str, name: str, data: Iterable[bytes]
+    public: bytes,
+    label: bytes,
+    link_id: str,
+    name: str,
+    data: Iterable[bytes],
+    seed: bytes | None = None,
 ) -> Iterator[bytes]:
-    """The sealed file, piece by piece: the header, then each chunk."""
-    eph = X25519PrivateKey.generate()
-    salt, prefix = secrets.token_bytes(32), secrets.token_bytes(7)
+    """The sealed file, piece by piece: the header, then each chunk. `seed`: the one-time key,
+    salt and nonce prefix derived from it (`seal_file`), else random."""
+    if seed is None:
+        eph = X25519PrivateKey.generate()
+        salt, prefix = secrets.token_bytes(32), secrets.token_bytes(7)
+    else:
+        made = HKDF(algorithm=hashes.SHA256(), length=71, salt=None, info=SEEDED).derive(seed)
+        eph = X25519PrivateKey.from_private_bytes(made[:32])
+        salt, prefix = made[32:64], made[64:71]
     aead = _key(eph.exchange(X25519PublicKey.from_public_bytes(public)), salt, label)
     yield (
         MAGIC
@@ -109,6 +128,24 @@ def seal(
         yield aead.encrypt(_nonce(prefix, n, False), cur, _aad(link_id, name, n))
         n, cur = n + 1, nxt
     yield aead.encrypt(_nonce(prefix, n, True), cur, _aad(link_id, name, n))
+
+
+SEEDED = b"moolakata link file seal"
+
+
+def seed_of(secret: bytes, public: bytes, way: str, file_id: str, sha256: str) -> bytes:
+    """What a file's sealing is derived from: a secret of the source's, the copy's key it is
+    sealed to, the direction, the file's id and the SHA-256 of its plain bytes. Another file,
+    another copy or another content is sealed under other keys."""
+    info = b"\n".join([SEEDED, public, way.encode(), file_id.encode(), sha256.encode()])
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(secret)
+
+
+def seal_file(
+    public: bytes, way: str, file_id: str, sha256: str, secret: bytes, data: Iterable[bytes]
+) -> Iterator[bytes]:
+    """A file a source sends, sealed to the copy's key the same way each time (`seed_of`)."""
+    return seal(public, FILE, way, file_id, data, seed_of(secret, public, way, file_id, sha256))
 
 
 def open_sealed(

@@ -4,8 +4,9 @@ it, and the pages that draw it, that release's own. The server in front checks w
 copy and that it is unlocked, and names the person (`MK-Viewer`); this app sees only the copies
 its worker opened, never the main database.
 
-A receipt's bytes are not served here: they are sealed to the copy's own key, which never
-leaves the server (S11.9.3.1), so the server streams them itself."""
+The copy's own files (receipts and documents) are served here too, from the blobs the server
+staged, opened with the copy's private key, which the server handed this worker at the unlock
+(S11.9.3.1)."""
 
 import json
 import re
@@ -152,6 +153,7 @@ def app(pages: dict | None = None) -> FastAPI:
     the release."""
     api = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     api.state.copies = {}
+    api.state.files = {}  # by link: how to open one of its staged files
     pages = pages or {}
     ui = Path(str(pages["ui"])).resolve() if pages.get("ui") else None
     api.state.ui = ui
@@ -281,10 +283,14 @@ def app(pages: dict | None = None) -> FastAPI:
         return Response(exactjson.dumps(out), media_type="application/json")
 
     @api.get("/ui/api/linked/{link_id}/files/{file_id}")
-    def file_row(link_id: str, file_id: str, request: Request, viewer: str = Header(alias=VIEWER)):
-        """One receipt's row, as the list has it: the server in front serves its bytes, and
-        asks here only for what the copy alone holds, the name it is shown under."""
-        from . import copydb
+    def file_bytes(
+        link_id: str, file_id: str, request: Request, viewer: str = Header(alias=VIEWER)
+    ):
+        """One of the copy's files, for a person its item names: streamed from its staged blob
+        through decryption, its type found from its bytes when it was placed and again now, and
+        its hash, signed at its source, checked before its last piece goes (S11.9.6.4,
+        S11.9.6.5). The server in front adds its own rules for files on the way out."""
+        from . import copydb, sealed
 
         engine = _engine(request, link_id)
         if engine is None:
@@ -292,10 +298,79 @@ def app(pages: dict | None = None) -> FastAPI:
         with engine.connect() as conn:
             r = conn.execute(select(copydb.File).where(copydb.File.c.id == file_id)).first()
             if r is None or r.itemId not in _mine_items(conn, viewer):
-                return _missing("not-shared", "That receipt isn't shared with you.")
-            return Response(exactjson.dumps(_file(r)), media_type="application/json")
+                return _missing("not-shared", "That file is not shared with you.")
+        if not r.fileName:
+            return _missing(
+                "not-arrived",
+                "This file has not arrived yet: it is asked for again at the next exchange.",
+            )
+        opener = request.app.state.files.get(link_id)
+        chunks = opener(r.fileName, r.id) if opener is not None else None
+        if chunks is None:
+            return _missing("not-arrived", "This file has not arrived yet.")
+        try:
+            first = next(chunks, b"")
+        except OSError, sealed.SealError:
+            return JSONResponse(
+                {"code": "file-unreadable", "detail": "This file cannot be opened."},
+                status_code=500,
+            )
+        return _served(r, first, chunks)
 
     return api
+
+
+def _served(r, first: bytes, chunks):
+    """A file's answer: shown inline under its own name when its bytes are a type a receipt
+    may be and the one found when it was placed (S9.4), an iPhone photo as JPEG."""
+    import hashlib
+    from urllib.parse import quote
+
+    from fastapi.responses import StreamingResponse
+
+    from .. import receipts
+    from . import sealed
+
+    kind = receipts.sniff(first[:16])
+    if kind is None or kind != r.contentType:
+        chunks.close()
+        return JSONResponse(
+            {"code": "file-type", "detail": "That file is not of a type that can be shown."},
+            status_code=415,
+        )
+    meta = json.loads(r.meta or "{}")
+    name = meta.get("fileName") if isinstance(meta, dict) else None
+    shown = name if isinstance(name, str) and name.strip() else "file"
+    headers = {
+        "Content-Disposition": "inline; filename*=UTF-8''" + quote(shown),
+        "Cache-Control": "private, no-store",
+    }
+    h = hashlib.sha256(first)
+
+    def checked():
+        # Each piece goes once the next is read, so the last goes only after the hash checks:
+        # a file that is not the one its source sent ends the answer cut off (S11.9.6.5).
+        held = first
+        try:
+            for chunk in chunks:
+                h.update(chunk)
+                yield held
+                held = chunk
+        finally:
+            chunks.close()
+        if h.hexdigest() != r.sha256:
+            raise sealed.SealError("the file is not the one its source sent")
+        yield held
+
+    if kind == "image/heic":
+        try:
+            jpeg = receipts.as_jpeg(b"".join(checked()))
+        except Exception:
+            return JSONResponse(
+                {"code": "file-type", "detail": "That photo cannot be shown."}, status_code=415
+            )
+        return Response(jpeg, media_type="image/jpeg", headers=headers)
+    return StreamingResponse(checked(), media_type=kind, headers=headers)
 
 
 def _file(r) -> dict:

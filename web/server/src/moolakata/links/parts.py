@@ -249,6 +249,7 @@ class _Part:
     docs: list = field(default_factory=list)
     docsRemoved: list = field(default_factory=list)
     filesRemoved: list = field(default_factory=list)
+    fetch: list = field(default_factory=list)
     totals: list = field(default_factory=list)
     totalsRemoved: list = field(default_factory=list)
     used: int = 0
@@ -444,7 +445,8 @@ def _fill(
     if plan.phase == "rows" and _rows(srv, plan, part, items):
         plan.phase, plan.at = "files", None
     # A phase that finds the part full starts in the next one.
-    if plan.phase == "files" and part.room() and _files_part(srv, link_id, plan, part, items):
+    files_in = plan.phase == "files" and part.room()
+    if files_in and _files_part(srv, link_id, plan, part, items, copy_key):
         plan.phase, plan.at = "docs", None
     docs: dict = {}
     if plan.phase == "docs" and part.room():
@@ -515,19 +517,33 @@ def _take_rows(plan: Plan, part: _Part, taken, sizes) -> None:
             plan.through = max(plan.through or "", max(dated))
 
 
-def _files_part(srv, link_id: str, plan: Plan, part: _Part, items) -> bool:
-    """The receipts' files due after the plan's place, oldest first, each with its thumbnail
-    and what was read from it, read a chunk at a time from the plan's place; their bytes cross
-    apart (`fetch`)."""
+# The most of the files' own bytes one part names, so a part's sealing (to name each file's
+# sealed hash, `serve.sealed_digest`) stays short: a tuning value no requirement names.
+PART_FILE_BYTES = 64 * 1024 * 1024  # pragma: no mutate
+
+
+def _files_part(srv, link_id: str, plan: Plan, part: _Part, items, copy_key) -> bool:
+    """The files due after the plan's place, oldest first, each with its thumbnail and what was
+    read from it, read a chunk at a time from the plan's place; their bytes cross apart, each
+    named in the registry by its id, name, sealed length and sealed SHA-256 (`fetch`), sealed
+    to the peer's copy key the same way whenever it is asked for (`sealed.seal_file`)."""
     after = tuple(plan.at) if plan.at else None
     fw, fc = _files_of(plan)
+    taken = 0
     with srv.db.read(unscoped="links.parts: files") as s:
         for entry in files.due(s, items, fw, fc, plan.since, plan.upTo, after):
+            stored = entry.pop(files.STORED)
             n = _size(entry)
             if (part.rows or part.files) and not part.fits(n):
                 return False
+            if part.files and taken + int(entry.get("length") or 0) > PART_FILE_BYTES:
+                return False
+            fetch = serve.fetch_entry(srv, link_id, copy_key, entry, stored)
             part.files.append(entry)
-            part.used += n
+            if fetch is not None:
+                part.fetch.append(fetch)
+            part.used += n + _size(fetch)
+            taken += int(entry.get("length") or 0)
             plan.fileBytes += int(entry.get("length") or 0)
             plan.at = [entry["meta"].get("date") or "", entry["id"], entry["itemId"]]
     return True
@@ -708,6 +724,7 @@ def _signed(srv, link_id: str, part: _Part, copy_key) -> dict:
         "docsRemoved": part.docsRemoved,
         "files": part.files,
         "filesRemoved": part.filesRemoved,
+        "fetch": part.fetch,
     }
     # This server's link key is made the first time it is needed.
     with srv.db.tx(unscoped="links.parts: signed") as s:

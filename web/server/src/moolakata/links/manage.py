@@ -716,8 +716,9 @@ def _exchange(srv, link_id: str) -> None:
         lifecycle.apply(link, "good-call")
         link.lastOkAt, link.failingSince = clock.now(), None
         link.lastError = PEER_PAUSED if out.get("state") == "paused" else None
-        link.refusal = None  # until something it sends now is refused
+        unrefused(link)  # until something it sends now is refused
         link.peerVersion = out.get("version") or link.peerVersion
+        released(link)
         link.peerProtocol = _spoken(out.get("protocol")) or link.peerProtocol
         link.peerCopyKey = _copy_key(out.get("copyKey"))
         if not removals:
@@ -735,6 +736,9 @@ def _exchange(srv, link_id: str) -> None:
             _removals_exchanged(srv, link_id, out)
         else:
             _rest_of_exchange(srv, link_id, out)
+        # The peer's word that it refused what this side sent: taken last, so this side's own
+        # change, taken just now, doesn't undo it (link-protocol.md §4.3.5).
+        told_refused(srv, link_id, out.get("refused"))
     except ChangeError as e:
         # A change the peer sent, refused here: it answered, so the link shows refusing
         # (S11.7), never unreachable; and the peer is told, so it shows refused by this side
@@ -762,6 +766,13 @@ def _exchange(srv, link_id: str) -> None:
     from .changes import apply_waiting
 
     apply_waiting(srv, link_id)
+    # A change the copy's worker refused is told to its source (S11.9.5.3).
+    with srv.db.read(unscoped="links.manage: exchange") as s:
+        link = _get(s, link_id)
+        tell = link.refusal if link.refusedRelease is not None else None
+    if tell and _tell_refused(srv, link_id, tell):
+        with srv.db.tx(unscoped="links.manage: exchange") as s:
+            _get(s, link_id).refusedTold = True
 
 
 def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
@@ -769,12 +780,12 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
     asks for it from the cursor the last carried; the receipts not yet arrived asked for
     again; then this side's change sent, a part at a time, each of its receipts ahead of it."""
     from . import parts, receive
-    from .copies import receipt_files
+    from .copies import file_store
 
     tried: set[str] = set()
-    # The pull's receipts are named only in what it holds until its rows are written: the
-    # copy's sweep waits for it (filestore.py).
-    with receipt_files(srv, link_id).busy():
+    # The pull's files are moved in before their records name them: the copy's sweep waits
+    # for it (filestore.py).
+    with file_store(srv, link_id).busy():
         change = out.get("change")
         with srv.db.read(unscoped="links.manage: rest of exchange") as s:
             going = receive.under_way_of(_get(s, link_id))
@@ -811,9 +822,9 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
     )
     first, taken = part, part is None
     while part is not None:
-        for fid in part.get("fetch") or []:
+        for f in part.get("fetch") or []:
             try:
-                _deliver_file(srv, link_id, fid)
+                _deliver_file(srv, link_id, f["id"])
             except LinkError as e:
                 # The peer fetches what it lacks, and keeps any it can't as not arrived: one
                 # receipt never holds the change back (S11.4).
@@ -831,14 +842,50 @@ def _rest_of_exchange(srv, link_id: str, out: dict) -> None:
         _served(srv, link_id, first)
 
 
-def _tell_refused(srv, link_id: str, why: str) -> None:
-    """The peer's change, sent in its answer, refused here: told to it in a `deliver` of its
-    own, as a `change-refused` answer tells this side (link-protocol.md §4.3.5). A call that
-    fails is the exchange's failure already recorded: it is told at the next one."""
+def _tell_refused(srv, link_id: str, why: str) -> bool:
+    """The peer's change refused here, sent in its answer or refused by the copy's worker since:
+    told to it in a `deliver` of its own, as a `change-refused` answer tells this side
+    (link-protocol.md §4.3.5). A call that fails is the exchange's failure already recorded:
+    it is told at the next one. Returns whether it was told."""
     try:
         call(srv, link_id, "/link/v1/deliver", {"refused": {"message": why}})
     except LinkError as e:
         log.info("telling link %s of a refused change failed: %s", link_id, e.code)
+        return False
+    return True
+
+
+def unrefused(link: Link) -> None:
+    """An exchange that took what the peer sent: no longer refusing, unless the copy's worker
+    refused one of its changes, which stands until a change is applied (S11.9.5.3)."""
+    if link.refusedRelease is None:
+        link.refusal = None
+
+
+def released(link: Link) -> None:
+    """The peer runs another release than the one whose change the copy refused, and refused
+    again: everything is asked for once more (S11.9.5.3)."""
+    if link.refusedStuck and (link.peerVersion or "") != link.refusedRelease:
+        link.needsFull, link.refusedStuck = True, False
+        link.refusedRelease = link.peerVersion or ""
+
+
+def again(srv, link_id: str) -> None:
+    """Pull now on a copy that refused its source and refused what it asked for after: it asks
+    for everything once more (S11.9.5.3, S11.7)."""
+    with srv.db.tx(unscoped="links.manage: again") as s:
+        link = _get(s, link_id)
+        if link.refusedStuck:
+            link.needsFull, link.refusedStuck = True, False
+
+
+def told_refused(srv, link_id: str, told) -> None:
+    """The peer's word, in its answer, that it refused a change this side sent (its copy's
+    worker refused it since): refused by it, with its reason (S11.7)."""
+    if not isinstance(told, dict):
+        return
+    with srv.db.tx(unscoped="links.manage: told refused") as s:
+        _get(s, link_id).peerRefusal = client.shown(told.get("message"))
 
 
 def _taken(srv, link_id: str) -> None:
@@ -949,8 +996,9 @@ def answer_exchange(
         lifecycle.apply(row, "good-call")
         row.lastOkAt, row.failingSince = clock.now(), None
         row.lastError = PEER_PAUSED if asked else None
-        row.refusal = None  # until something it sends now is refused
+        unrefused(row)  # until something it sends now is refused
         row.peerVersion = version or row.peerVersion
+        released(row)
         row.peerProtocol = protocol or row.peerProtocol
         row.peerCopyKey = _copy_key(body.get("copyKey"))
         if not removals:
@@ -971,7 +1019,15 @@ def answer_exchange(
                 if not removals and (going := receive.under_way_of(row)) is not None
                 else {}
             ),
+            # A change of the caller's that this side's copy refused since (§4.3.5).
+            **(
+                {"refused": {"message": row.refusal}}
+                if row.refusedRelease is not None and row.refusal
+                else {}
+            ),
         }
+        if "refused" in out:
+            row.refusedTold = True
         active = row.state == "active"
         workers.ahead(srv, row)  # the peer's release fetched at once (S11.10.3)
     if removals:
@@ -1012,7 +1068,7 @@ def answer_next(srv, link: Link, body: dict) -> dict:
 
 def answer_deliver(srv, link: Link, body: dict) -> dict:
     from . import receive
-    from .copies import receipt_files
+    from .copies import file_store
     from .routes import DELIVERED
 
     change = body.get("change")
@@ -1028,7 +1084,7 @@ def answer_deliver(srv, link: Link, body: dict) -> dict:
             # §4.3.6).
             receive.take(srv, link.id, change, registry_only=True)
         elif change:
-            with receipt_files(srv, link.id).busy():
+            with file_store(srv, link.id).busy():
                 receive.take(srv, link.id, change, DELIVERED.take(link.id))
     except ChangeError as e:
         refused(srv, link.id, str(e))  # the peer called: refused here all the same (S11.7)

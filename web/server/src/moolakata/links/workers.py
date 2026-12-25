@@ -13,19 +13,23 @@ the linked window reverse-proxied to them.
    send `registryOnly`, so only what is shared and removed arrives (S11.4, link-protocol.md
    §4.4.6), and the first exchange after its inbox is applied carries on from the last change
    it took. `blocked` is what the exchange asks, and the sync state says what is needed:
-   *waiting for an unlock*, or *inbox full:* and what's missing (S11.9.5.4, S12.10.6).
-3. **A worker** serves every link whose source runs its release, sandboxed (`worker.py`); it
-   starts when one of those copies is viewed or has changes to apply while unlocked, is handed
-   the copy's database key then, and stops once none of its copies is open (S11.10.1). The
-   copy's database is its alone: this server reads none of its tables.
-4. **The window** (S12.10): its reads go to the worker as they came, path and query unchanged,
-   with the person viewing named in `MK-Viewer`, after this server has checked that the
-   copy's shares name them and the copy is unlocked. So do its page and its files, from the
-   release's own pages (`pages_of`), for a source on another release than this server's."""
+   *inbox full:* and each step still missing (S11.9.5.4, S12.10.6).
+3. **A worker** serves every link whose source runs its release, sandboxed (`worker.py`),
+   even this server's own; it starts when one of those copies is viewed or has changes to
+   apply while unlocked, is handed the copy's database key and private key then, and stops
+   once none of its copies is open (S11.10.1). The copy is its alone: this server opens none
+   of its tables, changes or files.
+4. **The window** (S12.10): this server is a reverse proxy with a guard. Each read goes to the
+   worker as it came, path and query unchanged, with the person viewing named in `MK-Viewer`,
+   once this server has checked that they are signed in, the copy is unlocked and its shares
+   name them; on the way back, only the headers it allows pass, and its own rules for the
+   browser are added (`guarded`). So do its page and its files, from the release's own pages
+   (`pages_of`), for a source on another release than this server's."""
 
 import contextlib
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -37,7 +41,7 @@ from .. import clock, exactjson
 from ..receipts.reading import Worker as _Pipe
 from ..releases import catalog, published_kind, this_arch
 from .changes import MAX_BYTES, MAX_CHANGES, waiting
-from .copy import database
+from .copy import folders as copy_folders
 
 # How long a window's read may take in the worker, in seconds.
 READ_LIMIT = 60
@@ -49,6 +53,9 @@ APPLY_LIMIT = 600  # pragma: no mutate
 APPLY_BATCH = 16 * 1024 * 1024  # pragma: no mutate
 # What Worker.job answers when its process couldn't start: the release can't run here now.
 NOT_STARTED = "the worker couldn't start"
+# The size past which a copy's worker folder is alerted to admins (S11.7.3): a copy's database
+# and what its release keeps beside it, many times what a household's shared history takes.
+WORKER_ALERT_BYTES = 2 * 1024**3
 
 # The states of a copy's release, as Settings and the window say them (S11.7.3, S12.10.6).
 READY = "ready"
@@ -150,17 +157,21 @@ def blocked(srv, link) -> str | None:
     """Why this link's copy takes no data now, as its sync state says it, or None when it does:
     its exchanges then send `registryOnly` (link-protocol.md §4.3.2). Only an inbox at its cap
     does (S11.9.5.4), until it is applied, which needs the copy unlocked and a worker for its
-    release (S11.10.4): what's missing for the release is named first, as an unlock alone
-    doesn't apply it; an unlocked copy whose ready release still left it full has a worker
-    that couldn't apply it. A link with no copy yet is never blocked: a pull without a copy key
-    keeps the registry alone anyway (§4.4.4)."""
+    release (S11.10.4): each step still missing is named, the unlock first, and drops once it
+    is done (*inbox full: waiting for an unlock, and allow downloads in Settings › Linked
+    Servers*); an unlocked copy whose ready release still left it full has a worker that
+    couldn't apply it. A link with no copy yet is never blocked: a pull without a copy key keeps
+    the registry alone anyway (§4.4.4)."""
     if not link.copyPublicKey or not at_cap(srv.config.data_dir, link.id):
         return None
+    steps = []
+    if srv.copies.get(link.id, for_person=False) is None:
+        steps.append("waiting for an unlock")
     r = release_of(srv, link)
     if not r.ready:
-        return f"inbox full: {r.missing()}"
-    if srv.copies.get(link.id, for_person=False) is None:
-        return "waiting for an unlock"
+        steps.append(r.missing())
+    if steps:
+        return "inbox full: " + ", and ".join(steps)
     return "inbox full: its worker couldn't apply it"
 
 
@@ -219,7 +230,7 @@ class Worker(_Pipe):
     """One release's worker: its process and the copies it has open."""
 
     def __init__(
-        self, argv: list[str], folders: dict[str, Path], pages: dict | None = None
+        self, argv: list[str], folders: dict[str, dict[str, Path]], pages: dict | None = None
     ) -> None:
         super().__init__(None)
         self.argv = argv
@@ -239,9 +250,9 @@ class Worker(_Pipe):
             close_fds=True,
         )
         self._buf = b""
-        first = json.dumps(
-            {"folders": {k: str(v) for k, v in self.folders.items()}, "pages": self.pages}
-        ).encode()
+        # Its own folder and the hand-off folder of each copy it draws (S11.10.1).
+        named = {k: {n: str(p) for n, p in v.items()} for k, v in self.folders.items()}
+        first = json.dumps({"folders": named, "pages": self.pages}).encode()
         deadline = time.monotonic() + START_LIMIT
         self._send(len(first).to_bytes(4, "big") + first, deadline)
         hello = self._recv(deadline)
@@ -270,8 +281,10 @@ class Worker(_Pipe):
                 self._send(len(head).to_bytes(4, "big") + head, deadline)
                 out = self._recv(deadline)
             except TimeoutError, MemoryError, EOFError, BrokenPipeError, OSError, ValueError:
+                # It crashed, passed its memory or ran out of time: stopped, and said to have
+                # died on this job, so an apply counts it (S11.9.5.3).
                 self.stop()
-                return {"error": "the worker stopped"}
+                return {"error": "the worker stopped", "died": True}
             if not isinstance(out, dict) or out.get("id") != self._n:
                 self.stop()
                 return {"error": "the worker answered out of turn"}
@@ -291,21 +304,32 @@ class Workers:
 
     def get(self, srv, version: str, link_id: str) -> Worker | None:
         """The worker for `version`, made able to reach this link's copy: started again with
-        its copies' database folders, and no more of them (S11.10.1), when the link is new to
-        it, as its sandbox's folders are fixed at start."""
+        its copies' own and hand-off folders, and no more of them (S11.10.1), when the link is
+        new to it or its folders were made again, as its sandbox's folders are fixed at start."""
+        wanted = copy_folders(srv.config.data_dir, link_id)
         with self.lock:
             w = self.by_release.get(version)
-            if w is not None and link_id in w.folders:
+            if w is not None and w.folders.get(link_id) == wanted:
                 return w
             argv = command(srv, version)
             if argv is None:
                 return None
             folders = dict(w.folders) if w is not None else {}
-            folders[link_id] = database(srv.config.data_dir, link_id)
+            folders[link_id] = wanted
             if w is not None:
                 w.stop()
             w = self.by_release[version] = Worker(argv, folders, pages_of(srv, version))
             return w
+
+    def forget(self, link_id: str) -> None:
+        """A copy whose folders go (a reset, the link's end, a start over): the worker that
+        reaches them stopped, to start again without them when next needed."""
+        with self.lock:
+            gone = [(v, w) for v, w in self.by_release.items() if link_id in w.folders]
+            for v, _ in gone:
+                del self.by_release[v]
+        for _, w in gone:
+            w.stop()
 
     def closed(self, link_id: str) -> None:
         """A copy locked (S11.9.4.2): its worker closes it and overwrites its key, and stops
@@ -363,18 +387,78 @@ def opened(srv, link) -> Worker:
     if w is None:
         raise WindowError(409, "cant-show", Release(r.version, DOWNLOADING).missing())
     if link.id not in w.opened:
+        from .copy import private_raw
+
         try:
             key = o.db_key.text()
+            private = private_raw(bytes(o.key)).hex()
         except Exception:
             raise WindowError(423, "copy-locked", "This household's copy is locked.") from None
-        out = w.job("open", link=link.id, key=key)
+        out = w.job("open", link=link.id, key=key, private=private, way=way_of(srv, link))
         if out.get("error") == "later":
-            # Written by a later release than its source now runs: it is pulled again whole.
-            raise WindowError(409, "copy-later", "The copy is from a later release: pulled again.")
+            # Written by a later release than its source now runs: its worker's folder starts
+            # over, and everything is asked for (S11.9.11).
+            start_over(srv, link.id)
+            raise WindowError(
+                409,
+                "copy-later",
+                "The copy was written by a later release than its source now runs: it is "
+                "pulled again in full.",
+            )
         if "error" in out:
             raise WindowError(503, "worker", f"Its copy couldn't be opened: {out['error']}")
         w.opened.add(link.id)
     return w
+
+
+def way_of(srv, link) -> str:
+    """The direction the peer's changes and files are sealed for, which their sealing names:
+    from the peer to this server (link-protocol.md §4.4)."""
+    from .keys import direction, fingerprint, public_of, unb64
+
+    with srv.db.read(unscoped="links.workers: way") as s:
+        own = public_of(s, srv.keys.secrets)
+    return direction(fingerprint(unb64(link.peerKey)), fingerprint(own))
+
+
+def start_over(srv, link_id: str) -> None:
+    """The copy's worker folder deleted whole, and the changes waiting with it, and everything
+    asked for at the next exchange (S11.9.8, S11.10.1): a reset copy, a link ended, or a copy
+    its worker refuses as written by a later release."""
+    from ..store.entities.links import Link
+    from .copy import start_over as made_again
+
+    workers(srv).forget(link_id)
+    made_again(srv.config.data_dir, link_id)
+    with srv.db.tx(unscoped="links.workers: start over") as s:
+        row = s.get(Link, link_id)
+        if row is not None:
+            row.needsFull, row.inboxAsOf = True, None
+
+
+# The answer headers a worker may set, which this server passes on; any other is dropped.
+PASSED = frozenset({"content-type", "cache-control", "content-disposition"})
+# The files a window may show in the page: images and PDF. Any other is a download.
+INLINE = frozenset({"image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"})
+_FILE_NAME = re.compile(r"filename\*=UTF-8''[A-Za-z0-9%!#$&+.^_`|~-]{1,1000}")
+
+
+def guarded(headers: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """An answer's headers as this server passes them on (S12.10.3, S13.7.7): only those it
+    allows, `nosniff` on all, and on a file (anything but JSON) a sandbox for its page, shown
+    in the page only when it is an image or a PDF, any other a download under its own name."""
+    out = [(k, v) for k, v in headers if k.lower() in PASSED - {"content-disposition"}]
+    out.append(("X-Content-Type-Options", "nosniff"))
+    kind = next((v for k, v in headers if k.lower() == "content-type"), "")
+    media = kind.split(";")[0].strip().lower()
+    if media == "application/json":
+        return out
+    told = next((v for k, v in headers if k.lower() == "content-disposition"), "")
+    name = _FILE_NAME.search(told)
+    how = "inline" if media in INLINE else "attachment"
+    out.append(("Content-Disposition", how + (f"; {name.group(0)}" if name else "")))
+    out.append(("Content-Security-Policy", "sandbox"))
+    return out
 
 
 def forward(
@@ -389,9 +473,10 @@ def forward(
     page: tuple[tuple[str, str], ...] = (),
 ):
     """A read of the linked window, reverse-proxied to the worker of the copy's release:
-    returns its status, headers and body. The caller has checked the person and the unlock.
-    A request for its page names, in `page`, where its files are and its import map's nonce
-    (`mk-base`, `mk-nonce`), which this server's policy for the page allows."""
+    returns its status, the headers it set that this server passes, and its body, a piece at a
+    time as the worker gives them. The caller has checked the person and the unlock. A request
+    for its page names, in `page`, where its files are and its import map's nonce (`mk-base`,
+    `mk-nonce`), which this server's policy for the page allows."""
     import base64
 
     w = opened(srv, link)
@@ -408,12 +493,35 @@ def forward(
     with contextlib.suppress(ValueError, TypeError):
         status = int(out.get("status"))
         headers = [
-            (str(k), str(v))
-            for k, v in out.get("headers") or []
-            if str(k).lower() in ("content-type", "cache-control")
+            (str(k), str(v)) for k, v in out.get("headers") or [] if str(k).lower() in PASSED
         ]
-        return status, headers, base64.b64decode(out.get("body") or "")
+        first = base64.b64decode(out.get("body") or "")
+        return status, headers, _pieces(w, first, out.get("more"))
     raise WindowError(503, "worker", "Its window answered in no shape this server reads.")
+
+
+def _pieces(w: Worker, first: bytes, more):
+    """An answer's body as the worker gives it: its first piece, then each after it, asked for
+    in turn; one given up part-way (the browser gone) is cancelled in the worker. A worker
+    that fails part-way cuts the answer off."""
+    import base64
+
+    yield first
+    try:
+        while more is not None:
+            out = w.job("next", stream=more)
+            if "error" in out:
+                raise OSError(f"the worker stopped part-way: {out['error']}")
+            more = out.get("more")
+            yield base64.b64decode(out.get("body") or "")
+    finally:
+        if more is not None:
+            w.job("cancel", stream=more)
+
+
+def body_of(pieces) -> bytes:
+    """An answer's whole body, for one this server reads (a list it pages)."""
+    return b"".join(pieces)
 
 
 def hosts(s) -> list[str]:

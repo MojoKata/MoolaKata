@@ -51,8 +51,9 @@ class CopyState(Model):
     release: str | None = None
     releaseMissing: str | None = None
     releaseNotice: str | None = None
-    # The inbox at its cap, as the sync state says it: *waiting for an unlock*, or *inbox full:*
-    # and what's missing (S11.9.5.5, S12.10.6); None while it takes data.
+    # The inbox at its cap, as the sync state says it: *inbox full:* and each step still
+    # missing, an unlock and what its release needs (S11.9.5.5, S12.10.6); None while it
+    # takes data.
     inboxFull: str | None = None
 
 
@@ -347,11 +348,16 @@ def doc(link_id: str, path: str, request: Request, c: Caller = Depends(caller)):
     return _window(request, c, link_id)
 
 
-def _window(request: Request, c: Caller, link_id: str) -> Response:
+def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> Response:
     """A read of the linked window, reverse-proxied to the worker of its source's release
-    once the person and the unlock are checked here (S11.10.1, S12.10.3): its path and query
-    as they came, the person named to it. Its page and files come the same way
+    once the guard here has checked that the person is signed in, the copy is unlocked and its
+    shares name them (S11.10.1, S12.10.3): its path and query as they came, the person named
+    to it; on the way back, only the headers this server allows, with its own rules for files
+    (`workers.guarded`). `stream`: its body passed on a piece at a time as the worker gives it
+    (a file), else read whole. Its page and its release's files come the same way
     (`release_page`)."""
+    from fastapi.responses import StreamingResponse
+
     from ..links import workers
 
     srv = server(request)
@@ -359,12 +365,15 @@ def _window(request: Request, c: Caller, link_id: str) -> Response:
         _open(srv, s, c, link_id)
         link = s.get(Link, link_id)
     try:
-        status, headers, body = workers.forward(
+        status, headers, pieces = workers.forward(
             srv, link, c.id, request.method, request.url.path, request.url.query
         )
     except workers.WindowError as e:
         raise Problem(e.status, e.code, e.message) from None
-    return Response(body, status_code=status, headers=dict(headers))
+    passed = dict(workers.guarded(headers))
+    if stream:
+        return StreamingResponse(pieces, status_code=status, headers=passed)
+    return Response(workers.body_of(pieces), status_code=status, headers=passed)
 
 
 # A Host this server names in a page's policy: a name or an address, and a port.
@@ -413,7 +422,7 @@ def release_page(request: Request, link_id: str) -> Response | None:
     # 18 random bytes, as this server's own page's nonce (S17.3.3).
     nonce = secrets.token_urlsafe(18)  # pragma: no mutate
     try:
-        status, _, body = workers.forward(
+        status, _, pieces = workers.forward(
             server(request),
             link,
             c.id,
@@ -429,7 +438,7 @@ def release_page(request: Request, link_id: str) -> Response | None:
         return None
     origin = f"{request.url.scheme}://{host}"
     return Response(
-        body,
+        workers.body_of(pieces),
         media_type="text/html; charset=utf-8",
         headers={
             "Cache-Control": "no-store",
@@ -454,12 +463,14 @@ def release_file(request: Request, link_id: str, version: str, rel: str) -> Resp
             headers={"Cache-Control": "no-store"},
         )
     try:
-        status, headers, body = workers.forward(
+        status, headers, pieces = workers.forward(
             server(request), drawn[0], c.id, "GET", request.url.path, "", accept="*/*"
         )
     except workers.WindowError as e:
         raise Problem(e.status, e.code, e.message) from None
-    return Response(body, status_code=status, headers=dict(headers))
+    passed = {k: v for k, v in headers if k.lower() in ("content-type", "cache-control")}
+    passed["X-Content-Type-Options"] = "nosniff"
+    return Response(workers.body_of(pieces), status_code=status, headers=passed)
 
 
 def _listed(answer: Response) -> list:
@@ -491,23 +502,6 @@ class LinkedFile(Model):
     arrived: bool = True
 
 
-def _shared_with(s, link_id: str, item_id: str, user_id: str) -> bool:
-    """Whether the item a link brought in is shared with this user, as the main database
-    knows it (`LinkedItem`), never as the copy says (S11.9.7)."""
-    for viewers in s.scalars(
-        ordered(
-            select(LinkedItem.viewers).where(
-                LinkedItem.linkId == link_id, LinkedItem.remoteId == item_id
-            ),
-            "default",
-            model=LinkedItem,
-        )
-    ):
-        if user_id in json.loads(viewers):
-            return True
-    return False
-
-
 @router.get("/linked/{link_id}/files", response_model=list[LinkedFile])
 def files(link_id: str, request: Request, c: Caller = Depends(caller)):
     """The receipts that crossed with items shared with you (S11.5.1), as the copy's worker
@@ -515,109 +509,11 @@ def files(link_id: str, request: Request, c: Caller = Depends(caller)):
     return _listed(_window(request, c, link_id))
 
 
-def _shown_name(request: Request, c: Caller, link_id: str) -> str:
-    """The name a linked receipt is shown under, the source's own, which only the copy holds:
-    its worker answers it as it does the list (`window.py`), and a receipt it has no name for is
-    a *receipt*."""
-    answer = _window(request, c, link_id)
-    try:
-        got = exactjson.loads(answer.body) if answer.status_code == 200 else None
-    except ValueError:
-        got = None
-    meta = got.get("meta") if isinstance(got, dict) else None
-    name = meta.get("fileName") if isinstance(meta, dict) else None
-    return name if isinstance(name, str) and name.strip() else "receipt"
-
-
 @router.get("/linked/{link_id}/files/{file_id}")
 def file(link_id: str, file_id: str, request: Request, c: Caller = Depends(caller)):
-    """A receipt, streamed through decryption into the answer: its plain bytes never touch the
-    disk, and its hash, signed at the source, is checked as it goes (S11.9.6.4, S11.9.6.5).
-    Who it is shared with, its file, its type and its hash are this server's own records
-    (`LinkedItem`, `LinkFile`): the copy's database is its worker's, which this server reads
-    nothing of (S11.10.1)."""
-    import hashlib
-
-    from fastapi.responses import StreamingResponse
-
-    from ..links import sealed
-    from ..links.copy import folder, private_key
-    from ..store.entities.links import LinkFile
-
-    srv = server(request)
-    with srv.db.read(user=c.id) as s:
-        o = _open(srv, s, c, link_id)
-    # The link's records are an admin's (schema.md §7): read by this server for the person
-    # once the copy is theirs to open, and served only if its item names them.
-    with srv.db.read(unscoped="linked: a receipt's record, for a person its item names") as s:
-        row = s.scalars(
-            select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileId == file_id)
-        ).first()
-        if row is None or row.itemId is None or not _shared_with(s, link_id, row.itemId, c.id):
-            raise Problem(404, "not-shared", "That receipt isn't shared with you.")
-        if not row.fileName or not row.contentType:
-            raise Problem(
-                404,
-                "not-arrived",
-                "This receipt hasn't arrived yet: it is asked for again at the next exchange.",
-            )
-    from .. import receipts
-    from ..links.keys import direction, fingerprint, public_of, unb64
-    from .receipts import _disposition
-
-    shown_as = _shown_name(request, c, link_id)
-    with srv.db.read(user=c.id) as s:
-        peer = unb64(s.get(Link, link_id).peerKey)
-        # Sealed by its source to this copy's key (S11.9.6), named for that direction.
-        way = direction(fingerprint(peer), fingerprint(public_of(s, srv.keys.secrets)))
-    path = folder(srv.config.data_dir, link_id) / "receipts" / row.fileName
-    priv = private_key(bytes(o.key))
-    h = hashlib.sha256()
-    f = open(path, "rb")  # noqa: SIM115 - closed when the stream ends
-    chunks = sealed.open_sealed(priv, sealed.RECEIPT, way, file_id, f)
-    try:
-        first = next(chunks, b"")
-    except sealed.SealError:
-        f.close()
-        raise Problem(500, "receipt-unreadable", "The receipt's file can't be opened.") from None
-    # Its type found from its bytes, when it arrived and again now, as a local receipt's is
-    # (S9.4, S11.9.6.5): anything else is never served, whatever the source called it.
-    kind = receipts.sniff(first[:16])
-    if kind is None or kind != row.contentType:
-        f.close()
-        raise Problem(415, "receipt-type", "That file isn't a receipt MoolaKata can show.")
-    h.update(first)
-    headers = {
-        "Content-Disposition": _disposition(shown_as),
-        "Content-Security-Policy": "sandbox",
-        "Cache-Control": "private, no-store",
-    }
-
-    def checked():
-        # Each piece goes once the next is read, so the last goes only after the hash checks:
-        # a file that isn't the one its source sent ends the answer with an error (S11.9.6.5).
-        held = first
-        try:
-            for chunk in chunks:
-                h.update(chunk)
-                yield held
-                held = chunk
-        finally:
-            f.close()
-        if h.hexdigest() != row.sha256:
-            raise sealed.SealError("the receipt is not the one its source sent")
-        yield held
-
-    if kind == "image/heic":
-        data = b"".join(checked())
-        from .. import parsing
-
-        try:
-            # Decoded in the reader's worker, among no files but this link's that this
-            # person was shown (S9.8.4.2).
-            jpeg = parsing.as_jpeg(data, user=f"{link_id}/{c.id}")
-        except parsing.ReadError:
-            raise Problem(415, "receipt-type", "That photo can't be shown.") from None
-        return Response(jpeg, media_type="image/jpeg", headers=headers)
-
-    return StreamingResponse(checked(), media_type=kind, headers=headers)
+    """One of the copy's files (a receipt, a document), served by the copy's worker through
+    this server's guard (S11.10.1, S12.10.3): the worker opens it, checks its type and its hash
+    and streams it; this server opens nothing of it, and adds its own rules for a file on the
+    way out (`workers.guarded`): a sandbox, `nosniff`, and only an image or a PDF shown in the
+    page, any other a download."""
+    return _window(request, c, link_id, stream=True)

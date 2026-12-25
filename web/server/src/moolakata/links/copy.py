@@ -11,11 +11,10 @@ SQLCipher database under the link's own access key.
    overwrites its own: when it has gone unused for the time Settings › Linked Servers sets, at
    Lock now, and at restart (the key only ever lived in memory).
 
-The copy's database is its worker's alone (S11.10.1): this server holds its key while it is
-unlocked, to hand the worker, and reads none of its tables."""
+The copy is its worker's alone (S11.10.1): this server holds its keys while it is unlocked,
+to hand the worker, and opens nothing of it: no table, no change's sealed part, no file."""
 
 import datetime as dt
-import os
 import shutil
 import threading
 import time
@@ -29,7 +28,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from ..keys import phrase
-from ..keys.files import open_private, private_folder
+from ..keys.files import private_folder
 from ..store.db import HeldKey
 from .keys import b64
 
@@ -84,16 +83,39 @@ def folder(data_dir: Path, link_id: str) -> Path:
     return data_dir / "links" / NAMES.get(link_id, link_id)
 
 
-# The copy's database, in a folder of its own within the copy's: the only folder its worker
-# may make and remove files in, for SQLite's journals, so its receipts and inbox stay out of
-# the worker's reach (S11.9.1, S11.10.1).
-DATABASE = "database"
+# A copy's folder holds three, each with its own rights (S11.9.1, S11.10.1):
+# - `handoff/`, which this server writes and the copy's worker only reads: `inbox/`, the
+#   changes waiting, sealed as they came, and `files/`, the files fetched, sealed, checked and
+#   moved in whole;
+# - `worker/`, the worker's own: its database and whatever its release needs, which it makes,
+#   writes and removes, and which this server never looks inside, but to measure it;
+# - `server/`, this server's own, out of the worker's reach: changes set aside, and files on
+#   their way in.
+HANDOFF = "handoff"
+WORKER = "worker"
+SERVER = "server"
 DB_FILE = "shared.db"
 
 
-def database(data_dir: Path, link_id: str) -> Path:
-    """The folder the copy's database lives in, which its worker is given."""
-    return folder(data_dir, link_id) / DATABASE
+def handoff(data_dir: Path, link_id: str, *parts: str) -> Path:
+    return folder(data_dir, link_id).joinpath(HANDOFF, *parts)
+
+
+def worker_folder(data_dir: Path, link_id: str) -> Path:
+    """The worker's own folder, its database in it."""
+    return folder(data_dir, link_id) / WORKER
+
+
+def server_folder(data_dir: Path, link_id: str, *parts: str) -> Path:
+    return folder(data_dir, link_id).joinpath(SERVER, *parts)
+
+
+def folders(data_dir: Path, link_id: str) -> dict[str, Path]:
+    """The folders a copy's worker is started with: its own, and the hand-off it reads."""
+    return {
+        "worker": worker_folder(data_dir, link_id),
+        "handoff": handoff(data_dir, link_id),
+    }
 
 
 def private(data_dir: Path, link_id: str, *parts: str) -> Path:
@@ -103,6 +125,28 @@ def private(data_dir: Path, link_id: str, *parts: str) -> Path:
     for part in (NAMES.get(link_id, link_id), *parts):
         path = private_folder(path / part)
     return path
+
+
+def made(data_dir: Path, link_id: str) -> None:
+    """The copy's folders, each 0700 (S14.2)."""
+    private(data_dir, link_id, HANDOFF, "inbox")
+    private(data_dir, link_id, HANDOFF, "files")
+    private(data_dir, link_id, WORKER)
+    private(data_dir, link_id, SERVER)
+
+
+def start_over(data_dir: Path, link_id: str) -> None:
+    """The worker's folder deleted whole and made again empty, and the changes waiting with it,
+    which follow the copy it held: the copy is pulled again in full (S11.9.8, S11.10.1). The
+    files fetched stay: they are sealed to the same key, and the full change names them again."""
+    shutil.rmtree(worker_folder(data_dir, link_id), ignore_errors=True)
+    shutil.rmtree(handoff(data_dir, link_id, "inbox"), ignore_errors=True)
+    made(data_dir, link_id)
+
+
+def private_raw(copy_key: bytes) -> bytes:
+    """The copy's private key's bytes, handed to its worker at the unlock (S11.9.3.1)."""
+    return _derive(copy_key, PRIVATE_LABEL)
 
 
 def new_name() -> str:
@@ -191,13 +235,9 @@ class Copies:
 
     def _made(self, data_dir, link_id, key: bytes) -> HeldKey:
         """The copy's folders, and its database's key. The database is its worker's alone,
-        which makes it at its release's revision when it first opens it (S11.10.1); this server
-        only makes its file, 0600 before SQLite opens it, so its journal files are made the
-        same (S14.2)."""
-        private(data_dir, link_id, "receipts")
-        private(data_dir, link_id, "inbox")
-        path = private(data_dir, link_id, DATABASE)
-        os.close(open_private(path / DB_FILE, truncate=False))
+        which makes it in its own folder at its release's revision when it first opens it
+        (S11.10.1)."""
+        made(data_dir, link_id)
         return HeldKey(_derive(key, DB_LABEL))
 
     def create(self, data_dir: Path, link_id: str) -> tuple[str, list[str], str]:

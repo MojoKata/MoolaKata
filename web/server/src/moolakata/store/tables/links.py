@@ -94,6 +94,17 @@ Link = record(
     # The other way round: the peer refused what this server sent, with its reason (S11.7),
     # so the link shows refused by it until the peer takes a change this server sends.
     Column("peerRefusal", Text),
+    # A change the copy's worker refused (S11.9.5.3): the source's release when it was, which
+    # everything was asked for once under; whether what came of that was refused too, so
+    # nothing more is asked until the source runs another release, sends a new change after
+    # it was told, or an admin presses Pull now; and whether the source has been told.
+    Column("refusedRelease", Text),
+    Column("refusedStuck", Boolean, nullable=False, server_default=text("0")),
+    Column("refusedTold", Boolean, nullable=False, server_default=text("0")),
+    # The change waiting next whose apply the worker stopped on (a crash, its memory, its
+    # time), and how many times: at three it is set aside as one it can't apply.
+    Column("applyDying", Text),
+    Column("applyDeaths", Integer, nullable=False, server_default=text("0")),
     # Allow downloads (S11.10.2): when and by whom this server may fetch the peer's releases
     # from GitHub, for this link until it ends.
     Column("downloadsAllowedAt", UtcTimestamp),
@@ -172,29 +183,30 @@ LinkSent = exception(
     sortings={"default": ("linkId", "itemId", "path", "viewer")},
 )
 
-# A receipt of a linked copy, as this server serves it without reading the copy (S11.9.6.4):
-# its item, its sealed file's name, the type this server found from its bytes as it placed it,
-# and the length and hash of its plain bytes, signed at the source. One a change named that
-# hasn't arrived (no type yet) is asked for again at each exchange until it is fetched, then
-# placed once the copy's worker can take it (S11.4). Removed with the receipt, its share or
-# its copy: part of the linked copy (schema.md §4.4.3).
+# A file of a linked copy (a receipt, a document), as this server fetches it for the copy's
+# worker without opening it (S11.9.5.2): fetch bookkeeping alone, from the registry. Its id at
+# the source and name, the sealed length and SHA-256 of the blob that crosses, the stored
+# blob's random name under the hand-off's files/ once it has arrived and checked, the change
+# that last named it, and while it hasn't arrived, since when, how many tries and why the last
+# failed. Removed when the registry removes it, with everything a full change no longer names,
+# and with its copy: part of the linked copy (schema.md §4.4.3).
 LinkFile = exception(
     "LinkFile",
-    "linked copies: a receipt of the copy, while the copy holds it (§4.4.3)",
+    "linked copies: a file of the copy, while the copy holds it (§4.4.3)",
     Column("linkId", Text, ForeignKey("Link.id", ondelete="CASCADE"), nullable=False),
     Column("fileId", Text, nullable=False),  # its id at the source
-    Column("itemId", Text),  # the item it came with, at the source; none until it is applied
-    Column("fileName", Text),  # random, under the copy's receipts/, once fetched
-    Column("contentType", Text),  # found from its bytes once placed; none until it arrives
-    Column("length", Integer),
-    Column("sha256", Text),
+    Column("name", Text),  # its name, as the registry gives it, for the link's reasons
+    Column("sealedLength", Integer),
+    Column("sealedSha256", Text),
+    Column("blobName", Text),  # random, under the hand-off's files/, once arrived and checked
+    Column("listedUpTo", Integer),  # the `upTo` of the change that last named it
     Column("tries", Integer, nullable=False, server_default=text("0")),
     Column("missedAt", UtcTimestamp),  # when it was first found not arrived
     Column("error", Text),  # why the last try failed, in this server's words
     UniqueConstraint("linkId", "fileId"),
     prefix="LkFil",
     seen=Seen.admin(),
-    not_figures="a linked copy's receipts: their file names, types, lengths and hashes",
+    not_figures="a linked copy's files: their names, sealed lengths and hashes",
     sortings={"default": ("missedAt", "id")},
 )
 

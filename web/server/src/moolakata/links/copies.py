@@ -70,9 +70,8 @@ def unlock(srv, link_id: str, user_id: str, words: str) -> None:
         public = link.copyPublicKey
     from .changes import ChangeError, apply
 
-    # Busy from before the copy opens until what waited is applied: its receipts are named
-    # only in the inbox until then (S11.9.5.3).
-    with receipt_files(srv, link_id).busy():
+    # Busy from before the copy opens until what waited is applied (S11.9.5.3).
+    with file_store(srv, link_id).busy():
         try:
             srv.copies.unlock(srv.config.data_dir, link_id, public, words, user_id, clock.now())
         except CopyError:
@@ -112,14 +111,22 @@ def reset(srv, link_id: str, by: str) -> None:
     from sqlalchemy import delete
 
     from ..store.entities.links import LinkFile
+    from .workers import workers
 
+    # Its worker's folder goes with the rest: the worker that reached it stops (S11.10.1).
+    workers(srv).forget(link_id)
     srv.copies.reset(srv.config.data_dir, link_id)
     with srv.db.tx(unscoped="links.copies: reset") as s:
-        # Its receipts went with its folder: none is kept, nor asked for again.
+        # Its files went with its folder: none is kept, nor asked for again.
         s.execute(delete(LinkFile).where(LinkFile.linkId == link_id))
         link = _link(s, link_id)
         link.copyPublicKey = link.copyKeyAt = link.copyKeyById = None
         link.needsFull = True
+        # A refusal the copy made of its source goes with it, and its worker's stops.
+        if link.refusedRelease is not None:
+            link.refusal = None
+        link.refusedRelease, link.refusedStuck, link.refusedTold = None, False, False
+        link.applyDying, link.applyDeaths = None, 0
         activity.record(s, "link.copy-reset", actor=by, **activity.about_link(link_id))
 
 
@@ -147,43 +154,41 @@ def record_restart(s) -> None:
         )
 
 
-def receipt_files(srv, link_id: str):
-    """The copy's receipts folder's store (filestore.py): a pull, and an unlock's apply, hold
-    it busy, so its sweep never takes a receipt that a waiting change still names."""
-    return srv.files.of(folder(srv.config.data_dir, link_id) / "receipts")
+def file_store(srv, link_id: str):
+    """The store of the copy's staged files, in its hand-off (filestore.py): a pull, and an
+    unlock's apply, hold it busy, so its sweep never takes a file a change being taken names."""
+    from .copy import handoff
+
+    return srv.files.of(handoff(srv.config.data_dir, link_id, "files"))
 
 
 def orphans(srv, link_id: str) -> int:
-    """With the copy open: the receipt files no record of its receipts names (`LinkFile`), and
-    the temporary files a write left behind, by the folder's one sweep rule (S11.9.6.6): never
-    while a pull or an apply is under way, or while changes wait in the inbox, whose receipts
-    are named only there until it is applied; never one a delivered or a late receipt waits
-    in, and only once older than the grace. Returns how many went."""
+    """The copy's staged files no record names (`LinkFile`), the files a peer delivered that no
+    change came for, and the temporary files a fetch left behind, by the one sweep rule every
+    folder of files has (S11.9.6.6): never while a pull or an apply is under way, never one a
+    delivered file waits in, and only once older than the grace. Returns how many went."""
     from sqlalchemy import select
 
     from ..store.entities.links import LinkFile
-    from .changes import waiting
+    from .copy import server_folder
     from .routes import DELIVERED
 
-    if srv.copies.get(link_id, for_person=False) is None:
-        return 0
-    if waiting(srv.config.data_dir, link_id):
-        return 0  # its receipts are named only in the inbox until it is applied (S11.10.4)
-
     def named() -> set[str]:
-        # Receipts delivered ahead of their change (S11.4).
-        kept = set(DELIVERED.names(link_id))
         with srv.db.read(unscoped="links.copies: named") as s:
-            kept |= set(
+            return set(
                 s.scalars(
-                    select(LinkFile.fileName).where(
-                        LinkFile.linkId == link_id, LinkFile.fileName.is_not(None)
+                    select(LinkFile.blobName).where(
+                        LinkFile.linkId == link_id, LinkFile.blobName.is_not(None)
                     )
                 )
             )
-        return kept
 
-    return len(receipt_files(srv, link_id).sweep(named, (".mkr", ".tmp")))
+    data_dir = srv.config.data_dir
+    gone = len(file_store(srv, link_id).sweep(named, (".mkr", ".tmp")))
+    incoming = srv.files.of(server_folder(data_dir, link_id, "incoming"))
+    gone += len(incoming.sweep(lambda: set(DELIVERED.names(link_id)), (".mkr", ".tmp")))
+    fetching = srv.files.of(server_folder(data_dir, link_id, "fetching"))
+    return gone + len(fetching.sweep(set, (".tmp",)))
 
 
 # The folders a link's sealed files pass through, by the one sweep rule of every receipts
@@ -208,7 +213,7 @@ def sweep(srv) -> list[str]:
         passing(srv)
     except Exception:  # a sweep never stops the locking that follows
         log.exception("sweeping the links' passing files failed")
-    for link_id in list(srv.copies.open):
+    for link_id in _keyed(srv):
         try:
             orphans(srv, link_id)
         except Exception:  # a sweep never stops the locking that follows
@@ -236,13 +241,34 @@ def _bytes(f) -> int:
         return 0
 
 
-def size(srv, link_id: str) -> tuple[int, int]:
-    """The copy's size on disk and its number of receipts."""
+def size(srv, link_id: str) -> tuple[int, int, int]:
+    """The copy's size on disk, its number of files staged, and the size of its worker's own
+    folder, which this server measures but never reads (S11.7.3)."""
+    from .copy import handoff, worker_folder
+
     path = folder(srv.config.data_dir, link_id)
     if not path.exists():
-        return 0, 0
+        return 0, 0, 0
     total = sum(_bytes(f) for f in path.rglob("*"))
-    receipts = (
-        sum(1 for _ in (path / "receipts").glob("*.mkr")) if (path / "receipts").exists() else 0
-    )
-    return total, receipts
+    staged = handoff(srv.config.data_dir, link_id, "files")
+    files = sum(1 for _ in staged.glob("*.mkr")) if staged.exists() else 0
+    return total, files, worker_bytes(worker_folder(srv.config.data_dir, link_id))
+
+
+def worker_bytes(path) -> int:
+    """A worker's folder's size: every file in it, however it lays them out."""
+    return sum(_bytes(f) for f in path.rglob("*")) if path.exists() else 0
+
+
+def _keyed(srv) -> list[str]:
+    """The links whose copies have an access key, whose folders the sweep goes through."""
+    with srv.db.read(unscoped="links.copies: keyed") as s:
+        return list(
+            s.scalars(
+                ordered(
+                    select(Link.id).where(Link.deleted == false(), Link.copyPublicKey.is_not(None)),
+                    "default",
+                    model=Link,
+                )
+            )
+        )

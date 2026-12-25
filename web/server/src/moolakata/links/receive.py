@@ -1,11 +1,15 @@
 """What this server takes from a linked server (requirements S11.3, S11.4, S11.9): a signed
 change, checked, its registry kept in the main database (each item's kind, owner, when it was
-shared and the people here it names, never its name or figures), and its sealed part, which
-only the copy's key opens, kept in the copy's inbox as it came, with the receipts it sends,
-sealed by their source."""
+shared and the people here it names, never its name or figures, and each file to fetch by its
+id, name, sealed length and sealed SHA-256), and the change itself staged in the copy's inbox
+as it came, sealed, for the copy's worker to open. The files a change names are fetched by id,
+kept sealed as they came, each checked against the sealed length and hash its registry names,
+and moved in whole into the hand-off for the worker; this server never opens one."""
 
 import datetime as dt
+import hashlib
 import json
+import os
 
 from sqlalchemy import delete, select
 
@@ -19,9 +23,8 @@ from . import changes
 from .keys import unb64
 
 
-def _missing(s, link_id: str, file_id: str):
-    """This server's record of one of the copy's receipts (`LinkFile`), if it has one: placed
-    in the copy, or not yet arrived."""
+def _row(s, link_id: str, file_id: str):
+    """This server's record of one of the copy's files (`LinkFile`), if it has one."""
     return s.scalars(
         select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileId == file_id)
     ).first()
@@ -33,12 +36,13 @@ def _texts(v) -> bool:
 
 def removals_only(change) -> bool:
     """Whether a change is a paused link's (link-protocol.md §4.3.6): its removals and
-    narrowings alone (each an item still shared, and the people taken off it), with no item,
-    data, file or sealed part."""
+    narrowings alone (each an item still shared, and the people taken off it), and the files of
+    the items removed, with no item, data, file to fetch or sealed part."""
     return (
         isinstance(change, dict)
         and set(change) <= changes.PAUSED
         and _texts(change.get("removed"))
+        and _texts(change.get("filesRemoved", []))
         and isinstance(change.get("narrowed", []), list)
         and all(
             isinstance(n, dict)
@@ -64,14 +68,18 @@ def take(
     else that change is given up and read again from the same `have`. Its `cursor` is kept
     until the last part comes, so a restart carries on from it, and only the last part moves
     the `have` to the change's `upTo`.
-    `delivered`: the receipts the peer sent with it (their ids and the names they were kept
-    under); any other it names is fetched. A receipt that can't be fetched never holds the
-    change back: it is kept as not arrived, and asked for again at each exchange. Returns the
-    receipts that weren't fetched. `registry_only`: the link is paused on either side, and the
-    change is taken only when it holds removals alone (S11.4)."""
+    `delivered`: the files the peer sent with it (their ids and the names they were kept
+    under); any other it names is fetched. A file that can't be fetched, or comes damaged,
+    never holds the change back: it is fetched again at each exchange. Returns the files that
+    weren't fetched. `registry_only`: the link is paused on either side, and the change is
+    taken only when it holds removals alone (S11.4).
+    A change is staged only when the copy can follow it: not while everything is asked for
+    and it isn't everything, and not while the copy refuses its source (`changes.refuse`),
+    when one that comes after the source was told asks for everything once more."""
     with srv.db.read(unscoped="links.receive: take") as s:
         link = s.get(Link, link_id)
         peer, got, under_way = unb64(link.peerKey), link.gotUpTo, under_way_of(link)
+        asked, stuck, told = link.needsFull, link.refusedStuck, link.refusedTold
     changes.verify(peer, change)
     changes.required(change)
     if registry_only:
@@ -91,26 +99,20 @@ def take(
             row.needsFull = True
             _given_up(row)
         return set()
-    names = dict(delivered or {})
-    missing = [f for f in change.get("fetch") or [] if f not in names]
-    fetched, failed = fetch_files(srv, link_id, missing)
-    names |= fetched
+    # Of a change sent whole: its first part says so, and its cursor carries it.
+    everything = full or bool(continuing and under_way and under_way.get("full"))
+    stage = not stuck and not (asked and not full)
+    failed: dict[str, str] = {}
+    if stage:
+        failed = _files_of(srv, link_id, change, delivered or {})
+    _files_removed(srv, link_id, change.get("filesRemoved") or [])
     with srv.db.tx(unscoped="links.receive: take") as s:
         link = s.get(Link, link_id)
         now = clock.now()
-        for fid in names:
-            # Arrived with this change: named in the inbox until it is applied. A receipt in
-            # the copy already keeps its record until then.
-            row = _missing(s, link_id, fid)
-            if row is not None and row.contentType is None:
-                s.delete(row)
-        for fid, why in failed.items():
-            row = _missing(s, link_id, fid) or LinkFile(linkId=link_id, fileId=fid, missedAt=now)
-            if row.contentType is not None:
-                continue  # in the copy already: it stays as it is (S11.9.5.2)
-            row.fileName, row.tries, row.error = None, row.tries + 1, why
-            row.missedAt = row.missedAt or now
-            s.add(row)
+        if stuck and told:
+            # A change after the source took the copy's refusal: everything asked for once
+            # more, and refused again the same way if that fails too (S11.9.5.3).
+            link.needsFull, link.refusedStuck = True, False
         local = set(s.scalars(select(User.id).where(User.linkId.is_(None))))
         if full:
             s.execute(delete(LinkedItem).where(LinkedItem.linkId == link_id))
@@ -164,7 +166,11 @@ def take(
                 "shares": shares_of(s, link_id, change, here=True),
             },
         )
-    changes.enqueue(srv, link_id, change, {"fileNames": names})
+    if stage and everything and not change.get("cursor"):
+        # The last part of everything: a file it didn't name is no longer the copy's.
+        _files_unlisted(srv, link_id, up_to)
+    if stage:
+        changes.enqueue(srv, link_id, change)
     return set(failed)
 
 
@@ -214,16 +220,17 @@ def progress_of(link: Link, progress) -> None:
 
 def _take_removals(srv, link_id: str, change: dict) -> None:
     """A paused link's change (S11.4): its items removed here, and the people taken off those
-    still shared no longer named by them, and so, through the inbox, in the copy; the sequence
-    unmoved, so the first full exchange after the pause carries on from where the last one
-    stopped. Anything more in it is refused. One sent again (the source repeats it until the
-    resume) finds nothing left to change and does nothing."""
+    still shared no longer named by them, and so, through the inbox, in the copy; the files of
+    the items removed deleted; the sequence unmoved, so the first full exchange after the pause
+    carries on from where the last one stopped. Anything more in it is refused. One sent again
+    (the source repeats it until the resume) finds nothing left to change and does nothing."""
     if not removals_only(change):
         raise changes.ChangeError(
-            f"change {changes.seq_of(change)} comes over a paused link but holds more than "
-            "removals and narrowings"
+            f"Change {changes.seq_of(change)} holds more than removals and narrowings: a paused "
+            "link takes only those."
         )
     narrowed = {n["id"]: set(n["viewers"]) for n in change.get("narrowed", [])}
+    _files_removed(srv, link_id, change.get("filesRemoved") or [])
     with srv.db.tx(unscoped="links.receive: take removals") as s:
         rows = list(
             s.scalars(
@@ -261,7 +268,7 @@ def _take_removals(srv, link_id: str, change: dict) -> None:
                 detail={"count": len(rows), "shares": []},
             )
     if rows:
-        changes.enqueue(srv, link_id, change, {"registryOnly": True})
+        changes.enqueue(srv, link_id, change)
 
 
 def owner_name(item: dict) -> str:
@@ -299,11 +306,14 @@ def shares_of(s, link_id: str, change: dict, here: bool) -> list[str]:
 
 
 def forget(srv, link_id: str) -> None:
-    """A link ended: its copy and what the main database knew of it go (S11.4, S11.6)."""
+    """A link ended: its copy, its worker's folder with it, and what the main database knew of
+    it go (S11.4, S11.6)."""
     from sqlalchemy import delete as sql_delete
 
     from ..store.entities.links import LinkSent
+    from . import workers
 
+    workers.workers(srv).forget(link_id)
     srv.copies.reset(srv.config.data_dir, link_id)
     with srv.db.tx(unscoped="links.receive: forget") as s:
         s.execute(sql_delete(LinkedItem).where(LinkedItem.linkId == link_id))
@@ -314,164 +324,299 @@ def forget(srv, link_id: str) -> None:
             link.copyPublicKey = link.copyKeyAt = link.copyKeyById = None
 
 
-def fetch_files(srv, link_id: str, file_ids: list[str]) -> tuple[dict[str, str], dict[str, str]]:
-    """The receipts a change names, fetched from the source sealed to this side's copy key and
-    kept as they came, under random names (S11.9.5.2, S11.9.6), each checked against the
-    source's signature over the sealed bytes; what they hold is checked against the change's
-    hash when they are shown. Nothing is fetched for a copy without its access key: it asks
-    for everything once it has one. Returns each fetched file's name, and why each of the rest
-    wasn't fetched: one that fails stops none of the others (S11.4)."""
+# ---------- the copy's files (S11.9.5.2, S11.9.6) ----------
 
-    from . import client, manage, sealed
-    from .client import NOT_SHOWN, shown
+
+def blobs(srv, link_id: str) -> dict[str, str]:
+    """The files staged for the copy's worker, by id: each blob's name under the hand-off's
+    `files/`."""
+    with srv.db.read(unscoped="links.receive: blobs") as s:
+        rows = s.execute(
+            select(LinkFile.fileId, LinkFile.blobName).where(
+                LinkFile.linkId == link_id, LinkFile.blobName.is_not(None)
+            )
+        ).all()
+    return {fid: name for fid, name in rows}
+
+
+def _files_dir(srv, link_id: str):
     from .copy import private
 
-    with srv.db.read(unscoped="links.receive: fetch files") as s:
-        link = s.get(Link, link_id)
-        has_key = bool(link.copyPublicKey)
-        address, peer, pins = link.address, unb64(link.peerKey), manage.pins(link)
-    if not file_ids or not has_key:
-        return {}, {}
-    d = private(srv.config.data_dir, link_id, "receipts")
-    names: dict[str, str] = {}
-    failed: dict[str, str] = {}
-    for fid in file_ids:
-        name = sealed.random_name(".mkr")
-        digest: list[str] = []
+    return private(srv.config.data_dir, link_id, "handoff", "files")
+
+
+def _drop(srv, link_id: str, name: str | None) -> None:
+    """A staged blob deleted, unless an operation is writing it this moment."""
+    from .copies import file_store
+
+    if name:
+        file_store(srv, link_id).remove(name)
+
+
+def _files_of(srv, link_id: str, change: dict, delivered: dict[str, str]) -> dict[str, str]:
+    """The files a change names to fetch (`fetch`), each recorded here by its id, name and
+    sealed length and hash, and the change that last named it (`listedUpTo`). One staged
+    already, as the registry names it now, stays; any other is taken from those the peer
+    delivered, else fetched, and checked as it arrives. Returns why each that didn't arrive
+    didn't."""
+    entries = {f["id"]: f for f in change.get("fetch") or []}
+    if not entries:
+        return {}
+    wanted: dict[str, dict] = {}
+    old: list[str] = []
+    files_dir = _files_dir(srv, link_id)
+    with srv.db.tx(unscoped="links.receive: files of") as s:
+        now = clock.now()
+        for fid, f in entries.items():
+            row = _row(s, link_id, fid)
+            if row is None:
+                row = LinkFile(linkId=link_id, fileId=fid, missedAt=now)
+                s.add(row)
+            same = row.sealedSha256 == f["sealedSha256"] and row.sealedLength == f["sealedLength"]
+            row.name = changes.file_name(f)
+            row.listedUpTo = change["upTo"]
+            if same and row.blobName and (files_dir / row.blobName).is_file():
+                continue  # staged already, as the registry names it now
+            if row.blobName:
+                old.append(row.blobName)
+            row.sealedLength, row.sealedSha256 = f["sealedLength"], f["sealedSha256"]
+            row.blobName = None
+            row.missedAt = row.missedAt or now
+            wanted[fid] = f
+    for name in old:
+        _drop(srv, link_id, name)
+    stored, failed = {}, {}
+    for fid, f in wanted.items():
         try:
-            sealed.write(d / name, client.iter_file(srv, address, peer, fid, digest, pins))
-            if not digest:
-                # The id is the peer's, so only as `shown` keeps it (S13.7.9).
-                raise changes.ChangeError(f"receipt {shown(str(fid), NOT_SHOWN)} came unsigned")
-        except (client.LinkError, changes.ChangeError, OSError) as e:
-            (d / name).unlink(missing_ok=True)
-            (d / (name + ".tmp")).unlink(missing_ok=True)
-            failed[fid] = getattr(e, "message", None) or str(e) or type(e).__name__
-            continue
-        except BaseException:
-            (d / name).unlink(missing_ok=True)
-            (d / (name + ".tmp")).unlink(missing_ok=True)
-            raise
-        names[fid] = name
-        checkpoint("receipt.fetched")
-    return names, failed
+            if fid in delivered:
+                stored[fid] = _from_delivered(srv, link_id, f, delivered[fid])
+            else:
+                stored[fid] = fetch_one(srv, link_id, f)
+        except changes.ChangeError as e:
+            failed[fid] = str(e)
+    _recorded(srv, link_id, stored, failed)
+    return failed
 
 
-MISSING_PER_EXCHANGE = 20  # the receipts not yet arrived asked for again at one exchange
+def _recorded(srv, link_id: str, stored: dict[str, str], failed: dict[str, str]) -> None:
+    """What the fetches came to: each file staged under its blob's name, and each that wasn't
+    with why, tried again at the next exchange. One that came damaged is the peer's data
+    refused here: the link says so, by the file's name (S11.7)."""
+    damaged = None
+    with srv.db.tx(unscoped="links.receive: recorded") as s:
+        for fid, name in stored.items():
+            row = _row(s, link_id, fid)
+            if row is None:
+                _drop(srv, link_id, name)
+                continue
+            row.blobName, row.missedAt, row.error, row.tries = name, None, None, 0
+        for fid, why in failed.items():
+            row = _row(s, link_id, fid)
+            if row is None:
+                continue
+            row.tries, row.error = row.tries + 1, why
+            row.missedAt = row.missedAt or clock.now()
+            if why.endswith(DAMAGED):
+                damaged = why
+        if damaged is not None:
+            link = s.get(Link, link_id)
+            if link.refusedRelease is None:
+                link.refusal = damaged
+
+
+DAMAGED = "came damaged: it is fetched again at the next exchange."
+
+
+def _checked(f: dict, path) -> None:
+    """A blob checked against the sealed length and SHA-256 its registry names; a damaged one
+    raises, named by the file's name."""
+    h = hashlib.sha256()
+    n = 0
+    with open(path, "rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            h.update(chunk)
+            n += len(chunk)
+    if n != f["sealedLength"] or h.hexdigest() != f["sealedSha256"]:
+        raise changes.ChangeError(f"File {changes.file_name(f)} {DAMAGED}")
+
+
+def _moved_in(srv, link_id: str, path) -> str:
+    """A checked blob moved whole into the hand-off, under a random name, for the worker."""
+    from . import sealed
+
+    name = sealed.random_name(".mkr")
+    os.replace(path, _files_dir(srv, link_id) / name)
+    return name
+
+
+def _from_delivered(srv, link_id: str, f: dict, kept: str) -> str:
+    """A file the peer delivered ahead of its change, checked against the registry, then moved
+    in; a damaged one is deleted, and fetched instead."""
+    from .copy import server_folder
+
+    path = server_folder(srv.config.data_dir, link_id, "incoming", kept)
+    try:
+        _checked(f, path)
+    except OSError, changes.ChangeError:
+        path.unlink(missing_ok=True)
+        return fetch_one(srv, link_id, f)
+    return _moved_in(srv, link_id, path)
+
+
+def fetch_one(srv, link_id: str, f: dict) -> str:
+    """One file the registry names, fetched by id from the source, sealed to this side's copy
+    key: written as it arrives into this server's own folder, its answer's signature checked,
+    then its sealed length and hash, and moved in whole (S11.9.5.2). Raises ChangeError with
+    why it didn't arrive."""
+    from . import client, manage, sealed
+    from .copy import private
+    from .keys import unb64 as _unb64
+
+    with srv.db.read(unscoped="links.receive: fetch") as s:
+        link = s.get(Link, link_id)
+        address, peer, pins = link.address, _unb64(link.peerKey), manage.pins(link)
+    d = private(srv.config.data_dir, link_id, "server", "fetching")
+    tmp = d / sealed.random_name(".tmp")
+    digest: list[str] = []
+    try:
+        sealed.write(tmp, client.iter_file(srv, address, peer, f["id"], digest, pins))
+        if not digest:
+            raise changes.ChangeError(f"File {changes.file_name(f)} came with no signature.")
+        _checked(f, tmp)
+        name = _moved_in(srv, link_id, tmp)
+    except client.LinkError as e:
+        tmp.unlink(missing_ok=True)
+        raise changes.ChangeError(e.message or e.code) from None
+    except changes.ChangeError:
+        tmp.unlink(missing_ok=True)
+        raise
+    except OSError as e:
+        tmp.unlink(missing_ok=True)
+        raise changes.ChangeError(
+            f"File {changes.file_name(f)} could not be kept ({type(e).__name__})."
+        ) from None
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    finally:
+        tmp.with_name(tmp.name + ".tmp").unlink(missing_ok=True)
+    checkpoint("file.fetched")
+    return name
+
+
+def _files_removed(srv, link_id: str, file_ids: list[str]) -> None:
+    """Files the registry removes: their records and blobs deleted (S11.5.1)."""
+    if not file_ids:
+        return
+    gone = []
+    with srv.db.tx(unscoped="links.receive: files removed") as s:
+        for fid in file_ids:
+            row = _row(s, link_id, fid)
+            if row is not None:
+                gone.append(row.blobName)
+                s.delete(row)
+    for name in gone:
+        _drop(srv, link_id, name)
+
+
+def _files_unlisted(srv, link_id: str, up_to: int) -> None:
+    """After the last part of everything: the files it didn't name deleted, as the copy no
+    longer holds them."""
+    gone = []
+    with srv.db.tx(unscoped="links.receive: files unlisted") as s:
+        for row in s.scalars(
+            ordered(select(LinkFile).where(LinkFile.linkId == link_id), "default")
+        ).all():
+            if row.listedUpTo != up_to:
+                gone.append(row.blobName)
+                s.delete(row)
+    for name in gone:
+        _drop(srv, link_id, name)
+
+
+MISSING_PER_EXCHANGE = 20  # the files not yet arrived asked for again at one exchange
 
 
 def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
-    """The receipts not yet arrived, asked for again (S11.4), the longest waiting first, but
-    those `tried` already in this exchange; then each fetched one placed in the copy if it is
-    open. Returns how many arrived."""
+    """The files not yet arrived, asked for again (S11.4), the longest waiting first, but those
+    `tried` already in this exchange; then each fetched one placed in the copy if it is open.
+    Returns how many arrived."""
     with srv.db.read(unscoped="links.receive: fetch missing") as s:
         rows = list(
             s.scalars(
                 ordered(
                     select(LinkFile).where(
                         LinkFile.linkId == link_id,
-                        LinkFile.fileName.is_(None),
+                        LinkFile.blobName.is_(None),
                         LinkFile.fileId.not_in(tried),
                     ),
                     "default",
                 ).limit(MISSING_PER_EXCHANGE)
             )
         )
-    if not rows:
+        has_key = bool(s.get(Link, link_id).copyPublicKey)
+    if not rows or not has_key:
         place_arrived(srv, link_id)
         return 0
-    fetched, failed = fetch_files(srv, link_id, [r.fileId for r in rows])
-    with srv.db.tx(unscoped="links.receive: fetch missing") as s:
-        for fid, name in fetched.items():
-            _missing(s, link_id, fid).fileName = name
-        for fid, why in failed.items():
-            row = _missing(s, link_id, fid)
-            row.tries, row.error = row.tries + 1, why
+    stored, failed = {}, {}
+    for r in rows:
+        f = {
+            "id": r.fileId,
+            "name": r.name,
+            "sealedLength": r.sealedLength,
+            "sealedSha256": r.sealedSha256,
+        }
+        try:
+            stored[r.fileId] = fetch_one(srv, link_id, f)
+        except changes.ChangeError as e:
+            failed[r.fileId] = str(e)
+    _recorded(srv, link_id, stored, failed)
     place_arrived(srv, link_id)
-    return len(fetched)
+    return len(stored)
 
 
 def place_arrived(srv, link_id: str) -> None:
-    """Receipts fetched after their change: placed in the copy, where their rows wait for them
-    as not arrived, once it is unlocked and its worker can run (S11.9.5.2, S11.10.4); one whose
-    change waits in the inbox is placed once that is applied. One apply or placing of a copy
-    at a time."""
-    with srv.copies.applying(link_id):
-        _place(srv, link_id)
-
-
-def _place(srv, link_id: str) -> None:
-    """`place_arrived`, under the copy's apply lock: each receipt typed here from its bytes as
-    this server opens it (S11.9.6.5), the copy's worker told its name and type, then its record
-    here (`LinkFile`) made the one it is served from. One whose file is gone is asked for again
-    (S11.4)."""
+    """The files as staged now handed to the copy's worker, once the copy is unlocked and its
+    worker can run (S11.9.5.2, S11.10.4): it types and checks each newly staged one. One that
+    doesn't open as its change signed it is deleted, and fetched again at the next exchange.
+    One apply or placing of a copy at a time."""
     from . import workers
-    from .changes import _type_of
-    from .copy import folder, private_key
-    from .keys import direction, fingerprint, public_of
 
-    o = srv.copies.get(link_id, for_person=False)
-    if o is None:
+    if srv.copies.get(link_id, for_person=False) is None:
         return
-    with srv.db.read(unscoped="links.receive: place arrived") as s:
-        rows = list(
-            s.scalars(
-                ordered(
-                    select(LinkFile).where(
-                        LinkFile.linkId == link_id,
-                        LinkFile.fileName.is_not(None),
-                        LinkFile.contentType.is_(None),
-                        LinkFile.itemId.is_not(None),
-                    ),
-                    "default",
-                )
-            )
-        )
-        link = s.get(Link, link_id)
-        peer = unb64(link.peerKey)
-        way = direction(fingerprint(peer), fingerprint(public_of(s, srv.keys.secrets)))
-    if not rows:
+    with srv.copies.applying(link_id):
+        with srv.db.read(unscoped="links.receive: place arrived") as s:
+            link = s.get(Link, link_id)
+        try:
+            w = workers.opened(srv, link)
+        except workers.WindowError:
+            return  # no worker can run its release yet: placed once one can
+        out = w.job("place", link=link_id, files=blobs(srv, link_id))
+        bad = out.get("bad") if isinstance(out.get("bad"), dict) else {}
+    if not bad:
         return
-    d = folder(srv.config.data_dir, link_id) / "receipts"
-    here = [r for r in rows if (d / r.fileName).is_file()]
-    lost = [r.fileId for r in rows if not (d / r.fileName).is_file()]
-    if lost:
-        with srv.db.tx(unscoped="links.receive: place arrived") as s:
-            for row in filter(None, (_missing(s, link_id, fid) for fid in lost)):
-                row.fileName = None
-    if not here:
-        return
-    try:
-        w = workers.opened(srv, link)
-    except workers.WindowError:
-        return  # no worker can run its release yet: placed once one can
-    priv = private_key(bytes(o.key))
-    files = {
-        r.fileId: {
-            "fileName": r.fileName,
-            "contentType": _type_of(priv, way, r.fileId, d / r.fileName),
-        }
-        for r in here
-    }
-    if "error" in w.job("place", link=link_id, files=files):
-        return  # placed at the next try
+    gone = []
     with srv.db.tx(unscoped="links.receive: place arrived") as s:
-        for fid, f in files.items():
-            row = _missing(s, link_id, fid)
-            if row is None or row.fileName != f["fileName"]:
-                continue  # taken again meanwhile by a change that sends it: that one places it
-            row.contentType = f["contentType"]
-            row.missedAt, row.error, row.tries = None, None, 0
+        for fid, why in bad.items():
+            row = _row(s, link_id, str(fid))
+            if row is None:
+                continue
+            gone.append(row.blobName)
+            row.blobName, row.tries = None, row.tries + 1
+            row.error = changes.shown(str(why), "The file does not open as its change signed it.")
+            row.missedAt = row.missedAt or clock.now()
+    for name in gone:
+        _drop(srv, link_id, name)
 
 
 def keep_delivered(srv, link_id: str, chunks) -> str:
-    """A receipt the peer delivered with its change, sealed by it: kept as it came under a
-    random name until the change that names it arrives."""
-
+    """A file the peer delivered with its change, sealed by it: kept as it came in this
+    server's own folder, under a random name, until the change that names it arrives and its
+    registry checks it."""
     from . import sealed
     from .copy import private
 
-    d = private(srv.config.data_dir, link_id, "receipts")
+    d = private(srv.config.data_dir, link_id, "server", "incoming")
     name = sealed.random_name(".mkr")
     sealed.write(d / name, chunks)
     return name

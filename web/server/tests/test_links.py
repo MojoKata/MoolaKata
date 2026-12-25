@@ -682,30 +682,25 @@ def test_receipts_cross_only_when_included_and_open_through_decryption(admins):
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     files = bart.get(f"/ui/api/linked/{b_id}/files").json()["items"]
     assert len(files) == 1 and files[0]["meta"]["transactionId"] == t["id"]
-    sealed_dir = lcopy.folder(b.config.data_dir, b_id) / "receipts"
+    # Staged sealed, as it came, in the hand-off the copy's worker reads (S11.9.1).
+    sealed_dir = lcopy.handoff(b.config.data_dir, b_id, "files")
     on_disk = list(sealed_dir.glob("*.mkr"))
     assert len(on_disk) == 1 and image[:64] not in on_disk[0].read_bytes()
     got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
     assert got.status_code == 200 and got.content == image
-    # Served as a local receipt is (S11.9.6.5, S13.7.7): its type from its bytes, in a sandbox.
+    # Served by the copy's worker through this server's guard (S11.10.1, S12.10.3): its type
+    # from its bytes, in a sandbox, shown in the page as an image is, never sniffed.
     assert got.headers["content-type"] == "image/png"
     assert got.headers["content-security-policy"] == "sandbox"
-    assert got.headers["content-disposition"].startswith("inline")
+    assert got.headers["content-disposition"] == "inline; filename*=UTF-8''r.png"
     assert got.headers["x-content-type-options"] == "nosniff"
     assert "no-store" in got.headers["cache-control"]
-    # Its type is this server's record, found from its bytes, never the copy's row's.
+    # One the bytes don't bear out is never served (S11.9.6.5).
     with copy_engine(b, b_id).begin() as conn:
         conn.execute(copydb.File.update().values(contentType="text/html"))
     got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
-    assert got.status_code == 200 and got.headers["content-type"] == "image/png"
-    # And one the bytes don't bear out is never served (S11.9.6.5).
-    from moolakata.store.entities.links import LinkFile
-
-    with b.db.tx(unscoped="test") as s:
-        s.query(LinkFile).one().contentType = "text/html"
-    got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
-    assert got.status_code == 415 and got.json()["code"] == "receipt-type"
-    # Not included any more: the receipt and its sealed file go.
+    assert got.status_code == 415 and got.json()["code"] == "file-type"
+    # Not included any more: the file's record and its blob go.
     share(jane, "account", acct["id"], users={bart_here["id"]: "read"}, receipts={a_id: False})
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     assert bart.get(f"/ui/api/linked/{b_id}/files").json()["items"] == []

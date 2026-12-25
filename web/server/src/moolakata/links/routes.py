@@ -213,11 +213,11 @@ def deliver(call: Call):
         fid = named[0] if len(named) == 1 else ""
         if not FILE_ID.fullmatch(fid):
             raise signing.Refused("file-refused", "The file isn't named.")
-        from .copies import receipt_files
+        from .copies import file_store
         from .receive import keep_delivered
 
         # Kept, then named for the change to come, the copy's sweep waiting (filestore.py).
-        with receipt_files(srv, link.id).busy(), open(call.file, "rb") as f:
+        with file_store(srv, link.id).busy(), open(call.file, "rb") as f:
             name = keep_delivered(srv, link.id, iter(lambda: f.read(sealed.READ), b""))
             checkpoint("deliver.kept")
             DELIVERED.put(link.id, fid, name)
