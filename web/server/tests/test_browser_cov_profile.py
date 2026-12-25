@@ -18,7 +18,7 @@ pytestmark = pytest.mark.browser
 
 RELS = "[data-help=relationships]"
 DIALOG = ".dialog"
-AGAIN = {"code": "reauth-required", "detail": "Enter your password again to do this."}
+AGAIN = {"code": "reauth-required", "detail": "Your password is required again to do this."}
 
 
 def asks_once(page, pattern: str) -> list:

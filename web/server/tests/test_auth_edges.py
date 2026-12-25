@@ -333,7 +333,7 @@ def test_a_code_for_someone_made_inactive_meanwhile_is_refused(server):
     with server.db.tx(unscoped="test") as s:
         s.scalars(select(User).where(User.username == "oda")).one().active = False
     r = b.post("/ui/api/session/two-step", json={"token": token, "code": code(seed)})
-    problem(r, 403, "account-disabled", "This account is disabled.")
+    problem(r, 403, "account-disabled", "This account is disabled: ask an admin to enable it.")
     b.__exit__(None, None, None)
 
 
@@ -469,7 +469,8 @@ def test_a_joined_users_email_is_theirs_to_change(admin_client, server):
         409,
         "email",
         "email-change-by-user",
-        "Can't change it here: once a user has joined, they change their own email address.",
+        "Cannot change this user's email address here: once a user has joined, only they "
+        "change it.",
     )
 
 
@@ -669,7 +670,7 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
     ("fields", "field", "code", "message"),
     [
         ({"displayName": "x" * 81}, "displayName", "name-invalid",
-         "Must be a name of 1 to 80 characters."),
+         "At most 80 characters."),
         ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
         ({"birthMonth": 4, "birthDay": None}, "birthDay", "birthday-incomplete",
          "Must be a month and a day."),
@@ -710,9 +711,19 @@ def test_a_session_that_outlives_its_users_access_is_refused_and_ended(server):
     other = sign_in(server, "jane")
     with server.db.tx(unscoped="test") as s:
         s.get(User, jane.id).active = False
-    problem(c.get("/ui/api/profile"), 401, "account-disabled", "This account is disabled.")
+    problem(
+        c.get("/ui/api/profile"),
+        401,
+        "account-disabled",
+        "This account is disabled: ask an admin to enable it.",
+    )
     for x in (c, other):
-        problem(x.get("/ui/api/profile"), 401, "not-signed-in", "Sign in to continue.")
+        problem(
+            x.get("/ui/api/profile"),
+            401,
+            "not-signed-in",
+            "You are not signed in: sign in to continue.",
+        )
 
 
 # ---------- passwords, sessions and sign-up's own rules, called directly ----------

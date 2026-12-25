@@ -66,7 +66,12 @@ def test_an_upload_too_large_empty_or_not_a_statement_is_refused(server, jane):
             "Empty file: choose one with something in it.",
         )
     r = jane.post(f"/ui/api/accounts/{a['id']}/statements/keep", files={"file": ("a.csv", CSV)})
-    assert _refused(r) == (415, None, "unsupported-type", "A statement: a PDF or a photo of one.")
+    assert _refused(r) == (
+        415,
+        None,
+        "unsupported-type",
+        "Must be a statement: a PDF or a photo of one.",
+    )
 
 
 def test_a_job_that_isnt_yours_or_isnt_there_is_not_found(server, jane):
@@ -185,7 +190,7 @@ def test_an_upload_is_gone_to_its_routes_from_the_instant_it_expires(monkeypatch
         imports._held_for(key, jane)
 
 
-GONE = (404, None, "upload-gone", "That upload has expired; choose the file again.")
+GONE = (404, None, "upload-gone", "That upload has expired: choose the file again.")
 
 
 def test_another_persons_upload_is_gone_to_you(server, jane):
@@ -1663,8 +1668,8 @@ def test_a_statement_the_reader_refuses_is_offered_to_be_kept_saying_why(
     assert job.state == "failed"
     assert job.error == {
         "code": "statement-refused",
-        "message": f"The line “{line}” can't be read: {amount} has both a minus and CR. It can "
-        "be kept as it is.",
+        "message": f"The line “{line}” can't be read: {amount} must have a minus or CR, not "
+        "both. It can be kept as it is.",
         "uploadId": job.error["uploadId"],
         "fileName": "s.pdf",
         "periodStart": "2026-09-01",

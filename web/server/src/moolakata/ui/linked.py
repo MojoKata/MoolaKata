@@ -160,7 +160,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         or link.id not in mine
         or link.state not in ("active", "paused")
     ):
-        raise Problem(404, "not-found", "Nothing from this household is shared with you.")
+        raise Problem(404, "not-found", "This household has not shared anything with you.")
     from ..links import workers
 
     o = srv.copies.get(link_id, for_person=False)
@@ -255,7 +255,7 @@ def _color_editable(ctx, record_id: str):
 
 def _color_update(ctx, row, body: ColorRecord) -> None:
     if body.linkId != row.linkId:
-        raise refuse("linkId", "color-fixed", "Can't move it to another household.")
+        raise refuse("linkId", "color-fixed", "Cannot move this color to another household.")
     _color_check(ctx, body)
     row.color = body.color
 
@@ -496,7 +496,7 @@ def release_file(request: Request, link_id: str, version: str, rel: str) -> Resp
         raise Problem(
             404,
             "old-version",
-            "Its household updated MoolaKata; reload the page.",
+            "This page is not from the household's current release: reload it.",
             headers={"Cache-Control": "no-store"},
         )
     try:

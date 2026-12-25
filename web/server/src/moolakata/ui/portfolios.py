@@ -12,7 +12,7 @@ from sqlalchemy import false, or_, select
 
 from .. import access, activity, clock, figures, valuation
 from ..access import Perms
-from ..errors import FieldError, refuse, refuse_all
+from ..errors import FieldError, refuse, refuse_all, text_problems
 from ..ledger import performance as perf
 from ..ledger import types as atypes
 from ..options import strategies as strat
@@ -179,8 +179,7 @@ def shape(s, user: User, p: Portfolio | None, held: Perms) -> PortfolioRow:
 
 def _check(s, user_id: str, body) -> list[FieldError]:
     errors = []
-    if not body.name.strip() or len(body.name) > 80:
-        errors.append(FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters."))
+    errors += text_problems("name", "name-invalid", body.name, 80)
     if body.benchmark not in BENCHMARKS:
         errors.append(
             FieldError(

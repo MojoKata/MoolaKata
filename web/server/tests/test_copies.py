@@ -230,7 +230,7 @@ def test_a_copys_key_lock_and_unlock_are_refused_for_a_link_or_person_it_isnt_fo
         "link-not-active",
         "Only an active or paused link's copy has an access key.",
     )
-    not_named = ("not-named", "Nothing from this household is shared with you.")
+    not_named = ("not-named", "This household has not shared anything with you.")
     assert refused(copies.unlock, link_id, john_id, "words") == not_named
     assert refused(copies.lock, link_id, john_id, False) == not_named
     copies.lock(server, link_id, john_id, True)  # an admin locks whomever it names
@@ -345,7 +345,12 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
         row = s.query(LinkColor).one()
         record = {"id": row.id, "version": row.version}
     r = change(jane, "LkCol", record, linkId=ids.new_id("Link"), color="c12")
-    assert refusal(r) == (422, "color-fixed", "linkId", "Can't move it to another household.")
+    assert refusal(r) == (
+        422,
+        "color-fixed",
+        "linkId",
+        "Cannot move this color to another household.",
+    )
     r = change(john, "LkCol", record, linkId=link_id, color="c12")
     assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found", "not theirs"
     assert saved(change(jane, "LkCol", record, linkId=link_id, color="c12"))

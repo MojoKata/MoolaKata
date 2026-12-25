@@ -605,8 +605,8 @@ def test_a_rule_matches_by_direction_size_account_and_the_payees_first_500_chara
 @pytest.mark.parametrize(
     ("pattern", "said"),
     [
-        ("", "Some text of the payee, at most 200 characters."),
-        ("x" * 201, "Some text of the payee, at most 200 characters."),
+        ("", "This field is required."),
+        ("x" * 201, "At most 200 characters."),
         ("re:", "A regular expression after re:, such as re:^AMZN."),
         ("RE:  ", "A regular expression after re:, such as re:^AMZN."),
     ],

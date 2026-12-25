@@ -13,7 +13,7 @@ from test_browser_cov_items import opened, tab
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("item_tabs")]
 
 TOO_LONG = "At most 20,000 characters."
-NAME = "Must be a name of 1 to 120 characters."
+NAME = "This field is required."  # the name cleared: missing, one problem (S12.15.4)
 
 
 def item_dialog(browser, h, account: str, name: str):

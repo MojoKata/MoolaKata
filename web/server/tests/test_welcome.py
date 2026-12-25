@@ -178,7 +178,7 @@ def test_a_key_made_meanwhile_turns_the_welcome_into_the_locked_screen(new_serve
     # Asking for a phrase now is refused with why, which the welcome shows (S15.4.4).
     r = c.post("/ui/api/welcome/phrase")
     assert (r.status_code, r.json()["code"]) == (409, "initialized")
-    assert r.json()["detail"] == "This server has its key: unlock it with its phrase."
+    assert r.json()["detail"] == "This server already has its key: unlock it with its phrase."
     r = c.post("/ui/api/unlock", json={"phrase": " ".join(phrase.to_words(key))})
     assert r.status_code == 200 and c.get("/ui/api/unlock").json()["needsAdmin"] is True
 

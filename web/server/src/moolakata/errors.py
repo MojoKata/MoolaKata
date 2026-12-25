@@ -134,6 +134,28 @@ def not_of_kind(sent: dict[str, Any], has: Collection[str] = ()) -> list[FieldEr
     ]
 
 
+# A missing value's one problem (R3.11): checked first, and nothing else is said of it.
+REQUIRED = "This field is required."
+
+
+def text_problems(
+    field: str, code: str, text: str | None, most: int, without: dict[str, str] | None = None
+) -> list[FieldError]:
+    """Every problem a typed text has, each a refusal at its field (R3.11, S12.15.4): a blank
+    is missing, its one problem; one given is checked for each of the rest, its length and
+    each character it may not have (`without`, each with its words), and all are said."""
+    t = (text or "").strip()
+    if not t:
+        return [FieldError(field, code, REQUIRED)]
+    e = []
+    if len(t) > most:
+        e.append(FieldError(field, code, f"At most {most:,} characters."))
+    for ch, said in (without or {}).items():
+        if ch in t:
+            e.append(FieldError(field, code, said))
+    return e
+
+
 def refuse_all(errors: list[FieldError]) -> None:
     """Every refusal found at once, each at its field (R3.7); none, nothing raised. The
     problem's own code and words are the first refusal's, for a caller that reads them."""

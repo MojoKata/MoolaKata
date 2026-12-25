@@ -61,6 +61,30 @@ def server_named(c: Category) -> bool:
     return c.builtIn in SERVER_KEYS
 
 
+# What the server counts in each of SERVER_KEYS, as a refusal that keeps one says it: the
+# reason a person can act on, never "its own rules" (R3.11, S7.2).
+COUNTED_IN = {
+    "gifts": "a gift plan's spending",
+    "giving": "a giving plan's spending",
+    "cash": "cash taken out and spent",
+    "fees": "a card's fees",
+    "loans": "a loan payment",
+    "loans.interest": "a loan payment's interest",
+    "loans.escrow": "a loan payment's escrow",
+    "loans.pmi": "a loan payment's PMI",
+    "loans.fees": "a loan payment's fees",
+    "loans.principal": "a loan payment's principal",
+    "transfer.loan": "a loan payment's principal",
+    "housing.property-tax": "a loan payment's escrow for property tax",
+    "housing.insurance": "a loan payment's escrow for insurance",
+}
+
+
+def counted_in(c: Category) -> str:
+    """What the server counts in a category it keeps (`server_named`)."""
+    return COUNTED_IN[c.builtIn]
+
+
 def paths(cats: Iterable[Category]) -> dict[str, str]:
     """Each category's path, *Parent › Child*."""
     by = {x.id: x for x in cats}
@@ -358,14 +382,15 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
         raise Refused(
             None,
             "category-kept",
-            "Can't merge it: this category is counted by its own rules, so it stays.",
+            f"Cannot merge this category: {counted_in(source)} is counted in it, so it is kept.",
         )
     kids = sorted(children(s, source.id), key=sort_key(Category, "oldest first"))
     if kids and target.parentId:
         raise Refused(
             "into",
             "merge-level",
-            "Can't merge it: categories have two levels. Merge it into a top-level one.",
+            "Cannot merge this category into a subcategory: it has categories of its own, and "
+            "there are only two levels. Merge it into a top-level category.",
         )
     theirs = {c.id: c for c in children(s, target.id)}
     if set(mapping) != {c.id for c in kids}:
@@ -395,7 +420,8 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
             raise Refused(
                 f"children.{c.id}",
                 "category-kept",
-                f"Can't choose for {c.name}: it is counted by its own rules, so it moves as it is.",
+                f"Cannot merge {c.name} into another category: {counted_in(c)} is counted in it, "
+                "so it moves across as it is.",
             )
         pairs.append((c, into))
     return Plan(source=source, target=target, pairs=pairs, moved=moved)

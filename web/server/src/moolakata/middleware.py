@@ -317,7 +317,9 @@ class BodyLimit:
         )
         who = self._caller(scope, headers) if upload or big else ""
         if who is None:
-            await _send_problem(401, "not-signed-in", "Sign in to continue.")(send)
+            await _send_problem(
+                401, "not-signed-in", "You are not signed in: sign in to continue."
+            )(send)
             return
         # What it says it carries is held for it before the app runs, so a caller past the
         # cap is answered at once; a body without a length is counted as it arrives, and so are

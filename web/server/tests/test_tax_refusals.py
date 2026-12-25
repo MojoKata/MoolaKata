@@ -204,7 +204,7 @@ def test_only_its_filers_add_an_account_and_each_once(server, jane):
     record = {"id": left["rowId"], "version": left["rowVersion"]}
     other = make(jane, "Acct", name="Checking", type="checking").json()
     _said(change(jane, "TxBkA", record, accountId=other["id"]), "accountId", "account-fixed",
-          "Can't move it to another book or account.")  # fmt: skip
+          "Cannot move this tax book's account to another book or account.")  # fmt: skip
     assert change(jane, "TxBkA", _unknown("TxBkA"), counted=True).status_code == 404
     _said(change(dave, "TxBkA", record, counted=True), None, "filers-only",
           "Only its filers add or leave out accounts.", 403)  # fmt: skip

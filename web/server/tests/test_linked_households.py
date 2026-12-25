@@ -186,7 +186,7 @@ def test_a_households_copy_is_found_while_it_shares_with_you_and_is_active_or_pa
     gone = _link(server, [me], deletedAt=T0, deletedById=me)
 
     assert jane.get(f"/ui/api/linked/{paused}").json()["household"]["linkId"] == paused
-    words = "Nothing from this household is shared with you."
+    words = "This household has not shared anything with you."
     for link_id in (ids.new_id("Link"), ended, pending, not_me, gone):
         r = jane.get(f"/ui/api/linked/{link_id}")
         got = (r.status_code, r.json()["code"], r.json()["detail"])

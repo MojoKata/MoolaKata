@@ -226,7 +226,8 @@ def test_a_receiver_with_gifts_in_the_plan_is_not_taken_away(doe):
     r = change(doe.jane, "GfPln", p, receivers={"add": [], "remove": [doe.lisa]})
     assert refused(r) == [("receivers", "receiver-has-gifts")]
     assert r.json()["errors"][0]["message"] == (
-        "Can't take them out: Lisa Doe has gifts in this plan. Make them for the others first."
+        "Cannot remove Lisa Doe from this plan's receivers: the plan has gifts for them. Move "
+        "those gifts to another receiver first."
     )
     saved(change(doe.jane, "Gift", g, people={"add": [], "remove": [doe.lisa]}))
     p = read(doe.jane, p["id"])

@@ -26,12 +26,15 @@ import { readDate, readTime, timeText } from './dates.js';
  *   read: (text: string, today?: string) => string | null }} Kind
  */
 
+/** Too many places: a problem its bounds are checked beside. @param {number} n */
+const PLACES = (n) => `At most ${n} places.`;
+
 /** @param {number | null} places @param {string} error @returns {(t: string) => string | null} */
 const decimal = (places, error) => (t) => {
   const m = /^-?\d+(?:\.(\d*))?$/.exec(t);
   if (!m) return error;
   const frac = m[1] ?? '';
-  return places !== null && frac.length > places ? `At most ${places} places.` : null;
+  return places !== null && frac.length > places ? PLACES(places) : null;
 };
 
 /** @type {{ [kind: string]: Kind }} */
@@ -175,8 +178,9 @@ export function cleanPaste(k, b, text) {
 const bound = (n) => Dec.parse(String(n));
 
 /**
- * Why a value is marked, or null: its form, then its bounds. A blank is never marked: one that
- * is refused is refused at Save. `format` shows a bound as the field shows it.
+ * Why a value is marked, or null: its form, then every other problem it has, its places and
+ * its bounds both (R3.11). A blank is never marked: one that is refused is refused at Save.
+ * `format` shows a bound as the field shows it.
  * @param {Kind} k @param {Bounds} b @param {string} text
  * @param {(n: number | string) => string} [format]
  * @param {string} [now]  today where the field is (a date's `today`, `tomorrow`)
@@ -185,7 +189,19 @@ export function check(k, b, text, format = String, now = undefined) {
   const t = text.trim();
   if (t === '') return null;
   const bad = k.read(t, now);
-  if (bad) return bad;
+  // A value that doesn't read has no bounds to check; too many places is a value read, whose
+  // bounds are checked too.
+  if (bad && !(k.places != null && bad === PLACES(k.places))) return bad;
+  const out = [bad, bounded(k, b, t, format, now)].filter(Boolean);
+  return out.length ? out.join(' ') : null;
+}
+
+/**
+ * Why a value that reads is out of its bounds, or null.
+ * @param {Kind} k @param {Bounds} b @param {string} t
+ * @param {(n: number | string) => string} format @param {string} [now]
+ */
+function bounded(k, b, t, format, now) {
   if (k.date) {
     const iso = /** @type {string} */ (readDate(t, now ?? today(DEFAULT_TIMEZONE)));
     if (b.min != null && iso < String(b.min)) return `Must be on or after ${date(String(b.min))}.`;

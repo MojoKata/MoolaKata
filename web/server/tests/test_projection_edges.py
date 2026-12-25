@@ -579,8 +579,8 @@ SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
 @pytest.mark.parametrize(
     ("given", "field", "code", "words"),
     [
-        ({"name": ""}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
-        ({"name": "x" * 81}, "name", "name-invalid", "Must be a name of 1 to 80 characters."),
+        ({"name": ""}, "name", "name-invalid", "This field is required."),
+        ({"name": "x" * 81}, "name", "name-invalid", "At most 80 characters."),
         ({"goal": "moon"}, "goal", "goal-invalid", ("Must be retirement, education or a "
             "savings target.")),
         ({"builtOn": {"kind": "loan"}}, "builtOn", "built-on-invalid",

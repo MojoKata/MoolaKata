@@ -389,7 +389,8 @@ REFUSALS = [
             422,
             "into",
             "merge-level",
-            "Can't merge it: categories have two levels. Merge it into a top-level one.",
+            "Cannot merge this category into a subcategory: it has categories of its own, and "
+            "there are only two levels. Merge it into a top-level category.",
         ),
     ),
     (
@@ -436,7 +437,7 @@ REFUSALS = [
             422,
             None,
             "category-kept",
-            "Can't merge it: this category is counted by its own rules, so it stays.",
+            "Cannot merge this category: a gift plan's spending is counted in it, so it is kept.",
         ),
     ),
 ]
@@ -478,7 +479,8 @@ def test_a_child_the_server_counts_in_moves_but_is_never_merged_away(people):
         422,
         f"children.{tax}",
         "category-kept",
-        "Can't choose for Property tax: it is counted by its own rules, so it moves as it is.",
+        "Cannot merge Property tax into another category: a loan payment's escrow for property "
+        "tax is counted in it, so it moves across as it is.",
     )
     r = merge(admin, housing, other["id"], kids)
     assert r.status_code == 200, r.text

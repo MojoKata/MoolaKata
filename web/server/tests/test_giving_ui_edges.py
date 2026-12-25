@@ -120,11 +120,11 @@ def test_nothing_is_added_to_a_plan_shared_to_read(server, jane):
     hers = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", hers["id"], users={john_id: "read"})
     refused(make(john, "Orgzn", name="Food Bank", planId=hers["id"]), None, "read-only",
-            "This plan is shared with you to read.", 403)  # fmt: skip
+            "Cannot change this plan: it is shared with you to read only.", 403)  # fmt: skip
     shelter = org(john, "Night Shelter")
     refused(make(john, "Dnatn", date="2026-03-02", kind="cash", organizationId=shelter["id"],
                  amount="10", planId=hers["id"]), None, "read-only",
-            "This plan is shared with you to read.", 403)  # fmt: skip
+            "Cannot change this plan: it is shared with you to read only.", 403)  # fmt: skip
 
 
 def test_a_donation_added_to_a_plan_shown_is_in_the_plans_year(server, jane):

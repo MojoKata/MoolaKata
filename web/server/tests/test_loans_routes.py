@@ -427,7 +427,7 @@ NOT_FOR_LOAN = [
     for f in ("points", "pointsPaidOn", "pointsPurpose")
 ]
 NO_POINTS = _refused(
-    "points", "points-missing", "This field is required, or clear the points' day and purpose."
+    "points", "points-missing", "This field is required when the points' day or purpose is given."
 )
 NONE_PAID = _refused("points", "amount-invalid", "Must be more than zero.")
 NO_DAY = _refused("pointsPaidOn", "required", "This field is required.")
@@ -678,7 +678,7 @@ def test_a_loan_without_terms_offers_no_split_and_no_debit(server, frozen):
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
         409,
         "no-terms",
-        "Set the loan's terms first.",
+        "This loan has no terms yet: set them first.",
     )
     r = c.get(split, params={"date": "2026-10-01", "amount": "0"})
     assert r.status_code == 422
@@ -776,7 +776,7 @@ def test_a_plan_for_a_loan_without_terms_is_refused_in_its_words(book):
     assert (e.value.status, e.value.code, e.value.detail) == (
         409,
         "no-terms",
-        "Set the loan's terms first.",
+        "This loan has no terms yet: set them first.",
     )
 
 
@@ -1029,7 +1029,8 @@ def _name_refused(name) -> tuple | None:
                                             ("x" * 81, False)])  # fmt: skip
 def test_a_plans_name_is_1_to_80_characters_both_kept(name, kept):
     # S6.10.5, R3.7: a saved plan needs a name, of up to 80 characters, refused at its field.
-    refused = _problem("name", "name-invalid", "Must be a name of 1 to 80 characters.")
+    words = "At most 80 characters." if name.strip() else "This field is required."
+    refused = _problem("name", "name-invalid", words)
     assert _name_refused(name) == (None if kept else refused)
 
 
@@ -1245,7 +1246,7 @@ def test_a_saved_plan_stays_with_its_loan_and_a_change_is_checked_and_stamped(bo
         "monthly", "amount-invalid", "Must be zero or more."
     )
     assert _refusal(lambda: update(a.id, name=" ")) == _problem(
-        "name", "name-invalid", "Must be a name of 1 to 80 characters."
+        "name", "name-invalid", "This field is required."
     )
     update(a.id, name="  Extra 300 ", monthly=D(300))
     assert (p.accountId, p.name, p.inputs, p.updatedAt) == (

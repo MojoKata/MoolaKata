@@ -929,7 +929,7 @@ def test_a_bank_row_without_an_amount_is_refused_naming_it(data):
     does. A written 0.00 stays a $0 transaction (#725)."""
     with pytest.raises(ReadError) as refused:
         csvfile.read(data, csvfile.propose(data)["mapping"])
-    assert str(refused.value) == "Row 3: the amount is blank."
+    assert str(refused.value) == "Row 3: the amount is required for a cash row."
 
 
 def test_a_comma_that_cant_group_thousands_is_the_decimal_point():
@@ -1005,7 +1005,8 @@ def test_an_ofx_file_of_no_statement_or_of_several_is_refused():
     with pytest.raises(ReadError) as refused:
         ofx.read(twice)
     assert str(refused.value) == (
-        "The file holds statements for several accounts; download one account at a time."
+        "Only one account can be imported at a time, and this file holds statements for "
+        "several: download each account on its own."
     )
 
 
@@ -1425,7 +1426,7 @@ def test_an_ofx_split_whose_ratio_has_a_0_or_a_blank_is_refused_naming_its_secur
     with pytest.raises(ReadError) as refused:
         _split(figures)
     assert str(refused.value) == (
-        f"VTI's split gives {ratio}. Record it on Positions, or fix the file."
+        f"VTI's split of {ratio} cannot be applied: fix the file, or record the split on Positions."
     )
 
 
@@ -1444,7 +1445,7 @@ def test_a_refused_splits_security_is_named_by_its_ticker_else_its_name_else_its
 ):
     with pytest.raises(ReadError) as refused:
         _split(b"<NUMERATOR>2<DENOMINATOR>0", key, ticker, name)
-    assert str(refused.value).startswith(f"{named}'s split gives 2:0.")
+    assert str(refused.value).startswith(f"{named}'s split of 2:0 cannot be applied")
 
 
 def _splits_read(splits: list[tuple[bytes, bytes]], seclist: bytes) -> None:
@@ -1483,7 +1484,9 @@ def test_a_files_splits_are_each_checked_and_its_first_refused_one_named():
     good = b"<NUMERATOR>3<DENOMINATOR>2"
     with pytest.raises(ReadError) as refused:
         _splits_read([(b"922908769", good), (b"111111111", b"<NUMERATOR>0<DENOMINATOR>1")], seclist)
-    assert str(refused.value) == ("XYZ's split gives 0:1. Record it on Positions, or fix the file.")
+    assert str(refused.value) == (
+        "XYZ's split of 0:1 cannot be applied: fix the file, or record the split on Positions."
+    )
 
 
 def test_a_split_naming_no_security_refuses_the_file_in_its_own_words():
@@ -1507,7 +1510,7 @@ def test_a_security_with_no_id_refuses_the_file_in_its_own_words():
 def test_an_ofx_splits_ratio_that_isnt_a_number_is_refused_as_ofxtools_refuses_it():
     with pytest.raises(ReadError) as refused:
         _split(b"<NUMERATOR>two<DENOMINATOR>1")
-    assert "not an OFX or QFX file" in str(refused.value)
+    assert "cannot be read as OFX or QFX" in str(refused.value)
 
 
 def test_a_reinvestments_income_row_is_its_dividend_on_its_day_security_and_memo():
@@ -1726,8 +1729,8 @@ def test_an_ofx_contract_of_0_shares_is_refused_naming_its_security():
             + b"<OPTTYPE>PUT<STRIKEPRICE>150<DTEXPIRE>20260918<SHPERCTRCT>0</OPTINFO>\n"
         )
     assert str(refused.value) == (
-        "The option AAPL260918P00150000 holds 0 shares a contract (its SHPERCTRCT). Fix the "
-        "file, or record it on Positions."
+        "The option AAPL260918P00150000 has no shares a contract (its SHPERCTRCT is 0): fix "
+        "the file, or record the option on Positions."
     )
 
 

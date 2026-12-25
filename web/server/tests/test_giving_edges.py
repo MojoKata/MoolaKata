@@ -136,7 +136,7 @@ def test_a_plan_shared_to_read_is_not_changed(server, jane):
     p = saved(giving_plan(jane, 2026, percent="10"))
     share(jane, "giving-plan", p["id"], users={john_id: "read"})
     refused(change(john, "GvPln", p, percent="1"), None, "read-only",
-            "This plan is shared with you to read.", 403)  # fmt: skip
+            "Cannot change this plan: it is shared with you to read only.", 403)  # fmt: skip
     assert jane.get("/ui/api/giving").json()["plan"]["percent"] == "10.00"
 
 

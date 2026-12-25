@@ -361,6 +361,8 @@ table.t { width: 100%; border-collapse: collapse; }
 .field label { font-size: 12.5px; color: var(--fg-dim); font-weight: 500; }
 .field .hint { font-size: 12px; color: var(--fg-muted); }
 .field .err { font-size: 12px; color: var(--deny); }
+/* Several problems at one field (S12.15.4): a bullet list, one problem an item. */
+ul.problems { margin: 2px 0; padding-left: 18px; }
 input.in, select.in, textarea.in { height: var(--control); border-radius: 8px; border: 1px solid var(--border-strong); background: var(--inset); padding: 0 10px; width: 100%; }
 textarea.in { height: auto; padding: 8px 10px; min-height: 64px; }
 .pw { position: relative; display: block; }
@@ -2939,7 +2941,7 @@ SCREENS.projections = (id) => {
   if (x.type === 'education') return `${list}${head}${tracking}<div class="card mt"><p style="margin:0">On <b>Lisa’s 529</b>’s Goal tab. <a data-act="gogoal">Open the Goal tab</a></p></div>`;
   if (x.type === 'savings') {
     if (x.unready) {
-      return `${list}${head}<div class="grid g-main mt"><div class="card"><h3>Projected Value</h3><div class="notice warn" role="alert">${icon('alert')}<div>Not worked out:<ol class="asks"><li>Portfolio is required.</li></ol></div></div></div>
+      return `${list}${head}<div class="grid g-main mt"><div class="card"><h3>Projected Value</h3><div class="notice warn" role="alert">${icon('alert')}<div>Not worked out:<ol class="asks"><li>Portfolio is required. [Built on]</li></ol></div></div></div>
       <div class="card" data-form><h3>Inputs</h3>${field('Built on', sel(['', 'Portfolio: Retirement', 'Chosen accounts', 'A typed amount (what if)'], ''))}<div class="row">${field('Target amount', inp('$35,000'))}${field('Target date', inp('2027-01-01', '', 'text'))}</div>${field('Saving per month', withMin(inp('600', '', 'money'), '0.00', '$0.00'))}${field('Saving until', sel(['By the target date', 'At Jane’s age', 'At John’s age', 'At Lisa’s age', 'On a date'], 'By the target date'))}${field('Fees a year (%)', withWords(inp('0.1', '', 'quantity'), [['min', '0', 'Min: 0%'], ['default', '0.1', 'Use the default: 0.1%']]))}<button class="btn primary" data-act="toast" data-v="Portfolio is required.">Run</button></div></div>`;
     }
     return `${list}${head}${tracking}<div class="grid g-main mt"><div class="card"><h3>Chance of Reaching the Target by the Date</h3><div style="font-size:30px;font-weight:650">81%</div><p class="small dim">Saving $900 a month. ${state.noSaving ? 'No monthly saving reaches it by then.' : '$1,050 a month would reach it with a 90% chance.'}</p></div>
@@ -3937,7 +3939,7 @@ DIALOGS.statementShort = () => {
 // keeping it as it is is offered, as for one whose lines can't be read.
 DIALOGS.statementRefused = () => ({ title: 'Import Transactions', body: `<div class="drop">${icon('upload')}<div><b>umb-statement-2026-09.pdf</b> · 212 KB</div></div>
   <div class="row mt">${field('Into account', sel(['Joint Household', 'Emergency Savings'], 'Joint Household'))}</div>
-  <div class="notice warn" role="alert">${icon('alert')}<div>The line “09/22 DUKE ENERGY -188.40 CR” can’t be read: -188.40 CR has both a minus and CR. It can be kept as it is. <button class="btn sm" data-act="dlg" data-v="statementKeep">Keep It without Reading</button></div></div>
+  <div class="notice warn" role="alert">${icon('alert')}<div>The line “09/22 DUKE ENERGY -188.40 CR” can’t be read: -188.40 CR must have a minus or CR, not both. It can be kept as it is. <button class="btn sm" data-act="dlg" data-v="statementKeep">Keep It without Reading</button></div></div>
   <p class="small"><a data-act="dlg" data-v="statementKeep">Keep a statement without reading it</a></p>`, ok: 'Import' });
 // A loan's statement (S1.9.3): a line dated before the loan starts is left out and kept when
 // saved, which its pill's tooltip says, for as long as it would be imported.
@@ -4198,6 +4200,13 @@ DIALOGS.renameSet = () => ({ title: 'Rename My assumptions', body: field('Name',
 DIALOGS.deleteSet = () => ({ title: 'Delete Conservative?', body: `<p style="margin-top:0">Retire at 62 and Retire at 65 use it: they’ll follow your default, My assumptions.</p>`, ok: 'Delete', danger: true });
 DIALOGS.editCategory = () => ({ title: 'Edit Pets › Vet', body: catBody({ name: 'Vet', under: 'Pets', tag: 'Medical and dental' }), ok: 'Save', note: '<button class="btn danger" data-act="confirm" data-v="Delete Pets › Vet?||Category deleted (mock)">Delete</button>' });
 DIALOGS.editCategoryKept = () => ({ title: 'Edit Gifts', body: catBody({ name: 'Gifts', kindLock: true }), ok: 'Save' });
+// R3.11, S12.15.4: a value given is checked for every problem it has, and each is said; several at
+// one field are a bullet list at it, one problem an item.
+DIALOGS.editCategoryProblems = () => {
+  const name = 'Vet › Checkups, shots, dental cleanings and the emergency clinic';
+  const bad = field('Name', inp(name, '').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err" role="alert"><ul class="problems"><li>At most 60 characters.</li><li>Must not have ›.</li></ul></div>');
+  return { title: 'Edit Pets › Vet', body: catBody({ name: 'Vet', under: 'Pets', tag: 'Medical and dental' }).replace(field('Name', inp('Vet', '')), bad), ok: 'Save' };
+};
 DIALOGS.editCategoryLocked = () => ({ title: 'Edit Pet › Dog', body: catBody({ name: 'Dog', under: 'Pet', lock: 'It’s in use now: only admins change its parent, kind and tax tag.', note: 'In use: 47 uses you can see, and 22 you can’t.' }), ok: 'Save', note: '<button class="btn" data-act="tourstart" data-v="uses">Find Them</button>' });
 // An admin's merge (S7.2.4): Pet into Pets, each of Pet's own categories mapped, a namesake first.
 DIALOGS.mergeCategory = () => ({ title: 'Merge Pet', wide: true, body: `<div style="margin-bottom:12px">${attention('Everything under Pet moves, for every user, and Pet is deleted.')}</div>${field('Into', sel(['Choose…', 'Pets', 'Housing', 'Food', 'Health'], 'Pets'))}<h4>Its Categories</h4>${[['Dog', 'dog'], ['Cat', 'Cat (moves across)']].map(([n, to]) => `<div class="field"><label for="x-merge-${n.toLowerCase()}">${n}</label>${sel([`${n} (moves across)`, 'dog', 'Vet'], to).replace('<select class="in"', `<select class="in" id="x-merge-${n.toLowerCase()}" data-help="merge-children"`)}</div>`).join('')}<p class="small">The plans of Household change.</p>`, ok: 'Merge', danger: true });
@@ -4420,7 +4429,7 @@ DIALOGS.assetItem = (d) => {
       <div class="toolbar mt"><button class="btn sm danger" data-act="toast" data-v="Sale recorded: gain flagged as collectible on Form 8949 (mock)">Record Sale…</button></div></div>`
     : tab === 'General' && home ? homeFields
     : tab === 'Notes' ? `${field('Notes', `<textarea class="in" rows="12">${c && c.cat === 'Watch' ? 'Box and papers. Serviced 2025-02 at the AD.' : ''}</textarea>`)}`
-    : `${d.marks ? field('Name', inp('').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Must be a name of 1 to 120 characters.</div>') : field('Name', inp(d.name || ''))}
+    : `${d.marks ? field('Name', inp('').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">This field is required.</div>') : field('Name', inp(d.name || ''))}
     <div class="row">${metal ? field('Metal', sel(['Gold', 'Silver', 'Platinum', 'Palladium'], m ? m.metal : 'Gold')) + field('Form', sel(['Coin', 'Bar', 'Round', 'Jewelry'], m ? m.form : 'Coin')) : field('Category', sel(['Watch', 'Coin (numismatic)', 'Art', 'Wine & spirits', 'Trading cards', 'Stamps', 'Jewelry', 'Other'], c ? c.cat : 'Watch'))}</div>
     ${metal ? `<div class="row">${field('Weight per unit', inp(m ? m.wt : '1 ozt'))}${field('Purity', inp(m ? m.pur : '.9999'))}${field('Quantity', inp(m ? String(m.qty) : '1'))}</div>` : ''}
     <div class="row">${field('Date acquired', inp(m ? m.acq : c ? c.acq : '', '', 'date'))}${field('How acquired', sel(['Bought', 'A gift (carry-over basis)', 'Inherited (value at death)'], d.gift ? 'A gift (carry-over basis)' : 'Bought'))}</div>
@@ -5297,7 +5306,7 @@ const GUIDES = {
     <h2>Education</h2><p>An education projection is worked out on its 529’s Goal tab, where its inputs live.</p>
     <h2 id="h-projected-value">Projected Value</h2><p>A model, not a forecast: 1,000 runs, contributions stopping and withdrawals starting at each retirement. Under the chart, what it is worked out from: the value it starts from and its mix of asset classes; each class’s return and volatility, from its owner’s assumptions in Profile, drawn log-normal, each class on its own; inflation; and the fees taken from the balance each year. Shared a projection but not every account it is built on, you see the value it starts from, but not their mix: <i>its mix: not shared with you</i>. Where a bitcoin model is chosen, bitcoin follows it, a model others publish; other coins keep the crypto assumption. With no bitcoin price on the server yet, the model isn’t used and bitcoin grows by the crypto assumption. Its runs are seeded, so the same inputs give the same figures. The money lasts in a run that pays each year’s need in full, to the cent, however little is left: with nothing to pay, in every run. A savings target shows its chance of reaching the target by the date, and what a month would reach it with a 90% chance.</p>
     <h2>Show on my Dashboard</h2><p>For a plan someone shares with you. Off by default, so other people’s plans don’t fill your Dashboard.</p>
-    <h2 id="h-built-on">Built on</h2><p>A portfolio or chosen accounts, one or several, ticked below it, read at their current values each time, or a typed amount for a what-if. You choose among the accounts shared with you, in your own projection too, and the others it is built on stay. In a projection shared with you to change, shared none of them, or built on a portfolio not shared with you, it reads as the portfolio’s or the account’s name, shown off, and it stays built on them. Your own, built on a portfolio you no longer see (deleted, or no longer shared with you), says <i>Portfolio is required.</i> in place of its figures until you choose again. A deleted one you saw until then is named, <i>Portfolio: Nest egg (deleted)</i>; one its owner no longer sees, deleted since or not, is <i>a portfolio not shared with you</i> to anyone else.</p>
+    <h2 id="h-built-on">Built on</h2><p>A portfolio or chosen accounts, one or several, ticked below it, read at their current values each time, or a typed amount for a what-if. You choose among the accounts shared with you, in your own projection too, and the others it is built on stay. In a projection shared with you to change, shared none of them, or built on a portfolio not shared with you, it reads as the portfolio’s or the account’s name, shown off, and it stays built on them. Your own, built on a portfolio you no longer see (deleted, or no longer shared with you), says <i>Portfolio is required. [Built on]</i> in place of its figures until you choose again. A deleted one you saw until then is named, <i>Portfolio: Nest egg (deleted)</i>; one its owner no longer sees, deleted since or not, is <i>a portfolio not shared with you</i> to anyone else.</p>
     <h2 id="h-left-out">Left out</h2><p>What a projection doesn’t grow, named under its chart with its value today: a loan, a home, a car or another item, and options. It grows cash, securities and precious metals, the money that can be drawn on.</p>
     <h2 id="h-who">Who</h2><p>One person, or a couple: you and your partner, each the person they are in the household, their birth year read from them (yours from Profile), with their own retirement age and Social Security.</p>
     <h2 id="h-retirement-age">Retirement age</h2><p>Contributions stop and withdrawals start. From 30 to 90: <b>default</b> fills in 65. Left blank, it is refused.</p>
@@ -5598,6 +5607,7 @@ const HELP_ALIAS = {
   deleteSet: 'profile',
   editCategory: 'categoryEdit',
   editCategoryKept: 'categoryEdit',
+  editCategoryProblems: 'categoryEdit',
   editCategoryLocked: 'categoryEdit',
   mergeCategory: 'categoryMerge',
   newTxNewCategory: 'editTx',
@@ -6277,6 +6287,7 @@ const MOCK_DIALOGS= [
   ['newCategory', 'New category (Budgets › Categories)'],
   ['editCategory', 'Edit a category (its maker, nothing uses it: Delete)'],
   ['editCategoryKept', 'Edit a category the server counts in (its kind stays)'],
+  ['editCategoryProblems', 'A save refused: a name with two problems (listed at the field)'],
   ['editCategoryLocked', 'Edit another user’s category in use (not an admin)'],
   ['mergeCategory', 'Merge a category (its categories mapped)'],
   ['newTxNewCategory', 'Add transaction: New category… (New category over it)'],

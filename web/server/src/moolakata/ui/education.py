@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, clock, education, exactjson, ids, people, projections, receipts
 from ..access import Perms
-from ..errors import Problem, not_of_kind, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.education import Contribution, EducationPlan, Person, QualifiedExpense
 from ..store.entities.projections import Projection
@@ -304,10 +304,14 @@ def list_contributions(account_id: str, request: Request, c: Caller = Depends(ca
 
 def _new_deposit(s, c: Caller, a: Account, body) -> Transaction:
     """A deposit into the 529, with who made it; from a bank account, both halves."""
-    if body.amount is None or body.amount <= 0:
-        raise refuse("amount", "amount-invalid", "Must be more than zero.")
+    e = []
+    if body.amount is None:
+        e.append(FieldError("amount", "amount-invalid", "This field is required."))
+    elif body.amount <= 0:
+        e.append(FieldError("amount", "amount-invalid", "Must be more than zero."))
     if body.date is None:
-        raise refuse("date", "date-missing", "This field is required.")
+        e.append(FieldError("date", "date-missing", "This field is required."))
+    refuse_all(e)
     # A closed account has no money moving after the day it closed (S1.2).
     repo.within_open(a, body.date)
     other = None
@@ -403,7 +407,7 @@ def _contribution_update(ctx, t: Contribution, body: ContributionRecord) -> None
         raise refuse(
             fixed[0],
             "contribution-fixed",
-            "Can't change it here: change the deposit on the Transactions tab.",
+            "Cannot change this contribution's deposit here: change it on the Transactions tab.",
         )
     # One it already names stays, seen by the writer or not (R3.14); another is checked.
     if body.contributor != current["contributor"]:
@@ -625,7 +629,9 @@ def start_goal(account_id: str, request: Request, c: Caller = Depends(caller)):
         # from that reference, never chosen anew (R3.14).
         b = education.beneficiary(s, education.plan_of(s, a))
         if b is None:
-            raise Problem(409, "no-beneficiary", "Choose the beneficiary in Settings first.")
+            raise Problem(
+                409, "no-beneficiary", "This 529 has no beneficiary: choose one in Settings first."
+            )
         mine = [x.id for x, _ in access.accounts(s, c.id)]
         built = education.accounts_for(s, b.id, mine) or [a.id]
         rows = education.contributions(s, a)

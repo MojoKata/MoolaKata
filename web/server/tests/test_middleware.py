@@ -485,7 +485,11 @@ def test_each_refusal_of_a_body_says_its_status_code_and_words(monkeypatch):
     )
     assert (status, code, detail) == (413, "too-large", "The request is larger than 2 MB.")
     status, code, detail, _ = _refusal(*_asgi(mw, headers=[UPLOAD, ("content-length", "10")]))
-    assert (status, code, detail) == (401, "not-signed-in", "Sign in to continue.")
+    assert (status, code, detail) == (
+        401,
+        "not-signed-in",
+        "You are not signed in: sign in to continue.",
+    )
     mw.in_flight = {"user:u1": 2 * 1024 * 1024}
     status, code, detail, headers = _refusal(
         *_asgi(mw, headers=[UPLOAD, signed_in, ("content-length", str(1024 * 1024 + 1))])

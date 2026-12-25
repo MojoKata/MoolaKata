@@ -30,19 +30,39 @@ const PLACE = /\{\{|\}\}|\{(\d+)(?::([+0]+))?\}/g;
 
 /**
  * Words as the server sends them: text, or text that names amounts with the amounts beside it.
- * @typedef {string | { text: string, amounts?: (string | number)[] }} Words
+ * Several problems at one place are a `list` of them, drawn one an item (`problems`); `after`
+ * is what follows the list, a field's label where they show away from it.
+ * @typedef {string | { text: string, amounts?: (string | number)[], list?: Words[],
+ *   after?: string }} Words
  */
+
+/**
+ * The problems at one place, as one Words (R3.11, S12.15.4): one as it is; several drawn as a
+ * bullet list, one problem an item, and read as plain text one after another.
+ * @param {Words[]} list
+ * @returns {Words}
+ */
+export function problems(list) {
+  if (list.length === 1) return list[0];
+  return { text: list.map(plainSaid).join(' '), list };
+}
 
 /**
  * Words that name amounts, as the server sends them (S12.3): the text with a place for each
  * amount, the amounts beside it as data. Each is drawn as an Amt, blurred in privacy mode;
  * words with no amounts are shown as they are. Nothing here is read as markup.
- * @param {{ text: string, amounts?: (string | number)[] } | string | null | undefined} s
+ * @param {Words | null | undefined} s
  * @returns {any[]}
  */
 export function said(s) {
   if (s == null) return [];
   if (typeof s === 'string') return [s];
+  if (s.list) {
+    return [
+      html`<ul class="problems">${s.list.map((w) => html`<li>${said(w)}</li>`)}</ul>`,
+      ...(s.after ? [s.after] : []),
+    ];
+  }
   const amounts = s.amounts || [];
   if (!amounts.length) return [s.text];
   /** @type {any[]} */
@@ -68,10 +88,12 @@ export function said(s) {
 
 /**
  * Words that name amounts as plain text, for what is no drawing (an Error's message).
- * @param {{ text: string, amounts?: (string | number)[] } | string | null | undefined} s
+ * @param {Words | null | undefined} s
+ * @returns {string}
  */
 export function plainSaid(s) {
   if (s == null || typeof s === 'string') return s ?? '';
+  if (s.list) return [...s.list.map(plainSaid), ...(s.after ? [s.after] : [])].join(' ');
   const amounts = s.amounts || [];
   if (!amounts.length) return s.text;
   return s.text.replace(
@@ -91,6 +113,58 @@ export function plainSaid(s) {
 export function refusal(e) {
   return e.amounts?.length ? { text: e.message, amounts: e.amounts } : e.message;
 }
+
+/**
+ * A refusal said away from its field (the info bar, a list in place of figures): its words,
+ * then the field's label in brackets when none of the field's own words are in them, since
+ * nothing beside it says which field it is (*At most 2,000 characters. [description]*); a
+ * refusal whose words name the field already, or one of the record as a whole, as it is
+ * (R3.11, S12.15.4). `labels` are the screen's own names of its fields, by field or by the
+ * field's last part; one the screen doesn't name is its words ("[to date]").
+ * @param {{ field: string | null, message: Words }} e
+ * @param {{ [field: string]: string | undefined }} [labels]
+ * @returns {Words}
+ */
+export function awayFrom(e, labels = {}) {
+  if (e.field == null) return e.message;
+  const said = new Set((plainSaid(e.message).match(/[A-Za-z]+/g) || []).map(stem));
+  if (fieldWords(e.field).some((w) => said.has(stem(w)))) return e.message;
+  const last = lastPart(e.field);
+  const label = `[${labels[e.field] ?? labels[last] ?? fieldWords(last).join(' ')}]`;
+  const m = e.message;
+  if (typeof m === 'string') return `${m} ${label}`;
+  // In words that name amounts, a brace in the label would read as a place for one: doubled,
+  // as the words' own are.
+  const placed = m.amounts?.length && !m.list ? label.replace(/[{}]/g, '$&$&') : label;
+  const text = `${m.text} ${placed}`;
+  return m.list ? { ...m, text, after: label } : { ...m, text };
+}
+
+/**
+ * A field name's words, lowercase: split at a capital, a hyphen, an underscore, a dot and the
+ * digits, an id's "id" or "ids" left out ("inputs.people.0.personId" is inputs, people, person).
+ * @param {string} name
+ */
+export function fieldWords(name) {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[\s._\-\d]+/)
+    .map((w) => w.toLowerCase())
+    .filter((w) => w && w !== 'id' && w !== 'ids');
+}
+
+/** A field's last named part: "inputs.people.0.personId" is "personId". @param {string} name */
+const lastPart = (
+  name,
+) => /** @type {string} */ (name.split('.').filter((p) => !/^\d+$/.test(p)).pop() ?? name);
+
+/**
+ * A word as singular and plural both read it, so "groups" in a field matches "group" in the
+ * words and the other way round: "categories" and "category" are "category".
+ * @param {string} w
+ */
+const stem = (w) =>
+  w.toLowerCase().replace(/ies$/, 'y').replace(/(s|x|z|ch|sh)es$/, '$1').replace(/s$/, '');
 
 /** Words that name amounts, drawn (said). @param {{ s: any }} p */
 export function Said({ s }) {

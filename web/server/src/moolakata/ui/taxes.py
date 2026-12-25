@@ -721,7 +721,11 @@ def _book_account_editable(ctx, record_id: str) -> TaxBookAccount:
 
 def _book_account_update(ctx, row: TaxBookAccount, body: BookAccountRecord) -> None:
     if (body.bookId, body.accountId) != (row.bookId, row.accountId):
-        raise refuse("accountId", "account-fixed", "Can't move it to another book or account.")
+        raise refuse(
+            "accountId",
+            "account-fixed",
+            "Cannot move this tax book's account to another book or account.",
+        )
     row.counted, row.addedById = body.counted, ctx.caller.id
 
 

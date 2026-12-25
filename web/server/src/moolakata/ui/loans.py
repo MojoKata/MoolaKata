@@ -12,7 +12,7 @@ from sqlalchemy import false, func, or_, select
 
 from .. import access, activity, assets, clock, exactjson, loans
 from ..access import Perms
-from ..errors import FieldError, Problem, not_of_kind, refuse
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..ledger import transfers
 from ..loans import payoff
 from ..projections import assumptions
@@ -469,7 +469,7 @@ def _check_points(body: TermsIn) -> list[FieldError]:
             FieldError(
                 "points",
                 "points-missing",
-                "This field is required, or clear the points' day and purpose.",
+                "This field is required when the points' day or purpose is given.",
             )
         )
     elif body.points <= 0:
@@ -588,7 +588,7 @@ def suggest_split(
         a, _ = _account(s, c, account_id)
         row = loans.loan_of(s, a)
         if row is None:
-            raise Problem(409, "no-terms", "Set the loan's terms first.")
+            raise Problem(409, "no-terms", "This loan has no terms yet: set them first.")
         if date < row.startDate:
             # Refused as the save refuses it, so no split is offered for it (S1.9.3).
             raise refuse("date", "date-before-loan", loans.before_start("payment", row.startDate))
@@ -866,7 +866,7 @@ def _check_plan(body: PlanIn) -> None:
                     FieldError(
                         f"lumps.{i}.{f}",
                         "lump-incomplete",
-                        "This field is required, or remove the lump sum.",
+                        "This field is required for a lump sum.",
                     )
                 )
         if x.amount is not None and x.amount <= 0:
@@ -901,7 +901,7 @@ def _outcome_out(o: payoff.Outcome, base: payoff.Outcome) -> OutcomeOut:
 def _compute(s, c: Caller, a: Account, plan: payoff.Plan) -> payoff.Result:
     row = loans.loan_of(s, a)
     if row is None:
-        raise Problem(409, "no-terms", "Set the loan's terms first.")
+        raise Problem(409, "no-terms", "This loan has no terms yet: set them first.")
     figures = assumptions.load(s, c.id)
     rate = float(figures["classes"][plan.investClass]["return"])
     payments, draws = loans.history(s, a)
@@ -1013,10 +1013,8 @@ def list_plans(account_id: str, request: Request, c: Caller = Depends(caller)):
 
 
 def _check_name(name: str) -> str:
-    name = name.strip()
-    if not name or len(name) > 80:
-        raise refuse("name", "name-invalid", "Must be a name of 1 to 80 characters.")
-    return name
+    refuse_all(text_problems("name", "name-invalid", name, 80))
+    return name.strip()
 
 
 def _get_plan(s, c: Caller, account_id: str, plan_id: str) -> tuple[Account, PayoffPlan]:

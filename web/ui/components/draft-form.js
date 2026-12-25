@@ -7,10 +7,10 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
-import { plainSaid, refusal, said } from '../kit/amount.js';
+import { awayFrom, plainSaid, refusal, said } from '../kit/amount.js';
 import { useSubmit } from '../app/hooks.js';
 import { api } from '../api/client.js';
-import { atField, Draft, READ_ONLY } from '../app/draft.js';
+import { Draft, READ_ONLY } from '../app/draft.js';
 import { Dialog, openDialog } from '../kit/dialog.js';
 import { InfoBar } from '../kit/info-bar.js';
 import { guardForm } from '../app/guard.js';
@@ -107,12 +107,15 @@ function useSave(draft, o) {
 
 /**
  * The refusals a save came to that no field drew (S12.15.4): one that belongs to no record, one
- * at a field the form doesn't draw, named by that field, one at a record as a whole that it
- * doesn't draw itself; each said once.
+ * at a field the form doesn't draw, its field's label after it, one at a record as a whole that
+ * it doesn't draw itself; each said once.
  * @param {Draft} draft
  */
 function unshownOf(draft) {
-  const all = [draft.formError, ...draft.records.flatMap((r) => r.unshown().map(atField))]
+  const all = [
+    draft.formError,
+    ...draft.records.flatMap((r) => r.unshown().map((e) => awayFrom(e, r.labels()))),
+  ]
     .filter(Boolean);
   return [...new Map(all.map((m) => [plainSaid(m), m])).values()];
 }
@@ -703,11 +706,14 @@ export async function saveNow(fill) {
   const reasons = o.status === 'asks'
     ? o.asks.map((/** @type {any} */ a) => plainSaid(refusal(a)))
     : o.status === 'stale'
-    ? ['It changed since this page read it: reload and try again.']
+    ? ['This record changed since this page read it: reload it and try again.']
     : draft.records.flatMap((r) => r.errors.map((e) => plainSaid(e.message))).concat(
       draft.formError ? [plainSaid(draft.formError)] : [],
     );
-  throw Object.assign(new Error(reasons.join(' ') || 'Nothing was saved.'), {
-    errors: draft.records.flatMap((r) => r.errors),
-  });
+  throw Object.assign(
+    new Error(reasons.join(' ') || 'Nothing was saved: not every change is accepted.'),
+    {
+      errors: draft.records.flatMap((r) => r.errors),
+    },
+  );
 }

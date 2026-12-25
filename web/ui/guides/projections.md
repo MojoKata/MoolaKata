@@ -74,7 +74,7 @@ on stay. In a projection shared with you to change, shared none of them, or buil
 not shared with you, it reads as the portfolio's or the account's name, shown off, and it stays
 built on them. Your own, built
 on a portfolio you no longer see (deleted, or no longer shared with you), says *Portfolio is
-required.* in place of its figures until you choose again. A deleted one you saw until then is
+required. [Built on]* in place of its figures until you choose again. A deleted one you saw until then is
 named, *Portfolio: Nest egg (deleted)*; one its owner no longer sees, deleted since or not, is
 *a portfolio not shared with you* to anyone else.
 

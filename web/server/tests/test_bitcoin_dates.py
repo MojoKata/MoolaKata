@@ -366,7 +366,7 @@ def test_a_time_zone_from_a_date_is_replaced_never_changed_and_its_users_alone(s
         assert (e["field"], e["code"], e["message"]) == (
             None,
             "time-zone-kept",
-            "Can't change it: choose another time zone, from a date, to replace it.",
+            "Cannot change this time zone: choose another one, from a date, to replace it.",
         )
     make_user(server, "john")
     john = sign_in(server, "john")

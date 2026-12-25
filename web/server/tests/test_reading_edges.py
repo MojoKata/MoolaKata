@@ -199,7 +199,7 @@ def test_a_worker_has_120_seconds_to_say_it_is_ready(started, monkeypatch, after
 @pytest.mark.parametrize(
     ("then", "said"),
     [
-        (frame([1, 2]), "the reader answered out of turn"),
+        (frame([1, 2]), "the reader's answer is not in the form expected"),
         ((MAX_ANSWER + 1).to_bytes(4, "big"), "the reader stopped while reading it"),
         (b"", "the reader stopped while reading it"),  # its output ends
         (b"\x00\x00\x00\x09{", "the reader stopped while reading it"),  # cut short
@@ -375,7 +375,7 @@ def test_a_reads_answer_is_kept_up_to_its_bounds_and_refused_past_them(monkeypat
         assert got == ("ok", out["lines"], out["method"], out["engine"], None)
         assert not stopped
     else:
-        assert got == ("error", "the reader answered out of turn")
+        assert got == ("error", "the reader's answer is not in the form expected")
         assert stopped
 
 

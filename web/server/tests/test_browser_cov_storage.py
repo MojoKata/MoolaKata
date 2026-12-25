@@ -31,7 +31,7 @@ FIGURES = {
     "keepStatementsYears": None,
     "orphans": {"files": 4, "bytes": 2_000_000_000},
 }  # fmt: skip
-AGAIN = {"code": "reauth-required", "detail": "Enter your password again to do this."}
+AGAIN = {"code": "reauth-required", "detail": "Your password is required again to do this."}
 CARD = '.card:has(h3:text-matches("^Storage"))'
 
 

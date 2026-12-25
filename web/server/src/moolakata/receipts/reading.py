@@ -232,7 +232,7 @@ class Worker:
             return {"error": "the reader stopped while reading it"}
         if not isinstance(out, dict):
             self.stop()
-            return {"error": "the reader answered out of turn"}
+            return {"error": "the reader's answer is not in the form expected"}
         if "error" in out:
             return {"error": str(out["error"])[:300]}
         return out
@@ -269,7 +269,7 @@ class Worker:
             or not (found is None or _a_check(found))
         ):
             self.stop()
-            return ("error", "the reader answered out of turn")
+            return ("error", "the reader's answer is not in the form expected")
         return ("ok", lines, method, engine, found)
 
     def stop(self) -> None:

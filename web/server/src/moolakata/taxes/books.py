@@ -60,7 +60,9 @@ def get(s: Session, user_id: str, book_id: str, need: str = "read") -> tuple[Tax
         if want == "deletable":
             # A helper with write changes it, yet only its filers delete it (S8.14.3).
             raise Problem(403, "filers-only", "Only its filers delete a tax book.")
-        raise Problem(403, "read-only", "This tax book is shared with you to read.")
+        raise Problem(
+            403, "read-only", "Cannot change this tax book: it is shared with you to read only."
+        )
     return b, p
 
 

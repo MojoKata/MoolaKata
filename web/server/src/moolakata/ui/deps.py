@@ -44,7 +44,7 @@ def _resolve(request: Request, touch: bool, limited: bool = True) -> Caller:
         user = s.get(User, found.session.userId) if found else None
         admin = is_admin(s, user.id) if user is not None else False
     if found is None:
-        raise Problem(401, "not-signed-in", "Sign in to continue.")
+        raise Problem(401, "not-signed-in", "You are not signed in: sign in to continue.")
     row = found.session
     gone = user is None or user.deleted or not user.active
     rotate = not found.ended and not gone and admin != row.admin
@@ -67,9 +67,11 @@ def _resolve(request: Request, touch: bool, limited: bool = True) -> Caller:
                     live.lastSeenAt = sessions.now()
                 row = live or row
     if found.ended:
-        raise Problem(401, "session-expired", "Your session ended. Sign in again.")
+        raise Problem(401, "session-expired", "Your session has expired: sign in again.")
     if gone:
-        raise Problem(401, "account-disabled", "This account is disabled.")
+        raise Problem(
+            401, "account-disabled", "This account is disabled: ask an admin to enable it."
+        )
     if limited:
         srv.api_limit.check(row.tokenHash, "requests")
     request.state.user_id = user.id
@@ -100,4 +102,4 @@ def admin(c: Caller = Depends(caller)) -> Caller:
 def recent_auth(c: Caller) -> None:
     """Re-authentication (S13.7.2): the password again if last given over 10 minutes ago."""
     if sessions.now() - c.session.authAt > dt.timedelta(minutes=REAUTH_MINUTES):
-        raise Problem(403, "reauth-required", "Enter your password again to do this.")
+        raise Problem(403, "reauth-required", "Your password is required again to do this.")

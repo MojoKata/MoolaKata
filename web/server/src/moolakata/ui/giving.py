@@ -738,7 +738,9 @@ def _adding_to(s, c: Caller, plan_id: str | None, year: int | None) -> str:
     if plan is None:
         raise refuse("planId", "not-found", "Not found", 404)
     if not held.writable:
-        raise Problem(403, "read-only", "This plan is shared with you to read.")
+        raise Problem(
+            403, "read-only", "Cannot change this plan: it is shared with you to read only."
+        )
     if year is not None and plan.year != year:
         raise refuse("date", "date-outside-plan", f"Must be in {plan.year}, the plan's year.")
     return plan.ownerId
@@ -765,7 +767,9 @@ def _gplan_editable(ctx, record_id: str) -> GivingPlan:
     if p is None or p.deleted or held is None:
         raise Problem(404, "not-found", "Not found")
     if not held.writable:
-        raise Problem(403, "read-only", "This plan is shared with you to read.")
+        raise Problem(
+            403, "read-only", "Cannot change this plan: it is shared with you to read only."
+        )
     return p
 
 

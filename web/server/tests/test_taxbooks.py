@@ -1545,7 +1545,12 @@ def test_a_dependent_taken_off_or_never_made_is_not_found_and_a_reader_never_cha
         (e,) = r.json()["errors"]
         return e["field"], e["code"], e["message"], e["id"]
 
-    read_only = (None, "read-only", "This tax book is shared with you to read.", d["id"])
+    read_only = (
+        None,
+        "read-only",
+        "Cannot change this tax book: it is shared with you to read only.",
+        d["id"],
+    )
     assert refusal(change(erin, "TxDep", d, **fields), 403) == read_only
     assert refusal(remove(erin, "TxDep", d), 403) == read_only
     assert saved(change(jane, "TxDep", d, **fields))["months"] == 6
@@ -1746,7 +1751,11 @@ def test_a_filing_taken_off_or_never_made_is_not_found_and_a_reader_never_change
         (e,) = r.json()["errors"]
         return e["field"], e["code"], e["message"]
 
-    read_only = (None, "read-only", "This tax book is shared with you to read.")
+    read_only = (
+        None,
+        "read-only",
+        "Cannot change this tax book: it is shared with you to read only.",
+    )
     assert refusal(change(erin, "Filng", f, preparedBy="Erin"), 403) == read_only
     assert refusal(remove(erin, "Filng", f), 403) == read_only
     assert saved(change(jane, "Filng", f, preparedBy="Pat"))["preparedBy"] == "Pat"
@@ -1834,7 +1843,12 @@ def test_a_document_taken_off_or_never_made_is_not_found_and_a_reader_never_chan
         (e,) = r.json()["errors"]
         return e["field"], e["code"], e["message"], e["id"]
 
-    read_only = (None, "read-only", "This tax book is shared with you to read.", d["id"])
+    read_only = (
+        None,
+        "read-only",
+        "Cannot change this tax book: it is shared with you to read only.",
+        d["id"],
+    )
     assert refusal(change(erin, "TxDoc", d, issuer="Erin"), 403) == read_only
     assert refusal(remove(erin, "TxDoc", d), 403) == read_only
     assert saved(change(jane, "TxDoc", d, issuer="Acme Inc"))["issuer"] == "Acme Inc"
@@ -2090,7 +2104,12 @@ def test_a_book_shared_to_read_is_never_changed_nor_one_to_write_taken_off(serve
     r = change(erin, "TaxBk", b, bitcoinFees="not-taxed")
     assert r.status_code == 403, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        (None, "read-only", "This tax book is shared with you to read.", b["id"])
+        (
+            None,
+            "read-only",
+            "Cannot change this tax book: it is shared with you to read only.",
+            b["id"],
+        )
     ]
     b = saved(change(dave, "TaxBk", b, magi="150000.00"))
     r = remove(dave, "TaxBk", b)

@@ -327,7 +327,9 @@ async def upload(
         return accepted(job)
     if not (ofx.looks_like_ofx(data) or csvfile.looks_like_csv(data)):
         raise Problem(
-            415, "unsupported-type", "Import OFX, QFX or CSV files, or a statement (PDF or photo)."
+            415,
+            "unsupported-type",
+            "Must be an OFX, QFX or CSV file, or a statement as a PDF or a photo.",
         )
     job = srv.jobs.create("import", c.id)
     _pool.submit(_run, srv, job, account_id, c.id, data, file.filename or "file", None, False)
@@ -819,7 +821,7 @@ def save_brokerage(
     held = _held_for(upload_id, c)
     b = held.statement
     if not isinstance(b, brokerage.Brokerage):
-        raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
+        raise Problem(404, "upload-gone", "That upload has expired: choose the file again.")
     if body.periodEnd < body.periodStart:
         raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
     bad = next((r for r in body.rows if r.include and r.kind not in CASH_KINDS), None)
@@ -1002,7 +1004,7 @@ def _held_for(upload_id: str, c: Caller) -> Held:
     with _held_lock:
         held = _held.get(upload_id)
     if held is None or held.userId != c.id or held.until <= clock.now():
-        raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
+        raise Problem(404, "upload-gone", "That upload has expired: choose the file again.")
     return held
 
 
@@ -1126,7 +1128,7 @@ def save_statement(
     srv = server(request)
     held = _held_for(upload_id, c)
     if held.statement is None:
-        raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
+        raise Problem(404, "upload-gone", "That upload has expired: choose the file again.")
     if held.parts is not None:
         return _save_part(srv, c, upload_id, held, body)
     _lines_read(body, held.statement)
@@ -1254,7 +1256,7 @@ async def keep_upload(
         raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
     media = receipts.sniff(data[:16])
     if media is None:
-        raise Problem(415, "unsupported-type", "A statement: a PDF or a photo of one.")
+        raise Problem(415, "unsupported-type", "Must be a statement: a PDF or a photo of one.")
     job = srv.jobs.create("import", c.id)
     _pool.submit(_run_keep, srv, job, account_id, c.id, data, file.filename or "", media, reads)
     return accepted(job)

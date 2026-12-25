@@ -55,7 +55,7 @@ def test_a_month_that_isnt_one_is_refused(server, frozen):
     c, _, _, b = setup_budget(server)
     for bad in ("2026-13", "October"):
         r = c.get(f"/ui/api/budgets/{b['id']}/month", params={"month": bad})
-        problem(r, 422, "month-invalid", "A month such as 2026-10.")
+        problem(r, 422, "month-invalid", "Must be a month such as 2026-10.")
 
 
 def test_a_month_asked_by_a_day_in_it_is_that_month(server, frozen):
@@ -75,7 +75,7 @@ def test_a_budgets_name_is_up_to_80_characters_made_or_changed(server, frozen):
     """Exactly 80 characters is a name; one more is refused at the name, with its words, on a
     new budget and a changed one."""
     c, acct, _, b = setup_budget(server)
-    words = "Must be a name of 1 to 80 characters."
+    words = "At most 80 characters."
     refused(make(c, "Bdgt", name="x" * 81, accountIds=[acct["id"]]), "name", "name-invalid", words)
     refused(change(c, "Bdgt", b, name="y" * 81), "name", "name-invalid", words)
     made = make(c, "Bdgt", name="x" * 80, accountIds=[acct["id"]])
@@ -125,9 +125,9 @@ def test_a_budget_is_made_only_as_tracking_or_envelope():
         ({"name": "Try", "method": "zero"}, "method", "method-invalid",
          "Must be tracking or envelope."),
         ({"name": "  ", "method": "envelope"}, "name", "name-invalid",
-         "Must be a name of 1 to 80 characters."),
+         "This field is required."),
         ({"name": "x" * 81, "method": "envelope"}, "name", "name-invalid",
-         "Must be a name of 1 to 80 characters."),
+         "At most 80 characters."),
     ],
 )  # fmt: skip
 def test_a_copy_as_scenario_needs_a_method_and_a_name(server, frozen, body, field, code, words):

@@ -870,26 +870,21 @@ def _refused(r):
     [
         ({"right": "Call"}, ("right", "right-invalid", "Must be a call or a put.")),
         ({"right": None}, ("right", "right-invalid", "Must be a call or a put.")),
-        ({"symbol": None}, ("symbol", "symbol-invalid", ("Must be the underlying's symbol, "
-            "such as MSFT."))),
-        ({"symbol": "   "}, ("symbol", "symbol-invalid", ("Must be the underlying's symbol, "
-            "such as MSFT."))),
+        ({"symbol": None}, ("symbol", "symbol-invalid", "This field is required.")),
+        ({"symbol": "   "}, ("symbol", "symbol-invalid", "This field is required.")),
         ({"symbol": "ABCDEFGHIJKLM"},
-         ("symbol", "symbol-invalid", "Must be the underlying's symbol, such as MSFT.")),
+         ("symbol", "symbol-invalid", "At most 12 characters.")),
         ({"strike": "0"}, ("strike", "strike-invalid", "Must be more than zero.")),
-        ({"strike": None}, ("strike", "strike-invalid", "Must be more than zero.")),
-        ({"quantity": "0"}, ("quantity", "contracts-invalid", ("Must be a whole number of "
-            "contracts."))),
-        ({"quantity": "-1"}, ("quantity", "contracts-invalid", ("Must be a whole number of "
-            "contracts."))),
-        ({"quantity": None}, ("quantity", "contracts-invalid", ("Must be a whole number of "
-            "contracts."))),
+        ({"strike": None}, ("strike", "strike-invalid", "This field is required.")),
+        ({"quantity": "0"}, ("quantity", "contracts-invalid", "Must be more than zero.")),
+        ({"quantity": "-1"}, ("quantity", "contracts-invalid", "Must be more than zero.")),
+        ({"quantity": None}, ("quantity", "contracts-invalid", "This field is required.")),
         ({"quantity": "1.5"}, ("quantity", "contracts-invalid", ("Must be a whole number of "
             "contracts."))),
         ({"price": "-0.01"}, ("price", "premium-invalid", "Must be zero or more, a share.")),
-        ({"price": None}, ("price", "premium-invalid", "Must be zero or more, a share.")),
+        ({"price": None}, ("price", "premium-invalid", "This field is required.")),
         ({"fees": "-0.01"}, ("fees", "fees-invalid", "Must be zero or more.")),
-        ({"fees": None}, ("fees", "fees-invalid", "Must be zero or more.")),
+        ({"fees": None}, ("fees", "fees-invalid", "This field is required.")),
         ({"expiry": None}, ("expiry", "expiry-required", "This field is required.")),
         ({"expiry": "2026-09-01"}, ("expiry", "expired",
          "Must be after the trade: it expired before it.")),
@@ -1083,8 +1078,8 @@ def test_a_file_that_opens_against_a_contract_held_the_other_way_is_refused(serv
     assert r.status_code == 200, r.text
     job = upload(jane, a, "options.ofx", (FIX / "options.ofx").read_bytes())
     assert (job["state"], job["error"]["message"]) == (
-        "failed", "AAPL 18 Sep 26 150 P sold to open on Aug 3, 2026 while the account is long 1 "
-        "of it. Fix the file, or record it on Positions.")  # fmt: skip
+        "failed", "AAPL 18 Sep 26 150 P cannot be sold to open on Aug 3, 2026 while the account is "
+        "long 1 of it: fix the file, or record it on Positions.")  # fmt: skip
     items = jane.get("/ui/api/transactions", params={"account": a}).json()["items"]
     assert [t["kind"] for t in items] == ["buy-to-open"]
 

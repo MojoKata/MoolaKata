@@ -1009,7 +1009,7 @@ def test_a_book_is_got_by_who_holds_it_for_what_they_may_do(st):
         with pytest.raises(Problem) as e:
             books.get(st.s, st.u["bart"], b.id, need)
         assert (e.value.status, e.value.code) == (403, "read-only")
-        assert e.value.detail == "This tax book is shared with you to read."
+        assert e.value.detail == "Cannot change this tax book: it is shared with you to read only."
     with pytest.raises(Problem) as e:
         books.get(st.s, st.u["john"], b.id)  # named, not accepted: not shown
     assert (e.value.status, e.value.code, e.value.detail) == (404, "not-found", "Not found")

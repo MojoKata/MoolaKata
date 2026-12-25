@@ -7,6 +7,7 @@ from conftest import make_user, sign_in
 from edits import asked, change, create, edit, make, new_id, reconcile, remove, saved
 
 from moolakata.dev.waits import eventually
+from moolakata.errors import REQUIRED
 from moolakata.ids import SYSTEM
 
 FIX = Path(__file__).parent / "fixtures"
@@ -339,10 +340,14 @@ def test_a_trades_fees_are_typed_a_blank_or_less_than_none_refused(server, kind)
              "amount": "50.00" if kind in ("sell", "transfer-out") else "-50.00"}  # fmt: skip
     if kind == "transfer-in":
         trade["amount"] = "0.00"
-    refusal = [("fees", "fees-invalid", "Must be zero or more.")]
-    for fees in (None, "-0.01"):
+    # A blank is missing, and a value below none is wrong: each its own words (R3.11).
+    for fees, words in (
+        (None, "This field is required for a trade."),
+        ("-0.01", "Must be zero or more."),
+    ):
         r = create(c, "Txn", **trade, fees=fees)
         assert r.status_code == 422, r.text
+        refusal = [("fees", "fees-invalid", words)]
         assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == refusal
     t = saved(create(c, "Txn", **trade, fees="0"))
     assert t["fees"] == "0.00"
@@ -774,7 +779,11 @@ def test_a_typed_balance_changes_in_place_and_one_from_a_file_never(server):
         filed = {"id": filed.id, "version": filed.version}
     r = change(c, "Anchr", filed, balance="1.00")
     assert refusals(r) == [
-        (None, "anchor-imported", "Can't change it: a balance from a file changes with the file.")
+        (
+            None,
+            "anchor-imported",
+            "Cannot change this balance: it came from a file, and changes with the file.",
+        )
     ], r.text
     gone = [(None, "not-found", "Not found")]
     r = change(sign_in(server, "john"), "Anchr", an, balance="1.00")
@@ -822,7 +831,7 @@ REFUSED_WORDS = {
     "withdrawalsAMonth": "Must be 1 to 99, or empty.",
     "hsaCoverage": "Must be self-only or family.",
     "type": "Can't change an account's type.",
-    "name": "Must be a name of 1 to 80 characters.",
+    "name": "This field is required.",
     "openingDate": "Must have both: an opening balance needs its date, and a date its balance.",
 }
 
@@ -1018,7 +1027,7 @@ def test_a_reconciliation_made_finished_stays_and_an_unfinished_one_may_go(serve
     r = change(c, "Recon", open_, accountId=other["id"])
     assert r.status_code == 422, r.text
     assert refusals(r) == [
-        ("accountId", "reconciliation-fixed", "Can't move it to another account.")
+        ("accountId", "reconciliation-fixed", "Cannot move a reconciliation to another account.")
     ]
     saved(share(c, "account", a["id"], users={john: "read"}))
     read_only = [(None, "share-read-only", "You can read this account but not change it.")]
@@ -1090,7 +1099,7 @@ W = "Not a field of the kind chosen."
 TXN_REFUSED_WORDS = {
     "not-of-kind": W,
     "kind-invalid": "Must be a kind of transaction.",
-    "note-required": "This field is required: say why the balance is adjusted.",
+    "note-required": "This field is required to explain a balance adjustment.",
     "corporate-kind": "Not here: record it as a corporate action on Positions.",
     "option-kind": (
         "Not here: add the trade from the account's Holdings or Positions, with Add Trade."
@@ -1099,7 +1108,6 @@ TXN_REFUSED_WORDS = {
     "amount-sign": "Must be negative: foreign tax paid is money out.",
     "category-unknown": "Must be a category from the list.",
     "instrument-unknown": "Must be an instrument from the list.",
-    "symbol-invalid": "Must be a symbol, such as VTI.",
     "fees-invalid": "Must be zero or more.",
     "reimbursable-invalid": "Spending only, and no more than was spent.",
     "owed-by-too-long": "At most 80 characters.",
@@ -1130,14 +1138,19 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
             "instrumentId",
             "instrument-unknown",
         ),
-        ("brokerage", {**TRADE, "symbol": "   "}, "symbol", "symbol-invalid"),
-        ("brokerage", {**TRADE, "symbol": "X" * 33}, "symbol", "symbol-invalid"),
+        ("brokerage", {**TRADE, "symbol": "   "}, "symbol", ("symbol-invalid", REQUIRED)),
+        (
+            "brokerage",
+            {**TRADE, "symbol": "X" * 33},
+            "symbol",
+            ("symbol-invalid", "At most 32 characters."),
+        ),
         ("brokerage", {**TRADE, "symbol": "X" * 32}, None, None),
         (
             "brokerage",
             {"kind": "buy", "symbol": "VTI", "quantity": "1", "fees": None},
             "fees",
-            "fees-invalid",
+            ("fees-invalid", "This field is required for a trade."),
         ),
         ("brokerage", {**TRADE, "symbol": "VTI", "fees": "-0.01"}, "fees", "fees-invalid"),
         ("checking", {"fees": "0"}, "fees", "not-of-kind"),
@@ -1194,7 +1207,9 @@ def test_a_transactions_fields_are_refused_on_their_own(server, acct, fields, fi
         assert r.status_code == 200, r.text
         return
     assert r.status_code == 422, r.text
-    assert refusals(r) == [(field, code, TXN_REFUSED_WORDS[code])]
+    # A code with words of more than one problem names the words it expects.
+    code, words = code if isinstance(code, tuple) else (code, TXN_REFUSED_WORDS[code])
+    assert refusals(r) == [(field, code, words)]
 
 
 def test_both_real_answers_the_rows_grouped_with_it_and_no_others(server):
@@ -1360,7 +1375,7 @@ def test_a_trade_left_without_fees_keeps_them_until_its_fees_or_kind_change(serv
     r = edit(c, "Txn", path, kind="reinvest")
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("fees", "fees-invalid", "Must be zero or more.")
+        ("fees", "fees-invalid", "This field is required for a trade.")
     ]
     assert saved(edit(c, "Txn", path, kind="reinvest", fees="0"))["kind"] == "reinvest"
 
@@ -1639,17 +1654,15 @@ def test_a_trade_names_its_holding_and_shares_each_missing_refused_on_its_own_fi
     make_user(server, "jane")
     c = sign_in(server, "jane")
     a = new_account(c, name="Brokerage", type="brokerage")["id"]
-    words = "This field is required: a trade needs an instrument and a quantity."
+    words = "This field is required for a trade."
     for kind in ("buy", "sell", "reinvest", "transfer-in", "transfer-out", "reward"):
         trade = {"accountId": a, "date": "2026-09-01", "amount": "-10.00", "kind": kind,
                  "price": "10"}  # fmt: skip
-        for sent, field in (({"quantity": "1"}, "symbol"), ({"symbol": "VTI"}, "quantity"),
-                            ({}, "symbol")):  # fmt: skip
+        for sent, fields in (({"quantity": "1"}, ["symbol"]), ({"symbol": "VTI"}, ["quantity"]),
+                             ({}, ["symbol", "quantity"])):  # fmt: skip
             r = make(c, "Txn", **trade, **sent)
-            assert (r.status_code, refusals(r)) == (422, [(field, "trade-incomplete", words)]), (
-                kind,
-                sent,
-            )
+            want = [(f, "trade-incomplete", words) for f in fields]
+            assert (r.status_code, refusals(r)) == (422, want), (kind, sent)
 
 
 def test_a_transaction_is_made_with_what_its_dialog_sent_and_by_whom(server):
@@ -1816,8 +1829,8 @@ def test_a_reinvestments_income_is_never_paired_as_a_transfer(server):
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         ("transferWithId", "made-by-an-action",
-         "Cannot change this transaction's pairing: it came with the reinvestment of VXUS on "
-         "Sep 4, 2026. Change that, and this changes with it.")
+         "Cannot change this dividend's pairing: it came with the reinvestment of VXUS on "
+         "Sep 4, 2026. Change the reinvestment, and this dividend changes with it.")
     ]  # fmt: skip
 
 
@@ -1919,6 +1932,7 @@ def test_a_new_accounts_fields_are_each_refused_on_their_own_in_their_words(serv
     new = {
         "type": "Must be an account type.",
         "mask": "Must be the last four digits, such as 4821.",
+        "name": "At most 80 characters.",
     }
     words = REFUSED_WORDS | new
     codes = {

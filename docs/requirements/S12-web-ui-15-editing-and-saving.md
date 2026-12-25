@@ -25,10 +25,18 @@
        applied in one database transaction or not at all. A refusal changes nothing; each
        reason, in a refusal's words (R3.11: what is wrong and what is needed, *Must be a whole
        number.*, *This field is required.*), is shown at its field, or on its row for a record
-       the dialog shows as a row. One that no field of the form shows (a refusal of the whole
-       record, one at a field the form doesn't draw, one that belongs to no field) is said in
-       the form's **info bar**, one at a field named by that field before its words, since
-       nothing beside it says which (*Portfolio: This field is required.*): in a
+       the dialog shows as a row. Every problem found is said, across fields and at each: a
+       field with several shows them as a bullet list at the field, one problem an item. One
+       that no field of the form shows (a refusal of the whole record, one at a field the form
+       does not draw, one that belongs to no field) is said in the form's **info bar**. A
+       refusal said away from its field (in the bar, or a projection's *Not worked out* list,
+       S6.1.1) is followed by the field's label in brackets when none of the words of the
+       field's name are in it, since nothing beside it says which field it is (*At most 2,000
+       characters. [description]*); the words of a name are split at a capital, a hyphen, an
+       underscore, a dot and the digits, and matched in either case, singular or plural, *id*
+       and *ids* left out. The label is the one the screen uses for the field (*[Built on]*), or
+       else the name's words (*[to date]*); several problems show as their list, then the one
+       label. Beside its field, a refusal never carries the label. The info bar is, in a
        dialog, a bar under its title, above its body, which the dialog grows by while it shows;
        on a screen's form (a Settings section, Profile), a bar at the top of the form, under
        its heading. The bar is reddish, with an error icon at its start, and announced to

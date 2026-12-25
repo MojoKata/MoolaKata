@@ -451,7 +451,9 @@ export function LinksSection() {
     }
     const job = await finished(out.id, 'The reset is taking too long; it carries on.');
     res.reload();
-    if (job.state === 'failed') throw new Error(job.error?.message || 'The reset failed.');
+    if (job.state === 'failed') {
+      throw new Error(job.error?.message || 'The reset did not finish: try it again.');
+    }
     const saved = await openDialog(CopyKey, { link: l });
     if (saved) {
       toast(`Copy deleted; new access key made; pulling everything again from ${l.peerName}`);

@@ -1,14 +1,17 @@
 """A refusal says what is wrong and what is needed (requirements R3.11, S12.15.4): "Must be a
 whole number.", "At most 2 places.", "Unsupported segwit version (0 and 1 are supported).",
 never the bare form that only names what is wanted ("A name.", "One of the palette's colors.").
-Every refusal is gathered from the source: the server's by its syntax tree (each `refuse(…)`,
-`FieldError(…)`, `Refused(…)`, setting's `Invalid(…)`, duration's `DurationError(…)` and save
-rule's refusal, followed to the constant, the variable, the dict or the helper's return that
-holds them), and the browser's by the places a refusal is written (an `error:` or `refused:`, a
-record's `refuse(…)`, a mark set, and the checks of the kinds of value and of notes). Each holds
-one of the words that point at a problem, and none names the product: a refusal says what isn't
-accepted, not who refuses it. A problem that is no field's (a file that can't be read, a copy
-that is locked) is a problem's detail, not a refusal, and isn't read here."""
+Every rejection is held to it, a field's refusal and any other: a problem's detail (a copy that
+is locked, a session that has expired) and a file that cannot be read. Every one is gathered
+from the source: the server's by its syntax tree (each `refuse(…)`, `FieldError(…)`,
+`Refused(…)`, `Problem(…)`'s detail, `ReadError(…)`, setting's `Invalid(…)`, duration's
+`DurationError(…)` and save rule's refusal, followed to the constant, the variable, the dict or
+the helper's return that holds them), and the browser's by the places a refusal is written (an
+`error:` or `refused:`, a record's `refuse(…)`, a mark set, a form's own problem, and the checks
+of the kinds of value and of notes). Each holds one of the words that point at a problem, names
+its object before any pronoun refers to it ("Cannot delete this category: it is …", never
+"Cannot delete it: …"), and none names the product: a refusal says what is not accepted, not who
+refuses it."""
 
 import ast
 import re
@@ -36,17 +39,31 @@ PROBLEM_WORDS = (
     "already",  # a clash: "Already taken: …"
     "only",  # who or what may: "Only admins merge categories."
     "empty",  # "Empty file: choose one with something in it."
+    "locked",  # a state that stops it: "The server is locked: unlock it first."
+    "disabled",  # "This account is disabled: ask an admin to enable it."
+    "expired",  # "That upload has expired: choose the file again."
+    "changed",  # a stale copy: "This tag changed since you read it: reload it and try again."
 )
 PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS) + r")\b|n't\b")
 PRODUCT = "MoolaKata"
+# An action refused that names its object only as a pronoun: "Cannot delete it: this category
+# is …" reads backwards; the object comes first (R3.11).
+PRONOUN_FIRST = re.compile(
+    r"(?i)^(?:(?:cannot|can.t)\s+\w+\s+(?:it|them)|it|its|it.s|they|their|them)\b"
+)
+# Where in a file the words put in belong, before them: "Row 3: …".
+PLACE = re.compile(r"^(?:Row|Line) …: ")
 
 
 def fault(text: str) -> str | None:
     """Why a refusal's words are wrong, or None. Words made only of what is put in them (`…:
-    …`) are checked where those are written."""
+    …`, `Row …: …`) are checked where those are written."""
     if PRODUCT in text:
         return "names the product"
-    if re.search(r"[A-Za-z]{2}", text.replace("…", "")) and not PROBLEM.search(text):
+    if PRONOUN_FIRST.search(text):
+        return "names its object after a pronoun"
+    own = PLACE.sub("", text)
+    if re.search(r"[A-Za-z]{2}", own.replace("…", "")) and not PROBLEM.search(own):
         return "names no problem"
     return None
 
@@ -63,6 +80,13 @@ def fault(text: str) -> str | None:
         ("Cannot delete this trade: it came with the assignment of ….", None),
         ("That code isn't right.", None),
         ("…: …", None),  # all its words are put in: checked where they are written
+        ("Row …: …", None),  # a place in a file, then words put in
+        ("Row …: the amount is blank.", "names no problem"),
+        ("Cannot delete this category: it is used.", None),
+        ("Can't delete it: this category is used.", "names its object after a pronoun"),
+        ("Cannot change them: they are fixed.", "names its object after a pronoun"),
+        ("It changed since you read it.", "names its object after a pronoun"),
+        ("The server is locked: unlock it first.", None),
         ("A name.", "names no problem"),
         ("One of the palette's colors.", "names no problem"),
         ("Zero or more.", "names no problem"),
@@ -79,7 +103,11 @@ def test_fault(text, want):
 SERVER = paths.PACKAGE
 CALLS = {"refuse", "FieldError", "Refused", "Invalid"}
 RULES = {"Via", "ByKind"}
-WORDS_FIRST = {"DurationError"}  # a typed duration's refusal, handed on as its words (S12.13)
+# A typed duration's refusal, handed on as its words (S12.13), and a file that cannot be read,
+# its words said as they are (an import's, a receipt's).
+WORDS_FIRST = {"DurationError", "ReadError"}
+# A problem's detail, its third: (status, code, detail, …), the words of every other rejection.
+DETAIL = {"Problem"}
 SAID = {"said", "Said"}
 
 
@@ -216,6 +244,11 @@ class Source:
                     ]
                 elif name in WORDS_FIRST:
                     args = call.args[:1]
+                elif name in DETAIL:
+                    args = call.args[2:3] + [k.value for k in call.keywords if k.arg == "detail"]
+                elif name == "text_problems":
+                    # A typed text's checks: the words for each character it may not have.
+                    args = [k.value for k in call.keywords if k.arg == "without"]
                 elif name in CALLS:
                     # (field, code, words) or (code, words, …); a setting's (what it must be,
                     # words)
@@ -282,6 +315,10 @@ def test_the_server_refusals_are_gathered(server_refusals):
             "A closed account's transaction can't be dated after it closed (…).",
         ),
         ("settings.py", "At least …."),  # a setting's words
+        ("host.py", "The server is locked: unlock it first."),  # a problem's detail
+        ("ui/deps.py", "You are not signed in: sign in to continue."),
+        ("importers/ofx.py", "The file holds no statement."),  # a file that cannot be read
+        ("receipts/ocr.py", "the image is too large (over 40 million pixels)"),
     ]:
         assert (f, w) in got, (f, w)
 
@@ -317,6 +354,10 @@ PLACES = [
     re.compile(rf"\b(?:setMark|problems\.push)\(\s*{LIT}"),
     re.compile(rf"\bsetError\(\{{\s*message:\s*{LIT}"),
     re.compile(rf"\b(?:shaped|decimal)\([^,\n]+,\s*{LIT}"),
+    # A form's own problem, and a rejection the browser raises for a person to read: its
+    # words a sentence, never a developer's note ("no rule for …").
+    re.compile(rf"\bformError\s*=\s*{LIT}"),
+    re.compile(rf"\bnew Error\(\s*(?=['\"`][A-Z]){LIT}"),
 ]
 # The checks that return a refusal's words: every sentence written in them is one.
 CHECKS = (
@@ -384,6 +425,12 @@ def test_the_browser_refusals_are_gathered():
         ("kit/numbers.js", "Must be a whole number."),  # refused:
         ("kit/kinds.js", "At least …."),  # a check's sentence
         ("screens/profile.js", "Must be a PNG, JPEG or WebP image."),  # refuse(…, A_CONSTANT)
+        ("app/draft.js", "Cannot save while fields are marked: correct them first."),  # formError
+        (
+            "screens/projections.js",
+            "Cannot make this plan active: another plan became active meanwhile, and is named "
+            "above now.",
+        ),  # new Error(…)
     ]:
         assert (f, w) in got, (f, w)
 

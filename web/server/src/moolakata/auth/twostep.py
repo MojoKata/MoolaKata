@@ -194,7 +194,7 @@ def turn_off(s: Db, svc, user: User, by: User) -> None:
     """By the user in Profile, or by an admin as the last resort."""
     if not is_on(user):
         raise refuse(
-            None, "two-step-off", "Can't turn it off: two-step sign-in is off already.", 409
+            None, "two-step-off", "Cannot turn off two-step sign-in: it is already off.", 409
         )
     user.twoStepAt = None
     user.totpLastStep = None

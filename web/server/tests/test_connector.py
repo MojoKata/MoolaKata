@@ -1158,7 +1158,7 @@ def test_a_file_posts_refusals_say_the_size_the_hash_and_the_readers_words(serve
         (OFX, {"sha256": "0" * 64}, "file-refused",
          "The file's hash isn't the one its meta names."),
         (broken, {}, "file-refused",
-         "This is not an OFX or QFX file MoolaKata can read (InvalidOperation)."),
+         "This file cannot be read as OFX or QFX (InvalidOperation)."),
     ):  # fmt: skip
         with pytest.raises(files.Refused) as e:
             files.post(server, c, a, data, meta)
@@ -1259,8 +1259,8 @@ def test_a_posted_file_the_import_refuses_is_refused_signed_and_adds_nothing(ser
         f"/connector/v1/accounts/{aid}/files", raw=body, headers={"Content-Type": ctype}
     )
     assert (r.status_code, r.json()["code"], r.json()["message"]) == (
-        403, "file-refused", "AAPL 18 Sep 26 150 P sold to open on Aug 3, 2026 while the "
-        "account is long 1 of it. Fix the file, or record it on Positions.")  # fmt: skip
+        403, "file-refused", "AAPL 18 Sep 26 150 P cannot be sold to open on Aug 3, 2026 while "
+        "the account is long 1 of it: fix the file, or record it on Positions.")  # fmt: skip
     with server.db.read(unscoped="test") as s:
         assert s.query(Transaction).filter_by(accountId=aid).count() == 1
         assert s.query(Import).filter_by(accountId=aid).count() == 0
