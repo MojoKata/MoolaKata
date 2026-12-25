@@ -7,8 +7,11 @@
    what flows each way, with *Pull now*, *Pause* and *End link*. **Unreachable** is a peer
    that doesn't answer; **refusing** is one that answers but whose data this server refuses:
    a directory that doesn't fit (`docs/link-protocol.md` §4.2), a change that doesn't check,
-   a paused link's change holding more than removals and narrowings, or an exchange failing
-   here on something unexpected. It lasts until an exchange takes all the peer sends.
+   a file that came damaged, named by its name, a paused link's change holding more than
+   removals and narrowings, or an exchange failing here on something unexpected. It lasts
+   until an exchange takes all the peer sends. A change the copy's worker refuses is
+   *refusing* too, with the worker's one-line reason naming the change and the item or file
+   by name, and lasts until the copy applies a change (S11.9.5.3).
    **Refused by** the peer is the other way round: it refused a change this server sent,
    whichever side called (`change-refused`, `docs/link-protocol.md` §4.3.5), its reason in the
    tooltip and alert (its HTML tags stripped, one printable line of up to 200 characters; any
@@ -33,8 +36,10 @@
       for its removals and narrowings alone, so a share taken back, or someone taken off one,
       still crosses, as an end does (S11.4). The field starts empty, its **default** fills in
       `1d` and its **max** `52w` (R3.11); a blank is refused. *Resume now* ends it early. A paused link shows when it resumes, and isn't alerted as unreachable.
-   3. **The linked copy**: the changes waiting to be applied (*inbox full* at the inbox's
-      cap, with what applying them needs: an unlock or a worker for the source's release, or
+   3. **The linked copy**: its size and its files, the size of its worker's own folder
+      (S11.9.1), which this server measures and never reads, alerted to admins past 2 GB
+      (S12.11.1), the changes waiting to be applied (*inbox full* at the inbox's cap, with
+      each step applying them still needs, an unlock and a worker for the source's release, or
       that its worker couldn't apply them, S11.9.5.4), when its access key was made and by
       whom, whether it is unlocked (by whom, and when it will lock), and the source's release
       with whether this server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and

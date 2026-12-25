@@ -103,8 +103,8 @@ document is the protocol's statement; the code that speaks it is `web/server/src
 | `POST /link/v1/join` | yes, by the caller's own key | an invitation | answers a link code (section 4.1); no directory crosses |
 | `POST /link/v1/exchange` | yes | active; paused, for removals and narrowings alone (section 4.3.6); pending on the joining side | the directories both ways, and the answering side's change for the caller (section 4.3) |
 | `POST /link/v1/next` | yes | active | the next part of a large change the caller is pulling (section 4.4) |
-| `POST /link/v1/deliver` | yes | active; paused, a change of removals and narrowings alone, or `refused` alone (section 4.3.6) | the caller's change for the answering side; or, before it, one of its receipts, sealed, as `deliver?file=<id>` (section 4.3); or `{refused: {message}}`, that the caller refused the change the answering side's answer carried (section 4.3.5) |
-| `POST /link/v1/file` | yes | active | `{id}`: one of the answering side's receipts, sealed to the caller's copy key (section 4.4), as `application/octet-stream`, refused `not-shared` unless a share to that link includes it; the answer's signature takes the sealed bytes' SHA-256 in place of the body's hash, and the caller checks it before keeping the file, which it can while its copy is locked; the plaintext's SHA-256, which the change carried sealed, is checked as the copy shows the file (S11.9.6.4) |
+| `POST /link/v1/deliver` | yes | active; paused, a change of removals and narrowings alone, or `refused` alone (section 4.3.6) | the caller's change for the answering side; or, before it, one of its files, sealed, as `deliver?file=<id>` (section 4.3); or `{refused: {message}}`, that the caller refused a change of the answering side's, as its answer carried it or as its copy applied it (section 4.3.5) |
+| `POST /link/v1/file` | yes | active | `{id}`: one of the answering side's files, sealed to the caller's copy key (section 4.4) as it is sealed whenever it is asked for, as `application/octet-stream`, refused `not-shared` unless a share to that link includes it; the answer's signature takes the sealed bytes' SHA-256 in place of the body's hash, and the caller checks it, and the sealed length and SHA-256 the registry named, before keeping the file, which it can while its copy is locked; the plaintext's SHA-256, which the change carried sealed, is checked by the copy's worker as it places and shows the file (S11.9.6.4) |
 | `POST /link/v1/certificate` | yes | active, paused | `{fingerprint}`: the caller's next TLS certificate key, announced before it is used (section 4.5) |
 | `POST /link/v1/end` | yes | requested, pending, active, paused | the link ended on the calling side |
 
@@ -193,41 +193,52 @@ S10.10.1), used only for gifts.
    `change`, the first part of the answering side's change for the caller, when there is one,
    or the part the caller's `cursor` names, when it starts from the caller's `have`, with
    `cursor` when more parts are to come (section 4.4.3); the caller asks for each with
-   `next`, sending its `have` and the `cursor`, until a part comes without one.
+   `next`, sending its `have` and the `cursor`, until a part comes without one. While the
+   answering side's copy refuses a change of the caller's (section 4.3.5), the answer carries
+   `refused: {message}` too.
 4. The caller then makes its own change for the answering side, from the `have`, `wantFull` and
    `copyKey` in the answer, carrying on from the answer's `cursor` when it names a change of
    the caller's under way there, and sends it with `deliver`, a part at a time, each answered
-   with the new `have`, which reaches the change's `upTo` with its last part. The caller's receipts for a part travel in `deliver` calls of their own
+   with the new `have`, which reaches the change's `upTo` with its last part. The caller's files for a part travel in `deliver` calls of their own
    before it: each one's sealed bytes as the body, `application/octet-stream`, to
-   `/link/v1/deliver?file=<id>`, so the receipt's name is in the path the signature covers
+   `/link/v1/deliver?file=<id>`, so the file's id is in the path the signature covers
    (section 3.1) and the answering side refuses one it doesn't find there; the call is signed
-   over the sealed bytes' SHA-256 and read as it arrives, never whole in memory; the answering side keeps each as it came until the part
-   that names it arrives, so it never has to call back to fetch them. A delivered receipt waits
-   for its part only while the change it belongs to is under way, never for ever: once that
-   change is given up (a part refused, the caller's next exchange begun, which reads its change
-   again from the same `have` and delivers the receipts again, or a restart on the answering
-   side), it no longer waits, and is swept as a file no row names (S11.9.6.6). The caller
-   fetches the answering side's receipts with `file`.
-5. **A receipt never holds a change back.** One that can't be delivered or fetched (a
-   connection dropped, its file gone at the source) is left out: the change is taken without
-   it, the receiver keeps the receipt as not arrived, and asks for it with `file` at each
-   exchange until it comes. A call after the `exchange` call that gets no answer is recorded
-   on the link as a failed call is, so a link that keeps failing is alerted (S12.11.1). What
-   the peer sends that is refused here, either side (a directory that doesn't fit, section
-   4.2; a change that doesn't check, or a paused link's holding more than removals and
-   narrowings, section 4.3.6), or an exchange failing here on something unexpected, is
-   recorded apart, as refused, with its reason: the peer answered, so the link shows
-   *refusing*, never *unreachable*, and is alerted at once (requirements S11.7, S12.11.1.1),
-   until an exchange takes all it sends. A `change-refused` answer to this side's `deliver`
-   is the other way round: recorded apart again, with the peer's reason (its `message`, its
-   HTML tags stripped, kept only when what is left is one printable line of up to 200
-   characters, section 7), the link shows *refused by* the peer, never *unreachable*, and is
-   alerted at once, until the peer takes a change this side delivers or has all this side
-   has. A caller that refuses the change the answer to its `exchange` carried tells the
-   answering side at once, in a `deliver` of `{refused: {message}}` with its reason, which
-   the answering side records as it records a `change-refused` answer: it shows *refused by*
-   the caller until the caller's next `have` reaches the change it answered with last, or
-   all it has, so *refused by* holds whichever side calls.
+   over the sealed bytes' SHA-256 and read as it arrives, never whole in memory; the answering
+   side keeps each as it came, in a folder of its own, until the part that names it arrives,
+   then checks it against the sealed length and SHA-256 that part's registry names (section
+   4.4), so it never has to call back to fetch it. A delivered file waits for its part only
+   while the change it belongs to is under way, never for ever: once that change is given up
+   (a part refused, the caller's next exchange begun, which reads its change again from the
+   same `have` and delivers the files again, or a restart on the answering side), it no
+   longer waits, and is swept as a file no record names (S11.9.6.6). The caller fetches the
+   answering side's files with `file`.
+5. **A file never holds a change back.** One that can't be delivered or fetched (a
+   connection dropped, its file gone at the source), or that does not match the sealed length
+   and SHA-256 its registry names, is left out: the change is taken without it, the receiver
+   keeps the file as not arrived, and asks for it with `file` at each exchange until it comes,
+   a damaged one recorded as refused by its name. A call after the `exchange` call that gets
+   no answer is recorded on the link as a failed call is, so a link that keeps failing is
+   alerted (S12.11.1). What the peer sends that is refused here, either side (a directory
+   that doesn't fit, section 4.2; a change that doesn't check, or a paused link's holding
+   more than removals and narrowings, section 4.3.6; a file that came damaged), or an
+   exchange failing here on something unexpected, is recorded apart, as refused, with its
+   reason: the peer answered, so the link shows *refusing*, never *unreachable*, and is
+   alerted at once (requirements S11.7, S12.11.1.1), until an exchange takes all it sends. A
+   `change-refused` answer to this side's `deliver` is the other way round: recorded apart
+   again, with the peer's reason (its `message`, its HTML tags stripped, kept only when what
+   is left is one printable line of up to 200 characters, section 7), the link shows
+   *refused by* the peer, never *unreachable*, and is alerted at once, until the peer takes a
+   change this side delivers or has all this side has. A caller that refuses the change the
+   answer to its `exchange` carried tells the answering side at once, in a `deliver` of
+   `{refused: {message}}` with its reason, which the answering side records as it records a
+   `change-refused` answer: it shows *refused by* the caller until the caller's next `have`
+   reaches the change it answered with last, or all it has, so *refused by* holds whichever
+   side calls. A change the receiver took, and its copy's worker later refused as it applied
+   it (S11.9.5.3), is told the same way at each exchange while the refusal stands: by the
+   receiver's `deliver` of `{refused: {message}}` when it calls, right after its `exchange`
+   call, or, when the sender calls, in the answer to that `exchange`, which the sender records
+   after its own change is taken. The message is the worker's one-line reason, naming the
+   change and the item or file by name.
 6. **A paused link exchanges its removals and narrowings alone**, in both directions,
    whichever side paused it, so a share taken back, or a person taken off a share, still
    crosses it while data and files don't (S11.4); an end crosses with `end`, as on any link.
@@ -236,8 +247,9 @@ S10.10.1), used only for gifts.
    Each change either way, from the paused side or to it, is its removals and narrowings
    alone: `removed`, the items no longer shared, and `narrowed`, each item still shared that
    names fewer of the receiver's people than the sender last sent (its `id`, and in
-   `viewers` those it no longer names), with no `items`, no `sealed` part, no further parts
-   and no receipts. The receiver removes the items, and takes the people named off theirs,
+   `viewers` those it no longer names), and, in `filesRemoved`, the files the sender sent of
+   the items removed, with no `items`, no `sealed` part, no further parts and no files to
+   fetch. The receiver removes the items, and takes the people named off theirs,
    in its registry and in the copy, where they no longer see the item or its documents;
    nothing else about the item changes. A change moves no `have`, so the first exchange after
    the pause catches up from where the last one before it stopped, and the sender sends the
@@ -266,18 +278,23 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 | `removed` | registry | ids of items no longer shared |
 | `whole` | registry | in a change's first part, ids of the items it sends whole (section 4.4.1), whose rows the receiver's copy clears before it applies the part |
 | `narrowed` | registry | in a paused link's change alone (section 4.3.6): each item still shared whose people some were taken off, its `id` and the `viewers` it no longer names |
-| `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `records`, how many records (`rows`) they hold, and `recordsTotal`, how many the whole change holds; `fileBytes`, the bytes of the receipts' files they send (`fetch`, or the `deliver` calls before them), and `fileBytesTotal`, those of every file the whole change sends. The sender counts both totals exactly, in the read transaction of the first part, so they stay the same in every part |
+| `progress` | registry | in a large change's parts: `from`, the date of the oldest record the change holds; `through`, the newest date the parts so far reach; `records`, how many records (`rows`) they hold, and `recordsTotal`, how many the whole change holds; `fileBytes`, the bytes of the files they send (`fetch`, or the `deliver` calls before them), and `fileBytesTotal`, those of every file the whole change sends. The sender counts both totals exactly, in the read transaction of the first part, so they stay the same in every part |
 | `cursor` | registry | in a large change's parts, where the next part starts (the date and record reached); absent in the last part |
-| `fetch` | registry | the ids of the receipts the part sends, so the receiver can fetch them (or take them from the `deliver` calls before it) while its copy is locked |
-| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the `key` and its `figures`, and the `stamp` they were worked out at, section 6); `totalsRemoved` (`itemId`, `viewer`, `key`); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; `files`, receipts' files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text, its public tags (never a private one, S9.6.1) and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver finds that from the bytes); and `filesRemoved` (unshared, or pruned at the source, S14.10.6) |
+| `fetch` | registry | the files (receipts and documents) the part sends, each its `id`, its `name` (the file's own, which the receiver keeps on one line, its tags stripped, cut at 120 characters, for its reasons), and `sealedLength` and `sealedSha256`, the length and SHA-256 of the sealed blob as it crosses, so the receiver can fetch each (or take it from the `deliver` calls before it) and check it while its copy is locked, never opening it |
+| `filesRemoved` | registry | the ids of the files the receiver had that it no longer should: unshared, a share no longer including receipts, an item removed, or pruned at the source (S14.10.6) |
+| `sealed` | sealed | the rest, sealed to the receiver's `copyKey` in the streaming format of S11.9.6 under the label `moolakata link change`, its associated data naming the link (the sender's and the receiver's fingerprints, `<sender>><receiver>`, so a change sealed for one direction opens for no other) and `upTo`, in unpadded base64url: each item's `name` (which the receiver keeps on one line, a control character in it a space, and cut at 80 characters, a local account's or plan's bound); `rows`, records added or changed (their table, and the row whole in the sender's schema, with its `changeSeq`); `totals`, a budget's monthly totals added or changed (`itemId`, `viewer`, the `key` and its `figures`, and the `stamp` they were worked out at, section 6); `totalsRemoved` (`itemId`, `viewer`, `key`); `docs`, documents added or changed (`itemId`, `path`, `viewer`, `body`, `stamp`); `docsRemoved`; and `files`, the files added, when their share includes them (their id, item, length, hash and thumbnail, and in `meta` what was read from them: a receipt's date, amount, payee and text, its public tags (never a private one, S9.6.1) and the transaction it is attached to, a tax book document's date, form and issuer (as its payee) and text, with no amount or transaction; but no type: the receiver's copy finds that from the bytes) |
 | `signature` | — | Ed25519 by the sender's link key over the registry and the SHA-256 of `sealed`, as canonical JSON (keys sorted, no spaces) |
 
-A receipt's bytes are sealed by the source the same way, under the label `moolakata link
-receipt`, the associated data naming the link (as for a change) and the receipt, and cross in
-`deliver` or in the answer to `file`. The receiver keeps them as they came. Its copy finds the
-receipt's type from its bytes when the receipt arrives in it (as the change that names it is
-applied, or, for a receipt that comes after its change, as it is placed), keeps it in
-`shared.db`, and never takes it from the change (S11.9.6.5).
+A file's bytes are sealed by the source the same way, under the label `moolakata link
+file`, the associated data naming the link (as for a change) and the file, and cross in
+`deliver` or in the answer to `file`. The source seals a file the same way each time: its
+one-time key, salt and nonce prefix are derived from a secret of the source's, the copy's
+key, the direction, the file's id and its bytes' SHA-256, so the blob that crosses is always
+the one `fetch` names. The receiver checks each against its `sealedLength` and
+`sealedSha256` and keeps it as it came, never opening it. Its copy's worker opens it, checks
+it against the hash `files` signed, finds its type from its bytes when the file arrives in
+it (as the change that names it is applied, or, for a file that comes after its change, as
+it is placed), keeps that in `shared.db`, and never takes it from the change (S11.9.6.5).
 
 1. **What a change holds**, by kind (section 6): the records of its shared items with a
    `changeSeq` above `from` and up to `upTo` (all of them when `full`, or for an item sent
@@ -323,15 +340,20 @@ applied, or, for a receipt that comes after its change, as it is placed), keeps 
    47 MB of 1.2 GB of files*).
 4. The receiver checks the signature and that `from` is its `have` (or that the change is
    `full`); otherwise it asks for everything at its next exchange. A change without its
-   `asOf`, or with an item without its `kind`, `ownerName` or `version`, is refused whole
-   before any of it is kept, never filled in; the copy checks the same again as it applies. It applies a row only when
-   its `changeSeq` is above the one its copy holds for that row, so nothing steps back. It
-   keeps the registry in its main database and writes `sealed` into the link's copy's inbox
-   as it came (S11.9.5), its registry beside it sealed to the copy's key (S11.9.1), where it
-   is applied, its signature and its `from` checked again, once the copy is unlocked and a
-   worker can run the sender's release (section 5.5), which writes it into the copy.
-   Until the copy has an access key (S11.9.2.1), a pull keeps the registry only; making the
-   key asks for everything at the next exchange.
+   `asOf`, or with an item without its `kind`, `ownerName` or `version`, or a file to fetch
+   without its `sealedLength` and `sealedSha256`, is refused whole before any of it is kept,
+   never filled in. It keeps the registry in its main database, never opens the `sealed` part
+   and never checks its shape, and stages the change as it came, sealed to its copy's key
+   (S11.9.5), where the worker running the sender's release (section 5.5) applies it once the
+   copy is unlocked: it opens it, checks its shape and that it follows the last change it
+   applied (kept in the copy with the data), and writes it in one transaction. It applies a
+   row only when its `changeSeq` is above the one the copy holds for that row, so nothing
+   steps back; a change it has applied before, by its signature, it takes as applied. A
+   change the worker refuses is set aside and told to the sender (section 4.3.5), and
+   everything is asked for once. A change taken while the receiver asks for everything, and
+   that isn't everything, is not staged: it can't follow the copy. Until the copy has an
+   access key (S11.9.2.1), a pull keeps the registry only; making the key asks for
+   everything at the next exchange.
 5. **Nothing counts as sent until the receiver has it.** The sender keeps a change's totals'
    and documents' stamps and hashes as pending, and makes them the ones it sent only when a
    later `have` reaches that change's `upTo`. A change that never arrived is read again from
@@ -407,13 +429,15 @@ the two servers have, and the join is refused `already-linked`. The new link pul
    change from a later revision than the copy's is applied after that release's worker
    migrates the copy; one from an earlier revision asks for everything. A release's bundle is
    one per architecture, MoolaKata's wheel and every dependency's, attested, so the worker
-   needs nothing but GitHub. A release that wasn't published isn't run; until a worker can
+   needs nothing but GitHub. The receiver itself only checks, keeps and stages what crosses
+   (section 4.4.4): the worker opens, checks and writes it, and serves the copy's window and
+   files, so the two servers may run releases years apart. A release that wasn't published isn't run; until a worker can
    run, the receiver still takes every change in full into the copy's inbox, applied once
    one can, up to the inbox's cap (S11.9.5.4), and its window says what's missing
    (S12.10.6). Any published release is run however old; one
    published more than 12 months before the day the receiver checks (whatever release it
    runs) is shown with a notice asking the sender's household to update (S11.10.5). A sender
-   on the receiver's own release needs no bundle: the receiver's own code draws the copy.
+   on the receiver's own release needs no bundle: its worker runs the receiver's own code.
 
 ## 6. Shared items
 
@@ -465,7 +489,7 @@ and never when it is anything else, a tag left by the stripping among them (sect
 | `protocol-unsupported` | (426) the call's protocol isn't one this server answers; `protocols` lists those it does (section 5) |
 | `code-used` | a link code was used, expired or withdrawn |
 | `already-linked` | the two servers already have a link that is neither ended nor broken (section 4.6) |
-| `change-refused` | a delivered change is refused: it fails its signature check or another of its checks, or holds more than a paused link takes (section 4.3.6); `message` says why |
+| `change-refused` | a delivered change is refused: it fails its signature check or another of its checks, or holds more than a paused link takes (section 4.3.6); `message` says why. A change the receiver's copy refused later, as it applied it, is told by `{refused: {message}}` instead (section 4.3.5) |
 
 A `link-ended` answer to a signed call ends the link on the calling side, as `end` would: its
 copy, the shares to it and its remote users go. A `not-linked` answer (a peer restored from an

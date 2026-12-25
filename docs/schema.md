@@ -166,7 +166,7 @@ and each prefix is unique.
 | LItem  | LinkedItem       | An item a link brings in, as the main database knows it: kind, owner and who it names.                |
 | Link   | Link             | A link with another MoolaKata server: its state, address and key.                                     |
 | LkCol  | LinkColor        | The color a user chose for a linked household's window.                                               |
-| LkFil  | LinkFile         | A linked copy's receipt as this server serves it: file name, type, length and hash, or not arrived.   |
+| LkFil  | LinkFile         | A linked copy's file as this server fetches it: its name, sealed length and hash, and its blob.       |
 | LkSnt  | LinkSent         | What this server last sent a linked server of a shared item, as a hash: a cache.                      |
 | Loan   | Loan             | A loan account's terms: principal, rate, term, escrow, PMI, resets and recasts.                       |
 | Lot    | Lot              | One acquisition of an instrument, and what remains open.                                              |
@@ -267,7 +267,8 @@ Records are never removed from the database: they are marked deleted. The except
       or token can't be recovered from the database or a later backup;
    3. **linked copies**: another household's data, removed with the share or link it came
       by, at **Reset copy**, an inbox change once it is applied (requirements S11.9), and
-      this server's record of a receipt of the copy with the receipt (`LinkFile`, S11.4);
+      this server's record of a file of the copy, its fetch bookkeeping, with the file or the
+      full change that no longer names it (`LinkFile`, S11.9.5.2);
    4. **work queues and counters**: receipt-reading jobs, emails waiting to go out (when sent,
       when their link expires, or a day after an email with no link was queued), the background tasks' last runs, the data version (§8), and
       the live stream's state. Attempt counters, of sign-ins and access keys among them, are no

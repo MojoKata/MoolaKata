@@ -9,7 +9,7 @@
       the recommended setup and needs no open port.
 
    A link works when **either** side can reach the other: each exchange carries both
-   directions, receipts included (the side that calls sends its own receipts' bytes in it), so
+   directions, files included (the side that calls sends its own files' bytes in it), so
    whichever side can reach the other makes it. A link address is `https`, with no query or
    fragment, and never a loopback, link-local or cloud metadata address, whoever names it
    (S13.5). Each server's **link address** is set in Settings › Linked Servers (its public URL

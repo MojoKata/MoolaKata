@@ -5,16 +5,23 @@
     code that wrote it, whichever releases the two servers run and as they move on.
     1. **The worker** is a sandboxed process, as the receipt reader is (S9.8.4): that
        release's server and pages, with no network and nothing on disk but its copies'
-       `database/` folders (S11.9.1), so a copy's receipts and inbox are out of its reach. It
-       is installed from the release's **bundle** (S17.10.2), one per architecture, which
+       folders (S11.9.1): each copy's hand-off, which it only reads, and its own folder, where
+       it may do anything; this server's own folder beside them is out of its reach. Its
+       first message names its own folder and the hand-off of each copy it draws. A copy is
+       always drawn by its source's release run as a worker, this server's own release too.
+       It is installed from the release's **bundle** (S17.10.2), one per architecture, which
        holds MoolaKata's wheel and every dependency's and is attested as the release's images
        are, so a worker is installed from GitHub alone; the bundle is checked against its
-       attestation before it is installed. It serves the linked window (S12.10), through this
-       server, to the people the copy's shares name, and applies the copy's incoming changes,
-       which this server has checked and opened (S11.9.5.3); the copy's database is its
-       alone. It holds the copy's database key only while the copy is unlocked (S11.9.3).
-       One worker serves every link whose source runs that release; it starts when one of its
-       copies is viewed or has changes to apply, and stops when none of its copies is open.
+       attestation before it is installed. It integrates the copy's incoming changes and files
+       (S11.9.5.3), which this server has checked by their signatures and registry and staged
+       sealed, and serves the whole linked window (S12.10), the copy's files included, through
+       this server, to the people the copy's shares name; the copy is its alone. It holds the
+       copy's database key and private key only while the copy is unlocked (S11.9.3). One
+       worker serves every link whose source runs that release; this server starts it on its
+       own when one of its copies is viewed or has changes to apply, or once its release is
+       installed, and stops it when none of its copies is open; the only step a person takes
+       is the unlock. A copy it refuses as written by a later release than its source now runs
+       (S11.9.11) has its worker's folder deleted whole, and everything is asked for.
        1. **Its pages**: while the copy is unlocked, the window's page and every file it loads
           come from the worker too, from the release's own pages, under a path of that release
           (`/ui/linked/<link-id>/v/<version>/`) and a policy that loads no script, style or font
@@ -45,7 +52,9 @@
        release's worker once one can run. At the inbox's cap the link pulls only what is shared
        and removed, as a locked copy's does, and carries on from the last change it took once
        the inbox is applied (S11.9.5.4), its sync state naming what's missing: *synced 2 days
-       ago · inbox full: allow downloads in Settings › Linked Servers*. Its window says what's
+       ago · inbox full: allow downloads in Settings › Linked Servers*, and, while the copy is
+       locked as well, *… · inbox full: waiting for an unlock, and allow downloads in Settings ›
+       Linked Servers*. Its window says what's
        missing (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server can't show yet:
        allow downloads in Settings › Linked Servers*, *…: downloading it*, *…: it isn't a
        published release*, or *…: it couldn't be fetched*, with why. It shows as soon as a

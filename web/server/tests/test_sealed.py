@@ -288,7 +288,7 @@ def test_every_label_a_file_is_sealed_under_is_the_one_the_requirements_name():
     from moolakata import paths
     from moolakata.keys import files
 
-    text = (paths.ROOT / "docs/requirements/S11-linked-servers.md").read_text()
+    text = (paths.ROOT / "docs/requirements/S11-linked-servers-09-linked-copies.md").read_text()
     item = text[text.index("2. **Key**: HKDF-SHA256") : text.index("3. **Chunks**")]
     named = set(re.findall(r"`(moolakata [a-z ]+)`", re.sub(r"\s+", " ", item)))
     labels = {files.RECEIPT, *(x.decode() for x in (sealed.FILE, sealed.CHANGE, sealed.ENTRY))}

@@ -214,20 +214,19 @@ const linkColumns = (rows, fmt, act, pause) => [
 const COULDNT_APPLY = "inbox full: its worker couldn't apply it";
 
 /**
- * Why the inbox at its cap takes no more data (S11.9.5.4): waiting for an unlock, for what
- * applying it needs (S11.10.4, S12.10.6), or, unlocked with its release ready, for its worker,
- * which couldn't apply it (S11.9.5.3, S11.9.5.5).
+ * Why the inbox at its cap takes no more data (S11.9.5.4): each step applying it still waits
+ * on, an unlock and what its release needs (S11.10.4, S12.10.6), each gone once done; or,
+ * unlocked with its release ready, its worker, which could not apply it (S11.9.5.3,
+ * S11.9.5.5).
  * @param {any} l
  */
 function inboxFullWhy(l) {
   const full = l.linkedCopy.inboxFull;
-  const until = full === 'waiting for an unlock'
-    ? 'Waiting for an unlock: no more data is pulled until someone unlocks the copy.'
-    : full === COULDNT_APPLY
-    ? "No more data is pulled until its changes are applied: its worker couldn't apply them, " +
+  const until = full === COULDNT_APPLY
+    ? 'No more data is pulled until its changes are applied: its worker could not apply them, ' +
       'and each exchange tries again.'
-    : 'No more data is pulled until its changes are applied, which needs the release ' +
-      `${l.peerName} runs: ${full.replace(/^inbox full: /, '')}.`;
+    : 'No more data is pulled until its changes are applied, which waits on this: ' +
+      `${full.replace(/^inbox full: /, '')}.`;
   return `${until} What is shared and removed still arrives, and the next pull after the ` +
     'changes are applied carries on from here.';
 }
@@ -293,8 +292,13 @@ const copyColumns = (fmt, act, reload) => [
     cell: (/** @type {any} */ l) => {
       const c = l.linkedCopy;
       return html`<span class="small">${size(c.sizeBytes)}${
-        c.receipts ? ` · ${c.receipts} receipt${c.receipts === 1 ? '' : 's'}` : ''
-      }</span>`;
+        c.receipts ? ` · ${c.receipts} file${c.receipts === 1 ? '' : 's'}` : ''
+      }<div class="dim" data-help="worker-folder">its worker: ${size(c.workerBytes || 0)}${
+        c.workerLarge
+          ? html` <${StatePill} tone="warn"
+              why="Its worker's own folder has passed 2 GB. Reset Copy starts it over.">large</${StatePill}>`
+          : ''
+      }</div></span>`;
     },
   },
   {

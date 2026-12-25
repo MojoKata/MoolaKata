@@ -12,7 +12,7 @@
           sent was refused: <reason>*; a linked server that refused what this server sent
           (S11.7), at once, paused or not: *<server name> refused what this server sent:
           <reason>*, its reason as S11.7 keeps it; a backup that failed; the bitcoin node presenting a
-          certificate other than the one trusted (S1.6.2.4); a link's first share waiting for its access key (S11.9.2), and a link
+          certificate other than the one trusted (S1.6.2.4); a link's first share waiting for its access key (S11.9.2), a linked copy whose worker's folder passes 2 GB (S11.7.3): *<server name>'s copy takes 2.1 GB on this server*, and a link
           marked broken (S11.6); the MoolaKata Connector locked, not heard from for 15 minutes,
           or reporting from an address other than the one admins know, until one accepts it or
           unpairs (S18.5), and a Connection needing a sign-in or failing; the yearly check of

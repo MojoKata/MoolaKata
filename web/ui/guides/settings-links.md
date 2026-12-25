@@ -28,9 +28,12 @@ once with **Resume Now**. **End Link** ends it on both sides: the other side lea
 at its next call; its users are removed here, and nothing is deleted on the server that shared.
 A server that can't be reached shows **unreachable**, since when in its tooltip, and the reason.
 One that answers, but whose data this server refuses (a list of users that doesn't fit, a change
-that doesn't check), shows **refusing**, what was refused and why in its tooltip, and admins are
-alerted at once; it is fixed on the other server, and clears at the first exchange that takes
-all it sends. One that refuses what this server sent shows **refused by** its name, its reason
+that doesn't check, a file that came damaged), shows **refusing**, what was refused and why in its
+tooltip, and admins are alerted at once; it is fixed on the other server, and clears at the first
+exchange that takes all it sends. A change the copy's own release cannot apply is refusing too:
+the other server is told why at the next exchange, and everything is asked for once. If that
+fails as well, the copy stays as it was until the other server runs another release, sends
+something new, or you press **Pull Now**; it clears once a change is applied. One that refuses what this server sent shows **refused by** its name, its reason
 in the tooltip, and admins are alerted at once; it is fixed on this server, and clears once the
 other server takes what this one sends. One that answers it has no link with this one (restored from an older backup, say) shows **broken**: end the link, or
 link again. Only the other server ending the link ends it here.
@@ -70,9 +73,10 @@ is none before the first.
 
 The first person its shares name who opens the household's window enters the words; the copy then
 stays unlocked for everyone it shares with, each seeing only what names them, until it goes unused.
-Each copy shows its size, the changes **waiting** (pulled while it was locked or its release
-couldn't run here, sealed so only its words open them, and applied once it is unlocked and its
-release runs), when its key was made and by whom, and who unlocked it. **Lock Now**
+Each copy shows its size and its files, the size of its worker's own folder, the changes
+**waiting** (pulled while it was locked or its release could not run here, sealed so only its
+words open them, and applied once it is unlocked and its release runs), when its key was made and
+by whom, and who unlocked it. **Lock Now**
 locks it at once. **Reset Copy** (if the words are lost) deletes the copy and makes a new access
 key, showing its words once as **Create Access Key** does; once they are saved, everything is
 pulled again from the other server, where nothing was lost.
@@ -81,10 +85,17 @@ pulled again from the other server, where nothing was lost.
 
 A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until
 they are applied, which needs the copy unlocked and its release running here: the pill's
-tooltip says which it waits for (an unlock, or what's missing for its release, such as allowing
-downloads), or that its worker couldn't apply them, which each exchange tries again. What is
-shared and removed still arrives, and the next pull after they are applied carries on from the
-last change it took, so nothing is lost or sent twice.
+tooltip names each step still missing, an unlock and what its release needs (such as allowing
+downloads), each gone once it is done, or says that its worker could not apply them, which each
+exchange tries again. What is shared and removed still arrives, and the next pull after they are
+applied carries on from the last change it took, so nothing is lost or sent twice.
+
+## Its worker's folder {#worker-folder}
+
+Each copy is applied and shown by the other household's own release, which keeps its database
+and whatever else it needs in a folder of its own. This server measures that folder and never
+reads it; admins are alerted once it passes 2 GB. **Reset Copy** starts it over, and everything
+is pulled again.
 
 ## Its release {#its-release}
 

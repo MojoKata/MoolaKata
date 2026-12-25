@@ -24,8 +24,12 @@
 
    Each change is **sealed by the source to the receiving copy's public key** (S11.9.2.2),
    which the receiver sends with each exchange, so it crosses unreadable to anyone but that
-   copy, whatever the transport; beside it, signed, travels what the receiving server keeps
-   while the copy is locked (S11.9.1). A **first full pull**, or a large change, travels
+   copy, whatever the transport; beside it, signed, travels its **registry**, what the
+   receiving server reads and keeps (S11.9.1): how far the change reaches, the source's
+   release, each item's id, kind, owner and the people it names, what is removed, and each
+   file to fetch by its id, its name, and the length and SHA-256 of the sealed blob as it
+   travels. The source seals a file the same way each time it is asked for, so the blob that
+   crosses is always the one its registry names. A **first full pull**, or a large change, travels
    **oldest to newest** across every shared item together, so the copy fills from its
    earliest records and is usable, up to a date, while the rest arrives: a change over about
    **4 MB** comes in parts, each whole records up to a date (a day whose records are larger
@@ -34,11 +38,13 @@
    for and holds nothing between them, so a long history costs it one part's memory, and a
    restart on either side carries on from the last part taken. Each change, and
    each part, is **signed by the source's link key**, so the receiver can check it again when
-   it applies it later. The receiver keeps its last copy in the link's encrypted **linked
+   it is applied later. The receiver keeps its last copy in the link's encrypted **linked
    copy** (S11.9) and shows its age (*as of 2 hours ago*). Pulls run whether or not anyone has
-   unlocked the copy. A receipt that doesn't come with its change never holds the change back:
-   the change is applied without it, the receipt shows as *not arrived*, and it is asked for
-   again at each exchange (`docs/link-protocol.md` §4.3.5). Whatever fails in an exchange is
+   unlocked the copy. A file that does not come with its change, or comes damaged (not the
+   sealed length and hash its registry names), never holds the change back: the change is
+   applied without it, the file shows as *not arrived*, and it is fetched again at each
+   exchange, a damaged one named by its name on the link (`docs/link-protocol.md` §4.3.5).
+   Whatever fails in an exchange is
    recorded on the link and alerted (S12.11.1): a peer that doesn't answer as *unreachable*,
    one that answers but whose data is refused here as *refusing*, and one that refuses what
    this server sent as *refused by* it (S11.7). When the source
