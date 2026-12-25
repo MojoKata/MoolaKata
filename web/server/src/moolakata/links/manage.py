@@ -650,8 +650,11 @@ def exchange(srv, link_id: str) -> None:
 
 def _exchange(srv, link_id: str) -> None:
     from ..ui.prices import apply_egress
-    from . import receive
+    from . import receive, workers
 
+    # A copy its worker refused as a later release's starts over now, so this exchange asks
+    # for everything (S11.9.11).
+    workers.started_over(srv, link_id)
     with srv.db.read(unscoped="links.manage: exchange") as s:
         link = _get(s, link_id)
         if link.state not in ("active", "pending", "paused"):
@@ -985,6 +988,7 @@ def answer_exchange(
     # exchange reads that change again and delivers them again (link-protocol.md §4.3.4); the
     # sweep takes their files (S11.9.6.6).
     DELIVERED.take(link.id)
+    workers.started_over(srv, link.id)  # a copy refused as a later release's (S11.9.11)
     with srv.db.tx(unscoped="links.manage: answer exchange") as s:
         row = _get(s, link.id)
         have, last = body.get("have"), row.pendingUpTo

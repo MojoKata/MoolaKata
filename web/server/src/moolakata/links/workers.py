@@ -416,8 +416,9 @@ def opened(srv, link) -> Worker:
         out = w.job("open", link=link.id, key=key, private=private, way=way_of(srv, link))
         if out.get("error") == "later":
             # Written by a later release than its source now runs: its worker's folder starts
-            # over, and everything is asked for (S11.9.11).
-            start_over(srv, link.id)
+            # over, and everything is asked for (S11.9.11), at the link's next exchange, as no
+            # read of the window writes (`started_over`).
+            LATER.add(link.id)
             raise WindowError(
                 409,
                 "copy-later",
@@ -439,12 +440,41 @@ def own_code(code) -> str:
 def way_of(srv, link) -> str:
     """The direction the peer's changes and files are sealed for, which their sealing names:
     from the peer to this server (link-protocol.md §4.4)."""
-    from .keys import direction, fingerprint, public_of, unb64
+    from .keys import direction, fingerprint, own_public, unb64
 
-    # This server's link key is made the first time it is needed.
-    with srv.db.tx(unscoped="links.workers: way") as s:
-        own = public_of(s, srv.keys.secrets)
-    return direction(fingerprint(unb64(link.peerKey)), fingerprint(own))
+    return direction(fingerprint(unb64(link.peerKey)), own_public(srv)[1])
+
+
+class Later:
+    """The copies their workers refused as written by a later release, waiting to start over
+    at their link's next exchange."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._links: set[str] = set()
+
+    def add(self, link_id: str) -> None:
+        with self._lock:
+            self._links.add(link_id)
+
+    def take(self, link_id: str) -> bool:
+        with self._lock:
+            if link_id not in self._links:
+                return False
+            self._links.discard(link_id)
+            return True
+
+
+LATER = Later()
+
+
+def started_over(srv, link_id: str) -> bool:
+    """A copy its worker refused as a later release's started over, at its link's exchange
+    (S11.9.11); whether it was."""
+    if not LATER.take(link_id):
+        return False
+    start_over(srv, link_id)
+    return True
 
 
 def start_over(srv, link_id: str) -> None:

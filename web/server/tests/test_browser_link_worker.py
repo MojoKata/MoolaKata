@@ -68,7 +68,7 @@ def test_settings_says_a_release_cant_show_yet_and_allows_downloads(page):
 
 
 def test_settings_says_a_release_runs_here_and_a_full_inbox_waits_for_an_unlock(page):
-    _links(page, inboxFull="waiting for an unlock", waiting=1000)
+    _links(page, inboxFull="inbox full: waiting for an unlock", waiting=1000)
     try:
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
@@ -118,6 +118,27 @@ def test_settings_says_a_full_inbox_its_worker_couldnt_apply_is_tried_again(page
             "No more data is pulled until its changes are applied: its worker could not apply "
             "them, and each exchange tries again. What is shared and removed still arrives, and "
             "the next pull after the changes are applied carries on from here.",
+        )
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(page):
+    # S11.9.5.5: locked, and no worker for its release, the pill names both steps, the unlock
+    # first.
+    both = "inbox full: waiting for an unlock, and allow downloads in Settings › Linked Servers"
+    _links(page, inboxFull=both, waiting=1000)
+    try:
+        visit(page, "/ui/settings/links")
+        row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+        pill = row.locator('[data-help="inbox-full"] .pill')
+        expect(pill).to_have_attribute(
+            "data-tip",
+            "Waiting for an unlock, and for the release doe-parents runs: allow downloads in "
+            "Settings › Linked Servers. No more data is pulled until its changes are applied. "
+            "What is shared and removed still arrives, and the next pull after the changes are "
+            "applied carries on from here.",
         )
     finally:
         _unroute(page)
