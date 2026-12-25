@@ -21,7 +21,7 @@ The budget on the left.
 
 ## Refresh
 
-Works the month's figures out again at once; they're kept once worked out, and worked out again
+Works the month's figures out again at once; they are kept once worked out, and worked out again
 on their own when anything they come from changes.
 
 ## Compared with {#compared-with}

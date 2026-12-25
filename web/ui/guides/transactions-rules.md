@@ -10,7 +10,7 @@ list is on the left; the rule you choose is on the right.
 
 A transaction takes the first rule, top to bottom, that it matches, so a narrow rule goes above a
 broad one: `re:^KROGER FUEL` above `kroger`. Move a rule with **↑** and **↓**. While the rule
-you're changing has changes, they and **Apply** are off: save changes first.
+you are changing has changes, they and **Apply** are off: save changes first.
 
 Rules set a category only where there is none, and never touch a split, a transfer between your
 accounts or a trade. They run on every file, statement and connector fetch you import, and on the
@@ -74,7 +74,7 @@ it, and the rules match on the bank's text.
 
 ## Tags
 
-Your own tags, added to each match: _coffee_, _work_. Type one and press Enter or a comma; a name you haven't used makes a new tag when you save.
+Your own tags, added to each match: _coffee_, _work_. Type one and press Enter or a comma; a name you have not used makes a new tag when you save.
 
 ## Delete
 

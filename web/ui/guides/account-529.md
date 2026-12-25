@@ -33,4 +33,4 @@ The day the account was opened: a Roth IRA rollover is possible 15 years on.
 
 ## State tax deduction a year {#state-deduction}
 
-What you expect to deduct on your state return each year. Typed: state rules aren't modeled.
+What you expect to deduct on your state return each year. Typed: state rules are not modeled.

@@ -9,4 +9,4 @@ As the institution's site shows it.
 
 ## As of {#as-of}
 
-The day it's for.
+The day it is for.

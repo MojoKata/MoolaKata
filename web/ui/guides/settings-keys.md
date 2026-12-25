@@ -17,7 +17,7 @@ Passwords are hashed, not encrypted.
 ## Recovery phrase
 
 The master key, written as 12 words. MoolaKata showed it once, on the welcome when the server
-was new, and never shows it again. Without it, the server can't start after a restart, and
+was new, and never shows it again. Without it, the server cannot start after a restart, and
 neither its data nor any backup can be opened. Keep it in two places, one of them offline. Each
 unlock confirms the phrase; check every copy once a year with **Verify Key**. Under it, when the
 phrase was last confirmed and how: by the unlock, with **Verify Key**, or with
@@ -56,8 +56,8 @@ host's own snapshots and backups are copies too, outside this list.
 
 When the last re-encryption finished and why (a rotation, Settings or the host), anything it set
 aside that opened under neither key, and what it did with each copy: a copy left under an old
-key is marked, since it still opens with the old phrase, and one whose database doesn't open
-under its keyring is left as it is. A rotation that didn't finish (the
+key is marked, since it still opens with the old phrase, and one whose database does not open
+under its keyring is left as it is. A rotation that did not finish (the
 keyring stayed under the old phrase) is said here: rotate again.
 
 ## Rotate
@@ -79,7 +79,7 @@ For when the data key may have been read: a memory dump or a debugging session o
 or a master key or recovery phrase that leaked while any copy of the data directory or a backup
 could have been taken with it. It closes nothing made before it: every earlier copy still opens
 with the key it was made under, so a leak also means deleting those copies wherever they are. It
-doesn't change the master key, which **Rotate** does.
+does not change the master key, which **Rotate** does.
 
 ## Scheduled {#scheduled}
 
@@ -93,7 +93,7 @@ How old the master key may get before admins are alerted to rotate it: 12 months
 ## After a restore {#after-restore}
 
 The first unlock after a restore opens every receipt file and secret with the restored keys,
-and lists here what doesn't open: receipts to put back from the host's own backup of the same
+and lists here what does not open: receipts to put back from the host's own backup of the same
 moment, and secrets to enter again. A receipt file that opened under no key was set aside in
 `receipts-set-aside/` in the data directory.
 

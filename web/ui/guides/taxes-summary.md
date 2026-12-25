@@ -21,19 +21,19 @@ a grown child.
 
 Form 8949 and Schedule D as CSV, every sale in the book's taxable accounts by box; a TXF file that
 TurboTax, H&R Block and others import; and a PDF summary for a preparer of what each panel holds,
-with its sources. Each says what it covers and what it doesn't. TXF has no place for a
+with its sources. Each says what it covers and what it does not. TXF has no place for a
 digital asset's box (G to L) or for the codes C (a collectible) and L (a personal-use loss), so
 those sales are left out of it, counted beside it, and entered from the CSV.
 
 ## Accounts Counted
 
 The filers' own accounts, each once even when they share them with each other. **Leave Out** one
-that doesn't belong, and **Count It** to take it back; the panels say what was left out. Only the
+that does not belong, and **Count It** to take it back; the panels say what was left out. Only the
 book's filers change what it counts.
 
 ## Add Account
 
-An account you can see but don't own that belongs in this return, such as a custodial account in a
+An account you can see but do not own that belongs in this return, such as a custodial account in a
 child's name.
 
 ## From Last Year
@@ -68,7 +68,7 @@ nothing is read against it.
 
 ## Dependents
 
-The people the filers claim this year, each with how they're claimed, the months they lived with
+The people the filers claim this year, each with how they are claimed, the months they lived with
 you, whether a student, and their age on Dec 31. **claimed elsewhere** marks someone another
 tax book claims for the same year. A dependent child's unearned income above the year's threshold is
 flagged for Form 8615 (the kiddie tax). A new tax book copies them a year older: **Left out from last

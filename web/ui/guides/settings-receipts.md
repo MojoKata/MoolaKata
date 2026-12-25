@@ -4,7 +4,7 @@ How receipts are kept: encrypted in the data directory, each file once however o
 Backups hold the database alone; the host's own backup of the data directory keeps the files. A
 receipt is a PDF, JPEG, PNG, WebP or HEIC file, checked from its content, never its name.
 
-Reading runs without its file sandbox on a host that doesn't offer Landlock (Linux 5.13 or later,
+Reading runs without its file sandbox on a host that does not offer Landlock (Linux 5.13 or later,
 and a container that allows it): the reader could then open the data directory. It still has no
 network, and it still runs apart from the server. Admins have an alert while it lasts.
 
@@ -31,15 +31,15 @@ jobs finish the receipt in hand first.
 
 ## Reading
 
-The queue: receipts waiting, read, and those that couldn't be read, with the reason on each.
+The queue: receipts waiting, read, and those that could not be read, with the reason on each.
 
 ## Without its file sandbox {#file-sandbox}
 
 Every file someone brings (a receipt, a statement, a photo, an OFX or CSV import) is opened only
-by the reader's own process, never by the server, and that process gives up what it doesn't need
+by the reader's own process, never by the server, and that process gives up what it does not need
 before it reads: it can open no network connection, and on Linux 5.13 or later (Landlock) it
-can't open the data directory either. It uses Landlock wherever the host offers it. On a host
-that doesn't (an older kernel, or a container that doesn't allow it), this section says the
+cannot open the data directory either. It uses Landlock wherever the host offers it. On a host
+that does not (an older kernel, or a container that does not allow it), this section says the
 reader runs without that file sandbox, and admins have an alert while it lasts; the reader still
 has no network and still runs apart from the server.
 

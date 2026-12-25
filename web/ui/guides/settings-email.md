@@ -5,7 +5,7 @@ Until a host is set, each email is written to the `mail` folder in the data dire
 the clear, and listed here for an admin to pass its link on.
 
 Emails go out in the background, so nothing waits on the mail server. They wait in the database,
-which is encrypted. One that can't be sent stays queued and is tried again every five minutes,
+which is encrypted. One that cannot be sent stays queued and is tried again every five minutes,
 until its link expires, or for a day when it has no link; one the server refuses outright is set aside, keeping only who it was for,
 its subject and the error. This section shows the queue and the last error.
 
@@ -48,7 +48,7 @@ the username.
 
 ## Send Test Email
 
-Sends one to your own address now, through the saved settings, and says what failed if it couldn't.
+Sends one to your own address now, through the saved settings, and says what failed if it could not.
 
 ## Written to the mail folder {#written-emails}
 

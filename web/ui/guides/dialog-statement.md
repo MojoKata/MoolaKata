@@ -21,8 +21,8 @@ As the statement shows it. The transactions must add up from the opening balance
 
 ## Include
 
-Untick a line that isn't a transaction (a subtotal, a daily balance). A line marked **duplicate**, already in the
-account, is ticked and can't be unticked: it counts towards the closing balance and isn't added again.
+Untick a line that is not a transaction (a subtotal, a daily balance). A line marked **duplicate**, already in the
+account, is ticked and cannot be unticked: it counts towards the closing balance and is not added again.
 
 On a loan's statement, a ticked line dated before the loan starts is marked **Before the loan
 starts**: saving leaves it out and keeps it with the import, to add once the loan's start date is
@@ -40,13 +40,13 @@ The payee as the statement words it; payee rules tidy it after.
 
 ## Amount
 
-Money in is positive, money out negative. A line whose sign the reader wasn't sure of is marked
+Money in is positive, money out negative. A line whose sign the reader was not sure of is marked
 **its sign was guessed**: check it. Once the
 transactions add up, **Adds up** says yes.
 
 ## Accept difference {#accept-difference}
 
-Import even though they don't add up. The Reconcile tab then shows the difference, until it is found
+Import even though they do not add up. The Reconcile tab then shows the difference, until it is found
 or accepted there.
 
 ## Learning the layout

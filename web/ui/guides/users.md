@@ -30,21 +30,21 @@ passwords.
 
 ## Resend Invitation
 
-A new invitation link, for someone who hasn't joined yet.
+A new invitation link, for someone who has not joined yet.
 
 ## Edit
 
 A user's name and groups, and their email before they join. **two-step** beside a user means they
-sign in with a code from an app; **Reset Two-Step** in Edit turns it off when they've lost the app
+sign in with a code from an app; **Reset Two-Step** in Edit turns it off when they have lost the app
 and their recovery codes.
 
 ## Active {#active}
 
 Off ends the user's sessions at once and stops them signing in; shares they hold give them nothing
-while they're inactive. Users are made inactive, never deleted. The last active admin can't be.
+while they are inactive. Users are made inactive, never deleted. The last active admin cannot be.
 
 ## New Group
 
 A named set of users that any item can be shared with, of any of the eight kinds. **Admins** is
-built in: its members manage users, groups and Settings, and see others' money only when it's
+built in: its members manage users, groups and Settings, and see others' money only when it is
 shared with them.

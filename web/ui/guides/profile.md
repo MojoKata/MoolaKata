@@ -7,7 +7,7 @@ the top right, ends your session in this browser.
 
 ## Change avatar {#avatar}
 
-An image, made small in your browser before it's saved.
+An image, made small in your browser before it is saved.
 
 ## Display name
 
@@ -79,7 +79,7 @@ At least the minimum length, and not a common password. Changing it signs out yo
 ## Two-Step Sign-In {#two-step}
 
 After your password, a code from an authenticator app on your phone, so a stolen password alone
-can't sign in. While it is on, the card shows how many recovery codes are left. **Turn On** shows a
+cannot sign in. While it is on, the card shows how many recovery codes are left. **Turn On** shows a
 QR code to scan; **New Recovery Codes** replaces the ten codes that sign in when the phone is lost.
 Turning it on or off emails you.
 
@@ -93,10 +93,10 @@ Your sign-ins at institutions, kept by the MoolaKata Connector and never by Mool
 driver (Schwab or OFX Direct Connect), the institution accounts the driver
 found, the accounts here it keeps current, and its state from the connector's last report. **New
 Connection** starts one; **Sign In Again** or **Change Credentials** gives the connector new ones,
-sealed in this browser to its key so MoolaKata can't read them; **Remove** (the click asks again)
+sealed in this browser to its key so MoolaKata cannot read them; **Remove** (the click asks again)
 turns its accounts' sync off, and the connector deletes its credentials. A connection that needs a
 sign-in, as Schwab's does each week, alerts you. **sealed** marks new credentials the connector
-hasn't collected yet. With no connector paired, there are none: an admin pairs one under Settings ›
+has not collected yet. With no connector paired, there are none: an admin pairs one under Settings ›
 Connector.
 
 ## Access Tokens {#access-tokens}
@@ -129,7 +129,7 @@ or put them back before choosing another set. Long-run figures, not forecasts.
 
 ## A set's name {#name}
 
-Your own, one per set: two of yours can't share a name, and a name can't be blank.
+Your own, one per set: two of yours cannot share a name, and a name cannot be blank.
 
 ## Expected return {#expected-return}
 

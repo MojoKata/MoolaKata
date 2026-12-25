@@ -7,7 +7,7 @@ ones you count in your totals.
 
 ## New Portfolio
 
-A name, the accounts in it and the benchmark it's compared with.
+A name, the accounts in it and the benchmark it is compared with.
 
 ## Shared portfolios
 

@@ -17,7 +17,7 @@ that day: its **baseline**.
 
 ## Scenarios
 
-Projections that aren't active: what-ifs to compare, such as retiring at 60 against 65, or saving
+Projections that are not active: what-ifs to compare, such as retiring at 60 against 65, or saving
 $500 more a month. **New Projection** starts one.
 
 ## Compare {#compare}
@@ -36,7 +36,7 @@ track** inside the baseline's 10th–90th percentile band, **ahead** above it, *
 Falling behind raises an alert, checked at each month's end. Tracking starts from the baseline, and
 the chart fills in as days pass. One built on a typed amount, or on accounts none of which is left,
 is **untracked**: there is no balance to track it against. In a projection shared with you, you see the status, and the balance of only
-the accounts that are shared with you too; when some aren't, it is marked **partly
+the accounts that are shared with you too; when some are not, it is marked **partly
 shared**, and there is no band to show it against.
 
 ## Show on my Dashboard {#show-on-dashboard}
@@ -61,9 +61,9 @@ the value it starts from, but not their mix: *its mix: not shared with you*.
 
 ## Left Out {#left-out}
 
-What a projection doesn't grow, named under its chart with its value today: a loan, a home, a
+What a projection does not grow, named under its chart with its value today: a loan, a home, a
 car or another item, and options. A projection grows cash, securities and precious metals, the
-money that can be drawn on; a home isn't sold to pay for retirement, and a car loses value.
+money that can be drawn on; a home is not sold to pay for retirement, and a car loses value.
 
 ## Built on
 
@@ -167,7 +167,7 @@ What it pays a month, in today's dollars. Left blank, it is refused.
 
 ## Rises with inflation {#income-inflates}
 
-Social Security does; many pensions don't.
+Social Security does; many pensions do not.
 
 ## For {#beneficiary}
 
@@ -241,7 +241,7 @@ different outlooks, side by side in Compare. Shared with you, it runs on its own
 For the bitcoin in what it is built on: your crypto assumption, or a model others publish. A model
 with bear, base and bull cases shows those three paths instead of a fan; its targets are for a year
 (2030 or 2045), and after it bitcoin grows by the crypto assumption. A model starts from today's
-bitcoin price: with none on the server yet, the model isn't used, and bitcoin grows by the crypto
+bitcoin price: with none on the server yet, the model is not used, and bitcoin grows by the crypto
 assumption. In a projection shared with you without every account it is built on, you see the
 fan, and no model named: they follow the bitcoin in its mix.
 

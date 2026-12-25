@@ -11,7 +11,7 @@ on those days, whatever the month's length.
 usual amount by 5% or more. A payee needs three or more payments at a weekly, two-weekly, twice-monthly,
 monthly, quarterly or yearly interval to show here.
 
-An account of the budget marked **not shared** isn't shared with you: it is a row, by its name, of
+An account of the budget marked **not shared** is not shared with you: it is a row, by its name, of
 what its recurring money in comes to a month, and another of its money out, with no payee or dates.
 
 ## Month
@@ -24,5 +24,5 @@ Which budget.
 
 ## Refresh
 
-Works the month's figures out again at once; they're kept once worked out, and worked out again
+Works the month's figures out again at once; they are kept once worked out, and worked out again
 on their own when anything they come from changes.

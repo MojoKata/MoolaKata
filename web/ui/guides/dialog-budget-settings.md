@@ -35,12 +35,12 @@ Settings instead.
 
 ## Paid from {#paid-from}
 
-The account a card is paid from. Nothing to set: it's learned from the card's payments, so a card
+The account a card is paid from. Nothing to set: it is learned from the card's payments, so a card
 each for two spouses, paid from different accounts, just works. Choose one only where the history is
 mixed.
 
 ## Moved from {#moved-from}
 
 Where money for the reserves held in a savings account moves from, which **Where the Money Is**
-suggests. It's proposed from the account that sends this one the most, and is only a suggestion: a
+suggests. It is proposed from the account that sends this one the most, and is only a suggestion: a
 transfer from any of the budget's accounts counts the same.

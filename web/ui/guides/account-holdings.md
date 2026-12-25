@@ -9,7 +9,7 @@ sale of shares or coins, or an option trade, in this account, its kind chosen in
 opens on the kind the account holds. **▸** at a holding, or Enter on its symbol, opens its lots:
 the day each was acquired, how many, how long held, the term, and the cost basis.
 
-A sale without a lot, or a position the imported history doesn't explain, is counted as a thing to
+A sale without a lot, or a position the imported history does not explain, is counted as a thing to
 check.
 
 ## Day
@@ -38,7 +38,7 @@ old, a price typed over 90 days ago, or a statement value whose next statement i
 
 The last daily refresh asked every price source that serves the holding's kind, and none knew its
 symbol: it is valued from a statement, a typed price or its last trade. Check the symbol on its
-trades; a fund a source doesn't list may need another source in Settings › Prices.
+trades; a fund a source does not list may need another source in Settings › Prices.
 
 ## Cost Basis
 
@@ -52,9 +52,9 @@ more than a year is **long term**, which taxes treat differently.
 
 ## Basis missing
 
-A lot whose cost isn't known yet, such as shares transferred in. Add it from the transaction.
+A lot whose cost is not known yet, such as shares transferred in. Add it from the transaction.
 
 ## Stand-in
 
-A lot made from the broker's position, where the imported history doesn't explain what's held. Its
+A lot made from the broker's position, where the imported history does not explain what is held. Its
 basis is missing until you add the earlier history or the basis.

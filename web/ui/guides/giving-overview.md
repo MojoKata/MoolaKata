@@ -16,7 +16,7 @@ The year shown.
 
 Shown when someone shares their giving plan for the year with you: **Mine** shows your own giving
 and plan, which you may keep in any year; their name shows theirs. A donation or organization you
-add goes into the plan shown; into one shared with you to read, you can't add.
+add goes into the plan shown; into one shared with you to read, you cannot add.
 
 ## Target
 
@@ -26,7 +26,7 @@ never those of the people it is shared with.
 
 ## Given
 
-Everything given this year that counts toward the target: a donor-advised fund once, when it's
+Everything given this year that counts toward the target: a donor-advised fund once, when it is
 funded or when it grants, as the plan says.
 
 ## Pace to Date {#pace}
@@ -35,7 +35,7 @@ Where an even pace to the target would be by today, and how far ahead or behind 
 
 ## Projected Year End {#projected}
 
-What's given, plus the pledges still expected this year: a monthly pledge for this month, less
+What is given, plus the pledges still expected this year: a monthly pledge for this month, less
 what was given to its organization this month, and for each month after; a yearly pledge, less
 what was given to it this year.
 

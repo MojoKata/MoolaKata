@@ -1,12 +1,12 @@
 # New Connection
 
 A sign-in at one institution, kept by the MoolaKata Connector. What you type is encrypted in
-your browser for the connector before it is sent: MoolaKata keeps only what it can't read, until
+your browser for the connector before it is sent: MoolaKata keeps only what it cannot read, until
 the connector collects it, and never shows it back. Sealing asks for your password again when it
 was given over 10 minutes ago, and waits until an admin has confirmed the connector's pairing.
 
 Until an admin confirms that the paired connector is the household's own (Settings › Connector), no
-sign-in is sealed for it. A browser that can't seal credentials (its WebCrypto lacks the key
+sign-in is sealed for it. A browser that cannot seal credentials (its WebCrypto lacks the key
 exchange they need): choose the stricter way, where an admin types them on the connector's host.
 
 ## Institution {#driver}
@@ -53,7 +53,7 @@ to the OFX server.
 
 ## App key {#schwab-app-key}
 
-Your Schwab developer account's app key, which the driver signs in with. It isn't a secret: the
+Your Schwab developer account's app key, which the driver signs in with. It is not a secret: the
 sign-in is.
 
 ## Sealed for {#sealed-for}
@@ -65,7 +65,7 @@ nothing MoolaKata or anyone else changes later can send it elsewhere.
 ## How you sign in {#how-you-sign-in}
 
 **Here, sealed for the connector**: the usual way; your browser encrypts what you type to the
-connector's key, and MoolaKata can't open it. **An admin types it on the connector's host**: the
+connector's key, and MoolaKata cannot open it. **An admin types it on the connector's host**: the
 stricter way; the dialog shows the command, and MoolaKata never handles the credentials at all.
 
 ## App secret {#schwab-app-secret}
@@ -78,7 +78,7 @@ for the connector with the sign-in, never seen by MoolaKata.
 Schwab signs you in on its own page. Once the connector has the app key, it reports that page's
 address, and **Sign In Again** links to it: open it, sign in, then paste here the address your
 browser lands on. It carries the sign-in for the connector; sealed here like a password. Schwab's
-lasts seven days, so you'll be asked again each week.
+lasts seven days, so you will be asked again each week.
 
 ## Username
 

@@ -31,7 +31,7 @@ from the earliest one reported, standing in for history before the first import,
 
 ## Mismatch
 
-When they differ, the window between the last matching balance and this one is searched for what's
+When they differ, the window between the last matching balance and this one is searched for what is
 suspect: identical rows on one day, amounts that changed between imports, gaps, and the first row
 where a CSV's running balance parts from MoolaKata's, named by its date, payee and amount:
 **Open** shows it, and the transactions around it are the ones to check.

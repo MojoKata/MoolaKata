@@ -13,7 +13,7 @@ eye (you can read it) or a pencil (you can change what it holds).
 
 ## Import
 
-OFX, QFX or CSV from your bank or broker. Importing the same file again adds only what's new.
+OFX, QFX or CSV from your bank or broker. Importing the same file again adds only what is new.
 
 ## New Account
 
@@ -25,8 +25,8 @@ When the account last changed: its newest import or transaction.
 
 ## Mismatch
 
-A balance the institution reported doesn't match MoolaKata's for that day. Open the account's
-**Reconcile** tab to see what's suspect. **Balance needed** means its next statement or import is overdue.
+A balance the institution reported does not match MoolaKata's for that day. Open the account's
+**Reconcile** tab to see what is suspect. **Balance needed** means its next statement or import is overdue.
 
 ## Share
 

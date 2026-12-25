@@ -27,7 +27,7 @@ The month this review is of: last month unless you pick another.
 Records who reviewed the month, and when, with its figures then as each person the budget is shared
 with sees them. A reviewed month whose figures later change (a late transaction, a recategorized
 one, a move in it) is flagged **changed** to each person whose own figures changed, with what
-changed, until it's reviewed again: a planned line's spending or plan, spending outside the plan,
+changed, until it is reviewed again: a planned line's spending or plan, spending outside the plan,
 the uncategorized count, what left or entered the budget, and each of the month's totals (spent,
 income, saved, To Budget) that changed. Months are never locked.
 

@@ -20,13 +20,13 @@ a dividend, shares moved in or out, coins received as income (staking, rewards: 
 the day's price, no cash), or foreign tax a fund paid.
 
 A **Reinvested dividend** is the dividend and the shares it bought, typed once: it records both,
-the dividend coming in and the buy going out, so don't type the dividend separately. A sweep's
+the dividend coming in and the buy going out, so do not type the dividend separately. A sweep's
 is recorded as interest; a money market fund's is a dividend, as any fund's is. Changing it
 changes its dividend, and deleting either deletes both.
 
 Each kind has its own fields: a trade its quantity, price and fees; shares moved in their lots
 and basis; money in its contribution year and source. Switching the kind clears what the new one
-doesn't have.
+does not have.
 
 ## Symbol
 
@@ -52,13 +52,13 @@ that value is their basis. For foreign tax: what the fund paid abroad, as money 
 
 ## Fees
 
-Commission and fees, 0 for none: a trade starts at 0, and left blank they're refused.
+Commission and fees, 0 for none: a trade starts at 0, and left blank they are refused.
 
 ## Lots
 
 A sale lists the lots held on its date: when each was bought, how many are held, their cost, and
 whether a sale that day is long or short term. Type how many to take from each to pick them
-(specific identification): the sale takes those, and what isn't picked goes by the account's lot
+(specific identification): the sale takes those, and what is not picked goes by the account's lot
 method, named under the lots: FIFO, LIFO or HIFO; first in when the account uses specific
 identification, or average cost for a listed share. Leave them empty and the account's lot method
 chooses. A lot a wash sale split is shown whole, and a pick takes from both parts. A fund's or
@@ -142,9 +142,9 @@ your own private tags come off.
 ## Reimbursable
 
 Spending someone pays back: an employer's expense, a roommate's half. It keeps its category, for taxes
-and reports, and budgets don't count it while it's awaited. It's listed under **Reimbursements** on
+and reports, and budgets do not count it while it is awaited. It is listed under **Reimbursements** on
 Budgets, where a deposit that may pay it back is offered to pair; the paired part of the deposit
-isn't income. A split transaction is marked whole or part by part, never both.
+is not income. A split transaction is marked whole or part by part, never both.
 
 ## Reimbursable amount
 

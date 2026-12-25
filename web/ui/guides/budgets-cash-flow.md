@@ -2,11 +2,11 @@
 
 The month's income on the left flowing into what it was spent on, by top-level category, and what
 was saved. Only categorized transactions in the budget's accounts count; transfers between your
-accounts don't.
+accounts do not.
 
 ![Budgets: Cash Flow](shots/budgets-cash-flow.png)
 
-A reserve is listed here once it has an account it's held in, given with **Edit Plan**; a card once
+A reserve is listed here once it has an account it is held in, given with **Edit Plan**; a card once
 it is among the budget's accounts.
 
 ## Month
@@ -19,5 +19,5 @@ Which budget.
 
 ## Refresh
 
-Works the month's figures out again at once; they're kept once worked out, and worked out again
+Works the month's figures out again at once; they are kept once worked out, and worked out again
 on their own when anything they come from changes.

@@ -7,7 +7,7 @@ phrase, or when the yearly reminder says it is time.
 
 ## Current recovery phrase
 
-The server's 12 words, as they are now, with your password: a session someone took over can't
+The server's 12 words, as they are now, with your password: a session someone took over cannot
 change the phrase the household holds. Four letters of each word are enough. A wrong phrase counts like a wrong password.
 
 ## Do You Have the Recovery Phrase? {#lost-phrase}
@@ -16,7 +16,7 @@ change the phrase the household holds. Four letters of each word are enough. A w
 replaced by rotating. A **break-glass code** stands in
 for it: run `docker compose exec moolakata moolakata keys break-glass` on the host and type the
 code it shows. It works once, for 15 minutes, and every admin is told one was asked for. Once
-the server stops, a lost phrase can't be replaced, so rotate now.
+the server stops, a lost phrase cannot be replaced, so rotate now.
 
 ## Break-glass code
 
@@ -35,7 +35,7 @@ Shown once: write the 12 words on paper, in order, and keep two copies in two pl
 them offline. Keep the old phrase too until every copy made under it is gone, the host's own
 snapshots and backups among them.
 
-## I've written down the 12 words {#phrase-written}
+## I have written down the 12 words {#phrase-written}
 
 **Continue** waits for this tick, and then asks for three of the words back.
 

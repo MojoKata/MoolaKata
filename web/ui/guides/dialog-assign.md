@@ -13,4 +13,4 @@ balances; **Spread by Balance** spreads it so again. Change any line, or empty i
 
 ## Kept as the account's own {#own}
 
-Savings that aren't the reserves'.
+Savings that are not the reserves'.

@@ -1,7 +1,7 @@
 @@ overview
 
 > Vehicles, depreciated each year until a valuation replaces it. A loss on selling one you drove
-> isn't deductible.
+> is not deductible.
 
 @@ settings
 

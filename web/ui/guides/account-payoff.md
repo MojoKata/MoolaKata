@@ -1,6 +1,6 @@
 # Account: Payoff
 
-The payoff planner: what overpaying would do, against the schedule. It's worked out again as you
+The payoff planner: what overpaying would do, against the schedule. It is worked out again as you
 leave each field, from the loan's terms and the payments made so far; a field marked leaves it as it
 was until it is corrected.
 
@@ -88,8 +88,8 @@ The asset class for the comparison; its expected return is yours, from Profile â
 
 ## Saved Plans
 
-Plans kept for this loan. **Show** puts one back in the form. **Follow** makes it the plan you're
-following: from that day, the loan's Overview shows whether what you've overpaid is ahead of it or
+Plans kept for this loan. **Show** puts one back in the form. **Follow** makes it the plan you are
+following: from that day, the loan's Overview shows whether what you have overpaid is ahead of it or
 behind.
 
 ## Plan name

@@ -2,7 +2,7 @@
 
 ## Name
 
-What it's called.
+What it is called.
 
 ## Accounts
 

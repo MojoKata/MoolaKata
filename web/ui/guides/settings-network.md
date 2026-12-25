@@ -2,10 +2,10 @@
 
 Which addresses may reach each part of this server. Each list holds address ranges, one per
 line, as `192.168.1.0/24` or a single address; an empty list allows any address. A change
-applies to the next request. Addresses outside a list get *not found*, as if the path didn't
+applies to the next request. Addresses outside a list get *not found*, as if the path did not
 exist. `/healthz` and `/demo` answer any address. Admins only.
 
-The lists are kept in the database, which can't be read while the server is locked. So until the
+The lists are kept in the database, which cannot be read while the server is locked. So until the
 phrase is given, the locked screen and the unlock answer any address that reaches the listener:
 the reverse proxy in front of MoolaKata, and the host's firewall, are what limit them.
 

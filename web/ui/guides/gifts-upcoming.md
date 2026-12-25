@@ -1,7 +1,7 @@
 # Gifts: Upcoming
 
 Each gift plan you give in whose date falls in the next 60 days: its budget, the gifts planned so
-far, and for each receiver what's planned and what's still missing.
+far, and for each receiver what is planned and what is still missing.
 
 ![Upcoming occasions](shots/gifts-upcoming.png)
 

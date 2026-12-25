@@ -1,7 +1,7 @@
 # Portfolios
 
 The portfolios shared with you: their value, holdings and returns by period. Each names every
-account in it; one marked **not shared** isn't shared with you, and is left out of the figures.
+account in it; one marked **not shared** is not shared with you, and is left out of the figures.
 Everything here is read only and comes from that household's server; nothing is worked out again
 here.
 

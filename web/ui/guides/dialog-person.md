@@ -37,7 +37,7 @@ whoever added them makes them private, and never someone who uses this server.
 
 ## Their relationships {#their-relationships}
 
-Their family and friends, entered and worked out, as of today. How they're related to you is worked
+Their family and friends, entered and worked out, as of today. How they are related to you is worked
 out from relationships.
 
 ## Delete Person
@@ -45,4 +45,4 @@ out from relationships.
 Deletes them for everyone, asking first. They leave every plan's receivers. Gifts bought, given or
 received stay in the history and spending as _Lisa (deleted)_; ideas and planned gifts for them
 alone go with them, and one for others too loses only them. Their residence periods go with them,
-leaving each home and its sale's time lived in. A user's own person isn't deleted here.
+leaving each home and its sale's time lived in. A user's own person is not deleted here.

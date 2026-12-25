@@ -41,4 +41,4 @@ each one's spending this year against theirs. A gift counts in its own year.
 ## Activity
 
 Who made, changed, put in, took out or deleted what, and what it became, never the amounts. Seen
-by whoever gives in the plan when it's read, and never by its receivers.
+by whoever gives in the plan when it is read, and never by its receivers.

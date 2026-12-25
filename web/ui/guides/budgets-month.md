@@ -5,7 +5,7 @@ shared: share it with a group at **Write** for a household budget everyone in it
 
 ![Budgets](shots/budgets-month.png)
 
-A scenario is a budget you don't follow; **Make Active** follows it, **Compare** sets it beside the
+A scenario is a budget you do not follow; **Make Active** follows it, **Compare** sets it beside the
 one you do.
 
 ## Month
@@ -19,7 +19,7 @@ Which budget, when you have more than one or others share theirs with you.
 
 ## Refresh
 
-Works the month's figures out again at once; they're kept once worked out, and worked out again
+Works the month's figures out again at once; they are kept once worked out, and worked out again
 on their own when anything they come from changes.
 
 ## Spent
@@ -72,7 +72,7 @@ twelfth of its plan's year each month.
 
 ## Saved
 
-Money put away rather than spent: a transfer to an investment or savings account the budget doesn't
+Money put away rather than spent: a transfer to an investment or savings account the budget does not
 count, filed under a _Savings_ category, and a loan's principal. A plan line on a savings category
 shows how much you meant to put away.
 
@@ -89,7 +89,7 @@ move in a past month changes that month and what carries after it.
 
 ## Left or Entered the Budget
 
-Transfers between one of the budget's accounts and one it doesn't count. With a category they count
+Transfers between one of the budget's accounts and one it does not count. With a category they count
 like any transaction: to a brokerage account as _Savings › Investing_, in from savings as income.
 Without one they count nowhere until you sort them. Those of an account not shared with you are
 one amount each way under its name, and **Sort** is off: only someone it is shared with sorts them.
@@ -106,4 +106,4 @@ the plan; only its owner chooses its accounts or shares it.
 ## Uncategorized
 
 Transactions in the budget's accounts with no category yet, or with a split that has none. One left
-out of this budget isn't counted. Sort them on the Transactions screen, and they count.
+out of this budget is not counted. Sort them on the Transactions screen, and they count.

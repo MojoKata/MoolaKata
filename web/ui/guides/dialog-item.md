@@ -1,7 +1,7 @@
 # An Item
 
 A physical asset, in three tabs. **General**: what it is, when and how it was acquired, its cost
-basis, and how it's valued. **Valuation**: its value over time, its valuations, a property's
+basis, and how it is valued. **Valuation**: its value over time, its valuations, a property's
 improvements, its photos and documents, and its sale, once it is added. **Notes**: anything else.
 
 Without a valuation, an item counts at its cost basis, depreciated when it depreciates.
@@ -59,7 +59,7 @@ Only an item valued by depreciation has one: valued otherwise, it is cleared.
 ## Date acquired {#acquired-on}
 
 The day it was bought, given or inherited. A sale's holding period starts here, except for a gift
-held since the giver's day, and an inherited item, which is long-term whenever it's sold.
+held since the giver's day, and an inherited item, which is long-term whenever it is sold.
 
 ## How acquired {#acquired-how}
 
@@ -84,7 +84,7 @@ A property's costs at purchase that add to its basis.
 
 ## Insured value
 
-What it's insured for, to compare with what it's worth.
+What it is insured for, to compare with what it is worth.
 
 ## Residence Periods {#residence-periods}
 
@@ -92,7 +92,7 @@ When a home was someone's main home: each period, for each person, from the day 
 the day they moved out; no end means up to the sale. Choose who under *Who*: a period is added for
 each, and the same span for several people shows as one line. Its ✎ opens a line to change it: the
 change is made for those left chosen, so when one person moves out first, open the line, leave
-only them chosen and give their end; everyone else's period stays as it was. A home with an open period, unsold, is the main home today. When it's sold,
+only them chosen and give their end; everyone else's period stays as it was. A home with an open period, unsold, is the main home today. When it is sold,
 Taxes shows each person's years lived in within the five years before the sale, beside the years
 owned; whether the sale's gain is excluded is the preparer's to decide. A person's periods never
 overlap, in this home or any other of the household's, yours or not (one main home at a time:
@@ -101,9 +101,9 @@ it; changing the date acquired or the sale day is refused while a period falls o
 
 ## Selling premium {#sell-premium}
 
-What you'd expect over spot when selling, in percent; under spot is a negative. 0% by default.
+What you would expect over spot when selling, in percent; under spot is a negative. 0% by default.
 
-## Where it's kept {#location}
+## Where it is kept {#location}
 
 A safe, a bank box, a vault.
 
@@ -121,7 +121,7 @@ The policy that covers it.
 
 ## Used personally
 
-A car, a home, a watch you wear. A loss when it's sold isn't deductible.
+A car, a home, a watch you wear. A loss when it is sold is not deductible.
 
 ## Value over time
 
@@ -147,7 +147,7 @@ this server.
 The day it was sold, the proceeds and the fees (0 for none), each needed, recorded when you save
 the item; **Undo Sale** takes it back, also when you save. The gain or loss is realized and
 shown in Taxes. A sale of metals or collectibles is marked **collectible**: taxed as a collectible,
-flagged on Form 8949. One of property you used yourself is marked **personal**: a loss on it isn't
+flagged on Form 8949. One of property you used yourself is marked **personal**: a loss on it is not
 deductible.
 
 ## Notes

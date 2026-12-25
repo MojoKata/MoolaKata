@@ -18,7 +18,7 @@ At the top of the sidebar, and sent to linked servers with the avatar.
 
 ## Household avatar
 
-An image, made a small square in your browser before it's saved. **Remove**
+An image, made a small square in your browser before it is saved. **Remove**
 goes back to initials on a color. Shown at the top of the sidebar, and sent to linked servers.
 
 ## Household initials

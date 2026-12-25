@@ -13,9 +13,9 @@ The year shown.
 
 Shown when someone shares their giving plan for the year with you: **Mine** shows your own giving,
 their name theirs. What you add goes into the plan shown; into one shared with you to read, you
-can't add.
+cannot add.
 
 ## Grants
 
 Each grant from the fund, pending until the fund pays it. Whether the fund counts toward the target
-when it's funded or when it grants is the giving plan's choice; a dollar counts once either way.
+when it is funded or when it grants is the giving plan's choice; a dollar counts once either way.

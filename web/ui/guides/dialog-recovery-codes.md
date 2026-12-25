@@ -7,6 +7,6 @@ Print them or keep them in a password manager, somewhere safe away from the phon
 New codes replace the old ones, which no longer work. Profile shows how
 many are left; make new ones before they run out.
 
-## I've saved the recovery codes {#codes-saved}
+## I have saved the recovery codes {#codes-saved}
 
 **Done** waits for this tick.
