@@ -106,6 +106,7 @@ def as_jane(base: str):
         pg = ctx.new_page()
         pg.problems = []
         pg.api_times = deque()
+        track_requests(pg)
         pg.on("request", lambda r: "/ui/api/" in r.url and pg.api_times.append(time.monotonic()))
         pg.on("pageerror", lambda e: pg.problems.append(f"page error on {pg.url}: {e}"))
         pg.on(
@@ -132,6 +133,29 @@ def as_jane(base: str):
         pg.base = base
         yield pg
         browser.close()
+
+
+def track_requests(pg) -> None:
+    """What the page asked for and has no answer to yet, and what failed: a screen that
+    draws nothing names what it waited on (See GH #998)."""
+    pg.in_flight = {}
+    pg.failed = deque(maxlen=10)
+    pg.on("request", lambda r: pg.in_flight.__setitem__(r, time.monotonic()))
+    pg.on("requestfinished", lambda r: pg.in_flight.pop(r, None))
+
+    def failed(r) -> None:
+        pg.in_flight.pop(r, None)
+        pg.failed.append(f"{r.url}: {r.failure}")
+
+    pg.on("requestfailed", failed)
+
+
+def stalled(pg) -> str:
+    now = time.monotonic()
+    waiting = sorted(
+        (f"{r.url.removeprefix(pg.base)} for {now - t:.0f} s" for r, t in pg.in_flight.items()),
+    )
+    return f"waiting on {waiting}, failed {list(pg.failed)}, problems {pg.problems}"
 
 
 @pytest.fixture(scope="module")
@@ -228,7 +252,7 @@ def visit(page, path: str) -> None:
         page.wait_for_selector(".content > *", timeout=60000)
     except Exception:
         page.screenshot(path=str(Path(__file__).parent.parent / ".pytest_cache" / "stuck.png"))
-        raise AssertionError(f"{path} drew nothing in 60 s") from None
+        raise AssertionError(f"{path} drew nothing in 60 s: {stalled(page)}") from None
     # Settled, so the next screen never tears this one down half-loaded (S17.5.8).
     settle(page, path)
 

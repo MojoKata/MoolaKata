@@ -197,3 +197,85 @@ def test_behind_a_proxy_the_allowed_ranges_check_the_address_it_forwards(server,
     server.config = dataclasses.replace(server.config, mode="tls")
     with new_client(server) as c:
         assert answer(c, **forwarded) == (404, "not-found")
+
+
+def test_the_data_version_moves_only_once_another_connection_has_committed(server):
+    """What every request reads is read again once a write has committed (S16.14, R3.7): the
+    data version stays while nothing is written, moves for a write by the server's own
+    transactions and for one by any other connection, and its connection closes with the
+    store's."""
+    from sqlalchemy import text
+
+    db = server.db
+    first = db.version()
+    assert db.version() == first
+    with db.read(unscoped="test") as s:
+        s.execute(text("SELECT count(*) FROM Setting")).scalar()
+    assert db.version() == first, "a read moved it"
+    with db.tx(unscoped="test") as s:
+        s.execute(text("CREATE TABLE probe998 (x)"))
+    second = db.version()
+    with db.engine.begin() as conn:
+        conn.execute(text("INSERT INTO probe998 VALUES (1)"))
+    third = db.version()
+    assert len({first, second, third}) == 3
+    watch = db._watch
+    db.dispose()
+    assert db._watch is None and watch.dbapi_connection is None
+
+
+def test_the_address_ranges_are_read_from_the_database_again_only_after_a_write(
+    server, admin_client, monkeypatch
+):
+    """S16.14: the ranges are asked for by every request, a page's files included, on the
+    event loop (See GH #998): a request with no write committed since the last read reads no
+    Setting, and the next request after a save, or after a write by any other connection,
+    reads what it changed."""
+    from edits import save_settings
+    from sqlalchemy import text
+
+    reads = []
+    real = server.db.read
+
+    def counted(*a, **kw):
+        reads.append(kw.get("unscoped"))
+        return real(*a, **kw)
+
+    assert server.network_ranges()["link"] == []
+    monkeypatch.setattr(server.db, "read", counted)
+    for _ in range(3):
+        assert server.network_ranges()["link"] == []
+    assert reads == []
+    assert save_settings(admin_client, {"networkLinkRanges": ["10.0.0.0/8"]}).status_code == 200
+    reads.clear()
+    assert server.network_ranges()["link"] == ["10.0.0.0/8"]
+    assert server.network_ranges()["link"] == ["10.0.0.0/8"]
+    assert reads == ["app: network ranges"]
+    with server.db.engine.begin() as conn:
+        conn.execute(
+            text("UPDATE Setting SET value = :v WHERE key = 'networkLinkRanges'"),
+            {"v": '["192.168.0.0/16"]'},
+        )
+    assert server.network_ranges()["link"] == ["192.168.0.0/16"]
+
+
+def test_a_store_opened_again_has_its_ranges_read_from_it(server):
+    """A store opened again (an unlock after a restart) is a database of its own: the ranges
+    the last one gave are never answered for it, even at the same data version."""
+    server.network_ranges()
+    db, version, _ = server._ranges
+    server._ranges = (object(), version, {"app": ["10.0.0.0/8"], "link": [], "connector": []})
+    assert server.network_ranges()["app"] == []
+    assert server._ranges[0] is db
+
+
+def test_the_apps_files_are_served_on_the_event_loop():
+    """A page's files are answered on the event loop, never on a worker thread behind the
+    API's requests (`static.Static.file`, See GH #998)."""
+    import inspect
+
+    from moolakata import static
+
+    routes = static.router(static.Static("0.0.0", dev=False)).routes
+    files = next(r for r in routes if r.path == "/ui/v/{version}/{rel:path}")
+    assert inspect.iscoroutinefunction(files.endpoint)

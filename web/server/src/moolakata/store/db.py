@@ -3,6 +3,7 @@ keys on, a 10-second busy timeout. A unit of work is `Database.tx()` (BEGIN IMME
 `Database.read()` (PRAGMA query_only, which refuses any write)."""
 
 import logging
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -122,6 +123,19 @@ class Database:
         # Told, after each write commits, what it touched (written.py): the server tells the
         # people who read it on the live stream (S12.6).
         self.on_commit: Callable[[dict], None] | None = None
+        # A connection of its own that only asks the data version (`version`), made on first use.
+        self._watch = None
+        self._watch_lock = threading.Lock()
+
+    def version(self) -> int:
+        """A number that moves once any connection, this process's or another's, has committed
+        a write: SQLite's data_version, asked on a connection that never writes. Asked in
+        microseconds, with no transaction, so what is read for every request is read again
+        only once a write has committed, and still live on the next request (R3.7)."""
+        with self._watch_lock:
+            if self._watch is None:
+                self._watch = self.engine.raw_connection()
+            return self._watch.driver_connection.execute("PRAGMA data_version").fetchone()[0]
 
     @staticmethod
     def _scope(s: Session, user: str | None, unscoped: str | None) -> None:
@@ -176,6 +190,11 @@ class Database:
             yield s
 
     def dispose(self) -> None:
+        with self._watch_lock:
+            if self._watch is not None:
+                # Checked out for good: back to the pool, for the engine's dispose to close.
+                self._watch.close()
+                self._watch = None
         self.engine.dispose()
 
 

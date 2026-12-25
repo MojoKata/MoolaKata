@@ -101,6 +101,10 @@ class Server:
     # counts it moved (S12.1.1.1); one count at a time, so the last kept is the newest.
     badges_sent: dict[str, dict[str, int]] = field(default_factory=dict)
     badges_lock: threading.Lock = field(default_factory=threading.Lock)
+    # Settings › Network as last read: its store, that store's data version then, the ranges.
+    _ranges: tuple[Any, int, dict[str, list[str]]] | None = field(
+        default=None, init=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         self.jobs = Jobs(
@@ -227,15 +231,26 @@ class Server:
         return (mb + FORM_MB) * 1024 * 1024
 
     def network_ranges(self) -> dict[str, list[str]]:
-        """Settings › Network (S16.14), read for each request."""
+        """Settings › Network (S16.14), as they are for this request. Asked for every request,
+        a page's files included, on the event loop: so read again only once a write has
+        committed (`Database.version`), not a transaction each time, which held up every
+        request behind it and left a page's files waiting under load (See GH #998)."""
         if self.store is None:
             return {}
-        with self.db.read(unscoped="app: network ranges") as s:
-            return {
+        db = self.db
+        version = db.version()
+        held = self._ranges
+        if held is not None and held[0] is db and held[1] == version:
+            return held[2]
+        with db.read(unscoped="app: network ranges") as s:
+            ranges = {
                 "app": settings.get(s, "networkAppRanges"),
                 "link": settings.get(s, "networkLinkRanges"),
                 "connector": settings.get(s, "networkConnectorRanges"),
             }
+        # Read after the version: a write committed in between is read already, or moves it.
+        self._ranges = (db, version, ranges)
+        return ranges
 
     def session_max_age(self) -> int:
         if self.store is None:
