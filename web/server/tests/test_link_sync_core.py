@@ -510,7 +510,7 @@ def test_a_change_is_under_way_only_by_a_cursor_kept_whole(kept, want):
 
 
 def _order(done: int, last=None):
-    return changes._Order(done, last)
+    return copyapply.Order(done, last)
 
 
 def test_the_copy_takes_the_next_part_of_a_change_under_way_or_a_change_from_the_last_whole():
@@ -537,7 +537,7 @@ def test_the_copy_takes_the_next_part_of_a_change_under_way_or_a_change_from_the
     ],
 )
 def test_the_copy_refuses_a_change_out_of_order(change):
-    with pytest.raises(changes.ChangeError, match="doesn't follow"):
+    with pytest.raises(changes.ChangeError, match="does not follow"):
         _order(10).follow(change, False)
 
 

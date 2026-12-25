@@ -27,6 +27,8 @@ NO_RELEASE = {
     "releaseNotice": None,
     "downloadsAllowed": False,
     "inboxFull": None,
+    "workerBytes": 0,
+    "workerLarge": False,
 }
 
 
@@ -89,7 +91,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
     assert r.status_code == 200, r.text
     now[0] = 1600.0
     copy_engine(server, keyed)  # opened, as its worker opens it
-    size, receipts = copies.size(server, keyed)
+    size, receipts, worker = copies.size(server, keyed)
     assert size > 0
 
     for _ in range(2):
@@ -106,6 +108,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
             "unlockedAt": _iso(T0),
             "locksInSeconds": 60 * 60 - 600,
             **NO_RELEASE,
+            "workerBytes": worker,
         }
         assert got[bare]["linkedCopy"] == {
             "keyMadeAt": None,

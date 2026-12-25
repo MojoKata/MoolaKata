@@ -584,6 +584,9 @@ def place_arrived(srv, link_id: str) -> None:
 
     if srv.copies.get(link_id, for_person=False) is None:
         return
+    with srv.db.read(unscoped="links.receive: place arrived") as s:
+        if s.scalars(select(LinkFile.id).where(LinkFile.linkId == link_id)).first() is None:
+            return  # no file of the copy's: nothing to start a worker for
     with srv.copies.applying(link_id):
         with srv.db.read(unscoped="links.receive: place arrived") as s:
             link = s.get(Link, link_id)

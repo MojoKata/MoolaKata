@@ -495,6 +495,7 @@ def forward(
     body: bytes = b"",
     accept: str = "application/json",
     page: tuple[tuple[str, str], ...] = (),
+    items: list[str] | None = None,
 ):
     """A read of the linked window, reverse-proxied to the worker of the copy's release:
     returns its status, the headers it set that this server passes, and its body, a piece at a
@@ -509,7 +510,14 @@ def forward(
         method=method,
         path=path,
         query=query,
-        headers=[["mk-viewer", viewer], ["accept", accept], *([k, v] for k, v in page)],
+        headers=[
+            ["mk-viewer", viewer],
+            ["accept", accept],
+            *([k, v] for k, v in page),
+            # The items this server names the person for, which bound what the copy shows
+            # them (S11.9.7).
+            *([["mk-items", json.dumps(sorted(items))]] if items is not None else []),
+        ],
         body=base64.b64encode(body).decode(),
     )
     if "error" in out:

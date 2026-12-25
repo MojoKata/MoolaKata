@@ -748,7 +748,7 @@ def test_a_linked_receipts_type_comes_from_its_bytes(tmp_path):
         ("Rcpt_b", png(), "image/png"),
     ):
         path = tmp_path / f"{fid}.mkr"
-        sealed.write(path, sealed.seal(public, sealed.RECEIPT, "s>r", fid, [data]))
+        sealed.write(path, sealed.seal(public, sealed.FILE, "s>r", fid, [data]))
         assert changes._type_of(copy, "s>r", fid, path) == (kind or "application/octet-stream")
         assert changes._type_of(copy, "r>s", fid, path) == "application/octet-stream", (
             "sealed for one direction, it opens for no other"
@@ -1440,7 +1440,7 @@ def test_the_limits_fit_the_paths_a_receipt_travels(pair, monkeypatch):
 
     key = X25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     for n in (0, 1, sealed.CHUNK - 1, sealed.CHUNK, sealed.CHUNK + 1, 3 * sealed.CHUNK + 7):
-        out = b"".join(sealed.seal(key, sealed.RECEIPT, "l", "f", [b"x" * n]))
+        out = b"".join(sealed.seal(key, sealed.FILE, "l", "f", [b"x" * n]))
         assert len(out) == sealed.sealed_size(n), n
     assert sealed.max_receipt() <= middleware.IN_FLIGHT
     # A linked server's receipt body may be the largest, whatever this server's own setting.
@@ -1744,7 +1744,7 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
         serve, "removals_for", lambda srv, link_id: (changes.sign(own_a, beyond), [])
     )
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "change 0 comes over a paused link but holds more than removals and narrowings"
+    why = "Change 0 holds more than removals and narrowings: a paused link takes only those."
     assert out["refusal"] == why
     assert out["failingSince"] is None and out["state"] == "active"
     # The side that answers refuses a delivered change that doesn't check, and says so too.
@@ -1780,7 +1780,7 @@ def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(a
 
     monkeypatch.setattr(manage, "call", call)
     out = cb.post(f"/ui/api/settings/links/{b_id}/pull").json()
-    why = "change 0 comes over a paused link but holds more than removals and narrowings"
+    why = "Change 0 holds more than removals and narrowings: a paused link takes only those."
     assert out["refusal"] == why and out["state"] == "active"
     with a.db.read(unscoped="test") as s:
         assert s.get(Link, a_id).peerRefusal is None, "not told"

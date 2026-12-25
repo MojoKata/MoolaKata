@@ -364,9 +364,10 @@ def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> 
     with srv.db.read(user=c.id) as s:
         _open(srv, s, c, link_id)
         link = s.get(Link, link_id)
+        named = _named_for(s, link_id, c.id)
     try:
         status, headers, pieces = workers.forward(
-            srv, link, c.id, request.method, request.url.path, request.url.query
+            srv, link, c.id, request.method, request.url.path, request.url.query, items=named
         )
     except workers.WindowError as e:
         raise Problem(e.status, e.code, e.message) from None
@@ -376,6 +377,22 @@ def _window(request: Request, c: Caller, link_id: str, stream: bool = False) -> 
     if stream:
         return StreamingResponse(pieces, status_code=status, headers=passed)
     return Response(workers.body_of(pieces), status_code=status, headers=passed)
+
+
+def _named_for(s, link_id: str, user_id: str) -> list[str]:
+    """The items a link brought in that name this user, as the main database knows them
+    (`LinkedItem`), never as the copy says (S11.9.7): the copy's worker shows them no other."""
+    return [
+        rid
+        for rid, viewers in s.execute(
+            ordered(
+                select(LinkedItem.remoteId, LinkedItem.viewers).where(LinkedItem.linkId == link_id),
+                "default",
+                model=LinkedItem,
+            )
+        )
+        if user_id in json.loads(viewers)
+    ]
 
 
 def _refused(status: int, body: bytes) -> Problem:
