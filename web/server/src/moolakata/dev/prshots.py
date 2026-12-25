@@ -29,7 +29,7 @@ def fork_of(url: str) -> str:
     """owner/repo from a remote's address, ssh or https."""
     m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", url)
     if not m:
-        sys.exit(f"origin isn't a GitHub repository: {url}")
+        sys.exit(f"origin is not a GitHub repository: {url}")
     return m.group(1)
 
 
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit(f"no such file: {', '.join(missing)}")
     names = [f.name for f in a.files]
     if len(set(names)) != len(names):
-        sys.exit("two files with one name: they'd overwrite each other in the folder")
+        sys.exit("two files with one name: they would overwrite each other in the folder")
     fork = fork_of(run("git", "remote", "get-url", "origin"))
     run("git", "-c", "protocol.version=0", "fetch", "-q", "origin", BRANCH, check=False)
     parent = run("git", "rev-parse", "-q", "--verify", f"origin/{BRANCH}", check=False)

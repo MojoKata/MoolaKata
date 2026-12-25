@@ -157,7 +157,7 @@ def _token_editable(ctx, record_id: str) -> AccessToken:
 
 
 def _token_update(ctx, t: AccessToken, body: TokenRecord) -> None:
-    raise refuse(None, "token-fixed", "A token isn't changed: revoke it and make another.")
+    raise refuse(None, "token-fixed", "A token is not changed: revoke it and make another.")
 
 
 def _token_delete(ctx, t: AccessToken) -> None:

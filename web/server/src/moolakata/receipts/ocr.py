@@ -166,7 +166,7 @@ def text_layer(data: bytes) -> list[str] | None:
     try:
         pdf = pdfium.PdfDocument(data)
     except Exception:
-        raise ReadError("the PDF can't be opened") from None
+        raise ReadError("the PDF cannot be opened") from None
     try:
         texts = [pdf[i].get_textpage().get_text_range() for i in range(len(pdf))]
     finally:
@@ -231,7 +231,7 @@ def _read_pdf(data: bytes, pages: int, check: bool) -> Read:
     try:
         pdf = pdfium.PdfDocument(data)
     except Exception:
-        raise ReadError("the PDF can't be opened") from None
+        raise ReadError("the PDF cannot be opened") from None
     lines: list[str] = []
     text_pages: list[tuple[int, list[str]]] = []
     ocred = 0
@@ -275,5 +275,5 @@ def read(data: bytes, media_type: str, pages: int = MAX_PAGES, check: bool = Fal
     except ReadError:
         raise
     except Exception as e:
-        raise ReadError(f"the image can't be opened ({type(e).__name__})") from None
+        raise ReadError(f"the image cannot be opened ({type(e).__name__})") from None
     return Read(_ocr([img]), "ocr", engine_name())

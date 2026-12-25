@@ -165,7 +165,7 @@ def _setting_current(ctx, row: Setting) -> dict:
 
 def _setting_update(ctx, row: Setting, body: SettingRecord) -> None:
     if body.key != row.key:
-        raise refuse("key", "setting-fixed", "Can't change a setting's key.")
+        raise refuse("key", "setting-fixed", "Cannot change a setting's key.")
     _setting_apply(ctx, row, body, new=False)
 
 
@@ -253,7 +253,7 @@ def _settings_after(ctx) -> None:
         # At the key this save changed: sign-up turned on, or what it needs taken away.
         key = next(k for k in ("signupEnabled", *missing) if k in notes["ids"])
         message = (
-            "Can't turn on sign-up yet: it sends links by email. Set up SMTP "
+            "Cannot turn on sign-up yet: it sends links by email. Set up SMTP "
             "and the public URL first."
         )
         refuse_all([FieldError(key, "signup-needs-email", message, notes["ids"][key])])
@@ -1104,7 +1104,7 @@ def rotate(body: RotateIn, request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     made = srv.rotations.get(body.token)
     if made is None:
-        raise Problem(410, "phrase-gone", "That phrase isn't on offer now: show a new one.")
+        raise Problem(410, "phrase-gone", "That phrase is not on offer now: show a new one.")
     words_wrong(made, body.words)
     choices = _copies_choices(srv, dict(body.copies))
     with guarded(request, c.user.username) as address:
@@ -1122,9 +1122,11 @@ def rotate(body: RotateIn, request: Request, c: Caller = Depends(admin)):
                 count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
             if how == "break-glass":
                 raise refuse(
-                    "code", "code-wrong", "That code isn't the one issued, or it expired.", 403
+                    "code", "code-wrong", "That code is not the one issued, or it expired.", 403
                 )
-            raise refuse("phrase", "phrase-wrong", "That isn't this server's recovery phrase.", 403)
+            raise refuse(
+                "phrase", "phrase-wrong", "That is not this server's recovery phrase.", 403
+            )
     old_fp = master.fingerprint(srv.store.keys.master_id)
     with srv.maintenance_lock:
         try:
@@ -1229,7 +1231,9 @@ def remove_copy(name: str, body: PhraseIn, request: Request, c: Caller = Depends
         if not right:
             with srv.db.tx(user=c.id) as s:
                 count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
-            raise refuse("phrase", "phrase-wrong", "That isn't this server's recovery phrase.", 403)
+            raise refuse(
+                "phrase", "phrase-wrong", "That is not this server's recovery phrase.", 403
+            )
     found = copies.find(srv.config, name)
     if found is None:
         raise Problem(404, "not-found", "No such copy.")
@@ -1373,7 +1377,7 @@ def backup_copies(body: CopiesIn, request: Request, c: Caller = Depends(admin)):
                 with srv.db.tx(user=c.id) as s:
                     count_failure(s, srv.sign_in, c.user.username, address, s.get(User, c.id))
                 raise refuse(
-                    "phrase", "phrase-wrong", "That isn't this server's recovery phrase.", 403
+                    "phrase", "phrase-wrong", "That is not this server's recovery phrase.", 403
                 )
     with srv.db.tx(user=c.id) as s:
         settings.put(s, "backupCopies", value, c.id)
@@ -1393,7 +1397,7 @@ def backup_now(request: Request, c: Caller = Depends(admin)):
     srv = server(request)
     job = srv.jobs.create("backup", c.id)
     if not srv.tasks.run_now("backups", srv.jobs.follow(job)):
-        raise Problem(503, "not-available", "Backups can't run right now.")
+        raise Problem(503, "not-available", "Backups cannot run right now.")
     with srv.db.tx(user=c.id) as s:
         activity.record(s, "backups.started", actor=c.id, for_admins=True)
     return accepted(job)

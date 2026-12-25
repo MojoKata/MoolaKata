@@ -407,7 +407,7 @@ def to_attach(s: Session, user_id: str, receipt_id: str, field: str = "receiptId
         raise refuse(
             field,
             "receipt-read-only",
-            "That receipt is shared with you to read: it can't be attached to anything else.",
+            "That receipt is shared with you to read: it cannot be attached to anything else.",
             403,
         )
     return r

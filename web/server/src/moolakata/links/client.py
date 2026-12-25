@@ -18,16 +18,16 @@ _CODE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 UNSIGNED = {429: "limit", 503: "locked", 413: "too-large"}
 # A peer's refusal in this server's own words, by its code (link-protocol.md §7).
 REFUSALS = {
-    "unsigned": "The other server says the call wasn't signed.",
+    "unsigned": "The other server says the call was not signed.",
     "clock-skew": "The other server says this server's time is more than a minute off.",
-    "bad-signature": "The other server didn't accept this server's signature.",
+    "bad-signature": "The other server did not accept this server's signature.",
     "replayed": "The other server says it has seen this call already.",
     "not-linked": "The other server has no link with this one.",
     "limit": "The other server is limiting calls; it is asked again later.",
     "busy": "The other server is pulling from this one; it is asked again at the next exchange.",
     "locked": "The other server is locked; it is asked again at the next exchange.",
     "not-shared": "The other server shares no such file with this one.",
-    "protocol-unsupported": "The other server doesn't answer this protocol.",
+    "protocol-unsupported": "The other server does not answer this protocol.",
     "code-used": "The link code was used, has expired, or was withdrawn.",
     "already-linked": "The two servers are already linked.",
     "change-refused": "The other server refused a change this one sent.",
@@ -183,7 +183,7 @@ def _unreachable(address: str, e: Exception) -> LinkError:
             "the one this link was made with: its admin can read out the new one.",
             offered=e.fingerprint,
         )
-    return LinkError("unreachable", f"{address} didn't answer ({type(e).__name__}).")
+    return LinkError("unreachable", f"{address} did not answer ({type(e).__name__}).")
 
 
 def _own(srv):
@@ -197,7 +197,7 @@ def hello(srv, address: str, pins=None) -> dict:
     except net.httpx.HTTPError as e:
         raise _unreachable(address, e) from None
     if r.status_code != 200:
-        raise LinkError("not-moolakata", f"{address} doesn't answer as a MoolaKata server.")
+        raise LinkError("not-moolakata", f"{address} does not answer as a MoolaKata server.")
     return r.json()
 
 
@@ -264,7 +264,7 @@ def _json(address: str, headers, content: bytes):
         return exactjson.loads(content)
     except ValueError:
         raise LinkError(
-            "not-moolakata", f"{address} answered with a body that isn't JSON."
+            "not-moolakata", f"{address} answered with a body that is not JSON."
         ) from None
 
 

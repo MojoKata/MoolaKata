@@ -303,7 +303,7 @@ def _whole_contracts(out: ParsedFile) -> None:
             continue
         if r.quantity != r.quantity.to_integral_value():
             raise ReadError(
-                f"{sec.symbol or sec.name} on {r.date:%b %-d, %Y}: {abs(r.quantity)} isn't a "
+                f"{sec.symbol or sec.name} on {r.date:%b %-d, %Y}: {abs(r.quantity)} is not a "
                 "whole number of contracts. Fix the file, or record it on Positions."
             )
 

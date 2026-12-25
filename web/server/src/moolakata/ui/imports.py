@@ -320,7 +320,7 @@ async def upload(
                 raise Problem(
                     415,
                     "statements-off",
-                    "Statements aren't read on this server: import OFX, QFX or CSV files.",
+                    "Statements are not read on this server: import OFX, QFX or CSV files.",
                 )
         job = srv.jobs.create("import", c.id)
         _pool.submit(_run_statement, srv, job, account_id, c.id, data, file.filename or "", media)
@@ -390,7 +390,7 @@ def _read(srv, job: Job, data: bytes, media: str) -> tuple[list[str], str] | Non
         srv.jobs.update(
             job,
             state="failed",
-            error={"code": "statement-unreadable", "message": f"Couldn't read it: {outcome[1]}."},
+            error={"code": "statement-unreadable", "message": f"Could not read it: {outcome[1]}."},
         )
         return None
     return outcome[1], outcome[2]
@@ -660,7 +660,7 @@ def _run_brokerage(srv, job, s, account, user_id, data, name, lines, method) -> 
             lines,
             method,
             "brokerage-photo",
-            "A photo of a brokerage statement isn't read: its tables don't survive OCR "
+            "A photo of a brokerage statement is not read: its tables do not survive OCR "
             "reliably. Upload the PDF to have it read, or keep this one.",
         )
         return True
@@ -826,7 +826,7 @@ def save_brokerage(
         raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
     bad = next((r for r in body.rows if r.include and r.kind not in CASH_KINDS), None)
     if bad is not None:
-        raise refuse("rows", "row-not-cash", "Trades aren't added here: enter them as trades.")
+        raise refuse("rows", "row-not-cash", "Trades are not added here: enter them as trades.")
     for i, p in enumerate(body.positions):
         if not p.label.strip():
             # Kept by its name (S1.3.3.8.2): a blank one is refused, never kept unnamed. The
@@ -1608,12 +1608,12 @@ def _left_out_delete(ctx, x: ImportLeftOut) -> None:
 
 
 def _left_out_kept(ctx, *_args) -> None:
-    raise refuse(None, "left-out-kept", "Can't add a row left out here: it is kept by its import.")
+    raise refuse(None, "left-out-kept", "Cannot add a row left out here: it is kept by its import.")
 
 
 def _left_out_unchanged(ctx, *_args) -> None:
     raise refuse(
-        None, "left-out-unchanged", "Can't change a row left out: add it, or leave it out."
+        None, "left-out-unchanged", "Cannot change a row left out: add it, or leave it out."
     )
 
 

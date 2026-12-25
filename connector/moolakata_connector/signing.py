@@ -60,7 +60,7 @@ def verify_answer(
         t = int(h["mk-conn-time"])
         sig = unb64(h["mk-conn-signature"])
     except KeyError, ValueError:
-        raise Refused("answer-unsigned", "The server's answer wasn't signed.") from None
+        raise Refused("answer-unsigned", "The server's answer was not signed.") from None
     if abs(time.time() - t) > SKEW:
         raise Refused("clock-skew", "The server's clock is more than a minute off.")
     try:
@@ -70,5 +70,5 @@ def verify_answer(
         )
     except InvalidSignature:
         raise Refused(
-            "bad-signature", "The answer isn't signed by the server paired with."
+            "bad-signature", "The answer is not signed by the server paired with."
         ) from None

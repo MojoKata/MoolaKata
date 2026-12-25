@@ -140,7 +140,7 @@ def settle(
 
     c = contract_of(s, inst.id)
     if c is None:
-        raise refuse("instrumentId", "not-an-option", "That isn't an option.")
+        raise refuse("instrumentId", "not-an-option", "That is not an option.")
     replay = repo.load(s, account).replay()
     held = replay.quantity(inst.id)
     if not held:

@@ -219,7 +219,7 @@ def _new_id(ctx: Ctx, kind: Kind, record_id: str) -> None:
     made = ids.time_of(record_id)
     if abs(made - clock.now()) > CLOCK_SLACK:
         raise refuse(
-            "id", "id-clock", "Can't save: this computer's clock is off by more than a day."
+            "id", "id-clock", "Cannot save: this computer's clock is off by more than a day."
         )
     if ctx.s.get(kind.entity, record_id) is not None:
         raise refuse("id", "id-taken", "This id is already taken.", status=409)
@@ -445,7 +445,7 @@ def save(body: SaveIn, request: Request, c: Caller = Depends(caller)):
             saved, ctx = apply(s, c, request, body)
     except IntegrityError as e:
         raise Problem(
-            422, "reference-missing", "A change refers to a record that doesn't exist."
+            422, "reference-missing", "A change refers to a record that does not exist."
         ) from e
     for fn in ctx._after.values():
         fn()

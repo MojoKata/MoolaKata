@@ -46,7 +46,7 @@ def _v(value, what: str) -> str:
         text.encode("cp1252")
     except UnicodeEncodeError:
         raise Unsendable(
-            f"the {what} holds a character an OFX request can't carry: nothing was sent"
+            f"the {what} holds a character an OFX request cannot carry: nothing was sent"
         ) from None
     if any(ch in text for ch in "\r\n"):
         raise Unsendable(f"the {what} holds a line break: nothing was sent")
@@ -152,7 +152,7 @@ class OfxDirect(Driver):
             if code.group(1) == "3000":
                 return Result(
                     "failing",
-                    "the institution asks for a second factor, which OFX Direct Connect can't "
+                    "the institution asks for a second factor, which OFX Direct Connect cannot "
                     "give: download its files and upload them instead",
                 )
             return Result("failing", f"the OFX server refused (code {code.group(1)})")

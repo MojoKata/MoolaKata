@@ -346,7 +346,7 @@ def _check_saving_until(s, user_id: str, inputs: dict) -> list[FieldError]:
         ]
     if p.birthYear is None:
         # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
-        words = f"{p.name}'s birth year isn't set: choose a date, or set it."
+        words = f"{p.name}'s birth year is not set: choose a date, or set it."
         return [FieldError("inputs.until.personId", "input-invalid", words)]
     # The target date is a date by now: the inputs' check refuses one that isn't.
     if p.birthYear + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
@@ -366,7 +366,7 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
     if "age" in until:
         if school["birthYear"] is None:
             # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
-            words = f"{school['name']}'s birth year isn't set: choose a date."
+            words = f"{school['name']}'s birth year is not set: choose a date."
             return [FieldError("inputs.until.age", "input-invalid", words)]
         if until["age"] >= int(inputs["startAge"]):
             return [
@@ -835,7 +835,7 @@ def _unseen(s, user_id: str, p: Projection, built) -> list[str]:
 def _projection_update(ctx, p: Projection, body: ProjectionRecord) -> None:
     s, c = ctx.s, ctx.caller
     if body.goal != p.goal:
-        raise refuse("goal", "goal-fixed", "Can't change a projection's goal: make another.")
+        raise refuse("goal", "goal-fixed", "Cannot change a projection's goal: make another.")
     before = json.loads(p.inputs)
     kept = before.get("beneficiary")
     kept_people = [x.get("personId") for x in before.get("people") or [] if isinstance(x, dict)]
@@ -1081,7 +1081,7 @@ def _assumptions_update(ctx, row: AssumptionSet, body: AssumptionsRecord) -> Non
         raise refuse(
             "isDefault",
             "default-kept",
-            "Can't unset the default: make another set the default first.",
+            "Cannot unset the default: make another set the default first.",
             409,
         )
     row.name = body.name.strip()
@@ -1099,7 +1099,7 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
         raise refuse(
             None,
             "default-kept",
-            "Can't delete the default set: make another set the default first.",
+            "Cannot delete the default set: make another set the default first.",
             409,
         )
     q = select(Projection).where(Projection.ownerId == c.id, Projection.deleted == false())
@@ -1110,7 +1110,7 @@ def _assumptions_delete(ctx, row: AssumptionSet) -> None:
     ]
     if using:
         names = gifts._and(sorted(p.name for p in using))
-        them = "they’ll" if len(using) > 1 else "it’ll"
+        them = "they will" if len(using) > 1 else "it will"
         default = assumptions.name_of(s, c.id)
         ctx.ask("set-in-use", f"{names} {'use' if len(using) > 1 else 'uses'} it: "
                 f"{them} follow your default, {default}.")  # fmt: skip
@@ -1248,9 +1248,9 @@ class FigureRecord(Model):
 
 def _figure_check(body: FigureRecord):
     if body.year not in taxtables.SHIPPED:
-        raise refuse("year", "year-unknown", "That year's tables don't ship with this release.")
+        raise refuse("year", "year-unknown", "That year's tables do not ship with this release.")
     if body.key not in taxtables.SHIPPED[body.year]:
-        raise refuse("key", "figure-not-of-year", "That year doesn't ship it.")
+        raise refuse("key", "figure-not-of-year", "That year does not ship it.")
     try:
         value = taxtables.check(body.key, body.value)
     except taxtables.Invalid as e:
@@ -1317,7 +1317,7 @@ def _figure_editable(ctx, record_id: str) -> TaxFigure:
 
 def _figure_update(ctx, row: TaxFigure, body: FigureRecord) -> None:
     if (body.year, body.key) != (row.year, row.key):
-        raise refuse("key", "figure-fixed", "Can't move a correction to another figure or year.")
+        raise refuse("key", "figure-fixed", "Cannot move a correction to another figure or year.")
     value = _figure_check(body)
     row.value, row.changedById = exactjson.dumps(value), ctx.caller.id
     _figure_noted(ctx, row)
@@ -1476,7 +1476,7 @@ def _model_figure_editable(ctx, record_id: str) -> ModelFigure:
 
 def _model_figure_update(ctx, row: ModelFigure, body: ModelFigureRecord) -> None:
     if body.key != row.key:
-        raise refuse("key", "figure-fixed", "Can't move a correction to another figure.")
+        raise refuse("key", "figure-fixed", "Cannot move a correction to another figure.")
     value = _model_figure_check(body)
     row.value, row.changedById = exactjson.dumps(value), ctx.caller.id
     _model_figure_noted(ctx, row)

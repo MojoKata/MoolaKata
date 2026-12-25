@@ -44,7 +44,7 @@ KEEP = {
     "uploads-in-flight": "too many uploads arriving at once",
     "locked": "MoolaKata is locked",
     "not-confirmed": "the pairing's confirmation",
-    "answer-unsigned": "MoolaKata's answer wasn't signed",
+    "answer-unsigned": "MoolaKata's answer was not signed",
     "server-error": "MoolaKata failed; it is logged there",
 }
 
@@ -101,7 +101,9 @@ class Core:
         # is (S18.4.2).
         key = client.server_key(hi)
         if keys.fingerprint(key) != pairing.server_fp:
-            raise ServerError("fingerprint-mismatch", "The server's key isn't the one paired with.")
+            raise ServerError(
+                "fingerprint-mismatch", "The server's key is not the one paired with."
+            )
         self.server = client.Server(pairing, self.transport, key, self._certificate)
 
     def _certificate(self, pinned: str, following: str | None) -> None:
@@ -129,7 +131,7 @@ class Core:
         if keys.fingerprint(key) != c["f"]:
             raise ServerError(
                 "fingerprint-mismatch",
-                "The server at that address doesn't have the key the code names: nothing sent.",
+                "The server at that address does not have the key the code names: nothing sent.",
             )
         private, public = keys.new_sealing_key()
         action_private, action_public = keys.new_action_key()
@@ -186,7 +188,7 @@ class Core:
                         self._attach(self.pairing)
                     self.server.call("/connector/v1/unpaired", key=self._key())
                 except Exception as e:
-                    log.warning("the server wasn't told of the unpairing: %s", e)
+                    log.warning("the server was not told of the unpairing: %s", e)
             cleared = self._forget()
             if reopened:
                 self.vault.lock()
@@ -243,7 +245,7 @@ class Core:
                     self.server.call("/connector/v1/unpaired", key=self.pairing.status)
                     told = True
                 except Exception as e:
-                    log.warning("MoolaKata wasn't told of the reset: %s", e)
+                    log.warning("MoolaKata was not told of the reset: %s", e)
             keys.forget(self.data / "pairing.json")
             (self.data / FORGET).unlink(missing_ok=True)
             self.pairing = self.server = None
@@ -307,7 +309,7 @@ class Core:
             c = self.connections.get(connection_id)
         if c is None:
             raise VaultError(
-                "the connector hasn't heard of that Connection yet: check its id, or try "
+                "the connector has not heard of that Connection yet: check its id, or try "
                 "again after its next report"
             )
         return c
@@ -384,7 +386,7 @@ class Core:
             except Exception as e:
                 raise ServerError(
                     "server-unreachable",
-                    f"MoolaKata at {self.pairing.address} isn't answering ({type(e).__name__}); "
+                    f"MoolaKata at {self.pairing.address} is not answering ({type(e).__name__}); "
                     "waiting for it",
                 ) from e
         with self._lock:
@@ -501,7 +503,7 @@ class Core:
                 key=self._action(),
             )
         except Exception as e:
-            log.warning("MoolaKata wasn't told a box was filed; at its next report: %s", e)
+            log.warning("MoolaKata was not told a box was filed; at its next report: %s", e)
 
     def _due(self, c: ConnectionState) -> bool:
         d = self.drivers.get(c.driver)
@@ -573,7 +575,7 @@ class Core:
                 key=self._action(),
             )
         except Exception as e:
-            log.warning("MoolaKata wasn't told of a sign-in; the report carries it: %s", e)
+            log.warning("MoolaKata was not told of a sign-in; the report carries it: %s", e)
 
     def _post_backlogs(self) -> None:
         """Each file on its own (S18.8, protocol §7): one MoolaKata can't take now waits for a
@@ -632,7 +634,7 @@ class Core:
 def decode_code(code: str) -> dict:
     code = "".join(code.split())
     if not code.startswith("mkp1."):
-        raise ServerError("code-invalid", "That isn't a pairing code: it starts mkp1.")
+        raise ServerError("code-invalid", "That is not a pairing code: it starts mkp1.")
     try:
         out = json.loads(keys.unb64(code[5:]))
     except ValueError:
@@ -652,7 +654,7 @@ def _reaching(address: str):
         yield
     except (OSError, http.client.HTTPException, client.EgressRefused) as e:
         raise ServerError(
-            "server-unreachable", f"MoolaKata at {address} can't be reached: {e}"
+            "server-unreachable", f"MoolaKata at {address} cannot be reached: {e}"
         ) from None
     except signing.Refused as e:
         raise ServerError(e.code, e.message) from None

@@ -96,7 +96,7 @@ def _reads(what: str):
             except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as e:
                 name = what.format(self=self)
                 raise SourceError(
-                    f"{name}'s answer couldn't be read ({type(e).__name__})."
+                    f"{name}'s answer could not be read ({type(e).__name__})."
                 ) from None
 
         return read
@@ -117,7 +117,7 @@ class Esplora:
             r = self.client.get(self.base + path)
         except net.httpx.HTTPError as e:
             # The error's type only: its text may carry the URL, which names an address.
-            raise SourceError(f"{self.base} didn't answer ({type(e).__name__}).") from None
+            raise SourceError(f"{self.base} did not answer ({type(e).__name__}).") from None
         if r.status_code == 429:
             raise SourceError(f"{self.base} asked to slow down (429); it is tried again later.")
         if r.status_code >= 400:
@@ -233,7 +233,7 @@ class Electrum:
                 if not self.testing and seen != (self.cfg.certSha256 or "").lower():
                     s.close()
                     raise CertificateChanged(
-                        "The Electrum server's certificate isn't the one trusted: an admin "
+                        "The Electrum server's certificate is not the one trusted: an admin "
                         "confirms it in Settings › Bitcoin."
                         if self.cfg.certSha256
                         else "Confirm the Electrum server's certificate in Settings › Bitcoin "
@@ -243,7 +243,7 @@ class Electrum:
             self.sock = s
             self.call("server.version", "MoolaKata", "1.4")
         except (OSError, net.EgressRefused) as e:
-            raise SourceError(f"{self.cfg.host}:{self.cfg.port} didn't answer: {e}") from None
+            raise SourceError(f"{self.cfg.host}:{self.cfg.port} did not answer: {e}") from None
 
     def _line(self) -> bytes:
         try:
@@ -276,7 +276,7 @@ class Electrum:
             except ValueError:
                 out = None
             if not isinstance(out, dict):
-                raise SourceError(f"The Electrum server's answer to {method} couldn't be read.")
+                raise SourceError(f"The Electrum server's answer to {method} could not be read.")
             if out.get("id") is None and "method" in out:
                 continue
             if out.get("id") != self.n:
@@ -286,7 +286,7 @@ class Electrum:
             raise SourceError(f"The Electrum server refused {method}: {out['error']}")
         result = out.get("result")
         if want is not None and not isinstance(result, want):
-            raise SourceError(f"The Electrum server's answer to {method} isn't what was asked.")
+            raise SourceError(f"The Electrum server's answer to {method} is not what was asked.")
         return result
 
     def close(self):
@@ -385,7 +385,7 @@ class BitcoinNode:
             r = self.client.post(url, json=body)
         except net.httpx.HTTPError as e:
             raise SourceError(
-                f"The Bitcoin node at {self.url} didn't answer ({type(e).__name__})."
+                f"The Bitcoin node at {self.url} did not answer ({type(e).__name__})."
             ) from None
         if r.status_code == 401:
             raise SourceError("The Bitcoin node refused the RPC user or password.")

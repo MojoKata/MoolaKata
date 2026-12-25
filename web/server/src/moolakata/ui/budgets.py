@@ -1015,7 +1015,9 @@ def _line_update(ctx, ln: BudgetLine, body: LineIn) -> None:
     envelope taken out of the plan with a balance; a line of 0 stays in the plan and keeps its
     balance."""
     if body.budgetId != ln.budgetId or body.categoryId != ln.categoryId:
-        raise refuse("categoryId", "line-fixed", "Can't move a line to another budget or category.")
+        raise refuse(
+            "categoryId", "line-fixed", "Cannot move a line to another budget or category."
+        )
     b, month = _line_checked(ctx, body)
     if month < ln.fromMonth:
         raise refuse("fromMonth", "month-earlier", "Must hold from its own month on.")
@@ -1063,7 +1065,7 @@ def _line_delete(ctx, ln: BudgetLine) -> None:
     raise refuse(
         None,
         "plan-line-delete",
-        "Can't take a plan line out this way: set it to nothing from a month on.",
+        "Cannot take a plan line out this way: set it to nothing from a month on.",
     )
 
 
@@ -2012,7 +2014,7 @@ def _budget_update(ctx, b: Budget, body: BudgetRecord) -> None:
     current = _budget_current(ctx, b)
     if body.method != current["method"]:
         raise refuse(
-            "method", "method-fixed", "Can't change a budget's method: copy it as a scenario."
+            "method", "method-fixed", "Cannot change a budget's method: copy it as a scenario."
         )
     sent = {f for f in ("name", "reserves", "moves") if getattr(body, f) != current[f]}
     access.budget(ctx.s, ctx.caller.id, b.id, "write")
@@ -2096,7 +2098,7 @@ def _move_editable(ctx, record_id: str) -> BudgetMove:
 
 
 def _move_update(ctx, mv: BudgetMove, body: MoveRecord) -> None:
-    raise refuse(None, "move-fixed", "A move isn't changed: delete it, and move again.")
+    raise refuse(None, "move-fixed", "A move is not changed: delete it, and move again.")
 
 
 def _move_delete(ctx, mv: BudgetMove) -> None:
@@ -2227,7 +2229,7 @@ def _ba_current(ctx, m: BudgetAccount) -> dict:
 
 def _ba_update(ctx, m: BudgetAccount, body: BudgetAccountRecord) -> None:
     if body.budgetId != m.budgetId or body.accountId != m.accountId:
-        raise refuse("accountId", "account-fixed", "Can't change a budget account's account.")
+        raise refuse("accountId", "account-fixed", "Cannot change a budget account's account.")
     b = _ba_checked(ctx, body, m.id)
     for f in ("fromMonth", "untilMonth", "paidFromId", "movedFromId"):
         setattr(m, f, getattr(body, f))

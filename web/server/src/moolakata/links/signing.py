@@ -183,7 +183,7 @@ def verify_answer(
         t = int(headers[scheme.h("Time")])
         sig = unb64(headers[scheme.h("Signature")])
     except KeyError, ValueError:
-        raise Refused("answer-unsigned", f"The {who}'s answer wasn't signed.") from None
+        raise Refused("answer-unsigned", f"The {who}'s answer was not signed.") from None
     if abs((now if now is not None else time.time()) - t) > SKEW:
         raise Refused("clock-skew", f"Not accepted: the {who}'s clock is more than a minute off.")
     try:
@@ -191,7 +191,7 @@ def verify_answer(
             sig, _answer_lines(scheme, status, digest or body_hash(body), t, asked)
         )
     except InvalidSignature:
-        raise Refused("bad-signature", f"The answer isn't signed by the {who}.") from None
+        raise Refused("bad-signature", f"The answer is not signed by the {who}.") from None
 
 
 class Nonces:
@@ -252,7 +252,7 @@ def verify_request(
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(sig, msg)
     except InvalidSignature, ValueError:
-        raise Refused("bad-signature", "The call's signature doesn't match its key.") from None
+        raise Refused("bad-signature", "The call's signature does not match its key.") from None
     if not nonces.first(fingerprint(public), nonce):
         raise Refused("replayed", "This call was already made.")
     return Caller(public, nonce)

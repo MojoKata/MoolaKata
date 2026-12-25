@@ -125,7 +125,7 @@ def decode(data: bytes) -> str:
             return data.decode(enc)
         except UnicodeDecodeError:
             continue
-    raise ReadError("The file's text can't be read.")
+    raise ReadError("The file's text cannot be read.")
 
 
 def looks_like_csv(data: bytes) -> bool:
@@ -348,14 +348,14 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             kind = _option_kind(cell(r, "action"))
             if kind is None:
                 raise ReadError(
-                    f"Row {n}: {symbol} is an option, and its action doesn't say whether it "
+                    f"Row {n}: {symbol} is an option, and its action does not say whether it "
                     "opens or closes (Buy to Open, Sell to Close, Expired, Assigned). Record "
                     "it on Positions, or fix the file's action."
                 )
             if quantity is not None and quantity != quantity.to_integral_value():
                 # Contracts are whole (S3.9.1): a part of one is refused, never rounded.
                 raise ReadError(
-                    f"Row {n}: {symbol} is an option, and {abs(quantity)} isn't a whole number "
+                    f"Row {n}: {symbol} is an option, and {abs(quantity)} is not a whole number "
                     "of contracts. Record it on Positions, or fix the file's quantity."
                 )
         elif symbol and quantity and _action_kind(cell(r, "action")) is None:
@@ -363,7 +363,7 @@ def read(data: bytes, mapping: dict) -> ParsedFile:
             # the known words isn't read as cash with the shares left out (R3.11).
             raise ReadError(
                 f"Row {n}: {symbol} moves {abs(quantity)}, and its action "
-                f"({cell(r, 'action') or 'blank'}) doesn't say how (Buy, Sell, Reinvest, "
+                f"({cell(r, 'action') or 'blank'}) does not say how (Buy, Sell, Reinvest, "
                 "Transfer, Split). Record it on Positions, or fix the file's action."
             )
         # A trade's cash follows its action, whatever sign the file wrote: an exchange writes

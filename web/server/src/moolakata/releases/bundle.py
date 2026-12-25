@@ -95,7 +95,7 @@ def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
     except KeyError, ValueError:
         manifest = None
     if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
-        raise BundleError("it isn't a MoolaKata release bundle")
+        raise BundleError("it is not a MoolaKata release bundle")
     if manifest.get("version") != version:
         raise BundleError(f"it is the bundle of another release, not {version}")
     if manifest.get("arch") != arch:
@@ -104,7 +104,7 @@ def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
         raise BundleError(f"it needs Python {manifest.get('python')}, and this server runs another")
     wheels = manifest.get("wheels")
     if not isinstance(wheels, list) or not wheels:
-        raise BundleError("it isn't a MoolaKata release bundle")
+        raise BundleError("it is not a MoolaKata release bundle")
     return manifest
 
 
@@ -155,7 +155,7 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
                 data = f.read() if f else b""
                 if top == "wheels" and rest in wanted:
                     if hashlib.sha256(data).hexdigest() != wanted[rest]:
-                        raise BundleError(f"its wheel {rest} isn't the one its manifest lists")
+                        raise BundleError(f"its wheel {rest} is not the one its manifest lists")
                     seen.add(rest)
                     _wheel_into(data, staging / "site")
                 elif top == "ui" and rest:
@@ -163,7 +163,7 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
                 else:
-                    raise BundleError(f"it holds a file its manifest doesn't list ({m.name})")
+                    raise BundleError(f"it holds a file its manifest does not list ({m.name})")
             if seen != set(wanted):
                 raise BundleError("a wheel its manifest lists is missing")
             if not (staging / "site" / "moolakata").is_dir():
@@ -172,7 +172,7 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
         shutil.rmtree(dest, ignore_errors=True)
         os.replace(staging, dest)
     except tarfile.TarError:
-        raise BundleError("it isn't a MoolaKata release bundle") from None
+        raise BundleError("it is not a MoolaKata release bundle") from None
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return dest

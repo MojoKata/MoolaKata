@@ -147,7 +147,7 @@ def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
         raise refuse(
             None,
             "two-step-not-started",
-            "Can't confirm yet: start setting up two-step sign-in first.",
+            "Cannot confirm yet: start setting up two-step sign-in first.",
             409,
         )
     step = matching_step(seed, code, None)
@@ -155,7 +155,8 @@ def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
         raise refuse(
             "code",
             "code-wrong",
-            "That code isn't right: check the app shows this server's name, and the phone's clock.",
+            "That code is not right: check the app shows this server's name, "
+            "and the phone's clock.",
         )
     secret_repo.put(s, key, "User", user.id, SEED, seed, user.id)
     secret_repo.remove(s, "User", user.id, PENDING_SEED)
@@ -177,7 +178,7 @@ def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
 
 def new_recovery_codes(s: Db, user: User) -> list[str]:
     if not is_on(user):
-        raise refuse(None, "two-step-off", "Can't make new codes: two-step sign-in is off.", 409)
+        raise refuse(None, "two-step-off", "Cannot make new codes: two-step sign-in is off.", 409)
     codes = _new_codes(s, user)
     activity.record(
         s,
@@ -239,7 +240,7 @@ def _tell(s: Db, svc, user: User, what: str, more: str) -> None:
             (
                 f"Hello {user.displayName},\n\nTwo-step sign-in for {user.username} on "
                 f"{settings.get(s, 'serverName')} was just {what}. {more}\n\n"
-                "If you didn't do this, tell an admin.\n"
+                "If you did not do this, tell an admin.\n"
             ),
         ),
     )

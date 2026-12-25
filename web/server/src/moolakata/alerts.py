@@ -311,9 +311,9 @@ def connector(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="connector:silent",
             kind="connector-silent",
-            title="The MoolaKata Connector hasn't been heard from",
+            title="The MoolaKata Connector has not been heard from",
             about=f"Connector · last report {row.lastReportAt:%b %-d, %H:%M} UTC · "
-            "it is stopped, down, or can't reach MoolaKata",
+            "it is stopped, down, or cannot reach MoolaKata",
             link="/ui/settings/connector",
             fix="Connector Settings",
             icon="sync",
@@ -422,7 +422,7 @@ def reader_sandbox(s: Session, server) -> Iterable[Cause]:
             key="reader-sandbox",
             kind="reader-sandbox",
             title="Reading runs without its file sandbox",
-            about="this host doesn't offer Landlock (Linux 5.13 or later, and a container "
+            about="this host does not offer Landlock (Linux 5.13 or later, and a container "
             "that allows it), so a file that exploits a reader could reach the data directory",
             link="/ui/settings/receipts",
             fix="Receipts Settings",
@@ -443,7 +443,7 @@ def email(s: Session, server) -> Iterable[Cause]:
     yield Cause(
         key="mail",
         kind="source-failing",
-        title=f"Email can't be sent: {len(waiting)} waiting",
+        title=f"Email cannot be sent: {len(waiting)} waiting",
         about=f"SMTP · {run.error}",
         link="/ui/settings/email",
         fix="Email Settings",
@@ -517,7 +517,7 @@ def recovery_phrase(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="keys:phrase",
             kind="phrase-check",
-            title="Check the recovery phrase: it's been a year",
+            title="Check the recovery phrase: it has been a year",
             about="type a copy of the phrase into Verify Key, in Settings › Key Storage",
             link="/ui/settings/keys?verify",
             fix="Verify Key",

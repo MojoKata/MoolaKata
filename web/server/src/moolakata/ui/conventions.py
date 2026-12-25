@@ -285,7 +285,7 @@ def _cursor(token: str, model) -> str:
     mark = token.removeprefix(CURSOR)
     prefix = model.__mapper__.local_table.info["prefix"]
     if not token.startswith(CURSOR) or not (mark == NONE or ids.is_id(mark, prefix)):
-        raise refuse("cursorToken", "cursor-invalid", "This list's place isn't one it gave.", 400)
+        raise refuse("cursorToken", "cursor-invalid", "This list's place is not one it gave.", 400)
     return mark
 
 

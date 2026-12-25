@@ -927,7 +927,7 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
                     "givers",
                     "giver-receives",
                     (
-                        f"Can't give: {u.displayName} receives in this plan, and a receiver "
+                        f"Cannot give: {u.displayName} receives in this plan, and a receiver "
                         "is never a giver."
                     ),
                 )
@@ -953,14 +953,14 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
                     "readers",
                     "reader-receives",
                     (
-                        f"Can't include {u.displayName}: someone this plan is for is a "
+                        f"Cannot include {u.displayName}: someone this plan is for is a "
                         "user of their server, and a plan never goes there."
                     ),
                 )
             )
     refuse_all(e)
     if not _givers_left(s, body.givers, body.giverGroups, receiving):
-        raise refuse("givers", "givers-missing", "At least one giver, who isn't a receiver.")
+        raise refuse("givers", "givers-missing", "At least one giver, who is not a receiver.")
 
 
 def _married(s, rec: list[str]) -> bool:
@@ -1271,7 +1271,7 @@ def _budget_current(ctx, b: GiftBudget) -> dict:
 
 def _budget_update(ctx, b: GiftBudget, body: GiftBudgetRecord) -> None:
     if body.planId != b.planId:
-        raise refuse("planId", "budget-fixed", "Can't move a budget to another plan.")
+        raise refuse("planId", "budget-fixed", "Cannot move a budget to another plan.")
     values = _budget_values(ctx, body, b)
     changed = any(getattr(b, k) != v for k, v in values.items())
     for k, v in values.items():
@@ -1793,7 +1793,7 @@ def _gift_line_editable(ctx, record_id: str) -> GiftLine:
 
 def _gift_line_update(ctx, gl: GiftLine, body: GiftLineRecord) -> None:
     if (body.giftId, body.lineId) != (gl.giftId, gl.lineId):
-        raise refuse("lineId", "gift-line-fixed", "Can't move a gift's line to another gift.")
+        raise refuse("lineId", "gift-line-fixed", "Cannot move a gift's line to another gift.")
     _gift_line_checked(ctx, body)
     gl.quantity = body.quantity
 

@@ -56,7 +56,7 @@ def vetted(host: str, port: int) -> str:
             raise EgressRefused(f"{host} resolves to {ip}, not a host address")
         addr = addr or sa[0]
     if addr is None:
-        raise EgressRefused(f"{host} doesn't resolve")
+        raise EgressRefused(f"{host} does not resolve")
     return addr
 
 
@@ -95,7 +95,7 @@ class Answer:
 class CertificateRefused(Exception):
     def __init__(self, fingerprint: str):
         super().__init__(
-            f"MoolaKata's certificate key {fingerprint[:16]} isn't the one this pairing pinned: "
+            f"MoolaKata's certificate key {fingerprint[:16]} is not the one this pairing pinned: "
             "pair again, or wait for the server to announce it"
         )
         self.fingerprint = fingerprint
@@ -248,7 +248,7 @@ class Server:
             self.on_cert(r.cert, None)  # the announced key is in use now
         if r.body and not r.typed_json():
             raise ServerError(
-                "not-moolakata", f"{p.address} answered with a body that isn't JSON.", r.status
+                "not-moolakata", f"{p.address} answered with a body that is not JSON.", r.status
             )
         out = r.json()
         new = out.get("certificate") if isinstance(out, dict) else None
@@ -287,7 +287,7 @@ def _unsigned(r: Answer) -> ServerError:
             signed=False,
         )
     return ServerError(
-        "answer-unsigned", f"MoolaKata's answer ({r.status}) wasn't signed.", r.status, 0, False
+        "answer-unsigned", f"MoolaKata's answer ({r.status}) was not signed.", r.status, 0, False
     )
 
 
@@ -305,7 +305,7 @@ def hello(transport: Transport, address: str, pins=None) -> dict:
     # MoolaKata's hello is a JSON object naming its key, sent as `application/json` (protocol
     # §1.4, §4); anything else, at any status, is some other server.
     if not isinstance(out, dict) or not isinstance(out.get("key"), str):
-        raise ServerError("not-moolakata", f"{address} doesn't answer as a MoolaKata server.")
+        raise ServerError("not-moolakata", f"{address} does not answer as a MoolaKata server.")
     return out
 
 

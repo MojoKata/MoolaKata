@@ -354,7 +354,7 @@ def _strategy_update(ctx, st: Strategy, body: StrategyRecord) -> None:
             raise refuse(
                 fixed,
                 "strategy-fixed",
-                "Can't regroup: its legs change by a roll. Undo it to regroup.",
+                "Cannot regroup: its legs change by a roll. Undo it to regroup.",
             )
     _check_margin(body)
     st.name = (body.name or "").strip()[:80] or None

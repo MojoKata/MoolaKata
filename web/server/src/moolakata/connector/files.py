@@ -51,7 +51,7 @@ def parts(request: Request, body: bytes) -> tuple[bytes, dict]:
             try:
                 meta = json.loads(part.get_payload(decode=True) or b"{}")
             except ValueError:
-                raise ValueError("The meta part isn't JSON.") from None
+                raise ValueError("The meta part is not JSON.") from None
     if not data or not isinstance(meta, dict):
         raise ValueError("A file post carries a file part and a meta part.")
     return data, meta
@@ -73,7 +73,7 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
     name = str(meta.get("fileName") or "file")
     want = meta.get("sha256")
     if isinstance(want, str) and want != hashlib.sha256(data).hexdigest():
-        raise Refused("file-refused", "The file's hash isn't the one its meta names.")
+        raise Refused("file-refused", "The file's hash is not the one its meta names.")
     media = receipts.sniff(data[:16])
     if media is not None:
         return _keep(srv, c, a, data, name, media)

@@ -202,7 +202,7 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
         return {
             "error": (
                 "keys-invalid",
-                "The connector's keys can't be read; update the connector and pair again.",
+                "The connector's keys cannot be read; update the connector and pair again.",
             )
         }
     signatures = {}
@@ -215,7 +215,7 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
         return {
             "error": (
                 "sealing-unsigned",
-                "The sealing key isn't signed by the connector's action key: update it.",
+                "The sealing key is not signed by the connector's action key: update it.",
             )
         }
     if status == caller_public or not (
@@ -225,7 +225,7 @@ def answer_pair(srv, caller_public: bytes, body: dict, version: str | None, prot
         return {
             "error": (
                 "keys-unsigned",
-                "The status and action keys don't sign each other: update the connector.",
+                "The status and action keys do not sign each other: update the connector.",
             )
         }
     now = clock.now()

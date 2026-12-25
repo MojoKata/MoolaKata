@@ -544,7 +544,7 @@ RECEIPT_FIELDS = ("date", "amount", "tax", "payee", "notes")
 
 
 def _receipt_create(ctx, record_id: str, body: ReceiptRecord) -> None:
-    raise refuse(None, "receipt-uploaded", "Can't make a receipt here: upload its file.")
+    raise refuse(None, "receipt-uploaded", "Cannot make a receipt here: upload its file.")
 
 
 def _receipt_current(ctx, r: Receipt) -> dict:
@@ -708,7 +708,7 @@ def _link(ctx, record_id: str) -> ReceiptLink:
 
 
 def _link_update(ctx, ln: ReceiptLink, body: ReceiptLinkRecord) -> None:
-    raise refuse(None, "link-unchanged", "Can't change a link: make one, or take it away.")
+    raise refuse(None, "link-unchanged", "Cannot change a link: make one, or take it away.")
 
 
 def _link_read(ctx, record_id: str) -> ReceiptLinkOut:
@@ -908,7 +908,7 @@ def _line_current(ctx, ln: ReceiptLine) -> dict:
 def _line_update(ctx, ln: ReceiptLine, body: ReceiptLineRecord) -> None:
     """Corrected, it is the person's: a re-reading keeps it (S9.8.6)."""
     if body.receiptId != ln.receiptId:
-        raise refuse("receiptId", "line-fixed", "Can't move a line to another receipt.")
+        raise refuse("receiptId", "line-fixed", "Cannot move a line to another receipt.")
     _line_checked(ctx, body)
     body.description = body.description.strip()
     changed = [f for f in LINE_FIELDS if getattr(body, f) != getattr(ln, f)]
@@ -984,13 +984,13 @@ def receipt_file(receipt_id: str, request: Request, c: Caller = Depends(caller))
         stream = receipts.read_file(srv, r)
         first = next(stream)
     except parsing.ReadError as e:
-        raise Problem(415, "receipt-unshowable", f"The photo can't be shown: {e}") from None
+        raise Problem(415, "receipt-unshowable", f"The photo cannot be shown: {e}") from None
     except (FileError, OSError) as e:
         # The reason, which may name a path on the host, goes to the log only (S13.7.8).
         error_id = new_error_id()
         log.warning("receipt %s unreadable (%s): %s", r.id, error_id, e)
         raise Problem(
-            500, "receipt-unreadable", "The receipt's file can't be read.", error_id=error_id
+            500, "receipt-unreadable", "The receipt's file cannot be read.", error_id=error_id
         ) from None
 
     def body():

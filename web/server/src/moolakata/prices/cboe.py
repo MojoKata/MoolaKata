@@ -102,7 +102,7 @@ class Cboe(TickerSource):
         except Exception as e:
             raise SourceError(f"{self.label} could not be reached ({type(e).__name__})") from None
         if r.status_code in (403, 404):
-            raise NotListed(f"{self.label} doesn't list {symbol}")
+            raise NotListed(f"{self.label} does not list {symbol}")
         if r.status_code >= 400:
             raise SourceError(f"{self.label} answered HTTP {r.status_code}")
         import json

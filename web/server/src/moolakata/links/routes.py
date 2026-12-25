@@ -212,7 +212,7 @@ def deliver(call: Call):
         named = call.request.query_params.getlist("file")
         fid = named[0] if len(named) == 1 else ""
         if not FILE_ID.fullmatch(fid):
-            raise signing.Refused("file-refused", "The file isn't named.")
+            raise signing.Refused("file-refused", "The file is not named.")
         from .copies import incoming_store
         from .receive import keep_delivered
 
@@ -253,7 +253,7 @@ def file(call: Call):
     srv, link = call.srv, call.found
     rid = str(call.json().get("id") or "")
     if not allowed_file(srv, link.id, rid):
-        raise signing.Refused("not-shared", "That receipt isn't shared.")
+        raise signing.Refused("not-shared", "That receipt is not shared.")
     try:
         path, digest = sealed_receipt(srv, link.id, rid)
     except ChangeError as e:

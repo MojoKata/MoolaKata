@@ -343,7 +343,7 @@ def status_rows(st: dict) -> str:
         answered = (
             "· MoolaKata answered"
             if st["reachable"] and not st.get("lastError")
-            else "· MoolaKata isn’t answering"
+            else "· MoolaKata is not answering"
         )
         rows.append(
             '<div class="list-item"><span class="grow">Last report</span>'
@@ -629,12 +629,12 @@ class Handler(BaseHTTPRequestHandler):
         fp = " ".join(fp[i : i + 4] for i in range(0, 16, 4))
         self.html(
             "The vault’s words",
-            "Put these 12 words in your password manager, in order. They’re shown here once.",
+            "Put these 12 words in your password manager, in order. They are shown here once.",
             f'<div class="words">{grid}</div><div class="small dim">Vault <code>{e(fp)}</code> · '
             f'{e(dt.date.today().strftime("%b %-d, %Y"))}</div><div class="notice">A reload, or '
             "another browser, shows other words: only the ones you confirm next open the vault."
             f'</div><form method="post" action="/welcome/check"><input type="hidden" '
-            f'name="token" value="{e(token)}"><button class="btn primary wide">I’ve kept them'
+            f'name="token" value="{e(token)}"><button class="btn primary wide">I have kept them'
             "</button></form>",
         )
 
@@ -643,7 +643,7 @@ class Handler(BaseHTTPRequestHandler):
         offer = self.page.on_offer(token)
         if offer is None:
             self.html(
-                "Those words aren’t on offer",
+                "Those words are not on offer",
                 "An hour passed, or a vault was made with other words meanwhile.",
                 '<form method="post" action="/welcome"><button class="btn primary wide">Show new '
                 "words</button></form>"
@@ -691,7 +691,7 @@ class Handler(BaseHTTPRequestHandler):
             if not _matches(typed[n], form.get(f"word{n + 1}", "").strip().lower())
         ]
         if wrong:
-            self.post_check(form, "Those aren’t the words shown: check them.", 422)
+            self.post_check(form, "Those are not the words shown: check them.", 422)
             return
         core = self.page.core
         if offer.reset:
@@ -700,7 +700,7 @@ class Handler(BaseHTTPRequestHandler):
                 "a reset on its page made the vault %s, from %s; MoolaKata %s",
                 core.vault.fingerprint(),
                 self.client_address[0],
-                "was told" if told else "wasn't told: unpair it in Settings › Connector",
+                "was told" if told else "was not told: unpair it in Settings › Connector",
             )
         else:
             if core.vault.exists():
@@ -800,15 +800,15 @@ def _context(cert: Path, key: Path) -> ssl.SSLContext:
         try:
             load(path.read_bytes())
         except OSError as err:
-            raise Unreadable(f"its {what} can't be read: {path}: {err.strerror}") from None
+            raise Unreadable(f"its {what} cannot be read: {path}: {err.strerror}") from None
         except (ValueError, TypeError) as err:
-            raise Unreadable(f"its {what} can't be read: {path}: {err}") from None
+            raise Unreadable(f"its {what} cannot be read: {path}: {err}") from None
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         context.load_cert_chain(cert, key)
     except ssl.SSLError as err:
-        raise Unreadable(f"its key {key} isn't its certificate's: {err.reason}") from None
+        raise Unreadable(f"its key {key} is not its certificate's: {err.reason}") from None
     return context
 
 

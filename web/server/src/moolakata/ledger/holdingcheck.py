@@ -77,8 +77,8 @@ def compare(ledger, day: dt.date, rows: list, trades: list | None = None) -> lis
             mine = [t for t in trades or [] if t[1] == r.instrumentId]
             one = next((t for t in mine if t[2] == diff), None)
             if one is not None:
-                line.hint = f"the {one[0]:%b %-d} {one[3]} of {abs(one[2])} isn't entered yet"
+                line.hint = f"the {one[0]:%b %-d} {one[3]} of {abs(one[2])} is not entered yet"
             elif mine and sum((t[2] for t in mine), ZERO) == diff:
-                line.hint = "the statement's trades in it aren't entered yet"
+                line.hint = "the statement's trades in it are not entered yet"
         out.append(line)
     return out

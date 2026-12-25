@@ -87,7 +87,7 @@ def ask(path: Path, request: dict) -> dict:
             c.connect(str(path))
         except OSError:
             raise SystemExit(
-                f"the connector isn't running (no socket at {path}); start it first"
+                f"the connector is not running (no socket at {path}); start it first"
             ) from None
         c.sendall(json.dumps(request).encode() + b"\n")
         return json.loads(_recv(c))

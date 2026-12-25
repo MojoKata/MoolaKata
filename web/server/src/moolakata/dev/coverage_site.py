@@ -667,7 +667,7 @@ def build() -> int:
     except (OSError, ValueError) as e:
         if in_ci():
             raise
-        print(f"{base}history.json couldn't be read ({e}); the preview starts without it")
+        print(f"{base}history.json could not be read ({e}); the preview starts without it")
         history = []
     files_file = coverage.OUT / "files.json"
     files = json.loads(files_file.read_text()) if files_file.exists() else []
@@ -677,7 +677,7 @@ def build() -> int:
     except (OSError, ValueError) as e:
         if in_ci():
             raise
-        print(f"the hardening issues couldn't be read ({e}); the preview has none")
+        print(f"the hardening issues could not be read ({e}); the preview has none")
         issues = []
     this = entry(areas)
     this["hardening"] = hardening.entry_figures(areas, files, issues)

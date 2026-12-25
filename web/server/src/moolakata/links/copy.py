@@ -223,7 +223,7 @@ class Copies:
                 if n >= WRONG_IN_A_ROW:
                     self.waiting[(link_id, user_id)] = self.clock() + WAIT_SECONDS
                     self.wrong[(link_id, user_id)] = 0
-                raise CopyError("words-wrong", "Those aren't this copy's words.")
+                raise CopyError("words-wrong", "Those are not this copy's words.")
             self.wrong.pop((link_id, user_id), None)
             if link_id in self.open:
                 self.open[link_id].used = self.clock()

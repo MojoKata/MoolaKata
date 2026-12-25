@@ -106,9 +106,9 @@ def as_jpeg(data: bytes, *, user: str) -> bytes:
     try:
         jpeg = _bytes(out.get("jpeg"), (b"\xff\xd8\xff",), 64 * 1024 * 1024)
     except Malformed, ValueError:
-        raise ReadError("the photo can't be shown") from None
+        raise ReadError("the photo cannot be shown") from None
     if jpeg is None:
-        raise ReadError("the photo can't be shown")
+        raise ReadError("the photo cannot be shown")
     return jpeg
 
 

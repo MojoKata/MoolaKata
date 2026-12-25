@@ -410,7 +410,7 @@ def _copy(c: copies.Copy, choice: str, master_key: bytes, old: bytes, new: bytes
     except WrongKey:
         # Never fatal, as a receipt or a secret under neither key isn't: the copy stays as it
         # is, and the report says so.
-        return "left: its database doesn't open under its keyring"
+        return "left: its database does not open under its keyring"
     return "re-encrypted"
 
 

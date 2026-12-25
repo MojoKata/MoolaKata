@@ -214,7 +214,7 @@ def _refuse(table: Table, wants: str):
     from ..errors import Problem
 
     return Problem(
-        403, "write-refused", f"This change needs {wants} on a {table.name} the user can't."
+        403, "write-refused", f"This change needs {wants} on a {table.name} the user cannot."
     )
 
 

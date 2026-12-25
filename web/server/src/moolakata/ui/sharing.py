@@ -301,10 +301,10 @@ def _grantee(s, c: Caller, body: ShareFields):
                 f"{u.displayName} is on a linked server: shares there are read only.",
             )
         if u.linkId and not sharing.link_live(s, u.linkId):
-            raise refuse("userId", "link-not-active", "That server's link isn't active.")
+            raise refuse("userId", "link-not-active", "That server's link is not active.")
         if not u.active:
             raise refuse(
-                "userId", "user-inactive", f"{u.displayName} is not active and can't be added."
+                "userId", "user-inactive", f"{u.displayName} is not active and cannot be added."
             )
         return s.get(User, u.id)
     g = s.execute(
@@ -321,7 +321,7 @@ def _grantee(s, c: Caller, body: ShareFields):
         # Admins is never a grantee (S10.4): an admin's reach comes from being one.
         raise refuse("groupId", "group-admins", "Not needed: nothing is shared with Admins.")
     if not g.active:
-        raise refuse("groupId", "group-inactive", f"{g.name} is not active and can't be added.")
+        raise refuse("groupId", "group-inactive", f"{g.name} is not active and cannot be added.")
     return s.get(Group, g.id)
 
 
@@ -432,7 +432,7 @@ def _share_update(kind: str, ctx, row: ItemShare, body) -> None:
     was = _share_current(ctx, row)
     fixed = [f for f in ("targetId", "userId", "groupId") if getattr(body, f) != was[f]]
     if fixed:
-        raise refuse(fixed[0], "share-fixed", "Can't move a grant to another item or grantee.")
+        raise refuse(fixed[0], "share-fixed", "Cannot move a grant to another item or grantee.")
     grantee = _grantee(ctx.s, ctx.caller, body)
     _receipts_for(body, grantee)
     if body.includeReceipts and not row.includeReceipts:

@@ -107,7 +107,7 @@ class Copies:
     def _engine(self, link_id: str):
         engine = self.api.state.copies.get(link_id)
         if engine is None:
-            raise LookupError("the copy isn't open")
+            raise LookupError("the copy is not open")
         return engine
 
     def _private(self, link_id: str):

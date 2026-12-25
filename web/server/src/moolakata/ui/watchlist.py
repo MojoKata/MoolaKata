@@ -217,7 +217,7 @@ def _editable(ctx, record_id: str) -> WatchedInstrument:
 
 
 def _update(ctx, w: WatchedInstrument, body: WatchRecord) -> None:
-    raise refuse(None, "watch-fixed", "An entry isn't changed: remove it and add another.")
+    raise refuse(None, "watch-fixed", "An entry is not changed: remove it and add another.")
 
 
 def _delete(ctx, w: WatchedInstrument) -> None:

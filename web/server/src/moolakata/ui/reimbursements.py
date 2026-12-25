@@ -220,7 +220,7 @@ def _pair_editable(ctx, record_id: str) -> Reimbursement:
 
 
 def _pair_update(ctx, r: Reimbursement, body: PairIn) -> None:
-    raise refuse(None, "pairing-fixed", "A pairing isn't changed: unpair it, and pair again.")
+    raise refuse(None, "pairing-fixed", "A pairing is not changed: unpair it, and pair again.")
 
 
 def _unpair(ctx, r: Reimbursement) -> None:

@@ -43,7 +43,7 @@ class CertificateRefused(httpx.ConnectError):
     """A pinned server presented a certificate whose key isn't one pinned for it."""
 
     def __init__(self, fingerprint: str):
-        super().__init__(f"the server's certificate key {fingerprint} isn't the one pinned")
+        super().__init__(f"the server's certificate key {fingerprint} is not the one pinned")
         self.fingerprint = fingerprint
 
 
@@ -305,7 +305,7 @@ class _Transport(httpx.BaseTransport):
         coding = response.headers.get("content-encoding", "identity").strip().lower() or "identity"
         if coding not in CODINGS:
             response.close()
-            raise EncodingRefused(f"{url.host} answered in {coding}, which MoolaKata doesn't read")
+            raise EncodingRefused(f"{url.host} answered in {coding}, which MoolaKata does not read")
         length = response.headers.get("content-length")
         if coding == "identity" and length and length.isdigit() and int(length) > self._max:
             response.close()

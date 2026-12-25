@@ -32,10 +32,10 @@ def parse(text: str) -> dt.timedelta:
     while pos < len(s):
         m = PART.match(s, pos)
         if not m:
-            raise DurationError(f"“{s[pos:].strip()}” isn't a number and a unit (w, d, h or m).")
+            raise DurationError(f"“{s[pos:].strip()}” is not a number and a unit (w, d, h or m).")
         unit = m.group(2).lower()
         if unit not in UNITS:
-            raise DurationError(f"“{m.group(2)}” isn't a unit: use w, d, h or m.")
+            raise DurationError(f"“{m.group(2)}” is not a unit: use w, d, h or m.")
         at = ORDER.index(unit)
         if at == last:
             raise DurationError(f"“{unit}” must be given once.")
