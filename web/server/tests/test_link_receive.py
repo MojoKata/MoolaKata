@@ -849,3 +849,63 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
     assert got["Rcpt_a"][1:] == (2, "peer.test did not answer.")
     assert got["Rcpt_c"][1:] == (0, None) and got["Rcpt_b"][1:] == (0, None)
     assert got["Rcpt_d"][1:] == (1, "x") and got["Rcpt_tried"][1:] == (1, "x")
+
+
+def test_a_fetch_for_a_file_its_change_has_since_removed_keeps_nothing(server):
+    """S11.9.5.2: a file fetched while its record was removed (the registry took it back
+    meanwhile) is no one's: its blob is deleted, and a failure for one records nothing."""
+    link_id, _ = _link(server, **KEYED)
+    blob = copy.private(server.config.data_dir, link_id, "handoff", "files") / "b.mkr"
+    blob.write_bytes(b"x")
+    receive._recorded(server, link_id, {"Rcpt_gone": "b.mkr"}, {"Rcpt_lost": "no answer"})
+    assert not blob.exists()
+    assert _files(server, link_id) == {}
+
+
+def test_a_file_whose_blob_is_gone_is_fetched_again(server, fixed, monkeypatch):
+    """S11.4: whatever took a staged blob, its file is one not arrived, fetched again."""
+    link_id, _ = _link(server, **KEYED)
+    e = _entry("Rcpt_1")
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            LinkFile(
+                linkId=link_id, fileId="Rcpt_1", name=e["name"], blobName="gone.mkr",
+                sealedLength=e["sealedLength"], sealedSha256=e["sealedSha256"],
+            )
+        )  # fmt: skip
+    calls = _peer_files(monkeypatch, {})
+    assert receive.fetch_missing(server, link_id) == 1
+    assert [f for f, _ in calls] == ["Rcpt_1"]
+    blob, tries, why = _files(server, link_id)["Rcpt_1"]
+    assert blob != "gone.mkr" and (tries, why) == (0, None)
+
+
+def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_record_is_left(
+    server, monkeypatch
+):
+    """S11.10.4: with the copy unlocked and no worker for its release, staged files wait to be
+    placed; a file the worker names as bad that has no record here changes nothing."""
+    from moolakata.links import workers
+
+    link_id, _ = _link(server, **KEYED)
+    with server.db.tx(unscoped="test") as s:
+        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1", blobName="a" * 24 + ".mkr"))
+    monkeypatch.setattr(server.copies, "get", lambda lid, for_person=True: object())
+
+    def cannot(srv, link):
+        raise workers.WindowError(409, "cant-show", "downloading it")
+
+    monkeypatch.setattr(workers, "opened", cannot)
+    receive.place_arrived(server, link_id)
+    assert _files(server, link_id)["Rcpt_1"][0] == "a" * 24 + ".mkr", "waits"
+
+    class Worker:
+        def job(self, op, **params):
+            return {
+                "placed": 0,
+                "bad": {"Rcpt_9": "File Rcpt_9 is not the file its change signed."},
+            }
+
+    monkeypatch.setattr(workers, "opened", lambda srv, link: Worker())
+    receive.place_arrived(server, link_id)
+    assert _files(server, link_id) == {"Rcpt_1": ("a" * 24 + ".mkr", 0, None)}

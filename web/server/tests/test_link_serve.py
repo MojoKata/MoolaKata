@@ -954,6 +954,27 @@ def test_a_paused_link_names_the_files_of_the_items_it_removes(server, jane):
     assert gone["removed"] == [a] and gone["filesRemoved"] == [receipt]
 
 
+def test_a_parts_files_stop_at_its_file_bytes_and_their_digests_are_kept_bounded(
+    server, jane, monkeypatch
+):
+    """S11.4, link-protocol.md §4.4.3: a part names files up to PART_FILE_BYTES of their bytes,
+    the next part carrying on with the rest, so sealing a part to name its files' sealed hashes
+    stays short; the digests worked out are kept up to DIGESTS_KEPT, then started afresh."""
+    from moolakata.links import parts, serve
+
+    made = _bart_and_lisa(server, jane)
+    link, a = made["link"], made["account"]
+    saved(attach(jane, _receipt(jane, 77), a, "account"))
+    peer = _paired(server, link)
+    monkeypatch.setattr(parts, "PART_FILE_BYTES", 1)
+    monkeypatch.setattr(serve, "DIGESTS_KEPT", 1)
+    monkeypatch.setattr(serve, "_DIGESTS", {})
+    opened = _opened(server, link, peer, 0, full=True)
+    fetched = [[f["id"] for f in part["fetch"]] for part in opened]
+    assert [len(ids) for ids in fetched if ids] == [1, 1], "a file a part"
+    assert len(serve._DIGESTS) == 1, "kept up to its bound, then started afresh"
+
+
 def test_a_receipt_is_sealed_only_to_a_peer_copys_key(server, jane):
     """S11.9.6, S11.5.1: a receipt crosses sealed to the peer's copy key, opening there to its
     own bytes, with the sealed file's hash to sign; with no copy key yet, or no such receipt,

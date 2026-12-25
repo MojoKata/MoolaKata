@@ -922,3 +922,158 @@ def test_the_worker_runs_as_its_own_program(monkeypatch):
     with pytest.raises(SystemExit) as e:
         runpy.run_module("moolakata.links.worker", run_name="__main__")
     assert e.value.code == 0
+
+
+# --- a copy's worker, in this process: what it refuses, and its edges ---------------------------
+
+
+def _opened_copies(tmp_path):
+    """A copy opened in a worker's `Copies`, in this process, with the window's app."""
+    from moolakata.links import window
+
+    api = window.app()
+    copy = tmp_path / "copy"
+    folders = _copy(copy)
+    copies = worker.Copies({"L": folders}, api)
+    assert "revision" in copies.open("L", f"x'{KEY.hex()}'", PRIVATE.hex(), WAY)
+    return copy, copies, api
+
+
+def _stage_raw(copy: Path, n: int, change: dict) -> str:
+    """A change staged as it came, whatever it holds."""
+    name = f"{n:010d}"
+    changes.keep(copy / "handoff" / "inbox", "L", name, change, PUBLIC)
+    return name + changes.STAGED
+
+
+def test_the_worker_refuses_a_change_it_cannot_open_or_write_naming_it(tmp_path):
+    """S11.9.5.3: the worker refuses a staged change with no sealed part holding more than a
+    paused link takes, one sealed to another copy, one that opens to no change, and one it
+    cannot write, naming the change and the item it was writing; the copy stays as it was."""
+    from moolakata.links import keys
+
+    copy, copies, _ = _opened_copies(tmp_path)
+    at = "2026-12-22T10:00:00+00:00"
+    more = _stage_raw(copy, 1, {"upTo": 1, "asOf": at, "removed": [], "rows": [], "signature": "a"})
+    other = X25519PrivateKey.generate().public_key().public_bytes_raw()
+    elsewhere = {
+        **changes.seal_part({"upTo": 2, "from": None, "full": True, "asOf": at}, other, WAY),
+        "signature": "b",
+    }
+    raw = b"".join(sealed.seal(PUBLIC, sealed.CHANGE, WAY, "3", [b"not a change"]))
+    garbled = {"upTo": 3, "from": None, "full": True, "asOf": at, "sealed": keys.b64(raw)}
+    item = {"id": "Acct_y", "kind": "account", "name": "Savings", "ownerName": "Jo"}
+    huge = {**item, "version": 10**30}  # whole, and past what the copy's column holds
+    said = [
+        copies.apply("L", name, {})
+        for name in (
+            more,
+            _stage_raw(copy, 2, elsewhere),
+            _stage_raw(copy, 3, {**garbled, "signature": "c"}),
+            _stage(copy, 4, items=[huge], full=True),
+        )
+    ]
+    assert [x["why"] for x in said] == [
+        "Change 1 holds more than removals and narrowings: a paused link takes only those.",
+        "Change 2 does not open with this copy's key: it was sealed to another copy, or changed "
+        "on its way.",
+        "Change 3 does not hold a change once opened.",
+        "Change 4 cannot be written into the copy at Savings (OverflowError).",
+    ]
+    assert copies.applied("L") == {"done": 0, "last": None}, "nothing of any of them written"
+    copies.close("L")
+
+
+def test_a_change_that_fails_before_any_item_is_named_by_itself_alone(tmp_path):
+    """S11.9.5.3: a failure before the worker writes an item names the change alone."""
+    from moolakata.links import copyapply
+
+    _, copies, api = _opened_copies(tmp_path)
+    with api.state.copies["L"].begin() as conn, pytest.raises(changes.ChangeError) as e:
+        copyapply.written(conn, {"change": {"upTo": "x"}, "files": {}}, None)
+    assert str(e.value) == "Change x cannot be written into the copy (ValueError)."
+    copies.close("L")
+
+
+def test_the_window_bounds_what_it_shows_by_the_items_the_server_names(tmp_path):
+    """S11.9.7: the server in front names the items the person may see (`mk-items`); one it
+    sends that does not read names none, and one it does not send leaves the copy's own."""
+    from fastapi.testclient import TestClient
+
+    _, copies, api = _opened_copies(tmp_path)
+    c = TestClient(api)
+
+    def listed(**headers):
+        got = c.get("/ui/api/linked/L/items", headers={"mk-viewer": "User_jane", **headers})
+        return [i["id"] for i in got.json()]
+
+    assert listed() == ["Acct_x"]
+    assert listed(**{"mk-items": '["Acct_x"]'}) == ["Acct_x"]
+    assert listed(**{"mk-items": '["Acct_y"]'}) == []
+    assert listed(**{"mk-items": "not json"}) == [], "none at all when it does not read"
+    assert listed(**{"mk-items": '{"Acct_x": 1}'}) == [], "nor when it is no list"
+    copies.close("L")
+
+
+def test_an_iphone_photo_is_shown_as_jpeg_or_refused_when_it_cannot_be(tmp_path, monkeypatch):
+    """S9.4, S11.9.6.5: the worker shows an iPhone photo as JPEG, as a local one is; one that
+    cannot be turned is refused."""
+    from fastapi.testclient import TestClient
+
+    from moolakata import receipts
+
+    copy, copies, api = _opened_copies(tmp_path)
+    heic = b"\x00\x00\x00\x18ftypheic\x00\x00" + b"h" * 100
+    blob = _blob(copy, "F1", heic)
+    with api.state.copies["L"].begin() as conn:
+        conn.execute(
+            insert(copydb.File).values(
+                id="F1", itemId="Acct_x", fileName=blob, contentType="image/heic", length=114,
+                sha256=hashlib.sha256(heic).hexdigest(), thumbnail=None, meta="{}",
+            )
+        )  # fmt: skip
+    seen = []
+    monkeypatch.setattr(receipts, "as_jpeg", lambda data: seen.append(data) or b"\xff\xd8jpeg")
+    c = TestClient(api)
+    jane = {"mk-viewer": "User_jane"}
+    got = c.get("/ui/api/linked/L/files/F1", headers=jane)
+    assert (got.status_code, got.headers["content-type"], got.content) == (
+        200,
+        "image/jpeg",
+        b"\xff\xd8jpeg",
+    )
+    assert seen == [heic]
+
+    def unreadable(data):
+        raise ValueError("not a photo")
+
+    monkeypatch.setattr(receipts, "as_jpeg", unreadable)
+    got = c.get("/ui/api/linked/L/files/F1", headers=jane)
+    assert (got.status_code, got.json()["detail"]) == (415, "That photo cannot be shown.")
+    copies.close("L")
+
+
+def test_the_worker_opens_only_a_blob_named_as_the_server_names_them(tmp_path):
+    """S11.10.1: the worker opens a staged file only under a name the server gives blobs, and
+    takes a list of staged files only as one."""
+    _, copies, _ = _opened_copies(tmp_path)
+    assert copies.opened("L", "../server/x.mkr", "F1") is None
+    assert copies.opened("M", "a" * 24 + ".mkr", "F1") is None, "a copy it has not open"
+    assert worker._blobs(["a" * 24 + ".mkr"]) == {}
+    assert worker._blobs({"F1": "a" * 24 + ".mkr", "F2": "x", "F3": 7}) == {"F1": "a" * 24 + ".mkr"}
+    copies.close("L")
+
+
+def test_an_answer_that_ends_with_no_body_is_taken_as_ended(monkeypatch):
+    """S11.10.1: an app that starts its answer and returns without a body ends it."""
+    import asyncio
+
+    async def silent(scope, receive, send):
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+
+    loop = asyncio.new_event_loop()
+    try:
+        out = worker.Streams(loop).start(silent, {})
+        assert (out["status"], out["body"], "more" in out) == (204, "", False)
+    finally:
+        loop.close()
