@@ -82,8 +82,9 @@ pulled again from the other server, where nothing was lost.
 A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until
 they are applied, which needs the copy unlocked and its release running here: the pill's
 tooltip says which it waits for (an unlock, or what's missing for its release, such as allowing
-downloads). What is shared and removed still arrives, and the next pull after they are applied
-carries on from the last change it took, so nothing is lost or sent twice.
+downloads), or that its worker couldn't apply them, which each exchange tries again. What is
+shared and removed still arrives, and the next pull after they are applied carries on from the
+last change it took, so nothing is lost or sent twice.
 
 ## Its release {#its-release}
 

@@ -63,7 +63,7 @@ def test_an_admin_makes_the_words_and_a_named_person_unlocks_with_them(server, s
     assert len(words) == 12
     again = admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
     assert again.status_code == 409
-    path = lcopy.folder(server.config.data_dir, link_id) / "shared.db"
+    path = lcopy.database(server.config.data_dir, link_id) / lcopy.DB_FILE
     # Made empty, its tables its worker's to make (S11.10.1).
     assert path.exists() and path.stat().st_size == 0
     with server.db.read(unscoped="test") as s:
@@ -254,7 +254,7 @@ def test_a_copys_folder_is_found_again_after_a_restart_by_the_name_kept_on_its_l
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
     copies.make_key(server, link_id, jane_id)
     made = lcopy.folder(server.config.data_dir, link_id)
-    assert made.name != link_id and (made / "shared.db").exists()
+    assert made.name != link_id and (made / lcopy.DATABASE / lcopy.DB_FILE).exists()
     lcopy.NAMES.pop(link_id)
     runtime.load_copy_folders(server)
     assert lcopy.folder(server.config.data_dir, link_id) == made
@@ -742,8 +742,8 @@ def test_a_copys_size_counts_every_file_in_its_folder_and_its_receipts_alone(ser
 
     assert shown() == (0, 0), "no folder yet"
     path = lcopy.folder(server.config.data_dir, link_id)
-    path.mkdir(parents=True)
-    (path / "shared.db").write_bytes(b"x" * 5)
+    (path / lcopy.DATABASE).mkdir(parents=True)
+    (path / lcopy.DATABASE / lcopy.DB_FILE).write_bytes(b"x" * 5)
     assert shown() == (5, 0), "no receipts folder yet"
     (path / "receipts").mkdir()
     (path / "inbox").mkdir()
@@ -881,7 +881,7 @@ def test_an_open_copy_holds_who_opened_it_when_and_its_database_key_which_a_rele
     assert (o.by, o.at, o.used) == ("u1", at, 1000.0)
     key = lcopy.phrase.from_words(words)
     assert bytes(o.key) == key
-    path = lcopy.folder(tmp_path, "Link_o") / "shared.db"
+    path = lcopy.database(tmp_path, "Link_o") / lcopy.DB_FILE
     mine = make_engine(path, HeldKey(lcopy._derive(key, lcopy.DB_LABEL)))
     with mine.connect() as conn:
         assert conn.exec_driver_sql("select count(*) from sqlite_master").scalar() == 0

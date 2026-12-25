@@ -210,15 +210,22 @@ const linkColumns = (rows, fmt, act, pause) => [
   },
 ];
 
+// The server's words for an inbox at its cap whose worker couldn't apply it (S11.9.5.5).
+const COULDNT_APPLY = "inbox full: its worker couldn't apply it";
+
 /**
- * Why the inbox at its cap takes no more data (S11.9.5.4): waiting for an unlock, or for what
- * applying it needs (S11.10.4, S12.10.6).
+ * Why the inbox at its cap takes no more data (S11.9.5.4): waiting for an unlock, for what
+ * applying it needs (S11.10.4, S12.10.6), or, unlocked with its release ready, for its worker,
+ * which couldn't apply it (S11.9.5.3, S11.9.5.5).
  * @param {any} l
  */
 function inboxFullWhy(l) {
   const full = l.linkedCopy.inboxFull;
   const until = full === 'waiting for an unlock'
     ? 'Waiting for an unlock: no more data is pulled until someone unlocks the copy.'
+    : full === COULDNT_APPLY
+    ? "No more data is pulled until its changes are applied: its worker couldn't apply them, " +
+      'and each exchange tries again.'
     : 'No more data is pulled until its changes are applied, which needs the release ' +
       `${l.peerName} runs: ${full.replace(/^inbox full: /, '')}.`;
   return `${until} What is shared and removed still arrives, and the next pull after the ` +

@@ -103,6 +103,27 @@ def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
     assert page.problems == []
 
 
+def test_settings_says_a_full_inbox_its_worker_couldnt_apply_is_tried_again(page):
+    # S11.9.5.3, S11.9.5.5: unlocked with its release ready, a full inbox waits on its worker,
+    # which couldn't start or open the copy; each exchange tries again.
+    _links(page, inboxFull="inbox full: its worker couldn't apply it", waiting=1000)
+    try:
+        visit(page, "/ui/settings/links")
+        row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+        expect(row.locator('[data-help="its-release"] .pill')).to_have_text("ready")
+        pill = row.locator('[data-help="inbox-full"] .pill')
+        expect(pill).to_have_text("inbox full")
+        expect(pill).to_have_attribute(
+            "data-tip",
+            "No more data is pulled until its changes are applied: its worker couldn't apply "
+            "them, and each exchange tries again. What is shared and removed still arrives, and "
+            "the next pull after the changes are applied carries on from here.",
+        )
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
 def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page):
     (home,) = api_items(page, "/ui/api/linked")
     link = home["linkId"]

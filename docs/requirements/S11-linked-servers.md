@@ -251,11 +251,11 @@ preparer.
       still crosses, as an end does (S11.4). The field starts empty, its **default** fills in
       `1d` and its **max** `52w` (R3.11); a blank is refused. *Resume now* ends it early. A paused link shows when it resumes, and isn't alerted as unreachable.
    3. **The linked copy**: the changes waiting to be applied (*inbox full* at the inbox's
-      cap, with what applying them needs: an unlock, or a worker for the source's release,
-      S11.9.5.4), when its access key was made and by whom,
-      whether it is unlocked (by whom, and when it will lock), and the source's release with
-      whether this server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and the
-      notice for a release more than 12 months old, S11.10.4, S11.10.5), with *Create the
+      cap, with what applying them needs: an unlock or a worker for the source's release, or
+      that its worker couldn't apply them, S11.9.5.4), when its access key was made and by
+      whom, whether it is unlocked (by whom, and when it will lock), and the source's release
+      with whether this server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and
+      the notice for a release more than 12 months old, S11.10.4, S11.10.5), with *Create the
       access key* (S11.9.2), **Allow downloads** (S11.10.2), *Lock now* and *Reset copy*
       (S11.9.8). The section also sets **Release linked keys after** (S11.9.4), one hour
       unused by default.
@@ -268,17 +268,16 @@ preparer.
    resume on the side that made it. The receiving side records who viewed linked data, and
    every unlock (who), failed unlock, release (unused, Lock now or restart), access key made,
    and reset of a linked copy.
-9. **Linked copies: kept apart and encrypted**. What a link brings in is
-   someone else's money. A copy of it should not sit readable on this server's disk or in
-   its backups, or be readable by malware on this server while nobody is using it. Its
-   access key protects it at rest. Who sees what in it is decided by the owner's shares,
-   not by the key.
+9. **Linked copies: kept apart and encrypted**. What a link brings in is someone else's
+   money. A copy of it should not sit readable on this server's disk or in its backups, or be
+   readable by malware on this server while nobody is using it. Its access key protects it
+   at rest. Who sees what in it is decided by the owner's shares, not by the key.
    1. **The linked copy.** Each link's received shares live in one folder under the data
       directory, `links/<random name>/`, never in the main database:
 
       ```
       links/<random name>/        named at random, never by the link's id (schema.md §2)
-        shared.db                 SQLCipher: the shared items' rows in the source's own
+        database/shared.db        SQLCipher: the shared items' rows in the source's own
                                   schema (S11.3.1), budgets' monthly totals, the documents
                                   worked out at the source, receipt records, the text read
                                   from receipts, thumbnails, and what has been applied;
@@ -364,9 +363,10 @@ preparer.
          the signature covers and which waits beside it sealed to the copy's key (S11.9.1),
          and must be where the last one applied reached (S11.4); where it reaches is named in
          its sealed part's associated data, so the sealed part opens only as the change the
-         registry says. An older change put back is therefore refused; a
-         change that fails (its signature, its sequence or its shape, or as the worker writes
-         it) is set aside and reported, and the copy asks the source for everything. Applied
+         registry says. An older change put back is therefore refused; a change that fails
+         (its signature, its sequence or its shape, or as the worker writes it) is set aside
+         and reported, and the copy asks the source for everything; a worker that can't start
+         or open the copy leaves the inbox waiting, tried again at each exchange. Applied
          files are deleted. While both hold, new pulls are applied as they arrive.
       4. When the inbox reaches 1,000 changes or 500 MB, the server takes no more data for
          that link and keeps what it has: its pulls bring only what is shared and removed
@@ -375,7 +375,8 @@ preparer.
          discarded or sent twice.
       5. A copy shows its sync state from the main database: *synced 5 minutes ago · 12
          changes waiting · locked*, or at the cap *synced 2 days ago · waiting for an unlock*,
-         or *… · inbox full:* and what's missing for its release (S11.10.4, S12.10.6).
+         *… · inbox full:* and what's missing for its release (S11.10.4, S12.10.6), or, for an
+         unlocked copy whose release is ready, *… · inbox full: its worker couldn't apply it*.
    6. **Encrypted files** (receipts and inbox changes) use one streaming format, so a 25 MB
       receipt is never held whole in memory. A household's own receipts use it too (S9.2),
       under the receipts key (S15.3.2.2) in place of the copy's key.
@@ -444,14 +445,15 @@ preparer.
     running the exact MoolaKata release its source runs, so a copy is only ever shown by the
     code that wrote it, whichever releases the two servers run and as they move on.
     1. **The worker** is a sandboxed process, as the receipt reader is (S9.8.4): that
-       release's server and pages, with no network and nothing on disk but its link's copy
-       folder. It is installed from the release's **bundle** (S17.10.2), one per architecture,
-       which holds MoolaKata's wheel and every dependency's and is attested as the release's
-       images are, so a worker is installed from GitHub alone; the bundle is checked against
-       its attestation before it is installed. It serves the linked window (S12.10), through
-       this server, to the people the copy's shares name, and applies the copy's incoming
-       changes, which this server has checked and opened (S11.9.5.3); the copy's database is
-       its alone. It holds the copy's database key only while the copy is unlocked (S11.9.3).
+       release's server and pages, with no network and nothing on disk but its copies'
+       `database/` folders (S11.9.1), so a copy's receipts and inbox are out of its reach. It
+       is installed from the release's **bundle** (S17.10.2), one per architecture, which
+       holds MoolaKata's wheel and every dependency's and is attested as the release's images
+       are, so a worker is installed from GitHub alone; the bundle is checked against its
+       attestation before it is installed. It serves the linked window (S12.10), through this
+       server, to the people the copy's shares name, and applies the copy's incoming changes,
+       which this server has checked and opened (S11.9.5.3); the copy's database is its
+       alone. It holds the copy's database key only while the copy is unlocked (S11.9.3).
        One worker serves every link whose source runs that release; it starts when one of its
        copies is viewed or has changes to apply, and stops when none of its copies is open.
        1. **Its pages**: while the copy is unlocked, the window's page and every file it loads

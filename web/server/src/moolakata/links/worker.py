@@ -6,13 +6,14 @@ and no file descriptor but its two pipes.
 
 Before it reads a copy it gives up what it doesn't need, as the receipt reader does (S9.8.4.2):
 every socket (a seccomp filter: it talks only over its pipes), every file but the system's,
-its own release's and its links' copy folders (Landlock, where the kernel has it: in those
-alone it makes and removes files, its databases' journals), signals to any process but itself,
-and core dumps.
+its own release's and its copies' databases (Landlock, where the kernel has it: each copy's
+database in a folder of its own, the only one it makes and removes files in, its journals, so
+the copy's receipts and inbox beside it are out of its reach), signals to any process but
+itself, and core dumps.
 
-It answers framed JSON, as the reader does (`receipts.worker`): the first frame names its copy
-folders and its release's pages (`pages`: their folder, read only, and its version), and each
-after it is one job with its `id`:
+It answers framed JSON, as the reader does (`receipts.worker`): the first frame names its
+copies' database folders (`folders`, by link) and its release's pages (`pages`: their folder,
+read only, and its version), and each after it is one job with its `id`:
 - `open`: a copy opened under the database key the server hands it at the unlock (S11.9.3.1),
   and migrated forward with this release's own revisions of the copy's schema (S11.9.11);
   refused for a copy at a later revision than this release knows;
@@ -58,6 +59,7 @@ class Copies:
     def open(self, link_id: str, key_text: str) -> dict:
         from ..store.db import HeldKey, make_engine
         from . import copydb
+        from .copy import DB_FILE
 
         folder = self.folders.get(link_id)
         if folder is None:
@@ -66,7 +68,7 @@ class Copies:
             return {"error": "no key"}
         self.close(link_id)
         key = HeldKey(bytes.fromhex(key_text[2:-1]))
-        engine = make_engine(folder / "shared.db", key)
+        engine = make_engine(folder / DB_FILE, key)
         with engine.connect() as conn:
             copydb.Revision.create(conn, checkfirst=True)
             have = conn.exec_driver_sql('SELECT max(n) FROM "Revision"').scalar() or 0
@@ -191,7 +193,9 @@ async def _asgi(api, job: dict) -> dict:
 
 def selftest(job: dict) -> dict:
     """What the sandbox allows: a network socket, a local one, a socket pair, a signal to the
-    server, and reading a folder outside its own (S9.8.4.2)."""
+    server, reading a folder outside its own (S9.8.4.2), and, by path, making a file
+    (`make`, removed again once made), removing one (`remove`) and opening one to write
+    (`write`) (S11.10.1)."""
 
     def allowed(fn) -> bool:
         try:
@@ -199,6 +203,13 @@ def selftest(job: dict) -> dict:
         except OSError:
             return False
         return True
+
+    def made(path: str) -> None:
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        os.unlink(path)
+
+    def written(path: str) -> None:
+        os.close(os.open(path, os.O_WRONLY))
 
     readable = False
     if job.get("path"):
@@ -209,6 +220,9 @@ def selftest(job: dict) -> dict:
         "pair": allowed(lambda: [x.close() for x in socket.socketpair()]),
         "signal": allowed(lambda: os.kill(os.getppid(), 0)),
         "readable": readable,
+        "made": {p: allowed(lambda p=p: made(p)) for p in job.get("make") or []},
+        "removed": {p: allowed(lambda p=p: os.unlink(p)) for p in job.get("remove") or []},
+        "written": {p: allowed(lambda p=p: written(p)) for p in job.get("write") or []},
     }
 
 
@@ -221,8 +235,9 @@ def _lock_down(folders: list[Path], ui: Path | None = None) -> dict:
     roots |= {Path(p) for p in sys.path if p and Path(p).exists()}
     if ui is not None and ui.is_dir():
         roots.add(ui)  # its release's pages, read only (S11.10.1)
-    # Its copies' folders: their databases written, and their journals made and removed, as
-    # the copy's database is the worker's alone (S11.10.1).
+    # Its copies' database folders alone: their databases written, and their journals made
+    # and removed, as the copy's database is the worker's alone; nothing else of a copy, its
+    # receipts and inbox, is in reach (S11.10.1).
     files = sandbox.read_only(sorted(roots), [Path("/dev")], filed=folders)
     network = sandbox.no_network()
     return {"seccomp": network, "landlock": files, "core": dumpable}

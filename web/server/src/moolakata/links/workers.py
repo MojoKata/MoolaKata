@@ -37,7 +37,7 @@ from .. import clock, exactjson
 from ..receipts.reading import Worker as _Pipe
 from ..releases import catalog, published_kind, this_arch
 from .changes import MAX_BYTES, MAX_CHANGES, waiting
-from .copy import folder
+from .copy import database
 
 # How long a window's read may take in the worker, in seconds.
 READ_LIMIT = 60
@@ -291,7 +291,8 @@ class Workers:
 
     def get(self, srv, version: str, link_id: str) -> Worker | None:
         """The worker for `version`, made able to reach this link's copy: started again with
-        its folders when the link is new to it, as its sandbox's folders are fixed at start."""
+        its copies' database folders, and no more of them (S11.10.1), when the link is new to
+        it, as its sandbox's folders are fixed at start."""
         with self.lock:
             w = self.by_release.get(version)
             if w is not None and link_id in w.folders:
@@ -300,7 +301,7 @@ class Workers:
             if argv is None:
                 return None
             folders = dict(w.folders) if w is not None else {}
-            folders[link_id] = folder(srv.config.data_dir, link_id)
+            folders[link_id] = database(srv.config.data_dir, link_id)
             if w is not None:
                 w.stop()
             w = self.by_release[version] = Worker(argv, folders, pages_of(srv, version))
