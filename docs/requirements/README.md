@@ -316,18 +316,23 @@ The rulings the rest of the requirements apply.
     they change is flagged. A record that only names a deleted one keeps it, marked
     *(deleted)*: a gift keeps a deleted person (`schema.md` §6).
 11. **Input means what it says.** A value that looks wrong (a blank, 0, one out of range) is
-    refused, never taken to mean all, none or the default. A refusal says what is wrong and what
-    is needed, never only what is wanted (*One of the palette's colors.* is guidance, not a
-    refusal): *Must be a whole number.*, *At most 2 places.*, *Can't change an account's
-    type.*, *Unsupported segwit version (0 and 1 are supported).* A blank or missing value is
-    *This field is required.*, and where it shows with no field beside it, it names the field
-    (*Portfolio is required.*). A bound is named, as the field declares it (*At least 3.*,
-    *At most 500 characters.*). An action refused is one statement, what can't be done to what
-    and then why, the object named before any pronoun (*Cannot remove this line: it is part of
-    the split of Whole Foods, Mar 3.*). It says what isn't accepted and names what is
-    (*Bitcoin testnet keys are unsupported: use mainnet only.*), a character it doesn't take by
-    the ones it does (*Invalid characters (allowed: digits and .).*), and never names the
-    product. A save that
+    refused, never taken to mean all, none or the default. Every rejection, a field's refusal
+    or any other (a file that cannot be read, a session that has expired), describes the
+    problem, not the field, and says what is needed, never only what is wanted (*One of the
+    palette's colors.* is guidance, not a refusal): *Must be a whole number.*, *At most 2
+    places.*, *Can't change an account's type.*, *Unsupported segwit version (0 and 1 are
+    supported).*, *That upload has expired: choose the file again.* It is read whole, as the
+    person sees it, and says plainly why: one statement, its object named before any pronoun
+    refers to it (*Cannot remove this line: it is part of the split of Whole Foods, Mar 3.*,
+    never *Cannot remove it: …*). A blank or missing value is checked first, and that is its
+    one problem: *This field is required.*, or, where the field is needed only sometimes,
+    succinctly with what needs it (*This field is required to explain a balance
+    adjustment.*). A value given is checked for every problem it has, and each is said (*At
+    most 60 characters.* and *Must not have ›.*, both). A bound is named, as the field declares
+    it (*At least 3.*, *At most 500 characters.*). A refusal says what is not accepted and names
+    what is (*Bitcoin testnet keys are unsupported: use mainnet only.*), a character it does not
+    take by the ones it does (*Invalid characters (allowed: digits and .).*), and never names
+    the product. A save that
     sends a field its chosen kind doesn't have is refused at that field (*Not a field of the
     kind chosen.*),
     never taken and dropped, and a dialog clears such a field when its kind is switched, so

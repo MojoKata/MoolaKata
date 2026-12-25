@@ -48,7 +48,7 @@
       closed refuses the file, naming its day and the closing (S1.2). An OFX file holds one account's statement: one with
       several is refused, asking for one account at a time. A split in a broker's file whose
       ratio has a 0 or a blank in it refuses the file, naming its security and the ratio as
-      written (*XYZ's split gives 2:0*), to be recorded on Positions or the file fixed; so does a split naming no
+      written (*XYZ's split of 2:0 cannot be applied*), to be recorded on Positions or the file fixed; so does a split naming no
       security, or a security with no id. A broker's file's positions are a
       **holdings check** on the statement's day (its as-of, whatever day their prices are from),
       as a statement's are (S1.3.3.8.2): the lots change only through transactions. Every file's
