@@ -604,7 +604,7 @@ def test_what_a_change_refused_says(people):
                 403,
                 "parentId",
                 "admins-only",
-                "It's in use now: only admins change its parent, kind or tax tag.",
+                "Only admins change a category's parent, kind or tax tag once it is in use.",
             ),
         ),
         (

@@ -48,7 +48,9 @@ PROBLEM = re.compile(r"(?i)\b(?:" + "|".join(re.escape(w) for w in PROBLEM_WORDS
 PRODUCT = "MoolaKata"
 # An action refused that names its object only as a pronoun: "Cannot delete it: this category
 # is …" reads backwards; the object comes first (R3.11).
-PRONOUN_FIRST = re.compile(r"(?i)^(?:cannot|can't)\s+\w+\s+(?:it|them)\b")
+PRONOUN_FIRST = re.compile(
+    r"(?i)^(?:(?:cannot|can.t)\s+\w+\s+(?:it|them)|it|its|it.s|they|their|them)\b"
+)
 # Where in a file the words put in belong, before them: "Row 3: …".
 PLACE = re.compile(r"^(?:Row|Line) …: ")
 
@@ -83,6 +85,7 @@ def fault(text: str) -> str | None:
         ("Cannot delete this category: it is used.", None),
         ("Can't delete it: this category is used.", "names its object after a pronoun"),
         ("Cannot change them: they are fixed.", "names its object after a pronoun"),
+        ("It changed since you read it.", "names its object after a pronoun"),
         ("The server is locked: unlock it first.", None),
         ("A name.", "names no problem"),
         ("One of the palette's colors.", "names no problem"),

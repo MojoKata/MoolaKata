@@ -241,7 +241,7 @@ def _why_not(ctx, cat: Category) -> str:
         return "Only admins change a shipped category's parent, kind or tax tag."
     if cat.createdById != ctx.caller.id:
         return "Only admins change another user's category's parent, kind or tax tag."
-    return "It's in use now: only admins change its parent, kind or tax tag."
+    return "Only admins change a category's parent, kind or tax tag once it is in use."
 
 
 def _years(n: int | None) -> str:
@@ -535,7 +535,9 @@ def merge(
     with srv.db.tx(user=c.id) as s:
         p = _merge_plan(s, c, cat_id, body)
         if p.source.version != version:
-            raise Problem(412, "stale", "It changed since you read it: reload and try again.")
+            raise Problem(
+                412, "stale", "This category changed since you read it: reload it and try again."
+            )
         paths = cats.paths(cats.live(s))
         detail = {
             "name": paths[p.source.id],

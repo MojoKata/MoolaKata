@@ -159,7 +159,9 @@ def make_public(
         if t.public:
             raise refuse(None, "tag-public-already", "This tag is public already.", 409)
         if t.version != version:
-            raise Problem(412, "stale", "It changed since you read it: reload and try again.")
+            raise Problem(
+                412, "stale", "This tag changed since you read it: reload it and try again."
+            )
         # Made public, it is set publicly on all it is on, merged into a public tag or not: only
         # while its user can change each of them (S2.6.1.1).
         held = tags.read_only(s, t, c.id)
