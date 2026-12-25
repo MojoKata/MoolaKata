@@ -878,3 +878,24 @@ def test_a_receipt_no_record_names_yet_holds_back_none_fetched_after_it(server):
         assert _placed(server, link_id)["Rcpt_1"] == ("k1.mkr", None)
     finally:
         server.copies.release(link_id)
+
+
+def test_receipts_fetched_whose_files_are_all_gone_are_asked_again_and_no_worker_runs(
+    server, monkeypatch
+):
+    """S11.4, S11.9.5.2: when every receipt fetched for a copy has lost its file before it was
+    placed, each is asked for again, and with nothing left to place no worker is started."""
+    from moolakata.links import workers
+
+    link_id, _ = _link(server)
+    _opened(server, link_id, ("Rcpt_1", ""), ("Rcpt_2", ""))
+    started = []
+    monkeypatch.setattr(workers, "opened", lambda srv, link: started.append(link.id))
+    try:
+        _fetched(server, link_id, ("Rcpt_1", "k1.mkr"), ("Rcpt_2", "k2.mkr"))
+        assert receive.place_arrived(server, link_id) is None
+        assert _placed(server, link_id) == {"Rcpt_1": (None, None), "Rcpt_2": (None, None)}
+        assert _copy_names(server, link_id) == {"Rcpt_1": "", "Rcpt_2": ""}
+        assert started == [], "nothing to place: no worker asked"
+    finally:
+        server.copies.release(link_id)
