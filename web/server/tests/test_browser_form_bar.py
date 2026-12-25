@@ -107,7 +107,8 @@ def test_a_profile_refused_whole_or_at_a_field_it_doesnt_draw_is_in_the_bar(brow
          "message": "Only an admin changes a username."}]))  # fmt: skip
     page.click(f"{PROFILE} button.primary")
     wait(page, f'{PROFILE} .info-bar:has-text("Only an admin")', problems)
-    bar_under_heading(page, PROFILE, "Only an admin changes a username.")
+    # A field the form doesn't draw is named before its words (S12.15.4).
+    bar_under_heading(page, PROFILE, "Username: Only an admin changes a username.")
     assert [p for p in problems if not p.startswith(("403 for", "422 for"))] == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()

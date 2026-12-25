@@ -128,7 +128,8 @@ def test_a_refusal_at_a_field_the_dialog_doesnt_draw_shows_in_its_bar(browser, h
     dialog.locator("footer button.primary").click()
     said = dialog.locator(".info-bar[role=alert]", has_text="Only the owner chooses the accounts.")
     said.wait_for()
-    assert said.inner_text().strip() == "Only the owner chooses the accounts."
+    # The field the dialog doesn't draw is named before its words (S12.15.4).
+    assert said.inner_text().strip() == "Accounts: Only the owner chooses the accounts."
     assert dialog.locator(".err").count() == 0, "no field of the dialog's holds it"
     page.unroute("**/ui/api/save")
     escaped(page, page.locator(".dialog"))
