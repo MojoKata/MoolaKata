@@ -90,13 +90,6 @@ downloads), each gone once it is done, or says that its worker could not apply t
 exchange tries again. What is shared and removed still arrives, and the next pull after they are
 applied carries on from the last change it took, so nothing is lost or sent twice.
 
-## Its worker's folder {#worker-folder}
-
-Each copy is applied and shown by the other household's own release, which keeps its database
-and whatever else it needs in a folder of its own. This server measures that folder and never
-reads it; admins are alerted once it passes 2 GB. **Reset Copy** starts it over, and everything
-is pulled again.
-
 ## Its release {#its-release}
 
 A linked household's copy is shown by their own MoolaKata release, which this server runs apart,
@@ -115,6 +108,13 @@ server's later releases until the link ends. It is the one call this server make
 A linked server on a MoolaKata release published more than 12 months ago is still shown, with a
 note here and in its household's window asking them to update: an old release goes without the
 fixes made since.
+
+## Its worker's folder {#worker-folder}
+
+Each copy is applied and shown by the other household's own release, which keeps its database
+and whatever else it needs in a folder of its own. This server measures that folder and never
+reads it; admins are alerted once it passes 2 GB. **Reset Copy** starts it over, and everything
+is pulled again.
 
 ## Release linked keys after {#link-release}
 

@@ -332,8 +332,12 @@ def blobs(srv, link_id: str) -> dict[str, str]:
     `files/`."""
     with srv.db.read(unscoped="links.receive: blobs") as s:
         rows = s.execute(
-            select(LinkFile.fileId, LinkFile.blobName).where(
-                LinkFile.linkId == link_id, LinkFile.blobName.is_not(None)
+            ordered(
+                select(LinkFile.fileId, LinkFile.blobName).where(
+                    LinkFile.linkId == link_id, LinkFile.blobName.is_not(None)
+                ),
+                "default",
+                model=LinkFile,
             )
         ).all()
     return {fid: name for fid, name in rows}

@@ -429,7 +429,10 @@ def test_a_copy_a_later_release_wrote_starts_over_and_asks_for_everything(
         "The copy was written by a later release than its source now runs: it is pulled "
         "again in full."
     )
-    assert started == ["Link_1"]
+    assert started == [], "a read of the window writes nothing (#1008): its exchange starts over"
+    assert workers.started_over(srv, "Link_9") is False, "another copy: nothing to start over"
+    assert workers.started_over(srv, "Link_1") is True and started == ["Link_1"]
+    assert workers.started_over(srv, "Link_1") is False, "started over once"
 
 
 def test_the_window_passes_the_path_query_and_person_and_the_headers_it_allows(
