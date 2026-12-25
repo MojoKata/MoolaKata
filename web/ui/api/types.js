@@ -3722,6 +3722,7 @@
  *   | "cadence-invalid"
  *   | "cannot-join"
  *   | "cannot-unlock"
+ *   | "cant-show"
  *   | "card-unknown"
  *   | "cash-invalid"
  *   | "cash-missing"
@@ -3754,6 +3755,7 @@
  *   | "contracts-missing"
  *   | "contribution-fixed"
  *   | "contributor-invalid"
+ *   | "copy-later"
  *   | "copy-locked"
  *   | "copy-unknown"
  *   | "corporate-kind"
@@ -3819,6 +3821,8 @@
  *   | "file-empty"
  *   | "file-pruned"
  *   | "file-refused"
+ *   | "file-type"
+ *   | "file-unreadable"
  *   | "filed-after-amendment"
  *   | "filed-before-original"
  *   | "filed-on-missing"
@@ -4078,7 +4082,6 @@
  *   | "reauth-required"
  *   | "receipt-linked"
  *   | "receipt-read-only"
- *   | "receipt-type"
  *   | "receipt-unreadable"
  *   | "receipt-unshowable"
  *   | "receipt-uploaded"
@@ -4227,6 +4230,7 @@
  *   | "weight-invalid"
  *   | "word-wrong"
  *   | "words-wrong"
+ *   | "worker"
  *   | "write-refused"
  *   | "year-invalid"
  *   | "year-missing"
@@ -4291,6 +4295,7 @@
  *       | "cadence-invalid"
  *       | "cannot-join"
  *       | "cannot-unlock"
+ *       | "cant-show"
  *       | "card-unknown"
  *       | "cash-invalid"
  *       | "cash-missing"
@@ -4323,6 +4328,7 @@
  *       | "contracts-missing"
  *       | "contribution-fixed"
  *       | "contributor-invalid"
+ *       | "copy-later"
  *       | "copy-locked"
  *       | "copy-unknown"
  *       | "corporate-kind"
@@ -4388,6 +4394,8 @@
  *       | "file-empty"
  *       | "file-pruned"
  *       | "file-refused"
+ *       | "file-type"
+ *       | "file-unreadable"
  *       | "filed-after-amendment"
  *       | "filed-before-original"
  *       | "filed-on-missing"
@@ -4647,7 +4655,6 @@
  *       | "reauth-required"
  *       | "receipt-linked"
  *       | "receipt-read-only"
- *       | "receipt-type"
  *       | "receipt-unreadable"
  *       | "receipt-unshowable"
  *       | "receipt-uploaded"
@@ -4796,6 +4803,7 @@
  *       | "weight-invalid"
  *       | "word-wrong"
  *       | "words-wrong"
+ *       | "worker"
  *       | "write-refused"
  *       | "year-invalid"
  *       | "year-missing"
@@ -6683,6 +6691,8 @@
  * @property {(string | null)} keyMadeBy
  * @property {number} sizeBytes
  * @property {number} receipts
+ * @property {number} [workerBytes]
+ * @property {boolean} [workerLarge]
  * @property {number} items
  * @property {number} waiting
  * @property {boolean} unlocked
