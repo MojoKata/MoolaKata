@@ -41,7 +41,7 @@ class Household(Model):
 class CopyState(Model):
     household: Household
     hasKey: bool  # an admin has created the access key
-    waiting: int  # changes pulled while it was locked
+    waiting: int  # changes waiting to be applied (S11.9.5)
     pulledAt: dt.datetime | None
     unlockedBy: str | None
     unlockedAt: dt.datetime | None
@@ -51,6 +51,9 @@ class CopyState(Model):
     release: str | None = None
     releaseMissing: str | None = None
     releaseNotice: str | None = None
+    # The inbox at its cap, as the sync state says it: *waiting for an unlock*, or *inbox full:*
+    # and what's missing (S11.9.5.5, S12.10.6); None while it takes data.
+    inboxFull: str | None = None
 
 
 class Unlock(Model):
@@ -167,6 +170,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         release=r.version,
         releaseMissing=r.missing(),
         releaseNotice=r.notice(link.peerName),
+        inboxFull=workers.blocked(srv, link),
         household=_household(
             srv,
             link,
@@ -487,43 +491,71 @@ class LinkedFile(Model):
     arrived: bool = True
 
 
-def _mine_items(conn, user_id: str) -> set[str]:
-    from ..links import copydb
-
-    return {
-        r.id
-        for r in conn.execute(
-            ordered(select(copydb.Item.c.id, copydb.Item.c.viewers), "default", model=copydb.Item)
+def _shared_with(s, link_id: str, item_id: str, user_id: str) -> bool:
+    """Whether the item a link brought in is shared with this user, as the main database
+    knows it (`LinkedItem`), never as the copy says (S11.9.7)."""
+    for viewers in s.scalars(
+        ordered(
+            select(LinkedItem.viewers).where(
+                LinkedItem.linkId == link_id, LinkedItem.remoteId == item_id
+            ),
+            "default",
+            model=LinkedItem,
         )
-        if user_id in json.loads(r.viewers)
-    }
+    ):
+        if user_id in json.loads(viewers):
+            return True
+    return False
 
 
 @router.get("/linked/{link_id}/files", response_model=list[LinkedFile])
 def files(link_id: str, request: Request, c: Caller = Depends(caller)):
-    """The receipts that crossed with items shared with you (S11.5.1)."""
+    """The receipts that crossed with items shared with you (S11.5.1), as the copy's worker
+    lists them."""
     return _listed(_window(request, c, link_id))
+
+
+def _shown_name(request: Request, c: Caller, link_id: str) -> str:
+    """The name a linked receipt is shown under, the source's own, which only the copy holds:
+    its worker answers it as it does the list (`window.py`), and a receipt it has no name for is
+    a *receipt*."""
+    answer = _window(request, c, link_id)
+    try:
+        got = exactjson.loads(answer.body) if answer.status_code == 200 else None
+    except ValueError:
+        got = None
+    meta = got.get("meta") if isinstance(got, dict) else None
+    name = meta.get("fileName") if isinstance(meta, dict) else None
+    return name if isinstance(name, str) and name.strip() else "receipt"
 
 
 @router.get("/linked/{link_id}/files/{file_id}")
 def file(link_id: str, file_id: str, request: Request, c: Caller = Depends(caller)):
     """A receipt, streamed through decryption into the answer: its plain bytes never touch the
-    disk, and its hash, signed at the source, is checked as it goes (S11.9.6.4, S11.9.6.5)."""
+    disk, and its hash, signed at the source, is checked as it goes (S11.9.6.4, S11.9.6.5).
+    Who it is shared with, its file, its type and its hash are this server's own records
+    (`LinkedItem`, `LinkFile`): the copy's database is its worker's, which this server reads
+    nothing of (S11.10.1)."""
     import hashlib
 
     from fastapi.responses import StreamingResponse
 
-    from ..links import copydb, sealed
+    from ..links import sealed
     from ..links.copy import folder, private_key
+    from ..store.entities.links import LinkFile
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
         o = _open(srv, s, c, link_id)
-    with o.engine.connect() as conn:
-        row = conn.execute(select(copydb.File).where(copydb.File.c.id == file_id)).first()
-        if row is None or row.itemId not in _mine_items(conn, c.id):
+    # The link's records are an admin's (schema.md §7): read by this server for the person
+    # once the copy is theirs to open, and served only if its item names them.
+    with srv.db.read(unscoped="linked: a receipt's record, for a person its item names") as s:
+        row = s.scalars(
+            select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileId == file_id)
+        ).first()
+        if row is None or row.itemId is None or not _shared_with(s, link_id, row.itemId, c.id):
             raise Problem(404, "not-shared", "That receipt isn't shared with you.")
-        if not row.fileName:
+        if not row.fileName or not row.contentType:
             raise Problem(
                 404,
                 "not-arrived",
@@ -533,6 +565,7 @@ def file(link_id: str, file_id: str, request: Request, c: Caller = Depends(calle
     from ..links.keys import direction, fingerprint, public_of, unb64
     from .receipts import _disposition
 
+    shown_as = _shown_name(request, c, link_id)
     with srv.db.read(user=c.id) as s:
         peer = unb64(s.get(Link, link_id).peerKey)
         # Sealed by its source to this copy's key (S11.9.6), named for that direction.
@@ -554,9 +587,8 @@ def file(link_id: str, file_id: str, request: Request, c: Caller = Depends(calle
         f.close()
         raise Problem(415, "receipt-type", "That file isn't a receipt MoolaKata can show.")
     h.update(first)
-    meta = json.loads(row.meta or "{}")
     headers = {
-        "Content-Disposition": _disposition(str(meta.get("fileName") or "receipt")),
+        "Content-Disposition": _disposition(shown_as),
         "Content-Security-Policy": "sandbox",
         "Cache-Control": "private, no-store",
     }

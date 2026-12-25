@@ -172,22 +172,29 @@ LinkSent = exception(
     sortings={"default": ("linkId", "itemId", "path", "viewer")},
 )
 
-# A receipt a change named that hasn't reached the copy yet (S11.4): asked for again at each
-# exchange until it is fetched, then its file name kept until the copy has it. Removed once it
-# has: part of the linked copy (schema.md §4.4.3).
+# A receipt of a linked copy, as this server serves it without reading the copy (S11.9.6.4):
+# its item, its sealed file's name, the type this server found from its bytes as it placed it,
+# and the length and hash of its plain bytes, signed at the source. One a change named that
+# hasn't arrived (no type yet) is asked for again at each exchange until it is fetched, then
+# placed once the copy's worker can take it (S11.4). Removed with the receipt, its share or
+# its copy: part of the linked copy (schema.md §4.4.3).
 LinkFile = exception(
     "LinkFile",
-    "linked copies: a receipt not yet in the copy, until it is (§4.4.3)",
+    "linked copies: a receipt of the copy, while the copy holds it (§4.4.3)",
     Column("linkId", Text, ForeignKey("Link.id", ondelete="CASCADE"), nullable=False),
     Column("fileId", Text, nullable=False),  # its id at the source
+    Column("itemId", Text),  # the item it came with, at the source; none until it is applied
     Column("fileName", Text),  # random, under the copy's receipts/, once fetched
+    Column("contentType", Text),  # found from its bytes once placed; none until it arrives
+    Column("length", Integer),
+    Column("sha256", Text),
     Column("tries", Integer, nullable=False, server_default=text("0")),
-    Column("missedAt", UtcTimestamp, nullable=False),
+    Column("missedAt", UtcTimestamp),  # when it was first found not arrived
     Column("error", Text),  # why the last try failed, in this server's words
     UniqueConstraint("linkId", "fileId"),
     prefix="LkFil",
     seen=Seen.admin(),
-    not_figures="receipts waiting to reach a copy",
+    not_figures="a linked copy's receipts: their file names, types, lengths and hashes",
     sortings={"default": ("missedAt", "id")},
 )
 

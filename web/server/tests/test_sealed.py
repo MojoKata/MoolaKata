@@ -9,6 +9,7 @@ import re
 import struct
 
 import pytest
+from copyview import copy_engine
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
@@ -145,15 +146,14 @@ def test_changes_wait_in_the_inbox_and_apply_in_order_once_unlocked(server, setu
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
     assert r.status_code == 200
     assert changes.waiting(server.config.data_dir, link_id) == []
-    o = server.copies.get(link_id)
-    with o.engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         rows = conn.execute(select(copydb.Item.c.name, copydb.Item.c.version)).all()
         assert rows == [("Mom's Roth IRA", 2)]
         doc = conn.execute(select(copydb.Doc.c.body)).scalar_one()
         assert json.loads(doc)["balance"] == "412880.00"
     # While it stays unlocked, a new change applies as it arrives.
     changes.enqueue(server, link_id, signed_change(peer, 3, server, link_id, removed=["Acct_1"]))
-    with o.engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.Item.c.id)).all() == []
 
 
@@ -203,7 +203,7 @@ def test_a_copys_files_are_0600_in_0700_folders(server, setup, tmp_path):  # noq
     _loosen(top)
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
     assert r.status_code == 200
-    with server.copies.get(link_id).engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         conn.execute(select(copydb.Item.c.id)).all()
     opened = _modes(top)
     assert _private({k: m for k, m in opened.items() if "receipts/" not in k}) == {}
@@ -232,7 +232,7 @@ def test_a_change_not_signed_by_the_peer_stops_the_apply(server, setup):  # noqa
     with server.db.read(unscoped="test") as s:
         link = s.get(Link, link_id)
         assert "signature" in link.lastError and link.needsFull
-    with server.copies.get(link_id).engine.connect() as conn:
+    with copy_engine(server, link_id).connect() as conn:
         assert conn.execute(select(copydb.Item.c.id)).all() == []
 
 

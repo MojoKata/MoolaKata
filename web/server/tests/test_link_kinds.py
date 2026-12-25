@@ -12,7 +12,7 @@ from test_link_serve import _giving, _made, _paired, _receipt, _to_bart, jane  #
 from test_link_sync_core import _rows, _whole_change
 
 from moolakata import ids
-from moolakata.links import records
+from moolakata.links import copyapply, records
 from moolakata.store import data_version
 from moolakata.store.entities.accounts import Category, Holding, Instrument, Tag
 from moolakata.store.entities.education import Relationship
@@ -373,13 +373,13 @@ def _copy_of(opened):
     """A copy in memory with the change applied."""
     from sqlalchemy import create_engine
 
-    from moolakata.links import changes, copydb
+    from moolakata.links import copydb
 
     engine = create_engine("sqlite://")
     copydb.upgrade(engine)
     with engine.begin() as conn:
         for part in opened:
-            changes._apply_one(conn, part, {}, {})
+            copyapply._apply_one(conn, part, {})
     return engine
 
 
@@ -587,27 +587,27 @@ def test_a_budgets_totals_leave_the_copy_with_the_budget(server, jane):  # noqa:
     longer sends is taken out."""
     from sqlalchemy import select
 
-    from moolakata.links import changes, copydb
+    from moolakata.links import copydb
 
     a = _account(jane)
     b = _made(make(jane, "Bdgt", name="Household", accountIds=[a]))["id"]
     engine = _copy_of(_change(server, ("budget", b)))
     with engine.begin() as conn:
         (viewer,) = set(conn.execute(select(copydb.Totals.c.viewer)).scalars())
-        changes._apply_one(
-            conn, {"totalsRemoved": [{"itemId": b, "viewer": viewer, "key": "plan"}]}, {}, {}
+        copyapply._apply_one(
+            conn, {"totalsRemoved": [{"itemId": b, "viewer": viewer, "key": "plan"}]}, {}
         )
         keys = set(conn.execute(select(copydb.Totals.c.key)).scalars())
         assert keys and "plan" not in keys
-        changes._apply_one(conn, {"narrowed": [{"id": b, "viewers": [viewer]}]}, {}, {})
+        copyapply._apply_one(conn, {"narrowed": [{"id": b, "viewers": [viewer]}]}, {})
         assert not conn.execute(select(copydb.Totals)).all()
     engine = _copy_of(_change(server, ("budget", b)))
     with engine.begin() as conn:
-        changes._apply_one(conn, {"removed": [b]}, {}, {})
+        copyapply._apply_one(conn, {"removed": [b]}, {})
         assert not conn.execute(select(copydb.Totals)).all()
     engine = _copy_of(_change(server, ("budget", b)))
     with engine.begin() as conn:
-        changes._apply_one(conn, {"full": True}, {}, {})
+        copyapply._apply_one(conn, {"full": True}, {})
         assert not conn.execute(select(copydb.Totals)).all()
 
 
@@ -715,7 +715,7 @@ def test_the_copy_holds_every_shared_kinds_rows(server, jane):  # noqa: F811
 
     from sqlalchemy import create_engine, select
 
-    from moolakata.links import changes, copydb
+    from moolakata.links import copydb
 
     me = jane.get("/ui/api/session").json()["user"]["id"]
     a = _account(jane)
@@ -737,7 +737,7 @@ def test_the_copy_holds_every_shared_kinds_rows(server, jane):  # noqa: F811
     copydb.metadata.create_all(engine)
     with engine.begin() as conn:
         for part in opened:
-            changes._apply_one(conn, part, {}, {})
+            copyapply._apply_one(conn, part, {})
         held = conn.execute(select(copydb.Row.c.itemId, copydb.Row.c.tbl, copydb.Row.c.body)).all()
     own = {"account": "Account", "person": "Person", "gift-plan": "GiftPlan",
            "portfolio": "Portfolio", "budget": "Budget", "tax-book": "TaxBook",
@@ -892,12 +892,11 @@ class _Copy:
                 s.delete(g)
 
     def pull(self) -> list[dict]:
-        from moolakata.links import changes
 
         opened = _whole_change(self.server, self.link_id, self.peer, self.have)
         with self.engine.begin() as conn:
             for part in opened:
-                changes._apply_one(conn, part, {}, {})
+                copyapply._apply_one(conn, part, {})
         if opened:
             self.have = opened[-1]["upTo"]
         return opened

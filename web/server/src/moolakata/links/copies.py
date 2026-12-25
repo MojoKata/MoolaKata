@@ -109,8 +109,14 @@ def lock(srv, link_id: str, user_id: str, admin: bool) -> None:
 def reset(srv, link_id: str, by: str) -> None:
     """Reset copy (S11.9.8): the folder deleted and the key forgotten; a new access key is made
     next, and everything is pulled again from the source once its words are saved."""
+    from sqlalchemy import delete
+
+    from ..store.entities.links import LinkFile
+
     srv.copies.reset(srv.config.data_dir, link_id)
     with srv.db.tx(unscoped="links.copies: reset") as s:
+        # Its receipts went with its folder: none is kept, nor asked for again.
+        s.execute(delete(LinkFile).where(LinkFile.linkId == link_id))
         link = _link(s, link_id)
         link.copyPublicKey = link.copyKeyAt = link.copyKeyById = None
         link.needsFull = True
@@ -148,29 +154,25 @@ def receipt_files(srv, link_id: str):
 
 
 def orphans(srv, link_id: str) -> int:
-    """With the copy open: the receipt files no row of it names, and the temporary files a
-    write left behind, by the folder's one sweep rule (S11.9.6.6): never while a pull or the
-    unlock's apply is under way, never one a delivered or a late receipt waits in, and only
-    once older than the grace. Returns how many went."""
+    """With the copy open: the receipt files no record of its receipts names (`LinkFile`), and
+    the temporary files a write left behind, by the folder's one sweep rule (S11.9.6.6): never
+    while a pull or an apply is under way, or while changes wait in the inbox, whose receipts
+    are named only there until it is applied; never one a delivered or a late receipt waits
+    in, and only once older than the grace. Returns how many went."""
     from sqlalchemy import select
 
     from ..store.entities.links import LinkFile
-    from . import copydb
+    from .changes import waiting
     from .routes import DELIVERED
 
-    o = srv.copies.get(link_id, for_person=False)
-    if o is None:
+    if srv.copies.get(link_id, for_person=False) is None:
         return 0
+    if waiting(srv.config.data_dir, link_id):
+        return 0  # its receipts are named only in the inbox until it is applied (S11.10.4)
 
     def named() -> set[str]:
-        with o.engine.connect() as conn:
-            kept = set(
-                conn.execute(
-                    ordered(select(copydb.File.c.fileName), "default", model=copydb.File)
-                ).scalars()
-            )
-        # Receipts delivered ahead of their change, and those fetched after it (S11.4).
-        kept |= DELIVERED.names(link_id)
+        # Receipts delivered ahead of their change (S11.4).
+        kept = set(DELIVERED.names(link_id))
         with srv.db.read(unscoped="links.copies: named") as s:
             kept |= set(
                 s.scalars(

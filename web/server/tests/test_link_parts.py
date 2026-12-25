@@ -6,7 +6,7 @@ from sqlalchemy import select
 from test_gate import Side, link_side  # noqa: F401
 
 from moolakata.ids import SYSTEM
-from moolakata.links import keys, signing
+from moolakata.links import copyapply, keys, signing
 from moolakata.store.entities.users import User
 
 # ---------- signing (link-protocol.md §3)
@@ -610,13 +610,13 @@ def test_a_linked_items_owner_name_is_one_line_in_the_copy():
     """The same name, as the linked copy keeps it from a change (link protocol §4.2, §4.4)."""
     from sqlalchemy import create_engine
 
-    from moolakata.links import changes, copydb
+    from moolakata.links import copydb
 
     engine = create_engine("sqlite://")
     copydb.metadata.create_all(engine)
     item = {"id": "Acct_1", "kind": "account", "ownerName": OWNER, "viewers": [], "version": 1}
     with engine.begin() as conn:
-        changes._apply_one(conn, {"asOf": "2026-11-01T00:00:00", "items": [item]}, {}, {})
+        copyapply._apply_one(conn, {"asOf": "2026-11-01T00:00:00", "items": [item]}, {})
         kept = conn.execute(select(copydb.Item.c.ownerName)).scalar_one()
     assert kept == OWNER_KEPT
 
@@ -627,7 +627,7 @@ def test_a_linked_items_own_name_is_one_line_within_a_local_items_bound():
     one that isn't text is kept as text."""
     from sqlalchemy import create_engine
 
-    from moolakata.links import changes, copydb
+    from moolakata.links import copydb
 
     engine = create_engine("sqlite://")
     copydb.metadata.create_all(engine)
@@ -640,7 +640,7 @@ def test_a_linked_items_own_name_is_one_line_within_a_local_items_bound():
     whole = {"ownerName": "Kim Lee", "viewers": [], "version": 1}
     with engine.begin() as conn:
         change = {"asOf": "2026-11-01T00:00:00", "items": [{**it, **whole} for it in items]}
-        changes._apply_one(conn, change, {}, {})
+        copyapply._apply_one(conn, change, {})
         kept = dict(conn.execute(select(copydb.Item.c.id, copydb.Item.c.name)).all())
     assert kept == {
         "Acct_1": ("Mom's Roth IRA [2J " + "y" * 100)[:80],

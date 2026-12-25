@@ -6,6 +6,7 @@ import sqlite3
 
 import pytest
 from conftest import make_user, sign_in
+from copyview import copy_engine
 from sqlalchemy import select
 from test_accounts import wait_job
 
@@ -63,9 +64,8 @@ def test_an_admin_makes_the_words_and_a_named_person_unlocks_with_them(server, s
     again = admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
     assert again.status_code == 409
     path = lcopy.folder(server.config.data_dir, link_id) / "shared.db"
-    assert path.exists() and not path.read_bytes().startswith(b"SQLite format 3")
-    with pytest.raises(sqlite3.DatabaseError):
-        sqlite3.connect(path).execute("select * from sqlite_master").fetchall()
+    # Made empty, its tables its worker's to make (S11.10.1).
+    assert path.exists() and path.stat().st_size == 0
     with server.db.read(unscoped="test") as s:
         row = s.get(Link, link_id)
         assert row.copyPublicKey and " ".join(words) not in str(vars(row))
@@ -74,6 +74,10 @@ def test_an_admin_makes_the_words_and_a_named_person_unlocks_with_them(server, s
     assert r.status_code == 200, r.text
     st = r.json()
     assert not st["household"]["locked"] and st["unlockedBy"] and st["locksInSeconds"] > 3500
+    copy_engine(server, link_id)  # opened, as its worker opens it
+    assert not path.read_bytes().startswith(b"SQLite format 3"), "written under its key"
+    with pytest.raises(sqlite3.DatabaseError):
+        sqlite3.connect(path).execute("select * from sqlite_master").fetchall()
     # Open already, it still takes only its own words (S11.9.4).
     other = " ".join(lcopy.phrase.to_words(bytes(16)))
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": other})
@@ -332,14 +336,21 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
     assert homes[0]["color"] == "c12"
 
 
-def _receipt_in_copy(server, link_id, words, jane, data: bytes, *, viewers=None, sha=None):
+def _receipt_in_copy(
+    server, link_id, words, jane, data: bytes, *, viewers=None, sha=None, in_copy=None
+):
     """A receipt that crossed, sealed by its source to the copy's key and named by an item of
-    the copy (S11.9.6): its id, its sealed file and its item's id."""
+    the copy (S11.9.6): its rows in the copy, as its worker wrote them, and this server's own
+    records of them, the item's people (`LinkedItem`, `viewers`) and the receipt's file, type,
+    length and hash (`LinkFile`), which are what it is served by; `in_copy`, the people the
+    copy's item names, else the same. Its id, its sealed file and its item's id."""
     import hashlib
 
+    from copyview import copy_engine
     from sqlalchemy import insert
 
     from moolakata.links import copydb, keys, sealed
+    from moolakata.store.entities.links import LinkedItem, LinkFile
 
     jane_id = jane.get("/ui/api/session").json()["user"]["id"]
     assert jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)}).is_success
@@ -356,15 +367,17 @@ def _receipt_in_copy(server, link_id, words, jane, data: bytes, *, viewers=None,
     sealed.write(path, sealed.seal(public, sealed.RECEIPT, way, fid, [data]))
     from moolakata.receipts import sniff
 
-    o = server.copies.get(link_id)
-    with o.engine.begin() as conn:
+    people = [jane_id] if viewers is None else viewers
+    kind = sniff(data[:16]) or "application/octet-stream"
+    sha = sha or hashlib.sha256(data).hexdigest()
+    with copy_engine(server, link_id).begin() as conn:
         conn.execute(
             insert(copydb.Item).values(
                 id=item,
                 kind="account",
                 name="Checking",
                 ownerName="Candace Doe",
-                viewers=json.dumps([jane_id] if viewers is None else viewers),
+                viewers=json.dumps(people if in_copy is None else in_copy),
                 version=1,
                 asOf="2026-11-01",
             )
@@ -374,10 +387,34 @@ def _receipt_in_copy(server, link_id, words, jane, data: bytes, *, viewers=None,
                 id=fid,
                 itemId=item,
                 fileName=name,
-                contentType=sniff(data[:16]) or "application/octet-stream",
+                contentType=kind,
                 length=len(data),
-                sha256=sha or hashlib.sha256(data).hexdigest(),
-                meta="{}",
+                sha256=sha,
+                meta=json.dumps({"fileName": "lunch.png"}),
+            )
+        )
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            LinkedItem(
+                id=ids.new_id("LItem"),
+                linkId=link_id,
+                remoteId=item,
+                kind="account",
+                ownerName="Candace Doe",
+                sharedAt=clock.now(),
+                viewers=json.dumps(people),
+                createdAt=clock.now(),
+            )
+        )
+        s.add(
+            LinkFile(
+                linkId=link_id,
+                fileId=fid,
+                itemId=item,
+                fileName=name,
+                contentType=kind,
+                length=len(data),
+                sha256=sha,
             )
         )
     return fid, path, item
@@ -399,6 +436,8 @@ def test_a_linked_receipt_is_served_whole_only_to_its_people_and_only_as_its_sou
     fid, _, item = _receipt_in_copy(server, link_id, words, jane, big)
     got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
     assert got.status_code == 200 and got.content == big
+    # Shown under its source's own name, which only the copy holds: its worker answers it.
+    assert got.headers["content-disposition"] == "inline; filename*=UTF-8''lunch.png"
     other, _, _ = _receipt_in_copy(server, link_id, words, jane, png(), viewers=[])
     r = jane.get(f"/ui/api/linked/{link_id}/files/{other}")
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (
@@ -408,6 +447,13 @@ def test_a_linked_receipt_is_served_whole_only_to_its_people_and_only_as_its_sou
     )
     listed = [x["id"] for x in jane.get(f"/ui/api/linked/{link_id}/items").json()["items"]]
     assert listed == [item], "an item of the copy that names someone else isn't listed"
+    # Who it is shared with is this server's record, never what the copy says (S11.9.7).
+    jane_id = jane.get("/ui/api/session").json()["user"]["id"]
+    copied, _, _ = _receipt_in_copy(
+        server, link_id, words, jane, png(), viewers=[], in_copy=[jane_id]
+    )
+    r = jane.get(f"/ui/api/linked/{link_id}/files/{copied}")
+    assert (r.status_code, r.json()["code"]) == (404, "not-shared")
     broken, path, _ = _receipt_in_copy(server, link_id, words, jane, png())
     path.write_bytes(b"not sealed")
     r = jane.get(f"/ui/api/linked/{link_id}/files/{broken}")
@@ -532,27 +578,26 @@ def test_a_restart_records_a_release_only_for_a_live_links_copy_with_a_key(serve
 
 
 def test_a_copys_sweep_keeps_a_receipt_its_copy_or_its_own_links_late_files_name(server, setup):
-    # S11.9.6.6: a receipt file stays while a row of the copy names it, or a late receipt's
-    # row of this link does; a name on another link's row keeps nothing here.
+    # S11.9.6.6: a receipt file stays while this server's record of a receipt of the copy
+    # names it, one placed or a late one of this link; a name on another link's record keeps
+    # nothing here.
     import os
     import time
 
-    from moolakata.links import copies, copydb
+    from moolakata.links import copies
     from moolakata.store.entities.links import LinkFile
 
     link_id, admin, jane, _ = setup
     words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
     jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": " ".join(words)})
-    with server.copies.get(link_id).engine.begin() as conn:
-        conn.execute(
-            copydb.File.insert().values(
-                id="Rcpt_copy",
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            LinkFile(
+                linkId=link_id,
+                fileId="Rcpt_copy",
                 itemId="Acct_x",
                 fileName="copy.mkr",
                 contentType="image/png",
-                length=1,
-                sha256="0" * 64,
-                meta="{}",
             )
         )
     with server.db.tx(unscoped="test") as s:
@@ -800,9 +845,10 @@ def test_a_copys_twenty_tries_an_hour_wait_until_the_oldest_is_an_hour_old(tmp_p
 def test_an_open_copy_holds_who_opened_it_when_and_its_database_key_which_a_release_wipes(
     tmp_path,
 ):
-    # S11.9.2.2: the copy's database is keyed by the key derived under its own label;
-    # S11.9.3: the open copy names who unlocked it and when; S11.9.4: a release overwrites the
-    # copy key's bytes and the database key's, so nothing still holding the engine opens it.
+    # S11.9.2.2: the copy's database is keyed by the key derived under its own label, its file
+    # made here and its tables left to its worker (S11.10.1); S11.9.3: the open copy names who
+    # unlocked it and when; S11.9.4: a release overwrites the copy key's bytes and the database
+    # key's, so nothing still holding it opens the copy.
     import datetime as dt
 
     from moolakata.store.db import HeldKey, WrongKey, make_engine
@@ -817,14 +863,15 @@ def test_an_open_copy_holds_who_opened_it_when_and_its_database_key_which_a_rele
     path = lcopy.folder(tmp_path, "Link_o") / "shared.db"
     mine = make_engine(path, HeldKey(lcopy._derive(key, lcopy.DB_LABEL)))
     with mine.connect() as conn:
-        assert conn.exec_driver_sql("select count(*) from sqlite_master").scalar() > 0
+        assert conn.exec_driver_sql("select count(*) from sqlite_master").scalar() == 0
     mine.dispose()
+    assert path.stat().st_mode & 0o777 == 0o600
     held = o.db_key
     assert isinstance(held, HeldKey) and not held.released
     assert c.release("Link_o") is True
     assert o.key == bytearray(16) and held.released
     with pytest.raises(WrongKey):
-        o.engine.connect()
+        held.text()
     assert c.get("Link_o") is None
     assert c.release("Link_o") is False, "nothing open is nothing released"
 

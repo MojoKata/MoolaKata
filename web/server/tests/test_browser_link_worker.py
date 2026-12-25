@@ -68,13 +68,36 @@ def test_settings_says_a_release_cant_show_yet_and_allows_downloads(page):
 
 
 def test_settings_says_a_release_runs_here_and_a_full_inbox_waits_for_an_unlock(page):
-    _links(page, waitingForUnlock=True, waiting=1000)
+    _links(page, inboxFull="waiting for an unlock", waiting=1000)
     try:
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         expect(row.locator('[data-help="its-release"] .pill')).to_have_text("ready")
         expect(row.get_by_role("button", name="Allow Downloads")).to_have_count(0)
-        expect(row.locator('[data-help="inbox-full"] .pill')).to_have_text("inbox full")
+        pill = row.locator('[data-help="inbox-full"] .pill')
+        expect(pill).to_have_text("inbox full")
+        expect(pill).to_have_attribute("data-tip", re.compile(r"^Waiting for an unlock: "))
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
+    # S11.9.5.4, S11.10.4: at the cap with no worker for its release, unlocked or not, the
+    # pill says what applying the inbox needs.
+    _links(page, inboxFull="inbox full: allow downloads in Settings › Linked Servers", waiting=1000)
+    try:
+        visit(page, "/ui/settings/links")
+        row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+        pill = row.locator('[data-help="inbox-full"] .pill')
+        expect(pill).to_have_text("inbox full")
+        expect(pill).to_have_attribute(
+            "data-tip",
+            "No more data is pulled until its changes are applied, which needs the release "
+            "doe-parents runs: allow downloads in Settings › Linked Servers. What is shared and "
+            "removed still arrives, and the next pull after the changes are applied carries on "
+            "from here.",
+        )
     finally:
         _unroute(page)
     assert page.problems == []
@@ -88,6 +111,7 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
         r = pass_on(route)
         body = r.json()
         body.update(release="1.6.0-dev", releaseMissing="it isn't a published release")
+        body.update(inboxFull="inbox full: it isn't a published release", waiting=1000)
         route.fulfill(response=r, body=json.dumps(body))
 
     page.route(f"**/ui/api/linked/{link}", state)
@@ -97,6 +121,10 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
         expect(card).to_contain_text(
             "doe-parents runs MoolaKata 1.6.0-dev, which this server can’t show yet: "
             "it isn't a published release."
+        )
+        # Its sync line at the inbox's cap says what applying it needs (S11.9.5.5, S12.10.6).
+        expect(card.locator("p.small")).to_have_text(
+            re.compile(r"^synced .+ · inbox full: it isn't a published release$")
         )
         expect(page.locator(".side nav .nav-item")).to_have_count(0)
         expect(page.locator(".topbar h1")).to_contain_text("Can’t Show Yet")

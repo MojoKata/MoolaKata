@@ -7,6 +7,7 @@ import json
 
 import pytest
 from conftest import make_user, sign_in
+from copyview import copy_engine
 from sqlalchemy import event, select
 
 from moolakata import clock, ids
@@ -25,7 +26,7 @@ NO_RELEASE = {
     "releaseMissing": None,
     "releaseNotice": None,
     "downloadsAllowed": False,
-    "waitingForUnlock": False,
+    "inboxFull": None,
 }
 
 
@@ -87,6 +88,7 @@ def test_a_links_copy_shows_its_key_its_items_and_who_unlocked_it_until_it_locks
     r = jane.post(f"/ui/api/linked/{keyed}/unlock", json={"words": " ".join(r.json()["words"])})
     assert r.status_code == 200, r.text
     now[0] = 1600.0
+    copy_engine(server, keyed)  # opened, as its worker opens it
     size, receipts = copies.size(server, keyed)
     assert size > 0
 

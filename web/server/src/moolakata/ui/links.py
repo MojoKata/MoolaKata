@@ -40,7 +40,7 @@ class CopyOut(Model):
     sizeBytes: int
     receipts: int
     items: int
-    waiting: int  # changes pulled while it was locked
+    waiting: int  # changes waiting to be applied (S11.9.5)
     unlocked: bool
     unlockedBy: str | None
     unlockedAt: dt.datetime | None
@@ -54,8 +54,10 @@ class CopyOut(Model):
     releaseMissing: str | None = None
     releaseNotice: str | None = None
     downloadsAllowed: bool = False
-    # The inbox at its cap while locked: no data until an unlock (S11.9.5.4).
-    waitingForUnlock: bool = False
+    # The inbox at its cap: no data until it is applied, and what that needs, as the sync
+    # state says it (*waiting for an unlock*, or *inbox full:* and what's missing, S11.9.5.4,
+    # S12.10.6); None while it takes data.
+    inboxFull: str | None = None
 
 
 class Incoming(Model):
@@ -163,7 +165,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         releaseMissing=r.missing(),
         releaseNotice=r.notice(link.peerName),
         downloadsAllowed=link.downloadsAllowedAt is not None,
-        waitingForUnlock=o is None and workers.at_cap(srv.config.data_dir, link.id),
+        inboxFull=workers.blocked(srv, link),
     )
 
 
