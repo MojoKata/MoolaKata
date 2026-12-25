@@ -123,7 +123,7 @@ def test_a_value_out_of_its_setting_is_refused_at_its_key(key, value, words):
     p = e.value
     assert (p.status, p.code, p.detail) == (422, "invalid-setting", f"{key}: {words}")
     [error] = p.errors
-    said = "Can't be empty." if words == "cannot be empty" else f"Must be {words}."
+    said = "This field is required." if words == "cannot be empty" else f"Must be {words}."
     assert (error.field, error.code, error.message) == (key, "invalid-setting", said)
 
 
@@ -305,7 +305,7 @@ def test_a_text_is_kept_trimmed_up_to_its_length_and_never_blank():
     check = settings._text(5)
     assert [check(v) for v in ("a", " abcde ")] == ["a", "abcde"]
     for blank in ("", "   "):
-        assert refusal(check, blank) == ("cannot be empty", "Can't be empty.")
+        assert refusal(check, blank) == ("cannot be empty", "This field is required.")
     assert refusal(check, "abcdef") == ("at most 5 characters", "Must be at most 5 characters.")
     assert refusal(check, None) == ("text", "Must be text.")
 

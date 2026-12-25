@@ -318,11 +318,16 @@ The rulings the rest of the requirements apply.
 11. **Input means what it says.** A value that looks wrong (a blank, 0, one out of range) is
     refused, never taken to mean all, none or the default. A refusal says what is wrong and what
     is needed, never only what is wanted (*One of the palette's colors.* is guidance, not a
-    refusal): *Must be a whole number.*, *Must have a name for each position.*, *At most 2
-    places.*, *Can't change an account's type.*, *Unsupported segwit version (0 and 1 are
-    supported).* It says what isn't accepted and names what is (*Bitcoin testnet keys are
-    unsupported: use mainnet only.*), a character it doesn't take by the ones it does
-    (*Invalid characters (allowed: digits and .).*), and never names the product. A save that
+    refusal): *Must be a whole number.*, *At most 2 places.*, *Can't change an account's
+    type.*, *Unsupported segwit version (0 and 1 are supported).* A blank or missing value is
+    *This field is required.*, and where it shows with no field beside it, it names the field
+    (*Portfolio is required.*). A bound is named, as the field declares it (*At least 3.*,
+    *At most 500 characters.*). An action refused is one statement, what can't be done to what
+    and then why, the object named before any pronoun (*Cannot remove this line: it is part of
+    the split of Whole Foods, Mar 3.*). It says what isn't accepted and names what is
+    (*Bitcoin testnet keys are unsupported: use mainnet only.*), a character it doesn't take by
+    the ones it does (*Invalid characters (allowed: digits and .).*), and never names the
+    product. A save that
     sends a field its chosen kind doesn't have is refused at that field (*Not a field of the
     kind chosen.*),
     never taken and dropped, and a dialog clears such a field when its kind is switched, so

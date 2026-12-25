@@ -589,7 +589,7 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
             raise refuse(
                 "amount",
                 "total-check-blank",
-                "Must have the total: pick or type it to confirm it.",
+                "This field is required: pick or type the total to confirm it.",
             )
         if r.amount is not None:
             filled.discard("amount")
@@ -769,17 +769,24 @@ LINE_FIELDS = ("description", "quantity", "unitPrice", "amount")
 def _used_by(s, user_id: str, use: receipt_lines.Use) -> str | None:
     """Remove's tooltip (S9.8.9.2): the split or gift that uses the line, named only to one who
     reads it."""
+    part = _part_of(s, user_id, use)
+    return part[0].upper() + part[1:] if part else None
+
+
+def _part_of(s, user_id: str, use: receipt_lines.Use) -> str | None:
+    """What uses the line, as words that follow "it is": "part of the split of Whole Foods,
+    Mar 3"; None when nothing does."""
     from ..store.entities.education import Gift
 
     if use.split is not None:
         t = s.get(Transaction, use.split.transactionId)  # the reader's session: None if unseen
         if t is None:
-            return "Part of a split not shared with you"
-        return f"Part of the split of {t.payee or 'a transaction'}, {t.date:%b} {t.date.day}"
+            return "part of a split not shared with you"
+        return f"part of the split of {t.payee or 'a transaction'}, {t.date:%b} {t.date.day}"
     for g, _ in use.gifts:
         if access.perms(s, Gift, g.id, user_id) is not None:
-            return f"Part of the gift {g.description}"
-    return "Part of a gift not shared with you" if use.gifts else None
+            return f"part of the gift {g.description}"
+    return "part of a gift not shared with you" if use.gifts else None
 
 
 def line_rows(s, user_id: str, r: Receipt, held: Perms) -> list[ReceiptLineOut]:
@@ -829,7 +836,7 @@ def _line_checked(ctx, body: ReceiptLineRecord) -> Receipt:
     caller writes; a part it goes into is one of a transaction the receipt is kept with, by
     the time the save is done (S9.8.9.4)."""
     if not body.description.strip():
-        raise refuse("description", "description-missing", "Must say what the line is.")
+        raise refuse("description", "description-missing", "This field is required.")
     if len(body.description) > 200:
         raise refuse("description", "description-too-long", "At most 200 characters.")
     if body.quantity <= 0:
@@ -908,12 +915,11 @@ def _line_delete(ctx, ln: ReceiptLine) -> None:
     """Never while something uses it (S9.8.9.2)."""
     with scoping.as_server(ctx.s, "what uses a receipt's line") as srv:
         use = receipt_lines.uses(srv, [srv.get(ReceiptLine, ln.id)])[ln.id]
-    if use.any:
-        # The words Remove's tooltip shows, after the refusal's own (S9.8.9.2).
-        why = _used_by(ctx.s, ctx.caller.id, use)
-        raise refuse(
-            None, "line-used", "Can't remove it while it's in use." + (f" {why}." if why else "")
-        )
+    # One statement: what can't be done, to what, then what uses it, as Remove's tooltip names
+    # it (R3.11, S9.8.9.2). Something uses it exactly when it is part of something.
+    part = _part_of(ctx.s, ctx.caller.id, use)
+    if part is not None:
+        raise refuse(None, "line-used", f"Cannot remove this line: it is {part}.")
     ln.mark_deleted(ctx.caller.id)
 
 

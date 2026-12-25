@@ -239,9 +239,7 @@ def _check(
                     raise Problem(404, "not-found", "Not found")
                 access.portfolio(s, user_id, built["id"])
             except Problem:
-                errors.append(
-                    FieldError("builtOn", "portfolio-unknown", "Must have a portfolio: choose one.")
-                )
+                errors.append(FieldError("builtOn", "portfolio-unknown", "Portfolio is required."))
         else:
             mine = {a.id for a, _ in access.accounts(s, user_id)}
             ids = built.get("ids")
@@ -287,11 +285,13 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
     errors, rows = [], []
     for i, p in enumerate(inputs.get("people") or []):
         row = projections.person_row(s, p["personId"])
-        if row is None or (
-            p["personId"] not in kept_people and not people.readable(s, user_id, row.id)
-        ):
+        if row is None:
+            # A person gone is no person named: the field is blank again (R3.11).
             errors.append(FieldError(f"inputs.people.{i}.personId", "input-invalid",
-                                     "Must say who this is."))  # fmt: skip
+                                     "This field is required."))  # fmt: skip
+        elif p["personId"] not in kept_people and not people.readable(s, user_id, row.id):
+            errors.append(FieldError(f"inputs.people.{i}.personId", "input-invalid",
+                                     "Must be a person from the list."))  # fmt: skip
         elif row.birthYear is None:
             errors.append(FieldError(f"inputs.people.{i}.birthYear", "input-invalid",
                                      projections.no_birth_year(row)))  # fmt: skip
@@ -645,7 +645,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
                                 "Must have a person and their retirement age."))  # fmt: skip
         elif not isinstance(p.get("personId"), str):
             e.append(FieldError(f"inputs.people.{i}.personId", "input-invalid",
-                                "Must say who this is."))  # fmt: skip
+                                "This field is required."))  # fmt: skip
     named = [p.get("personId") for p in people]
     if len(named) == 2 and named[0] == named[1] and isinstance(named[0], str):
         e.append(FieldError("inputs.people.1.personId", "input-invalid",
@@ -668,7 +668,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             if not isinstance(item.get("inflates"), bool):
                 e.append(FieldError(f"inputs.{at}.inflates", "input-invalid", "Yes or no."))
             if not isinstance(item.get("label", ""), str):
-                e.append(FieldError(f"inputs.{at}.label", "input-invalid", "Must be filled in."))
+                e.append(FieldError(f"inputs.{at}.label", "input-invalid", "Must be text."))
     # No withdrawal is the 4% rule (S6.2.1). One given is its rule and what that rule reads,
     # each given, never read as the 4% rule or as 4%; any other figure is refused (R3.11).
     withdrawal = inputs.get("withdrawal")
@@ -1011,7 +1011,7 @@ def _assumptions_check(s, user_id: str, body: AssumptionsRecord, record_id: str)
     """A set's name, the user's own and never blank (S6.3.2.4); then its figures."""
     name = body.name.strip()
     if not name:
-        raise refuse("name", "name-required", "Must be filled in.")
+        raise refuse("name", "name-required", "This field is required.")
     if any(r.name == name and r.id != record_id for r in assumptions.rows_of(s, user_id)):
         raise refuse("name", "name-taken", "Already taken: you have a set by that name.")
     _figures_check(body.figures)

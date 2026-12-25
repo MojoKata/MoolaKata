@@ -705,7 +705,7 @@ def test_an_extension_filed_needs_its_new_due_date(couple):
     assert (err["field"], err["code"], err["message"]) == (
         "extendedDue",
         "extended-due-missing",
-        "Must be the new due date.",
+        "This field is required.",
     )
     d = jane.get(f"/ui/api/tax-books/{last['id']}").json()
     assert d["federalExtendedDue"] == "2026-10-15"
@@ -1587,8 +1587,8 @@ def test_a_filings_refusals_name_their_field_code_and_words(couple):
         carried={"basis8606": {b_id: "10"}},
         **due,
     ) == [
-        ("place", "place-missing", "Must say which state or locality."),
-        ("form", "form-missing", "Must name the form, such as Form 1040 or IT-201."),
+        ("place", "place-missing", "This field is required."),
+        ("form", "form-missing", "This field is required."),
         ("progress", "progress-invalid", "Must say where it is."),
         ("filingStatus", "status-invalid", "Must be one of the filing statuses."),
         ("sentBy", "sent-invalid", "Must be e-file or paper."),
@@ -1597,7 +1597,7 @@ def test_a_filings_refusals_name_their_field_code_and_words(couple):
     ]
     for progress in ("filed", "accepted"):
         assert refused(progress=progress) == [
-            ("filedOn", "filed-on-missing", "Must be the day it was filed.")
+            ("filedOn", "filed-on-missing", "This field is required.")
         ]
 
     gone = make(jane, "Filng", bookId=b["id"]).json()
@@ -1780,7 +1780,7 @@ def test_a_documents_filing_and_file_are_checked_and_kept_as_given(server, coupl
         return [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
 
     assert refused(direction="filed", form="Form 8606") == [
-        ("filingId", "filing-missing", "Must be the filing it belongs to.")
+        ("filingId", "filing-missing", "This field is required.")
     ]
     for filing in (gone["id"], elsewhere["id"]):
         assert refused(direction="filed", form="Form 8606", filingId=filing) == [

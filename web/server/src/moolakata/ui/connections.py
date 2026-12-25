@@ -145,15 +145,21 @@ def _check_settings(driver: str, settings: dict) -> dict:
             if v not in (None, "") and not isinstance(v, str):
                 errors.append(FieldError(f"settings.{key}", "settings-invalid", "Not text."))
             elif isinstance(v, str) and len(v) > 500:
-                errors.append(FieldError(f"settings.{key}", "settings-invalid", "Too long."))
+                errors.append(
+                    FieldError(f"settings.{key}", "settings-invalid", "At most 500 characters.")
+                )
             elif isinstance(v, str) and v.strip():
                 out[key] = v.strip()
             continue
         if not isinstance(v, str) or not v.strip():
-            errors.append(FieldError(f"settings.{key}", "settings-missing", "Must be filled in."))
+            errors.append(
+                FieldError(f"settings.{key}", "settings-missing", "This field is required.")
+            )
             continue
         if len(v) > 500:
-            errors.append(FieldError(f"settings.{key}", "settings-invalid", "Too long."))
+            errors.append(
+                FieldError(f"settings.{key}", "settings-invalid", "At most 500 characters.")
+            )
             continue
         why = _address_refused(v.strip()) if ADDRESS.get(driver) == key else None
         if why:

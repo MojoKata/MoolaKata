@@ -27,7 +27,7 @@ class DurationError(ValueError):
 def parse(text: str) -> dt.timedelta:
     s = (text or "").strip()
     if not s:
-        raise DurationError("Must be a duration, such as 1d or 2w 3d 4h.")
+        raise DurationError("This field is required.")
     total, pos, last = dt.timedelta(0), 0, -1
     while pos < len(s):
         m = PART.match(s, pos)

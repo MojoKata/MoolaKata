@@ -67,7 +67,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
         e.append(FieldError("fees", "fees-invalid", "Must be zero or more."))
     expiry = given.expiry if given is not None else body.expiry
     if expiry is None:
-        e.append(FieldError("expiry", "expiry-required", "Must be the day it expires."))
+        e.append(FieldError("expiry", "expiry-required", "This field is required."))
     elif body.kind.endswith("to-open") and expiry < body.date:
         e.append(FieldError("expiry", "expired", "Must be after the trade: it expired before it."))
     # None is a trade that names no multiplier: 100. A 0 typed is refused, never read as 100
@@ -420,7 +420,7 @@ def adjust_contracts(body: Adjustment, request: Request, c: Caller = Depends(cal
                 raise refuse(
                     f"contracts.{i}.deliverable",
                     "deliverable-missing",
-                    "Must say what it delivers.",
+                    "This field is required.",
                 )
             old = s.get(Instrument, x.instrumentId)
             new, _ = adjust.adjusted_contract(s, oc, root, x.strike, parts, x.cash)

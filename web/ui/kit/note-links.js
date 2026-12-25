@@ -20,7 +20,7 @@ export const LINK_MAX = 2000;
  */
 export function readHref(text, own = []) {
   const t = String(text ?? '').trim();
-  if (!t) return { error: 'Must be an address, such as https://example.com.' };
+  if (!t) return { error: 'This field is required.' };
   if (t.length > LINK_MAX) {
     return { error: `At most ${LINK_MAX.toLocaleString('en-US')} characters.` };
   }
@@ -28,6 +28,8 @@ export function readHref(text, own = []) {
   /** @type {URL} */
   let url;
   try {
+    // An http or https address without a host doesn't parse (the URL standard's own rule), so
+    // half an address is refused here, never later.
     url = new URL(typed);
   } catch {
     return { error: 'Must be a whole address, starting https://.' };
@@ -38,7 +40,6 @@ export function readHref(text, own = []) {
   if (url.username || url.password) {
     return { error: "Can't have a password in the address." };
   }
-  if (!url.hostname) return { error: 'Must be a whole address, starting https://.' };
   const mine = own.find((o) => o.origin === url.origin);
   if (mine) {
     if (!url.pathname.startsWith(mine.base)) return { error: 'Not a page of this server.' };

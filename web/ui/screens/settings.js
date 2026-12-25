@@ -1207,7 +1207,7 @@ function BitcoinSection() {
         // An own Esplora's address has no default: left blank it would be read as the public
         // one's, so Save refuses it there.
         if (f.node !== 'esplora' || f.url.trim()) return true;
-        rec.refuse('bitcoinEsploraUrl', 'Must be filled in: your Esplora’s address.');
+        rec.refuse('bitcoinEsploraUrl', 'This field is required.');
         return false;
       }} saved=${() => {
         toast('Saved');

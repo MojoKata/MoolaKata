@@ -354,7 +354,7 @@ def test_budget_counting_is_split_or_whole_and_nothing_else():
 def test_a_whole_payment_with_no_category_is_refused_never_read_as_loan_payments():
     # S1.9.7.2, R3.11: the blank is refused at its field; the form offers the default.
     assert UL._check(_body(budgetCounting="whole"), "auto-loan") == _refused(
-        "budgetCategoryId", "category-missing", "Must be the category the whole payment counts in."
+        "budgetCategoryId", "category-missing", "This field is required."
     )
 
 
@@ -363,7 +363,7 @@ def test_a_split_names_a_category_for_each_part_and_whole_keeps_them_as_they_are
     # words; counted whole, the parts' are kept as they are, blank or not.
     blank = dict.fromkeys(L.BUDGET_PARTS)
     assert UL._check(_body(**blank), "mortgage") == [
-        FieldError(f, "category-missing", f"Must be the category {what} counts in.")
+        FieldError(f, "category-missing", "This field is required.")
         for f, what in [
             ("interestCategoryId", "interest"),
             ("escrowCategoryId", "escrow"),
@@ -427,10 +427,10 @@ NOT_FOR_LOAN = [
     for f in ("points", "pointsPaidOn", "pointsPurpose")
 ]
 NO_POINTS = _refused(
-    "points", "points-missing", "Must have the points paid, or clear their day and purpose."
+    "points", "points-missing", "This field is required, or clear the points' day and purpose."
 )
 NONE_PAID = _refused("points", "amount-invalid", "Must be more than zero.")
-NO_DAY = _refused("pointsPaidOn", "required", "Must be the day they were paid.")
+NO_DAY = _refused("pointsPaidOn", "required", "This field is required.")
 LATE = _refused("pointsPaidOn", "points-day-invalid", "Must be by the first payment, at closing.")
 PURPOSE = _refused(
     "pointsPurpose", "points-purpose-invalid", "Must be buying the home, or a refinance."

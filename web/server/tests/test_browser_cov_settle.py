@@ -22,7 +22,7 @@ def test_a_blank_contracts_is_refused_at_its_field_and_nothing_is_sent(browser, 
     page.click(".dialog footer button.primary")
     field = page.locator(".dialog .field:has(#f-settle-contracts, #x-settle-contracts)")
     wait(page, '.dialog .field:has([id$="settle-contracts"]) .err', problems)
-    assert field.locator(".err").inner_text() == "Must be filled in."
+    assert field.locator(".err").inner_text() == "This field is required."
     assert page.locator(".dialog .notice.bad").count() == 0
     assert sent == []
     page.locator('.dialog input[id$="settle-contracts"]').fill("1")

@@ -386,7 +386,7 @@ def test_a_lump_sum_needs_its_date_and_amount_or_is_refused_at_them(server, froz
         assert [e["field"] for e in r.json()["errors"]] == refused
         if lump.get("amount") != "0":
             assert {(e["code"], e["message"]) for e in r.json()["errors"]} == {
-                ("lump-incomplete", "Must have a date and an amount, or remove the lump sum.")
+                ("lump-incomplete", "This field is required, or remove the lump sum.")
             }
 
 

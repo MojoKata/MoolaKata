@@ -547,7 +547,11 @@ def _check(
         errors.append(FieldError("kind", "kind-invalid", "Must be a kind of transaction."))
     elif kind == "adjustment" and not (body.memo or "").strip():
         # A difference accepted as an adjustment says why (S1.11.4).
-        errors.append(FieldError("memo", "note-required", "Must say why the balance is adjusted."))
+        errors.append(
+            FieldError(
+                "memo", "note-required", "This field is required: say why the balance is adjusted."
+            )
+        )
     elif kind_sent and kind in CORPORATE_KINDS:
         errors.append(
             FieldError(
@@ -599,7 +603,7 @@ def _check(
                 FieldError(
                     "quantity" if body.instrumentId or body.symbol is not None else "symbol",
                     "trade-incomplete",
-                    "Must have its instrument and quantity: a trade needs both.",
+                    "This field is required: a trade needs an instrument and a quantity.",
                 )
             )
         elif body.quantity < 0:
@@ -932,7 +936,8 @@ NOTE_FIELDS = frozenset({"memo", "categoryId", "tagIds", "cleared"})
 
 def _fixed_by_action(s: Session, t: Transaction) -> str | None:
     """Why a transaction a corporate action, an assignment or an exercise made keeps its
-    figures; None for one typed or read from a file as it is."""
+    figures, as its turned-off fields' tooltip says it (S9.8.9.2); None for one typed or read
+    from a file as it is."""
     if t.kind in CORPORATE_KINDS:
         return "A corporate action's transaction changes only its memo, category, tags and mark."
     if t.reinvestmentId:
@@ -940,6 +945,28 @@ def _fixed_by_action(s: Session, t: Transaction) -> str | None:
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise"):
         return _made_by(s, end, "change")
+    return None
+
+
+def _fixed_refusal(s: Session, t: Transaction, what: str) -> str | None:
+    """A change to `what` (its figures, its pairing) refused, as one statement: what can't be
+    changed, of what, then why (R3.11); None for a transaction typed or read as it is."""
+    if t.kind in CORPORATE_KINDS:
+        return (
+            f"Cannot change this transaction's {what}: a corporate action made it, so only its "
+            "memo, category, tags and mark change."
+        )
+    if t.reinvestmentId:
+        return (
+            f"Cannot change this transaction's {what}: it came with {_reinvestment(s, t)}. Change "
+            "that, and this changes with it."
+        )
+    end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
+    if end is not None and end.kind in ("assign", "exercise"):
+        return (
+            f"Cannot change this trade's {what}: it came with {_ending(s, end)}. Change that "
+            "instead."
+        )
     return None
 
 
@@ -954,9 +981,9 @@ def _live_lots(s: Session, t: Transaction) -> list[Lot]:
 def _change(ctx, t: Transaction, a: Account, body: TxnRecord, sent: set[str]) -> list[str]:
     """The fields `sent` set on a transaction, its lots following its trade; what changed."""
     s, c = ctx.s, ctx.caller
-    fixed = _fixed_by_action(s, t)
+    fixed = _fixed_refusal(s, t, "figures")
     if fixed is not None and sent - NOTE_FIELDS:
-        raise refuse(None, "made-by-an-action", f"Can't change its figures. {fixed}")
+        raise refuse(None, "made-by-an-action", fixed)
     # The record is the stored one with what was sent over it: a field not sent is as stored.
     kind = body.kind  # a blank kind is refused, never kept
     # An option trade is changed only from its contract, whatever is sent (S3.2).
@@ -1047,14 +1074,19 @@ def _changed(s: Session, c: Caller, a: Account, fields: list[str]) -> None:
 
 
 def _made_by(s: Session, end: Transaction, what: str) -> str:
-    """Why a trade an assignment or exercise made isn't changed alone (S3.4): its contract and
-    day, so the end is found in the register."""
+    """Why a trade an assignment or exercise made isn't changed alone, as its tooltip says it
+    (S3.4, S9.8.9.2)."""
+    end_ = ", and this goes with it." if what == "delete" else "."
+    return f"This trade came with {_ending(s, end)}: {what} that{end_}"
+
+
+def _ending(s: Session, end: Transaction) -> str:
+    """The assignment or exercise a trade came with, by its contract and day, so it is found
+    in the register (S3.4): "the assignment of MSFT 16 Oct 26 480 P on Oct 1, 2026"."""
     inst = s.get(Instrument, end.instrumentId)
     word = "assignment" if end.kind == "assign" else "exercise"
     when = f"{end.date:%b} {end.date.day}, {end.date.year}"
-    contract = options.shown(inst.symbol)
-    end_ = ", and this goes with it." if what == "delete" else "."
-    return f"This trade came with the {word} of {contract} on {when}: {what} that{end_}"
+    return f"the {word} of {options.shown(inst.symbol)} on {when}"
 
 
 def delete_txn(ctx, t: Transaction, a: Account) -> None:
@@ -1081,7 +1113,10 @@ def delete_txn(ctx, t: Transaction, a: Account) -> None:
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise") and not end.deleted:
         raise refuse(
-            None, "made-by-an-assignment", f"Can't delete it. {_made_by(s, end, 'delete')}"
+            None,
+            "made-by-an-assignment",
+            f"Cannot delete this trade: it came with {_ending(s, end)}; delete that, and this "
+            "goes with it.",
         )
     if t.kind in ("assign", "exercise"):
         # Its stock trades and the deliverable's cash go with it (S3.4); the dialog asks.
@@ -1647,11 +1682,9 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
         # What an action made keeps its pairing as it keeps its figures: a corporate action's
         # legs are never let go of each other, and none of it is paired with another (S2.4.7,
         # S2.5.1, S3.4).
-        fixed = _fixed_by_action(ctx.s, t)
+        fixed = _fixed_refusal(ctx.s, t, "pairing")
         if fixed is not None:
-            raise refuse(
-                "transferWithId", "made-by-an-action", f"Can't change its pairing. {fixed}"
-            )
+            raise refuse("transferWithId", "made-by-an-action", fixed)
         access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         # Paired or let go, each half counts as a transfer or not: a reconciled period of
         # either asks first (S1.11.6).
@@ -1770,12 +1803,18 @@ def _reinvested(ctx, t: Transaction) -> None:
 
 
 def _reinvested_with(s: Session, income: Transaction) -> str:
-    """Why a reinvestment's income row keeps its figures: they are the reinvestment's."""
+    """Why a reinvestment's income row keeps its figures: they are the reinvestment's, as its
+    tooltip says it (S9.8.9.2)."""
+    return f"This came with {_reinvestment(s, income)}: change that, and this changes with it."
+
+
+def _reinvestment(s: Session, income: Transaction) -> str:
+    """The reinvestment an income row came with: "the reinvestment of VXUS on Sep 4, 2026"."""
     buy = s.get(Transaction, income.reinvestmentId)
     inst = s.get(Instrument, buy.instrumentId) if buy is not None and buy.instrumentId else None
     what = f" of {options.shown(inst.symbol)}" if inst is not None else ""
     when = f" on {buy.date:%b} {buy.date.day}, {buy.date.year}" if buy is not None else ""
-    return f"This came with the reinvestment{what}{when}: change that, and this changes with it."
+    return f"the reinvestment{what}{when}"
 
 
 def _split_txn(ctx, txn_id: str) -> tuple[Transaction, Account]:

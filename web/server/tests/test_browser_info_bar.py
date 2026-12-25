@@ -115,11 +115,12 @@ def test_a_refusal_at_a_field_the_dialog_does_not_draw_is_in_the_bar(browser, ho
     page, problems, it = item_dialog(browser, household, "Bar watches", "Speedmaster")
     page.fill("#f-name", "Speedmaster 1969")
     refusing(page, lambda ops: [{"field": "description", "code": "too-long",
-                                 "message": "A description, up to 2,000 characters.",
+                                 "message": "At most 2,000 characters.",
                                  "id": it["id"]}], status=422, code="invalid")  # fmt: skip
     save(page)
     wait(page, BAR, problems)
-    expect(page.locator(BAR)).to_have_text("A description, up to 2,000 characters.")
+    # Named by its field, which the dialog doesn't draw (R3.11).
+    expect(page.locator(BAR)).to_have_text("Description: At most 2,000 characters.")
     assert above_buttons(page) == 0
     assert [p for p in problems if not p.startswith("422 for")] == []
     page.unroute_all(behavior="ignoreErrors")

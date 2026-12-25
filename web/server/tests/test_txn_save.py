@@ -897,7 +897,7 @@ def test_a_trades_quantity_is_more_than_none_made_or_changed(server, frozen):
     make_user(server, "jane")
     c = sign_in(server, "jane")
     brk = new_account(c, name="Brokerage", type="brokerage")["id"]
-    words = "Must have its instrument and quantity: a trade needs both."
+    words = "This field is required: a trade needs an instrument and a quantity."
     for kind in ("buy", "sell"):
         t = add(c, brk, "-100.00", "2026-10-02", kind=kind, symbol="VTI", quantity="5",
                 price="20", fees="0")  # fmt: skip

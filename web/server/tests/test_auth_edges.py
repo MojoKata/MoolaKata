@@ -166,7 +166,7 @@ def test_a_blank_login_matches_nobody(client, server):
     with server.db.read(unscoped="test") as s:
         assert accounts.by_login(s, "   ") is None
     r = client.post("/ui/api/session", json={"login": "  ", "password": PW})
-    refused(r, 422, "login", "login-missing", "Must be filled in.")
+    refused(r, 422, "login", "login-missing", "This field is required.")
 
 
 def test_too_many_password_asks_from_an_address_are_slowed_to_a_stop(client, server):
@@ -1382,7 +1382,7 @@ def test_a_profile_takes_each_value_on_its_bounds(server, values):
         ({"birthYear": 1899}, "birthYear", "year-invalid", "Must be a year, such as 1979."),
         ({"birthYear": 2101}, "birthYear", "year-invalid", "Must be a year, such as 1979."),
         ({"activeBudgetId": None}, "activeBudgetId", "budget-required",
-         "Must be a budget from the list."),
+         "This field is required."),
     ],
 )  # fmt: skip
 def test_a_profile_refuses_a_value_past_its_bounds_at_its_field_with_the_words_shown(

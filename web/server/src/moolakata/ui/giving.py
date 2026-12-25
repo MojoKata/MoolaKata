@@ -228,7 +228,7 @@ def _plan_checked(body: PlanIn) -> dict:
     if body.incomeBasis not in ("take-home", "gross", "agi"):
         e.append(FieldError("incomeBasis", "basis-invalid", "Must be take-home, gross or AGI."))
     if body.incomeBasis != "take-home" and not (body.income and body.income > 0):
-        e.append(FieldError("income", "income-missing", "Must be the income, typed."))
+        e.append(FieldError("income", "income-missing", "This field is required."))
     if body.dafCounted not in ("funded", "granted"):
         e.append(FieldError("dafCounted", "daf-invalid", "Must be when funded, or when it grants."))
     # A target is a percentage or an amount, never both; take-home income is the budget's
@@ -305,7 +305,7 @@ def _orgs_view(s, c: Caller, plan_id: str | None = None) -> list[OrganizationOut
 def _org_values(body: OrganizationIn) -> dict:
     e = []
     if not body.name.strip():
-        e.append(FieldError("name", "name-missing", "Must be the organization's name."))
+        e.append(FieldError("name", "name-missing", "This field is required."))
     if body.ein and not (
         len(body.ein.replace("-", "")) == 9 and body.ein.replace("-", "").isdigit()
     ):
@@ -609,14 +609,12 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
         e.append(FieldError("kind", "kind-invalid", "Must be one of the kinds of donation."))
     needs_org = body.kind not in ("daf-contribution",)
     if needs_org and not body.organizationId:
-        e.append(
-            FieldError("organizationId", "organization-missing", "Must say who it was given to.")
-        )
+        e.append(FieldError("organizationId", "organization-missing", "This field is required."))
     if body.kind in ("daf-contribution", "daf-grant") and not body.dafAccountId:
-        e.append(FieldError("dafAccountId", "fund-missing", "Must be the donor-advised fund."))
+        e.append(FieldError("dafAccountId", "fund-missing", "This field is required."))
     # Appreciated shares come from a lot (S7.9.3): without one no shares are given.
     if body.kind == "securities" and not body.lotId:
-        e.append(FieldError("lotId", "lot-missing", "Must be the lot the shares come from."))
+        e.append(FieldError("lotId", "lot-missing", "This field is required."))
     # Shares and a transaction recorded give their own amount when it is left out; anything
     # else is typed, and a blank is never read as $0 (R3.11). An amount sent is more than zero,
     # whatever it is of.
@@ -624,7 +622,7 @@ def _record(s, c: Caller, body: DonationIn, donation_id: str) -> Donation:
     if (body.amount is None and not given) or (body.amount is not None and body.amount <= 0):
         e.append(FieldError("amount", "amount-invalid", "Must be more than zero."))
     if body.kind == "goods" and not (body.description or "").strip():
-        e.append(FieldError("description", "description-missing", "Must say what was given."))
+        e.append(FieldError("description", "description-missing", "This field is required."))
     e += _not_of_kind(body, body.kind)
     # Cash recorded from a transaction is paid as that transaction was (S7.3.1).
     if body.kind == "cash" and body.transactionId:

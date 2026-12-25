@@ -672,7 +672,7 @@ def _change(s, c: Caller, a: Account, p: Perms, body: AccountRecord, sent: set[s
                 raise refuse(
                     "syncAccount",
                     "sync-account-missing",
-                    "Must name which institution account this is.",
+                    "This field is required.",
                 )
             if (a.connectionId, a.syncAccount) != (cid, which):
                 a.connectionId, a.syncAccount = cid, which

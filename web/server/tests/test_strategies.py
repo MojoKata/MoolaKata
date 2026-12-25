@@ -1257,7 +1257,7 @@ def _refused(r):
 @pytest.mark.parametrize(
     ("legs", "more", "error"),
     [
-        ((), {}, ("legs", "legs-missing", "Must be the legs it groups.")),
+        ((), {}, ("legs", "legs-missing", "This field is required.")),
         (("put", "put"), {}, ("legs", "legs-twice", "Must name each leg once.")),
         (("put", "other"), {}, ("legs", "leg-not-held", "Must be legs held in this account.")),
         (("put", "aapl"), {}, ("legs", "legs-differ", "Must be legs on one underlying.")),

@@ -63,9 +63,7 @@ def test_a_symbol_is_added_refused_at_its_field_and_removed(browser, emptied):
     expect(page.locator(".empty")).to_have_text("Nothing on your Watchlist yet")
     add = page.get_by_role("button", name="Add", exact=True)
     add.click()
-    expect(page.locator("#f-symbol-err")).to_have_text(
-        "Must be filled in: type a symbol, such as AAPL."
-    )
+    expect(page.locator("#f-symbol-err")).to_have_text("This field is required.")
     page.fill("#f-symbol", "aapl!")
     add.click()
     expect(page.locator("#f-symbol-err")).to_have_text("Must be letters, such as AAPL or BRK.B.")

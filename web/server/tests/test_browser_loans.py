@@ -408,7 +408,7 @@ def test_a_lump_sum_half_filled_is_left_out_then_refused_at_its_row(browser, hou
     page.click(f'{SAVED} button:has-text("Save Plan")')
     wait(page, "#x-lump-amount-0-err", problems)
     said = page.locator("#x-lump-amount-0-err").inner_text()
-    assert said == "Must have a date and an amount, or remove the lump sum."
+    assert said == "This field is required, or remove the lump sum."
     assert page.locator("#x-lump-date-0-err, #x-lump-amount-1-err").count() == 0
     saved_plans = h.c.get(f"/ui/api/accounts/{a['id']}/loan/plans").json()["items"]
     assert [p["name"] for p in saved_plans] == []
@@ -764,7 +764,7 @@ def test_a_split_names_each_parts_category_and_whole_refuses_a_blank(browser, ho
     page.click(f"{form} button.primary:enabled")
     wait(page, "#f-budget-category-err", problems)
     said = page.locator("#f-budget-category-err").inner_text()
-    assert said in ("Must be the category the whole payment counts in.", "Must be filled in.")
+    assert said in ("This field is required.", "This field is required.")
     page.get_by_role("button", name="Use the default: Loan payments").click()
     assert picked(page, "#f-budget-category") == by_path["Loan payments"]
     page.click(f"{form} button.primary:enabled")

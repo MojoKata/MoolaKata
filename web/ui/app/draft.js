@@ -157,7 +157,7 @@ export function typeOf(spec) {
   return /** @type {FieldType} */ ({
     parse(input, s) {
       if (String(input ?? '').trim() === '' && (spec.type !== 'text' || s.nullable)) {
-        return s.nullable ? { value: null } : { error: 'Must be filled in.' };
+        return s.nullable ? { value: null } : { error: 'This field is required.' };
       }
       return t.parse(String(input), s);
     },
@@ -650,6 +650,32 @@ export function canAdd(kind, parent, who = {}) {
   const rule = CREATES[/** @type {keyof typeof CREATES} */ (prefix)];
   if (!rule) throw new Error(`${prefix}: no rule for making one`);
   return allows(prefix, rule, parent, who, false);
+}
+
+/**
+ * A refusal said away from its field, in the info bar: the field named before its words
+ * (*Portfolio: This field is required.*), since nothing beside it says which (R3.11, S12.15.4);
+ * one of the record as a whole, as it is.
+ * @param {{ field: string | null, message: import('../kit/amount.js').Words }} e
+ * @returns {import('../kit/amount.js').Words}
+ */
+export function atField(e) {
+  if (e.field == null) return e.message;
+  const label = fieldLabel(e.field);
+  return typeof e.message === 'string'
+    ? `${label}: ${e.message}`
+    : { ...e.message, text: `${label}: ${e.message.text}` };
+}
+
+/**
+ * A field's name as words, for one no form draws a label for: its last named part, an id's
+ * "Id" dropped, its words apart. "inputs.people.0.personId" is "Person", "tagIds" "Tags".
+ * @param {string} name
+ */
+export function fieldLabel(name) {
+  const last = /** @type {string} */ (name.split('.').filter((p) => !/^\d+$/.test(p)).pop());
+  const words = last.replace(/Ids$/, 's').replace(/Id$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
 }
 
 /** Why an action is off for one who can only read the record (S12.19.1). */

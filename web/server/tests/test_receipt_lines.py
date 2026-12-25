@@ -298,7 +298,10 @@ def test_split_by_lines_saves_the_parts_and_marks_each_line_with_its_part(server
     assert {x["splitId"] for x in got} == {p1, p2}
     assert got[0]["usedBy"] == "Part of the split of Whole Foods, Oct 3"
     r = remove(jane, "RcLin", got[0])
-    assert r.status_code == 422 and r.json()["errors"][0]["code"] == "line-used"
+    assert r.status_code == 422
+    assert [(e["code"], e["message"]) for e in r.json()["errors"]] == [
+        ("line-used", "Cannot remove this line: it is part of the split of Whole Foods, Oct 3.")
+    ]
     _read(server, rid, ["WHOLE FOODS MARKET", "NEW 1.00", "TOTAL 14.60"])
     assert [x["description"] for x in _lines(jane, rid)][:2] == ["ORGANIC BANANAS", "MILK"]
     # The next receipt from the same merchant: each description's last category.

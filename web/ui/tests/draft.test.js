@@ -1,9 +1,11 @@
 /// <reference lib="deno.ns" />
 // Editing records (requirements S12.15, S17.3.9): what a draft sends, puts back and saves.
 import {
+  atField,
   canAdd,
   countedIds,
   Draft,
+  fieldLabel,
   idMaker,
   isId,
   READ_ONLY,
@@ -470,6 +472,28 @@ Deno.test("a refusal at a field nothing drew is the form's to show (S12.15.4)", 
   equal(u.unshown().length, 2, 'reading them so draws none of them');
   equal(u.errors.length, 2);
   equal(u.unshown(), [], 'what draws them all shows them');
+});
+
+Deno.test('a refusal in the bar names its field, which nothing beside it says (R3.11)', () => {
+  equal(
+    atField({ field: 'builtOn', message: 'This field is required.' }),
+    'Built on: This field is required.',
+  );
+  equal(
+    atField({ field: 'amount', message: { text: 'At most {0}.', amounts: [500] } }),
+    { text: 'Amount: At most {0}.', amounts: [500] },
+    'words that name an amount keep it',
+  );
+  equal(
+    atField({ field: null, message: 'Shared with you to read only.' }),
+    'Shared with you to read only.',
+  );
+  equal(
+    ['inputs.people.0.personId', 'tagIds', 'description', 'settings.bitcoinEsploraUrl'].map(
+      fieldLabel,
+    ),
+    ['Person', 'Tags', 'Description', 'Bitcoin esplora url'],
+  );
 });
 
 Deno.test('an Add off says why canAdd refuses it', () => {

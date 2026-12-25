@@ -834,9 +834,9 @@ def save_brokerage(
             raise refuse(
                 "positions",
                 "position-unnamed",
-                f"Must have a name for each position ({who})."
+                f"A name is required for each position ({who})."
                 if who
-                else "Must have a name for each position.",
+                else "A name is required for each position.",
             )
     cash = next((p for p in body.positions if p.cash and p.marketValue is not None), None)
     owners = _owners(srv, c, [held.accountId])
@@ -1173,7 +1173,7 @@ def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) ->
     if not body.leftOut:
         _lines_read(body, held.parts[body.part])
         if not body.accountId:
-            raise refuse("accountId", "account-missing", "Must be the account this part goes to.")
+            raise refuse("accountId", "account-missing", "This field is required.")
         with srv.db.read(user=c.id) as s:
             access.account(s, c.id, body.accountId, "write")
             _checked(body, _marked(body.rows, _present(s, body.accountId)))
@@ -1300,7 +1300,7 @@ def keep_statement(upload_id: str, body: KeepIn, request: Request, c: Caller = D
     srv = server(request)
     held = _held_for(upload_id, c)
     if body.periodStart is None or body.periodEnd is None:
-        raise refuse("periodEnd", "period-missing", "Must be the period the statement covers.")
+        raise refuse("periodEnd", "period-missing", "This field is required.")
     if body.periodEnd < body.periodStart:
         raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
     digest = hashlib.sha256(held.data).hexdigest()
@@ -1565,7 +1565,7 @@ def add_left_out(import_id: str, body: LeftOutIn, request: Request, c: Caller = 
     before each (S1.9.3); one still before it is refused at its place, in the transaction save's
     words. The rows left are answered; with none left, its alert ends."""
     if not body.rows:
-        raise refuse("rows", "rows-missing", "Must be the rows to add.")
+        raise refuse("rows", "rows-missing", "This field is required.")
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         imp, account = _kept_import(s, c, import_id)

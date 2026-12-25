@@ -345,7 +345,7 @@ def test_since_when_is_refused_blank_or_in_the_future(server, jane):
         (e,) = r.json()["errors"]
         assert (e["field"], e["code"]) == (field, code)
     words = {e["code"]: e["message"] for e in _since(jane, "UTC", None).json()["errors"]}
-    assert words == {"since-required": "Must be the date it is in effect from."}
+    assert words == {"since-required": "This field is required."}
     r = _since(jane, "UTC", "1899-12-31")
     assert r.json()["errors"][0]["message"] == "Must be a date from 1900 on."
     r = _since(jane, "America/New_York", "2027-03-02")

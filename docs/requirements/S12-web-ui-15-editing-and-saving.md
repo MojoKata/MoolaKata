@@ -24,9 +24,11 @@
     4. **One save, all or nothing.** **Save** sends the whole draft in one request (S13.8.11),
        applied in one database transaction or not at all. A refusal changes nothing; each
        reason, in a refusal's words (R3.11: what is wrong and what is needed, *Must be a whole
-       number.*), is shown at its field, or on its row for a record the dialog shows as a row. One
-       that no field of the form shows (a refusal of the whole record, one at a field the form
-       doesn't draw, one that belongs to no field) is said in the form's **info bar**: in a
+       number.*, *This field is required.*), is shown at its field, or on its row for a record
+       the dialog shows as a row. One that no field of the form shows (a refusal of the whole
+       record, one at a field the form doesn't draw, one that belongs to no field) is said in
+       the form's **info bar**, one at a field named by that field before its words, since
+       nothing beside it says which (*Portfolio: This field is required.*): in a
        dialog, a bar under its title, above its body, which the dialog grows by while it shows;
        on a screen's form (a Settings section, Profile), a bar at the top of the form, under
        its heading. The bar is reddish, with an error icon at its start, and announced to
