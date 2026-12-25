@@ -92,7 +92,7 @@ def test_a_file_that_isnt_an_image_changes_nothing(general, household):
         "#f-household-avatar",
         files=[{"name": "a.png", "mimeType": "image/png", "buffer": b"not an image"}],
     )
-    wait(page, '.hh-row + .err:has-text("Choose a PNG, JPEG or WebP image.")', problems)
+    wait(page, '.hh-row + .err:has-text("Must be a PNG, JPEG or WebP image.")', problems)
     assert page.locator("#f-household-initials").count() == 1
     assert avatar(household) == INITIALS
     assert problems == []

@@ -260,13 +260,15 @@ def check_mapping(mapping: dict) -> list[tuple[str, str]]:
     """What is missing from a mapping, as (field, message)."""
     problems = []
     if not mapping.get("date"):
-        problems.append(("date", "Choose the date column."))
+        problems.append(("date", "Must choose the date column."))
     if not mapping.get("dateFormat"):
-        problems.append(("dateFormat", "Choose how the dates are written."))
+        problems.append(("dateFormat", "Must choose how the dates are written."))
     if not (mapping.get("amount") or mapping.get("debit") or mapping.get("credit")):
-        problems.append(("amount", "Choose the amount column, or the debit and credit columns."))
+        problems.append(
+            ("amount", "Must choose the amount column, or the debit and credit columns.")
+        )
     if not mapping.get("payee") and not mapping.get("symbol"):
-        problems.append(("payee", "Choose the description or payee column."))
+        problems.append(("payee", "Must choose the description or payee column."))
     return problems
 
 

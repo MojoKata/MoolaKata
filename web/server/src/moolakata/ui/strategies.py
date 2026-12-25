@@ -194,11 +194,11 @@ def _check_legs(
     for x in legs:
         # Its open quantity: 0 when none is open.
         if not book.open.get(x.instrumentId, (Decimal(0),))[0]:
-            raise refuse("legs", "leg-not-held", "Legs held in this account.")
+            raise refuse("legs", "leg-not-held", "Must be legs held in this account.")
         oc = contract_of(s, x.instrumentId)
         u = book.became(oc.underlyingId if oc is not None else x.instrumentId)[-1]
         if under is not None and u != under:
-            raise refuse("legs", "legs-differ", "Legs on one underlying.")
+            raise refuse("legs", "legs-differ", "Must be legs on one underlying.")
         under = u
     if all(contract_of(s, x.instrumentId) is None for x in legs):
         raise refuse("legs", "no-option", "At least one option leg.")
@@ -246,7 +246,9 @@ def roll(strategy_id: str, body: Rolled, request: Request, c: Caller = Depends(c
                 continue
             u, opened = _check_legs(s, a, [x], book)
             if u != book.became(st.underlyingId)[-1]:
-                raise refuse("roll", "legs-differ", "A roll stays on the same underlying.")
+                raise refuse(
+                    "roll", "legs-differ", "Must stay on the same underlying: a roll does."
+                )
             s.add(
                 StrategyLeg(
                     strategyId=st.id,
@@ -276,7 +278,7 @@ def roll(strategy_id: str, body: Rolled, request: Request, c: Caller = Depends(c
 def _check_margin(body: StrategyRecord) -> None:
     """The margin typed is an amount of zero or more, or none (S3.5.5)."""
     if body.marginRequirement is not None and body.marginRequirement < 0:
-        raise refuse("marginRequirement", "margin-invalid", "An amount, or none.")
+        raise refuse("marginRequirement", "margin-invalid", "Must be an amount, or none.")
 
 
 def _strategy_create(ctx, record_id: str, body: StrategyRecord) -> None:
@@ -284,9 +286,9 @@ def _strategy_create(ctx, record_id: str, body: StrategyRecord) -> None:
     s, c = ctx.s, ctx.caller
     a, _ = access.account(s, c.id, body.accountId)
     if not body.legs:
-        raise refuse("legs", "legs-missing", "The legs it groups.")
+        raise refuse("legs", "legs-missing", "Must be the legs it groups.")
     if len({x.instrumentId for x in body.legs}) != len(body.legs):
-        raise refuse("legs", "legs-twice", "Each leg once.")
+        raise refuse("legs", "legs-twice", "Must name each leg once.")
     if not body.dismissed:
         taken = {
             r.instrumentId
@@ -349,7 +351,11 @@ def _strategy_update(ctx, st: Strategy, body: StrategyRecord) -> None:
     current = _strategy_current(ctx, st)
     for fixed in ("accountId", "legs", "dismissed"):
         if getattr(body, fixed) != current[fixed]:
-            raise refuse(fixed, "strategy-fixed", "Its legs change by a roll; undo it to regroup.")
+            raise refuse(
+                fixed,
+                "strategy-fixed",
+                "Can't regroup: its legs change by a roll. Undo it to regroup.",
+            )
     _check_margin(body)
     st.name = (body.name or "").strip()[:80] or None
     st.cashSecured = body.cashSecured

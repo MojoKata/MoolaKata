@@ -11,6 +11,6 @@ import { ungroup, valueOf } from '../kit/numbers.js';
 export function inputSats(rec, name, v, held) {
   const btc = valueOf(ungroup(v), held);
   if (btc === undefined) {
-    rec.inputAs(name, v, () => ({ error: 'Type whole sats, such as 12,345,678.' }));
+    rec.inputAs(name, v, () => ({ error: 'Must be whole sats, such as 12,345,678.' }));
   } else rec.input(name, v, String(btc ?? ''));
 }

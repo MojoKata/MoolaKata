@@ -92,7 +92,7 @@ export function checkNote(doc) {
     if (n.type === 'text') {
       if (typeof n.text !== 'string' || !n.text) problems.push(`${here}: no text`);
       else chars += [...n.text].length;
-    } else if (n.text !== undefined) problems.push(`${here}: text where none belongs`);
+    } else if (n.text !== undefined) problems.push(`${here}: no text belongs here`);
     if (n.marks !== undefined) checkMarks(n.marks, allowed, here, marks, problems);
     const list = n.type === 'bullets' || n.type === 'numbers';
     const deep = depth + (list ? 1 : 0);
@@ -100,7 +100,7 @@ export function checkNote(doc) {
       problems.push(`Lists go ${SPEC.limits.listDepth} deep at most.`);
     }
     if (spec.content) children(n, here, spec, deep);
-    else if (n.content !== undefined) problems.push(`${here}: holds nothing`);
+    else if (n.content !== undefined) problems.push(`${here}: no content belongs here`);
   };
   /** @param {any} n @param {string} at @param {any} spec @param {number} depth */
   const children = (n, at, spec, depth) => {
@@ -108,7 +108,11 @@ export function checkNote(doc) {
     if (!Array.isArray(content)) return problems.push(`${at}: its content is not a list`);
     const rule = /** @type {Term[]} */ (RULES.get(n.type));
     const seen = content.map((/** @type {any} */ c) => c?.type);
-    if (!follows(seen, rule)) problems.push(`${at}: holds ${seen.join(', ') || 'nothing'}`);
+    if (!follows(seen, rule)) {
+      problems.push(
+        seen.length ? `${at}: can't hold ${seen.join(', ')}` : `${at}: must hold something`,
+      );
+    }
     content.forEach((/** @type {any} */ c, /** @type {number} */ i) =>
       walk(c, `${at}[${i}]`, spec.marks ?? '', depth)
     );
@@ -142,7 +146,7 @@ function checkAttrs(n, spec, at, problems) {
     return;
   }
   if (!n.attrs || typeof n.attrs !== 'object' || !spec.attrs) {
-    return problems.push(`${at}: attributes where none belong`);
+    return problems.push(`${at}: no attributes belong here`);
   }
   for (const [k, v] of Object.entries(n.attrs)) {
     if (!(k in spec.attrs)) problems.push(`${at}: ${k} not known`);
@@ -166,7 +170,7 @@ function checkMarks(list, allowed, at, marks, problems) {
       problems.push(`${at}: mark “${m?.type}” not known`);
       continue;
     }
-    if (seen.has(m.type)) problems.push(`${at}: ${m.type} twice`);
+    if (seen.has(m.type)) problems.push(`${at}: ${m.type} must be given once`);
     seen.add(m.type);
     const extra = Object.keys(m).filter((k) => k !== 'type' && k !== 'attrs');
     if (extra.length) problems.push(`${at}: ${extra.join(', ')} not known`);
@@ -177,11 +181,11 @@ function checkMarks(list, allowed, at, marks, problems) {
     const a = m.attrs ?? {};
     const keys = Object.keys(a);
     const one = keys.length === 1 && (keys[0] === 'href' || keys[0] === 'page');
-    if (!one) problems.push(`${at}: a link goes to an address or a page`);
+    if (!one) problems.push(`${at}: a link must go to an address or a page`);
     else if (keys[0] === 'href' && !isHref(a.href)) {
       problems.push(`${at}: not an http or https address`);
     } else if (keys[0] === 'page' && !isPage(a.page)) {
-      problems.push(`${at}: not a page of MoolaKata`);
+      problems.push(`${at}: not a page of this server`);
     }
   }
 }

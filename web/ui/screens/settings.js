@@ -842,7 +842,7 @@ function useFigures({ rows, Rec, base, deps }) {
   const read = (/** @type {string} */ text) => {
     const x = Number(String(text).replace(/[$,%\s]/g, ''));
     return String(text).trim() === '' || Number.isNaN(x)
-      ? { error: 'A number.' }
+      ? { error: 'Must be a number.' }
       : { value: { value: x } };
   };
   /** @param {any} r @param {string} text */
@@ -1207,7 +1207,7 @@ function BitcoinSection() {
         // An own Esplora's address has no default: left blank it would be read as the public
         // one's, so Save refuses it there.
         if (f.node !== 'esplora' || f.url.trim()) return true;
-        rec.refuse('bitcoinEsploraUrl', 'Your Esplora’s address.');
+        rec.refuse('bitcoinEsploraUrl', 'Must be filled in: your Esplora’s address.');
         return false;
       }} saved=${() => {
         toast('Saved');

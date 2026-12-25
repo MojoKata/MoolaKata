@@ -162,12 +162,12 @@ class Gate:
             # them: never read as speaking this server's own.
             raise signing.Refused(
                 "unsigned",
-                f"A call names the protocol it speaks ({self.kind.scheme.h('Protocol')}).",
+                f"Must name the protocol it speaks ({self.kind.scheme.h('Protocol')}).",
             )
         if not spoken.isdigit() or int(spoken) not in self.kind.supported:
             raise signing.Refused(
                 "protocol-unsupported",
-                f"This server speaks {self.kind.name} "
+                f"Unsupported protocol: this server speaks {self.kind.name} "
                 f"{', '.join(map(str, self.kind.supported))}; yours sent {spoken}. The older "
                 "side needs updating.",
             )
@@ -193,7 +193,7 @@ class Gate:
             digest = request.headers.get(kind.digest, "")
             if len(digest) != 64 or digest.strip("0123456789abcdef"):
                 raise signing.Refused(
-                    "unsigned", f"A call names its body's SHA-256 ({kind.scheme.h('Body-SHA256')})."
+                    "unsigned", f"Must name its body's SHA-256 ({kind.scheme.h('Body-SHA256')})."
                 )
             path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
             caller = signing.verify_request(
@@ -210,7 +210,8 @@ class Gate:
             takes = (*body, SEALED) if files else body
             if media(request.headers) not in takes:
                 raise signing.Refused(
-                    "type-unsupported", f"This call's body is {' or '.join(takes)}."
+                    "type-unsupported",
+                    f"Unsupported body: this call's body must be {' or '.join(takes)}.",
                 )
         except signing.Refused:
             unknown.hit(address)  # never against the key the call names
@@ -279,7 +280,10 @@ class Gate:
                     log.exception("a signed call failed: %s", request.url.path)
                     return self.refusal(
                         request,
-                        signing.Refused("server-error", "This call failed here; it is logged."),
+                        signing.Refused(
+                            "server-error",
+                            "Can't answer: this call failed here, and it is logged.",
+                        ),
                     )
                 finally:
                     if call.file is not None:

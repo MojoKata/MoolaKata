@@ -386,7 +386,7 @@ def test_a_lump_sum_needs_its_date_and_amount_or_is_refused_at_them(server, froz
         assert [e["field"] for e in r.json()["errors"]] == refused
         if lump.get("amount") != "0":
             assert {(e["code"], e["message"]) for e in r.json()["errors"]} == {
-                ("lump-incomplete", "A date and an amount, or remove the lump sum.")
+                ("lump-incomplete", "Must have a date and an amount, or remove the lump sum.")
             }
 
 
@@ -464,7 +464,7 @@ def test_a_loan_borrowed_something_but_a_heloc_may_open_at_zero(server, kind, pr
         return
     assert r.status_code == 422, r.text
     [e] = [e for e in r.json()["errors"] if e["field"] == "principal"]
-    want = "Zero or more." if kind == "heloc" else "More than zero."
+    want = "Must be zero or more." if kind == "heloc" else "Must be more than zero."
     assert (e["code"], e["message"]) == ("principal-invalid", want)
 
 

@@ -74,7 +74,7 @@ export default function DatesPage() {
         first="2026-10-12" min="2026-10-05" max="2026-10-25" label="As of"
         note="min=2026-10-05 max=2026-10-25" />
       <${Typed} id="date-refused" title="Refused" kind="date" first="10/45"
-        label="Due date" mark="Type a date, such as 10/12/2026." />
+        label="Due date" mark="Must be a date, such as 10/12/2026." />
       <${Typed} id="date-read" title="Read" kind="date" first="2026-10-12" label="Opened"
         readonly=${true} />
       <${Typed} id="time" title="A time of day" kind="time" label="Daily summary at" />

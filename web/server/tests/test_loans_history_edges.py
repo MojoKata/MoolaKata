@@ -134,5 +134,5 @@ def test_a_loans_start_is_checked_against_its_earliest_payment_or_draw(unscoped)
             check()
     assert [(x.field, x.code, x.message) for x in e.value.errors] == [
         ("startDate", "start-after-payment",
-         "A payment or draw is dated before this start (Jan 10, 2026)."),
+         "Must be on or before the first payment or draw (Jan 10, 2026)."),
     ]  # fmt: skip

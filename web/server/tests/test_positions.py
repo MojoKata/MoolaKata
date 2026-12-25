@@ -462,9 +462,9 @@ def test_a_mergers_cash_is_asked_of_every_merger(server, jane, symbol, cash, ref
             (
                 True,
                 "cash-missing",
-            ): "The cash for each share held: 0 for a merger paid all in shares.",
-            (False, "cash-missing"): "What each share was paid.",
-            (True, "cash-invalid"): "Zero or more.",
+            ): "Must be the cash for each share held: 0 for a merger paid all in shares.",
+            (False, "cash-missing"): "Must be what each share was paid.",
+            (True, "cash-invalid"): "Must be zero or more.",
         }
         assert first["message"] == said[(symbol is not None, refused)]
         return
@@ -751,43 +751,48 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
 @pytest.mark.parametrize(
     ("body", "field", "code", "message"),
     [
-        ({"kind": "split"}, "ratio", "ratio-invalid", "New shares for each one held: 2, 0.5."),
+        (
+            {"kind": "split"},
+            "ratio",
+            "ratio-invalid",
+            "Must be the new shares for each one held, such as 2 or 0.5.",
+        ),
         (
             {"kind": "split", "ratio": "0"},
             "ratio",
             "ratio-invalid",
-            "New shares for each one held: 2, 0.5.",
+            "Must be the new shares for each one held, such as 2 or 0.5.",
         ),
         (
             {"kind": "split", "ratio": "-2"},
             "ratio",
             "ratio-invalid",
-            "New shares for each one held: 2, 0.5.",
+            "Must be the new shares for each one held, such as 2 or 0.5.",
         ),
-        ({"kind": "symbol-change"}, "newSymbol", "symbol-missing", "The new symbol."),
+        ({"kind": "symbol-change"}, "newSymbol", "symbol-missing", "Must be the new symbol."),
         (
             {"kind": "symbol-change", "newSymbol": "  "},
             "newSymbol",
             "symbol-missing",
-            "The new symbol.",
+            "Must be the new symbol.",
         ),
         (
             {"kind": "symbol-change", "newSymbol": "twtr"},
             "newSymbol",
             "symbol-invalid",
-            "Another instrument's symbol.",
+            "Must be another instrument's symbol.",
         ),
         (
             {"kind": "symbol-change", "newSymbol": "ABCDEFGHIJKLM"},
             "newSymbol",
             "symbol-invalid",
-            "Another instrument's symbol.",
+            "Must be another instrument's symbol.",
         ),
         (
             {"kind": "spin-off", "ratio": "1", "basisShare": "10"},
             "newSymbol",
             "symbol-missing",
-            "The new symbol.",
+            "Must be the new symbol.",
         ),
     ],
 )

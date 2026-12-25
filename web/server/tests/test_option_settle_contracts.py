@@ -6,7 +6,7 @@ import pytest
 from test_accounts import new_account
 from test_options import _held, frozen, jane, opt  # noqa: F401 (fixtures)
 
-WORDS = ("contracts", "contracts-invalid", "Up to 2 contracts.")
+WORDS = ("contracts", "contracts-invalid", "At most 2 contracts.")
 
 
 @pytest.mark.parametrize(

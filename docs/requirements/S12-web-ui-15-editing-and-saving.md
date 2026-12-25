@@ -23,7 +23,8 @@
        where a screen lets them arrange the order.
     4. **One save, all or nothing.** **Save** sends the whole draft in one request (S13.8.11),
        applied in one database transaction or not at all. A refusal changes nothing; each
-       reason is shown at its field, or on its row for a record the dialog shows as a row. One
+       reason, in a refusal's words (R3.11: what is wrong and what is needed, *Must be a whole
+       number.*), is shown at its field, or on its row for a record the dialog shows as a row. One
        that no field of the form shows (a refusal of the whole record, one at a field the form
        doesn't draw, one that belongs to no field) is said in the form's **info bar**: in a
        dialog, a bar under its title, above its body, which the dialog grows by while it shows;

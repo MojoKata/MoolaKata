@@ -502,9 +502,9 @@ def answer(r) -> tuple:
 
 
 TOP_TAKEN = "There is a category with this name at the top level already."
-NAME_WORDS = "Enter a name of up to 60 characters, without ›."
-TWO_LEVELS = "Categories have two levels: choose a top-level one."
-YEARS = "A whole number of years from 1."
+NAME_WORDS = "Must be a name of 1 to 60 characters, without ›."
+TWO_LEVELS = "Must be a top-level category: categories have two levels."
+YEARS = "Must be a whole number of years, from 1."
 
 
 def test_what_a_new_category_is_refused_says(people):
@@ -526,7 +526,7 @@ def test_what_a_new_category_is_refused_says(people):
         422,
         "kind",
         "kind-invalid",
-        "Expense, income, savings or transfer.",
+        "Must be expense, income, savings or transfer.",
     )
     assert made(jane, parentId=rows(jane)["Food › Groceries"]["id"]) == (
         422,
@@ -538,7 +538,7 @@ def test_what_a_new_category_is_refused_says(people):
         422,
         "taxTag",
         "tax-tag-invalid",
-        "Choose one of the tax tags, or none.",
+        "Must be one of the tax tags, or none.",
     )
     assert made(jane, keepReceiptsYears=5) == (
         403,
@@ -615,7 +615,7 @@ def test_what_a_change_refused_says(people):
                 422,
                 "kind",
                 "category-kept",
-                "MoolaKata counts in this category by its own rules: its kind stays.",
+                "Can't change its kind: this category is counted by its own rules.",
             ),
         ),
         (
@@ -626,15 +626,15 @@ def test_what_a_change_refused_says(people):
                 422,
                 "parentId",
                 "parent-invalid",
-                "It has categories of its own, and categories have two levels: it stays at the"
-                " top.",
+                "Must stay at the top: it has categories of its own, and categories have two "
+                "levels.",
             ),
         ),
         (
             admin,
             have["Travel"],
             {"taxTag": "hobby"},
-            (422, "taxTag", "tax-tag-invalid", "Choose one of the tax tags, or none."),
+            (422, "taxTag", "tax-tag-invalid", "Must be one of the tax tags, or none."),
         ),
         (
             admin,
@@ -662,7 +662,7 @@ def test_what_a_delete_refused_says(people):
                 422,
                 None,
                 "category-kept",
-                "MoolaKata counts in this category by its own rules: it stays.",
+                "Can't delete it: this category is counted by its own rules, so it stays.",
             ),
         ),
         (
@@ -672,7 +672,10 @@ def test_what_a_delete_refused_says(people):
                 422,
                 None,
                 "category-in-use",
-                "It's in use: 1 use you can't see. An admin can merge it into another category.",
+                (
+                    "Can't delete it: it's in use (1 use you can't see). An "
+                    "admin can merge it into another category."
+                ),
             ),
         ),
         (
@@ -968,11 +971,13 @@ def test_a_refused_delete_counts_both(people):
     new(john, "Inside", parentId=pets["id"])
     r = remove(people["admin"], "Cat", row(people["admin"], pets["id"]))
     assert r.json()["errors"][0]["message"] == (
-        "It's in use: 1 use you can see, and 1 you can't."
+        "Can't delete it: it's in use (1 use you can see, and 1 you can't)."
         " An admin can merge it into another category."
     )
     r = remove(john, "Cat", row(john, pets["id"]))
-    assert r.json()["errors"][0]["message"].startswith("It's in use: 1 use you can see, and 1")
+    assert r.json()["errors"][0]["message"].startswith(
+        "Can't delete it: it's in use (1 use you can see, and 1"
+    )
 
 
 def test_a_save_tells_the_savers_own_pages(people, server, monkeypatch):

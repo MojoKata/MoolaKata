@@ -139,14 +139,14 @@ class _Reader:
 
     def document(self, doc: Any, depth: int) -> ColumnElement:
         if not isinstance(doc, dict):
-            raise invalid("A filter is a document: {…}.")
+            raise invalid("Must be a document: {…}.")
         if depth > DEPTH:
             raise invalid(f"A filter nests at most {DEPTH} deep.")
         held = []
         for key, value in doc.items():
             if key in LOGIC:
                 if not isinstance(value, list) or not value:
-                    raise invalid(f"{key} takes a list of documents.")
+                    raise invalid(f"{key} must take a list of documents.")
                 parts = [self.document(d, depth + 1) for d in value]
                 b = self.b
                 held.append(
@@ -179,9 +179,9 @@ class _Reader:
         exact = ops.get("$exactCase", False)
         if "$exactCase" in ops:
             if f.kind != "text" or not isinstance(exact, bool):
-                raise invalid(f"{name}: $exactCase is true or false, beside a text operator.")
+                raise invalid(f"{name}: $exactCase must be true or false, beside a text operator.")
             if len(ops) == 1:
-                raise invalid(f"{name}: $exactCase is beside a text operator.")
+                raise invalid(f"{name}: $exactCase must be beside a text operator.")
         held = []
         for op, value in ops.items():
             if op == "$exactCase":
@@ -209,7 +209,7 @@ class _Reader:
             return b.all(b.compare(f, ">=", lo), b.compare(f, "<=", hi))
         if op in ("$in", "$all"):
             if not isinstance(value, list) or not value:
-                raise invalid(f"{name}: {op} takes a list of values.")
+                raise invalid(f"{name}: {op} must take a list of values.")
             values = [self.value(f, name, v, op) for v in value]
             if op == "$all":
                 return b.all(*(b.any_of(f, [v]) for v in values))

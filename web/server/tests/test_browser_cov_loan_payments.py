@@ -152,7 +152,7 @@ def test_the_principal_owed_cleared_is_refused_at_its_field(browser, household, 
     page.fill("#f-owed", "")
     page.click(".dialog footer button.primary")
     wait(page, ".dialog .field:has(#f-owed) .err", problems)
-    assert page.locator(".dialog .field:has(#f-owed) .err").inner_text() == "Required."
+    assert page.locator(".dialog .field:has(#f-owed) .err").inner_text() == "Must be filled in."
     assert h.c.get(f"/ui/api/accounts/{a['id']}/loan").json()["servicer"] is None
     assert problems == []
     page.close()

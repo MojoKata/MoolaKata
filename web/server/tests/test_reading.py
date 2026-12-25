@@ -986,7 +986,7 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     got = read_with({"text": "72.34", "scan": None, "agrees": False})
     assert (got["scanTotal"], got["totalChecked"]) == (None, False)
     # Clearing the amount confirms nothing; a total confirmed blank is refused.
-    blank = ("amount", "total-check-blank", "Pick or type the total to confirm it.")
+    blank = ("amount", "total-check-blank", "Must have the total: pick or type it to confirm it.")
     refused(change(c, "Rcpt", got, amount=None, totalChecked=True), *blank)
     assert change(c, "Rcpt", got, amount=None).status_code == 200
     got = c.get(f"/ui/api/receipts/{rid}").json()

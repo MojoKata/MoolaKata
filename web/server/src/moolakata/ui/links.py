@@ -356,7 +356,7 @@ def pause(link_id: str, request: Request, body: PauseIn | None = None, c: Caller
 
     text = ((body.for_ if body else None) or "").strip()
     if not text:
-        raise refuse("for", "duration-missing", "A duration: 1d, 2w 3d, 4h.")
+        raise refuse("for", "duration-missing", "Must be a duration, such as 1d, 2w 3d or 4h.")
     try:
         span = duration.parse(text)
     except duration.DurationError as e:

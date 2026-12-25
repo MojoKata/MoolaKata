@@ -340,37 +340,39 @@ def _check(body: AccountRecord, sent: set[str] | None = None) -> list[FieldError
     new = sent is None
     named = new or "name" in sent
     if named and (not (body.name or "").strip() or len(body.name or "") > 80):
-        errors.append(FieldError("name", "name-invalid", "Enter a name of up to 80 characters."))
+        errors.append(FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters."))
     if new and body.type not in ACCOUNT_TYPES:
-        errors.append(FieldError("type", "type-invalid", "Choose an account type."))
+        errors.append(FieldError("type", "type-invalid", "Must be an account type."))
     if body.mask and not (len(body.mask) == 4 and body.mask.isdigit()):
-        errors.append(FieldError("mask", "mask-invalid", "The last four digits, such as 4821."))
+        errors.append(
+            FieldError("mask", "mask-invalid", "Must be the last four digits, such as 4821.")
+        )
     if body.lotMethod is not None and body.lotMethod not in LOT_METHODS:
         errors.append(
             FieldError(
                 "lotMethod",
                 "lot-method-invalid",
-                "FIFO, LIFO, HIFO, specific identification or average cost.",
+                "Must be FIFO, LIFO, HIFO, specific identification or average cost.",
             )
         )
     if body.keptBy is not None and (not body.keptBy or any(k not in KEPT_BY for k in body.keptBy)):
-        errors.append(FieldError("keptBy", "kept-by-invalid", "Imports, manual or bitcoin."))
+        errors.append(
+            FieldError("keptBy", "kept-by-invalid", "Must be imports, manual or bitcoin.")
+        )
     closed = body.closedOn
     if closed is not None and closed > clock.today():
-        errors.append(
-            FieldError("closedOn", "closed-in-future", "The day it closed: today or earlier.")
-        )
+        errors.append(FieldError("closedOn", "closed-in-future", "Must be today or earlier."))
     every = body.statementInterval
     if every is not None and every not in expected.INTERVALS:
         errors.append(
             FieldError(
                 "statementInterval",
                 "statement-interval-invalid",
-                "Monthly, quarterly, yearly or none.",
+                "Must be monthly, quarterly, yearly or none.",
             )
         )
     if body.notes and len(body.notes) > 20000:
-        errors.append(FieldError("notes", "notes-too-long", "Notes are up to 20,000 characters."))
+        errors.append(FieldError("notes", "notes-too-long", "At most 20,000 characters."))
     # What only some types have, sent with another, is refused at it (R3.11): a savings
     # account's withdrawal limit (S1.2), an HSA's coverage (S8.6), a self-custody wallet's keys
     # and gap limit (S1.6.1).
@@ -393,7 +395,7 @@ def _check(body: AccountRecord, sent: set[str] | None = None) -> list[FieldError
             FieldError(
                 "openingDate",
                 "opening-incomplete",
-                "An opening balance needs its date, and a date its balance.",
+                "Must have both: an opening balance needs its date, and a date its balance.",
             )
         )
     return errors
@@ -636,15 +638,13 @@ def _change(s, c: Caller, a: Account, p: Perms, body: AccountRecord, sent: set[s
             raise refuse(
                 "withdrawalsAMonth",
                 "limit-invalid",
-                "A savings account's limit: 1 to 99, or empty.",
+                "Must be 1 to 99, or empty.",
             )
         a.withdrawalsAMonth = body.withdrawalsAMonth
         changed.append("withdrawalsAMonth")
     if "hsaCoverage" in sent and a.hsaCoverage != body.hsaCoverage:
         if body.hsaCoverage is not None and body.hsaCoverage not in ("self", "family"):
-            raise refuse(
-                "hsaCoverage", "coverage-invalid", "An HSA's coverage: self-only or family."
-            )
+            raise refuse("hsaCoverage", "coverage-invalid", "Must be self-only or family.")
         a.hsaCoverage = body.hsaCoverage
         changed.append("hsaCoverage")
     if "statementInterval" in sent and a.statementInterval != body.statementInterval:
@@ -653,7 +653,9 @@ def _change(s, c: Caller, a: Account, p: Perms, body: AccountRecord, sent: set[s
     dismissed = body.statementIntervalDismissed
     if "statementIntervalDismissed" in sent and a.statementIntervalDismissed != dismissed:
         if dismissed is not None and dismissed not in expected.INTERVALS:
-            raise refuse("statementIntervalDismissed", "statement-interval-invalid", "An interval.")
+            raise refuse(
+                "statementIntervalDismissed", "statement-interval-invalid", "Must be an interval."
+            )
         # Not in `changed`: a proposal set aside is the owner's answer to a suggestion, not a
         # change to the account worth showing in Activity (S10.8).
         a.statementIntervalDismissed = dismissed
@@ -664,11 +666,13 @@ def _change(s, c: Caller, a: Account, p: Perms, body: AccountRecord, sent: set[s
         if cid is not None:
             conn = s.get(Connection, cid)
             if conn is None or conn.deleted or conn.ownerId != c.id:
-                raise refuse("connectionId", "not-found", "One of your own connections.")
+                raise refuse("connectionId", "not-found", "Must be one of your own connections.")
             which = (body.syncAccount or "").strip() if "syncAccount" in sent else a.syncAccount
             if not which:
                 raise refuse(
-                    "syncAccount", "sync-account-missing", "Which institution account this is."
+                    "syncAccount",
+                    "sync-account-missing",
+                    "Must name which institution account this is.",
                 )
             if (a.connectionId, a.syncAccount) != (cid, which):
                 a.connectionId, a.syncAccount = cid, which
@@ -981,13 +985,17 @@ def _anchor_editable(ctx, record_id: str) -> Anchor:
         raise Problem(404, "not-found", "Not found")
     access.account(ctx.s, ctx.caller.id, an.accountId, "write")
     if an.source != "typed":
-        raise refuse(None, "anchor-imported", "A balance from a file changes with the file.")
+        raise refuse(
+            None,
+            "anchor-imported",
+            "Can't change it: a balance from a file changes with the file.",
+        )
     return an
 
 
 def _anchor_update(ctx, an: Anchor, body: AnchorRecord) -> None:
     if body.accountId != an.accountId:
-        raise refuse("accountId", "anchor-fixed", "A balance stays with its account.")
+        raise refuse("accountId", "anchor-fixed", "Can't move a balance to another account.")
     _anchor_check(body)
     an.date, an.balance = body.date, body.balance
     an.note = (body.note or "").strip() or None
@@ -1067,7 +1075,11 @@ def _finish(ctx, r: Reconciliation) -> None:
     """The ticked transactions up to the statement's date are reconciled with it."""
     s, c = ctx.s, ctx.caller
     if _reconciliation_row(s, r).difference != 0:
-        raise refuse("finished", "not-balanced", "Tick transactions until the difference is zero.")
+        raise refuse(
+            "finished",
+            "not-balanced",
+            "Not reconciled yet: tick transactions until the difference is zero.",
+        )
     for t in s.scalars(
         ordered(
             select(Transaction).where(
@@ -1090,9 +1102,11 @@ def _finish(ctx, r: Reconciliation) -> None:
 def _recon_update(ctx, r: Reconciliation, body: ReconciliationRecord) -> None:
     current = _recon_current(ctx, r)
     if current["finished"]:
-        raise refuse(None, "reconciled", "A reconciled period stays as it was reconciled.")
+        raise refuse(
+            None, "reconciled", "Can't change a reconciled period: it stays as it was reconciled."
+        )
     if body.accountId != r.accountId:
-        raise refuse("accountId", "reconciliation-fixed", "It stays with its account.")
+        raise refuse("accountId", "reconciliation-fixed", "Can't move it to another account.")
     r.statementDate, r.statementBalance = body.statementDate, body.statementBalance
     ctx.s.flush()
     if body.finished:
@@ -1101,7 +1115,9 @@ def _recon_update(ctx, r: Reconciliation, body: ReconciliationRecord) -> None:
 
 def _recon_delete(ctx, r: Reconciliation) -> None:
     if r.finishedAt is not None:
-        raise refuse(None, "reconciled", "A reconciled period stays as it was reconciled.")
+        raise refuse(
+            None, "reconciled", "Can't change a reconciled period: it stays as it was reconciled."
+        )
     r.mark_deleted(ctx.caller.id)
 
 
@@ -1170,7 +1186,7 @@ def _account_update(ctx, a: Account, body: AccountRecord) -> None:
     version = a.version
     sent = {f for f in AccountRecord.model_fields if getattr(body, f) != current[f]}
     if "type" in sent:
-        raise refuse("type", "type-fixed", "An account keeps its type.")
+        raise refuse("type", "type-fixed", "Can't change an account's type.")
     refuse_all(_check(body, sent))
     p = access.account(ctx.s, ctx.caller.id, a.id, "write")[1]
     _change(ctx.s, ctx.caller, a, p, body, sent - set(WALLET_FIELDS))
@@ -1205,7 +1221,7 @@ def _closed_after_its_transactions(ctx, a: Account) -> None:
             raise refuse(
                 "closedOn",
                 "closed-before-transaction",
-                f"It closed on or after its latest transaction ({latest:%b %-d, %Y}).",
+                f"Must be on or after its latest transaction ({latest:%b %-d, %Y}).",
             )
 
     ctx.verify(f"closed-after:{a.id}", check)

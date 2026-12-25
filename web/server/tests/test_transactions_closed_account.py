@@ -67,7 +67,7 @@ def test_a_closing_day_before_its_latest_transaction_is_refused_naming_its_date(
     path = f"/ui/api/accounts/{a}"
     add(c, a, "-1.00", "2026-10-10", payee="Earlier")
     latest = add(c, a, "-1.00", "2026-10-12", payee="Latest")
-    words = "It closed on or after its latest transaction (Oct 12, 2026)."
+    words = "Must be on or after its latest transaction (Oct 12, 2026)."
     r = edit(c, "Acct", path, closedOn="2026-10-11")
     assert _refused(r) == (("closedOn", "closed-before-transaction", words),)
     assert c.get(path).json()["closedOn"] is None
@@ -139,7 +139,7 @@ def test_each_account_closed_in_one_save_is_checked_against_its_own_transactions
 
     r = c.post("/ui/api/save", json={"ops": [closing(first, "2026-10-12"),
                                              closing(second, "2026-10-11")]})  # fmt: skip
-    words = "It closed on or after its latest transaction (Oct 12, 2026)."
+    words = "Must be on or after its latest transaction (Oct 12, 2026)."
     assert _refused(r) == (("closedOn", "closed-before-transaction", words),)
     assert [e["id"] for e in r.json()["errors"]] == [second]
 

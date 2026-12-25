@@ -37,7 +37,7 @@ def test_a_mergers_cash_is_asked_and_min_fills_in_none(browser, household):
     page.click(".dialog footer button.primary")
     wait(page, "#f-cash-for-each-share-held-err", problems)
     said = page.locator("#f-cash-for-each-share-held-err").inner_text()
-    assert said == "The cash for each share held: 0 for a merger paid all in shares."
+    assert said == "Must be the cash for each share held: 0 for a merger paid all in shares."
     page.get_by_role("button", name="Min: $0.00").click()
     assert cash.input_value() == "0.00"
     assert page.get_by_role("button", name="Min: $0.00").is_disabled()
@@ -64,7 +64,9 @@ def test_a_gifts_link_is_marked_when_left_and_refused_at_save(browser, household
     link.fill("shop.example.com/item")
     assert link.get_attribute("data-tip") is None, "not while typed"
     link.press("Tab")
-    assert link.get_attribute("data-tip") == "A web address starting with https:// or http://."
+    assert (
+        link.get_attribute("data-tip") == "Must be a web address starting with https:// or http://."
+    )
     link.fill("https://shop.example.com/item")
     link.press("Tab")
     assert link.get_attribute("data-tip") is None

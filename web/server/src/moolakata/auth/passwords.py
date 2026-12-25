@@ -54,12 +54,12 @@ def common() -> frozenset[str]:
 def problem(password: str, min_length: int) -> tuple[str, str] | None:
     """Why a new password is refused, as (code, message), or None."""
     if len(password) < min_length:
-        return "password-too-short", f"Use at least {min_length} characters."
+        return "password-too-short", f"Must be at least {min_length} characters."
     if len(password) > 1024:
-        return "password-too-long", "Use at most 1,024 characters."
+        return "password-too-long", "Must be at most 1,024 characters."
     if password in common() or password.lower() in common():
         return "password-too-common", (
-            "This password is on the list of the most common ones. Choose another."
+            "Too common: this password is on the list of the most common ones. Choose another."
         )
     return None
 

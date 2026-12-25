@@ -19,8 +19,8 @@ from moolakata.ui import tokens as ui_tokens
 from moolakata.ui.deps import Caller
 from moolakata.ui.save import Ctx
 
-NAME = ("name", "name-invalid", "A name to tell it apart: up to 60 letters.")
-DAYS = ("days", "days-invalid", "30 days, 90 days or a year.")
+NAME = ("name", "name-invalid", "Must be a name to tell it apart, of up to 60 letters.")
+DAYS = ("days", "days-invalid", "Must be 30 days, 90 days or a year.")
 ITEMS = ("items", "items-missing", "Choose at least one account or portfolio.")
 UNSEEN = ("items", "not-found", "Only accounts and portfolios you can see.")
 

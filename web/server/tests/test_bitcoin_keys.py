@@ -89,7 +89,7 @@ def test_a_segwit_version_not_read_is_refused_saying_so(version, length):
         bk.address_script(bk.segwit_encode(version, bytes(length)))
     assert (e.value.code, str(e.value)) == (
         "address-invalid",
-        "A segwit version MoolaKata doesn't read.",
+        "Unsupported segwit version (0 and 1 are supported).",
     )
 
 
@@ -97,7 +97,7 @@ KEYS = {
     "a key not copied whole": (ZPUB[:-1], "key-invalid",
                                "Not a valid extended public key: check it was copied whole."),
     "a testnet key": (_with(ZPUB, "043587cf"), "testnet",
-                      "A testnet key: MoolaKata follows mainnet bitcoin only."),
+                      "Bitcoin testnet keys are unsupported: use mainnet only."),
     "a multisig Zpub": (_with(ZPUB, "02aa7ed3"), "key-invalid", "Not an xpub, ypub or zpub."),
     "a key not compressed": (_with(ZPUB, at=45, byte=4), "key-invalid",
                              "Not a valid extended public key."),
@@ -125,7 +125,7 @@ def test_an_extended_private_key_is_refused_even_past_the_secret_check():
         bk.extended(xprv)
     assert (e.value.code, str(e.value)) == (
         "private-key",
-        "That is an extended private key. MoolaKata never accepts one: export the extended "
+        "Private keys aren't accepted: that is an extended private key. Export the extended "
         "public key (xpub, ypub or zpub) instead. Nothing was saved.",
     )
 
@@ -249,7 +249,7 @@ def test_each_kind_of_mainnet_address_reads_as_its_script(address, script):
     assert bk.address_script(address) == script
 
 
-TESTNET_WORDS = "A testnet address: MoolaKata follows mainnet bitcoin only."
+TESTNET_WORDS = "Bitcoin testnet addresses are unsupported: use mainnet only."
 OTHER_NETWORKS = {
     "testnet P2PKH, m": (bk.b58check_encode(b"\x6f" + bytes(20)), "testnet", TESTNET_WORDS),
     "testnet P2PKH, n": (bk.b58check_encode(b"\x6f" + b"\xff" * 20), "testnet", TESTNET_WORDS),

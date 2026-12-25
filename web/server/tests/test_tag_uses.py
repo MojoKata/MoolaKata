@@ -81,7 +81,7 @@ def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, nam
     assert (error["field"], error["code"], error["message"]) == (
         "name",
         "tag-invalid",
-        "A tag of up to 40 characters, without a comma.",
+        "Must be a tag of up to 40 characters, without a comma.",
     )
 
 
@@ -102,7 +102,7 @@ def test_a_tag_made_twice_is_refused_and_only_those_the_user_sees_are_taken(unsc
     assert (error.field, error.code, error.message) == (
         "tags",
         "tag-unknown",
-        "Tags of yours or the household's.",
+        "Must be tags of yours or the household's.",
     )
 
 
@@ -153,7 +153,7 @@ def test_a_tag_name_is_its_owners_once_and_only_its_owner_changes_it(server):
     tag(jane, "work")
     tag(jane, "coffee")
     op = {"op": "create", "entity": "Tag", "id": new_id("Tag"), "fields": {"name": " Work "}}
-    taken = [("name", "tag-taken", "You have a tag work.")]
+    taken = [("name", "tag-taken", "Already taken: you have a tag work.")]
     assert _refused(jane.post("/ui/api/save", json={"ops": [op]})) == taken
     have = _mine(jane)
     assert _refused(change(jane, "Tag", have["coffee"], name="WORK")) == taken

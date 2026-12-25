@@ -65,7 +65,7 @@ def test_contracts_moved_in_turned_to_moved_out_are_held_to_what_the_account_hol
     put = held["MSFT 20NOV26 480 P"]
     moved_in = saved(_moved(jane, brk, "2026-09-02", "transfer-in", put, "3"))
     assert _refused(change(jane, "Txn", moved_in, kind="transfer-out")) == [
-        ("quantity", "more-than-held", "The account holds 2 long contracts of it.")
+        ("quantity", "more-than-held", "Too many: the account holds 2 long contracts of it.")
     ]
 
 

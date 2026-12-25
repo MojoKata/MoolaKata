@@ -698,7 +698,7 @@ function SetName({ close, title, ok, name = '', save }) {
   const [typed, setTyped] = useState(name);
   const [error, setError] = useState(/** @type {any} */ (null));
   const submit = async () => {
-    if (!typed.trim()) return setError({ message: 'A name.' });
+    if (!typed.trim()) return setError({ message: 'Must be filled in.' });
     try {
       close(await save(typed.trim()));
     } catch (e) {
@@ -767,7 +767,7 @@ function Assumptions() {
       // Kept in the card's draft, saved with its Save (S6.3.2.2).
       save: (/** @type {string} */ name) => {
         if (sets.some((x) => x.name === name && keyOf(x) !== keyOf(shown))) {
-          return Promise.reject(new Error('You have a set by that name.'));
+          return Promise.reject(new Error('Already taken: you have a set by that name.'));
         }
         rec.set('name', name);
         return Promise.resolve(name);

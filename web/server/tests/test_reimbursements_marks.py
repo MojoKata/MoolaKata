@@ -183,7 +183,11 @@ def test_a_transaction_is_paid_back_whole_or_by_its_parts_never_both(server, fro
              reimbursable="50.00")  # fmt: skip
     assert r.status_code == 422
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("reimbursable", "reimbursable-twice", "Paid back whole or by its parts, never both.")
+        (
+            "reimbursable",
+            "reimbursable-twice",
+            "Must be paid back whole or by its parts, never both.",
+        )
     ]
     t = split_txn(c, a, "2026-10-04", "-50.00", parts)
     part = next(x["id"] for x in t["splits"] if x["reimbursable"])

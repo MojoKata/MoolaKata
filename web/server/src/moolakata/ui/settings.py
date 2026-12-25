@@ -134,7 +134,7 @@ def _refuse_internal(key: str) -> None:
     """A certificate pin or the key told to peers is the server's own, written by its own route
     or task (S1.6.2.4, link-protocol.md §4.5), never by a save."""
     if _internal(key):
-        raise refuse("key", "setting-internal", "The server keeps this itself.")
+        raise refuse("key", "setting-internal", "Can't change it: the server keeps this itself.")
 
 
 def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
@@ -143,7 +143,7 @@ def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
         raise refuse("key", "setting-unknown", "Not a setting.")
     _refuse_internal(body.key)
     if settings.row_of(ctx.s, body.key) is not None:
-        raise refuse("key", "setting-saved", "It is saved: change it.", 409)
+        raise refuse("key", "setting-saved", "Already saved: change it.", 409)
     row = Setting(id=record_id, key=body.key, value="null", updatedById=ctx.caller.id)
     _setting_apply(ctx, row, body, new=True)
     ctx.s.add(row)
@@ -163,7 +163,7 @@ def _setting_current(ctx, row: Setting) -> dict:
 
 def _setting_update(ctx, row: Setting, body: SettingRecord) -> None:
     if body.key != row.key:
-        raise refuse("key", "setting-fixed", "A setting keeps its key.")
+        raise refuse("key", "setting-fixed", "Can't change a setting's key.")
     _setting_apply(ctx, row, body, new=False)
 
 
@@ -177,7 +177,7 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
     if body.key in SECRETS:
         v = body.value
         if v is not None and (not isinstance(v, str) or not v or len(v) > 500):
-            raise refuse("value", "password-invalid", "A password, or none.")
+            raise refuse("value", "password-invalid", "Must be a password, or none.")
         from .deps import recent_auth
 
         recent_auth(c)  # a secret: the password again (S13.7.2)
@@ -250,7 +250,10 @@ def _settings_after(ctx) -> None:
     if settings.get(s, "signupEnabled") and missing and not srv.config.dev:
         # At the key this save changed: sign-up turned on, or what it needs taken away.
         key = next(k for k in ("signupEnabled", *missing) if k in notes["ids"])
-        message = "Sign-up sends links by email: set up SMTP and the public URL first."
+        message = (
+            "Can't turn on sign-up yet: it sends links by email. Set up SMTP "
+            "and the public URL first."
+        )
         refuse_all([FieldError(key, "signup-needs-email", message, notes["ids"][key])])
     from ..store.repos import secrets as secret_repo
 
@@ -294,7 +297,7 @@ def _sign_in_needs_tls(s, notes: dict) -> list[FieldError]:
     key = next((k for k in keys if k in notes["ids"]), None)
     if key is None:
         return []
-    message = "Sign-in needs STARTTLS or TLS."
+    message = "Must be STARTTLS or TLS to sign in."
     return [FieldError(key, "sign-in-needs-tls", message, notes["ids"][key])]
 
 
@@ -309,7 +312,7 @@ def _sign_in_needs_password(s, notes: dict) -> list[FieldError]:
         return []
     if not settings.get(s, "smtpUsername") or secret_repo.info(s, *SMTP_SECRET) is not None:
         return []
-    message = "A username signs in with its password: type it."
+    message = "Must be typed: a username signs in with its password."
     return [
         FieldError("smtpPassword", "password-needed", message, notes["ids"].get("smtpPassword"))
     ]
@@ -509,7 +512,9 @@ def bitcoin_certificate(body: TrustCertificate, request: Request, c: Caller = De
     if not re.fullmatch(r"[0-9a-f]{64}", sha):
         from ..errors import refuse
 
-        raise refuse("sha256", "fingerprint-invalid", "The SHA-256 fingerprint Test showed.")
+        raise refuse(
+            "sha256", "fingerprint-invalid", "Must be the SHA-256 fingerprint Test showed."
+        )
     with server(request).db.tx(user=c.id) as s:
         settings.put(s, "bitcoinNodeCert", sha, c.id)
         settings.put(s, "bitcoinNodeCertOffered", None, c.id)
@@ -565,8 +570,8 @@ def email_test(request: Request, c: Caller = Depends(admin)):
         raise Problem(
             422,
             "smtp-not-set",
-            "Save the SMTP host first.",
-            [FieldError("smtpHost", "smtp-not-set", "Save the SMTP host first.")],
+            "Not saved yet: save the SMTP host first.",
+            [FieldError("smtpHost", "smtp-not-set", "Not saved yet: save the SMTP host first.")],
         )
     from email.message import EmailMessage
     from email.utils import format_datetime, make_msgid
@@ -1003,7 +1008,9 @@ def _copies_choices(srv, chosen: dict[str, str]) -> dict[str, str]:
     from ..store import copies, reencrypt
 
     if any(v not in reencrypt.CHOICES for v in chosen.values()):
-        raise refuse("copies", "choice-invalid", "Each copy: reencrypt, delete or leave.")
+        raise refuse(
+            "copies", "choice-invalid", "Must be reencrypt, delete or leave for each copy."
+        )
     kept = [c.name for c in copies.copies(srv.config)]
     if set(chosen) - set(kept):
         # A choice for a copy the host doesn't keep is refused, never dropped (R3.11).
@@ -1315,7 +1322,7 @@ def _fewer_copies(srv, was: int, value: int) -> None:
         raise refuse(
             "value",
             "phrase-needed",
-            "Fewer days than the backups kept deletes some: that takes the recovery phrase.",
+            "Must have the recovery phrase: fewer days than the backups kept deletes some.",
             403,
         )
 
@@ -1340,13 +1347,17 @@ def backup_copies(body: CopiesIn, request: Request, c: Caller = Depends(admin)):
     try:
         value = settings.coerce("backupCopies", body.copies)
     except Problem:
-        raise refuse("copies", "value-invalid", "Between 3 and 365.") from None
+        raise refuse("copies", "value-invalid", "Must be between 3 and 365.") from None
     with srv.db.read(user=c.id) as s:
         was = settings.get(s, "backupCopies")
     if value < was and value < maintenance.backup_days(srv.config):
         recent_auth(c)
         if not body.phrase:
-            raise refuse("phrase", "phrase-needed", "Fewer days than the backups kept: the phrase.")
+            raise refuse(
+                "phrase",
+                "phrase-needed",
+                "Must have the recovery phrase: fewer days than the backups kept deletes some.",
+            )
         with guarded(request, c.user.username) as address:
             try:
                 right = master.key_id(phrase.from_words(body.phrase)) == srv.store.keys.master_id
@@ -1482,7 +1493,7 @@ def prune_files(body: PruneIn, request: Request, c: Caller = Depends(admin)):
         if not rows:
             raise refuse("categories", "nothing-to-prune", "No files to prune in what is ticked.")
         if body.count != len(rows):
-            raise refuse("count", "count-mismatch", f"Type {len(rows):,} to prune them.")
+            raise refuse("count", "count-mismatch", f"Must be {len(rows):,} to prune them.")
         files = retention.mark_pruned(s, rows, c.id)
         activity.record(
             s,

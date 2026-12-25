@@ -91,7 +91,9 @@ def _open_image(data: bytes):
     img = Image.open(io.BytesIO(data))
     w, h = img.size
     if w * h > MAX_PIXELS:
-        raise refuse("file", "image-too-large", "The image is larger than 40 million pixels.")
+        raise refuse(
+            "file", "image-too-large", "Too large: the image must be at most 40 million pixels."
+        )
     return ImageOps.exif_transpose(img)
 
 

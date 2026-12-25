@@ -264,7 +264,7 @@ def test_an_accounts_institution_account_changes_alone_and_a_removed_connection_
     assert (out["connectionId"], out["syncAccount"]) == (cid, "Savings ••9001")
     r = edit(c, "Acct", path, syncAccount=None)
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("syncAccount", "sync-account-missing", "Which institution account this is.")
+        ("syncAccount", "sync-account-missing", "Must name which institution account this is.")
     ]
     assert share(c, "account", aid, users={john: "write"}).status_code == 200
     saved(edit(j, "Acct", path, notes="Bills"))
@@ -280,7 +280,7 @@ def test_an_accounts_institution_account_changes_alone_and_a_removed_connection_
     assert admin.post("/ui/api/settings/connector/unpair").status_code == 200
     r = edit(c, "Acct", path, connectionId=cid, syncAccount="Checking ••4417")
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("connectionId", "not-found", "One of your own connections.")
+        ("connectionId", "not-found", "Must be one of your own connections.")
     ]
 
 
@@ -324,7 +324,7 @@ def test_a_connection_needs_a_paired_connector(server, admin_client):
     assert (e["field"], e["code"], e["message"]) == (
         None,
         "no-connector",
-        "No MoolaKata Connector is paired.",
+        "Not paired: pair a connector first.",
     )
 
 
@@ -359,14 +359,16 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         assert (e["field"], e["code"], e["message"]) == (
             "settings.url",
             "settings-invalid",
-            "An https address.",
+            "Must be an https address.",
         ), url
     for url in ("https://OFX.cu.example:8443/ofx", " https://ofx.cu.example/ofx "):
         r = make(c, "Conn", driver="ofx-direct", label=f"CU {url}", settings={**base, "url": url})
         assert r.status_code == 200, (url, r.text)
         assert r.json()["host"] == "ofx.cu.example" and r.json()["address"] == url.strip()
     # A sign-in in the address is refused, made or changed: it goes in the credentials.
-    words = "An https address, without a user name or password: those go in the credentials."
+    words = (
+        "Must be an https address, without a user name or password: those go in the credentials."
+    )
     signed_in = ("https://jane:pw@ofx.cu.example/ofx", "https://jane@ofx.cu.example/ofx",
                  "https://:pw@ofx.cu.example/ofx", "https://@ofx.cu.example/ofx")  # fmt: skip
     for url in signed_in:
@@ -407,12 +409,14 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
 
     for label in ("", "   ", "x" * 61):
         r = make(c, "Conn", driver="ofx-direct", label=label, settings=base)
-        refused(r, "label", "label-invalid", "A name to tell it apart: up to 60 letters.")
+        refused(
+            r, "label", "label-invalid", "Must be a name to tell it apart, of up to 60 letters."
+        )
     for key, value, words in (("org", "x" * 501, "Too long."), ("bankId", "1" * 501, "Too long."),
-                              ("bankId", 101000695, "Not text."), ("org", 7, "Needed."),
-                              ("org", "  ", "Needed.")):  # fmt: skip
+                              ("bankId", 101000695, "Not text."), ("org", 7, "Must be filled in."),
+                              ("org", "  ", "Must be filled in.")):  # fmt: skip
         r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, key: value})
-        code = "settings-missing" if words == "Needed." else "settings-invalid"
+        code = "settings-missing" if words == "Must be filled in." else "settings-invalid"
         refused(r, f"settings.{key}", code, words)
     for bank, kept in (("", None), (None, None), ("  101000695 ", "101000695")):
         r = make(c, "Conn", driver="ofx-direct", label=f"CU {bank!r}",
@@ -433,7 +437,7 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
         return next(x for x in mine if x["id"] == cid)
 
     r = change(c, "Conn", made, label=" ")
-    refused(r, "label", "label-invalid", "A name: up to 60 letters.")
+    refused(r, "label", "label-invalid", "Must be a name of up to 60 letters.")
     # Saved as it was: nothing changes and nothing is recorded; the name alone changes alone.
     assert change(c, "Conn", now(), label="Credit union", settings=base).status_code == 200
     assert updates() == 0
@@ -506,17 +510,18 @@ def test_an_ofx_connections_days_are_1_to_90_and_its_settings_refused_all_at_onc
     r = make(c, "Conn", driver="ofx-direct", label="CU", settings=wrong)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("settings.url", "settings-invalid", "An https address."),
-        ("settings.org", "settings-missing", "Needed."),
+        ("settings.url", "settings-invalid", "Must be an https address."),
+        ("settings.org", "settings-missing", "Must be filled in."),
         ("settings.fid", "settings-invalid", "Too long."),
         ("settings.accountId", "settings-invalid", "Too long."),
         ("settings.bankId", "settings-invalid", "Not text."),
-        ("settings.days", "settings-invalid", "1 to 90 days."),
+        ("settings.days", "settings-invalid", "Must be 1 to 90 days."),
     ]
     # The save reads the refusals; the problem's own code and words are the first one's, for a
     # caller that reads those (as `errors.refuse_all` makes them).
-    for settings, first in ((wrong, ("settings-invalid", "An https address.")),
-                            ({**base, "org": None}, ("settings-missing", "Needed."))):  # fmt: skip
+    for settings, first in ((wrong, ("settings-invalid", "Must be an https address.")),
+                            ({**base, "org": None}, ("settings-missing",
+                             "Must be filled in."))):  # fmt: skip
         with pytest.raises(Problem) as e:
             _check_settings("ofx-direct", settings)
         assert (e.value.status, e.value.code, e.value.detail) == (422, *first)
@@ -531,7 +536,7 @@ def test_a_blank_number_of_days_is_refused_not_read_as_the_default(server, paire
             "accountType": "CHECKING", "accountId": "4417"}  # fmt: skip
     r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "days": ""})
     assert [(e["field"], e["code"], e["message"]) for e in r.json().get("errors", [])] == [
-        ("settings.days", "settings-invalid", "1 to 90 days.")
+        ("settings.days", "settings-invalid", "Must be 1 to 90 days.")
     ]
 
 
@@ -591,7 +596,7 @@ def test_a_connection_is_made_with_a_known_driver_a_name_of_1_to_60_letters_and_
         assert (e["field"], e["code"], e["message"]) == (field, code, words)
 
     r = make(c, "Conn", driver="plaid", label="Plaid", settings=schwab)
-    refused(r, "driver", "driver-invalid", "Schwab or OFX Direct Connect.")
+    refused(r, "driver", "driver-invalid", "Must be Schwab or OFX Direct Connect.")
     made = make(c, "Conn", driver="schwab", label=" J ", settings=schwab)
     assert made.status_code == 200, made.text
     assert made.json()["label"] == "J"
@@ -646,7 +651,7 @@ def test_a_removed_connection_is_named_by_no_account(server, paired):
     aid = account(server, jane)
     r = edit(c, "Acct", f"/ui/api/accounts/{aid}", connectionId=gone, syncAccount="Checking")
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("connectionId", "not-found", "One of your own connections.")
+        ("connectionId", "not-found", "Must be one of your own connections.")
     ]
 
 
@@ -692,9 +697,9 @@ def test_a_connections_change_keeps_its_driver_and_settings_and_records_the_fiel
     made = make(c, "Conn", driver="schwab", label="Schwab", settings=schwab).json()
     cid = made["id"]
     r = change(c, "Conn", made, driver="ofx-direct", settings=ofx)
-    refused(r, "driver", "driver-fixed", "A connection keeps its driver; make another.")
+    refused(r, "driver", "driver-fixed", "Can't change a connection's driver: make another.")
     r = change(c, "Conn", made, label="x" * 61)
-    refused(r, "label", "label-invalid", "A name: up to 60 letters.")
+    refused(r, "label", "label-invalid", "Must be a name of up to 60 letters.")
     # The name alone, its settings left out: they stay as they were.
     made = saved(change(c, "Conn", made, label=" J "))
     assert (made["label"], made["settings"]) == ("J", schwab)

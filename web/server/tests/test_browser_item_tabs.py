@@ -12,8 +12,8 @@ from test_browser_cov_items import opened, tab
 
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("item_tabs")]
 
-TOO_LONG = "Notes are up to 20,000 characters."
-NAME = "A name, up to 120 characters."
+TOO_LONG = "At most 20,000 characters."
+NAME = "Must be a name of 1 to 120 characters."
 
 
 def item_dialog(browser, h, account: str, name: str):

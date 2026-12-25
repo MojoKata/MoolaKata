@@ -265,7 +265,7 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
     current = _user_current(ctx, u)
     sent = {f for f in UserRecord.model_fields if getattr(body, f) != current[f]}
     if "username" in sent:
-        raise refuse("username", "username-fixed", "A user keeps their username.")
+        raise refuse("username", "username-fixed", "Can't change a user's username.")
     if u.id == ctx.caller.id and not sent & {"email", "active", "groupIds"}:
         # Their own Profile: their name among it.
         profile.change(ctx.s, u, body, sent & set(profile.PROFILE_FIELDS))
@@ -273,7 +273,12 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
     theirs = sent & (set(profile.PROFILE_FIELDS) - {"displayName"})
     if theirs:
         # Refused at the first field sent that only its user changes (their name an admin may).
-        raise refuse(min(theirs), "own-profile", "A user's profile is theirs to change.", 403)
+        raise refuse(
+            min(theirs),
+            "own-profile",
+            "Can't change it: a user's profile is theirs to change.",
+            403,
+        )
     c, s = _admin_ctx(ctx), ctx.s
     srv = server(ctx.request)
     # Each callee finds what changed itself: the same name, address or groups change nothing.
@@ -297,7 +302,7 @@ def _user_read(ctx, record_id: str):
 
 
 def _user_delete(ctx, u: User) -> None:
-    raise refuse(None, "user-delete", "A user stays; make them inactive.")
+    raise refuse(None, "user-delete", "Can't delete a user: make them inactive.")
 
 
 def _group_create(ctx, record_id: str, body: GroupRecord) -> None:
@@ -322,13 +327,17 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
     if g.builtIn and (body.name != g.name or body.active != g.active):
         # Refused at the field sent: the name, else Active.
         field = "name" if body.name != g.name else "active"
-        raise refuse(field, "group-built-in", "The admins keep their name and stay active.")
+        raise refuse(
+            field,
+            "group-built-in",
+            "Can't change it: the Admins group keeps its name and stays active.",
+        )
     # update_group finds what changed itself: the same name or flag changes nothing.
     accounts.update_group(ctx.s, c.user, g, body.name, body.active, members)
 
 
 def _group_delete(ctx, g: Group) -> None:
-    raise refuse(None, "group-delete", "A group stays; make it inactive.")
+    raise refuse(None, "group-delete", "Can't delete a group: make it inactive.")
 
 
 save.register(

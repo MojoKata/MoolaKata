@@ -45,7 +45,7 @@ def test_a_calls_time_may_be_off_by_a_minute_and_not_more_by_the_receivers_clock
     for off in (-61, 61):
         assert _refused(_call(key, f"nonce{off:+04d}", NOW + off)) == (
             "clock-skew",
-            "The call's time is more than a minute off this server's.",
+            "Not accepted: the call's time is more than a minute off this server's.",
         )
 
 

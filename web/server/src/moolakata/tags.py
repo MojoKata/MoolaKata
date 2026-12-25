@@ -28,7 +28,9 @@ def clean(name: str) -> str:
     """A tag's name as kept: trimmed, lower case, checked."""
     out = (name or "").strip().lower()
     if not out or len(out) > MAX_LENGTH or "," in out:
-        raise refuse("name", "tag-invalid", "A tag of up to 40 characters, without a comma.")
+        raise refuse(
+            "name", "tag-invalid", "Must be a tag of up to 40 characters, without a comma."
+        )
     return out
 
 
@@ -77,9 +79,9 @@ def make(
     public one has its name, nor a second of either kind (S2.6.1.2)."""
     name = clean(name)
     if public_named(s, name) is not None:
-        raise refuse("name", "tag-public", f"There is a public tag {name}.", 409)
+        raise refuse("name", "tag-public", f"Already taken: there is a public tag {name}.", 409)
     if not public and private_named(s, owner_id, name) is not None:
-        raise refuse("name", "tag-taken", f"You have a tag {name}.", 409)
+        raise refuse("name", "tag-taken", f"Already taken: you have a tag {name}.", 409)
     tag = Tag(
         id=tag_id or ids.new_id("Tag"),
         ownerId=owner_id,
@@ -104,7 +106,7 @@ def usable(s: Session, user_id: str, tag_ids: list[str], field: str = "tagIds") 
         )
     }
     if any(i not in found for i in tag_ids):
-        raise refuse(field, "tag-unknown", "Tags of yours or the household's.")
+        raise refuse(field, "tag-unknown", "Must be tags of yours or the household's.")
     return [found[i] for i in tag_ids]
 
 

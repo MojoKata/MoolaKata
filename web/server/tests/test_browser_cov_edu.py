@@ -236,7 +236,7 @@ def test_an_expenses_year_is_saved_and_one_too_far_refused_at_its_field(browser,
     year.fill(str(y + 2))
     form.locator("button.primary").click()
     expect(form.locator("#f-year-err")).to_contain_text(
-        f"Within a year of the year paid: {y - 1} to {y + 1}."
+        f"Must be within a year of the year paid: {y - 1} to {y + 1}."
     )
     url = f"/ui/api/accounts/{a['id']}/withdrawals"
     assert h.c.get(url).json()["expenses"] == []

@@ -303,7 +303,7 @@ def test_re2s_reason_is_read_whatever_form_it_comes_in(args, said):
     assert match._refusal(re2.error(*args)) == said
 
 
-AMOUNT = "The amount without its sign: 0 or more."
+AMOUNT = "Must be the amount without its sign: 0 or more."
 
 
 @pytest.mark.parametrize(
@@ -312,18 +312,19 @@ AMOUNT = "The amount without its sign: 0 or more."
         ({"payeeMatch": "re:(?=a)"},
          ("payeeMatch", "pattern-invalid", "RE2 has no look-arounds or back-references.")),
         ({"direction": "sideways"},
-         ("direction", "direction-invalid", "Money in, out, or either.")),
+         ("direction", "direction-invalid", "Must be money in, out, or either.")),
         ({"amountMin": "-0.01"}, ("amountMin", "amount-invalid", AMOUNT)),
         ({"amountMax": "-0.01"}, ("amountMax", "amount-invalid", AMOUNT)),
         ({"amountMin": "10", "amountMax": "9.99"},
          ("amountMax", "range-invalid", "At least the amount it starts from.")),
         ({"accountId": "theirs"},
-         ("accountId", "account-unknown", "One of the accounts you can change.")),
-        ({"categoryId": "gone"}, ("categoryId", "category-unknown", "Choose a category.")),
+         ("accountId", "account-unknown", "Must be one of the accounts you can change.")),
+        ({"categoryId": "gone"}, ("categoryId", "category-unknown", ("Must be a category from "
+            "the list."))),
         ({"payee": "x" * 201}, ("payee", "payee-too-long", "At most 200 characters.")),
-        ({"tags": 11}, ("tagIds", "tags-invalid", "Up to 10 tags.")),
+        ({"tags": 11}, ("tagIds", "tags-invalid", "At most 10 tags.")),
         ({"payee": "   ", "categoryId": None},
-         ("categoryId", "rule-sets-nothing", "A category, a payee or a tag to set.")),
+         ("categoryId", "rule-sets-nothing", "Must set something: a category, a payee or a tag.")),
         # Each bound's own side is kept, and an account of the caller's own.
         ({"direction": "in"}, None),
         ({"amountMin": "0", "amountMax": "0"}, None),

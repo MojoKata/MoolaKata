@@ -314,7 +314,9 @@ def test_ids_made_in_the_browser_are_checked(admin_client):
     assert code_of(r) == invalid
     off = made_at("Orgzn", clock.now() - dt.timedelta(days=2))
     r = post(admin_client, [create("Orgzn", off, name="Old clock")])
-    assert code_of(r) == [("id", "id-clock", "This computer's clock is off by more than a day.")]
+    assert code_of(r) == [
+        ("id", "id-clock", "Can't save: this computer's clock is off by more than a day.")
+    ]
     org = new("Orgzn")
     assert post(admin_client, [create("Orgzn", org, name="First")]).is_success
     r = post(admin_client, [create("Orgzn", org, name="Again")])
@@ -514,7 +516,7 @@ def test_one_change_per_record_and_known_kinds_only(admin_client):
     org = new("Orgzn")
     r = post(admin_client, [create("Orgzn", org, name="A"), create("Orgzn", org, name="B")])
     assert r.status_code == 422, r.text
-    assert refusals(r) == [("id", "id-repeated", "One change per record.", org)]
+    assert refusals(r) == [("id", "id-repeated", "At most one change per record.", org)]
     r = post(admin_client, [create("Xyz", "Xyz_x", name="?")])
     assert r.status_code == 422, r.text
     assert refusals(r) == [

@@ -544,26 +544,34 @@ def _check(
     errors = []
     investing = atypes.investing(account_type)
     if kind not in TXN_KINDS:
-        errors.append(FieldError("kind", "kind-invalid", "Choose a kind of transaction."))
+        errors.append(FieldError("kind", "kind-invalid", "Must be a kind of transaction."))
     elif kind == "adjustment" and not (body.memo or "").strip():
         # A difference accepted as an adjustment says why (S1.11.4).
-        errors.append(FieldError("memo", "note-required", "Say why the balance is adjusted."))
+        errors.append(FieldError("memo", "note-required", "Must say why the balance is adjusted."))
     elif kind_sent and kind in CORPORATE_KINDS:
         errors.append(
-            FieldError("kind", "corporate-kind", "Record it as a corporate action on Positions.")
+            FieldError(
+                "kind",
+                "corporate-kind",
+                "Not here: record it as a corporate action on Positions.",
+            )
         )
     elif kind_sent and kind in OPTION_KINDS:
         errors.append(
             FieldError(
                 "kind",
                 "option-kind",
-                "Add the trade from the account's Holdings or Positions: Add Trade.",
+                "Not here: add the trade from the account's Holdings or Positions, with Add Trade.",
             )
         )
     if kind_sent:
         if (kind in INSTRUMENT_KINDS or kind == "foreign-tax") and not investing:
             errors.append(
-                FieldError("kind", "kind-not-for-account", "Trades belong in an investing account.")
+                FieldError(
+                    "kind",
+                    "kind-not-for-account",
+                    "Must be an investing account: trades belong in one.",
+                )
             )
         elif kind == "capital-gain" and not investing:
             # Only a fund pays one, into the account that holds it (S2.5).
@@ -571,7 +579,7 @@ def _check(
                 FieldError(
                     "kind",
                     "kind-not-for-account",
-                    "A capital-gain distribution belongs in an investing account.",
+                    "Must be an investing account: a capital-gain distribution belongs in one.",
                 )
             )
         elif kind != "transfer" and atypes.GROUPS[account_type] == "physical-assets":
@@ -581,7 +589,7 @@ def _check(
                 FieldError(
                     "kind",
                     "kind-not-for-account",
-                    "Record a purchase, improvement or sale on the item.",
+                    "Not here: record a purchase, improvement or sale on the item.",
                 )
             )
     if trade_sent and kind in QUANTITY_KINDS:
@@ -591,12 +599,12 @@ def _check(
                 FieldError(
                     "quantity" if body.instrumentId or body.symbol is not None else "symbol",
                     "trade-incomplete",
-                    "A trade needs its instrument and quantity.",
+                    "Must have its instrument and quantity: a trade needs both.",
                 )
             )
         elif body.quantity < 0:
             # A count of shares: the kind says which way they go.
-            errors.append(FieldError("quantity", "quantity-invalid", "More than none."))
+            errors.append(FieldError("quantity", "quantity-invalid", "Must be more than none."))
     # A field its kind doesn't have is refused at it, never taken and dropped (R3.11); a
     # change's when it sets it or the kind, so one an import gave stays while the kind does.
     if kind in TXN_KINDS:
@@ -607,16 +615,18 @@ def _check(
         )
     if kind == "foreign-tax" and body.amount is not None and body.amount > 0:
         errors.append(
-            FieldError("amount", "amount-sign", "Foreign tax paid is money out: a negative amount.")
+            FieldError("amount", "amount-sign", "Must be negative: foreign tax paid is money out.")
         )
     if body.categoryId:
         cat = s.get(Category, body.categoryId)
         if cat is None or cat.deleted:
-            errors.append(FieldError("categoryId", "category-unknown", "Choose a category."))
+            errors.append(
+                FieldError("categoryId", "category-unknown", "Must be a category from the list.")
+            )
     # A trade's fees are typed with it, 0 for none: a blank is refused (R3.11).
     fees = body.fees
     if (fees_sent and kind in lots.FEE_KINDS and fees is None) or (fees is not None and fees < 0):
-        errors.append(FieldError("fees", "fees-invalid", "Zero or more."))
+        errors.append(FieldError("fees", "fees-invalid", "Must be zero or more."))
     errors += _check_reimbursable(body)
     if body.payee and len(body.payee) > 200:
         errors.append(FieldError("payee", "payee-too-long", "At most 200 characters."))
@@ -625,11 +635,11 @@ def _check(
             FieldError(
                 "contributionSource",
                 "choice-invalid",
-                "Employee, employer, rollover or conversion.",
+                "Must be employee, employer, rollover or conversion.",
             )
         )
     if body.contributionYear is not None and not 1970 <= body.contributionYear <= 2100:
-        errors.append(FieldError("contributionYear", "year-invalid", "Enter a year."))
+        errors.append(FieldError("contributionYear", "year-invalid", "Must be a year."))
     return errors
 
 
@@ -656,12 +666,14 @@ def _instrument(s: Session, body: TxnRecord, account: Account) -> str | None:
     if body.instrumentId:
         inst = s.get(Instrument, body.instrumentId)
         if inst is None or inst.deleted:
-            raise refuse("instrumentId", "instrument-unknown", "Choose an instrument.")
+            raise refuse(
+                "instrumentId", "instrument-unknown", "Must be an instrument from the list."
+            )
         return inst.id
     if body.symbol:
         symbol = body.symbol.strip().upper()
         if not symbol or len(symbol) > 32:
-            raise refuse("symbol", "symbol-invalid", "Enter a symbol such as VTI.")
+            raise refuse("symbol", "symbol-invalid", "Must be a symbol, such as VTI.")
         # A coin typed in a crypto account is crypto, with the 8949 boxes of its own (S8.1); a
         # fund is known by its symbol's shape, as in a file (S2.1).
         return repo.instrument(s, symbol, None, repo.class_named(symbol, account.type)).id
@@ -692,9 +704,9 @@ def _transfer_rows(body: LotsSent) -> list[LotRow]:
     if not lots_in:
         return [(body.date, abs(body.quantity), body.costBasis, True)]
     if sum(x.quantity for x in lots_in) != abs(body.quantity):
-        raise refuse("transferLots", "lots-unbalanced", "The lots add up to the shares moved in.")
+        raise refuse("transferLots", "lots-unbalanced", "Must add up to the shares moved in.")
     if any(x.acquiredOn > body.date or x.quantity <= 0 for x in lots_in):
-        raise refuse("transferLots", "lot-invalid", "Each lot was bought by the day it moved in.")
+        raise refuse("transferLots", "lot-invalid", "Must be bought by the day it moved in.")
     return [(x.acquiredOn, x.quantity, x.costBasis, False) for x in lots_in]
 
 
@@ -944,7 +956,7 @@ def _change(ctx, t: Transaction, a: Account, body: TxnRecord, sent: set[str]) ->
     s, c = ctx.s, ctx.caller
     fixed = _fixed_by_action(s, t)
     if fixed is not None and sent - NOTE_FIELDS:
-        raise refuse(None, "made-by-an-action", fixed)
+        raise refuse(None, "made-by-an-action", f"Can't change its figures. {fixed}")
     # The record is the stored one with what was sent over it: a field not sent is as stored.
     kind = body.kind  # a blank kind is refused, never kept
     # An option trade is changed only from its contract, whatever is sent (S3.2).
@@ -1010,7 +1022,7 @@ def _change(ctx, t: Transaction, a: Account, body: TxnRecord, sent: set[str]) ->
         if "costBasis" in sent:
             # Its basis is its lots' (S2.2): typed one by one, each takes its own.
             if len(live) != 1 or not live[0].acquiredMissing:
-                raise refuse("costBasis", "basis-on-lots", "Type the basis on each lot.")
+                raise refuse("costBasis", "basis-on-lots", "Must have the basis typed on each lot.")
             live[0].costBasis, live[0].basisMissing = body.costBasis, body.costBasis is None
             changed.append("costBasis")
     if {"kind", "amount", "date", "dividendType"} & set(changed):
@@ -1068,7 +1080,9 @@ def delete_txn(ctx, t: Transaction, a: Account) -> None:
             action.mark_deleted(c.id)
     end = s.get(Transaction, t.optionTransactionId) if t.optionTransactionId else None
     if end is not None and end.kind in ("assign", "exercise") and not end.deleted:
-        raise refuse(None, "made-by-an-assignment", _made_by(s, end, "delete"))
+        raise refuse(
+            None, "made-by-an-assignment", f"Can't delete it. {_made_by(s, end, 'delete')}"
+        )
     if t.kind in ("assign", "exercise"):
         # Its stock trades and the deliverable's cash go with it (S3.4); the dialog asks.
         for leg in s.scalars(
@@ -1143,7 +1157,7 @@ def categorize(body: Categorize, request: Request, c: Caller = Depends(caller)):
         if body.categoryId:
             cat = s.get(Category, body.categoryId)
             if cat is None or cat.deleted:
-                raise refuse("categoryId", "category-unknown", "Choose a category.")
+                raise refuse("categoryId", "category-unknown", "Must be a category from the list.")
         per_account: dict[str, int] = {}
         for t, a in _ticked(s, c, body):
             if t.categoryId != body.categoryId:
@@ -1245,7 +1259,7 @@ def keep_off_chain(
         # Keeping it changes no figure, so a reconciled period isn't asked about.
         t, a, held = _editable(s, c, txn_id, version)
         if t.offChainAt is None:
-            raise refuse(None, "on-chain", "It is still on the chain.")
+            raise refuse(None, "on-chain", "Not off the chain: it is still on it.")
         t.offChainAt, t.offChainMissedAt, t.offChainKeptAt = None, None, clock.now()
         s.flush()
         return shape(s, c.id, [t], {a.id: held})[0]
@@ -1424,7 +1438,7 @@ def _parts_add_up(ctx, t: Transaction) -> None:
             raise refuse(
                 "reimbursable",
                 "reimbursable-twice",
-                "Paid back whole or by its parts, never both.",
+                "Must be paid back whole or by its parts, never both.",
             )
         if sum((x.amount for x in parts), Decimal(0)) != t.amount:
             raise refuse(
@@ -1447,7 +1461,9 @@ def _deductible_fits(s: Session, t: Transaction, parts: list[Split]) -> None:
     if a.type != "ira" or moves.classify(s, t, a) != "employee":
         refuse_all(not_of_kind({"deductible": True}))
     if parts and t.deductible is not None:
-        raise refuse("deductible", "deductible-on-parts", "Split, each part is marked instead.")
+        raise refuse(
+            "deductible", "deductible-on-parts", "Not here: split, each part is marked instead."
+        )
 
 
 def _txn_create(ctx, record_id: str, body: TxnRecord) -> None:
@@ -1523,7 +1539,7 @@ def _stays_given(ctx, t: Transaction) -> None:
             given = reserves.given_of(srv, t.id)
         if given:
             raise refuse(
-                "amount", "amount-given", "Part of it is given in a budget: it stays money in."
+                "amount", "amount-given", "Must stay money in: part of it is given in a budget."
             )
 
     ctx.verify(f"stays-given:{t.id}", check)
@@ -1543,9 +1559,13 @@ def _transfer_with(ctx, t: Transaction, other_id: str) -> None:
         if other.transferId not in (None, t.id) and other.id not in made:
             raise refuse("transferWithId", "transfer-taken", "That transaction isn't free.")
         if other.accountId == t.accountId or other.instrumentId or t.instrumentId:
-            raise refuse("transferWithId", "not-a-transfer", "A transfer is between two accounts.")
+            raise refuse("transferWithId", "not-a-transfer", "Must be between two accounts.")
         if other.amount != -t.amount:
-            raise refuse("amount", "amount-mismatch", "The two halves' amounts differ.")
+            raise refuse(
+                "amount",
+                "amount-mismatch",
+                "Must have amounts that match: the two halves differ.",
+            )
         repo.unlink_transfer(ctx.s, t)
         repo.unlink_transfer(ctx.s, other)
         t.transferId, other.transferId = other.id, t.id
@@ -1620,14 +1640,18 @@ def _txn_update(ctx, t: Transaction, body: TxnRecord) -> None:
                     "expiry", "multiplier")  # fmt: skip
     for fixed in fixed_fields:
         if fixed in sent:
-            raise refuse(fixed, "transaction-fixed", "A transaction keeps its account and holding.")
+            raise refuse(
+                fixed, "transaction-fixed", "Can't change a transaction's account or holding."
+            )
     if "transferWithId" in sent:
         # What an action made keeps its pairing as it keeps its figures: a corporate action's
         # legs are never let go of each other, and none of it is paired with another (S2.4.7,
         # S2.5.1, S3.4).
         fixed = _fixed_by_action(ctx.s, t)
         if fixed is not None:
-            raise refuse("transferWithId", "made-by-an-action", fixed)
+            raise refuse(
+                "transferWithId", "made-by-an-action", f"Can't change its pairing. {fixed}"
+            )
         access.account(ctx.s, ctx.caller.id, t.accountId, "write")
         # Paired or let go, each half counts as a transfer or not: a reconciled period of
         # either asks first (S1.11.6).
@@ -1718,7 +1742,7 @@ def _reinvested(ctx, t: Transaction) -> None:
     if t.amount > 0:
         # The buy is money out, and the income what it spent: a reinvestment bringing cash in
         # would be income below none (R3.11).
-        raise refuse("amount", "amount-sign", "A reinvestment is money out: a negative amount.")
+        raise refuse("amount", "amount-sign", "Must be negative: a reinvestment is money out.")
     inst = s.get(Instrument, t.instrumentId) if t.instrumentId else None
     interest = inst is not None and inst.instrumentClass == "cash"
     kind = "interest" if interest else "dividend"
@@ -1770,7 +1794,9 @@ def _split_checked(ctx, body: SplitRecord) -> tuple[Transaction, Account]:
     if body.categoryId:
         cat = ctx.s.get(Category, body.categoryId)
         if cat is None or cat.deleted:
-            errors.append(FieldError("categoryId", "category-unknown", "Choose a category."))
+            errors.append(
+                FieldError("categoryId", "category-unknown", "Must be a category from the list.")
+            )
     refuse_all(errors)
     return t, a
 
@@ -1815,7 +1841,7 @@ def _split_current(ctx, sp: Split) -> dict:
 def _split_update(ctx, sp: Split, body: SplitRecord) -> None:
     """In place, so what pays the part back stays paired with it (S2.9)."""
     if body.transactionId != sp.transactionId:
-        raise refuse("transactionId", "split-fixed", "A part stays with its transaction.")
+        raise refuse("transactionId", "split-fixed", "Can't move a part to another transaction.")
     t, _ = _split_checked(ctx, body)
     _reconciled(ctx, t)
     for f, v in _split_values(body).items():
@@ -1845,7 +1871,7 @@ def _pick_sale(ctx, sale_id: str) -> tuple[Transaction, Account]:
         raise refuse("saleId", "transaction-unknown", "No such transaction.")
     a, _ = access.account(ctx.s, ctx.caller.id, t.accountId, "write")
     if t.kind != "sell" or not t.instrumentId:
-        raise refuse("saleId", "pick-not-a-sale", "Lots are picked for a sale.")
+        raise refuse("saleId", "pick-not-a-sale", "Not a sale: lots are picked for a sale.")
     return t, a
 
 
@@ -1863,9 +1889,9 @@ def _pick_checked(ctx, body: LotPickRecord) -> tuple[Transaction, Account]:
             and lot.id not in {x.lotId for x in lot_choices(ctx.s, a, t.date, t.id)}
         )
     ):
-        raise refuse("lotId", "lot-unknown", "Choose a lot of this holding.")
+        raise refuse("lotId", "lot-unknown", "Must be a lot of this holding.")
     if body.quantity <= 0:
-        raise refuse("quantity", "quantity-invalid", "More than none.")
+        raise refuse("quantity", "quantity-invalid", "Must be more than none.")
     _picks_fit(ctx, t, a)
     return t, a
 
@@ -1889,11 +1915,13 @@ def _picks_fit(ctx, t: Transaction, a: Account) -> None:
             # A fund's or coin's shares sold at average cost are one pool: none to pick (S2.3).
             raise refuse("lotId", "picks-averaged", "Sold at average cost: no lots to pick.")
         if sum((p.quantity for p in picks), Decimal(0)) > abs(t.quantity or 0):
-            raise refuse("quantity", "picks-over", "The lots picked come to more than the sale.")
+            raise refuse(
+                "quantity", "picks-over", "Too much: the lots picked come to more than the sale."
+            )
         held = {c.lotId: c.quantity for c in lot_choices(ctx.s, a, t.date, t.id)}
         for p in picks:
             if p.quantity > held.get(p.lotId, Decimal(0)):
-                raise refuse("quantity", "pick-over", "More than the lot held that day.")
+                raise refuse("quantity", "pick-over", "Too much: more than the lot held that day.")
         washes.recompute(ctx.s, a.ownerId)
 
     ctx.verify(f"picks:{t.id}", check)
@@ -1926,7 +1954,7 @@ def _pick_current(ctx, p: LotPick) -> dict:
 
 def _pick_update(ctx, p: LotPick, body: LotPickRecord) -> None:
     if body.saleId != p.saleId or body.lotId != p.lotId:
-        raise refuse("lotId", "pick-fixed", "A pick keeps its sale and lot.")
+        raise refuse("lotId", "pick-fixed", "Can't change a pick's sale or lot.")
     _pick_checked(ctx, body)
     p.quantity = body.quantity
 

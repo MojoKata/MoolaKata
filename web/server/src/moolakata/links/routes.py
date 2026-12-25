@@ -65,7 +65,9 @@ def in_state(link: Link) -> signing.Refused:
         if link.state == "paused" and link.pausedUntil
         else ""
     )
-    return signing.Refused(f"link-{link.state}", f"The link is {link.state} on this side{until}.")
+    return signing.Refused(
+        f"link-{link.state}", f"Not now: the link is {link.state} on this side{until}."
+    )
 
 
 @contextlib.contextmanager

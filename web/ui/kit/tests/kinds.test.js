@@ -37,13 +37,13 @@ Deno.test('each kind takes its own characters, and says which', () => {
   equal(['https://x.com/a?b=1', ' ', 'a b'].map((t) => at('url', t)), [true, false, false]);
   equal(['anything at all, $1 -2%'].map((t) => at('text', t)), [true]);
   equal(at('nonsense-kind', '¿?'), true, 'an unknown kind takes anything');
-  equal(says(money, none), 'Digits and . only.');
-  equal(says(money, neg), 'Digits, . and - only.');
-  equal(says(count, none), 'Digits only.');
-  equal(says(count, neg), 'Digits and - only.');
-  equal(says(KINDS.percent, none), 'Digits, . and % only.');
-  equal(says(KINDS.duration, none), 'Digits, w, d, h, m and spaces only.');
-  equal(says(KINDS.url, none), 'No spaces.');
+  equal(says(money, none), 'Invalid characters (allowed: digits and .).');
+  equal(says(money, neg), 'Invalid characters (allowed: digits, . and -).');
+  equal(says(count, none), 'Invalid characters (allowed: digits).');
+  equal(says(count, neg), 'Invalid characters (allowed: digits and -).');
+  equal(says(KINDS.percent, none), 'Invalid characters (allowed: digits, . and %).');
+  equal(says(KINDS.duration, none), 'Invalid characters (allowed: digits, w, d, h, m and spaces).');
+  equal(says(KINDS.url, none), "Invalid characters (spaces aren't allowed).");
   equal(says(KINDS.text, none), '');
 });
 
@@ -76,21 +76,21 @@ Deno.test('the whole value is checked: its form, then its bounds; a blank never'
     null,
   ]);
   equal(at('money', '12.505'), 'At most 2 places.');
-  equal(at('money', '1.2.3'), 'Type an amount, such as 1234.50.');
-  equal(at('money', '.5'), 'Type an amount, such as 1234.50.');
-  equal(at('money', '-5'), '0 or more.', 'a negative where none is taken');
+  equal(at('money', '1.2.3'), 'Must be an amount, such as 1234.50.');
+  equal(at('money', '.5'), 'Must be an amount, such as 1234.50.');
+  equal(at('money', '-5'), 'At least 0.', 'a negative where none is taken');
   equal(at('money', '-5', neg), null);
   equal(at('quantity', '0.00001'), null, 'a quantity takes any places');
-  equal(at('quantity', '1..2'), 'Type a number, such as 2.5.');
+  equal(at('quantity', '1..2'), 'Must be a number, such as 2.5.');
   equal(['5.875%', '5', '5.'].map((t) => at('percent', t)), [null, null, null]);
   equal(['%5', '5%%', '5.8.7'].map((t) => at('percent', t)), [
-    'Type a percent, such as 5.875%.',
-    'Type a percent, such as 5.875%.',
-    'Type a percent, such as 5.875%.',
+    'Must be a percent, such as 5.875%.',
+    'Must be a percent, such as 5.875%.',
+    'Must be a percent, such as 5.875%.',
   ]);
-  equal(at('percent', '41%', { max: 40 }), '40 or less.');
+  equal(at('percent', '41%', { max: 40 }), 'At most 40.');
   equal(['1', '0042'].map((t) => at('count', t)), [null, null]);
-  equal(at('count', '1.5'), 'Type a whole number.');
+  equal(at('count', '1.5'), 'Must be a whole number.');
   equal(at('duration', '2w 3d'), null);
   truthy(at('duration', '3d 2w'), 'a duration read as S12.13 says');
   truthy(at('duration', 'd'));
@@ -101,21 +101,21 @@ Deno.test('bounds are exact, and say themselves as the field shows them', () => 
   const fmt = (/** @type {any} */ n) => `$${Number(n).toFixed(2)}`;
   equal(check(money, { min: 10, max: 1250 }, '10', fmt), null);
   equal(check(money, { min: 10, max: 1250 }, '1250.00', fmt), null);
-  equal(check(money, { min: 10, max: 1250 }, '9.99', fmt), '$10.00 or more.');
-  equal(check(money, { min: 10, max: 1250 }, '1250.01', fmt), '$1250.00 or less.');
-  equal(check(money, { min: '0.01' }, '0', fmt), '$0.01 or more.');
-  equal(check(count, { min: 1, max: 2 }, '0'), '1 or more.');
-  equal(check(count, { min: 1, max: 2 }, '3'), '2 or less.');
-  equal(check(money, { min: -5, negative: true }, '-5.01'), '-5 or more.');
+  equal(check(money, { min: 10, max: 1250 }, '9.99', fmt), 'At least $10.00.');
+  equal(check(money, { min: 10, max: 1250 }, '1250.01', fmt), 'At most $1250.00.');
+  equal(check(money, { min: '0.01' }, '0', fmt), 'At least $0.01.');
+  equal(check(count, { min: 1, max: 2 }, '0'), 'At least 1.');
+  equal(check(count, { min: 1, max: 2 }, '3'), 'At most 2.');
+  equal(check(money, { min: -5, negative: true }, '-5.01'), 'At least -5.');
   // Bounds with no button: a value it must be more than, and a most.
-  equal(check(money, { above: 0 }, '0', fmt), 'More than $0.00.');
+  equal(check(money, { above: 0 }, '0', fmt), 'Must be more than $0.00.');
   equal(check(money, { above: 0 }, '0.01', fmt), null);
   equal(check(KINDS.percent, { atMost: 40 }, '40%'), null);
-  equal(check(KINDS.percent, { atMost: 40 }, '40.001%'), '40 or less.');
+  equal(check(KINDS.percent, { atMost: 40 }, '40.001%'), 'At most 40.');
   equal(check(money, { max: 10, atMost: 5 }, '7'), null, 'a max, when given, is the most');
   equal(
     check(KINDS.quantity, { max: '0.3' }, '0.30000000000000001'),
-    '0.3 or less.',
+    'At most 0.3.',
     'compared as exact decimals, never floats',
   );
 });
@@ -130,17 +130,17 @@ Deno.test('a duration is bounded by durations, by its length however it is typed
     null,
     null,
   ]);
-  equal(check(span, b, '59m'), '1h or more.');
-  equal(check(span, b, '1w 1m'), '1w or less.');
+  equal(check(span, b, '59m'), 'At least 1h.');
+  equal(check(span, b, '1w 1m'), 'At most 1w.');
   equal(check(span, b, '8x'), "“x” isn't a unit: use w, d, h or m.", 'its form first');
-  equal(check(span, { atMost: '2d' }, '49h'), '2d or less.');
+  equal(check(span, { atMost: '2d' }, '49h'), 'At most 2d.');
   equal(check(span, b, ''), null, 'a blank is refused at Save, never marked');
 });
 
 Deno.test('a web address is http or https with a host, up to 2,000 characters', () => {
   const ok = 'https://example.com/item';
   equal([ok, 'http://shop.lan', 'HTTPS://X.COM'].map(webAddress), [null, null, null]);
-  const refused = 'A web address starting with https:// or http://.';
+  const refused = 'Must be a web address starting with https:// or http://.';
   equal(
     ['example.com/item', 'javascript:alert(1)', 'ftp://x.com', 'https://', 'mailto:a@b.c'].map(
       webAddress,
@@ -196,9 +196,12 @@ Deno.test('a date is checked by today where its field is: its words and its boun
     null,
     null,
   ]);
-  equal(check(d, { min: '2026-02-01' }, 'today', String, now), 'On or after Feb 1, 2026.');
+  equal(check(d, { min: '2026-02-01' }, 'today', String, now), 'Must be on or after Feb 1, 2026.');
   equal(check(d, { min: '2026-02-01' }, 'tomorrow', String, now), null);
-  equal(check(d, { max: '2026-01-30' }, 'today', String, now), 'On or before Jan 30, 2026.');
+  equal(
+    check(d, { max: '2026-01-30' }, 'today', String, now),
+    'Must be on or before Jan 30, 2026.',
+  );
   equal(d.read('today', now), null);
-  equal(d.read('oct 45', now), 'Type a date, such as 10/12/2026.');
+  equal(d.read('oct 45', now), 'Must be a date, such as 10/12/2026.');
 });

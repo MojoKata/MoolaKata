@@ -198,7 +198,7 @@ def test_an_extension_filed_asks_for_its_new_due_date_and_offers_the_federal_one
         assert default.count() == 1 and default.is_disabled()
         dialog.locator("#f-extension-filed-on").fill(f"{year + 1}-04-14")
         dialog.locator("footer button.primary").click()
-        wait(page, '.dialog .err:has-text("The new due date.")', problems)
+        wait(page, '.dialog .err:has-text("Must be the new due date.")', problems)
         assert problems and all("422" in p for p in problems)
         problems.clear()
         dialog.get_by_role("button", name=re.compile("^Use the default: Oct 1[5-9]")).click()

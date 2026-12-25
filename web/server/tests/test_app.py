@@ -549,7 +549,7 @@ def test_sign_up_through_the_app(page):
     guest.wait_for_selector("text=Choose Another Username")
     guest.fill("#f-username", "john")
     guest.get_by_role("button", name="Send Request").click()
-    guest.wait_for_selector("text=That username is taken: choose another")
+    guest.wait_for_selector("text=Already taken: choose another username")
     guest.fill("#f-username", "erin")
     guest.get_by_role("button", name="Send Request").click()
     guest.wait_for_selector("text=Waiting for approval")

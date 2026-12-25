@@ -110,7 +110,7 @@ def test_a_color_chosen_here_is_one_of_the_palettes_own_keys():
             422,
             "color",
             "color-invalid",
-            "One of the palette's colors.",
+            "Must be one of the palette's colors.",
         )
 
 

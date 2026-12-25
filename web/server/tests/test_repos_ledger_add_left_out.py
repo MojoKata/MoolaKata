@@ -62,7 +62,10 @@ def test_rows_added_from_those_left_out_are_the_files_rows_by_who_added_them(ser
     path = f"/ui/api/imports/{imp}/left-out"
     r = c.post(path, json={"rows": [draw, "ImpLO_x"]})
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert (r.status_code, got) == (422, [("rows.1", "row-unknown", "One of the 2 rows left out.")])
+    assert (r.status_code, got) == (
+        422,
+        [("rows.1", "row-unknown", "Must be one of the 2 rows left out.")],
+    )
     # The start moved to the payment's own day: both fit now.
     saved(terms(c, loan["id"], startDate="2025-12-15"))
     assert c.post(path, json={"rows": [draw, payment]}).json() == []

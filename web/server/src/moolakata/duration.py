@@ -27,7 +27,7 @@ class DurationError(ValueError):
 def parse(text: str) -> dt.timedelta:
     s = (text or "").strip()
     if not s:
-        raise DurationError("Type a duration, such as 1d or 2w 3d 4h.")
+        raise DurationError("Must be a duration, such as 1d or 2w 3d 4h.")
     total, pos, last = dt.timedelta(0), 0, -1
     while pos < len(s):
         m = PART.match(s, pos)
@@ -38,9 +38,9 @@ def parse(text: str) -> dt.timedelta:
             raise DurationError(f"“{m.group(2)}” isn't a unit: use w, d, h or m.")
         at = ORDER.index(unit)
         if at == last:
-            raise DurationError(f"“{unit}” is given twice.")
+            raise DurationError(f"“{unit}” must be given once.")
         if at < last:
-            raise DurationError("Give the units largest first: w, then d, then h, then m.")
+            raise DurationError("Must give the units largest first: w, then d, then h, then m.")
         last = at
         try:
             total += int(m.group(1)) * UNITS[unit]

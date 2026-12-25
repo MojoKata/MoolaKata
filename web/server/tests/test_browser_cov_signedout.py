@@ -101,7 +101,7 @@ def test_an_invitations_link_refuses_a_short_password_then_signs_in(site, browse
     page.locator("#f-password").fill("too short")
     page.get_by_role("button", name="Join").click()
     wait(page, "#f-password-err", problems)
-    assert page.locator("#f-password-err").inner_text() == "Use at least 12 characters."
+    assert page.locator("#f-password-err").inner_text() == "Must be at least 12 characters."
     assert page.locator(".notice.bad").count() == 0  # the field says it, not the form too
     page.locator("#f-password").fill(GOOD)
     keep(page)  # joined, the page replaces itself with the app's
@@ -125,7 +125,7 @@ def test_a_reset_link_refuses_a_short_password_then_changes_it(site, browser):
     page.locator("#f-password").fill("short")
     page.get_by_role("button", name="Change Password").click()
     wait(page, "#f-password-err", problems)
-    assert page.locator("#f-password-err").inner_text() == "Use at least 12 characters."
+    assert page.locator("#f-password-err").inner_text() == "Must be at least 12 characters."
     page.locator("#f-password").fill("another long passphrase")
     page.get_by_role("button", name="Change Password").click()
     heading(page, "Password Changed")
@@ -253,7 +253,7 @@ def test_a_disabled_account_asks_to_be_made_active_again(site, browser):
     page.locator("#f-username-or-email").fill("")
     page.get_by_role("button", name="Ask to Be Made Active Again").click()
     wait(page, "#f-username-or-email-err", problems)
-    assert page.locator("#f-username-or-email-err").inner_text() == "Enter your username."
+    assert page.locator("#f-username-or-email-err").inner_text() == "Must be filled in."
     assert page.locator(".notice.bad").count() == 0  # at its field, not the form's foot too
     page.locator("#f-username-or-email").fill("dina")
     page.get_by_role("button", name="Ask to Be Made Active Again").click()

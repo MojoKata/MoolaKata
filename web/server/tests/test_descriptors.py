@@ -91,15 +91,23 @@ def as_version(z: str, version: str) -> str:
 def _refusals():
     x = as_xpub(ZPUB)
     tpub = as_version(ZPUB, "043587cf")
-    multi = "A multisig descriptor MoolaKata can't read."
+    multi = (
+        "Invalid multisig descriptor: its keys must share one ending, with 1 to "
+        "15 keys and a threshold no higher than their number."
+    )
     return (
         (f"wpkh({x}/0/*)#aaaaaaaa", "descriptor-checksum",
          "The descriptor's checksum doesn't match: check it was copied whole."),
-        ("wpkh(é)#aaaaaaaa", "descriptor-invalid", "A character a descriptor can't hold."),
-        (f"wpkh({x}/0/*", "descriptor-invalid", "Not a descriptor MoolaKata reads."),
-        ("wpkh(0OIl/0/*)", "descriptor-invalid", "A descriptor key MoolaKata can't read."),
-        (f"wpkh({tpub}/0/*)", "testnet", "A testnet key: MoolaKata follows mainnet bitcoin only."),
-        (f"wpkh({ZPUB}/0/*)", "descriptor-invalid", "Each descriptor key is an xpub."),
+        ("wpkh(é)#aaaaaaaa", "descriptor-invalid",
+         "Invalid character: a descriptor can't hold it."),
+        (f"wpkh({x}/0/*", "descriptor-invalid",
+         "Unsupported descriptor: use pkh(), wpkh(), sh(wpkh()), tr() or wsh() with multi() or "
+         "sortedmulti()."),
+        ("wpkh(0OIl/0/*)", "descriptor-invalid",
+         "Invalid descriptor key: check it was copied whole."),
+        (f"wpkh({tpub}/0/*)", "testnet", "Bitcoin testnet keys are unsupported: use mainnet only."),
+        (f"wpkh({ZPUB}/0/*)", "descriptor-invalid", ("Unsupported descriptor key: each "
+            "one must be an xpub.")),
         (f"tr({x}/0/*,{{pk({x}/1/*)}})", "descriptor-unsupported",
          "A taproot descriptor with scripts isn't read yet: its key path only."),
         (f"sh(wsh(sortedmulti(1,{x}/0/*)))", "descriptor-unsupported",
@@ -109,9 +117,11 @@ def _refusals():
         (f"wsh(multi(3,{x}/0/*,{TR_XPUB}/0/*))", "descriptor-invalid", multi),
         (f"wsh(multi(1,{x}/0/*,{TR_XPUB}/1/*))", "descriptor-invalid", multi),
         (f"wsh(multi(0,{x}/0/*))", "descriptor-invalid", multi),
-        (f"wpkh({x}/0/1)", "descriptor-ending", "A descriptor's keys end /0/*, /1/* or /<0;1>/*."),
+        (f"wpkh({x}/0/1)", "descriptor-ending", ("Unsupported key path: a descriptor's keys must "
+            "end /0/*, /1/* or /<0;1>/*.")),
         # A private key's length whose first character no WIF has is not taken for one.
-        (f"wpkh(X{'1' * 51}/0/*)", "descriptor-invalid", "Each descriptor key is an xpub."),
+        (f"wpkh(X{'1' * 51}/0/*)", "descriptor-invalid", ("Unsupported descriptor key: each "
+            "one must be an xpub.")),
         (f"combo({x}/0/*)", "descriptor-unsupported", "combo() descriptors aren't read."),
     )  # fmt: skip
 
@@ -162,7 +172,7 @@ def test_a_key_whose_tweak_is_out_of_range_makes_no_taproot_address(monkeypatch)
             dsc.taproot(pub)
         assert (e.value.code, str(e.value)) == (
             "descriptor-invalid",
-            "A key that can't make a taproot address.",
+            "Unsupported key: it can't make a taproot address.",
         )
 
 
@@ -171,11 +181,11 @@ def test_arguments_split_only_at_top_level_commas_however_deep():
 
 
 XPRV_WORDS = (
-    "That descriptor holds an extended private key. MoolaKata never accepts one: export the "
+    "Private keys aren't accepted: that descriptor holds an extended private key. Export the "
     "wallet's public descriptor instead. Nothing was saved."
 )
 WIF_WORDS = (
-    "That descriptor holds a private key. MoolaKata never accepts one: export the wallet's "
+    "Private keys aren't accepted: that descriptor holds a private key. Export the wallet's "
     "public descriptor instead. Nothing was saved."
 )
 
@@ -260,5 +270,8 @@ def test_a_multisig_holds_at_most_15_keys():
         dsc.parse(f"wsh(sortedmulti(1,{','.join(k + '/0/*' for k in keys)}))")
     assert (e.value.code, str(e.value)) == (
         "descriptor-invalid",
-        "A multisig descriptor MoolaKata can't read.",
+        (
+            "Invalid multisig descriptor: its keys must share one ending, with 1 to "
+            "15 keys and a threshold no higher than their number."
+        ),
     )

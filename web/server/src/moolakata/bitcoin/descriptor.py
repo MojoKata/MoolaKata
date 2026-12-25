@@ -40,7 +40,7 @@ def checksum(desc: str) -> str:
     for ch in desc:
         pos = INPUT_CHARSET.find(ch)
         if pos == -1:
-            raise bk.Refused("descriptor-invalid", "A character a descriptor can't hold.")
+            raise bk.Refused("descriptor-invalid", "Invalid character: a descriptor can't hold it.")
         c = _polymod(c, pos & 31)
         cls = cls * 3 + (pos >> 5)
         clscount += 1
@@ -118,7 +118,7 @@ def taproot(pub: bytes) -> str:
     internal = bk._point(b"\x02" + x)
     t = int.from_bytes(_tagged("TapTweak", x), "big")
     if t >= bk.N:
-        raise bk.Refused("descriptor-invalid", "A key that can't make a taproot address.")
+        raise bk.Refused("descriptor-invalid", "Unsupported key: it can't make a taproot address.")
     q = bk._add(internal, bk._mul(t))
     return bk.segwit_encode(1, q[0].to_bytes(32, "big"))
 
@@ -142,27 +142,36 @@ def _split_top(args: str) -> list[str]:
 def _key(text: str) -> tuple[Key, str]:
     m = KEY.match(text)
     if not m:
-        raise bk.Refused("descriptor-invalid", "A descriptor key MoolaKata can't read.")
+        raise bk.Refused("descriptor-invalid", "Invalid descriptor key: check it was copied whole.")
     fp, path, xpub, rest = m.groups()
     if xpub[:4] in ("xprv", "tprv", "yprv", "zprv"):
         raise bk.Refused(
             "private-key",
-            "That descriptor holds an extended private key. MoolaKata never accepts one: export "
-            "the wallet's public descriptor instead. Nothing was saved.",
+            (
+                "Private keys aren't accepted: that descriptor holds an extended private "
+                "key. Export the wallet's public descriptor instead. Nothing was saved."
+            ),
         )
     if len(xpub) in (51, 52) and xpub[0] in "5KLc9":
         raise bk.Refused(
             "private-key",
-            "That descriptor holds a private key. MoolaKata never accepts one: export the "
-            "wallet's public descriptor instead. Nothing was saved.",
+            (
+                "Private keys aren't accepted: that descriptor holds a private key. Export "
+                "the wallet's public descriptor instead. Nothing was saved."
+            ),
         )
     if not xpub.startswith("xpub"):
         if xpub.startswith("tpub"):
-            raise bk.Refused("testnet", "A testnet key: MoolaKata follows mainnet bitcoin only.")
-        raise bk.Refused("descriptor-invalid", "Each descriptor key is an xpub.")
+            raise bk.Refused("testnet", "Bitcoin testnet keys are unsupported: use mainnet only.")
+        raise bk.Refused(
+            "descriptor-invalid", "Unsupported descriptor key: each one must be an xpub."
+        )
     # An ending is one of these as written: none is hardened, so none is read in h or H.
     if rest not in ENDINGS:
-        raise bk.Refused("descriptor-ending", "A descriptor's keys end /0/*, /1/* or /<0;1>/*.")
+        raise bk.Refused(
+            "descriptor-ending",
+            "Unsupported key path: a descriptor's keys must end /0/*, /1/* or /<0;1>/*.",
+        )
     origin = f"[{fp}{path}]" if fp else ""
     return Key(origin, xpub, bk.extended(xpub)), rest
 
@@ -178,7 +187,14 @@ def parse(text: str) -> Descriptor:
         )
     m = re.match(r"^(\w+)\((.*)\)$", body)
     if not m:
-        raise bk.Refused("descriptor-invalid", "Not a descriptor MoolaKata reads.")
+        raise bk.Refused(
+            "descriptor-invalid",
+            (
+                "Unsupported descriptor: use pkh(), "
+                "wpkh(), sh(wpkh()), tr() or wsh() "
+                "with multi() or sortedmulti()."
+            ),
+        )
     outer, inner = m.groups()
     if outer == "sh":
         m2 = re.match(r"^wpkh\((.*)\)$", inner)
@@ -207,7 +223,15 @@ def parse(text: str) -> Descriptor:
         endings = {e for _, e in parsed}
         threshold = int(k)
         if len(endings) != 1 or not 1 <= threshold <= len(parsed) <= 15:
-            raise bk.Refused("descriptor-invalid", "A multisig descriptor MoolaKata can't read.")
+            raise bk.Refused(
+                "descriptor-invalid",
+                (
+                    "Invalid multisig descriptor: "
+                    "its keys must share one ending, "
+                    "with 1 to 15 keys and a threshold "
+                    "no higher than their number."
+                ),
+            )
         ending = endings.pop()
         return Descriptor(
             f"wsh-{kind}", tuple(k for k, _ in parsed), ENDINGS[ending], threshold, ending

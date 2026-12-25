@@ -3,7 +3,7 @@
 // takes for either.
 
 /** What a file that isn't an image the browser reads is refused with. */
-export const NOT_AN_IMAGE = 'Choose a PNG, JPEG or WebP image.';
+export const NOT_AN_IMAGE = 'Must be a PNG, JPEG or WebP image.';
 
 /**
  * The file as a 128-pixel square WebP data URL; rejected when it isn't an image.

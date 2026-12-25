@@ -20,7 +20,7 @@ export const LINK_MAX = 2000;
  */
 export function readHref(text, own = []) {
   const t = String(text ?? '').trim();
-  if (!t) return { error: 'Type an address, such as https://example.com.' };
+  if (!t) return { error: 'Must be an address, such as https://example.com.' };
   if (t.length > LINK_MAX) {
     return { error: `At most ${LINK_MAX.toLocaleString('en-US')} characters.` };
   }
@@ -30,22 +30,22 @@ export function readHref(text, own = []) {
   try {
     url = new URL(typed);
   } catch {
-    return { error: 'Type a whole address, starting https://.' };
+    return { error: 'Must be a whole address, starting https://.' };
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { error: 'Only http and https addresses.' };
   }
   if (url.username || url.password) {
-    return { error: 'An address with a password in it is refused.' };
+    return { error: "Can't have a password in the address." };
   }
-  if (!url.hostname) return { error: 'Type a whole address, starting https://.' };
+  if (!url.hostname) return { error: 'Must be a whole address, starting https://.' };
   const mine = own.find((o) => o.origin === url.origin);
   if (mine) {
-    if (!url.pathname.startsWith(mine.base)) return { error: 'Not a page of MoolaKata.' };
+    if (!url.pathname.startsWith(mine.base)) return { error: 'Not a page of this server.' };
     const page = url.pathname.slice(mine.base.length) + url.search + url.hash;
     // A linked household's window is this server's own; the page there is the copy's.
     if (page.startsWith('linked/')) return { href: url.href };
-    return isPage(page) ? { page } : { error: 'Not a page of MoolaKata.' };
+    return isPage(page) ? { page } : { error: 'Not a page of this server.' };
   }
   return { href: url.href };
 }

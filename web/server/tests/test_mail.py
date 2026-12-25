@@ -497,7 +497,7 @@ def test_a_new_smtp_host_needs_the_password_again_and_clears_the_old_password(
     assert (e["field"], e["code"], e["message"]) == (
         "smtpPassword",
         "password-needed",
-        "A username signs in with its password: type it.",
+        "Must be typed: a username signs in with its password.",
     )
     with server.db.read(unscoped="test") as s:
         assert secret_repo.info(s, *SMTP_SECRET) is not None, "nothing saved"
@@ -544,8 +544,8 @@ def test_links_come_from_the_public_url_or_in_dev_mode_localhost(stored, config)
     [error] = e.value.errors
     assert (e.value.status, error.field, error.code) == (422, "publicUrl", "public-url-needed")
     assert error.message == (
-        "Set the server's public URL in Settings › General first: links in emails are built "
-        "from it."
+        "Can't send: set the server's public URL in Settings › General first. Links in emails "
+        "are built from it."
     )
     stored["publicUrl"] = "https://money.example.lan"
     assert mail.link(None, config, "/ui/x") == "https://money.example.lan/ui/x"
@@ -757,7 +757,7 @@ def test_security_none_refuses_a_sign_in_at_save(admin_client, server):
     assert r.status_code == 422, r.text
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"]) == ("smtpSecurity", "sign-in-needs-tls")
-    assert e["message"] == "Sign-in needs STARTTLS or TLS."
+    assert e["message"] == "Must be STARTTLS or TLS to sign in."
     # The username taken away takes the password with it: a relay on the household's own
     # network.
     r = save_settings(admin_client, {"smtpSecurity": "none", "smtpUsername": None})
