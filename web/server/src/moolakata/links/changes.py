@@ -24,7 +24,8 @@ import shutil
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from .. import exactjson
+from .. import clock, exactjson
+from ..checkpoints import checkpoint
 from ..people import one_line
 from ..store.entities.links import Link
 from . import sealed
@@ -320,15 +321,24 @@ def _apply(srv, link_id: str) -> int:
     files = blobs(srv, link_id)
     done = 0
     for p in names:
-        out = w.job("apply", limit=workers.APPLY_LIMIT, link=link_id, change=p.name, files=files)
+        checkpoint("apply.opened")
+        # Recorded applied at this server's time for it (S11.8).
+        out = w.job(
+            "apply",
+            limit=workers.APPLY_LIMIT,
+            link=link_id,
+            change=p.name,
+            files=files,
+            appliedAt=clock.now().isoformat(),
+        )
         if out.get("applied") == p.name:
+            checkpoint("apply.applied")
             p.unlink(missing_ok=True)
             done += 1
             _applied(srv, link_id)
             continue
         if out.get("refused") == p.name:
-            # The worker's words are its release's: only as `shown` keeps them (S13.7.9).
-            why = shown(out.get("why"), "A change cannot be applied: its worker gave no reason.")
+            why = worker_reason(out.get("why"))
             refuse(srv, link_id, why)
             raise ChangeError(why)
         if out.get("died") and _died(srv, link_id, p.name) >= DEATHS:
@@ -344,6 +354,15 @@ def _apply(srv, link_id: str) -> int:
     with srv.db.tx(unscoped="links.changes: apply") as s:
         s.get(Link, link_id).inboxAsOf = None
     return done
+
+
+def worker_reason(why) -> str:
+    """The worker's reason for refusing a change, as the link keeps it: its release's words,
+    so its tags stripped and on one line, cut to the bound a peer's text has (S13.7.9)."""
+    from .client import _TAG, SHOWN_MAX
+
+    text = one_line(_TAG.sub("", why if isinstance(why, str) else ""))[:SHOWN_MAX]
+    return shown(text, "A change cannot be applied, and its worker gave no reason.")
 
 
 def _applied(srv, link_id: str) -> None:

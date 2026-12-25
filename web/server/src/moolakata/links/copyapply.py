@@ -155,7 +155,9 @@ def signature_of(change: dict) -> str:
     return hashlib.sha256(str(change.get("signature") or "").encode()).hexdigest()
 
 
-def apply_staged(conn, private, way: str, link_id: str, path, files: dict, folder) -> str | None:
+def apply_staged(
+    conn, private, way: str, link_id: str, path, files: dict, folder, at: str | None = None
+) -> str | None:
     """One staged change (`changes.keep`), written into the copy in the transaction `conn` holds:
     opened with the copy's private key, its order and shape checked, its files typed from the
     blobs staged for them (`files`: by id, the blob's name in `folder`). Returns None once
@@ -199,7 +201,7 @@ def apply_staged(conn, private, way: str, link_id: str, path, files: dict, folde
         kind = opened_type(private, way, f["id"], folder / blob, f["sha256"])
         if kind is not None:
             placed[f["id"]] = {"fileName": blob, "contentType": kind}
-    written(conn, {"change": change, "files": placed, "registryOnly": removals}, sig)
+    written(conn, {"change": change, "files": placed, "registryOnly": removals}, sig, at)
     return None
 
 
@@ -237,6 +239,7 @@ def write(
         change = one["change"]
         files = one.get("files") or {}
         _apply_one(conn, change, files, where if where is not None else {})
+        where.pop("item", None) if where is not None else None
         if one.get("registryOnly"):
             continue  # a paused link's removals: the next change follows the one before
         conn.execute(
@@ -253,12 +256,12 @@ def write(
     return len(batch)
 
 
-def written(conn, one: dict, sig: str | None) -> None:
+def written(conn, one: dict, sig: str | None, at: str | None = None) -> None:
     """One opened change written, a failure named by the change and the item it was writing,
     by name (S11.9.5.3)."""
     where: dict = {}
     try:
-        write(conn, [one], sig=sig, where=where)
+        write(conn, [one], at, sig=sig, where=where)
     except Exception as e:
         change = one["change"]
         names = {it.get("id"): it.get("name") for it in change.get("items") or []}

@@ -142,7 +142,7 @@ class Copies:
         with self._engine(link_id).execution_options(mk_mode="read").connect() as conn:
             return copyapply.applied(conn)
 
-    def apply(self, link_id: str, name: str, files: dict) -> dict:
+    def apply(self, link_id: str, name: str, files: dict, at=None) -> dict:
         """One staged change (S11.9.5.3): opened, checked and written in one transaction, which
         a refusal or a stop rolls back whole."""
         from . import copyapply
@@ -161,6 +161,7 @@ class Copies:
                     where["handoff"] / "inbox" / name,
                     _blobs(files),
                     where["handoff"] / "files",
+                    at if isinstance(at, str) else None,
                 )
         except ChangeError as e:
             return {"refused": name, "why": str(e)}
@@ -401,7 +402,9 @@ def handle(copies: Copies, streams: Streams, job: dict) -> dict:
         if op == "applied":
             return copies.applied(str(job.get("link")))
         if op == "apply":
-            return copies.apply(str(job.get("link")), str(job.get("change")), job.get("files"))
+            return copies.apply(
+                str(job.get("link")), str(job.get("change")), job.get("files"), job.get("appliedAt")
+            )
         if op == "place":
             return copies.place(str(job.get("link")), job.get("files"))
         if op == "http":

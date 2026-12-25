@@ -416,7 +416,8 @@ def way_of(srv, link) -> str:
     from the peer to this server (link-protocol.md §4.4)."""
     from .keys import direction, fingerprint, public_of, unb64
 
-    with srv.db.read(unscoped="links.workers: way") as s:
+    # This server's link key is made the first time it is needed.
+    with srv.db.tx(unscoped="links.workers: way") as s:
         own = public_of(s, srv.keys.secrets)
     return direction(fingerprint(unb64(link.peerKey)), fingerprint(own))
 
