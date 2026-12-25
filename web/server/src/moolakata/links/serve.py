@@ -306,7 +306,11 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
 
     def doc(it: Item, viewer: str, fn):
         got = _document(fn(caller(viewer)))
-        return _without_documents(got) if it.kind == "gift-plan" and not it.includeReceipts else got
+        if it.includeReceipts:
+            return got
+        if it.kind == "gift-plan":
+            return _without_documents(got)
+        return _without_files(got) if it.kind == "tax-book" else got
 
     for it in items.values():
         for viewer in sorted(it.viewers):
@@ -406,6 +410,19 @@ def _without_documents(doc):
             "items": [{**g, "documents": []} if "documents" in g else g for g in doc["items"]],
         }
     return doc
+
+
+def _without_files(doc):
+    """A tax book's documents without Include receipts (S11.5.1): each still listed, its file
+    and file name staying home."""
+    if isinstance(doc, list):
+        return [_without_files(x) for x in doc]
+    if not isinstance(doc, dict):
+        return doc
+    out = {k: _without_files(v) for k, v in doc.items()}
+    if "receiptId" in out and "fileName" in out:
+        out["receiptId"] = out["fileName"] = None
+    return out
 
 
 def _thumbnail(r) -> str | None:

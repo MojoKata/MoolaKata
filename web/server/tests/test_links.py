@@ -1549,12 +1549,28 @@ def test_a_tax_books_document_files_cross_when_included(admins):
     bart = sign_in(b, "bart")
     bart.post(f"/ui/api/linked/{b_id}/unlock", json={"words": " ".join(words)})
     assert bart.get(f"/ui/api/linked/{b_id}/files").json()["items"] == [], "not included"
+    # #184: the document crosses alone, naming neither its file nor its file's name, in its
+    # row and in the book as its screens read it.
+
+    def crossed():
+        with copy_engine(b, b_id).connect() as conn:
+            rows = conn.execute(select(copydb.Row.c.tbl, copydb.Row.c.body)).all()
+            docs = conn.execute(select(copydb.Doc.c.path, copydb.Doc.c.body)).all()
+        row = next(json.loads(body) for tbl, body in rows if tbl == "TaxDocument")
+        book_doc = next(
+            json.loads(body) for path, body in docs if path == f"/tax-books/{book['id']}"
+        )
+        listed = [d for d in json.dumps(book_doc).split('"receiptId": ')[1:]]
+        return row["receiptId"], {x.split(",")[0] for x in listed}, "w2.png" in json.dumps(book_doc)
+
+    assert crossed() == (None, {"null"}, False)
     share(jane, "tax-book", book["id"], users={bart_here["id"]: "read"}, receipts={a_id: True})
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
     files = bart.get(f"/ui/api/linked/{b_id}/files").json()["items"]
     assert [f["meta"]["payee"] for f in files] == ["W-2 · Acme Corp"]
     got = bart.get(f"/ui/api/linked/{b_id}/files/{files[0]['id']}")
     assert got.status_code == 200 and got.content == image
+    assert crossed() == (rid, {f'"{rid}"'}, True), "ticked: the file named"
 
 
 # ---------- a paused link (S11.4, S11.7.2, link-protocol.md §4.3.6)
@@ -1783,7 +1799,9 @@ def test_a_peer_whose_change_is_refused_shows_refusing_on_either_side(admins, mo
     assert e.value.code == "change-refused"
     with a.db.read(unscoped="test") as s:
         assert s.get(Link, a_id).refusal == "Change 4 is not signed by the linked server's key."
-    assert links_of(ca)["links"][0]["refusal"] == "Change 4 is not signed by the linked server's key."
+    assert (
+        links_of(ca)["links"][0]["refusal"] == "Change 4 is not signed by the linked server's key."
+    )
 
 
 def test_a_refused_change_shows_refusing_here_when_the_peer_cant_be_told_of_it(admins, monkeypatch):
