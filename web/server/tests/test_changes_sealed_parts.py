@@ -125,9 +125,7 @@ def test_an_item_its_sealed_part_doesnt_name_opens_with_an_empty_name():
 
 def _staged(d, name: str) -> tuple:
     with open(d / f"{name}{changes.STAGED}", "rb") as f:
-        data = b"".join(
-            sealed.open_sealed(private_key(COPY_KEY), sealed.ENTRY, "Lnk_1", name, f)
-        )
+        data = b"".join(sealed.open_sealed(private_key(COPY_KEY), sealed.ENTRY, "Lnk_1", name, f))
     return changes.unstaged(data)
 
 

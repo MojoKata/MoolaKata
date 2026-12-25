@@ -142,7 +142,9 @@ def test_this_servers_own_words_are_raised_whole_however_long(server, locked):
     link_id, peer, _ = locked
     seq = 10**160
     with pytest.raises(changes.ChangeError) as e:
-        receive.take(server, link_id, _removals(peer, seq, ["Acct_x"], full=True), registry_only=True)
+        receive.take(
+            server, link_id, _removals(peer, seq, ["Acct_x"], full=True), registry_only=True
+        )
     why = str(e.value)
     assert why.startswith(f"Change {seq} holds more than removals") and len(why) > 200
 

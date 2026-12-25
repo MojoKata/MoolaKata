@@ -584,7 +584,7 @@ def removals_for(srv, link_id: str) -> tuple[dict | None, list[str]]:
     return changes.sign(own, change), newly
 
 
-def _sealing(srv, link_id: str):
+def sealing(srv, link_id: str):
     """What a file is sealed for this link with: the peer's copy key, the direction, and this
     server's own secret its sealing is derived from (`sealed.seal_file`)."""
     from cryptography.hazmat.primitives.serialization import (
@@ -593,7 +593,8 @@ def _sealing(srv, link_id: str):
         PrivateFormat,
     )
 
-    with srv.db.read(unscoped="links.serve: sealing") as s:
+    # This server's link key is made the first time it is needed.
+    with srv.db.tx(unscoped="links.serve: sealing") as s:
         link = s.get(Link, link_id)
         own = keys.private_key(s, srv.keys.secrets)
         copy_key = keys.unb64(link.peerCopyKey) if link.peerCopyKey else None
@@ -620,15 +621,16 @@ _DIGESTS: dict[tuple, tuple[int, str]] = {}
 DIGESTS_KEPT = 10_000  # pragma: no mutate
 
 
-def sealed_digest(srv, link_id: str, file: dict, stored: dict) -> tuple[int, str] | None:
+def sealed_digest(srv, sealed_for, file: dict, stored: dict) -> tuple[int, str] | None:
     """A file's sealed length and SHA-256, as its registry names them (link-protocol.md §4.4):
     worked out by sealing it, as `file` will seal it when asked. None when its bytes can't be
-    read here: it is named in the change, and not to fetch."""
+    read here: it is named in the change, and not to fetch. `sealed_for`: the link's
+    `sealing`."""
     from types import SimpleNamespace
 
     from ..keys.files import FileError
 
-    copy_key, way, secret = _sealing(srv, link_id)
+    copy_key, way, secret = sealed_for
     if copy_key is None:
         return None
     key = (copy_key, way, file["id"], file["sha256"])
@@ -648,15 +650,13 @@ def sealed_digest(srv, link_id: str, file: dict, stored: dict) -> tuple[int, str
     return _DIGESTS[key]
 
 
-def fetch_entry(srv, link_id: str, copy_key, file: dict, stored: dict) -> dict | None:
+def fetch_entry(srv, sealed_for, file: dict, stored: dict) -> dict | None:
     """A file as its change's registry names it, for the receiving server to fetch and check
     without opening it: its id, its name, and the sealed length and SHA-256 of the blob that
     crosses. None for a copy with no key yet, or a file whose bytes can't be read here."""
     from ..people import one_line
 
-    if copy_key is None:
-        return None
-    got = sealed_digest(srv, link_id, file, stored)
+    got = sealed_digest(srv, sealed_for, file, stored)
     if got is None:
         return None
     name = one_line(str(stored.get("fileName") or ""))[: changes.FILE_NAME_MOST]
@@ -673,7 +673,7 @@ def sealed_receipt(srv, link_id: str, receipt_id: str):
     from ..store.entities.receipts import Receipt
     from . import sealed
 
-    copy_key, way, secret = _sealing(srv, link_id)
+    copy_key, way, secret = sealing(srv, link_id)
     with srv.db.read(unscoped="links.serve: sealed receipt") as s:
         r = s.get(Receipt, receipt_id)
     if copy_key is None:

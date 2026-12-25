@@ -530,6 +530,7 @@ def _files_part(srv, link_id: str, plan: Plan, part: _Part, items, copy_key) -> 
     after = tuple(plan.at) if plan.at else None
     fw, fc = _files_of(plan)
     taken = 0
+    sealed_for = serve.sealing(srv, link_id) if copy_key is not None else (None, "", b"")
     with srv.db.read(unscoped="links.parts: files") as s:
         for entry in files.due(s, items, fw, fc, plan.since, plan.upTo, after):
             stored = entry.pop(files.STORED)
@@ -538,7 +539,7 @@ def _files_part(srv, link_id: str, plan: Plan, part: _Part, items, copy_key) -> 
                 return False
             if part.files and taken + int(entry.get("length") or 0) > PART_FILE_BYTES:
                 return False
-            fetch = serve.fetch_entry(srv, link_id, copy_key, entry, stored)
+            fetch = serve.fetch_entry(srv, sealed_for, entry, stored)
             part.files.append(entry)
             if fetch is not None:
                 part.fetch.append(fetch)
