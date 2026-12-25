@@ -355,7 +355,7 @@ def test_an_option_trade_recorded_from_positions_says_what_it_comes_to(browser, 
     assert reset.is_disabled()
     page.fill("#f-fees", "")
     page.click(".dialog footer button.primary")
-    wait(page, '.dialog :text("Must be zero or more.")', problems)
+    wait(page, '.dialog :text("This field is required.")', problems)
     reset.click()
     assert page.input_value("#f-fees") == "0.65"
     page.click(".dialog footer button.primary")
