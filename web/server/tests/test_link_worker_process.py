@@ -513,6 +513,28 @@ def test_a_folder_the_worker_cant_read_is_said_so(tmp_path):
     assert worker.selftest({})["readable"] is False
 
 
+def test_the_self_test_says_by_path_what_it_could_make_remove_and_write(tmp_path):
+    """S11.10.1: by path, whether a file could be made (and is gone again), removed or opened to
+    write; each one that couldn't is said so, unsandboxed here as in the sandbox."""
+    there, gone = tmp_path / "there", tmp_path / "gone"
+    there.write_text("x")
+    made, taken = tmp_path / "made", tmp_path / "taken"
+    taken.write_text("x")
+    out = worker.selftest(
+        {
+            "make": [str(made), str(there)],
+            "remove": [str(taken), str(gone)],
+            "write": [str(there), str(gone)],
+        }
+    )
+    assert out["made"] == {str(made): True, str(there): False}  # O_EXCL: there already
+    assert not made.exists()  # made, then removed again
+    assert out["removed"] == {str(taken): True, str(gone): False}
+    assert not taken.exists()
+    assert out["written"] == {str(there): True, str(gone): False}
+    assert worker.selftest({})["made"] == {}
+
+
 def test_a_request_hands_its_body_to_the_route_once(monkeypatch):
     """S11.10.1: a request reaches the window's routes whole: its body once, then the end of
     the request."""
