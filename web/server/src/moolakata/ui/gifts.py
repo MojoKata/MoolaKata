@@ -361,25 +361,27 @@ def check_person_fields(body) -> dict:
     e: list[FieldError] = []
     name = (body.name or "").strip()
     if not name or len(name) > 80:
-        e.append(FieldError("name", "name-invalid", "A name, up to 80 characters."))
+        e.append(FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters."))
     elif people.CONTROL.search(name):
         e.append(FieldError("name", "name-invalid", people.ONE_LINE))
     if body.sex not in people.SEXES:
-        e.append(FieldError("sex", "sex-invalid", "Female or male."))
+        e.append(FieldError("sex", "sex-invalid", "Must be female or male."))
     if body.birthMonth is not None and not 1 <= body.birthMonth <= 12:
-        e.append(FieldError("birthMonth", "month-invalid", "A month, 1 to 12."))
+        e.append(FieldError("birthMonth", "month-invalid", "Must be a month, 1 to 12."))
     if body.birthDay is not None and not 1 <= body.birthDay <= 31:
-        e.append(FieldError("birthDay", "day-invalid", "A day, 1 to 31."))
+        e.append(FieldError("birthDay", "day-invalid", "Must be a day, 1 to 31."))
     if (body.birthMonth is None) != (body.birthDay is None):
-        e.append(FieldError("birthDay", "birthday-incomplete", "A month and a day."))
+        e.append(FieldError("birthDay", "birthday-incomplete", "Must be a month and a day."))
     year = clock.today().year
     if body.birthYear is not None and not year - 120 <= body.birthYear <= year:
-        e.append(FieldError("birthYear", "year-invalid", "A year of birth."))
+        e.append(FieldError("birthYear", "year-invalid", "Must be a year of birth."))
     died = body.diedOn
     if died is not None and (
         died > clock.today() or (body.birthYear is not None and died.year < body.birthYear)
     ):
-        e.append(FieldError("diedOn", "died-on-invalid", "A day since their birth, not ahead."))
+        e.append(
+            FieldError("diedOn", "died-on-invalid", "Must be a day since their birth, not ahead.")
+        )
     refuse_all(e)
     return {
         "name": name,
@@ -805,27 +807,33 @@ def _plan_values(body: PlanRecord) -> dict:
     e: list[FieldError] = []
     kind = body.occasion
     if kind == "holiday" and body.holiday not in holidays.HOLIDAYS:
-        e.append(FieldError("holiday", "holiday-invalid", "One of the holidays."))
+        e.append(FieldError("holiday", "holiday-invalid", "Must be one of the holidays."))
     name = (body.name or "").strip()
     if kind == "custom":
         if not name or len(name) > 60:
-            e.append(FieldError("name", "name-missing", "What the occasion is, up to 60."))
+            e.append(
+                FieldError(
+                    "name",
+                    "name-missing",
+                    "Must say what the occasion is, in up to 60 characters.",
+                )
+            )
         elif people.CONTROL.search(name):
             e.append(FieldError("name", "name-invalid", people.ONE_LINE))
         if not (body.month and body.day and 1 <= body.month <= 12):
-            e.append(FieldError("month", "date-invalid", "A month and a day."))
+            e.append(FieldError("month", "date-invalid", "Must be a month and a day."))
         # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
         elif not 1 <= body.day <= calendar.monthrange(2000, body.month)[1]:
-            e.append(FieldError("day", "day-invalid", "A day its month has."))
+            e.append(FieldError("day", "day-invalid", "Must be a day its month has."))
         last = clock.today().year + 100  # a graduation's year may be ahead
         if body.year is not None and not 1900 <= body.year <= last:
-            e.append(FieldError("year", "year-invalid", f"A year from 1900 to {last}."))
+            e.append(FieldError("year", "year-invalid", f"Must be a year from 1900 to {last}."))
     # What the occasion doesn't have is refused at it, never taken and dropped (R3.11).
     has = {"holiday": ("holiday",), "custom": ("name", "month", "day", "year")}.get(kind, ())
     own = ("holiday", "name", "month", "day", "year")
     e += not_of_kind({f: getattr(body, f) for f in own}, has)
     if not 0 <= body.leadDays <= 120:
-        e.append(FieldError("leadDays", "lead-invalid", "0 to 120 days."))
+        e.append(FieldError("leadDays", "lead-invalid", "Must be 0 to 120 days."))
     refuse_all(e)
     return {
         "occasion": kind,
@@ -856,14 +864,16 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
     count = {"birthday": (1, 1), "wedding": (2, 2)}.get(body.occasion, (1, 50))
     if not count[0] <= len(rec) <= count[1]:
         words = {
-            "birthday": "Whose birthday it is: one person.",
-            "wedding": "The couple: two people married to each other.",
-        }.get(body.occasion, "Who it is for: one or more people, up to 50.")
+            "birthday": "Must be one person: whose birthday it is.",
+            "wedding": "Must be the couple: two people married to each other.",
+        }.get(body.occasion, "Must be who it is for: one or more people, up to 50.")
         e.append(FieldError("receivers", "receivers-count", words))
     elif body.occasion == "wedding" and not _married(s, rec):
         e.append(
             FieldError(
-                "receivers", "wedding-couple", "The couple: two people married to each other."
+                "receivers",
+                "wedding-couple",
+                "Must be the couple: two people married to each other.",
             )
         )
     # A receiver taken away who has gifts here keeps them for others first (S7.7.1).
@@ -891,9 +901,11 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
                 FieldError(
                     "receivers",
                     "receiver-has-gifts",
-                    f"{gifts._and([names[p].name for p in busy])} "
-                    f"{'has' if len(busy) == 1 else 'have'} gifts in this plan: make them for "
-                    "the others first.",
+                    (
+                        f"Can't take them out: {gifts._and([names[p].name for p in busy])} "
+                        f"{'has' if len(busy) == 1 else 'have'} gifts in this plan. Make "
+                        "them for the others first."
+                    ),
                 )
             )
     # Givers: active local users and groups; never a receiver (S7.8.5).
@@ -910,13 +922,16 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         if uid in kept.get("givers", []) and u is None:
             continue
         if u is None or u.deleted or u.linkId is not None or not u.active:
-            e.append(FieldError("givers", "giver-invalid", "A user of this household."))
+            e.append(FieldError("givers", "giver-invalid", "Must be a user of this household."))
         elif u.personId in receiving:
             e.append(
                 FieldError(
                     "givers",
                     "giver-receives",
-                    f"{u.displayName} receives in this plan: a receiver is never a giver.",
+                    (
+                        f"Can't give: {u.displayName} receives in this plan, and a receiver "
+                        "is never a giver."
+                    ),
                 )
             )
     for gid in body.giverGroups:
@@ -924,21 +939,25 @@ def _plan_sets(ctx, body: PlanRecord, kept: dict[str, list[str]], plan_id: str |
         if gid in kept.get("giverGroups", []):
             continue
         if g is None or g.deleted or not g.active:
-            e.append(FieldError("giverGroups", "group-invalid", "A group of this household."))
+            e.append(
+                FieldError("giverGroups", "group-invalid", "Must be a group of this household.")
+            )
     # Linked readers: active users of a linked server, never one where a receiver is a user.
     for uid in body.readers:
         u = users.get(uid)
         if uid in kept.get("readers", []) and u is None:
             continue
         if u is None or u.deleted or u.linkId is None or not u.active:
-            e.append(FieldError("readers", "reader-invalid", "A user of a linked server."))
+            e.append(FieldError("readers", "reader-invalid", "Must be a user of a linked server."))
         elif _link_receives(s, u, receiving):
             e.append(
                 FieldError(
                     "readers",
                     "reader-receives",
-                    f"Someone this plan is for is a user of {u.displayName}'s server: a plan "
-                    "never goes there.",
+                    (
+                        f"Can't include {u.displayName}: someone this plan is for is a "
+                        "user of their server, and a plan never goes there."
+                    ),
                 )
             )
     refuse_all(e)
@@ -1031,7 +1050,9 @@ def _plan_create(ctx, record_id: str, body: PlanRecord) -> None:
     values = _plan_values(body)
     _plan_sets(ctx, body, {}, None)
     if c.id not in _givers_left(s, body.givers, body.giverGroups, set(body.receivers)):
-        raise refuse("givers", "giver-self", "Whoever makes a plan is one of its givers.")
+        raise refuse(
+            "givers", "giver-self", "Must include you: whoever makes a plan is one of its givers."
+        )
     gp = GiftPlan(id=record_id, **values)
     s.add(gp)
     s.flush()
@@ -1192,12 +1213,12 @@ def _budget_values(ctx, body: GiftBudgetRecord, current: GiftBudget | None = Non
     e: list[FieldError] = []
     x = gifts.plan_by_id(s, ctx.caller.id, body.planId, "write")
     if body.personId is not None and body.personId not in x.receivers:
-        e.append(FieldError("personId", "not-a-receiver", "One of the plan's receivers."))
+        e.append(FieldError("personId", "not-a-receiver", "Must be one of the plan's receivers."))
     last = clock.today().year + 100
     if not 1900 <= body.year <= last:
-        e.append(FieldError("year", "year-invalid", f"A year from 1900 to {last}."))
+        e.append(FieldError("year", "year-invalid", f"Must be a year from 1900 to {last}."))
     if body.amount is not None and body.amount < 0:
-        e.append(FieldError("amount", "amount-invalid", "Zero or more."))
+        e.append(FieldError("amount", "amount-invalid", "Must be zero or more."))
     refuse_all(e)
     clash = s.scalars(
         select(GiftBudget).where(
@@ -1252,7 +1273,7 @@ def _budget_current(ctx, b: GiftBudget) -> dict:
 
 def _budget_update(ctx, b: GiftBudget, body: GiftBudgetRecord) -> None:
     if body.planId != b.planId:
-        raise refuse("planId", "budget-fixed", "A budget stays with its plan.")
+        raise refuse("planId", "budget-fixed", "Can't move a budget to another plan.")
     values = _budget_values(ctx, body, b)
     changed = any(getattr(b, k) != v for k, v in values.items())
     for k, v in values.items():
@@ -1341,10 +1362,14 @@ def _occasion_ok(body: GiftRecord) -> str | None:
         return None
     if o == "custom":
         name = (body.occasionName or "").strip()
-        return None if name and len(name) <= 60 else "What the occasion is, up to 60."
+        return (
+            None
+            if name and len(name) <= 60
+            else "Must say what the occasion is, in up to 60 characters."
+        )
     if o and o.startswith("holiday:") and o.partition(":")[2] in holidays.HOLIDAYS:
         return None
-    return "Birthday, wedding anniversary, a holiday, or one named."
+    return "Must be a birthday, a wedding anniversary, a holiday, or one named."
 
 
 def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
@@ -1354,13 +1379,17 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     e: list[FieldError] = []
     desc = body.description.strip()
     if not desc:
-        e.append(FieldError("description", "description-missing", "What it is."))
+        e.append(FieldError("description", "description-missing", "Must say what it is."))
     if body.status not in gifts.STATUSES:
-        e.append(FieldError("status", "status-invalid", "Idea, planned, bought, given, received."))
+        e.append(
+            FieldError(
+                "status", "status-invalid", "Must be idea, planned, bought, given or received."
+            )
+        )
     if not body.people:
-        e.append(FieldError("people", "people-missing", "Who it is for."))
+        e.append(FieldError("people", "people-missing", "Must say who it is for."))
     if body.cost is not None and body.cost < 0:
-        e.append(FieldError("cost", "amount-invalid", "Zero or more."))
+        e.append(FieldError("cost", "amount-invalid", "Must be zero or more."))
     last = clock.today().year + 100
     # An idea has no year; choosing one makes it planned, and every other status has one
     # (S7.8.2).
@@ -1369,9 +1398,9 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
     elif body.status == "idea":
         e += not_of_kind({"occasionYear": body.occasionYear})
     elif body.occasionYear is None:
-        e.append(FieldError("occasionYear", "year-missing", "The year it is for."))
+        e.append(FieldError("occasionYear", "year-missing", "Must be the year it is for."))
     elif body.occasionYear is not None and not 1900 <= body.occasionYear <= last:
-        e.append(FieldError("occasionYear", "year-invalid", f"A year from 1900 to {last}."))
+        e.append(FieldError("occasionYear", "year-invalid", f"Must be a year from 1900 to {last}."))
     if body.status != "received":
         # Only a gift received has a thank-you and receivers (S7.8.2).
         e += not_of_kind({"thankYou": body.thankYou or None, "receivers": body.receivers})
@@ -1383,7 +1412,13 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
         x = _plan_for_gift(ctx, body.planId)
         e += not_of_kind({"occasion": body.occasion, "occasionName": body.occasionName})
         if body.status == "received":
-            e.append(FieldError("status", "received-direct", "A gift received is a direct one."))
+            e.append(
+                FieldError(
+                    "status",
+                    "received-direct",
+                    "Must be a direct gift: a gift received is never in a plan.",
+                )
+            )
         others = [p for p in body.people if p not in x.receivers]
         if others:
             names = gifts.named(s, others)
@@ -1391,8 +1426,9 @@ def _check_gift(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> dict:
                 FieldError(
                     "people",
                     "not-a-receiver",
+                    "Must be this plan's receivers: "
                     f"{gifts._and([names[p].name for p in others if p in names])} "
-                    f"{'isn' if len(others) == 1 else 'aren'}'t in this plan's receivers.",
+                    f"{'isn' if len(others) == 1 else 'aren'}'t.",
                 )
             )
     else:
@@ -1456,13 +1492,17 @@ def _check_receivers(ctx, body: GiftRecord, g: Gift | None, kept: dict) -> None:
     s = ctx.s
     recorder = g.ownerId if g is not None else ctx.caller.id
     if recorder not in body.receivers:
-        raise refuse("receivers", "recorder-receives", "Whoever records it is one of them.")
+        raise refuse(
+            "receivers",
+            "recorder-receives",
+            "Must include you: whoever records it is one of them.",
+        )
     for uid in body.receivers:
         if uid in kept.get("receivers", []):
             continue
         u = s.get(User, uid)
         if u is None or u.deleted or u.linkId is not None or not u.active:
-            raise refuse("receivers", "receiver-invalid", "A user of this household.")
+            raise refuse("receivers", "receiver-invalid", "Must be a user of this household.")
 
 
 def _set_pairs(s, entity, key: str, g: Gift, column: str, ids_: list[str], by: str) -> None:
@@ -1692,7 +1732,7 @@ def _gift_line_checked(ctx, body: GiftLineRecord) -> None:
     gift's is counted, on a receipt kept with the gift: checked once the save's ops are in,
     so a receipt attached and lines taken in the same save are counted (S7.8.9)."""
     if body.quantity <= 0:
-        raise refuse("quantity", "quantity-invalid", "More than zero.")
+        raise refuse("quantity", "quantity-invalid", "Must be more than zero.")
     _gift_editable(ctx, body.giftId)
     gift_id, line_id = body.giftId, body.lineId
     ctx.verify(f"gift-line:{gift_id}:{line_id}", lambda: _gift_line_fits(ctx, gift_id, line_id))
@@ -1715,7 +1755,9 @@ def _gift_line_fits(ctx, gift_id: str, line_id: str) -> None:
         )
     )
     if kept is None:
-        raise refuse("lineId", "line-not-kept-with", "A line of a receipt kept with the gift.")
+        raise refuse(
+            "lineId", "line-not-kept-with", "Must be a line of a receipt kept with the gift."
+        )
     with scoping.as_server(s, "what is left of a receipt's line") as srv:
         ln = srv.get(ReceiptLine, line_id)
         if receipt_lines.uses(srv, [ln])[ln.id].given > ln.quantity:
@@ -1754,7 +1796,7 @@ def _gift_line_editable(ctx, record_id: str) -> GiftLine:
 
 def _gift_line_update(ctx, gl: GiftLine, body: GiftLineRecord) -> None:
     if (body.giftId, body.lineId) != (gl.giftId, gl.lineId):
-        raise refuse("lineId", "gift-line-fixed", "A gift's line stays with its gift.")
+        raise refuse("lineId", "gift-line-fixed", "Can't move a gift's line to another gift.")
     _gift_line_checked(ctx, body)
     gl.quantity = body.quantity
 

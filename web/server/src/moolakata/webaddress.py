@@ -10,7 +10,7 @@ def why_not(text: str, schemes: tuple[str, ...] = ("http", "https")) -> str | No
     """Why `text` isn't a web address with one of `schemes` and a host, or None."""
     if len(text) > MOST:
         return f"At most {MOST:,} characters."
-    refused = "A web address starting with https:// or http://."
+    refused = "Must be a web address starting with https:// or http://."
     if any(c.isspace() for c in text):
         return refused
     try:

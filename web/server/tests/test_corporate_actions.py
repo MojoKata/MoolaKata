@@ -44,7 +44,9 @@ def test_an_action_on_a_day_nothing_was_held_is_refused_at_its_instrument(jane):
     bought, nothing was. The refusal as a whole is its first one's code and words (R3.7)."""
     a, fb = _holding(jane)
     r = _action(jane, a, fb, "symbol-change", day="2025-01-01", newSymbol="META")
-    assert _refused(r) == [("instrumentId", "nothing-held", "Nothing of it is held here.")]
+    assert _refused(r) == [
+        ("instrumentId", "nothing-held", "Not held: nothing of it is held here.")
+    ]
 
 
 def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
@@ -61,7 +63,11 @@ def test_a_refused_action_is_its_first_refusals_code_and_words(server, jane):
         with pytest.raises(Problem) as refused:
             corporate.record(s, "User_x", acct, inst, "spin-off", dt.date(2025, 1, 1), None, None)
     p = refused.value
-    assert (p.status, p.code, p.detail) == (422, "nothing-held", "Nothing of it is held here.")
+    assert (p.status, p.code, p.detail) == (
+        422,
+        "nothing-held",
+        "Not held: nothing of it is held here.",
+    )
     assert [e.code for e in p.errors] == [
         "nothing-held", "ratio-invalid", "symbol-missing", "share-invalid"
     ]  # fmt: skip
@@ -79,7 +85,7 @@ def test_a_spin_off_or_a_merger_into_shares_is_refused_without_its_ratio(jane, k
     paid in shares, never read as one for one."""
     a, fb = _holding(jane)
     assert _refused(_action(jane, a, fb, kind, **fields)) == [
-        ("ratio", "ratio-invalid", "New shares for each one held: 2, 0.5.")
+        ("ratio", "ratio-invalid", "Must be the new shares for each one held, such as 2 or 0.5.")
     ]
 
 
@@ -102,7 +108,11 @@ def test_a_spin_offs_basis_share_is_more_than_0_and_less_than_100_percent(jane, 
         assert saved(r)["basisShare"] == share
     else:
         assert _refused(r) == [
-            ("basisShare", "share-invalid", "The basis that moves, in percent: 13.65.")
+            (
+                "basisShare",
+                "share-invalid",
+                "Must be the basis that moves, in percent, such as 13.65.",
+            )
         ]
 
 
@@ -117,7 +127,7 @@ def test_a_merger_paid_in_cash_and_shares_asks_a_new_shares_price_above_0(jane, 
         assert saved(r)["newPrice"] == price
     else:
         assert _refused(r) == [
-            ("newPrice", "price-missing", "A new share's price that day, for the gain.")
+            ("newPrice", "price-missing", "Must be a new share's price that day, for the gain.")
         ]
 
 

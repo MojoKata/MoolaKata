@@ -49,7 +49,9 @@ function decimal(places) {
       if (paren) s = '-' + paren[1];
       const m = /^[+-]?\d+(?:\.(\d*))?$/.exec(s);
       if (!m) {
-        return { error: places === 2 ? 'Type an amount, such as 1,234.50.' : 'Type a number.' };
+        return {
+          error: places === 2 ? 'Must be an amount, such as 1,234.50.' : 'Must be a number.',
+        };
       }
       if (places !== null && (m[1] || '').length > places) {
         return { error: `At most ${places} places.` };
@@ -86,20 +88,22 @@ export const TYPES = {
   money: decimal(2),
   quantity: decimal(null),
   percent: decimal(null),
-  int: shaped(/^[+-]?\d+$/, 'Type a whole number.', Number),
+  int: shaped(/^[+-]?\d+$/, 'Must be a whole number.', Number),
   bool: {
     parse: (
       t,
-    ) => (t === 'true' || t === 'false' ? { value: t === 'true' } : { error: 'Yes or no.' }),
+    ) => (t === 'true' || t === 'false'
+      ? { value: t === 'true' }
+      : { error: 'Must be yes or no.' }),
     format: (v) => (v ? 'true' : 'false'),
     equal: same,
     wire: asIs,
   },
-  date: shaped(/^\d{4}-\d{2}-\d{2}$/, 'Type a date, such as 2026-10-28.'),
-  month: shaped(/^\d{4}-\d{2}$/, 'Type a month, such as 2026-10.'),
+  date: shaped(/^\d{4}-\d{2}-\d{2}$/, 'Must be a date, such as 2026-10-28.'),
+  month: shaped(/^\d{4}-\d{2}$/, 'Must be a month, such as 2026-10.'),
   choice: {
     parse: (t, spec) =>
-      (spec.choices || []).includes(t) ? { value: t } : { error: 'Choose one of the list.' },
+      (spec.choices || []).includes(t) ? { value: t } : { error: 'Must be one of the list.' },
     format: text,
     equal: same,
     wire: asIs,
@@ -116,7 +120,7 @@ export const TYPES = {
     parse: (t, spec) =>
       spec.items?.type === 'text'
         ? { value: t.split(',').map((x) => x.trim()).filter(Boolean) }
-        : { error: 'A list is chosen, not typed.' },
+        : { error: "Can't be typed: choose from the list." },
     format: (v) => (v || []).join(', '),
     equal(a, b, spec) {
       const item = typeOf(spec.items || { type: 'json' });
@@ -153,7 +157,7 @@ export function typeOf(spec) {
   return /** @type {FieldType} */ ({
     parse(input, s) {
       if (String(input ?? '').trim() === '' && (spec.type !== 'text' || s.nullable)) {
-        return s.nullable ? { value: null } : { error: 'Required.' };
+        return s.nullable ? { value: null } : { error: 'Must be filled in.' };
       }
       return t.parse(String(input), s);
     },
@@ -931,7 +935,7 @@ export class Draft {
     // Nothing is sent while a field holds text that doesn't read: its reason is at the field.
     if (this.records.some((r) => !r.removed && r.unread)) {
       for (const r of this.records) if (!r.removed && r.unread) r.refuseUnread();
-      this.formError = 'Correct the fields marked first.';
+      this.formError = "Can't save: correct the fields marked first.";
       this.refusedSaves++;
       this.#tick.value++;
       return { status: 'refused', message: this.formError };

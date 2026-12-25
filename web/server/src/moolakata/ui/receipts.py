@@ -466,7 +466,7 @@ async def upload(request: Request, file: UploadFile = File(...), c: Caller = Dep
     if len(data) > limit:
         raise Problem(413, "too-large", f"Receipts are up to {limit // (1024 * 1024)} MB.")
     if not data:
-        raise refuse("file", "file-empty", "The file is empty.")
+        raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
     with (
         receipts.prepared(srv, c.id, file.filename or "receipt", data) as ready,
         srv.db.tx(user=c.id) as s,
@@ -534,7 +534,7 @@ RECEIPT_FIELDS = ("date", "amount", "tax", "payee", "notes")
 
 
 def _receipt_create(ctx, record_id: str, body: ReceiptRecord) -> None:
-    raise refuse(None, "receipt-uploaded", "A receipt is made by uploading its file.")
+    raise refuse(None, "receipt-uploaded", "Can't make a receipt here: upload its file.")
 
 
 def _receipt_current(ctx, r: Receipt) -> dict:
@@ -586,7 +586,11 @@ def _receipt_update(ctx, r: Receipt, body: ReceiptRecord) -> None:
     if r.totalChecked is False and (body.totalChecked or "amount" not in filled):
         # Picked or typed, the amount is the person's (S9.8.2.1.1); cleared, nothing is.
         if r.amount is None and body.totalChecked:
-            raise refuse("amount", "total-check-blank", "Pick or type the total to confirm it.")
+            raise refuse(
+                "amount",
+                "total-check-blank",
+                "Must have the total: pick or type it to confirm it.",
+            )
         if r.amount is not None:
             filled.discard("amount")
             r.totalChecked = True
@@ -694,7 +698,7 @@ def _link(ctx, record_id: str) -> ReceiptLink:
 
 
 def _link_update(ctx, ln: ReceiptLink, body: ReceiptLinkRecord) -> None:
-    raise refuse(None, "link-unchanged", "A link is made or taken away, never changed.")
+    raise refuse(None, "link-unchanged", "Can't change a link: make one, or take it away.")
 
 
 def _link_read(ctx, record_id: str) -> ReceiptLinkOut:
@@ -825,13 +829,13 @@ def _line_checked(ctx, body: ReceiptLineRecord) -> Receipt:
     caller writes; a part it goes into is one of a transaction the receipt is kept with, by
     the time the save is done (S9.8.9.4)."""
     if not body.description.strip():
-        raise refuse("description", "description-missing", "What the line is.")
+        raise refuse("description", "description-missing", "Must say what the line is.")
     if len(body.description) > 200:
         raise refuse("description", "description-too-long", "At most 200 characters.")
     if body.quantity <= 0:
-        raise refuse("quantity", "quantity-invalid", "More than zero.")
+        raise refuse("quantity", "quantity-invalid", "Must be more than zero.")
     if body.unitPrice is not None and body.unitPrice < 0:
-        raise refuse("unitPrice", "amount-invalid", "Zero or more.")
+        raise refuse("unitPrice", "amount-invalid", "Must be zero or more.")
     r, _ = receipts.get(ctx.s, ctx.caller.id, body.receiptId, "write")
     if body.splitId is not None:
         split_id, record_id = body.splitId, ctx.record_id
@@ -844,7 +848,9 @@ def _split_kept_with(ctx, r: Receipt, split_id: str) -> None:
     attached = {ln.itemId for ln in receipts.links(ctx.s, r.id) if ln.kind == "transaction"}
     if sp is None or sp.deleted or sp.transactionId not in attached:
         raise refuse(
-            "splitId", "split-not-kept-with", "A part of a transaction this receipt is kept with."
+            "splitId",
+            "split-not-kept-with",
+            "Must be a part of a transaction this receipt is kept with.",
         )
 
 
@@ -885,7 +891,7 @@ def _line_current(ctx, ln: ReceiptLine) -> dict:
 def _line_update(ctx, ln: ReceiptLine, body: ReceiptLineRecord) -> None:
     """Corrected, it is the person's: a re-reading keeps it (S9.8.6)."""
     if body.receiptId != ln.receiptId:
-        raise refuse("receiptId", "line-fixed", "A line stays with its receipt.")
+        raise refuse("receiptId", "line-fixed", "Can't move a line to another receipt.")
     _line_checked(ctx, body)
     body.description = body.description.strip()
     changed = [f for f in LINE_FIELDS if getattr(body, f) != getattr(ln, f)]
@@ -903,7 +909,11 @@ def _line_delete(ctx, ln: ReceiptLine) -> None:
     with scoping.as_server(ctx.s, "what uses a receipt's line") as srv:
         use = receipt_lines.uses(srv, [srv.get(ReceiptLine, ln.id)])[ln.id]
     if use.any:
-        raise refuse(None, "line-used", _used_by(ctx.s, ctx.caller.id, use) or "It is in use.")
+        # The words Remove's tooltip shows, after the refusal's own (S9.8.9.2).
+        why = _used_by(ctx.s, ctx.caller.id, use)
+        raise refuse(
+            None, "line-used", "Can't remove it while it's in use." + (f" {why}." if why else "")
+        )
     ln.mark_deleted(ctx.caller.id)
 
 

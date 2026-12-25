@@ -186,9 +186,9 @@ def watchlist(request: Request, c: Caller = Depends(caller)):
 def _create(ctx, record_id: str, body: WatchRecord) -> None:
     symbol = body.symbol.strip().upper()
     if not symbol:
-        raise refuse("symbol", "symbol-missing", "Type a symbol, such as AAPL.")
+        raise refuse("symbol", "symbol-missing", "Must be filled in: type a symbol, such as AAPL.")
     if not repo.TICKER.fullmatch(symbol):
-        raise refuse("symbol", "symbol-invalid", "A symbol is letters, such as AAPL or BRK.B.")
+        raise refuse("symbol", "symbol-invalid", "Must be letters, such as AAPL or BRK.B.")
     cls = "crypto" if body.coin else repo.class_by_symbol(symbol)
     inst = repo.instrument(ctx.s, symbol, None, cls)
     if inst.instrumentClass not in WATCHABLE:
@@ -201,7 +201,7 @@ def _create(ctx, record_id: str, body: WatchRecord) -> None:
         )
     ).first()
     if taken is not None:
-        raise refuse("symbol", "symbol-watched", f"{symbol} is on your Watchlist.", 409)
+        raise refuse("symbol", "symbol-watched", f"Already on your Watchlist: {symbol}.", 409)
     ctx.s.add(WatchedInstrument(id=record_id, userId=ctx.caller.id, instrumentId=inst.id))
     srv = server(ctx.request)
     # Its closes and its quote come at once, from the sources an admin enabled (R3.5).

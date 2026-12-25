@@ -307,9 +307,11 @@ async def upload(
         limit = settings.get(s, "importMaxMb") * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(413, "too-large", f"Files are up to {limit // (1024 * 1024)} MB.")
+        raise Problem(
+            413, "too-large", f"Too large: files must be at most {limit // (1024 * 1024)} MB."
+        )
     if not data:
-        raise refuse("file", "file-empty", "The file is empty.")
+        raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
     # The type is checked from the content, never the name (S13.7.6).
     media = receipts.sniff(data[:16])
     if media is not None:
@@ -819,7 +821,7 @@ def save_brokerage(
     if not isinstance(b, brokerage.Brokerage):
         raise Problem(404, "upload-gone", "That upload has expired; choose the file again.")
     if body.periodEnd < body.periodStart:
-        raise refuse("periodEnd", "period-backwards", "The period ends before it starts.")
+        raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
     bad = next((r for r in body.rows if r.include and r.kind not in CASH_KINDS), None)
     if bad is not None:
         raise refuse("rows", "row-not-cash", "Trades aren't added here: enter them as trades.")
@@ -832,7 +834,9 @@ def save_brokerage(
             raise refuse(
                 "positions",
                 "position-unnamed",
-                f"A position needs its name ({who})." if who else "A position needs its name.",
+                f"Must have a name for each position ({who})."
+                if who
+                else "Must have a name for each position.",
             )
     cash = next((p for p in body.positions if p.cash and p.marketValue is not None), None)
     owners = _owners(srv, c, [held.accountId])
@@ -890,7 +894,9 @@ def save_brokerage(
         snapshot = snapshot_kept(s, account)
         for p in body.positions:
             if p.instrumentId is not None and s.get(Instrument, p.instrumentId) is None:
-                raise refuse("positions", "instrument-unknown", "One of the instruments here.")
+                raise refuse(
+                    "positions", "instrument-unknown", "Must be one of the instruments here."
+                )
             inst_id = p.instrumentId
             if snapshot and not p.cash and inst_id is None and (p.symbol or p.label):
                 # Named by its label alone, a plan's fund; by a symbol, by its shape (S2.1).
@@ -1008,7 +1014,7 @@ def _lines_read(body: StatementIn, st) -> None:
             raise refuse(
                 f"rows.{i}.line",
                 "line-unknown",
-                f"One of the {len(st.rows)} lines the statement was read as.",
+                f"Must be one of the {len(st.rows)} lines the statement was read as.",
             )
 
 
@@ -1022,11 +1028,13 @@ def _checked(body: StatementIn, present: list[bool]) -> list[StatementRowIn]:
         raise refuse(
             "acceptDifference",
             "statement-does-not-add-up",
-            f"The transactions are {grouped(abs(difference))} short of the closing balance. "
-            "Correct them, or accept the difference.",
+            (
+                f"Not balanced: the transactions are {grouped(abs(difference))} short "
+                "of the closing balance. Correct them, or accept the difference."
+            ),
         )
     if body.periodEnd < body.periodStart:
-        raise refuse("periodEnd", "period-backwards", "The period ends before it starts.")
+        raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
     return kept
 
 
@@ -1161,11 +1169,11 @@ def save_statement(
 def _save_part(srv, c: Caller, upload_id: str, held: Held, body: StatementIn) -> JobOut:
     n = len(held.parts)
     if body.part is None or not 0 <= body.part < n:
-        raise refuse("part", "part-unknown", f"One of the statement's {n} parts.")
+        raise refuse("part", "part-unknown", f"Must be one of the statement's {n} parts.")
     if not body.leftOut:
         _lines_read(body, held.parts[body.part])
         if not body.accountId:
-            raise refuse("accountId", "account-missing", "The account this part goes to.")
+            raise refuse("accountId", "account-missing", "Must be the account this part goes to.")
         with srv.db.read(user=c.id) as s:
             access.account(s, c.id, body.accountId, "write")
             _checked(body, _marked(body.rows, _present(s, body.accountId)))
@@ -1239,9 +1247,11 @@ async def keep_upload(
         reads = settings.get(s, "readStatements")
     data = await file.read(limit + 1)
     if len(data) > limit:
-        raise Problem(413, "too-large", f"Files are up to {limit // (1024 * 1024)} MB.")
+        raise Problem(
+            413, "too-large", f"Too large: files must be at most {limit // (1024 * 1024)} MB."
+        )
     if not data:
-        raise refuse("file", "file-empty", "The file is empty.")
+        raise refuse("file", "file-empty", "Empty file: choose one with something in it.")
     media = receipts.sniff(data[:16])
     if media is None:
         raise Problem(415, "unsupported-type", "A statement: a PDF or a photo of one.")
@@ -1290,9 +1300,9 @@ def keep_statement(upload_id: str, body: KeepIn, request: Request, c: Caller = D
     srv = server(request)
     held = _held_for(upload_id, c)
     if body.periodStart is None or body.periodEnd is None:
-        raise refuse("periodEnd", "period-missing", "The period the statement covers.")
+        raise refuse("periodEnd", "period-missing", "Must be the period the statement covers.")
     if body.periodEnd < body.periodStart:
-        raise refuse("periodEnd", "period-backwards", "The period ends before it starts.")
+        raise refuse("periodEnd", "period-backwards", "Must end after it starts.")
     digest = hashlib.sha256(held.data).hexdigest()
     owners = _owners(srv, c, [held.accountId])
     with _prepared(srv, held, owners) as ready, srv.db.tx(user=c.id) as s:
@@ -1555,7 +1565,7 @@ def add_left_out(import_id: str, body: LeftOutIn, request: Request, c: Caller = 
     before each (S1.9.3); one still before it is refused at its place, in the transaction save's
     words. The rows left are answered; with none left, its alert ends."""
     if not body.rows:
-        raise refuse("rows", "rows-missing", "The rows to add.")
+        raise refuse("rows", "rows-missing", "Must be the rows to add.")
     srv = server(request)
     with srv.db.tx(user=c.id) as s:
         imp, account = _kept_import(s, c, import_id)
@@ -1596,11 +1606,13 @@ def _left_out_delete(ctx, x: ImportLeftOut) -> None:
 
 
 def _left_out_kept(ctx, *_args) -> None:
-    raise refuse(None, "left-out-kept", "A row left out is kept by its import, never made here.")
+    raise refuse(None, "left-out-kept", "Can't add a row left out here: it is kept by its import.")
 
 
 def _left_out_unchanged(ctx, *_args) -> None:
-    raise refuse(None, "left-out-unchanged", "A row left out is added or left out, never changed.")
+    raise refuse(
+        None, "left-out-unchanged", "Can't change a row left out: add it, or leave it out."
+    )
 
 
 save.register(

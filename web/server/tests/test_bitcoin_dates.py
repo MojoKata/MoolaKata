@@ -345,13 +345,13 @@ def test_since_when_is_refused_blank_or_in_the_future(server, jane):
         (e,) = r.json()["errors"]
         assert (e["field"], e["code"]) == (field, code)
     words = {e["code"]: e["message"] for e in _since(jane, "UTC", None).json()["errors"]}
-    assert words == {"since-required": "The date it is in effect from."}
+    assert words == {"since-required": "Must be the date it is in effect from."}
     r = _since(jane, "UTC", "1899-12-31")
-    assert r.json()["errors"][0]["message"] == "A date from 1900 on."
+    assert r.json()["errors"][0]["message"] == "Must be a date from 1900 on."
     r = _since(jane, "America/New_York", "2027-03-02")
-    assert r.json()["errors"][0]["message"] == "Today or an earlier date."
+    assert r.json()["errors"][0]["message"] == "Must be today or earlier."
     r = _since(jane, "Mars/Olympus", "2027-03-01")
-    assert r.json()["errors"][0]["message"] == "Choose a time zone from the list."
+    assert r.json()["errors"][0]["message"] == "Must be a time zone from the list."
     # Kiritimati is UTC+14: it is already Mar 2 there.
     saved(_since(jane, "Pacific/Kiritimati", "2027-03-02"))
 
@@ -366,7 +366,7 @@ def test_a_time_zone_from_a_date_is_replaced_never_changed_and_its_users_alone(s
         assert (e["field"], e["code"], e["message"]) == (
             None,
             "time-zone-kept",
-            "Choose another time zone, from a date, to replace it.",
+            "Can't change it: choose another time zone, from a date, to replace it.",
         )
     make_user(server, "john")
     john = sign_in(server, "john")
@@ -399,7 +399,7 @@ def test_a_blank_time_zone_is_refused_at_its_field_never_read_as_auto(server, ja
     assert (e["field"], e["code"], e["message"]) == (
         "timeZone",
         "zone-invalid",
-        "Choose a time zone from the list.",
+        "Must be a time zone from the list.",
     )
 
 

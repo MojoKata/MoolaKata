@@ -226,7 +226,7 @@ def list_sources(request: Request, c: Caller = Depends(admin)):
 def _add(s, srv, c: Caller, name: str, source_id: str) -> PriceSource:
     cls = SOURCES.get(name)
     if cls is None or (cls.dev_only and not srv.config.dev):
-        raise refuse("name", "source-unknown", "Choose a source MoolaKata ships.")
+        raise refuse("name", "source-unknown", "Must be one of the sources offered.")
     if s.scalars(
         select(PriceSource).where(PriceSource.name == name, PriceSource.deleted == false())
     ).first():
@@ -294,7 +294,7 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
     srv = server(ctx.request)
     cls = SOURCES[src.name]
     if body.name != src.name:
-        raise refuse("name", "source-fixed", "A source keeps its name; add another.")
+        raise refuse("name", "source-fixed", "Can't change a source's name: add another.")
     fields = []
     if body.apiKey is not None:
         recent_auth(c)  # a secret set: the password again (S13.7.2)
@@ -302,7 +302,7 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
             raise refuse("apiKey", "no-key", f"{cls.label} needs no key.")
         key = body.apiKey.strip()
         if not 8 <= len(key) <= 200 or any(ch.isspace() for ch in key):
-            raise refuse("apiKey", "key-invalid", "Paste the key as the source gives it.")
+            raise refuse("apiKey", "key-invalid", "Invalid key: paste it as the source gives it.")
         secret_repo.put(s, srv.keys.secrets, "PriceSource", src.id, "apiKey", key, c.id)
         fields.append("apiKey")
     if body.enabled != src.enabled:
@@ -312,7 +312,7 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
             and not secret_repo.info(s, "PriceSource", src.id, "apiKey")
         ):
             raise refuse(
-                "enabled", "key-needed", f"{cls.label} needs its key before it can be enabled."
+                "enabled", "key-needed", f"Can't enable {cls.label} without its key: add it first."
             )
         src.enabled = body.enabled
         fields.append("enabled")
@@ -402,7 +402,7 @@ def _typed_check(ctx, body: TypedPriceRecord) -> None:
         raise refuse("close", "price-negative", "A price can't be negative.")
     inst = ctx.s.get(Instrument, body.instrumentId)
     if inst is None or inst.deleted or not _held_writable(ctx.s, ctx.caller.id, inst.id):
-        raise refuse("instrumentId", "not-found", "One of your holdings.", 404)
+        raise refuse("instrumentId", "not-found", "Must be one of your holdings.", 404)
 
 
 def _typed_told(ctx, instrument_id: str) -> None:
@@ -424,7 +424,12 @@ def _typed_create(ctx, record_id: str, body: TypedPriceRecord) -> None:
         )
     ).first()
     if have is not None:
-        raise refuse("date", "price-typed", "You typed a price for that day: change it.", 409)
+        raise refuse(
+            "date",
+            "price-typed",
+            "Already typed: you typed a price for that day. Change it.",
+            409,
+        )
     ctx.s.add(
         Typed(
             id=record_id,
@@ -446,7 +451,7 @@ def _typed_editable(ctx, record_id: str) -> Typed:
 
 def _typed_update(ctx, t: Typed, body: TypedPriceRecord) -> None:
     if (body.instrumentId, body.date) != (t.instrumentId, t.date):
-        raise refuse("date", "price-fixed", "A typed price keeps its day: type another.")
+        raise refuse("date", "price-fixed", "Can't change a typed price's day: type another.")
     _typed_check(ctx, body)
     t.close = body.close
     _typed_told(ctx, t.instrumentId)

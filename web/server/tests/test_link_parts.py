@@ -46,7 +46,7 @@ def test_an_answer_unsigned_or_from_a_clock_a_minute_off_is_refused(scheme, who)
         signing.verify_answer(public, 200, b"{}", asked, signed, now=1061, scheme=scheme)
     assert (e.value.code, e.value.message) == (
         "clock-skew",
-        f"The {who}'s clock is more than a minute off.",
+        f"Not accepted: the {who}'s clock is more than a minute off.",
     )
 
 
@@ -383,7 +383,10 @@ def test_an_answer_failing_on_a_link_error_of_its_own_is_a_server_error(link_sid
     monkeypatch.setattr(manage, "answer_exchange", gone)
     assert _post(link_side, "/link/v1/exchange", {}) == (
         500,
-        {"code": "server-error", "message": "This call failed here; it is logged."},
+        {
+            "code": "server-error",
+            "message": "Can't answer: this call failed here, and it is logged.",
+        },
     )
 
 

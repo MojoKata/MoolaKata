@@ -165,7 +165,10 @@ def make_public(
         held = tags.read_only(s, t, c.id)
         if any(held.values()):
             raise refuse(
-                None, "tag-on-read-only", f"{_on_read_only(held)}: take it off them first.", 409
+                None,
+                "tag-on-read-only",
+                f"Can't make it public. {_on_read_only(held)}: take it off them first.",
+                409,
             )
         into = tags.made_public(s, t, c.id)
         activity.record(s, "tag.made-public", actor=c.id, owner=c.id)
@@ -196,17 +199,19 @@ def _update(ctx, t: Tag, body: TagRecord) -> None:
         raise refuse(
             "public",
             "tag-kind-fixed",
-            "A public tag stays public." if t.public else "Make Public makes it public.",
+            "Can't make a public tag private."
+            if t.public
+            else "Can't make it public here: Make Public does.",
         )
     name = tags.clean(body.name)
     if name != t.name:
         public = tags.public_named(ctx.s, name)
         if public is not None and public.id != t.id:
-            raise refuse("name", "tag-public", f"There is a public tag {name}.", 409)
+            raise refuse("name", "tag-public", f"Already taken: there is a public tag {name}.", 409)
         if not t.public:
             other = tags.private_named(ctx.s, t.ownerId, name)
             if other is not None and other.id != t.id:
-                raise refuse("name", "tag-taken", f"You have a tag {name}.", 409)
+                raise refuse("name", "tag-taken", f"Already taken: you have a tag {name}.", 409)
         t.name = name
         activity.record(ctx.s, "tag.renamed", actor=ctx.caller.id, owner=ctx.caller.id)
     if body.color is not None and body.color != t.color:

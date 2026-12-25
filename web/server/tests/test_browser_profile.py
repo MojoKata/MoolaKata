@@ -51,7 +51,7 @@ def test_an_avatar_is_a_small_square_and_a_file_that_isnt_an_image_is_refused(br
     page, problems = signed_in(browser, h, "/ui/profile", "#f-display-name")
     bad = {"name": "a.png", "mimeType": "image/png", "buffer": b"not an image"}
     page.set_input_files("#f-avatar", files=[bad])
-    wait(page, '.err:has-text("Choose a PNG, JPEG or WebP image.")', problems)
+    wait(page, '.err:has-text("Must be a PNG, JPEG or WebP image.")', problems)
     page.set_input_files("#f-avatar", files=[{**bad, "buffer": PNG}])
     page.wait_for_selector('.err:has-text("Choose a PNG")', state="detached")
     page.get_by_role("button", name="Save", exact=True).first.click()
@@ -80,7 +80,7 @@ def test_a_relationship_added_refused_at_its_field_changed_and_removed(browser, 
     page.fill("#f-from-date", "2020-01-01")
     page.fill("#f-to-date", "2019-01-01")
     dialog.get_by_role("button", name="Save", exact=True).click()
-    wait(page, '.field:has(#f-to-date) .err:has-text("It ends after it begins.")', problems)
+    wait(page, '.field:has(#f-to-date) .err:has-text("Must end after it begins.")', problems)
     assert [x for x in problems if "422" not in x] == []
     problems.clear()  # the refusal asked for
     page.fill("#f-to-date", "")

@@ -352,14 +352,14 @@ def test_a_retirements_contributions_stop_at_an_age_or_a_date(browser, household
         assert hint.inner_text().startswith("Admin, born 1979")
         assert hint.locator("a").get_attribute("href") == "/ui/profile"
         choose(page, "#f-until", "age:0")
-        _run(page, problems, refused="Between 0 and 120.")
+        _run(page, problems, refused="Must be between 0 and 120.")
         page.fill("#f-until-age", "63")
-        _run(page, problems, refused="Before retirement.")
+        _run(page, problems, refused="Must be before retirement.")
         page.fill("#f-until-age", "55")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"age": 55, "person": 0}
         choose(page, "#f-until", "date")
-        _run(page, problems, refused="A date.")
+        _run(page, problems, refused="Must be a date.")
         page.fill("#f-until-date", "2035-07-01")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"date": "2035-07-01"}
@@ -382,9 +382,9 @@ def test_other_income_is_rows_added_and_removed(browser, household):
         assert page.locator('[data-help="income-label"]').count() == 0
         page.click('button:has-text("Add Income")')
         page.fill("#x-income-label-0", "Teachers' pension")
-        _run(page, problems, refused="Between 0 and 120.")
+        _run(page, problems, refused="Must be between 0 and 120.")
         page.fill("#x-income-from-0", "60")
-        _run(page, problems, refused="Zero or more.")
+        _run(page, problems, refused="Must be zero or more.")
         page.fill("#x-income-monthly-0", "1850")
         page.click('[data-help="income-inflates"]')
         _run(page, problems)
@@ -414,7 +414,7 @@ def test_a_projection_overrides_its_owners_assumptions_in_the_fold(browser, hous
         assert float(cell.get_attribute("placeholder")) == float(us)
         cell.fill("5")
         page.fill("#f-override-inflation", "21")
-        _run(page, problems, refused="Between 0% and 20%.")
+        _run(page, problems, refused="Must be between 0% and 20%.")
         page.fill("#f-override-inflation", "3")
         _run(page, problems)
         assert _inputs(h, p)["overrides"] == {"classes": {"usStocks": {"return": 5}},
@@ -440,7 +440,7 @@ def test_built_on_several_accounts_ticked(browser, household):
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-built-on")
         choose(page, "#f-built-on", "accounts")
-        _run(page, problems, refused="Choose accounts.")
+        _run(page, problems, refused="Must be accounts from the list.")
         for acct in (a, b):
             name = h.c.get(f"/ui/api/accounts/{acct['id']}").json()["name"]
             exactly = page.locator("span.grow", has_text=re.compile(f"^{re.escape(name)}$"))
@@ -473,7 +473,7 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         assert options[0] == "By the target date" and options[-1] == "On a date"
         choose(page, "#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2031-01-01")
-        _run(page, problems, refused="Before the target date.")
+        _run(page, problems, refused="Must be before the target date.")
         page.fill("#f-saving-until-date", "2029-01-01")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"date": "2029-01-01"}
@@ -487,7 +487,7 @@ def test_a_savings_target_and_an_education_goal_save_until_earlier(browser, hous
         _run(page, problems, refused="School kid's birth year isn't set: choose a date.")
         choose(page, "#f-saving-until", "date")
         page.fill("#f-saving-until-date", "2099-01-01")
-        _run(page, problems, refused="Before school starts.")
+        _run(page, problems, refused="Must be before school starts.")
         assert [x for x in problems if "422" not in x] == []
         page.close()
     finally:
@@ -551,7 +551,7 @@ def test_a_blank_retirement_age_is_refused_and_default_fills_in_65(browser, hous
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
         page.fill("#f-retirement-age", "")
-        _run(page, problems, refused="Between 30 and 90.")
+        _run(page, problems, refused="Must be between 30 and 90.")
         assert _inputs(h, p)["people"][0]["retireAge"] == 62, "nothing was saved"
         page.click('button[aria-label="Use the default: 65"]')
         _run(page, problems)
@@ -577,7 +577,7 @@ def test_a_savings_target_saves_until_a_household_persons_age(browser, household
         _run(page, problems, refused="Until Sam's birth year isn't set")
         choose(page, "#f-saving-until", f"who:{lisa}")
         page.fill("#f-saving-until-age", "13")
-        _run(page, problems, refused="Before the target date.")
+        _run(page, problems, refused="Must be before the target date.")
         page.fill("#f-saving-until-age", "10")
         _run(page, problems)
         assert _inputs(h, p)["until"] == {"age": 10, "personId": lisa}

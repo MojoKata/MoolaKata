@@ -829,7 +829,7 @@ def test_a_call_naming_no_protocol_is_told_the_header_that_names_it(side):
     r = side.client.post(path, content=body, headers=h)
     assert (r.json()["code"], r.json()["message"]) == (
         "unsigned",
-        f"A call names the protocol it speaks ({side.scheme.h('Protocol')}).",
+        f"Must name the protocol it speaks ({side.scheme.h('Protocol')}).",
     )
 
 
@@ -852,7 +852,7 @@ def test_a_call_of_a_type_its_route_doesnt_take_is_told_every_type_it_takes(side
     assert (r.status_code, r.json()["code"], r.json()["message"]) == (
         415,
         "type-unsupported",
-        f"This call's body is {TAKES[kind]}.",
+        f"Unsupported body: this call's body must be {TAKES[kind]}.",
     )
 
 
@@ -890,5 +890,5 @@ def test_a_route_made_to_take_a_type_takes_it_and_refuses_any_other_naming_it(li
     assert (r.status_code, r.json()["code"], r.json()["message"]) == (
         415,
         "type-unsupported",
-        "This call's body is multipart/form-data.",
+        "Unsupported body: this call's body must be multipart/form-data.",
     )

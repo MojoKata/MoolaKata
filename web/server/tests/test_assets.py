@@ -366,7 +366,11 @@ def test_one_main_home_at_a_time_for_each_person(jane):
     assert _period(jane, oak["id"], ann, fromDate="2017-04-01").status_code == 200
     r = _period(jane, oak["id"], me, fromDate="2019-06-30")
     assert refused(r) == [
-        ("fromDate", "periods-overlap", "Jane's main home then was Elm St (from Jun 1, 2015).")
+        (
+            "fromDate",
+            "periods-overlap",
+            "Must not overlap: Jane's main home then was Elm St (from Jun 1, 2015).",
+        )
     ]
     # Nor twice in one home.
     r = _period(jane, elm["id"], me, fromDate="2016-01-01", toDate="2016-02-01")
@@ -381,7 +385,11 @@ def test_one_main_home_at_a_time_for_each_person(jane):
     assert _period(jane, pine["id"], me, fromDate="2014-02-01").status_code == 200  # no end
     r = edit(jane, "Item", f"/ui/api/items/{pine['id']}", soldOn="2015-06-01")
     assert refused(r) == [
-        ("soldOn", "periods-overlap", "Jane's main home then was Elm St (from Jun 1, 2015).")
+        (
+            "soldOn",
+            "periods-overlap",
+            "Must not overlap: Jane's main home then was Elm St (from Jun 1, 2015).",
+        )
     ]
 
 
@@ -402,7 +410,7 @@ def test_one_main_home_at_a_time_across_the_households_homes_seen_or_not(server,
         (
             "fromDate",
             "periods-overlap",
-            "Ann Doe's main home then was Lake House (from Mar 1, 2016).",
+            "Must not overlap: Ann Doe's main home then was Lake House (from Mar 1, 2016).",
         )
     ]
     # Ended the day before John's begins, it is hers.
@@ -420,7 +428,11 @@ def test_a_home_deleted_with_its_account_is_no_ones_main_home(jane):
     homes = new_account(jane, name="Homes", type="real-estate")
     elm = item(jane, homes["id"], name="Elm St", acquiredOn="2019-01-01", costBasis="1")
     assert refused(_period(jane, elm["id"], me, fromDate="2019-01-01")) == [
-        ("fromDate", "periods-overlap", "Jane's main home then was Cottage (from Jun 1, 2015).")
+        (
+            "fromDate",
+            "periods-overlap",
+            "Must not overlap: Jane's main home then was Cottage (from Jun 1, 2015).",
+        )
     ]
     _made(remove(jane, "Acct", jane.get(f"/ui/api/accounts/{old['id']}").json(), confirm=True))
     assert _made(_period(jane, elm["id"], me, fromDate="2019-01-01"))["fromDate"] == "2019-01-01"
@@ -436,7 +448,7 @@ def test_a_dates_refusal_names_the_first_period_outside_it_once(jane):
     _made(_period(jane, home["id"], ann, fromDate="2015-04-01", toDate="2020-12-31"))
     path = f"/ui/api/items/{home['id']}"
     r = edit(jane, "Item", path, acquiredOn="2015-06-01")
-    why = "The residence period from Mar 1, 2015 starts before this."
+    why = "Must not overlap: the residence period from Mar 1, 2015 starts before this."
     assert refused(r) == [("acquiredOn", "periods-outside", why)]
 
 
@@ -454,16 +466,20 @@ def test_a_period_outside_both_ends_is_refused_at_both_at_once(jane):
         (
             "acquiredOn",
             "periods-outside",
-            "The residence period from Mar 1, 2015 starts before this.",
+            "Must not overlap: the residence period from Mar 1, 2015 starts before this.",
         ),
-        ("soldOn", "periods-outside", "The residence period from Mar 1, 2015 ends after this."),
+        (
+            "soldOn",
+            "periods-outside",
+            "Must not overlap: the residence period from Mar 1, 2015 ends after this.",
+        ),
     ]
     saved(edit(jane, "Item", path, soldOn="2021-06-30", proceeds="1", saleFees="0"))
     r = change(
         jane, "RsPrd", {**p, "itemId": home["id"]}, fromDate="2015-01-01", toDate="2021-12-31"
     )
     assert refused(r) == [
-        ("fromDate", "before-acquired", "On or after the day acquired."),
+        ("fromDate", "before-acquired", "Must be on or after the day acquired."),
         ("toDate", "after-sold", "Not after the sale."),
     ]
 
@@ -476,7 +492,7 @@ def test_a_residence_period_stays_with_its_home(jane):
     oak = item(jane, homes["id"], name="Oak St", acquiredOn="2015-01-01", costBasis="1")
     p = _made(_period(jane, elm["id"], _me(jane), fromDate="2016-01-01"))
     r = change(jane, "RsPrd", {**p, "itemId": elm["id"]}, itemId=oak["id"])
-    assert refused(r) == [("itemId", "period-fixed", "A period stays with its home.")]
+    assert refused(r) == [("itemId", "period-fixed", "Can't move a period to another home.")]
     assert len(jane.get(f"/ui/api/items/{elm['id']}").json()["residencePeriods"]) == 1
     assert jane.get(f"/ui/api/items/{oak['id']}").json()["residencePeriods"] == []
 
@@ -491,11 +507,15 @@ def test_a_homes_dates_are_refused_where_a_period_falls_outside_them(jane):
     p = _made(_period(jane, home["id"], me, fromDate="2015-03-01", toDate="2020-12-31"))
     path = f"/ui/api/items/{home['id']}"
     r = edit(jane, "Item", path, acquiredOn="2015-06-01")
-    why = "The residence period from Mar 1, 2015 starts before this."
+    why = "Must not overlap: the residence period from Mar 1, 2015 starts before this."
     assert refused(r) == [("acquiredOn", "periods-outside", why)]
     r = edit(jane, "Item", path, soldOn="2020-06-30", proceeds="1", saleFees="0")
     assert refused(r) == [
-        ("soldOn", "periods-outside", "The residence period from Mar 1, 2015 ends after this.")
+        (
+            "soldOn",
+            "periods-outside",
+            "Must not overlap: the residence period from Mar 1, 2015 ends after this.",
+        )
     ]
     r = edit(jane, "Item", path, soldOn="2014-06-30", proceeds="1", saleFees="0")
     assert refused(r)[0][:2] == ("soldOn", "sold-before-bought")
@@ -837,31 +857,31 @@ def test_an_items_form_is_refused_at_every_field_at_once(jane):
              closingCosts="-0.01", valuation="spot", metal="tin", unitWeight="0",
              weightUnit="lb", purity="fine", sellPremium="100.01")  # fmt: skip
     assert refusals(r) == [
-        ("name", "name-invalid", "A name, up to 120 characters."),
-        ("acquiredHow", "how-invalid", "Bought, a gift or inherited."),
+        ("name", "name-invalid", "Must be a name of 1 to 120 characters."),
+        ("acquiredHow", "how-invalid", "Must be bought, a gift or inherited."),
         ("acquiredOn", "date-ahead", "Not after today."),
-        ("costBasis", "amount-invalid", "Zero or more."),
-        ("quantity", "quantity-invalid", "More than zero."),
-        ("insuredValue", "amount-invalid", "Zero or more."),
-        ("metal", "metal-invalid", "Gold, silver, platinum or palladium."),
-        ("unitWeight", "weight-invalid", "The weight of one unit."),
-        ("weightUnit", "unit-invalid", "Troy ounces, grams or kilograms."),
-        ("purity", "purity-invalid", "Such as .9999, .925 or 22k."),
-        ("sellPremium", "premium-invalid", "Between −50% and 100%."),
+        ("costBasis", "amount-invalid", "Must be zero or more."),
+        ("quantity", "quantity-invalid", "Must be more than zero."),
+        ("insuredValue", "amount-invalid", "Must be zero or more."),
+        ("metal", "metal-invalid", "Must be gold, silver, platinum or palladium."),
+        ("unitWeight", "weight-invalid", "Must be the weight of one unit."),
+        ("weightUnit", "unit-invalid", "Must be troy ounces, grams or kilograms."),
+        ("purity", "purity-invalid", "Must be a fineness such as .9999, .925 or 22k."),
+        ("sellPremium", "premium-invalid", "Must be between −50% and 100%."),
         # A property's closing costs, on metals: not of its kind (R3.11).
         ("closingCosts", "not-of-kind", "Not a field of the kind chosen."),
     ]
 
 
-NAME = ("name", "name-invalid", "A name, up to 120 characters.")
-VALUATION = ("valuation", "valuation-invalid", "Spot, valuations or depreciation.")
-PREMIUM = ("sellPremium", "premium-invalid", "Between −50% and 100%.")
-RATE = ("depreciationRate", "rate-invalid", "A yearly percentage.")
+NAME = ("name", "name-invalid", "Must be a name of 1 to 120 characters.")
+VALUATION = ("valuation", "valuation-invalid", "Must be spot, valuations or depreciation.")
+PREMIUM = ("sellPremium", "premium-invalid", "Must be between −50% and 100%.")
+RATE = ("depreciationRate", "rate-invalid", "Must be a yearly percentage.")
 DEPRECIATED = {"valuation": "depreciation"}
-METAL = ("metal", "metal-invalid", "Gold, silver, platinum or palladium.")
-WEIGHT = ("unitWeight", "weight-invalid", "The weight of one unit.")
-UNIT = ("weightUnit", "unit-invalid", "Troy ounces, grams or kilograms.")
-PURITY = ("purity", "purity-invalid", "Such as .9999, .925 or 22k.")
+METAL = ("metal", "metal-invalid", "Must be gold, silver, platinum or palladium.")
+WEIGHT = ("unitWeight", "weight-invalid", "Must be the weight of one unit.")
+UNIT = ("weightUnit", "unit-invalid", "Must be troy ounces, grams or kilograms.")
+PURITY = ("purity", "purity-invalid", "Must be a fineness such as .9999, .925 or 22k.")
 
 
 @pytest.mark.parametrize(
@@ -977,7 +997,7 @@ def test_items_are_only_in_physical_asset_accounts_and_stay_in_their_own(jane):
     other = new_account(jane, name="Other", type="collectibles")
     coin = item(jane, coll["id"], name="Coin")
     r = edit(jane, "Item", f"/ui/api/items/{coin['id']}", accountId=other["id"])
-    assert refused(r) == [("accountId", "item-fixed", "An item stays in its account.")]
+    assert refused(r) == [("accountId", "item-fixed", "Can't move an item to another account.")]
 
 
 def test_an_item_its_valuations_and_improvements_not_there_or_deleted_are_not_found(jane):
@@ -1046,11 +1066,11 @@ def test_a_sale_has_amounts_of_zero_or_more_on_a_day_from_acquired_to_today(serv
     coll = new_account(jane, name="Coll", type="collectibles")
     coin = item(jane, coll["id"], name="Coin", acquiredOn="2024-01-10")
     path = f"/ui/api/items/{coin['id']}"
-    amount = ("amount-invalid", "Zero or more.")
+    amount = ("amount-invalid", "Must be zero or more.")
     assert refused(sell(jane, coin["id"], TODAY, "-0.01", "-0.01")) == [("proceeds", *amount)]
     assert refused(sell(jane, coin["id"], TODAY, "0", "-0.01")) == [("saleFees", *amount)]
     assert refused(sell(jane, coin["id"], "2024-01-09", "1")) == [
-        ("soldOn", "sold-before-bought", "On or after the day it was acquired.")
+        ("soldOn", "sold-before-bought", "Must be on or after the day it was acquired.")
     ]
     assert refused(sell(jane, coin["id"], TOMORROW, "1")) == [
         ("soldOn", "date-ahead", "Not after today.")
@@ -1101,8 +1121,8 @@ def test_a_valuation_is_zero_or_more_from_a_known_source_on_a_day_not_ahead(jane
     def valuation(**kw):
         return make(jane, "Valtn", **{"itemId": watch["id"], "date": TODAY, "value": "100", **kw})
 
-    amount = [("value", "amount-invalid", "Zero or more.")]
-    source = [("source", "source-invalid", "Appraisal, sale, guide or estimate.")]
+    amount = [("value", "amount-invalid", "Must be zero or more.")]
+    source = [("source", "source-invalid", "Must be appraisal, sale, guide or estimate.")]
     ahead = [("date", "date-ahead", "Not after today.")]
     assert refused(valuation(value="-0.01")) == amount
     assert refused(valuation(source="hunch")) == source
@@ -1114,7 +1134,7 @@ def test_a_valuation_is_zero_or_more_from_a_known_source_on_a_day_not_ahead(jane
     assert (v["date"], v["value"], v["source"], v["note"]) == (TODAY, "0.00", "estimate", None)
     # Changed, by the same rules, and it stays with its item.
     assert refused(change(jane, "Valtn", v, itemId=other["id"])) == [
-        ("itemId", "valuation-fixed", "A valuation stays with its item.")
+        ("itemId", "valuation-fixed", "Can't move a valuation to another item.")
     ]
     assert refused(change(jane, "Valtn", v, value="-0.01")) == amount
     assert refused(change(jane, "Valtn", v, source="hunch")) == source
@@ -1136,8 +1156,8 @@ def test_an_improvement_says_what_was_done_for_more_than_nothing_on_a_day_not_ah
         body = {"itemId": home["id"], "date": "2025-05-20", "description": "Roof", "amount": "1"}
         return make(jane, "Imprv", **{**body, **kw})
 
-    missing = [("description", "description-missing", "What was done.")]
-    nothing = [("amount", "amount-invalid", "More than zero.")]
+    missing = [("description", "description-missing", "Must say what was done.")]
+    nothing = [("amount", "amount-invalid", "Must be more than zero.")]
     assert refused(improvement(description="  ")) == missing
     assert refused(improvement(amount="0")) == nothing
     ahead = [("date", "date-ahead", "Not after today.")]
@@ -1145,7 +1165,7 @@ def test_an_improvement_says_what_was_done_for_more_than_nothing_on_a_day_not_ah
     m = improvement(description=" Roof ", amount="0.01").json()
     assert (m["date"], m["description"], m["amount"]) == ("2025-05-20", "Roof", "0.01")
     assert refused(change(jane, "Imprv", m, itemId=other["id"])) == [
-        ("itemId", "improvement-fixed", "An improvement stays with its item.")
+        ("itemId", "improvement-fixed", "Can't move an improvement to another item.")
     ]
     assert refused(change(jane, "Imprv", m, description=" ")) == missing
     assert refused(change(jane, "Imprv", m, amount="0")) == nothing

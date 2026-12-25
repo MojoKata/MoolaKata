@@ -132,7 +132,7 @@ export const DAY = {
   read(s) {
     if (!s.trim()) return { value: { month: null, day: null, year: null } };
     const m = s.trim().match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/);
-    if (!m) return { error: 'Type 2018-10-20, or 10-20 without the year.' };
+    if (!m) return { error: 'Must be a date such as 2018-10-20, or 10-20 without the year.' };
     return { value: { year: m[1] ? Number(m[1]) : null, month: Number(m[2]), day: Number(m[3]) } };
   },
   /** @param {number | null} y @param {number | null} m @param {number | null} d */
@@ -146,7 +146,7 @@ const MONTH_DAY = {
   read(s) {
     if (!s.trim()) return { value: { month: null, day: null } };
     const m = s.trim().match(/^(\d{1,2})-(\d{1,2})$/);
-    if (!m) return { error: 'Type 06-05: the month, then the day.' };
+    if (!m) return { error: 'Must be the month, then the day, such as 06-05.' };
     return { value: { month: Number(m[1]), day: Number(m[2]) } };
   },
   /** @param {number | null} m @param {number | null} d */
@@ -1177,7 +1177,7 @@ function CostFromLinesDialog({ close, draft, gift, receipt, saved }) {
   const problem = (l) => {
     const q = picked.get(l.id);
     if (q == null) return null;
-    if (q === '' || !Dec.of(q).gt(ZERO)) return 'More than none.';
+    if (q === '' || !Dec.of(q).gt(ZERO)) return 'Must be more than none.';
     return Dec.of(q).gt(left(l)) ? `At most ${left(l)}: the rest is another gift's.` : null;
   };
   const cost = giftCost(lines, new Map([...picked].map(([k, v]) => [k, v || '0'])), receipt.tax);

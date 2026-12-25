@@ -101,11 +101,17 @@ def _made(s, c: Caller, body: NewToken, token_id: str | None = None) -> TokenMad
     e: list[FieldError] = []
     name = body.name.strip()
     if not 1 <= len(name) <= 60:
-        e.append(FieldError("name", "name-invalid", "A name to tell it apart: up to 60 letters."))
+        e.append(
+            FieldError(
+                "name", "name-invalid", "Must be a name to tell it apart, of up to 60 letters."
+            )
+        )
     if body.scope not in ("all", "chosen"):
-        e.append(FieldError("scope", "scope-invalid", "Everything you can see, or chosen items."))
+        e.append(
+            FieldError("scope", "scope-invalid", "Must be everything you can see, or chosen items.")
+        )
     if body.days not in tokens.DAYS:
-        e.append(FieldError("days", "days-invalid", "30 days, 90 days or a year."))
+        e.append(FieldError("days", "days-invalid", "Must be 30 days, 90 days or a year."))
     if body.scope == "chosen" and not body.items:
         e.append(FieldError("items", "items-missing", "Choose at least one account or portfolio."))
     if body.scope == "all":

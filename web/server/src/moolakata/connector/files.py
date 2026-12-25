@@ -67,7 +67,7 @@ def post(srv, c: Connection, a: Account, data: bytes, meta: dict) -> dict:
         limit = settings.get(s, "importMaxMb") * 1024 * 1024
     if len(data) > limit:
         # Settings › Imports' size, the one statements are held to (S16.8, protocol §7).
-        raise Refused("too-large", f"Files are up to {limit // (1024 * 1024)} MB.")
+        raise Refused("too-large", f"Too large: files must be at most {limit // (1024 * 1024)} MB.")
     # Cut where it is stored: an import's name by the import (`apply_import`), a receipt's by
     # the receipt.
     name = str(meta.get("fileName") or "file")
@@ -130,7 +130,7 @@ def _read(srv, a: Account, data: bytes):
                 "The account has no saved CSV mapping: import one file by hand first.",
             )
         return parsing.read_csv(data, json.loads(saved.columns), user=a.ownerId)
-    raise Refused("file-refused", "Not a file MoolaKata imports (OFX, QFX, CSV, a statement).")
+    raise Refused("file-refused", "Unsupported file: import OFX, QFX, CSV or a statement.")
 
 
 def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) -> dict:

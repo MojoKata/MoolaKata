@@ -9,7 +9,7 @@ from test_assets import item
 
 from moolakata import clock
 
-WORDS = "Notes are up to 20,000 characters."
+WORDS = "At most 20,000 characters."
 
 
 @pytest.fixture

@@ -377,7 +377,7 @@ def test_a_wrong_code_while_turning_it_on_is_refused_at_the_code_with_the_words_
     good = {code(seed, offset) for offset in (-1, 0, 1)}
     wrong = next(w for w in ("000000", "111111", "222222", "333333") if w not in good)
     r = c.post("/ui/api/profile/two-step/confirm", json={"code": wrong})
-    words = "That code isn't right. Check the app shows MoolaKata, and the phone's clock."
+    words = "That code isn't right: check the app shows this server's name, and the phone's clock."
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (422, "code-wrong", words)
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == ("code", "code-wrong", words)
@@ -422,7 +422,7 @@ def test_new_recovery_codes_are_logged_about_their_user_as_their_own_doing(serve
 def test_turning_it_off_while_it_is_off_is_refused_with_the_words_shown(server):
     make_user(server, "jane")
     r = sign_in(server, "jane").post("/ui/api/profile/two-step/off")
-    words = "Two-step sign-in is off."
+    words = "Can't turn it off: two-step sign-in is off already."
     assert (r.status_code, r.json()["code"], r.json()["detail"]) == (409, "two-step-off", words)
     [error] = r.json()["errors"]
     assert (error["field"], error["code"], error["message"]) == (None, "two-step-off", words)

@@ -318,11 +318,13 @@ def extended(s: str) -> ExtendedKey:
     if version in PRIVATE:
         raise Refused(
             "private-key",
-            "That is an extended private key. MoolaKata never accepts one: export the "
-            "extended public key (xpub, ypub or zpub) instead. Nothing was saved.",
+            (
+                "Private keys aren't accepted: that is an extended private key. Export "
+                "the extended public key (xpub, ypub or zpub) instead. Nothing was saved."
+            ),
         )
     if version in TESTNET:
-        raise Refused("testnet", "A testnet key: MoolaKata follows mainnet bitcoin only.")
+        raise Refused("testnet", "Bitcoin testnet keys are unsupported: use mainnet only.")
     if version not in PUBLIC:
         raise Refused("key-invalid", "Not an xpub, ypub or zpub.")
     key = raw[45:]
@@ -342,12 +344,12 @@ def address_script(s: str) -> str:
             return "p2wpkh" if len(prog) == 20 else "p2wsh"
         if version == 1 and len(prog) == 32:
             return "p2tr"
-        raise Refused("address-invalid", "A segwit version MoolaKata doesn't read.")
+        raise Refused("address-invalid", "Unsupported segwit version (0 and 1 are supported).")
     raw = b58check_decode(s)
     if raw is not None and len(raw) == 21 and raw[0] in (0, 5):
         return "p2pkh" if raw[0] == 0 else "p2sh"
     if s[:1] in "mn2" or s.lower().startswith(("tb1", "bcrt1")):
-        raise Refused("testnet", "A testnet address: MoolaKata follows mainnet bitcoin only.")
+        raise Refused("testnet", "Bitcoin testnet addresses are unsupported: use mainnet only.")
     raise Refused("address-invalid", "Not a bitcoin address: check it was copied whole.")
 
 
@@ -366,8 +368,9 @@ def _bip39() -> set[str]:
 
 
 REFUSAL = (
-    "That looks like a {what}. MoolaKata never accepts one, and nothing was saved: enter an "
-    "extended public key (xpub, ypub or zpub), a public descriptor or addresses instead."
+    "Secrets aren't accepted: that looks like a {what}. Nothing was saved. Enter "
+    "an extended public key (xpub, ypub or zpub), a public descriptor or addresses "
+    "instead."
 )
 
 

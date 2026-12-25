@@ -158,7 +158,9 @@ def checked(text: str, gap_limit: int) -> list:
             "walletKeys", "too-many", f"At most {MAX_ENTRIES:,} keys and addresses a wallet."
         )
     if not 1 <= gap_limit <= 200:
-        raise refuse("gapLimit", "gap-invalid", "From 1 to 200 unused addresses: 20 is usual.")
+        raise refuse(
+            "gapLimit", "gap-invalid", "Must be from 1 to 200 unused addresses: 20 is usual."
+        )
     return entries
 
 

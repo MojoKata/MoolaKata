@@ -386,20 +386,22 @@ def _check(body: TermsIn, account_type: str) -> list[FieldError]:
     e = []
     # A HELOC opens with nothing drawn; any other loan borrowed something (S1.9.1, R3.11).
     if account_type == "heloc" and body.principal < 0:
-        e.append(FieldError("principal", "principal-invalid", "Zero or more."))
+        e.append(FieldError("principal", "principal-invalid", "Must be zero or more."))
     if account_type != "heloc" and body.principal <= 0:
-        e.append(FieldError("principal", "principal-invalid", "More than zero."))
+        e.append(FieldError("principal", "principal-invalid", "Must be more than zero."))
     if not 1 <= body.termMonths <= 600:
-        e.append(FieldError("termMonths", "term-invalid", "Between 1 and 600 months."))
+        e.append(FieldError("termMonths", "term-invalid", "Must be between 1 and 600 months."))
     if not 0 <= body.rate <= 40:
-        e.append(FieldError("rate", "rate-invalid", "Between 0% and 40%."))
+        e.append(FieldError("rate", "rate-invalid", "Must be between 0% and 40%."))
     if body.method not in ("amortized", "daily"):
-        e.append(FieldError("method", "method-invalid", "Monthly or daily."))
+        e.append(FieldError("method", "method-invalid", "Must be monthly or daily."))
     if body.drawMonths is not None and not 0 <= body.drawMonths < body.termMonths:
-        e.append(FieldError("drawMonths", "draw-invalid", "Shorter than the term."))
+        e.append(FieldError("drawMonths", "draw-invalid", "Must be shorter than the term."))
     if body.budgetCounting not in ("split", "whole"):
         e.append(
-            FieldError("budgetCounting", "counting-invalid", "Split by the schedule, or whole.")
+            FieldError(
+                "budgetCounting", "counting-invalid", "Must be split by the schedule, or whole."
+            )
         )
     elif body.budgetCounting == "split":
         # Split, each part counts in its own category (S1.9.7): one sent is refused, not dropped.
@@ -408,27 +410,31 @@ def _check(body: TermsIn, account_type: str) -> list[FieldError]:
         # A blank is refused, never read as Loan payments (R3.11): the form offers that default.
         e.append(
             FieldError(
-                "budgetCategoryId", "category-missing", "The category the whole payment counts in."
+                "budgetCategoryId",
+                "category-missing",
+                "Must be the category the whole payment counts in.",
             )
         )
     if body.budgetCounting == "split":
         # Escrow and PMI are a mortgage's: another loan's split names no category for them
         # (S1.9.7.1, R3.11).
         e += [
-            FieldError(f, "category-missing", f"The category {what} counts in.")
+            FieldError(f, "category-missing", f"Must be the category {what} counts in.")
             for f, what in PART_NAMES.items()
             if not getattr(body, f) and (account_type == "mortgage" or f not in MORTGAGE_PARTS)
         ]
     if body.paymentsMode is not None and body.paymentsMode not in loans.MODES:
         e.append(
             FieldError(
-                "paymentsMode", "payments-mode-invalid", "Automatic, recorded here, or assumed."
+                "paymentsMode",
+                "payments-mode-invalid",
+                "Must be automatic, recorded here, or assumed.",
             )
         )
     for f in ("payment", "escrowTax", "escrowInsurance", "pmi", "originalValue"):
         v = getattr(body, f)
         if v is not None and v < 0:
-            e.append(FieldError(f, "amount-invalid", "Zero or more."))
+            e.append(FieldError(f, "amount-invalid", "Must be zero or more."))
     # What the loan's type doesn't have is refused at it (R3.11): escrow, PMI, points and the
     # home's original value are a mortgage's, a draw period a HELOC's (S1.9.1); a student or
     # personal loan is secured by nothing (S1.9.5).
@@ -461,22 +467,28 @@ def _check_points(body: TermsIn) -> list[FieldError]:
     if body.points is None:
         e.append(
             FieldError(
-                "points", "points-missing", "The points paid, or clear their day and purpose."
+                "points",
+                "points-missing",
+                "Must have the points paid, or clear their day and purpose.",
             )
         )
     elif body.points <= 0:
-        e.append(FieldError("points", "amount-invalid", "More than zero."))
+        e.append(FieldError("points", "amount-invalid", "Must be more than zero."))
     if body.pointsPaidOn is None:
-        e.append(FieldError("pointsPaidOn", "required", "The day they were paid."))
+        e.append(FieldError("pointsPaidOn", "required", "Must be the day they were paid."))
     elif body.pointsPaidOn > loans.add_months(body.startDate, 1):
         # Points are paid at closing: by the first payment at the latest.
         e.append(
-            FieldError("pointsPaidOn", "points-day-invalid", "By the first payment, at closing.")
+            FieldError(
+                "pointsPaidOn", "points-day-invalid", "Must be by the first payment, at closing."
+            )
         )
     if body.pointsPurpose not in ("purchase", "refinance"):
         e.append(
             FieldError(
-                "pointsPurpose", "points-purpose-invalid", "Buying the home, or a refinance."
+                "pointsPurpose",
+                "points-purpose-invalid",
+                "Must be buying the home, or a refinance.",
             )
         )
     return e
@@ -505,10 +517,12 @@ def _terms(s, c: Caller, a: Account, body: TermsIn) -> dict:
             continue
         cat = s.get(Category, cat_id)
         if cat is None or cat.deleted or cat.kind == "transfer":
-            raise refuse(f, "category-unknown", "Choose a category.")
+            raise refuse(f, "category-unknown", "Must be a category from the list.")
         # Principal is saved, not spent: it counts in a savings category (S1.9.7.1).
         if f == "principalCategoryId" and cat.kind != "savings":
-            raise refuse(f, "category-not-savings", "Principal counts in a savings category.")
+            raise refuse(
+                f, "category-not-savings", "Must be a savings category: principal counts in one."
+            )
     return {
         "principal": body.principal,
         "startDate": body.startDate,
@@ -569,7 +583,7 @@ def suggest_split(
     """How the schedule would split a payment of this amount on this day: the parts a payment's
     draft records, a split of its transaction (S1.9.3)."""
     if amount <= 0:
-        raise refuse("amount", "amount-invalid", "A payment is more than zero.")
+        raise refuse("amount", "amount-invalid", "Must be more than zero.")
     with server(request).db.read(user=c.id) as s:
         a, _ = _account(s, c, account_id)
         row = loans.loan_of(s, a)
@@ -839,11 +853,11 @@ def _check_plan(body: PlanIn) -> None:
     e = []
     for f in ("monthly", "yearly", "roundTo", "recastFee"):
         if getattr(body, f) < 0:
-            e.append(FieldError(f, "amount-invalid", "Zero or more."))
+            e.append(FieldError(f, "amount-invalid", "Must be zero or more."))
     if not 1 <= body.yearlyMonth <= 12:
-        e.append(FieldError("yearlyMonth", "month-invalid", "A month, 1 to 12."))
+        e.append(FieldError("yearlyMonth", "month-invalid", "Must be a month, 1 to 12."))
     if body.monthlyFrom and body.monthlyUntil and body.monthlyUntil < body.monthlyFrom:
-        e.append(FieldError("monthlyUntil", "until-before-from", "After the start."))
+        e.append(FieldError("monthlyUntil", "until-before-from", "Must be after the start."))
     for i, x in enumerate(body.lumps):
         # A lump sum needs both; one missing either is refused, never left out (S6.10.1).
         for f in ("date", "amount"):
@@ -852,13 +866,13 @@ def _check_plan(body: PlanIn) -> None:
                     FieldError(
                         f"lumps.{i}.{f}",
                         "lump-incomplete",
-                        "A date and an amount, or remove the lump sum.",
+                        "Must have a date and an amount, or remove the lump sum.",
                     )
                 )
         if x.amount is not None and x.amount <= 0:
-            e.append(FieldError(f"lumps.{i}.amount", "amount-invalid", "More than zero."))
+            e.append(FieldError(f"lumps.{i}.amount", "amount-invalid", "Must be more than zero."))
     if body.investClass not in assumptions.CLASS_KEYS:
-        e.append(FieldError("investClass", "class-invalid", "One of the asset classes."))
+        e.append(FieldError("investClass", "class-invalid", "Must be one of the asset classes."))
     if e:
         raise Problem(422, e[0].code, e[0].message, e)
 
@@ -1001,7 +1015,7 @@ def list_plans(account_id: str, request: Request, c: Caller = Depends(caller)):
 def _check_name(name: str) -> str:
     name = name.strip()
     if not name or len(name) > 80:
-        raise refuse("name", "name-invalid", "A name, up to 80 characters.")
+        raise refuse("name", "name-invalid", "Must be a name of 1 to 80 characters.")
     return name
 
 
@@ -1069,7 +1083,7 @@ def _start_fits(ctx, row: Loan) -> None:
             raise refuse(
                 "startDate",
                 "start-after-payment",
-                f"A payment or draw is dated before this start ({first:%b %-d, %Y}).",
+                f"Must be on or before the first payment or draw ({first:%b %-d, %Y}).",
             )
 
     ctx.verify(f"start-fits:{row.accountId}", check)
@@ -1078,7 +1092,9 @@ def _start_fits(ctx, row: Loan) -> None:
 def _loan_create(ctx, record_id: str, body: LoanRecord) -> None:
     a = _loan_account(ctx, body.accountId)
     if loans.loan_of(ctx.s, a) is not None:
-        raise refuse("accountId", "loan-exists", "This loan has its terms; change them.", 409)
+        raise refuse(
+            "accountId", "loan-exists", "Already set: this loan has its terms. Change them.", 409
+        )
     row = Loan(id=record_id, accountId=a.id, **_terms(ctx.s, ctx.caller, a, body))
     ctx.s.add(row)
     _changed_terms(ctx.s, ctx.caller, a)
@@ -1104,7 +1120,7 @@ def _loan_current(ctx, row: Loan) -> dict:
 
 def _loan_update(ctx, row: Loan, body: LoanRecord) -> None:
     if body.accountId != row.accountId:
-        raise refuse("accountId", "loan-fixed", "The terms stay with their loan.")
+        raise refuse("accountId", "loan-fixed", "Can't move terms to another loan.")
     a = _loan_account(ctx, row.accountId)
     for k, v in _terms(ctx.s, ctx.caller, a, body).items():
         setattr(row, k, v)
@@ -1113,7 +1129,9 @@ def _loan_update(ctx, row: Loan, body: LoanRecord) -> None:
 
 
 def _loan_delete(ctx, row: Loan) -> None:
-    raise refuse(None, "loan-delete", "A loan keeps its terms; delete the account instead.")
+    raise refuse(
+        None, "loan-delete", "Can't change a loan's terms this way: delete the account instead."
+    )
 
 
 def _loan_read(ctx, record_id: str) -> LoanView:
@@ -1161,7 +1179,7 @@ def _payoff_editable(ctx, record_id: str) -> PayoffPlan:
 
 def _payoff_update(ctx, p: PayoffPlan, body: PayoffRecord) -> None:
     if body.accountId != p.accountId:
-        raise refuse("accountId", "plan-fixed", "A plan stays with its loan.")
+        raise refuse("accountId", "plan-fixed", "Can't move a plan to another loan.")
     _check_plan(body.inputs)
     p.name = _check_name(body.name)
     p.inputs = exactjson.unmark(body.inputs.model_dump_json())

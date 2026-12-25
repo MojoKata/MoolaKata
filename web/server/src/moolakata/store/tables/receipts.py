@@ -132,7 +132,7 @@ ReceiptLink = record(
                         ("gift", "Gift"),
                         ("donation", "Donation"),
                     ),
-                    refused=("read-only", "That is shared with you to read."),
+                    refused=("read-only", "Can't attach it: that is shared with you to read."),
                     missing=("not-found", "That is not there."),
                 ),
             )

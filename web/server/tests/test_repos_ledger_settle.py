@@ -130,8 +130,8 @@ def test_an_options_end_the_account_doesnt_hold_is_named_as_people_read_its_cont
     got = _import(book, Row(DAY, "expire", D(0), fitId="E1", security=CALL, quantity=D(1)),
                   name="a.ofx")  # fmt: skip
     assert got.warnings == [
-        "AAPL 18 Dec 26 250 C expired on Oct 1, 2026 wasn't recorded: Nothing of it is open in "
-        "this account. Settle it on Positions."
+        "AAPL 18 Dec 26 250 C expired on Oct 1, 2026 wasn't recorded: Not open in this account. "
+        "Settle it on Positions."
     ]
 
 

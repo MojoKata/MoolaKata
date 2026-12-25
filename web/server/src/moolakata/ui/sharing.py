@@ -280,7 +280,7 @@ class ShareFields(Model):
 def _grantee(s, c: Caller, body: ShareFields):
     """The user or group the grant is for, checked as the dialog offers them."""
     if (body.userId is None) == (body.groupId is None):
-        raise refuse("userId", "grantee-missing", "A user or a group.")
+        raise refuse("userId", "grantee-missing", "Must be a user or a group.")
     if body.userId:
         # Checked as the server: an inactive user is in no one's view but an admin's.
         u = s.execute(
@@ -293,7 +293,7 @@ def _grantee(s, c: Caller, body: ShareFields):
         ).first()
         # System is no one to share with (S10.1.10).
         if u is None or u.deletedAt is not None or u.id in (c.id, ids.SYSTEM):
-            raise refuse("userId", "user-unknown", "Choose a user.")
+            raise refuse("userId", "user-unknown", "Must be a user from the list.")
         if u.linkId and body.allow == "write":
             raise refuse(
                 "allow",
@@ -316,10 +316,10 @@ def _grantee(s, c: Caller, body: ShareFields):
         )
     ).first()
     if g is None or g.deletedAt is not None:
-        raise refuse("groupId", "group-unknown", "Choose a group.")
+        raise refuse("groupId", "group-unknown", "Must be a group from the list.")
     if g.builtIn == "admins":
         # Admins is never a grantee (S10.4): an admin's reach comes from being one.
-        raise refuse("groupId", "group-admins", "Nothing is shared with Admins.")
+        raise refuse("groupId", "group-admins", "Not needed: nothing is shared with Admins.")
     if not g.active:
         raise refuse("groupId", "group-inactive", f"{g.name} is not active and can't be added.")
     return s.get(Group, g.id)
@@ -390,7 +390,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
         raise refuse(
             "userId" if body.userId else "groupId",
             "shared",
-            "It is shared with them: change what it allows.",
+            "Already shared with them: change what it allows.",
             409,
         )
     _receipts_for(body, grantee)
@@ -432,7 +432,7 @@ def _share_update(kind: str, ctx, row: ItemShare, body) -> None:
     was = _share_current(ctx, row)
     fixed = [f for f in ("targetId", "userId", "groupId") if getattr(body, f) != was[f]]
     if fixed:
-        raise refuse(fixed[0], "share-fixed", "A grant stays with its item and its grantee.")
+        raise refuse(fixed[0], "share-fixed", "Can't move a grant to another item or grantee.")
     grantee = _grantee(ctx.s, ctx.caller, body)
     _receipts_for(body, grantee)
     if body.includeReceipts and not row.includeReceipts:
@@ -510,12 +510,12 @@ def _counted_create(ctx, record_id: str, body: CountedRecord) -> None:
         raise refuse(
             None,
             "owner-counts",
-            "Your own accounts count by their Count in net worth setting.",
+            "Not needed: your own accounts count by their Count in net worth setting.",
             409,
         )
     have = by_key(s, CountedAccount, userId=c.id, accountId=a.id)
     if have is not None and not have.deleted:
-        raise refuse("accountId", "counted-set", "It is set: change it.", 409)
+        raise refuse("accountId", "counted-set", "Already set: change it.", 409)
     s.add(CountedAccount(id=record_id, userId=c.id, accountId=a.id, counted=body.counted))
 
 
@@ -528,7 +528,7 @@ def _counted_editable(ctx, record_id: str) -> CountedAccount:
 
 def _counted_update(ctx, row: CountedAccount, body: CountedRecord) -> None:
     if body.accountId != row.accountId:
-        raise refuse("accountId", "counted-fixed", "It stays with its account.")
+        raise refuse("accountId", "counted-fixed", "Can't move it to another account.")
     row.counted = body.counted
 
 

@@ -64,14 +64,14 @@ def test_a_sources_key_is_set_with_it_or_after_and_refused_when_it_cant_be_one(a
              "no-key", "Coinbase needs no key.")  # fmt: skip
     for bad in ("short", "abcdefg", "x" * 201, "abcd efgh ijkl", "  "):
         _refused(change(admin_client, "Src", tiingo, apiKey=bad), 422, "apiKey", "key-invalid",
-                 "Paste the key as the source gives it.")  # fmt: skip
+                 "Invalid key: paste it as the source gives it.")  # fmt: skip
     # A key of 8 to 200 characters is taken, both bounds included, once its ends are trimmed.
     for good in ("abcdefgh", "  " + "k" * 200 + " "):
         tiingo = saved(change(admin_client, "Src", tiingo, apiKey=good))
         assert tiingo["key"]
     tiingo = admin_client.get("/ui/api/price-sources").json()["sources"][0]
     _refused(change(admin_client, "Src", tiingo, name="cboe"), 422, "name", "source-fixed",
-             "A source keeps its name; add another.")  # fmt: skip
+             "Can't change a source's name: add another.")  # fmt: skip
 
 
 def test_a_sources_order_is_for_the_classes_it_serves(admin_client):
@@ -132,7 +132,7 @@ def test_a_typed_price_is_refused_in_the_future_below_zero_and_on_another_day(se
              422, "close", "price-negative", "A price can't be negative.")  # fmt: skip
     typed = saved(create(jane, "TyPrc", instrumentId=inst, date=today.isoformat(), close="0"))
     _refused(change(jane, "TyPrc", typed, date=(today - dt.timedelta(days=1)).isoformat()), 422,
-             "date", "price-fixed", "A typed price keeps its day: type another.")  # fmt: skip
+             "date", "price-fixed", "Can't change a typed price's day: type another.")  # fmt: skip
     _turned_away(change(john, "TyPrc", typed, close="11"), 404, "not-found")
     week = (today - dt.timedelta(days=7)).isoformat()
     older = saved(create(jane, "TyPrc", instrumentId=inst, date=week, close="9"))
@@ -188,7 +188,7 @@ def test_a_typed_price_is_for_what_the_typer_trades_or_an_option_they_trade_rest
     saved(create(jane, "TyPrc", instrumentId=inst["AAPL"], date=when, close="200"))
     for wanted in (inst["MSFT"], inst["VTI"], inst["IBM"], ids.new_id("Instr")):
         _refused(create(jane, "TyPrc", instrumentId=wanted, date=when, close="10"), 404,
-                 "instrumentId", "not-found", "One of your holdings.")  # fmt: skip
+                 "instrumentId", "not-found", "Must be one of your holdings.")  # fmt: skip
 
 
 def _trades(server, user, *symbols) -> dict[str, str]:
@@ -221,7 +221,8 @@ def test_a_typed_price_is_one_a_day_for_each_instrument_and_its_typer(server):
     aapl = saved(create(jane, "TyPrc", instrumentId=inst["AAPL"], date=when, close="200"))
     assert aapl["source"] == "manual"
     _refused(create(jane, "TyPrc", instrumentId=inst["AAPL"], date=when, close="201"), 409,
-             "date", "price-typed", "You typed a price for that day: change it.")  # fmt: skip
+             "date", "price-typed", ("Already typed: you typed a price for "
+                 "that day. Change it."))  # fmt: skip
     msft = saved(create(jane, "TyPrc", instrumentId=inst["MSFT"], date=when, close="400"))
     saved(create(john, "TyPrc", instrumentId=inst["AAPL"], date=when, close="199"))
     assert remove(jane, "TyPrc", msft).status_code == 200

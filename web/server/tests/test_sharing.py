@@ -107,7 +107,8 @@ def test_count_in_my_totals_and_all_my_accounts(server):
     assert everything["value"] == "1010.00"
     r = create(c["jane"], "CntAc", accountId=hers["id"], counted=True)
     _refused(r, 409, None, "owner-counts",
-             "Your own accounts count by their Count in net worth setting.")  # fmt: skip
+             ("Not needed: your own accounts count by their "
+                 "Count in net worth setting."))  # fmt: skip
 
 
 def test_a_portfolio_names_anothers_account_only_to_one_it_is_shared_with_too(server):
@@ -277,29 +278,29 @@ def test_a_grant_names_one_active_user_or_group_once(server, admin_client):
     a = new_account(c["jane"])
     grant = {"targetId": a["id"], "allow": "read"}
     _refused(create(c["jane"], "AcShr", **grant), 422, "userId", "grantee-missing",
-             "A user or a group.")  # fmt: skip
+             "Must be a user or a group.")  # fmt: skip
     for who in (u["jane"].id, ids_new("User")):  # oneself, or no one
         _refused(create(c["jane"], "AcShr", **grant, userId=who), 422, "userId", "user-unknown",
-                 "Choose a user.")  # fmt: skip
+                 "Must be a user from the list.")  # fmt: skip
     g = make(admin_client, "Group", name="Household", memberIds=[u["john"].id]).json()
     both = {**grant, "userId": u["john"].id, "groupId": g["id"]}
     _refused(create(c["jane"], "AcShr", **both), 422, "userId", "grantee-missing")
     from moolakata import ids
 
     _refused(create(c["jane"], "AcShr", **grant, groupId=ids.new_id("Group")), 422, "groupId",
-             "group-unknown", "Choose a group.")  # fmt: skip
+             "group-unknown", "Must be a group from the list.")  # fmt: skip
     idle = make(admin_client, "Group", name="Idle", memberIds=[u["bart"].id]).json()
     saved(change(admin_client, "Group", idle, active=False))
     _refused(create(c["jane"], "AcShr", **grant, groupId=idle["id"]), 422, "groupId",
              "group-inactive", "Idle is not active and can't be added.")  # fmt: skip
     first = saved(create(c["jane"], "AcShr", **grant, groupId=g["id"]))
     _refused(create(c["jane"], "AcShr", **grant, groupId=g["id"]), 409, "groupId", "shared",
-             "It is shared with them: change what it allows.")  # fmt: skip
+             "Already shared with them: change what it allows.")  # fmt: skip
     _refused(change(c["jane"], "AcShr", first, groupId=None, userId=u["bart"].id), 422,
-             "userId", "share-fixed", "A grant stays with its item and its grantee.")  # fmt: skip
+             "userId", "share-fixed", "Can't move a grant to another item or grantee.")  # fmt: skip
     johns = saved(create(c["jane"], "AcShr", **grant, userId=u["john"].id))
     _refused(create(c["jane"], "AcShr", **grant, userId=u["john"].id), 409, "userId", "shared",
-             "It is shared with them: change what it allows.")  # fmt: skip
+             "Already shared with them: change what it allows.")  # fmt: skip
     saved(remove(c["jane"], "AcShr", first))
     gone = {**first, "version": first["version"] + 1}
     _refused(change(c["jane"], "AcShr", gone, allow="write"), 404, None, "not-found", "Not found")
@@ -344,9 +345,9 @@ def test_count_in_my_totals_is_set_once_per_account_and_stays_with_it(server):
     share(c["jane"], "account", other["id"], users={u["john"].id: "read"})
     mine = saved(create(c["john"], "CntAc", accountId=hers["id"], counted=True))
     _refused(create(c["john"], "CntAc", accountId=hers["id"], counted=False), 409, "accountId",
-             "counted-set", "It is set: change it.")  # fmt: skip
+             "counted-set", "Already set: change it.")  # fmt: skip
     _refused(change(c["john"], "CntAc", mine, accountId=other["id"]), 422, "accountId",
-             "counted-fixed", "It stays with its account.")  # fmt: skip
+             "counted-fixed", "Can't move it to another account.")  # fmt: skip
     mine = saved(change(c["john"], "CntAc", mine, counted=False))
     assert mine["counted"] is False
     r = change(c["bart"], "CntAc", mine, counted=True)
@@ -524,7 +525,7 @@ def test_a_share_to_the_admins_group_is_refused_at_the_group(server):
     r = create(c["jane"], "AcShr", targetId=a["id"], allow="read", groupId=admins)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("groupId", "group-admins", "Nothing is shared with Admins.")
+        ("groupId", "group-admins", "Not needed: nothing is shared with Admins.")
     ]
 
 

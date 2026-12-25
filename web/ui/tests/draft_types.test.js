@@ -26,16 +26,16 @@ Deno.test('a yes or no reads true or false, and nothing else', () => {
   const spec = { type: 'bool' };
   equal(t.parse('true', spec), { value: true });
   equal(t.parse('false', spec), { value: false });
-  equal(t.parse('maybe', spec), { error: 'Yes or no.' });
+  equal(t.parse('maybe', spec), { error: 'Must be yes or no.' });
   equal([t.format(true, spec), t.format(false, spec)], ['true', 'false']);
 });
 
 Deno.test('a choice is one of its list; a reference an id of its kind', () => {
   const choice = { type: 'choice', choices: ['a', 'b'] };
   equal(typeOf(choice).parse('b', choice), { value: 'b' });
-  equal(typeOf(choice).parse('c', choice), { error: 'Choose one of the list.' });
+  equal(typeOf(choice).parse('c', choice), { error: 'Must be one of the list.' });
   const open = { type: 'choice' };
-  equal(typeOf(open).parse('a', open), { error: 'Choose one of the list.' });
+  equal(typeOf(open).parse('a', open), { error: 'Must be one of the list.' });
   const ref = { type: 'ref', prefix: 'Acct' };
   equal(typeOf(ref).parse('Bdgt_01m8ma166yeaaaaaaaaaaaaaaa', ref), { error: 'Not one of these.' });
   const any = { type: 'ref' };
@@ -45,14 +45,14 @@ Deno.test('a choice is one of its list; a reference an id of its kind', () => {
 Deno.test('a whole number is digits only', () => {
   const int = { type: 'int' };
   equal(typeOf(int).parse('12', int), { value: 12 });
-  equal(typeOf(int).parse('1.5', int), { error: 'Type a whole number.' });
+  equal(typeOf(int).parse('1.5', int), { error: 'Must be a whole number.' });
 });
 
 Deno.test('a list of words is typed with commas; any other list is chosen', () => {
   const words = { type: 'list', items: { type: 'text' } };
   equal(typeOf(words).parse(' a, b ,, c', words), { value: ['a', 'b', 'c'] });
   const ids = { type: 'list', items: { type: 'ref' } };
-  equal(typeOf(ids).parse('x', ids), { error: 'A list is chosen, not typed.' });
+  equal(typeOf(ids).parse('x', ids), { error: "Can't be typed: choose from the list." });
   // A list whose items aren't declared compares and sends them as JSON.
   const bare = { type: 'list' };
   truthy(typeOf(bare).equal([{ a: 1 }], [{ a: 1 }], bare));

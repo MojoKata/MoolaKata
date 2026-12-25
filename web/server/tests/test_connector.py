@@ -1083,11 +1083,11 @@ def test_a_file_post_refusal_carries_its_code_and_words():
     wait is whole seconds rounded up, never under one (S13.7.5.3)."""
     from moolakata.connector import files
 
-    e = files.Refused("too-large", "Files are up to 1 MB.")
+    e = files.Refused("too-large", "Too large: files must be at most 1 MB.")
     assert (e.code, e.message, str(e)) == (
         "too-large",
-        "Files are up to 1 MB.",
-        "Files are up to 1 MB.",
+        "Too large: files must be at most 1 MB.",
+        "Too large: files must be at most 1 MB.",
     )
     words = "The owner's upload limit for this hour is reached."
     waits = {}
@@ -1154,7 +1154,7 @@ def test_a_file_posts_refusals_say_the_size_the_hash_and_the_readers_words(serve
     assert files.post(server, c, a, exact, {})["imported"]["added"] == 2
     broken = OFX.replace(b"<TRNAMT>-42.37", b"<TRNAMT>lots")
     for data, meta, code, words in (
-        (exact + b" ", {}, "too-large", "Files are up to 1 MB."),
+        (exact + b" ", {}, "too-large", "Too large: files must be at most 1 MB."),
         (OFX, {"sha256": "0" * 64}, "file-refused",
          "The file's hash isn't the one its meta names."),
         (broken, {}, "file-refused",
@@ -2238,7 +2238,7 @@ def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
         (part("meta", meta) + end, mp, not_both),
         (part("file", OFX) + part("meta", meta) + end, "multipart/form-data", not_both),
         (*_multipart(b"\x00\x01\x02 just bytes", {"connectionId": cid}, name="x.bin"),
-         "Not a file MoolaKata imports (OFX, QFX, CSV, a statement)."),
+         "Unsupported file: import OFX, QFX, CSV or a statement."),
     ):  # fmt: skip
         r = post(body, ctype)
         assert r.status_code == 403 and r.json()["code"] == "file-refused", (ctype, body[:60])

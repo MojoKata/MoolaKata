@@ -279,7 +279,7 @@ def paired(r) -> dict:
 
 AMOUNT_INVALID = (422, "amount", "amount-invalid",
                   "No more than is awaited, nor than is left of the deposit.")  # fmt: skip
-NOT_A_DEPOSIT = (422, "paybackId", "not-a-deposit", "Choose money that came in.")
+NOT_A_DEPOSIT = (422, "paybackId", "not-a-deposit", "Must be money that came in.")
 
 
 def test_a_pairing_is_refused_at_its_field_saying_why(server, frozen):
@@ -302,7 +302,8 @@ def test_a_pairing_is_refused_at_its_field_saying_why(server, frozen):
                                    "amount": "10.00", **kw})  # fmt: skip
 
     assert refusal(pair(spendingId=plain["id"])) == (
-        422, "spendingId", "not-reimbursable", "Mark it reimbursable first.")  # fmt: skip
+        422, "spendingId", "not-reimbursable", ("Not reimbursable: mark it "
+            "reimbursable first."))  # fmt: skip
     for back in (plain, nothing, moved_in):
         assert refusal(pair(paybackId=back["id"])) == NOT_A_DEPOSIT, back
     for amount in ("0.00", "-1.00"):

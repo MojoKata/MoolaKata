@@ -131,7 +131,7 @@ def test_fields_marked_first_are_said_in_the_bar(browser, household):
     page.fill("#f-cost-basis", "1.2.3")
     save(page)
     wait(page, BAR, problems)
-    expect(page.locator(BAR)).to_have_text("Correct the fields marked first.")
+    expect(page.locator(BAR)).to_have_text("Can't save: correct the fields marked first.")
     assert above_buttons(page) == 0
     assert problems == []
     page.close()

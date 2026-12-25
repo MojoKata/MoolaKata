@@ -246,9 +246,9 @@ def test_a_portfolios_name_benchmark_and_accounts_are_checked_saying_why(server)
     assert made(make(jane, "Portf", name="x" * 80, accountIds=[]))["name"] == "x" * 80
     r = make(jane, "Portf", name="x" * 81, benchmark="QQQ", accountIds=[his["id"]])
     assert errors(r) == [
-        ("name", "name-invalid", "Enter a name of up to 80 characters."),
-        ("benchmark", "benchmark-invalid", "VT, SPY or a 60/40 mix."),
-        ("accountIds", "account-unknown", "Choose accounts you own or that are shared with you."),
+        ("name", "name-invalid", "Must be a name of 1 to 80 characters."),
+        ("benchmark", "benchmark-invalid", "Must be a benchmark such as VT, SPY or a 60/40 mix."),
+        ("accountIds", "account-unknown", "Must be accounts you own or that are shared with you."),
     ]
 
 

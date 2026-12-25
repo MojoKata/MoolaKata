@@ -95,7 +95,7 @@ def test_a_reinvestment_is_refused_from_a_cent_in_and_kept_at_none(server):
     c, a = _reinvesting(server)
     r = make(c, "Txn", accountId=a, date="2026-09-04", amount="0.01", kind="reinvest",
              symbol="VXUS", quantity="1", price="50", fees="0")  # fmt: skip
-    words = "A reinvestment is money out: a negative amount."
+    words = "Must be negative: a reinvestment is money out."
     assert _refused_at(r) == (422, [("amount", "amount-sign", words)])
     add(c, a, "0.00", "2026-09-04", kind="reinvest", symbol="VXUS", quantity="1", price="0",
         fees="0")  # fmt: skip

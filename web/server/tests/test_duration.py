@@ -26,10 +26,10 @@ def test_durations_read_as_typed(text, want):
 @pytest.mark.parametrize(
     "text, why",
     [
-        ("", "Type a duration"),
+        ("", "Must be a duration"),
         ("3", "isn't a number and a unit"),
         ("2x", "isn't a unit"),
-        ("1d 2d", "given twice"),
+        ("1d 2d", "must be given once"),
         ("4h 2d", "largest first"),
         ("0d", "at least a minute"),
         ("1 day", "isn't a unit"),
@@ -55,8 +55,8 @@ def test_a_duration_shows_as_it_would_be_typed():
 @pytest.mark.parametrize(
     "text, words",
     [
-        ("", "Type a duration, such as 1d or 2w 3d 4h."),
-        ("4h 2d", "Give the units largest first: w, then d, then h, then m."),
+        ("", "Must be a duration, such as 1d or 2w 3d 4h."),
+        ("4h 2d", "Must give the units largest first: w, then d, then h, then m."),
         ("0d 0m", "A duration is at least a minute."),
     ],
 )

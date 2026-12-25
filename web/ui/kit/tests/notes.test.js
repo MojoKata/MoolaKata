@@ -42,14 +42,14 @@ Deno.test('what is refused: other schemes, a password in it, half an address, to
       why('https://' + 'a'.repeat(2000) + '.com'),
     ],
     [
-      'Type an address, such as https://example.com.',
+      'Must be an address, such as https://example.com.',
       'Only http and https addresses.',
       'Only http and https addresses.',
       'Only http and https addresses.',
       'Only http and https addresses.',
-      'An address with a password in it is refused.',
-      'Type a whole address, starting https://.',
-      'Type a whole address, starting https://.',
+      "Can't have a password in the address.",
+      'Must be a whole address, starting https://.',
+      'Must be a whole address, starting https://.',
       'At most 2,000 characters.',
     ],
   );
@@ -74,9 +74,9 @@ Deno.test("this server's address is kept as the page alone; its files and API ar
       { page: 'budgets/Bud_3K9?month=2026-10#cash' },
       { page: 'settings' },
       { href: 'https://moolakata.loco/ui/linked/Lnk_1/accounts/Acct_7Q2' },
-      { error: 'Not a page of MoolaKata.' },
-      { error: 'Not a page of MoolaKata.' },
-      { error: 'Not a page of MoolaKata.' },
+      { error: 'Not a page of this server.' },
+      { error: 'Not a page of this server.' },
+      { error: 'Not a page of this server.' },
       { href: 'https://other.loco/ui/accounts/Acct_7Q2' },
       // Another origin (http, not https): an address like any other.
       { href: 'http://moolakata.loco/ui/accounts' },
@@ -157,17 +157,17 @@ Deno.test('every kind of block and mark a note holds passes', () => {
 Deno.test('what a note refuses, each in its place', () => {
   equal(problems(null), ['Not a note.']);
   equal(problems({ type: 'paragraph' }), ['Not a note.']);
-  equal(problems(doc()), ['doc: holds nothing']);
+  equal(problems(doc()), ['doc: must hold something']);
   equal(problems({ ...doc(p(t('x'))), extra: 1 }), ['doc: extra not known']);
   equal(problems(doc({ type: 'table' })), [
-    'doc: holds table',
+    "doc: can't hold table",
     'doc[0]: “table” is not a kind a note holds',
   ]);
   equal(problems(doc({ type: 'doc' })), [
-    'doc: holds doc',
+    "doc: can't hold doc",
     'doc[0]: “doc” is not a kind a note holds',
   ]);
-  equal(problems(doc(p(t('x')), 'x')), ['doc: holds paragraph, ', 'doc[1]: not a node']);
+  equal(problems(doc(p(t('x')), 'x')), ["doc: can't hold paragraph, ", 'doc[1]: not a node']);
   equal(problems(doc({ ...p(t('x')), style: 'x' })), ['doc[0]: style not known']);
   // Attributes: a heading's level, and none where none belong.
   equal(problems(doc({ type: 'heading', content: [t('x')] })), ['doc[0].heading: no level']);
@@ -181,24 +181,24 @@ Deno.test('what a note refuses, each in its place', () => {
     'doc[0].heading: id not known',
   ]);
   equal(problems(doc({ ...p(t('x')), attrs: { a: 1 } })), [
-    'doc[0].paragraph: attributes where none belong',
+    'doc[0].paragraph: no attributes belong here',
   ]);
   // Text: some, and only in a text node.
   equal(problems(doc(p({ type: 'text', text: '' }))), ['doc[0].paragraph[0].text: no text']);
-  equal(problems(doc({ ...p(), text: 'x' })), ['doc[0].paragraph: text where none belongs']);
+  equal(problems(doc({ ...p(), text: 'x' })), ['doc[0].paragraph: no text belongs here']);
   equal(problems(doc(p({ type: 'break', content: [] }))), [
-    'doc[0].paragraph[0].break: holds nothing',
+    'doc[0].paragraph[0].break: no content belongs here',
   ]);
   // What each holds: a list its items, an item a paragraph first, a quote no heading.
   equal(problems(doc({ type: 'bullets', content: [p(t('x'))] })), [
-    'doc[0].bullets: holds paragraph',
+    "doc[0].bullets: can't hold paragraph",
   ]);
   equal(
     problems(
       doc({ type: 'bullets', content: [li({ type: 'bullets', content: [li(p(t('x')))] })] }),
     ),
     [
-      'doc[0].bullets[0].item: holds bullets',
+      "doc[0].bullets[0].item: can't hold bullets",
     ],
   );
   equal(
@@ -209,16 +209,18 @@ Deno.test('what a note refuses, each in its place', () => {
       }),
     ),
     [
-      'doc[0].quote: holds heading',
+      "doc[0].quote: can't hold heading",
     ],
   );
-  equal(problems(doc(p(p(t('x'))))), ['doc[0].paragraph: holds paragraph']);
+  equal(problems(doc(p(p(t('x'))))), ["doc[0].paragraph: can't hold paragraph"]);
 });
 
 Deno.test('marks: known, once, none in pre-formatted text, a link to one place a note keeps', () => {
   const at = (/** @type {any[]} */ marks) => problems(doc(p(t('x', marks))));
   equal(at([{ type: 'color' }]), ['doc[0].paragraph[0].text: mark “color” not known']);
-  equal(at([{ type: 'bold' }, { type: 'bold' }]), ['doc[0].paragraph[0].text: bold twice']);
+  equal(at([{ type: 'bold' }, { type: 'bold' }]), [
+    'doc[0].paragraph[0].text: bold must be given once',
+  ]);
   equal(at([{ type: 'bold', attrs: {} }]), ['doc[0].paragraph[0].text: bold takes no attributes']);
   equal(at([{ type: 'bold', x: 1 }]), ['doc[0].paragraph[0].text: x not known']);
   equal(at(/** @type {any} */ ({ length: 1 })), [
@@ -228,12 +230,14 @@ Deno.test('marks: known, once, none in pre-formatted text, a link to one place a
     'doc[0].paragraph[0].text: not an http or https address',
   ]);
   equal(at([{ type: 'link', attrs: { page: '../api' } }]), [
-    'doc[0].paragraph[0].text: not a page of MoolaKata',
+    'doc[0].paragraph[0].text: not a page of this server',
   ]);
   equal(at([{ type: 'link', attrs: { href: 'https://a.b/', page: 'accounts' } }]), [
-    'doc[0].paragraph[0].text: a link goes to an address or a page',
+    'doc[0].paragraph[0].text: a link must go to an address or a page',
   ]);
-  equal(at([{ type: 'link' }]), ['doc[0].paragraph[0].text: a link goes to an address or a page']);
+  equal(at([{ type: 'link' }]), [
+    'doc[0].paragraph[0].text: a link must go to an address or a page',
+  ]);
   equal(problems(doc({ type: 'pre', content: [t('x', [{ type: 'bold' }])] })), [
     'doc[0].pre[0].text: no marks here',
   ]);

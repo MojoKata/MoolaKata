@@ -235,7 +235,7 @@ def _color_create(ctx, record_id: str, body: ColorRecord) -> None:
     _color_check(ctx, body)
     have = by_key(ctx.s, LinkColor, userId=ctx.caller.id, linkId=body.linkId)
     if have is not None and not have.deleted:
-        raise refuse("linkId", "color-chosen", "A color is chosen: change it.", 409)
+        raise refuse("linkId", "color-chosen", "Already set: a color is chosen. Change it.", 409)
     ctx.s.add(LinkColor(id=record_id, userId=ctx.caller.id, linkId=body.linkId, color=body.color))
 
 
@@ -250,7 +250,7 @@ def _color_editable(ctx, record_id: str):
 
 def _color_update(ctx, row, body: ColorRecord) -> None:
     if body.linkId != row.linkId:
-        raise refuse("linkId", "color-fixed", "It stays with its household.")
+        raise refuse("linkId", "color-fixed", "Can't move it to another household.")
     _color_check(ctx, body)
     row.color = body.color
 

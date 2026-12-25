@@ -1257,13 +1257,13 @@ def _refused(r):
 @pytest.mark.parametrize(
     ("legs", "more", "error"),
     [
-        ((), {}, ("legs", "legs-missing", "The legs it groups.")),
-        (("put", "put"), {}, ("legs", "legs-twice", "Each leg once.")),
-        (("put", "other"), {}, ("legs", "leg-not-held", "Legs held in this account.")),
-        (("put", "aapl"), {}, ("legs", "legs-differ", "Legs on one underlying.")),
+        ((), {}, ("legs", "legs-missing", "Must be the legs it groups.")),
+        (("put", "put"), {}, ("legs", "legs-twice", "Must name each leg once.")),
+        (("put", "other"), {}, ("legs", "leg-not-held", "Must be legs held in this account.")),
+        (("put", "aapl"), {}, ("legs", "legs-differ", "Must be legs on one underlying.")),
         (("shares",), {}, ("legs", "no-option", "At least one option leg.")),
         (("put",), {"marginRequirement": "-0.01"},
-         ("marginRequirement", "margin-invalid", "An amount, or none.")),
+         ("marginRequirement", "margin-invalid", "Must be an amount, or none.")),
     ],
 )  # fmt: skip
 def test_a_strategy_refused_names_its_field_and_says_why(jane, legs, more, error):
@@ -1312,10 +1312,14 @@ def test_a_strategys_legs_account_and_turning_down_are_fixed(jane):
         fields = {"accountId": a, "legs": same, field: value}
         r = change(jane, "Strat", st, **fields)
         assert _refused(r) == [
-            (field, "strategy-fixed", "Its legs change by a roll; undo it to regroup.")
+            (
+                field,
+                "strategy-fixed",
+                "Can't regroup: its legs change by a roll. Undo it to regroup.",
+            )
         ]
     r = change(jane, "Strat", st, accountId=a, legs=same, marginRequirement="-1")
-    assert _refused(r) == [("marginRequirement", "margin-invalid", "An amount, or none.")]
+    assert _refused(r) == [("marginRequirement", "margin-invalid", "Must be an amount, or none.")]
     r = change(jane, "Strat", st, accountId=a, legs=same, name=f" {'N' * 81}",
                cashSecured=True, marginRequirement="0")  # fmt: skip
     v = saved(r)
@@ -1429,7 +1433,9 @@ def test_a_roll_takes_new_legs_on_its_underlying_and_turned_down_isnt_offered_ag
     held = {x["symbol"]: x["instrumentId"] for x in jane.get("/ui/api/positions").json()["open"]}
     url = f"/ui/api/strategies/{st['id']}/roll"
     r = jane.post(url, json={"roll": [{"instrumentId": held["AAPL 20NOV26 200 P"]}]})
-    assert _refused(r) == [("roll", "legs-differ", "A roll stays on the same underlying.")]
+    assert _refused(r) == [
+        ("roll", "legs-differ", "Must stay on the same underlying: a roll does.")
+    ]
     r = jane.post(url, json={"declineRoll": [held["MSFT 20NOV26 535 P"]]})
     assert r.status_code == 200, r.text
     assert len(r.json()["legs"]) == 2

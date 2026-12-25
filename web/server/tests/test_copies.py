@@ -316,15 +316,20 @@ def test_a_households_color_is_one_of_the_palette_one_per_person_and_stays_with_
         return r.status_code, e["code"], e["field"], e["message"]
 
     r = create(jane, "LkCol", linkId=link_id, color="c13")
-    assert refusal(r) == (422, "color-invalid", "color", "One of the palette's colors.")
+    assert refusal(r) == (422, "color-invalid", "color", "Must be one of the palette's colors.")
     assert saved(create(jane, "LkCol", linkId=link_id, color="c3"))
     r = create(jane, "LkCol", linkId=link_id, color="c12")
-    assert refusal(r) == (409, "color-chosen", "linkId", "A color is chosen: change it.")
+    assert refusal(r) == (
+        409,
+        "color-chosen",
+        "linkId",
+        "Already set: a color is chosen. Change it.",
+    )
     with server.db.read(unscoped="test") as s:
         row = s.query(LinkColor).one()
         record = {"id": row.id, "version": row.version}
     r = change(jane, "LkCol", record, linkId=ids.new_id("Link"), color="c12")
-    assert refusal(r) == (422, "color-fixed", "linkId", "It stays with its household.")
+    assert refusal(r) == (422, "color-fixed", "linkId", "Can't move it to another household.")
     r = change(john, "LkCol", record, linkId=link_id, color="c12")
     assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found", "not theirs"
     assert saved(change(jane, "LkCol", record, linkId=link_id, color="c12"))

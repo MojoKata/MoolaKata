@@ -185,7 +185,7 @@ def verify_answer(
     except KeyError, ValueError:
         raise Refused("answer-unsigned", f"The {who}'s answer wasn't signed.") from None
     if abs((now if now is not None else time.time()) - t) > SKEW:
-        raise Refused("clock-skew", f"The {who}'s clock is more than a minute off.")
+        raise Refused("clock-skew", f"Not accepted: the {who}'s clock is more than a minute off.")
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(
             sig, _answer_lines(scheme, status, digest or body_hash(body), t, asked)
@@ -245,7 +245,9 @@ def verify_request(
     if len(public) != 32 or not nonce_fits:
         raise Refused("unsigned", f"{who} call must be signed.")
     if abs((now if now is not None else time.time()) - t) > SKEW:
-        raise Refused("clock-skew", "The call's time is more than a minute off this server's.")
+        raise Refused(
+            "clock-skew", "Not accepted: the call's time is more than a minute off this server's."
+        )
     msg = _lines(scheme.label, method.upper(), path, digest or body_hash(body), t, nonce, own_fp)
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(sig, msg)

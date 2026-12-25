@@ -47,7 +47,7 @@ def test_what_doesnt_read_as_a_date_is_marked_when_left(page, kit):
     expect(report(page, "date")).to_have_text('"10/45"')
     page.keyboard.press("Tab")
     expect(f).to_have_attribute("aria-invalid", "true")
-    expect(f).to_have_attribute("data-tip", "Type a date, such as 10/12/2026.")
+    expect(f).to_have_attribute("data-tip", "Must be a date, such as 10/12/2026.")
     expect(f).to_have_value("10/45")
 
 
@@ -113,7 +113,7 @@ def test_days_outside_the_bounds_are_off_and_a_typed_one_is_refused(page, kit):
     f.fill("")
     page.keyboard.type("11/1/2026")
     page.keyboard.press("Tab")
-    expect(f).to_have_attribute("data-tip", "On or before Oct 25, 2026.")
+    expect(f).to_have_attribute("data-tip", "Must be on or before Oct 25, 2026.")
 
 
 def test_a_time_typed_as_people_write_it(page, kit):
@@ -132,7 +132,7 @@ def test_a_time_typed_as_people_write_it(page, kit):
     f.click()
     page.keyboard.type("25:00")
     page.keyboard.press("Tab")
-    expect(f).to_have_attribute("data-tip", "Type a time, such as 5:30 PM.")
+    expect(f).to_have_attribute("data-tip", "Must be a time, such as 5:30 PM.")
 
 
 def test_read(page, kit):

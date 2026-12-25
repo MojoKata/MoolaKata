@@ -610,7 +610,7 @@ def test_money_in_given_or_kept_stays_money_in_while_any_of_it_is(server, frozen
             assert bad.status_code == 422, bad.text
             (err,) = bad.json()["errors"]
             assert (err["field"], err["code"], err["message"]) == (
-                "amount", "amount-given", "Part of it is given in a budget: it stays money in."
+                "amount", "amount-given", "Must stay money in: part of it is given in a budget."
             )  # fmt: skip
             assert c.get(path).json()["amount"] == txn["amount"]
     path = f"/ui/api/transactions/{pair['id']}"

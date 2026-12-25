@@ -63,8 +63,10 @@ def base_url(s: Session, config: Config) -> str:
     raise refuse(
         "publicUrl",
         "public-url-needed",
-        "Set the server's public URL in Settings › General first: links in emails "
-        "are built from it.",
+        (
+            "Can't send: set the server's public URL in Settings › General first. Links "
+            "in emails are built from it."
+        ),
     )
 
 

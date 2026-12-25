@@ -76,7 +76,7 @@
         `10/12/2026`, `10/12/26`, `10/12` (this year), `oct 12`, `Oct 12, 2026`, `today`,
         `tomorrow` or `yesterday`;
         leaving the field shows it as `Oct 12, 2026` again, and anything else is marked
-        (S12.18.3, *Type a date, such as 10/12/2026.*).
+        (S12.18.3, *Must be a date, such as 10/12/2026.*).
         1. **The calendar**: a button at the field's right end, or ↓ (with Alt or without),
            opens a month of days below it, on the field's date or today. In it, the arrows
            move a day or a week, Page Up and Page Down a month, Home and End to the week's
@@ -84,7 +84,7 @@
            way the focus goes back to the field. The grid is always six weeks, so it keeps
            its size from month to month.
         2. **Bounds**: a day before or after the field's bounds is shown off in the calendar,
-           and a typed one is refused in the bound's words (*On or after Jan 1, 2020.*).
+           and a typed one is refused in the bound's words (*Must be on or after Jan 1, 2020.*).
     11. **Times of day**: at rest a time reads `5:30 PM`. It can be typed as `5:30 pm`,
         `5:30p`, `530p`, `5p`, `17:30`, `noon` or `midnight`; without am or pm a time is read
         on the 24-hour clock (`5:30` is morning). Anything else is marked (*Type a time, such

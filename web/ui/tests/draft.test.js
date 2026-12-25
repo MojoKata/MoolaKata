@@ -326,7 +326,7 @@ Deno.test('text that does not read yet is a change, and is never sent', async ()
   equal(d.changed, true, 'asked about before it is discarded');
   equal(d.ops(), []);
   equal((await d.save()).status, 'refused');
-  equal(d.formError, 'Correct the fields marked first.', 'said in the bar');
+  equal(d.formError, "Can't save: correct the fields marked first.", 'said in the bar');
   truthy(t.error('amount'), 'and refused at the field');
   equal(sent.length, 0);
   t.revert('amount');

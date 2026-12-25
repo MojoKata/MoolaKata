@@ -129,7 +129,7 @@
             its key, and given when the tag is made: the one it is made with, or, made without
             one, the next in turn: the count of tags its maker sees then (their private tags and the household's public ones), modulo the palette's
             size, so tags made one after another differ. A color that is none of the palette's
-            keys is refused, at the color (*One of the palette's colors.*).
+            keys is refused, at the color (*Must be one of the palette's colors.*).
          2. **Changed on the Tags page** (S12.2.3.3), with the tag's color picker button
             (S17.3.10.9), by whoever may rename the tag (above): a
             public tag's by its maker or an admin, so everyone sees the color they chose; a
@@ -191,7 +191,7 @@
 9. **Reimbursable** spending: a transaction, or one split of it, can be marked as to be paid
    back, with how much (all of it unless said otherwise) and optionally by whom (*Acme Corp*,
    *Sam*). It keeps its category, for taxes and reports. A transaction is marked whole or by
-   its parts, never both: a mark on both is refused at the mark (*Paid back whole or by its
+   its parts, never both: a mark on both is refused at the mark (*Must be paid back whole or by its
    parts, never both.*).
    1. **Awaiting**: a mark not yet paid back in full is listed under **Awaiting
       reimbursement** (S7.4) with its age, and budgets don't count the part awaited (S7.3.4).

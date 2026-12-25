@@ -32,12 +32,12 @@ def test_a_setting_is_saved_once_by_its_key_and_keeps_it(admin_client):
     again = post(admin_client, [create("Setng", new("Setng"), key="serverName", value="x")])
     e = _error(again, 409)
     assert (e["field"], e["code"]) == ("key", "setting-saved")
-    assert e["message"] == "It is saved: change it."
+    assert e["message"] == "Already saved: change it."
     ref = admin_client.get("/ui/api/settings").json()["records"]["serverName"]
     op = {"op": "update", "entity": "Setng", "id": ref["id"], "version": ref["version"]}
     e = _error(post(admin_client, [{**op, "fields": {"key": "smtpHost"}}]), 422)
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-fixed",
-                                                     "A setting keeps its key.")  # fmt: skip
+                                                     "Can't change a setting's key.")  # fmt: skip
     e = _error(post(admin_client, [{**op, "id": new("Setng")}]), 404)
     assert (e["code"], e["message"]) == ("not-found", "Not found")
 
@@ -47,7 +47,8 @@ def test_a_setting_the_server_keeps_is_refused_at_its_key(admin_client):
     r = post(admin_client, [create("Setng", new("Setng"), key="bitcoinNodeCert", value="ab")])
     e = _error(r, 422)
     assert (e["field"], e["code"], e["message"]) == ("key", "setting-internal",
-                                                     "The server keeps this itself.")  # fmt: skip
+                                                     ("Can't change it: the server "
+                                                         "keeps this itself."))  # fmt: skip
 
 
 def _answered(r) -> dict:
@@ -78,8 +79,8 @@ def test_a_password_setting_is_text_or_none(admin_client):
     """S14.4: a password is a string of 1 to 500 characters, or none to remove it."""
     for bad in ("", 7, "x" * 501):
         e = _error(save_settings(admin_client, {"smtpPassword": bad}), 422)
-        assert (e["field"], e["code"], e["message"]) == ("value", "password-invalid",
-                                                         "A password, or none.")  # fmt: skip
+        want = ("value", "password-invalid", "Must be a password, or none.")
+        assert (e["field"], e["code"], e["message"]) == want
 
 
 def _row(server, key: str):
@@ -157,7 +158,9 @@ def test_sign_up_without_email_is_refused_at_the_record_that_turned_it_on(admin_
            create("Setng", signup, key="signupEnabled", value=True)]  # fmt: skip
     e = _error(post(admin_client, ops), 422)
     assert (e["field"], e["code"], e["id"]) == ("signupEnabled", "signup-needs-email", signup)
-    assert e["message"] == "Sign-up sends links by email: set up SMTP and the public URL first."
+    assert e["message"] == (
+        "Can't turn on sign-up yet: it sends links by email. Set up SMTP and the public URL first."
+    )
 
 
 def test_sign_in_over_none_is_refused_at_the_record_that_chose_none(admin_client):
@@ -170,7 +173,7 @@ def test_sign_in_over_none_is_refused_at_the_record_that_chose_none(admin_client
            create("Setng", security, key="smtpSecurity", value="none")]  # fmt: skip
     e = _error(post(admin_client, ops), 422)
     assert (e["field"], e["code"], e["id"]) == ("smtpSecurity", "sign-in-needs-tls", security)
-    assert e["message"] == "Sign-in needs STARTTLS or TLS."
+    assert e["message"] == "Must be STARTTLS or TLS to sign in."
 
 
 def test_a_settings_change_is_recorded_for_admins_with_every_field_it_changed(server, admin_client):
@@ -726,7 +729,7 @@ def test_each_copy_is_re_encrypted_unless_chosen_otherwise_and_another_choice_is
     path = "/ui/api/settings/keys/reencrypt"
     e = _error(admin_client.post(path, json={"copies": {a.name: "keep"}}), 422)
     assert (e["field"], e["code"]) == ("copies", "choice-invalid")
-    assert e["message"] == "Each copy: reencrypt, delete or leave."
+    assert e["message"] == "Must be reencrypt, delete or leave for each copy."
     assert not server.restarting, "nothing scheduled"
     r = admin_client.post(path, json={"copies": {a.name: "leave"}})
     assert r.status_code == 200, r.text
@@ -801,7 +804,7 @@ def test_copies_kept_takes_the_phrase_only_below_both_the_days_kept_now_and_the_
     assert {k: e[k] for k in ("field", "code", "message", "id")} == {
         "field": "value",
         "code": "phrase-needed",
-        "message": "Fewer days than the backups kept deletes some: that takes the recovery phrase.",
+        "message": "Must have the recovery phrase: fewer days than the backups kept deletes some.",
         "id": copies()["id"],
     }
     assert admin_client.get("/ui/api/settings").json()["values"]["backupCopies"] == 4
@@ -872,7 +875,7 @@ def test_a_password_removed_with_its_username_kept_is_refused_at_the_password(ad
     r = save_settings(admin_client, {"serverName": "doe-home", "smtpPassword": None})
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]] == [
-        ("smtpPassword", "password-needed", "A username signs in with its password: type it.",
+        ("smtpPassword", "password-needed", "Must be typed: a username signs in with its password.",
          password)
     ]  # fmt: skip
 

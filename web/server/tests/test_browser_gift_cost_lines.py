@@ -118,7 +118,10 @@ def test_a_quantity_of_none_or_more_than_is_left_is_refused_and_done_waits(brows
     markers.get_by_role("checkbox", name="Select row").click()
     # Ticked, its Qty is all that is left (as its Left, 3); refused, the cell is marked.
     qty = markers.locator("[role=gridcell]", has_text="3").last
-    for typed, why in (("0", "More than none."), ("5", "At most 3: the rest is another gift's.")):
+    for typed, why in (
+        ("0", "Must be more than none."),
+        ("5", "At most 3: the rest is another gift's."),
+    ):
         qty.dblclick()
         field = top.get_by_role("textbox", name="How many of MARKERS")
         field.fill(typed)

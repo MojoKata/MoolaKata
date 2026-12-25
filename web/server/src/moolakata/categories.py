@@ -349,21 +349,27 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
     with children merges only into a top-level category. Raises `Refused` naming what is
     wrong, at the first child (in the order they were made) for a child's."""
     if target.id == source.id:
-        raise Refused("into", "merge-itself", "Choose another category to merge it into.")
+        raise Refused(
+            "into", "merge-itself", "Must be another category: it can't be merged into itself."
+        )
     if target.kind != source.kind:
-        raise Refused("into", "merge-kind", f"Choose another {source.kind} category.")
+        raise Refused("into", "merge-kind", f"Must be another {source.kind} category.")
     if server_named(source):
         raise Refused(
-            None, "category-kept", "MoolaKata counts in this category by its own rules: it stays."
+            None,
+            "category-kept",
+            "Can't merge it: this category is counted by its own rules, so it stays.",
         )
     kids = sorted(children(s, source.id), key=sort_key(Category, "oldest first"))
     if kids and target.parentId:
         raise Refused(
-            "into", "merge-level", "Categories have two levels: merge it into a top-level one."
+            "into",
+            "merge-level",
+            "Can't merge it: categories have two levels. Merge it into a top-level one.",
         )
     theirs = {c.id: c for c in children(s, target.id)}
     if set(mapping) != {c.id for c in kids}:
-        raise Refused("children", "merge-children", "Say where each of its categories goes.")
+        raise Refused("children", "merge-children", "Must say where each of its categories goes.")
     pairs: list[tuple[Category, Category]] = [(source, target)]
     moved: list[Category] = []
     names = {c.name.lower() for c in theirs.values()}
@@ -381,15 +387,15 @@ def plan(s: Session, source: Category, target: Category, mapping: dict[str, str]
         into = theirs.get(to)
         if into is None:
             raise Refused(
-                f"children.{c.id}", "merge-children", f"Choose one of {target.name}'s categories."
+                f"children.{c.id}", "merge-children", f"Must be one of {target.name}'s categories."
             )
         if into.kind != c.kind:
-            raise Refused(f"children.{c.id}", "merge-kind", f"Choose another {c.kind} category.")
+            raise Refused(f"children.{c.id}", "merge-kind", f"Must be another {c.kind} category.")
         if server_named(c):
             raise Refused(
                 f"children.{c.id}",
                 "category-kept",
-                f"MoolaKata counts in {c.name} by its own rules: it moves, as it is.",
+                f"Can't choose for {c.name}: it is counted by its own rules, so it moves as it is.",
             )
         pairs.append((c, into))
     return Plan(source=source, target=target, pairs=pairs, moved=moved)

@@ -211,7 +211,7 @@ def check_deliverable(s: Session, rows: list[dict], at: str) -> list[tuple[str, 
         sym = (x.get("symbol") or "").strip()
         shares = x.get("shares")
         if not sym or shares is None or Decimal(str(shares)) <= 0:
-            raise refuse(f"{at}.{i}", "deliverable-invalid", "A symbol and its shares.")
+            raise refuse(f"{at}.{i}", "deliverable-invalid", "Must be a symbol and its shares.")
         inst = repo.instrument(s, sym, None, "equity")
         out.append((inst.id, Decimal(str(shares))))
     return out

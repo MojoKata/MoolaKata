@@ -45,6 +45,6 @@ Deno.test('a blank is no quantity', () => {
 Deno.test('a fraction of a sat or a letter is refused, never read as BTC', () => {
   for (const text of ['1.5', '0.1', '12a', '-', 'abc']) {
     const t = typed(text);
-    equal([t.held, t.shown, t.why], [null, text, 'Type whole sats, such as 12,345,678.'], text);
+    equal([t.held, t.shown, t.why], [null, text, 'Must be whole sats, such as 12,345,678.'], text);
   }
 });
