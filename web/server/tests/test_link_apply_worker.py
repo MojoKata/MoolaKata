@@ -525,3 +525,66 @@ def test_the_copys_sweep_waits_while_changes_wait_in_its_inbox(server, locked): 
     _set(server, link_id, peerVersion=server.version)
     changes.apply(server, link_id)
     assert copies.orphans(server, link_id) == 1, "applied, a file no record names is swept"
+
+
+def test_what_waits_applied_reports_a_change_refused_and_applies_nothing(
+    server,
+    locked,  # noqa: F811
+):
+    # S11.9.5.3: a release now able to run applies what waited; a change that fails is set
+    # aside and reported on the link, as an unlock's is, and nothing is applied.
+    link_id, peer, open_copy = locked
+    changes.enqueue(server, link_id, signed_change(peer, 0, server, link_id, items=[ITEM]))
+    open_copy()
+    assert changes.apply_waiting(server, link_id) == 0
+    assert _link(server, link_id).lastError.startswith(PREFIX + "change 0 doesn't follow")
+    assert _items(server, link_id) == []
+
+
+def test_a_receipt_removed_before_it_arrived_leaves_no_record(
+    server,
+    locked,  # noqa: F811
+):
+    # S11.4: a receipt removed while not arrived has no file to delete, and one removed that
+    # the copy never held changes nothing.
+    link_id, peer, open_copy = locked
+    open_copy()
+    f1 = {"id": "F1", "itemId": "Acct_1", "sha256": "a" * 64}
+    changes.enqueue(server, link_id, _change(peer, 1, server, link_id, [f1]), {"fileNames": {}})
+    assert _files(server, link_id)["F1"].fileName is None
+    gone = signed_change(peer, 2, server, link_id, items=[ITEM], filesRemoved=["F1", "F9"])
+    changes.enqueue(server, link_id, gone)
+    assert _files(server, link_id) == {}
+
+
+def test_a_receipt_its_worker_couldnt_place_or_one_taken_again_meanwhile_waits(
+    server,
+    locked,  # noqa: F811
+    monkeypatch,
+):
+    # S11.9.5.2: a late receipt its worker refuses is placed at the next try; one a change
+    # sent again under another name while it was being placed is left to that change.
+    link_id, peer, open_copy = locked
+    open_copy()
+    f1 = {"id": "F1", "itemId": "Acct_1", "sha256": "a" * 64}
+    changes.enqueue(server, link_id, _change(peer, 1, server, link_id, [f1]), {"fileNames": {}})
+    _receipt(server, link_id, "late")
+    with server.db.tx(unscoped="test") as s:
+        receive._missing(s, link_id, "F1").fileName = "late"
+    refuse = {"place": {"error": "the worker stopped"}}
+    _jobs(monkeypatch, lambda op, p: refuse.get(op))
+    receive.place_arrived(server, link_id)
+    assert _files(server, link_id)["F1"].contentType is None
+    refuse.clear()
+    real = workers.Worker.job
+
+    def meanwhile(self, op, limit=workers.READ_LIMIT, **params):
+        if op == "place":
+            with server.db.tx(unscoped="test") as s:
+                receive._missing(s, link_id, "F1").fileName = "newer"
+        return real(self, op, limit, **params)
+
+    monkeypatch.setattr(workers.Worker, "job", meanwhile)
+    receive.place_arrived(server, link_id)
+    row = _files(server, link_id)["F1"]
+    assert (row.fileName, row.contentType) == ("newer", None)

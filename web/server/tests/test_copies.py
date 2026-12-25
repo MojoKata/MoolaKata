@@ -467,6 +467,22 @@ def test_a_linked_receipt_is_served_whole_only_to_its_people_and_only_as_its_sou
         jane.get(f"/ui/api/linked/{link_id}/files/{changed}")
 
 
+def test_a_linked_receipt_its_worker_names_no_name_for_is_a_receipt(server, setup, monkeypatch):
+    # S11.9.6.5: the name a receipt is shown under is the copy's, from its worker; an answer
+    # it can't read names none, and it is shown as a *receipt*.
+    from test_receipts import png
+
+    from moolakata.links import workers
+
+    link_id, admin, jane, _ = setup
+    words = admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"]
+    fid, _, _ = _receipt_in_copy(server, link_id, words, jane, png())
+    monkeypatch.setattr(workers, "forward", lambda *a, **k: (200, [], b"[not json"))
+    got = jane.get(f"/ui/api/linked/{link_id}/files/{fid}")
+    assert got.status_code == 200
+    assert got.headers["content-disposition"] == "inline; filename*=UTF-8''receipt"
+
+
 def test_a_linked_photo_is_shown_as_a_jpeg_or_refused_when_it_cant_be(server, setup, monkeypatch):
     # S9.8.4.2: a HEIC photo is decoded, as a local one is; one that can't be is refused.
     from moolakata import parsing
