@@ -3,7 +3,7 @@ set a copy up: the server itself reads none of it (requirements S11.10.1). Each 
 here is disposed of when its test ends (conftest.py)."""
 
 from moolakata.links import copydb
-from moolakata.links.copy import folder
+from moolakata.links.copy import DB_FILE, database
 from moolakata.store.db import make_engine
 
 OPENED: list = []
@@ -14,7 +14,7 @@ def copy_engine(server, link_id: str):
     its worker's open brings it."""
     o = server.copies.get(link_id, for_person=False)
     assert o is not None, "the copy is locked"
-    engine = make_engine(folder(server.config.data_dir, link_id) / "shared.db", o.db_key)
+    engine = make_engine(database(server.config.data_dir, link_id) / DB_FILE, o.db_key)
     copydb.upgrade(engine)
     OPENED.append(engine)
     return engine

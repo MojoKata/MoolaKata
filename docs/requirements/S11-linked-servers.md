@@ -278,7 +278,7 @@ preparer.
 
       ```
       links/<random name>/        named at random, never by the link's id (schema.md §2)
-        shared.db                 SQLCipher: the shared items' rows in the source's own
+        database/shared.db        SQLCipher: the shared items' rows in the source's own
                                   schema (S11.3.1), budgets' monthly totals, the documents
                                   worked out at the source, receipt records, the text read
                                   from receipts, thumbnails, and what has been applied;
@@ -444,14 +444,15 @@ preparer.
     running the exact MoolaKata release its source runs, so a copy is only ever shown by the
     code that wrote it, whichever releases the two servers run and as they move on.
     1. **The worker** is a sandboxed process, as the receipt reader is (S9.8.4): that
-       release's server and pages, with no network and nothing on disk but its link's copy
-       folder. It is installed from the release's **bundle** (S17.10.2), one per architecture,
-       which holds MoolaKata's wheel and every dependency's and is attested as the release's
-       images are, so a worker is installed from GitHub alone; the bundle is checked against
-       its attestation before it is installed. It serves the linked window (S12.10), through
-       this server, to the people the copy's shares name, and applies the copy's incoming
-       changes, which this server has checked and opened (S11.9.5.3); the copy's database is
-       its alone. It holds the copy's database key only while the copy is unlocked (S11.9.3).
+       release's server and pages, with no network and nothing on disk but its copies'
+       `database/` folders (S11.9.1), so a copy's receipts and inbox are out of its reach. It
+       is installed from the release's **bundle** (S17.10.2), one per architecture, which
+       holds MoolaKata's wheel and every dependency's and is attested as the release's images
+       are, so a worker is installed from GitHub alone; the bundle is checked against its
+       attestation before it is installed. It serves the linked window (S12.10), through this
+       server, to the people the copy's shares name, and applies the copy's incoming changes,
+       which this server has checked and opened (S11.9.5.3); the copy's database is its
+       alone. It holds the copy's database key only while the copy is unlocked (S11.9.3).
        One worker serves every link whose source runs that release; it starts when one of its
        copies is viewed or has changes to apply, and stops when none of its copies is open.
        1. **Its pages**: while the copy is unlocked, the window's page and every file it loads
