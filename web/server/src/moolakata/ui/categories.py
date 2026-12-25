@@ -11,7 +11,7 @@ from sqlalchemy import false, select
 
 from .. import activity
 from .. import categories as cats
-from ..errors import Problem, refuse
+from ..errors import Problem, refuse, refuse_all, text_problems
 from ..store import scoping
 from ..store.entities.accounts import Account, Category
 from ..store.entities.budgets import Budget, BudgetLine
@@ -140,10 +140,15 @@ def _read(ctx, cat_id: str) -> CategoryOut:
 # ---------- the save's kind ----------
 
 
+# A path's separator is never in a name (S7.2.3): a name with it would read as two.
+NO_CHEVRON = "Must not have ›."
+
+
 def _name(s, raw: str, parent_id: str | None, but: str | None = None) -> str:
     name = raw.strip()
-    if not name or len(name) > cats.NAME_MAX or "›" in name:
-        raise refuse("name", "name-invalid", "Must be a name of 1 to 60 characters, without ›.")
+    refuse_all(
+        text_problems("name", "name-invalid", name, cats.NAME_MAX, without={"›": NO_CHEVRON})
+    )
     if cats.name_taken(s, name, parent_id, but):
         where = "at the top level" if parent_id is None else "beside it"
         raise refuse("name", "name-taken", f"There is a category with this name {where} already.")
@@ -257,7 +262,8 @@ def _category_update(ctx, cat: Category, body: CategoryRecord) -> None:
             raise refuse(
                 "kind",
                 "category-kept",
-                "Can't change its kind: this category is counted by its own rules.",
+                f"Cannot change this category's kind: {cats.counted_in(cat)} is counted in it, "
+                "so its kind is kept.",
             )
         maker = cat.createdById == ctx.caller.id and not cat.builtIn
         if not ctx.caller.admin and not (maker and cat.id not in _used(s, [cat.id])):
@@ -315,7 +321,7 @@ def _category_delete(ctx, cat: Category) -> None:
         raise refuse(
             None,
             "category-kept",
-            "Can't delete it: this category is counted by its own rules, so it stays.",
+            f"Cannot delete this category: {cats.counted_in(cat)} is counted in it, so it is kept.",
         )
     if cat.id in _used(s, [cat.id]):
         mine, unseen = _counts(s, cat.id)
@@ -323,8 +329,8 @@ def _category_delete(ctx, cat: Category) -> None:
             None,
             "category-in-use",
             (
-                f"Can't delete it: it's in use ({uses_words(mine.count, unseen)}). An "
-                "admin can merge it into another category."
+                f"Cannot delete this category: it is in use ({uses_words(mine.count, unseen)}). "
+                "An admin can merge it into another category."
             ),
         )
     maker = cat.createdById == ctx.caller.id and not cat.builtIn

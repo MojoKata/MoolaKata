@@ -27,7 +27,11 @@ def answering(page, status: int, body_of) -> None:
     page.route("**/ui/api/save", fulfill)
 
 
-def refused(errors, code: str = "save-refused", detail: str = "Nothing was saved."):
+def refused(
+    errors,
+    code: str = "save-refused",
+    detail: str = "Nothing was saved: not every change is accepted.",
+):
     return lambda ops: {"status": 422, "code": code, "detail": detail, "errors": errors(ops)}
 
 
@@ -96,7 +100,8 @@ def test_a_profile_refused_whole_or_at_a_field_it_doesnt_draw_is_in_the_bar(brow
     name = page.input_value("#f-display-name")
     page.fill("#f-display-name", name + " B")
     answering(page, 403, lambda ops: {
-        "status": 403, "code": "read-only", "detail": "Nothing was saved.",
+        "status": 403, "code": "read-only",
+        "detail": "Nothing was saved: not every change is accepted.",
         "errors": [{"id": ops[0]["id"], "field": None, "code": "read-only",
                     "message": "This profile is read only."}]})  # fmt: skip
     page.click(f"{PROFILE} button.primary")
@@ -107,8 +112,8 @@ def test_a_profile_refused_whole_or_at_a_field_it_doesnt_draw_is_in_the_bar(brow
          "message": "Only an admin changes a username."}]))  # fmt: skip
     page.click(f"{PROFILE} button.primary")
     wait(page, f'{PROFILE} .info-bar:has-text("Only an admin")', problems)
-    # A field the form doesn't draw is named before its words (S12.15.4).
-    bar_under_heading(page, PROFILE, "Username: Only an admin changes a username.")
+    # A field the form does not draw, named by its words already: no label (S12.15.4).
+    bar_under_heading(page, PROFILE, "Only an admin changes a username.")
     assert [p for p in problems if not p.startswith(("403 for", "422 for"))] == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()

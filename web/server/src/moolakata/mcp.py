@@ -294,7 +294,7 @@ def _who(srv, request: Request) -> Who:
         raise Problem(
             401,
             "token-refused",
-            "An access token from Profile › Access tokens is needed, as a bearer token.",
+            "An access token is required, as a bearer token: make one in Profile › Access tokens.",
             headers={"WWW-Authenticate": 'Bearer realm="MoolaKata MCP"'},
         )
     t, user = found

@@ -520,7 +520,7 @@ def test_without_a_bearer_token_a_call_is_refused_saying_what_is_needed(server, 
         assert r.headers["www-authenticate"] == 'Bearer realm="MoolaKata MCP"'
         assert (r.json()["code"], r.json()["detail"]) == (
             "token-refused",
-            "An access token from Profile › Access tokens is needed, as a bearer token.",
+            "An access token is required, as a bearer token: make one in Profile › Access tokens.",
         )
     assert rpc(agent, secret, "ping").status_code == 200
 

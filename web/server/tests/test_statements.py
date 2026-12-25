@@ -727,7 +727,7 @@ def test_an_amount_signed_both_ways_is_refused(text):
     read over the other: it is refused."""
     with pytest.raises(ReadError) as refused:
         statements.parse_amount(text)
-    assert str(refused.value) == f"{text} has both a minus and CR."
+    assert str(refused.value) == f"{text} must have a minus or CR, not both."
 
 
 def test_a_statement_with_an_amount_signed_both_ways_is_refused_naming_its_line():
@@ -736,12 +736,14 @@ def test_a_statement_with_an_amount_signed_both_ways_is_refused_naming_its_line(
     with pytest.raises(ReadError) as refused:
         parse("Deposits\n09/03 PAYROLL 50.00\n09/05 RETURN -2.00 CR")
     assert str(refused.value) == (
-        "The line “09/05 RETURN -2.00 CR” can't be read: -2.00 CR has both a minus and CR."
+        "The line “09/05 RETURN -2.00 CR” can't be read: -2.00 CR must have a minus or CR, not "
+        "both."
     )
     with pytest.raises(ReadError) as refused:
         parse("Beginning Balance -100.00 CR\n09/03 PAYROLL 50.00")
     assert str(refused.value) == (
-        "The line “Beginning Balance -100.00 CR” can't be read: -100.00 CR has both a minus and CR."
+        "The line “Beginning Balance -100.00 CR” can't be read: -100.00 CR must have a minus or "
+        "CR, not both."
     )
 
 
@@ -752,7 +754,7 @@ def test_a_refused_lines_words_are_its_first_80_characters():
     with pytest.raises(ReadError) as refused:
         parse(f"Deposits\n  {line}  ")
     assert str(refused.value) == (
-        f"The line “{line[:80]}” can't be read: -2.00 CR has both a minus and CR."
+        f"The line “{line[:80]}” can't be read: -2.00 CR must have a minus or CR, not both."
     )
 
 

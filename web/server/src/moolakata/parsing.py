@@ -121,7 +121,7 @@ def text_layer(data: bytes, *, user: str) -> list[str] | None:
     if lines is None:
         return None
     if not isinstance(lines, list) or not all(isinstance(x, str) and len(x) <= 2000 for x in lines):
-        raise ReadError("the reader answered out of turn")
+        raise ReadError("the reader's answer is not in the form expected")
     return lines[:20_000]
 
 
@@ -131,7 +131,7 @@ def _parsed(out: dict) -> ParsedFile:
     try:
         return from_json(out.get("parsed"))
     except Malformed:
-        raise ReadError("the reader answered out of turn") from None
+        raise ReadError("the reader's answer is not in the form expected") from None
 
 
 def read_ofx(data: bytes, *, user: str) -> ParsedFile:
@@ -181,7 +181,7 @@ def propose_csv(data: bytes, trades: bool, *, user: str) -> dict:
         )
     )
     if not ok:
-        raise ReadError("the reader answered out of turn")
+        raise ReadError("the reader's answer is not in the form expected")
     return {
         "headers": p["headers"],
         "sample": p["sample"],

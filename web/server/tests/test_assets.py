@@ -857,14 +857,14 @@ def test_an_items_form_is_refused_at_every_field_at_once(jane):
              closingCosts="-0.01", valuation="spot", metal="tin", unitWeight="0",
              weightUnit="lb", purity="fine", sellPremium="100.01")  # fmt: skip
     assert refusals(r) == [
-        ("name", "name-invalid", "Must be a name of 1 to 120 characters."),
+        ("name", "name-invalid", "This field is required."),
         ("acquiredHow", "how-invalid", "Must be bought, a gift or inherited."),
         ("acquiredOn", "date-ahead", "Not after today."),
         ("costBasis", "amount-invalid", "Must be zero or more."),
         ("quantity", "quantity-invalid", "Must be more than zero."),
         ("insuredValue", "amount-invalid", "Must be zero or more."),
         ("metal", "metal-invalid", "Must be gold, silver, platinum or palladium."),
-        ("unitWeight", "weight-invalid", "Must be the weight of one unit."),
+        ("unitWeight", "weight-invalid", "Must be more than zero."),
         ("weightUnit", "unit-invalid", "Must be troy ounces, grams or kilograms."),
         ("purity", "purity-invalid", "Must be a fineness such as .9999, .925 or 22k."),
         ("sellPremium", "premium-invalid", "Must be between −50% and 100%."),
@@ -873,13 +873,13 @@ def test_an_items_form_is_refused_at_every_field_at_once(jane):
     ]
 
 
-NAME = ("name", "name-invalid", "Must be a name of 1 to 120 characters.")
+NAME = ("name", "name-invalid", "At most 120 characters.")
 VALUATION = ("valuation", "valuation-invalid", "Must be spot, valuations or depreciation.")
 PREMIUM = ("sellPremium", "premium-invalid", "Must be between −50% and 100%.")
 RATE = ("depreciationRate", "rate-invalid", "Must be a yearly percentage.")
 DEPRECIATED = {"valuation": "depreciation"}
 METAL = ("metal", "metal-invalid", "Must be gold, silver, platinum or palladium.")
-WEIGHT = ("unitWeight", "weight-invalid", "Must be the weight of one unit.")
+WEIGHT = ("unitWeight", "weight-invalid", "This field is required.")
 UNIT = ("weightUnit", "unit-invalid", "Must be troy ounces, grams or kilograms.")
 PURITY = ("purity", "purity-invalid", "Must be a fineness such as .9999, .925 or 22k.")
 

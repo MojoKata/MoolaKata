@@ -243,10 +243,10 @@ def _plan_refusals(**fields) -> list[tuple]:
         ),
         (
             {"name": "x" * 61},
-            [("name", "name-missing", "Must say what the occasion is, in up to 60 characters.")],
+            [("name", "name-missing", "At most 60 characters.")],
         ),
         ({"name": "Two\nlines"}, [("name", "name-invalid", "ONE_LINE")]),
-        ({"month": 0}, [("month", "date-invalid", "Must be a month and a day.")]),
+        ({"month": 0}, [("month", "date-invalid", "Must be a month from 1 to 12.")]),
         ({"month": 4, "day": 31}, [("day", "day-invalid", "Must be a day its month has.")]),
         ({"year": 1899}, [("year", "year-invalid", "Must be a year from 1900 to 2126.")]),
         ({"leadDays": 121}, [("leadDays", "lead-invalid", "Must be 0 to 120 days.")]),
@@ -367,8 +367,8 @@ def test_receivers_with_gifts_here_are_named_and_only_this_plans_live_gifts_coun
             "receivers",
             "receiver-has-gifts",
             (
-                f"Can't take them out: {names} have gifts in this "
-                "plan. Make them for the others first."
+                f"Cannot remove {names} from this plan's receivers: the plan has gifts for "
+                "them. Move those gifts to another receiver first."
             ),
         ),
     ]

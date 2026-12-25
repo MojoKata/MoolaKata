@@ -897,21 +897,22 @@ def test_a_trades_quantity_is_more_than_none_made_or_changed(server, frozen):
     make_user(server, "jane")
     c = sign_in(server, "jane")
     brk = new_account(c, name="Brokerage", type="brokerage")["id"]
-    words = "This field is required: a trade needs an instrument and a quantity."
+    words = "This field is required for a trade."
     for kind in ("buy", "sell"):
         t = add(c, brk, "-100.00", "2026-10-02", kind=kind, symbol="VTI", quantity="5",
                 price="20", fees="0")  # fmt: skip
         path = f"/ui/api/transactions/{t['id']}"
         none = ("quantity", "trade-incomplete", words)
         less = ("quantity", "quantity-invalid", "Must be more than none.")
-        for value, want in (("0", none), (None, none), ("-5", less)):
+        # A blank is missing; a 0 is given, and wrong (R3.11).
+        for value, want in (("0", less), (None, none), ("-5", less)):
             assert _errors(edit(c, "Txn", path, quantity=value)) == [want], (kind, value)
         r = make(c, "Txn", accountId=brk, date="2026-10-02", amount="-100.00", kind=kind,
                  symbol="VTI", quantity="-5", price="20", fees="0")  # fmt: skip
         assert _errors(r) == [("quantity", "quantity-invalid", "Must be more than none.")], kind
     cash = add(c, brk, "500.00", "2026-10-02", kind="deposit")
     r = edit(c, "Txn", f"/ui/api/transactions/{cash['id']}", kind="buy", fees="0")
-    assert _errors(r) == [("symbol", "trade-incomplete", words)]
+    assert _errors(r) == [("symbol", "trade-incomplete", words), none]
 
 
 def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, frozen):

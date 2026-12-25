@@ -69,10 +69,10 @@ def check_models() -> dict[str, Path]:
     for key, (name, digest) in MODELS.items():
         path = folder / name
         if not path.exists():
-            raise ReadError(f"the OCR model {name} is missing")
+            raise ReadError(f"the OCR model {name} is not installed")
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ReadError(
-                f"the OCR model {name} differs from the one this release was built with"
+                f"the OCR model {name} does not match the one this release was built with"
             )
         out[key] = path
     return out
@@ -270,7 +270,7 @@ def read(data: bytes, media_type: str, pages: int = MAX_PAGES, check: bool = Fal
         pi_heif.register_heif_opener()
         img = Image.open(io.BytesIO(data))
         if img.size[0] * img.size[1] > MAX_PIXELS:
-            raise ReadError("the image is larger than 40 million pixels")
+            raise ReadError("the image is too large (over 40 million pixels)")
         img.load()
     except ReadError:
         raise

@@ -347,7 +347,7 @@ def test_count_in_my_totals_is_set_once_per_account_and_stays_with_it(server):
     _refused(create(c["john"], "CntAc", accountId=hers["id"], counted=False), 409, "accountId",
              "counted-set", "Already set: change it.")  # fmt: skip
     _refused(change(c["john"], "CntAc", mine, accountId=other["id"]), 422, "accountId",
-             "counted-fixed", "Can't move it to another account.")  # fmt: skip
+             "counted-fixed", "Cannot move this choice to another account.")  # fmt: skip
     mine = saved(change(c["john"], "CntAc", mine, counted=False))
     assert mine["counted"] is False
     r = change(c["bart"], "CntAc", mine, counted=True)
@@ -644,7 +644,7 @@ def test_more_sent_to_a_linked_server_needs_the_password_again(server):
     bea, _ = _linked_user(server, "Bea")
     beas = saved(create(c["jane"], "AcShr", targetId=a["id"], userId=bea, allow="read"))
     stale(server)
-    again = (403, None, "reauth-required", "Enter your password again to do this.")
+    again = (403, None, "reauth-required", "Your password is required again to do this.")
     _refused(create(c["jane"], "AcShr", targetId=a["id"], userId=ann, allow="read"), *again)
     saved(create(c["jane"], "AcShr", targetId=a["id"], userId=u["john"].id, allow="read"))
     beas = saved(change(c["jane"], "AcShr", beas, includeReceipts=False))

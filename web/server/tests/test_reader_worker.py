@@ -124,7 +124,7 @@ def test_an_import_is_parsed_in_the_worker_and_answered_as_json():
     parsed = worker.handle({"op": "ofx"}, qfx)["parsed"]
     assert (parsed["format"], parsed["institution"], len(parsed["rows"])) == ("ofx", "UMB", 8)
     got = worker.handle({"op": "ofx"}, b"not an ofx")
-    assert got == {"error": "This is not an OFX or QFX file MoolaKata can read (OFXHeaderError)."}
+    assert got == {"error": "This file cannot be read as OFX or QFX (OFXHeaderError)."}
     data = (FIXTURES / "chase-card.csv").read_bytes()
     proposal = worker.handle({"op": "csv-propose"}, data)["proposal"]
     assert proposal["headers"][0] == "Transaction Date"

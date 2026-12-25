@@ -12,7 +12,7 @@ from sqlalchemy import false, select
 
 from .. import access, activity, assets, clock, loans, people, receipts, valuation
 from ..access import Perms
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
+from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..store import scoping, views
 from ..store.entities.accounts import Account, Loan
 from ..store.entities.assets import Improvement, Item, ItemValuation, ResidencePeriod
@@ -406,8 +406,7 @@ def _values(body: ItemIn, account_type: str) -> dict:
     """The item's columns from the form, or every refusal at once."""
     e: list[FieldError] = []
     name = body.name.strip()
-    if not name or len(name) > 120:
-        e.append(FieldError("name", "name-invalid", "Must be a name of 1 to 120 characters."))
+    e += text_problems("name", "name-invalid", name, 120)
     if body.acquiredHow not in HOW:
         e.append(FieldError("acquiredHow", "how-invalid", "Must be bought, a gift or inherited."))
     if body.acquiredOn > clock.today():
@@ -440,8 +439,10 @@ def _values(body: ItemIn, account_type: str) -> dict:
             e.append(
                 FieldError("metal", "metal-invalid", "Must be gold, silver, platinum or palladium.")
             )
-        if body.unitWeight is None or body.unitWeight <= 0:
-            e.append(FieldError("unitWeight", "weight-invalid", "Must be the weight of one unit."))
+        if body.unitWeight is None:
+            e.append(FieldError("unitWeight", "weight-invalid", "This field is required."))
+        elif body.unitWeight <= 0:
+            e.append(FieldError("unitWeight", "weight-invalid", "Must be more than zero."))
         if body.weightUnit not in assets.OUNCES:
             e.append(
                 FieldError("weightUnit", "unit-invalid", "Must be troy ounces, grams or kilograms.")

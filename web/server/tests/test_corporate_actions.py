@@ -8,7 +8,7 @@ from conftest import make_user, sign_in
 from edits import create, saved
 from test_accounts import add, new_account
 
-from moolakata import clock
+from moolakata import clock, corporate
 
 T0 = dt.datetime(2026, 10, 13, 12, tzinfo=dt.UTC)
 
@@ -85,7 +85,7 @@ def test_a_spin_off_or_a_merger_into_shares_is_refused_without_its_ratio(jane, k
     paid in shares, never read as one for one."""
     a, fb = _holding(jane)
     assert _refused(_action(jane, a, fb, kind, **fields)) == [
-        ("ratio", "ratio-invalid", "Must be the new shares for each one held, such as 2 or 0.5.")
+        ("ratio", "ratio-invalid", corporate.RATIO_REQUIRED[kind])
     ]
 
 
@@ -108,11 +108,7 @@ def test_a_spin_offs_basis_share_is_more_than_0_and_less_than_100_percent(jane, 
         assert saved(r)["basisShare"] == share
     else:
         assert _refused(r) == [
-            (
-                "basisShare",
-                "share-invalid",
-                "Must be the basis that moves, in percent, such as 13.65.",
-            )
+            ("basisShare", "share-invalid", "Must be more than 0% and less than 100%.")
         ]
 
 
@@ -126,9 +122,7 @@ def test_a_merger_paid_in_cash_and_shares_asks_a_new_shares_price_above_0(jane, 
     if taken:
         assert saved(r)["newPrice"] == price
     else:
-        assert _refused(r) == [
-            ("newPrice", "price-missing", "Must be a new share's price that day, for the gain.")
-        ]
+        assert _refused(r) == [("newPrice", "price-missing", "Must be more than zero.")]
 
 
 def _made(server, act) -> list[tuple]:

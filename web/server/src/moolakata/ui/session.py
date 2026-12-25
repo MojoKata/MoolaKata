@@ -210,7 +210,11 @@ def sign_in(body: SignIn, request: Request):
             else:
                 failed = False
                 if not user.active:
-                    raise Problem(403, "account-disabled", "This account is disabled.")
+                    raise Problem(
+                        403,
+                        "account-disabled",
+                        "This account is disabled: ask an admin to enable it.",
+                    )
                 if fresh:
                     user.passwordHash = fresh
                 if twostep.is_on(user):
@@ -252,7 +256,9 @@ def sign_in_code(body: TwoStepCode, request: Request):
         with srv.db.tx(unscoped="sign-in: a two-step code") as s:
             user = twostep.pending_user(s, body.token)
             if not user.active or user.deleted:
-                raise Problem(403, "account-disabled", "This account is disabled.")
+                raise Problem(
+                    403, "account-disabled", "This account is disabled: ask an admin to enable it."
+                )
             how = twostep.check_code(s, srv.keys.secrets, user, body.code)
             if how is None:
                 count_failure(s, guard, login, address, user)

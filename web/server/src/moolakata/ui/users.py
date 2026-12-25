@@ -276,7 +276,7 @@ def _user_update(ctx, u: User, body: UserRecord) -> None:
         raise refuse(
             min(theirs),
             "own-profile",
-            "Can't change it: a user's profile is theirs to change.",
+            "Cannot change this user's profile: it is theirs to change.",
             403,
         )
     c, s = _admin_ctx(ctx), ctx.s
@@ -330,7 +330,7 @@ def _group_update(ctx, g: Group, body: GroupRecord) -> None:
         raise refuse(
             field,
             "group-built-in",
-            "Can't change it: the Admins group keeps its name and stays active.",
+            "Cannot rename the Admins group or make it inactive: it is built in.",
         )
     # update_group finds what changed itself: the same name or flag changes nothing.
     accounts.update_group(ctx.s, c.user, g, body.name, body.active, members)

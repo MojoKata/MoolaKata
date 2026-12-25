@@ -55,8 +55,10 @@ def compile_pattern(text: str) -> Any:
     """A rule's payee pattern: None for plain text, else its regular expression in RE2's
     syntax. Refused when it is empty, too long or doesn't compile."""
     t = text.strip()
-    if not t or len(t) > MAX_PATTERN:
-        raise Invalid(f"Some text of the payee, at most {MAX_PATTERN} characters.")
+    if not t:
+        raise Invalid("This field is required.")
+    if len(t) > MAX_PATTERN:
+        raise Invalid(f"At most {MAX_PATTERN} characters.")
     if not t.lower().startswith("re:"):
         return None
     body = t[3:].strip()

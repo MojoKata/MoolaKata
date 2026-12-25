@@ -271,14 +271,16 @@ def test_the_shipped_models_are_the_pinned_ones():
 def test_a_model_missing_or_not_the_pinned_one_is_refused(monkeypatch, tmp_path):
     """S9.8.2.3: the models are checked against their SHA-256 before they are loaded."""
     monkeypatch.setattr(ocr, "models_dir", lambda: tmp_path)
-    with pytest.raises(ocr.ReadError, match=r"^the OCR model PP-OCRv6_det_small\.onnx is missing$"):
+    with pytest.raises(
+        ocr.ReadError, match=r"^the OCR model PP-OCRv6_det_small\.onnx is not installed$"
+    ):
         ocr.check_models()
     for name, _ in ocr.MODELS.values():
         (tmp_path / name).write_bytes(b"not a model")
     with pytest.raises(
         ocr.ReadError,
         match=(
-            r"^the OCR model PP-OCRv6_det_small\.onnx differs from the one this release was "
+            r"^the OCR model PP-OCRv6_det_small\.onnx does not match the one this release was "
             r"built with$"
         ),
     ):
@@ -302,7 +304,7 @@ def test_what_the_reader_cant_open_is_refused_in_words_safe_to_show():
         assert str(e.value) == why
     with pytest.warns(Image.DecompressionBombWarning), pytest.raises(ocr.ReadError) as e:
         ocr.read(huge_png(10_000, 5_000), "image/png")
-    assert str(e.value) == "the image is larger than 40 million pixels"
+    assert str(e.value) == "the image is too large (over 40 million pixels)"
 
 
 def test_a_blank_image_reads_no_lines():
@@ -323,7 +325,7 @@ def test_an_image_of_40_million_pixels_is_opened_and_one_more_is_refused():
     assert str(e.value) == "the image can't be opened (OSError)"
     with pytest.warns(Image.DecompressionBombWarning), pytest.raises(ocr.ReadError) as e:
         ocr.read(huge_png(40_000_001, 1), "image/png")
-    assert str(e.value) == "the image is larger than 40 million pixels"
+    assert str(e.value) == "the image is too large (over 40 million pixels)"
 
 
 def test_the_engine_switches_onnxruntime_telemetry_off(monkeypatch):
@@ -992,7 +994,7 @@ def test_text_and_scan_disagreeing_flag_the_total_until_someone_confirms_it(serv
     blank = (
         "amount",
         "total-check-blank",
-        "This field is required: pick or type the total to confirm it.",
+        "This field is required to confirm the receipt's total.",
     )
     refused(change(c, "Rcpt", got, amount=None, totalChecked=True), *blank)
     assert change(c, "Rcpt", got, amount=None).status_code == 200
@@ -1026,7 +1028,7 @@ def test_a_receipt_whose_file_was_pruned_is_never_left_reading(server, admin_cli
         )
     r = c.post(f"/ui/api/receipts/{rid}/read")
     assert (r.status_code, r.json()["code"]) == (409, "file-pruned")
-    assert r.json()["detail"] == "Its file was pruned on Oct 1, 2026."
+    assert r.json()["detail"] == "Cannot read this receipt: its file was pruned on Oct 1, 2026."
     assert save_settings(admin_client, {"readReceipts": False}).status_code == 200
     assert c.post(f"/ui/api/receipts/{rid}/read").json()["code"] == "file-pruned"
     assert save_settings(admin_client, {"readReceipts": True}).status_code == 200
@@ -1211,7 +1213,10 @@ def test_an_answer_out_of_shape_is_refused(monkeypatch):
     monkeypatch.setattr(
         w, "call", lambda *a, **k: {"lines": ["ok", 7], "method": "ocr", "engine": "x"}
     )
-    assert w.read(b"", "image/png", user="User_a") == ("error", "the reader answered out of turn")
+    assert w.read(b"", "image/png", user="User_a") == (
+        "error",
+        "the reader's answer is not in the form expected",
+    )
     good = {"text": "72.34", "scan": None, "agrees": False}
     for check in (
         "yes",
@@ -1451,7 +1456,9 @@ def test_the_quick_worker_answering_an_error_or_nothing_is_told_as_the_reader_te
     assert parsing.text_layer(b"", user="User_a") is None, "no text layer worth reading"
     for lines in ("one line", ["x" * 2001], [None]):
         answering({"lines": lines})
-        with pytest.raises(parsed.ReadError, match="the reader answered out of turn"):
+        with pytest.raises(
+            parsed.ReadError, match="the reader's answer is not in the form expected"
+        ):
             parsing.text_layer(b"", user="User_a")
 
 

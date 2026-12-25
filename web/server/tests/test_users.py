@@ -1009,13 +1009,10 @@ def test_the_first_admins_refusals_come_at_once_each_at_its_field_with_the_words
     with pytest.raises(Problem) as e, store.db.tx(unscoped="test") as s:
         accounts.make_first_admin(s, name, "other", "nope", short)
     p = e.value
-    assert (p.status, p.code, p.detail) == (
-        422,
-        "name-invalid",
-        "Must be your name, at most 80 characters.",
-    )
+    words = "This field is required." if not name else "At most 80 characters."
+    assert (p.status, p.code, p.detail) == (422, "name-invalid", words)
     assert [(f.field, f.code, f.message) for f in p.errors] == [
-        ("displayName", "name-invalid", "Must be your name, at most 80 characters."),
+        ("displayName", "name-invalid", words),
         ("sex", "sex-invalid", "Must be female or male."),
         ("password", *short.problem),
         ("email", "email-invalid", "Must be an email address."),
@@ -1048,8 +1045,8 @@ def test_the_once_published_password_is_refused_only_at_the_welcome(store):
     [
         ("N" * 80, None),
         (" " + "N" * 80 + " ", None),
-        ("N" * 81, "Must be a name of 1 to 80 characters."),
-        ("  ", "Must be a name of 1 to 80 characters."),
+        ("N" * 81, "At most 80 characters."),
+        ("  ", "This field is required."),
         ("Pat\tTester", ONE_LINE),
     ],
 )
@@ -1766,9 +1763,7 @@ def test_a_group_named_blank_is_refused_at_its_name_and_made_nowhere(server):
         accounts.create_group(
             s, accounts.by_login(s, "admin"), "", [], group_id=ids.new_id("Group")
         )
-    assert e.value.errors == [
-        FieldError("name", "name-invalid", "Must be a name of 1 to 80 characters.")
-    ]
+    assert e.value.errors == [FieldError("name", "name-invalid", "This field is required.")]
     assert _new_activity(server, before) == []
 
 

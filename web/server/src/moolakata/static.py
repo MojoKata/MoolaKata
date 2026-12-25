@@ -90,7 +90,7 @@ class Static:
             raise Problem(
                 404,
                 "old-version",
-                "The app was upgraded; reload the page.",
+                "This page is not from the app's current version: reload it.",
                 headers={"Cache-Control": "no-store"},
             )
         target = pages.served(self.ui, rel)

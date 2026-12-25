@@ -174,15 +174,8 @@ def make_first_admin(
 
     if has_users(s):
         raise Problem(409, "admin-exists", "This server's admin is set up already: sign in.")
-    errors = _setup_problems(s, password, email, sex)
+    errors = _name_problems(display_name) + _setup_problems(s, password, email, sex)
     name = (display_name or "").strip()
-    if not name or len(name) > 80:
-        errors.insert(
-            0,
-            FieldError("displayName", "name-invalid", "Must be your name, at most 80 characters."),
-        )
-    elif people.CONTROL.search(name):
-        errors.insert(0, FieldError("displayName", "name-invalid", people.ONE_LINE))
     if errors:
         raise Problem(422, errors[0].code, errors[0].message, errors)
     at = now()
@@ -278,14 +271,9 @@ def _username_problems(s: Db, username: str) -> list[FieldError]:
 
 
 def _name_problems(name: str, field: str = "displayName") -> list[FieldError]:
-    from ..people import CONTROL, ONE_LINE
+    from ..people import name_problems
 
-    name = (name or "").strip()
-    if not name or len(name) > 80:
-        return [FieldError(field, "name-invalid", "Must be a name of 1 to 80 characters.")]
-    if CONTROL.search(name):
-        return [FieldError(field, "name-invalid", ONE_LINE)]
-    return []
+    return name_problems(field, "name-invalid", name)
 
 
 # ---------- invitations (S10.1.3) ----------
@@ -735,8 +723,8 @@ def update_user(
                 "email",
                 "email-change-by-user",
                 (
-                    "Can't change it here: once a user has joined, they change their "
-                    "own email address."
+                    "Cannot change this user's email address here: once a user has joined, "
+                    "only they change it."
                 ),
                 409,
             )

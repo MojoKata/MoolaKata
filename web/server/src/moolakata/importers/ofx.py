@@ -94,8 +94,8 @@ def _splits(root) -> None:
             continue
         ratio = ":".join(f or "blank" for f in figures)
         raise ReadError(
-            f"{names.get(key) or key}'s split gives {ratio}. Record it on Positions, or fix "
-            "the file."
+            f"{names.get(key) or key}'s split of {ratio} cannot be applied: fix the file, or "
+            "record the split on Positions."
         )
 
 
@@ -157,16 +157,15 @@ def read(data: bytes) -> ParsedFile:
     except ReadError:
         raise
     except Exception as e:
-        raise ReadError(
-            f"This is not an OFX or QFX file MoolaKata can read ({type(e).__name__})."
-        ) from None
+        raise ReadError(f"This file cannot be read as OFX or QFX ({type(e).__name__}).") from None
     dates = RawDates(tree.getroot())
     statements = list(ofx.statements)
     if not statements:
         raise ReadError("The file holds no statement.")
     if len(statements) > 1:
         raise ReadError(
-            "The file holds statements for several accounts; download one account at a time."
+            "Only one account can be imported at a time, and this file holds statements for "
+            "several: download each account on its own."
         )
     st = statements[0]
     out = ParsedFile(format="ofx")
@@ -246,8 +245,8 @@ def _securities(ofx, out: ParsedFile, dates: RawDates) -> None:
             # read as the usual 100 (R3.11).
             if not s.shperctrct:
                 raise ReadError(
-                    f"The option {symbol or info.secname} holds 0 shares a contract (its "
-                    "SHPERCTRCT). Fix the file, or record it on Positions."
+                    f"The option {symbol or info.secname} has no shares a contract (its "
+                    "SHPERCTRCT is 0): fix the file, or record the option on Positions."
                 )
             multiplier = int(s.shperctrct)
         out.securities[info.secid.uniqueid] = Security(

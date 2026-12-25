@@ -166,7 +166,9 @@ def app(pages: dict | None = None) -> FastAPI:
         release, kept a year as its files are."""
         if release != version:
             # A page of the release its source ran before: the window reloads it.
-            return _missing("old-version", "Its household updated MoolaKata; reload the page.")
+            return _missing(
+                "old-version", "This page is not from the household's current release: reload it."
+            )
         target = pages_rules.served(ui, rel) if ui is not None else None
         if target is None:
             return _missing()

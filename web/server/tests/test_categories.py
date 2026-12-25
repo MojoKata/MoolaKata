@@ -502,7 +502,7 @@ def answer(r) -> tuple:
 
 
 TOP_TAKEN = "There is a category with this name at the top level already."
-NAME_WORDS = "Must be a name of 1 to 60 characters, without ›."
+NAME_WORDS = "This field is required."
 TWO_LEVELS = "Must be a top-level category: categories have two levels."
 YEARS = "Must be a whole number of years, from 1."
 
@@ -615,7 +615,8 @@ def test_what_a_change_refused_says(people):
                 422,
                 "kind",
                 "category-kept",
-                "Can't change its kind: this category is counted by its own rules.",
+                "Cannot change this category's kind: a gift plan's spending is counted in it, "
+                "so its kind is kept.",
             ),
         ),
         (
@@ -662,7 +663,8 @@ def test_what_a_delete_refused_says(people):
                 422,
                 None,
                 "category-kept",
-                "Can't delete it: this category is counted by its own rules, so it stays.",
+                "Cannot delete this category: a gift plan's spending is counted in it, so it is "
+                "kept.",
             ),
         ),
         (
@@ -673,7 +675,7 @@ def test_what_a_delete_refused_says(people):
                 None,
                 "category-in-use",
                 (
-                    "Can't delete it: it's in use (1 use you can't see). An "
+                    "Cannot delete this category: it is in use (1 use you can't see). An "
                     "admin can merge it into another category."
                 ),
             ),
@@ -971,12 +973,12 @@ def test_a_refused_delete_counts_both(people):
     new(john, "Inside", parentId=pets["id"])
     r = remove(people["admin"], "Cat", row(people["admin"], pets["id"]))
     assert r.json()["errors"][0]["message"] == (
-        "Can't delete it: it's in use (1 use you can see, and 1 you can't)."
+        "Cannot delete this category: it is in use (1 use you can see, and 1 you can't)."
         " An admin can merge it into another category."
     )
     r = remove(john, "Cat", row(john, pets["id"]))
     assert r.json()["errors"][0]["message"].startswith(
-        "Can't delete it: it's in use (1 use you can see, and 1"
+        "Cannot delete this category: it is in use (1 use you can see, and 1"
     )
 
 

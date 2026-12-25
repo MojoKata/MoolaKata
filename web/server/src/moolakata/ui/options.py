@@ -11,7 +11,7 @@ from pydantic import BeforeValidator, WithJsonSchema
 from sqlalchemy import select
 
 from .. import access, activity, money, options, washes
-from ..errors import FieldError, Problem, not_of_kind, refuse, refuse_all
+from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
 from ..ledger import types as atypes
 from ..said import said
 from ..store.entities.accounts import Account, CorporateAction, Instrument, Transaction
@@ -46,24 +46,32 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
             e.append(FieldError("right", "right-invalid", "Must be a call or a put."))
         # The underlying is found or made in capitals (repo.instrument): msft is MSFT.
         underlying = (body.symbol or "").strip()
-        if not underlying or len(underlying) > 12:
-            e.append(
-                FieldError(
-                    "symbol", "symbol-invalid", "Must be the underlying's symbol, such as MSFT."
-                )
-            )
-        if body.strike is None or body.strike <= 0:
+        e += text_problems("symbol", "symbol-invalid", underlying, 12)
+        if body.strike is None:
+            e.append(FieldError("strike", "strike-invalid", REQUIRED))
+        elif body.strike <= 0:
             e.append(FieldError("strike", "strike-invalid", "Must be more than zero."))
+    # A blank is missing, and nothing else is said of it; a value given has each of its
+    # problems said (R3.11).
     contracts = body.quantity
-    if contracts is None or contracts <= 0 or contracts != contracts.to_integral_value():
-        e.append(
-            FieldError("quantity", "contracts-invalid", "Must be a whole number of contracts.")
-        )
-    if body.price is None or body.price < 0:
+    if contracts is None:
+        e.append(FieldError("quantity", "contracts-invalid", REQUIRED))
+    else:
+        if contracts <= 0:
+            e.append(FieldError("quantity", "contracts-invalid", "Must be more than zero."))
+        if contracts != contracts.to_integral_value():
+            e.append(
+                FieldError("quantity", "contracts-invalid", "Must be a whole number of contracts.")
+            )
+    if body.price is None:
+        e.append(FieldError("price", "premium-invalid", REQUIRED))
+    elif body.price < 0:
         e.append(FieldError("price", "premium-invalid", "Must be zero or more, a share."))
     # A blank is refused, never read as no fees (R3.11): 0 is typed.
     fees = body.fees
-    if fees is None or fees < 0:
+    if fees is None:
+        e.append(FieldError("fees", "fees-invalid", REQUIRED))
+    elif fees < 0:
         e.append(FieldError("fees", "fees-invalid", "Must be zero or more."))
     expiry = given.expiry if given is not None else body.expiry
     if expiry is None:

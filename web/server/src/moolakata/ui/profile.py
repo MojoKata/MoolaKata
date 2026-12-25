@@ -11,7 +11,7 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, people, settings, timezones
 from ..auth import passwords, sessions, twostep
 from ..auth import users as accounts
-from ..errors import Problem, refuse
+from ..errors import Problem, refuse, refuse_all
 from ..people import tree
 from ..store.entities.users import OneTimeToken, User, UserTimeZone
 from ..store.sortings import ordered
@@ -264,10 +264,7 @@ def change(s, u: User, body, sent: set[str]) -> None:
         _show(s, u, body.shownProjectionIds)
     if "displayName" in sent:
         name = body.displayName.strip()
-        if not name or len(name) > 80:
-            raise refuse("displayName", "name-invalid", "Must be a name of 1 to 80 characters.")
-        if people.CONTROL.search(name):
-            raise refuse("displayName", "name-invalid", people.ONE_LINE)
+        refuse_all(people.name_problems("displayName", "name-invalid", name))
         if name != u.displayName:
             accounts.rename(s, u, name)
         fields.append("displayName")
@@ -451,7 +448,7 @@ def _zone_kept(ctx, row, body=None) -> None:
     raise refuse(
         None,
         "time-zone-kept",
-        "Can't change it: choose another time zone, from a date, to replace it.",
+        "Cannot change this time zone: choose another one, from a date, to replace it.",
     )
 
 

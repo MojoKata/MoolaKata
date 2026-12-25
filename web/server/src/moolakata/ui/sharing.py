@@ -528,7 +528,7 @@ def _counted_editable(ctx, record_id: str) -> CountedAccount:
 
 def _counted_update(ctx, row: CountedAccount, body: CountedRecord) -> None:
     if body.accountId != row.accountId:
-        raise refuse("accountId", "counted-fixed", "Can't move it to another account.")
+        raise refuse("accountId", "counted-fixed", "Cannot move this choice to another account.")
     row.counted = body.counted
 
 

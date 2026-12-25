@@ -17,7 +17,7 @@ from moolakata.store.repos import ledger
 DAY = dt.date(2026, 10, 1)
 CALL = "AAPL261218C00250000"  # AAPL 18 Dec 26 250 C
 PUT = "AAPL261218P00250000"  # AAPL 18 Dec 26 250 P
-REFUSED = " Fix the file, or record it on Positions."
+REFUSED = ": fix the file, or record it on Positions."
 
 
 @pytest.fixture
@@ -52,8 +52,8 @@ def test_a_files_buy_to_open_meeting_its_contract_held_short_refuses_the_file(bo
     with pytest.raises(ReadError) as refused:
         _import(book, _open("buy-to-open", DAY, CALL, 1, "O2"), name="b.ofx")
     assert str(refused.value) == (
-        "AAPL 18 Dec 26 250 C bought to open on Oct 1, 2026 while the account is short 1 of it."
-        + REFUSED
+        "AAPL 18 Dec 26 250 C cannot be bought to open on Oct 1, 2026 while the account is short "
+        "1 of it" + REFUSED
     )
 
 
@@ -63,8 +63,8 @@ def test_a_files_sell_to_open_meeting_its_contract_held_long_refuses_the_file(bo
     with pytest.raises(ReadError) as refused:
         _import(book, _open("sell-to-open", DAY, PUT, 1, "O2"), name="b.ofx")
     assert str(refused.value) == (
-        "AAPL 18 Dec 26 250 P sold to open on Oct 1, 2026 while the account is long 2 of it."
-        + REFUSED
+        "AAPL 18 Dec 26 250 P cannot be sold to open on Oct 1, 2026 while the account is long 2 "
+        "of it" + REFUSED
     )
 
 

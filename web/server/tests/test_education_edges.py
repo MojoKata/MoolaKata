@@ -898,7 +898,8 @@ def test_a_tags_deposit_is_changed_on_the_transactions_tab_each_refused_at_its_f
     other = add(jane, acct["id"], "80.00", "2026-03-02")
     for field, value in (("transactionId", other["id"]), ("date", "2026-02-02"), ("amount", "5")):
         refused(change(jane, "Cntrb", tag_, **{field: value}), field, "contribution-fixed",
-                "Can't change it here: change the deposit on the Transactions tab.")  # fmt: skip
+                "Cannot change this contribution's deposit here: change it on the "
+                "Transactions tab.")  # fmt: skip
 
 
 def test_an_owners_tag_is_changed_to_a_person_or_a_user_the_writer_sees(server, jane):

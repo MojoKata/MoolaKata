@@ -408,7 +408,7 @@ def test_a_lump_sum_half_filled_is_left_out_then_refused_at_its_row(browser, hou
     page.click(f'{SAVED} button:has-text("Save Plan")')
     wait(page, "#x-lump-amount-0-err", problems)
     said = page.locator("#x-lump-amount-0-err").inner_text()
-    assert said == "This field is required, or remove the lump sum."
+    assert said == "This field is required for a lump sum."
     assert page.locator("#x-lump-date-0-err, #x-lump-amount-1-err").count() == 0
     saved_plans = h.c.get(f"/ui/api/accounts/{a['id']}/loan/plans").json()["items"]
     assert [p["name"] for p in saved_plans] == []

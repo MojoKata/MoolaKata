@@ -87,6 +87,12 @@ def test_a_sweeps_reinvested_income_is_interest(server):
         ("interest", "3.10", "SWEEP", None),
         ("reinvest", "-3.10", "SWEEP", None),
     ]
+    # Its figures are the reinvestment's, refused in the words of the row it is (R3.11).
+    r = change(c, "Txn", _income(c, a), amount="4.00")
+    assert [e["message"] for e in r.json()["errors"]] == [
+        "Cannot change this interest payment's figures: it came with the reinvestment of SWEEP "
+        "on Sep 30, 2026. Change the reinvestment, and this interest payment changes with it."
+    ]
 
 
 def test_a_reinvestment_is_refused_from_a_cent_in_and_kept_at_none(server):

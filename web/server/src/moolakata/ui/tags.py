@@ -139,13 +139,13 @@ def _one(s, user_id: str, tag_id: str) -> TagOut:
 
 
 def _on_read_only(held: dict[str, int]) -> str:
-    """*On 3 transactions and 1 receipt you can only read*."""
+    """*on 3 transactions and 1 receipt you can only read*."""
     parts = [
         f"{n} {kind}{'' if n == 1 else 's'}"
         for kind, n in (("transaction", held["transaction"]), ("receipt", held["receipt"]))
         if n
     ]
-    return f"On {' and '.join(parts)} you can only read"
+    return f"on {' and '.join(parts)} you can only read"
 
 
 @router.post("/tags/{tag_id}/public", response_model=TagOut)
@@ -167,7 +167,8 @@ def make_public(
             raise refuse(
                 None,
                 "tag-on-read-only",
-                f"Can't make it public. {_on_read_only(held)}: take it off them first.",
+                f"Cannot make this tag public: it is {_on_read_only(held)}. Take it off them "
+                "first.",
                 409,
             )
         into = tags.made_public(s, t, c.id)
@@ -201,7 +202,7 @@ def _update(ctx, t: Tag, body: TagRecord) -> None:
             "tag-kind-fixed",
             "Can't make a public tag private."
             if t.public
-            else "Can't make it public here: Make Public does.",
+            else "Cannot make this tag public by saving it: use Make Public.",
         )
     name = tags.clean(body.name)
     if name != t.name:

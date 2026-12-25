@@ -460,13 +460,14 @@ def test_a_mergers_cash_is_asked_of_every_merger(server, jane, symbol, cash, ref
         assert (first["field"], first["code"]) == ("cashPerShare", refused)
         said = {
             (
-                True,
-                "cash-missing",
-            ): "This field is required: 0 for a merger paid all in shares.",
-            (False, "cash-missing"): "Must be what each share was paid.",
-            (True, "cash-invalid"): "Must be zero or more.",
+                "MSFT",
+                None,
+            ): "This field is required for a merger (0 when it was paid all in shares).",
+            ("MSFT", "-1"): "Must be zero or more.",
+            (None, None): "This field is required for a merger paid in cash.",
+            (None, "0"): "Must be more than zero for a merger paid all in cash.",
         }
-        assert first["message"] == said[(symbol is not None, refused)]
+        assert first["message"] == said[(symbol, cash)]
         return
     assert r.status_code == 200, r.text
     lots, disposals = _lots(server, a)
@@ -755,26 +756,31 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
             {"kind": "split"},
             "ratio",
             "ratio-invalid",
-            "Must be the new shares for each one held, such as 2 or 0.5.",
+            "This field is required for a split.",
         ),
         (
             {"kind": "split", "ratio": "0"},
             "ratio",
             "ratio-invalid",
-            "Must be the new shares for each one held, such as 2 or 0.5.",
+            "Must be more than zero.",
         ),
         (
             {"kind": "split", "ratio": "-2"},
             "ratio",
             "ratio-invalid",
-            "Must be the new shares for each one held, such as 2 or 0.5.",
+            "Must be more than zero.",
         ),
-        ({"kind": "symbol-change"}, "newSymbol", "symbol-missing", "This field is required."),
+        (
+            {"kind": "symbol-change"},
+            "newSymbol",
+            "symbol-missing",
+            "This field is required for a symbol change.",
+        ),
         (
             {"kind": "symbol-change", "newSymbol": "  "},
             "newSymbol",
             "symbol-missing",
-            "This field is required.",
+            "This field is required for a symbol change.",
         ),
         (
             {"kind": "symbol-change", "newSymbol": "twtr"},
@@ -792,7 +798,7 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
             {"kind": "spin-off", "ratio": "1", "basisShare": "10"},
             "newSymbol",
             "symbol-missing",
-            "This field is required.",
+            "This field is required for a spin-off.",
         ),
     ],
 )

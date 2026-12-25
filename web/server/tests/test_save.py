@@ -580,7 +580,7 @@ def test_a_record_only_the_server_makes_is_refused(admin_client, monkeypatch):
     r = post(admin_client, [create("Price", new("Price"), name="A close")])
     assert r.status_code == 403
     assert r.json()["errors"][0]["code"] == "server-only"
-    assert r.json()["errors"][0]["message"] == "Only MoolaKata itself makes these."
+    assert r.json()["errors"][0]["message"] == "Only the server itself makes records of this kind."
 
 
 def test_a_record_only_admins_make_is_refused_to_anyone_else(admin_client, server, monkeypatch):
@@ -663,7 +663,7 @@ def test_a_change_names_its_record_by_its_id_and_version(admin_client):
     r = post(admin_client, [{**upd, "id": org}])
     assert r.status_code == 428
     got = [(e["field"], e["code"], e["message"], e["id"]) for e in r.json()["errors"]]
-    assert got == [(None, "version-required", "Send the record's version.", org)]
+    assert got == [(None, "version-required", "The record's version is required.", org)]
 
 
 def test_a_save_holds_at_most_a_thousand_changes(admin_client):

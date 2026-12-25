@@ -29,7 +29,7 @@ def test_a_save_that_needs_the_password_again_asks_for_it_then_saves(browser, ho
     join(h, "fern", "Fern Again")
     page, problems = signed_in_as(browser, h, "fern", "/ui/profile", "#f-general-inflation")
     again = json.dumps({"status": 403, "code": "reauth-required",
-                        "detail": "Enter your password again to do this."})  # fmt: skip
+                        "detail": "Your password is required again to do this."})  # fmt: skip
     page.route(
         "**/ui/api/save",
         lambda route: route.fulfill(
