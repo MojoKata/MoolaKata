@@ -151,7 +151,7 @@
           return Promise.resolve(json(422, {
             code: 'words-wrong',
             title: 'Not the words shown',
-            detail: "Those aren't the words shown: check your sheet.",
+            detail: 'Those are not the words shown: check your sheet.',
             errors: wrong.map((n) => ({
               field: `word${n}`,
               code: 'word-wrong',

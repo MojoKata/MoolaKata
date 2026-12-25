@@ -305,7 +305,7 @@ function LinesAddUp({ rows, rec }) {
   }));
   if (addsUp(lines, rec.get('tax'), rec.get('amount')) !== false) return null;
   return html`
-    <${Attention} tone="warn" icon=${html`<${Icon} name="alert" />`}>The lines don't add up to the
+    <${Attention} tone="warn" icon=${html`<${Icon} name="alert" />`}>The lines do not add up to the
       total: lines ${html`<${Amt} v=${String(linesSum(lines))} />`} + tax ${html`<${Amt} v=${
         rec.get('tax') ?? '0.00'
       } />`} · amount ${rec.get('amount') == null
@@ -479,7 +479,7 @@ export function ReceiptDialog({ close, id, account }) {
             `
             : r.readStatus === 'failed'
             ? html`
-              <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>Couldn't read it:${' '}
+              <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>Could not read it:${' '}
                 ${r.readError}</${Attention}>
             `
             : r.totalChecked === false && !rec.get('totalChecked')

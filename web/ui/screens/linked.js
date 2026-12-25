@@ -127,7 +127,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
     ? 'taxes'
     : sub;
   const title = st.releaseMissing
-    ? 'Can’t Show Yet'
+    ? 'Cannot Show Yet'
     : h.locked
     ? 'Locked'
     : { account: 'Account', portfolio: 'Portfolio', budget: 'Budget', 'tax-book': 'Tax book' }[
@@ -189,7 +189,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
           : null}
         ${gaveUp
           ? html`<${Failed} error=${{
-            message: `MoolaKata ${st.release} couldn’t draw this window: reload the page.`,
+            message: `MoolaKata ${st.release} could not draw this window: reload the page.`,
           }} />`
           : foreign
           ? html`<${Loading} lines=${6} />`
@@ -254,7 +254,7 @@ function CantShow({ st }) {
       <${HouseAvatar} h=${h} size=${56} />
       <h3>${h.name}</h3>
       <p class="small dim">${syncLine(st, false)}</p>
-      <p>${h.serverName} runs MoolaKata ${st.release}, which this server can’t show yet: ${st
+      <p>${h.serverName} runs MoolaKata ${st.release}, which this server cannot show yet: ${st
         .releaseMissing}.</p>
     </div>
   `;
@@ -290,7 +290,7 @@ function Locked({ id, st, reload }) {
           <button class="btn primary" disabled=${go.busy || !words.trim()}><${Icon}
             name="lock" /> Open</button>
       `
-      : html`<${Attention}>An admin here hasn't created this copy's access key yet</${Attention}>`
+      : html`<${Attention}>An admin here has not created this copy's access key yet</${Attention}>`
   }
   </form>`;
 }
@@ -396,7 +396,7 @@ function Dashboard({ base, rows }) {
         <p
           class="notice mt">${unknown.length} more item${unknown.length === 1
             ? ' is'
-            : 's are'} shared with you by a newer MoolaKata, which this one can't show yet.</p>
+            : 's are'} shared with you by a newer MoolaKata, which this one cannot show yet.</p>
       `
       : null}
     <div class="card mt"><h3>Shared with You</h3>${rows.map((r) =>
@@ -767,7 +767,7 @@ function Account({ base, aid, tab }) {
             points: series.points.map((/** @type {any} */ p) => [p.date, p.value]),
           }]} />`
           : s.error
-          ? html`<${Empty}>Its history hasn't arrived</${Empty}>`
+          ? html`<${Empty}>Its history has not arrived</${Empty}>`
           : html`<${Loading} lines=${4} />`
       }</div>`
       : current === 'holdings'

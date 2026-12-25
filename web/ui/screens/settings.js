@@ -500,8 +500,8 @@ function Prices() {
           `
           : null}${v.unknownElsewhere
           ? v.unknown.length
-            ? html`<p class="small dim">and ${v.unknownElsewhere} more in accounts you don't see</p>`
-            : html`<p class="small dim">${v.unknownElsewhere} in accounts you don't see</p>`
+            ? html`<p class="small dim">and ${v.unknownElsewhere} more in accounts you do not see</p>`
+            : html`<p class="small dim">${v.unknownElsewhere} in accounts you do not see</p>`
           : null}
       `
       : null
@@ -720,7 +720,7 @@ function RemoveCopy({ close, c }) {
         <${Input} type="secret" value=${words} onInput=${setWords} autocomplete="off"
           autocorrect="off" autocapitalize="off" spellcheck=${false} required />
         </${Field}>
-        <${Attention}>It can't be put back.</${Attention}>
+        <${Attention}>It cannot be put back.</${Attention}>
         <${FormError} error=${remove.error} shown=${['phrase']} />
         </${Dialog}>
   `;
@@ -993,7 +993,7 @@ function ReadingQueue() {
         : null}
       <div class="list-item"><span class="grow">Waiting</span>${q.waiting + q.reading}</div>
       <div class="list-item"><span class="grow">Read</span>${q.read}</div>
-      <div class="list-item"><span class="grow">Couldn't read</span>${q.failed}</div>
+      <div class="list-item"><span class="grow">Could not read</span>${q.failed}</div>
       <div class="list-item"><span class="grow">Last read</span>${q.lastRun
         ? ago(q.lastRun)
         : 'never'}</div>
@@ -1337,7 +1337,7 @@ function CopiesKept({ close, v }) {
       ${fewer
         ? html`
           <${Attention}>That is fewer than the ${days} days of backups kept: the next backup deletes
-            some, which can't be undone.</${Attention}>
+            some, which cannot be undone.</${Attention}>
           <${Field} label="Recovery phrase" error=${errAt(save.error, 'phrase')}>
             <${Input} type="secret" value=${words} onInput=${setWords} autocomplete="off"
               autocorrect="off" autocapitalize="off" spellcheck=${false} required />
@@ -1680,7 +1680,7 @@ function RotateKey({ close, copies }) {
           <${Action} type="submit" class="btn primary"
             why=${written ? null : KEPT_FIRST}>Continue</${Action}>
         `}>
-        <${Attention}>They're shown here once.</${Attention}>
+        <${Attention}>They are shown here once.</${Attention}>
         <ol class="phrase" aria-label="The new recovery phrase">${offer.words.map((
           /** @type {string} */ w,
         ) => html`<li><b>${w}</b></li>`)}</ol>
@@ -1688,7 +1688,7 @@ function RotateKey({ close, copies }) {
           .serverName} · ${date(offer.made)}</div>
         <div class="mt"><${Attention} icon=${html`<${Icon} name="alert" />`}>Keep the old phrase
           too, until every copy made under it is gone</${Attention}></div>
-        <${Acknowledge} label="I've written down the 12 words" id="phrase-written"
+        <${Acknowledge} label="I have written down the 12 words" id="phrase-written"
           on=${written} onChange=${setWritten} />
         </${Dialog}>
     `;
@@ -1890,7 +1890,7 @@ function Keys() {
                         ? html`
                           <div class="mt">
                             <${Attention} tone="bad"
-                              icon=${html`<${Icon} name="alert" />`}>The rotation didn't finish:
+                              icon=${html`<${Icon} name="alert" />`}>The rotation did not finish:
                             re-encrypted under <code>${last
                               .rotationUnfinished}</code></${Attention}></div>
                         `
@@ -1938,7 +1938,7 @@ function Keys() {
               <${Attention} tone="bad"
                 icon=${html`<${Icon} name="alert" />`}>After the restore of${' '}
               <code>${v.lastRestore.source}</code>: ${v.lastRestore.receiptsUnopened.length}${' '}
-              receipts' files don't open, ${v.lastRestore.secretsUnopened.length} secrets don't
+              receipts' files do not open, ${v.lastRestore.secretsUnopened.length} secrets do not
               open, ${v.lastRestore.receiptsSetAside.length} files set aside</${Attention}></div>
           `
           : null}

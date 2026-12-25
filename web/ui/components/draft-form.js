@@ -372,7 +372,7 @@ export function LeaveDialog({ close, where, answered }) {
       <button type="button" class="btn danger" onClick=${() => answer('discard')}>Discard</button>
       <button type="button" class="btn primary" onClick=${() => answer('save')}>Save</button>
     `}>
-      <p class="small dim">What you changed in ${where} isn't saved. Save it, or discard it and
+      <p class="small dim">What you changed in ${where} is not saved. Save it, or discard it and
         go on.</p>
       </${Dialog}>
   `;

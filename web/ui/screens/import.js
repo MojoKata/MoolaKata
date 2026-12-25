@@ -403,7 +403,7 @@ function LineState({ r, set, fresh }) {
   if (r.present) {
     return html`
       <${StatePill}
-        why="It is in the account already: it counts towards the closing balance and isn't added again."
+        why="It is in the account already: it counts towards the closing balance and is not added again."
       >duplicate</${StatePill}>
     `;
   }
@@ -417,7 +417,7 @@ function LineState({ r, set, fresh }) {
   if (r.include) return fresh;
   if (r.remember) {
     return html`<span class="pill">Ignored next time <button type="button" class="linklike"
-      aria-label="Don't ignore it next time" onClick=${() =>
+      aria-label="Do not ignore it next time" onClick=${() =>
       set({ remember: null })}>✕</button></span>`;
   }
   return r.asking == null
@@ -677,7 +677,7 @@ function StatementReview({ review, setReview, close, done, part = null }) {
                   r.confidence < 80
                     ? html`
                       ${' '}<${StatePill} tone="info"
-                        why="The reader wasn't sure of its sign: check it.">sign guessed</${StatePill}>
+                        why="The reader was not sure of its sign: check it.">sign guessed</${StatePill}>
                     `
                     : null
                 }`,
@@ -957,7 +957,7 @@ function BrokerageReview({ review, setReview, close, done, accounts }) {
         ? html`
           <div class="notice warn mt">
             <${Icon} name="alert" />
-            <div>The lines read don't add up to the summary's ${offBy.join(' and ')}.</div>
+            <div>The lines read do not add up to the summary's ${offBy.join(' and ')}.</div>
           </div>
         `
         : null}

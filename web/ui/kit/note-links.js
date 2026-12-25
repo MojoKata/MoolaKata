@@ -38,7 +38,7 @@ export function readHref(text, own = []) {
     return { error: 'Only http and https addresses.' };
   }
   if (url.username || url.password) {
-    return { error: "Can't have a password in the address." };
+    return { error: 'Cannot have a password in the address.' };
   }
   const mine = own.find((o) => o.origin === url.origin);
   if (mine) {

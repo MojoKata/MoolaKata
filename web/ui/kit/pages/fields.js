@@ -171,7 +171,7 @@ export default function FieldsPage() {
   return html`
     <${Page} title="Fields" about=${html`A field is its label, its control, a hint and the
       refusal at it. Each control has a read persona drawn where one may only read: its value
-      in the control's own box, unframed, so a form drawn read and drawn to edit don't move.
+      in the control's own box, unframed, so a form drawn read and drawn to edit do not move.
       Its <code>id</code> is on the element that takes the focus, so a guide beside the form can
       follow it.`}
       keys=${[

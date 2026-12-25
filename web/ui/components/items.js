@@ -242,7 +242,7 @@ export function Items({ a }) {
 const STALE = 'Its latest valuation is over a year old: a newer one keeps its value true.';
 const STALE_SOME = 'Valued over a year ago: newer valuations keep their value true.';
 const COLLECTIBLE = 'Taxed as a collectible, flagged on Form 8949.';
-const PERSONAL = "A loss on property you used yourself isn't deductible.";
+const PERSONAL = 'A loss on property you used yourself is not deductible.';
 
 /** The summary on a physical-asset account's Overview. */
 /** @param {{ a: any }} p */
@@ -539,7 +539,7 @@ export function ItemDialog({ close, a, id }) {
                 : null}
               ${t === 'real-estate' ? null : html`
                 <div class="row">
-                  <${RecField} rec=${rec} name="location" label="Where it's kept" id="location" />
+                  <${RecField} rec=${rec} name="location" label="Where it is kept" id="location" />
                   <${RecField} rec=${rec} name="serial" id="serial"
                     label=${t === 'vehicle' ? 'VIN' : 'Serial or certificate'} />
                 </div>

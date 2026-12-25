@@ -132,7 +132,7 @@ function FindUses({ catId, start }) {
                 }%`,
               }}></i></div>
               ${u.unseen
-                ? html`<p class="small dim">${u.unseen} more you can't see: only their owners, or
+                ? html`<p class="small dim">${u.unseen} more you cannot see: only their owners, or
                   an admin's merge, clear those.</p>`
                 : null}
             `

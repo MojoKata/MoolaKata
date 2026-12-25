@@ -512,7 +512,7 @@ function Saved({ a, canWrite, f, plans, reload, load, refused }) {
               class="list-item wraps">
               <div class="grow">${p.name}<div class="small dim">${p
                   .following
-                ? html`the plan you're following, since ${date(p.followingSince)} ·${' '}`
+                ? html`the plan you are following, since ${date(p.followingSince)} ·${' '}`
                 : null}${said(p.headline)}</div></div>
               <button class="btn sm" onClick=${() => load(p.inputs)}>Show</button>
               <${Action} class=${'btn sm' + (p.following ? ' primary' : '')}

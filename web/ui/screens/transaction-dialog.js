@@ -646,7 +646,7 @@ function TxnReceipts({ txn, draft, canWrite }) {
           html`
             <span class="pill info" title="Attached when you save">${names[x.get('receiptId')] ||
               'Receipt'}</span><button type="button"
-              class="icon-btn" aria-label="Don't attach it"
+              class="icon-btn" aria-label="Do not attach it"
               onClick=${() => draft.remove(x)}><${Icon} name="x" /></button>
           `
         )}
@@ -718,13 +718,13 @@ export function receiptToSplitBy(receipts, amount) {
   if (!lined.length) return { receipt: null, why: 'No receipt with lines is attached' };
   const adding = lined.filter((r) => r.linesAddUp);
   if (!adding.length) {
-    return { receipt: null, why: "The receipt's lines don't add up to its total" };
+    return { receipt: null, why: "The receipt's lines do not add up to its total" };
   }
   const whole = amount == null || amount === '' ? null : Dec.of(amount).abs();
   const r = adding.find((x) => whole && x.amount != null && Dec.of(x.amount).eq(whole));
   return r
     ? { receipt: r, why: null }
-    : { receipt: null, why: "The receipt's total isn't the transaction's amount" };
+    : { receipt: null, why: "The receipt's total is not the transaction's amount" };
 }
 
 /**

@@ -1206,7 +1206,7 @@ export function Grid(p) {
           ? html`
             <div class="grid-row grid-status" role="row">
               <div role="gridcell"
-                class="grid-bodycell">These rows didn't load: ${String(
+                class="grid-bodycell">These rows did not load: ${String(
                   /** @type {any} */ (source.failed)?.message ?? source.failed,
                 )}. <button type="button" class="btn sm" onClick=${() =>
                   source.retry?.()}>Try Again</button></div>

@@ -1717,7 +1717,7 @@ function BudgetDialog({ close }) {
             setIds=${setIds} error=${counted.map((r) => r.error('accountId')).find(Boolean)} />
           <${Field} label="Estimate from history">
             <${Select} value=${estimate} onChange=${setEstimate} options=${[
-              ['0', "Don't estimate"],
+              ['0', 'Do not estimate'],
               ['3', 'The last 3 months'],
               ['6', 'The last 6 months'],
               ['12', 'The last 12 months'],

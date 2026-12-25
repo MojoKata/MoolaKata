@@ -120,7 +120,7 @@ export const TYPES = {
     parse: (t, spec) =>
       spec.items?.type === 'text'
         ? { value: t.split(',').map((x) => x.trim()).filter(Boolean) }
-        : { error: "Can't be typed: choose from the list." },
+        : { error: 'Cannot be typed: choose from the list.' },
     format: (v) => (v || []).join(', '),
     equal(a, b, spec) {
       const item = typeOf(spec.items || { type: 'json' });

@@ -657,10 +657,10 @@ const CAPITAL =
 
 /** Why a gain has no term (S3.1), and how to give it one. */
 const UNKNOWN_TERM =
-  'Lots whose day bought is missing, so their term isn’t known: type each lot’s day bought on the shares moved in.';
+  'Lots whose day bought is missing, so their term is not known: type each lot’s day bought on the shares moved in.';
 
 /** How to count a lot left out of the unrealized gains (S3.9). */
-const NO_BASIS = 'Their gain isn’t known: add each lot’s cost basis on the shares moved in.';
+const NO_BASIS = 'Their gain is not known: add each lot’s cost basis on the shares moved in.';
 
 /**
  * The trade that closes an open position, of its kind (S3.2, S12.2.5). An option's is its

@@ -175,7 +175,7 @@ function lockedWhy(c) {
   if (c.createdById !== session.value?.user?.id) {
     return 'Only admins change another user’s category’s parent, kind and tax tag.';
   }
-  return 'It’s in use now: only admins change its parent, kind and tax tag.';
+  return 'It is in use now: only admins change its parent, kind and tax tag.';
 }
 
 /**

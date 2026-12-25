@@ -170,7 +170,7 @@ export class Dec {
 
   valueOf() {
     throw new TypeError(
-      `a Dec is exact and doesn't turn into a float: use its methods, or toNumber() to draw it`,
+      `a Dec is exact and does not turn into a float: use its methods, or toNumber() to draw it`,
     );
   }
 

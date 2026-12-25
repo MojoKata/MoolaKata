@@ -90,7 +90,7 @@ export function Strategies() {
                 .accountName}, the day a leg
                         of <b>${p.shape}</b> on ${p
                           .underlying} closed. Keep it in the strategy? <${Answers}
-                yes="Yes, keep it in the strategy" no="No, it isn't a roll" busy=${act.busy}
+                yes="Yes, keep it in the strategy" no="No, it is not a roll" busy=${act.busy}
                 onYes=${() => roll(p, true)} onNo=${() => roll(p, false)} />
             `
             : html`
@@ -100,7 +100,7 @@ export function Strategies() {
                 .toLowerCase()}</b>: ${p.legs.map((/** @type {any} */ l) =>
                   symbol(l.quantity ? `${quantity(l.quantity)} ${l.symbol}` : l.symbol)
                 ).join(', ')}. Group them as a strategy? <${Answers}
-                yes="Yes, group them as a strategy" no="No, they aren't a strategy"
+                yes="Yes, group them as a strategy" no="No, they are not a strategy"
                 busy=${act.busy} onYes=${() => group(p, false)} onNo=${() => group(p, true)} />
             `}</div>
         </div>

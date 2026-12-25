@@ -51,7 +51,7 @@ export default function NewServer({ refresh }) {
   if (step === 'phrase') {
     return html`
       <${AuthCard} title="Your Recovery Phrase" guide="new-server"
-        sub="They're shown here once.">
+        sub="They are shown here once.">
         <ol class="phrase" aria-label="The recovery phrase">${offer.words.map((
           /** @type {string} */ w,
         ) => html`<li><b>${w}</b></li>`)}</ol>
@@ -60,7 +60,7 @@ export default function NewServer({ refresh }) {
         <div class="mt">
           <${Attention} icon=${html`<${Icon} name="alert" />`}>A reload shows other
           words</${Attention}></div>
-        <${Acknowledge} label="I've written down the 12 words" id="phrase-written" on=${written}
+        <${Acknowledge} label="I have written down the 12 words" id="phrase-written" on=${written}
           onChange=${setWritten} />
         <${Action} class="btn primary mt" style=${WIDE} why=${written ? null : KEPT_FIRST}
           onClick=${() => setStep('check')}>Continue</${Action}>
