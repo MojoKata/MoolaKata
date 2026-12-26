@@ -266,6 +266,17 @@ input.in {
   width: 100%;
   justify-content: center;
 }
+/* An acknowledgment: its box, then its button, off until the box is ticked (S12.15.8.4). */
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0;
+}
+form.kept:has(input[name='kept']:not(:checked)) button {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .row,
 .toolbar {
   display: flex;

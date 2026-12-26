@@ -3670,7 +3670,7 @@ SCREENS['connector-words'] = () => connCard('The Vault’s Words', 'They are sho
   `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;margin:6px 0 12px">${CONNECTOR_WORDS.map((w, i) => `<div><span class="small dim">${i + 1}.</span> <b>${w}</b></div>`).join('')}</div>
   <div class="small dim">Vault <code>c7d2 41ee 9a03 5b18</code> · connector.doe.home · Oct 19, 2026</div>
   <div class="notice small mt">${icon('alert')}<div>A reload, or another browser, shows other words: only the ones you confirm next open the vault.</div></div>
-  <button class="btn primary mt" style="width:100%;justify-content:center" data-go="connector-check">I Have Kept Them</button>`);
+  ${ack('I have kept them', 'words-kept')}<button class="btn primary mt" style="width:100%;justify-content:center" data-go="connector-check" data-acked aria-disabled="true" title="${KEPT_FIRST}" data-why="${KEPT_FIRST}">Continue</button>`);
 SCREENS['connector-check'] = () => connCard('Check What You Kept', '',
   `${wordsBack([2, 6, 10])}
   <div class="row"><button class="btn" data-go="connector-words">Back</button><span class="spacer"></span><button class="btn primary" data-go="connector-status">Make Vault</button></div>`);
@@ -4908,7 +4908,7 @@ const GUIDES = {
     <h2>Continue</h2><p>Goes on to MoolaKata.</p>`,
   'connector-page': `<h1>MoolaKata Connector</h1><p>The connector’s own page, on its own host. Its vault keeps your household’s sign-ins at institutions, which the connector uses to fetch accounts for MoolaKata. MoolaKata never sees the vault’s words. Sign-ins at institutions are never typed here: their owners seal them in MoolaKata.</p><div class="shot">screenshot · connector page</div>
     <h2>Show My Words</h2><p>A new connector’s vault opens only with 12 words, which you keep in the household’s password manager. Nothing keeps them for you: the connector asks for them after every restart, and without them its sign-ins are entered again. This shows them, once.</p>
-    <h2>I Have Kept Them</h2><p>Once the 12 words are in your password manager, in order: three of them are typed back next.</p>
+    <h2 id="h-words-kept">I have kept them</h2><p>Tick it once the 12 words are in your password manager, in order. <b>Continue</b> waits for this tick, and then asks for three of the words back.</p>
     <h2 id="h-words-back">Words back</h2><p>Three of the words, by their number, from your password manager. Four letters of each are enough. A wrong word is refused. <b>Back</b> shows the same words again.</p>
     <h2>Make Vault</h2><p>Makes the vault with those words and opens it.</p>
     <h2>Locked</h2><p>After a restart the connector is locked: it fetches nothing until someone gives it the vault’s words.</p>

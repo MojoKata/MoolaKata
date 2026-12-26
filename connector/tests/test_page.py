@@ -80,12 +80,32 @@ def make_vault(running) -> str:
     """The welcome, as a person goes through it: the words, three of them typed back."""
     status, _, text = call(running, "POST", "/welcome", {})
     token, shown = offered(text)
-    status, _, text = call(running, "POST", "/welcome/check", {"token": token})
+    status, _, text = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
     picks = [int(n) for n in re.findall(r'name="word(\d+)"', text)]
     form = {"token": token, **{f"word{n}": shown[n - 1][:4].upper() for n in picks}}
     status, headers, _ = call(running, "POST", "/welcome/vault", form)
     assert status == 303 and headers["location"] == "/"
     return " ".join(shown)
+
+
+def test_the_words_are_acknowledged_kept_with_a_checkbox_before_continuing(running):
+    # S12.15.8.4, S18.11.2: a secret shown once asks that it was kept with a checkbox carrying
+    # the promise, its Continue off until it is ticked (a step follows: three words typed
+    # back); one sent unticked shows the same words again, saying so, and asks for none.
+    _, _, text = call(running, "POST", "/welcome", {})
+    token, shown = offered(text)
+    assert re.search(
+        r'<label class="check"><input type="checkbox" name="kept" value="yes" required> '
+        r"I have kept them</label>",
+        text,
+    )
+    assert re.search(r'<button class="btn primary wide" title="[^"]+">Continue</button>', text)
+    assert "I have kept them</button>" not in text
+    status, _, again = call(running, "POST", "/welcome/check", {"token": token})
+    assert status == 200 and page.KEPT_FIRST in again and offered(again) == (token, shown)
+    assert not re.findall(r'name="word(\d+)"', again)
+    _, _, check = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
+    assert len(re.findall(r'name="word(\d+)"', check)) == 3
 
 
 def test_the_welcome_makes_the_vault_from_three_words_typed_back(running):
@@ -100,7 +120,7 @@ def test_the_welcome_makes_the_vault_from_three_words_typed_back(running):
     (ta, wa), (tb, wb) = offered(a), offered(b)
     assert ta != tb and wa != wb and len(wa) == 12 and words.from_words(wa)
     assert not core.vault.exists()  # nothing written while words are only shown
-    _, _, check = call(running, "POST", "/welcome/check", {"token": tb})
+    _, _, check = call(running, "POST", "/welcome/check", {"token": tb, "kept": "yes"})
     picks = [int(n) for n in re.findall(r'name="word(\d+)"', check)]
     assert len(picks) == 3
     wrong = {"token": tb, **{f"word{n}": "zoo" for n in picks}}
@@ -176,7 +196,7 @@ def test_every_action_takes_the_words_and_wrong_ones_are_logged(running, caplog)
     status, _, text = call(running, "POST", "/reset", {"words": phrase, "confirm": "RESET"})
     token, shown = offered(text)
     assert core.vault.fingerprint() == before  # nothing replaced until three come back
-    _, _, check = call(running, "POST", "/welcome/check", {"token": token})
+    _, _, check = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
     picks = [int(n) for n in re.findall(r'name="word(\d+)"', check)]
     call(
         running,
@@ -321,14 +341,14 @@ def test_each_address_answers_as_the_vault_allows(running, caplog):
     # A vault made meanwhile, on the host or in another browser: the one made first is kept.
     _, _, shown = call(running, "POST", "/welcome", {})
     token, offered_words = offered(shown)
-    _, _, check = call(running, "POST", "/welcome/check", {"token": token})
+    _, _, check = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
     picks = [int(n) for n in re.findall(r'name="word(\d+)"', check)]
     core.made(bytes(range(16)))
     form = {"token": token, **{f"word{n}": offered_words[n - 1] for n in picks}}
     status, headers, _ = call(running, "POST", "/welcome/vault", form)
     assert (status, headers["location"]) == (303, "/")
     assert core.vault.fingerprint() == page.fingerprint(bytes(range(16)))
-    status, _, text = call(running, "POST", "/welcome/check", {"token": token})
+    status, _, text = call(running, "POST", "/welcome/check", {"token": token, "kept": "yes"})
     assert status == 410 and "Back to its status" in text, "every other offer dropped"
     assert call(running, "POST", "/welcome", {})[0] == 303
     # Each action's form, each asking for the words.
