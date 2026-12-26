@@ -2,6 +2,7 @@
 the copy's key, refusing any change to a file; changes applied in order once unlocked, each
 signature checked."""
 
+import hashlib
 import io
 import json
 import os
@@ -12,7 +13,7 @@ import pytest
 from copyview import copy_engine
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -382,3 +383,74 @@ def test_a_sealed_files_name_is_random_hex_and_its_suffix_alone():
     assert re.fullmatch(r"[0-9a-f]+", sealed.random_name())
     assert re.fullmatch(r"[0-9a-f]+\.mkr", sealed.random_name(".mkr"))
     assert sealed.random_name() != sealed.random_name()
+
+
+def _sealing_of(priv, blob: bytes) -> tuple[bytes, bytes]:
+    """A sealed file's key and nonce prefix, read back from its header with the copy's key."""
+    eph = X25519PublicKey.from_public_bytes(blob[4:36])
+    salt, prefix = blob[36:68], blob[68:75]
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=sealed.FILE).derive(
+        priv.exchange(eph)
+    )
+    return key, prefix
+
+
+def test_two_contents_under_one_file_id_never_share_a_key_or_a_nonce():
+    # S11.9.6: a file is sealed the same way each time only for the same plain bytes; another
+    # content under the same id, the same copy and direction has another key and other nonces,
+    # so AES-GCM never seals two plaintexts under one key and nonce.
+    priv, pub = keypair()
+    secret, way, fid = b"s" * 32, "ab" * 8, "Rcpt_1"
+    one, other = b"first content" * 9000, b"other content" * 9000
+    sha = {d: hashlib.sha256(d).hexdigest() for d in (one, other)}
+
+    def sealed_of(data: bytes) -> bytes:
+        return b"".join(sealed.seal_file(pub, way, fid, sha[data], secret, [data]))
+
+    a, b = sealed_of(one), sealed_of(other)
+    (key_a, prefix_a), (key_b, prefix_b) = _sealing_of(priv, a), _sealing_of(priv, b)
+    assert key_a != key_b and prefix_a != prefix_b
+    # Each nonce is the prefix, a counter and a flag: with the prefixes apart, none is shared.
+    nonces = {d: {prefix + struct.pack(">I", n) + flag for n in range(3) for flag in (b"\0", b"\1")}
+              for d, prefix in ((one, prefix_a), (other, prefix_b))}  # fmt: skip
+    assert not nonces[one] & nonces[other]
+    assert a[4:36] != b[4:36], "another one-time key"
+    # The same content under the same id seals to the same bytes, every time it is sent.
+    assert sealed_of(one) == a and sealed_of(other) == b
+    assert b"".join(sealed.open_sealed(priv, sealed.FILE, way, fid, io.BytesIO(a))) == one
+
+
+def test_a_files_sealing_is_derived_as_written_a_known_answer():
+    # S11.9.6: pinned, so a change to how a file's sealing is derived (from the source's
+    # secret, the copy's key, the direction, the file's id and the hash of its content) is
+    # seen: the header read back as the module's docstring derives it, and the whole sealed
+    # file's SHA-256 for fixed keys, id and content of two chunks.
+    priv = lcopy.private_key(bytes(range(16)))
+    pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    assert pub.hex() == "9a41cacaf390a6fbc4e61b69674a808ff61bc08852b655791f6c3739ed42f855"
+    data = bytes(i % 251 for i in range(70_000))
+    secret, way, fid, sha = b"k" * 32, "ab" * 8, "Rcpt_kat", hashlib.sha256(data).hexdigest()
+    out = b"".join(sealed.seal_file(pub, way, fid, sha, secret, [data]))
+    info = b"\n".join([b"moolakata link file seal", pub, way.encode(), fid.encode(), sha.encode()])
+    seed = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(secret)
+    made = HKDF(
+        algorithm=hashes.SHA256(), length=71, salt=None, info=b"moolakata link file seal"
+    ).derive(seed)
+    eph = X25519PrivateKey.from_private_bytes(made[:32]).public_key()
+    head = b"MKR1" + eph.public_bytes(Encoding.Raw, PublicFormat.Raw) + made[32:71]
+    assert out[:75] == head and out[75:79] == struct.pack(">I", sealed.CHUNK)
+    assert (len(out), hashlib.sha256(out).hexdigest()) == (
+        70_111,
+        "12e0c0732268d505560ab66d755c2ddfa6bafe6b99adfbd589d09d01d512a106",
+    )
+
+
+def test_a_staged_files_name_is_made_from_its_id_and_says_nothing_of_it():
+    # S11.9.1: one id is always one name, another id another, 24 hex digits and the suffix:
+    # neither the id nor the time an id carries shows in it.
+    fid = "Rcpt_01kd8m3v5b0000000000000000"
+    name = sealed.staged_name(fid)
+    assert name == sealed.staged_name(fid) and name != sealed.staged_name(fid + "x")
+    assert re.fullmatch(r"[0-9a-f]{24}\.mkr", name)
+    assert name == hashlib.sha256(fid.encode()).hexdigest()[:24] + ".mkr"
+    assert "Rcpt" not in name and "01kd8m3v5b" not in name
