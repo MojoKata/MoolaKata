@@ -38,7 +38,14 @@ _PLAIN = (
 
 
 class Invalid(ValueError):
-    """A rule that can't be kept; the message says why, for its field."""
+    """A rule that cannot be kept; the message says why, for its field, and its code which
+    problem it is (S13.8.3)."""
+
+    CODES = ("pattern-required", "pattern-too-long", "pattern-invalid")
+
+    def __init__(self, message: str, code: str = "pattern-invalid"):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -56,9 +63,9 @@ def compile_pattern(text: str) -> Any:
     syntax. Refused when it is empty, too long or doesn't compile."""
     t = text.strip()
     if not t:
-        raise Invalid("This field is required.")
+        raise Invalid("This field is required.", "pattern-required")
     if len(t) > MAX_PATTERN:
-        raise Invalid(f"At most {MAX_PATTERN} characters.")
+        raise Invalid(f"At most {MAX_PATTERN} characters.", "pattern-too-long")
     if not t.lower().startswith("re:"):
         return None
     body = t[3:].strip()

@@ -382,9 +382,9 @@ def test_other_income_is_rows_added_and_removed(browser, household):
         assert page.locator('[data-help="income-label"]').count() == 0
         page.click('button:has-text("Add Income")')
         page.fill("#x-income-label-0", "Teachers' pension")
-        _run(page, problems, refused="Must be between 0 and 120.")
+        _run(page, problems, refused="This field is required.")
         page.fill("#x-income-from-0", "60")
-        _run(page, problems, refused="Must be zero or more.")
+        _run(page, problems, refused="This field is required.")
         page.fill("#x-income-monthly-0", "1850")
         page.click('[data-help="income-inflates"]')
         _run(page, problems)
@@ -551,7 +551,7 @@ def test_a_blank_retirement_age_is_refused_and_default_fills_in_65(browser, hous
     try:
         page, problems = signed_in(browser, h, f"/ui/projections/{p['id']}", "#f-until")
         page.fill("#f-retirement-age", "")
-        _run(page, problems, refused="Must be between 30 and 90.")
+        _run(page, problems, refused="This field is required.")
         assert _inputs(h, p)["people"][0]["retireAge"] == 62, "nothing was saved"
         page.click('button[aria-label="Use the default: 65"]')
         _run(page, problems)

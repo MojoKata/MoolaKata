@@ -273,7 +273,7 @@ def _username_problems(s: Db, username: str) -> list[FieldError]:
 def _name_problems(name: str, field: str = "displayName") -> list[FieldError]:
     from ..people import name_problems
 
-    return name_problems(field, "name-invalid", name)
+    return name_problems(field, "name", name)
 
 
 # ---------- invitations (S10.1.3) ----------

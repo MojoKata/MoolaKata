@@ -157,9 +157,9 @@ def test_a_contribution_is_a_deposit_in_its_529_tagged_once(jane):
     this 529, tagged once."""
     acct, _, _ = plan(jane)
     base = {"accountId": acct["id"], "date": "2026-02-01"}
-    refused(make(jane, "Cntrb", **base, amount="0"), "amount", "amount-invalid",
+    refused(make(jane, "Cntrb", **base, amount="0"), "amount", "amount-not-positive",
             "Must be more than zero.")  # fmt: skip
-    refused(make(jane, "Cntrb", **base), "amount", "amount-invalid", "This field is required.")
+    refused(make(jane, "Cntrb", **base), "amount", "amount-required", "This field is required.")
     refused(make(jane, "Cntrb", accountId=acct["id"], amount="5"), "date", "date-missing",
             "This field is required.")  # fmt: skip
     bank = new_account(jane, name="Checking")

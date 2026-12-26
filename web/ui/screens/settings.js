@@ -39,8 +39,8 @@ import { withReauth } from '../components/reauth.js';
 import { StorageSection } from '../components/storage.js';
 import { SrcRec } from '../components/price-sources.js';
 import { DraftDialog, DraftForm, saveNow, useDraft } from '../components/draft-form.js';
-import { Record as Rec } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
+import { KeyedRecord } from '../app/draft.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Action, Answers, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
@@ -784,7 +784,7 @@ function SetKey({ close, src }) {
 }
 
 /** An admin's correction of a shipped tax-table figure for a year (S16.11). */
-class FigureRec extends Rec {
+class FigureRec extends KeyedRecord {
   /** @override */
   static prefix = 'TaxFg';
   /** @override */
@@ -792,7 +792,7 @@ class FigureRec extends Rec {
 }
 
 /** An admin's correction of a bitcoin model's shipped figure, kept once (S16.19). */
-class ModelFigureRec extends Rec {
+class ModelFigureRec extends KeyedRecord {
   /** @override */
   static prefix = 'MdlFg';
   /** @override */

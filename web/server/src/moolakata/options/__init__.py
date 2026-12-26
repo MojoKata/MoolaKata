@@ -149,7 +149,7 @@ def settle(
     # 1 to those held, a whole number, and 0 or none is refused, not taken for all (R3.11).
     n = abs(held) if contracts is None else Decimal(contracts)
     if (counted and contracts is None) or n <= 0 or n > abs(held) or n != n.to_integral_value():
-        raise refuse("contracts", "contracts-invalid", f"At most {abs(held)} contracts.")
+        raise refuse("contracts", "contracts-too-many", f"At most {abs(held)} contracts.")
     long = held > 0
     if how == "exercise" and not long:
         raise refuse("how", "short-exercise", "A short option is assigned, not exercised.")

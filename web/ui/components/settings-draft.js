@@ -1,25 +1,16 @@
 // A Settings section's draft (requirements S12.15, S16): each of its keys is a record of the
 // save's (`Setng`), changed where it is saved and made, when it changes, where it stands at its
 // default. The section's form reads and sets its keys by name, through one view of them.
-import { Record } from '../app/draft.js';
+import { KeyedRecord } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveOne, useDraft } from './draft-form.js';
 
 /** A setting: its key, and a value its definition checks; a password's is never read back. */
-export class SettingRec extends Record {
+export class SettingRec extends KeyedRecord {
   /** @override */
   static prefix = 'Setng';
   /** @override */
   static fields = FIELDS.SettingRecord;
-
-  /**
-   * A refusal that names the setting's key, as the server's do, is its value's: a new value
-   * clears it, as at any other record's field (S12.15).
-   * @override @param {string | null} name @param {string} message
-   */
-  refuse(name, message) {
-    super.refuse(name !== null && name === this.get('key') ? 'value' : name, message);
-  }
 }
 
 /**

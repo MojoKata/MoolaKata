@@ -88,10 +88,20 @@ PROBLEM_CALLS = {
     "Problem",
     "refuse",
     "FieldError",
-    "text_problems",
     "_send_problem",
     "problem_response",
 }
+
+
+def _subject_calls() -> dict[str, tuple[str, ...]]:
+    """The calls whose second argument is a subject, each problem's code made after it
+    (`name-required`), by the codes each gives."""
+    from .errors import TEXT_CODES
+    from .people import NAME_CODES
+
+    return {"text_problems": TEXT_CODES, "name_problems": NAME_CODES}
+
+
 # What the error handlers answer beyond the calls above: an HTTP error by its status
 # (errors.py's on_http), the gate while the server is locked or starting (middleware.py's
 # Locked), and a field refused by its validation type, `invalid-<type>`.
@@ -101,11 +111,13 @@ FIELD_CODE = "^invalid-[a-z0-9-]+$"
 
 def problem_codes() -> list[str]:
     """Every stable code the server answers a problem with (S13.8.3), read from its source:
-    the second argument of Problem(), refuse(), FieldError(), text_problems() and the
-    middleware's problems,
-    and the `CODES` an error class declares, which a route passes on through a variable."""
+    the second argument of Problem(), refuse(), FieldError() and the middleware's problems,
+    the codes text_problems() and name_problems() make after the subject they are given, a
+    code and its words each character a text may not have is refused with, and the `CODES` an
+    error class declares, which a route passes on through a variable."""
     import ast
 
+    subjects = _subject_calls()
     codes: set[str] = set()
     for path in paths.PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
@@ -124,12 +136,17 @@ def problem_codes() -> list[str]:
                 f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
             )
             arg = node.args[1]
-            if (
-                name in PROBLEM_CALLS
-                and isinstance(arg, ast.Constant)
-                and isinstance(arg.value, str)
-            ):
+            if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str)):
+                continue
+            if name in PROBLEM_CALLS:
                 codes.add(arg.value)
+            if name in subjects:
+                codes.update(f"{arg.value}-{c}" for c in subjects[name])
+                for k in node.keywords:
+                    if k.arg == "without" and isinstance(k.value, ast.Dict):
+                        codes.update(
+                            v.elts[0].value for v in k.value.values if isinstance(v, ast.Tuple)
+                        )
     return sorted(codes | set(HANDLER_CODES))
 
 

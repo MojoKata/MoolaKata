@@ -6,6 +6,7 @@ import {
   Draft,
   idMaker,
   isId,
+  KeyedRecord,
   READ_ONLY,
   Record,
   typeOf,
@@ -489,6 +490,20 @@ Deno.test('a refusal away from its field names it after its words, unless they n
     'the label the screen uses',
   );
   equal(
+    awayFrom({ field: 'builtOn', message: 'Must be on or after the start.' }),
+    'Must be on or after the start. [built on]',
+    'a short function word names no field',
+  );
+  equal(
+    ['on', 'to', 'at', 'of', 'in', 'by', 'for', 'from', 'the', 'a', 'an', 'is', 'and', 'or'].map(
+      (w) => awayFrom({ field: `${w}Field`, message: `Must be ${w} the list.` }),
+    ),
+    ['on', 'to', 'at', 'of', 'in', 'by', 'for', 'from', 'the', 'a', 'an', 'is', 'and', 'or'].map(
+      (w) => `Must be ${w} the list. [${w} field]`,
+    ),
+    'each function word is left out of the match',
+  );
+  equal(
     awayFrom({ field: 'amount', message: { text: 'At least {0}.', amounts: [500] } }),
     { text: 'At least {0}. [amount]', amounts: [500] },
     'words that name an amount keep it',
@@ -568,4 +583,27 @@ Deno.test('an Add off says why canAdd refuses it', () => {
   ]);
   equal(whyNotAdd('Rmbrs', { spendingId: mine, paybackId: read }), READ_ONLY, 'each it needs');
   equal(whyNotAdd('Rmbrs', { spendingId: mine, paybackId: mine }), null);
+});
+
+Deno.test('a setting refused at its key is its value, named by the key away from it (S12.15.4)', () => {
+  class SettingRec extends KeyedRecord {
+    /** @override */
+    static prefix = 'Setng';
+    /** @override */
+    static fields = { key: { type: 'text' }, value: { type: 'text', nullable: true } };
+  }
+  const { d } = draft();
+  const r = d.load(SettingRec, {
+    id: 'Setng_01k8nfgq4g0000000000000000',
+    version: 1,
+    key: 'bitcoinSource',
+    value: 'esplora',
+  });
+  r.refuse('bitcoinSource', 'Only with dev mode’s stubs (--stubs).');
+  equal(r.error('value'), 'Only with dev mode’s stubs (--stubs).', 'shown at its value');
+  equal(r.labels().value, 'bitcoin source', 'the key’s words, never [value]');
+  equal(
+    awayFrom({ field: 'value', message: 'Must be a whole number.' }, r.labels()),
+    'Must be a whole number. [bitcoin source]',
+  );
 });

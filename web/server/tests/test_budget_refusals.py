@@ -76,8 +76,8 @@ def test_a_budgets_name_is_up_to_80_characters_made_or_changed(server, frozen):
     new budget and a changed one."""
     c, acct, _, b = setup_budget(server)
     words = "At most 80 characters."
-    refused(make(c, "Bdgt", name="x" * 81, accountIds=[acct["id"]]), "name", "name-invalid", words)
-    refused(change(c, "Bdgt", b, name="y" * 81), "name", "name-invalid", words)
+    refused(make(c, "Bdgt", name="x" * 81, accountIds=[acct["id"]]), "name", "name-too-long", words)
+    refused(change(c, "Bdgt", b, name="y" * 81), "name", "name-too-long", words)
     made = make(c, "Bdgt", name="x" * 80, accountIds=[acct["id"]])
     assert made.status_code == 200, made.text
     assert made.json()["name"] == "x" * 80
@@ -124,9 +124,9 @@ def test_a_budget_is_made_only_as_tracking_or_envelope():
     [
         ({"name": "Try", "method": "zero"}, "method", "method-invalid",
          "Must be tracking or envelope."),
-        ({"name": "  ", "method": "envelope"}, "name", "name-invalid",
+        ({"name": "  ", "method": "envelope"}, "name", "name-required",
          "This field is required."),
-        ({"name": "x" * 81, "method": "envelope"}, "name", "name-invalid",
+        ({"name": "x" * 81, "method": "envelope"}, "name", "name-too-long",
          "At most 80 characters."),
     ],
 )  # fmt: skip

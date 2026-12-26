@@ -155,7 +155,7 @@ def test_the_first_admins_name_is_one_line(store, keyed_config):
     first = {"sex": "female", "email": "pat@home.lan", "password": NEW_PW}
     with new_client(srv) as c:
         r = c.post("/ui/api/welcome/admin", json={**first, "displayName": "Pat\nTester"})
-    refused(r, 422, "displayName", "name-invalid", people.ONE_LINE)
+    refused(r, 422, "displayName", "name-not-one-line", people.ONE_LINE)
 
 
 # ---------- signing in (S10.1, S13.7.5) ----------
@@ -669,14 +669,19 @@ def test_a_tokens_scope_is_one_of_two_and_a_token_is_never_changed(server):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "message"),
     [
-        ({"displayName": "x" * 81}, "displayName", "name-invalid",
+        ({"displayName": "x" * 81}, "displayName", "name-too-long",
          "At most 80 characters."),
         ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
-        ({"birthMonth": 4, "birthDay": None}, "birthDay", "birthday-incomplete",
-         "Must be a month and a day."),
-        ({"birthMonth": 13, "birthDay": 1}, "birthDay", "day-invalid",
-         "Must be a day of the year."),
-        ({"birthMonth": 2, "birthDay": 0}, "birthDay", "day-invalid", "Must be a day of the year."),
+        ({"birthMonth": 4, "birthDay": None}, "birthDay", "birthday-no-day",
+         "Must have a day."),
+        ({"birthMonth": None, "birthDay": 4}, "birthMonth", "birthday-no-month",
+         "Must have a month."),
+        ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",
+         "Must be a month, 1 to 12."),
+        ({"birthMonth": 2, "birthDay": 0}, "birthDay", "birthday-not-in-month",
+         "Must be a day that month has."),
+        ({"birthMonth": 2, "birthDay": 30}, "birthDay", "birthday-not-in-month",
+         "Must be a day that month has."),
         ({"alertEmails": "hourly"}, "alertEmails", "choice-invalid",
          "Must be each alert, a daily summary or none."),
         ({"bitcoinUnit": "mbtc"}, "bitcoinUnit", "choice-invalid", "Must be BTC or sats."),
@@ -1386,10 +1391,10 @@ def test_a_profile_takes_each_value_on_its_bounds(server, values):
 @pytest.mark.parametrize(
     ("values", "field", "code", "message"),
     [
-        ({"displayName": "Vic\tB"}, "displayName", "name-invalid",
+        ({"displayName": "Vic\tB"}, "displayName", "name-not-one-line",
          "Must be a name on one line, without tabs or control characters."),
-        ({"birthMonth": 1, "birthDay": 32}, "birthDay", "day-invalid",
-         "Must be a day of the year."),
+        ({"birthMonth": 1, "birthDay": 32}, "birthDay", "birthday-not-in-month",
+         "Must be a day that month has."),
         ({"birthYear": 1899}, "birthYear", "year-invalid", "Must be a year, such as 1979."),
         ({"birthYear": 2101}, "birthYear", "year-invalid", "Must be a year, such as 1979."),
         ({"activeBudgetId": None}, "activeBudgetId", "budget-required",

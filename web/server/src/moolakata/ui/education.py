@@ -306,9 +306,9 @@ def _new_deposit(s, c: Caller, a: Account, body) -> Transaction:
     """A deposit into the 529, with who made it; from a bank account, both halves."""
     e = []
     if body.amount is None:
-        e.append(FieldError("amount", "amount-invalid", "This field is required."))
+        e.append(FieldError("amount", "amount-required", "This field is required."))
     elif body.amount <= 0:
-        e.append(FieldError("amount", "amount-invalid", "Must be more than zero."))
+        e.append(FieldError("amount", "amount-not-positive", "Must be more than zero."))
     if body.date is None:
         e.append(FieldError("date", "date-missing", "This field is required."))
     refuse_all(e)

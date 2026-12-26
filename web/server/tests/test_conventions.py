@@ -150,6 +150,8 @@ def test_the_codes_an_error_carries_are_in_the_openapi_document():
         ("ConnectorError", "connector/", 0),
         ("Refused", "bitcoin/", 0),
         ("Refused", "categories.py", 1),
+        ("Invalid", "ledger/rules.py", 1),
+        ("Invalid", "settings.py", 2),
     ],
 )
 def test_an_error_is_made_only_with_a_code_it_declares(cls, where, arg):
@@ -177,6 +179,178 @@ def test_an_error_is_made_only_with_a_code_it_declares(cls, where, arg):
                 if isinstance(a, ast.Constant) and isinstance(a.value, str):
                     used.add(a.value)
     assert declared is not None and used and used <= declared, used - (declared or set())
+
+
+def _required(n) -> bool:
+    """Words that say a value is missing (R3.11): REQUIRED, "This field is required …", or a
+    dict of them by case (`RATIO_REQUIRED[kind]`), through a ternary."""
+    import ast
+
+    if isinstance(n, ast.IfExp):
+        return _required(n.body) and _required(n.orelse)
+    if isinstance(n, ast.Name):
+        return n.id == "REQUIRED"
+    if isinstance(n, ast.Subscript):
+        return isinstance(n.value, ast.Name) and n.value.id.endswith("_REQUIRED")
+    return isinstance(n, ast.Constant) and str(n.value).startswith("This field is required")
+
+
+def _refusals_by_code():
+    """(file, the function it is in, its field, code, words) of each refusal the server makes
+    with a literal code: refuse(field, code, words), FieldError(field, code, words) and
+    Problem(status, code, detail), the function's own line telling apart two of one name."""
+    import ast
+
+    from moolakata import paths
+
+    root = paths.ROOT / "web/server/src/moolakata"
+    for path in sorted(root.rglob("*.py")):
+
+        def walk(n, fn):
+            for ch in ast.iter_child_nodes(n):
+                inner = ch if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)) else fn
+                yield inner, ch
+                yield from walk(ch, inner)
+
+        for fn, node in walk(ast.parse(path.read_text()), None):
+            if not isinstance(node, ast.Call) or len(node.args) < 3:
+                continue
+            f = node.func
+            name = getattr(f, "id", None) or getattr(f, "attr", None)
+            code = node.args[1]
+            if name not in ("refuse", "FieldError", "Problem") or not (
+                isinstance(code, ast.Constant) and isinstance(code.value, str)
+            ):
+                continue
+            where = (fn.name, fn.lineno) if fn is not None else None
+            field = ast.unparse(node.args[0])
+            yield path.relative_to(root), where, field, code.value, node.args[2]
+
+
+def test_a_code_names_one_problem():
+    """A code is the problem's, never shared by two (S13.8.3): a missing value's code is said
+    of nothing else, and each problem a check finds at one field has a code of its own."""
+    import ast
+
+    missing, given, at = {}, {}, {}
+    for path, fn, field, code, words in _refusals_by_code():
+        (missing if _required(words) else given).setdefault(code, f"{path}:{words.lineno}")
+        at.setdefault((path, fn, field, code), set()).add(ast.unparse(words))
+    both = {c: (missing[c], given[c]) for c in missing.keys() & given.keys()}
+    assert not both, f"a missing value's code said of a value given too: {both}"
+    shared = {k: v for k, v in at.items() if len(v) > 1}
+    assert not shared, f"several problems at one field with one code: {shared}"
+
+
+# Names that say no field, a refusal at one of them is labeled "[value]" away from it, which
+# names nothing on the screen (S12.15.4).
+GENERIC = {"value", "field", "item"}
+
+
+def test_a_refusal_names_its_real_field_never_a_generic_one():
+    """A refusal is at its real field (S12.15.4): never a bare `value`, `field` or `item`,
+    unless that is the record's own field, one of the model the check reads that has no key
+    naming it (a valuation's value); a setting's or a figure's is at its key."""
+    import ast
+
+    from moolakata import paths
+
+    root = paths.ROOT / "web/server/src/moolakata"
+    trees = {p: ast.parse(p.read_text()) for p in sorted(root.rglob("*.py"))}
+    classes = {
+        c.name: c for t in trees.values() for c in ast.walk(t) if isinstance(c, ast.ClassDef)
+    }
+
+    def fields_of(name: str, depth: int = 0) -> set[str]:
+        """A model's fields, its bases' among them."""
+        c = classes.get(name)
+        if c is None or depth > 5:
+            return set()
+        own = {a.target.id for a in c.body if isinstance(a, ast.AnnAssign)}
+        bases = [b.id for b in c.bases if isinstance(b, ast.Name)]
+        return own.union(*(fields_of(b, depth + 1) for b in bases))
+
+    models = {name: fields_of(name) for name in classes}
+    wrong = []
+    for path, _fn, field, _code, words in _refusals_by_code():
+        node = ast.parse(field, mode="eval").body
+        name = node.value if isinstance(node, ast.Constant) else None
+        if name not in GENERIC:
+            continue
+        fn = next(
+            (
+                f
+                for f in ast.walk(trees[root / path])
+                if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and _fn == (f.name, f.lineno)
+            ),
+            None,
+        )
+        reads = (
+            []
+            if fn is None
+            else [
+                models.get(a.annotation.id, set())
+                for a in fn.args.args
+                if isinstance(a.annotation, ast.Name)
+            ]
+        )
+        if not any(name in m and "key" not in m for m in reads):
+            wrong.append(f"{path}:{words.lineno} at {name!r}")
+    assert not wrong, "refusals at a generic field, to name the real one:\n" + "\n".join(wrong)
+
+
+def test_a_typed_text_has_a_code_for_each_problem():
+    # R3.11, S13.8.3: a blank, a length and each character refused are told apart by code.
+    from moolakata import errors, people
+
+    assert [e.code for e in errors.text_problems("name", "name", " ", 5)] == ["name-required"]
+    long = errors.text_problems("name", "tag", "a,bcdef", 5, without={",": ("tag-comma", "No.")})
+    assert [e.code for e in long] == ["tag-too-long", "tag-comma"]
+    named = people.name_problems("name", "name", "a\tb" * 30)
+    assert [e.code for e in named] == ["name-too-long", "name-not-one-line"]
+
+
+@pytest.mark.parametrize(
+    ("field", "message", "labels", "want"),
+    [
+        ("description", "At most 2,000 characters.", None,
+         "At most 2,000 characters. [description]"),
+        ("toDate", "Must be after the start.", None, "Must be after the start. [to date]"),
+        ("builtOn", "This field is required.", {"builtOn": "Built on"},
+         "This field is required. [Built on]"),
+        ("builtOn", "Must be on or after the start.", None,
+         "Must be on or after the start. [built on]"),
+        ("inputs.people.0.personId", "This field is required.", {"personId": "Person"},
+         "This field is required. [Person]"),
+        ("groupIds", "Must be a group from the list.", None, "Must be a group from the list."),
+        ("category", "No such categories.", None, "No such categories."),
+        (None, "Shared with you to read only.", None, "Shared with you to read only."),
+    ],
+)  # fmt: skip
+def test_a_refusal_away_from_its_field_names_it_as_the_browser_does(field, message, labels, want):
+    # S12.15.4: the server's headline says it as the browser's `awayFrom`, the short function
+    # words left out of the match.
+    from moolakata import errors
+
+    assert errors.away_from(field, message, labels) == want
+
+
+def test_each_function_word_is_left_out_of_the_match():
+    from moolakata import errors
+
+    for w in errors.FUNCTION_WORDS:
+        got = errors.away_from(f"{w}Field", f"Must be {w} the list.")
+        assert got == f"Must be {w} the list. [{w} field]", w
+
+
+def test_the_codes_a_typed_text_gives_are_in_the_openapi_document():
+    # S13.8.3: the codes made after a subject are listed as the literal ones are.
+    from moolakata import contract
+
+    codes = set(contract.problem_codes())
+    assert {"name-required", "name-too-long", "name-not-one-line", "name-has-chevron"} <= codes
+    assert {"tag-required", "tag-too-long", "tag-has-comma", "symbol-required"} <= codes
 
 
 def test_what_the_reader_may_do_never_travels_back():

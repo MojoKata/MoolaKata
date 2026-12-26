@@ -179,7 +179,7 @@ def shape(s, user: User, p: Portfolio | None, held: Perms) -> PortfolioRow:
 
 def _check(s, user_id: str, body) -> list[FieldError]:
     errors = []
-    errors += text_problems("name", "name-invalid", body.name, 80)
+    errors += text_problems("name", "name", body.name, 80)
     if body.benchmark not in BENCHMARKS:
         errors.append(
             FieldError(

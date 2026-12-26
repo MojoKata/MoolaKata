@@ -11,7 +11,7 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, people, settings, timezones
 from ..auth import passwords, sessions, twostep
 from ..auth import users as accounts
-from ..errors import Problem, refuse, refuse_all
+from ..errors import FieldError, Problem, refuse, refuse_all
 from ..people import tree
 from ..store.entities.users import OneTimeToken, User, UserTimeZone
 from ..store.sortings import ordered
@@ -264,7 +264,7 @@ def change(s, u: User, body, sent: set[str]) -> None:
         _show(s, u, body.shownProjectionIds)
     if "displayName" in sent:
         name = body.displayName.strip()
-        refuse_all(people.name_problems("displayName", "name-invalid", name))
+        refuse_all(people.name_problems("displayName", "name", name))
         if name != u.displayName:
             accounts.rename(s, u, name)
         fields.append("displayName")
@@ -283,12 +283,10 @@ def change(s, u: User, body, sent: set[str]) -> None:
         fields.append("sex")
     if sent & {"birthMonth", "birthDay", "birthYear"}:
         month, day, year = body.birthMonth, body.birthDay, body.birthYear
-        if (month is None) != (day is None):
-            raise refuse("birthDay", "birthday-incomplete", "Must be a month and a day.")
-        if month is not None and not (1 <= month <= 12 and 1 <= day <= 31):
-            raise refuse("birthDay", "day-invalid", "Must be a day of the year.")
+        e = people.birthday_problems(month, day, year)
         if year is not None and not 1900 <= year <= 2100:
-            raise refuse("birthYear", "year-invalid", "Must be a year, such as 1979.")
+            e.append(FieldError("birthYear", "year-invalid", "Must be a year, such as 1979."))
+        refuse_all(e)
         people.change(s, me, {"birthMonth": month, "birthDay": day, "birthYear": year})
         fields.append("birthday")
     if "alertEmails" in sent:

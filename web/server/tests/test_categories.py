@@ -72,10 +72,10 @@ def test_anyone_adds_a_category_at_either_level_with_any_tax_tag(people):
 
 
 NAMES = [
-    ("", "name-invalid"),
-    ("   ", "name-invalid"),
-    ("x" * 61, "name-invalid"),
-    ("Pets › Vet", "name-invalid"),
+    ("", "name-required"),
+    ("   ", "name-required"),
+    ("x" * 61, "name-too-long"),
+    ("Pets › Vet", "name-has-chevron"),
     ("food", "name-taken"),  # a top-level Food ships; names match in any case
     ("  Food  ", "name-taken"),  # trimmed first
 ]
@@ -105,9 +105,9 @@ def test_a_kind_parent_and_tax_tag_are_checked(people, server):
     saved(remove(jane, "Cat", gone))
     cases = [
         ({"kind": "spending"}, ("kind", "kind-invalid")),
-        ({"parentId": have["Food › Groceries"]["id"]}, ("parentId", "parent-invalid")),
-        ({"parentId": gone["id"]}, ("parentId", "parent-invalid")),
-        ({"parentId": ids.new_id("Cat")}, ("parentId", "parent-invalid")),
+        ({"parentId": have["Food › Groceries"]["id"]}, ("parentId", "parent-not-top")),
+        ({"parentId": gone["id"]}, ("parentId", "parent-not-top")),
+        ({"parentId": ids.new_id("Cat")}, ("parentId", "parent-not-top")),
         ({"taxTag": "hobby"}, ("taxTag", "tax-tag-invalid")),
     ]
     for fields, (field, code) in cases:
@@ -275,11 +275,11 @@ def test_a_parent_is_checked_when_it_changes(people):
     pets = new(admin, "Pets")
     # One with children stays at the top: the tree has two levels.
     r = change(admin, "Cat", food, parentId=pets["id"])
-    assert error(r) == (422, "parentId", "parent-invalid")
+    assert error(r) == (422, "parentId", "parent-has-children")
     r = change(admin, "Cat", pets, parentId=pets["id"])
-    assert error(r) == (422, "parentId", "parent-invalid")
+    assert error(r) == (422, "parentId", "parent-not-top")
     r = change(admin, "Cat", pets, parentId=have["Food › Groceries"]["id"])
-    assert error(r) == (422, "parentId", "parent-invalid")
+    assert error(r) == (422, "parentId", "parent-not-top")
     # Moving under a parent with a child of the same name is refused at the name.
     dining = new(admin, "Dining out")
     r = change(admin, "Cat", dining, parentId=food["id"])
@@ -514,7 +514,7 @@ def test_what_a_new_category_is_refused_says(people):
     def made(c, **fields):
         return answer(make(c, "Cat", **{"name": "Odd", "kind": "expense", **fields}))
 
-    assert made(jane, name=" ") == (422, "name", "name-invalid", NAME_WORDS)
+    assert made(jane, name=" ") == (422, "name", "name-required", NAME_WORDS)
     assert made(jane, name="FOOD") == (422, "name", "name-taken", TOP_TAKEN)
     assert made(jane, name="groceries", parentId=food) == (
         422,
@@ -531,7 +531,7 @@ def test_what_a_new_category_is_refused_says(people):
     assert made(jane, parentId=rows(jane)["Food › Groceries"]["id"]) == (
         422,
         "parentId",
-        "parent-invalid",
+        "parent-not-top",
         TWO_LEVELS,
     )
     assert made(jane, taxTag="hobby") == (
@@ -626,7 +626,7 @@ def test_what_a_change_refused_says(people):
             (
                 422,
                 "parentId",
-                "parent-invalid",
+                "parent-has-children",
                 "Must stay at the top: it has categories of its own, and categories have two "
                 "levels.",
             ),
@@ -789,7 +789,7 @@ def test_two_new_categories_naming_each_other_are_refused_not_lost(people):
     ]
     r = jane.post("/ui/api/save", json={"ops": ops})
     assert r.status_code == 422, r.text
-    assert {e["code"] for e in r.json()["errors"]} == {"parent-invalid"}
+    assert {e["code"] for e in r.json()["errors"]} == {"parent-not-top"}
 
 
 def test_a_save_that_changes_nothing_records_nothing(people, server):

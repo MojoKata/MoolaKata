@@ -52,11 +52,8 @@ def test_a_birthday_typed_otherwise_is_refused_at_its_field(browser, household):
     page.click(f"{form} button.primary")
     err = ".field:has(#f-birthday) .err"
     wait(page, err, problems)
-    assert (
-        page.locator(err).inner_text()
-        == "Must be a date such as 2018-10-20, or 10-20 without the year."
-    )
-    page.fill("#f-birthday", "1990-05-06")
+    assert page.locator(err).inner_text() == "Must have a day."
+    page.fill("#f-birthday", "May 6, 1990")
     page.click(f"{form} button.primary")
     wait(page, f'{SAVED_TOAST}:has-text("Saved")', problems)
     c = their_client(h, "prue")

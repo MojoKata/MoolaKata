@@ -7,7 +7,7 @@
 // Record with what only the browser needs (defaults, declared rules, values for display).
 
 import { signal } from '@preact/signals-core';
-import { awayFrom, problems, refusal } from '../kit/amount.js';
+import { awayFrom, fieldWords, problems, refusal } from '../kit/amount.js';
 import { Dec } from '../kit/dec.js';
 import { api } from '../api/client.js';
 import { CREATES } from '../api/fields.js';
@@ -400,7 +400,7 @@ export class Record {
    * Set several fields from one typed text (a birthday's month, day and year): `read` gives
    * their values, or why the text doesn't read; the text stays as typed under `key`.
    * @param {string} key @param {string} input
-   * @param {(t: string) => { value: { [name: string]: any } } | { error: string }} read
+   * @param {(t: string) => { value: { [name: string]: any } } | { error: import('../kit/amount.js').Words }} read
    */
   inputAs(key, input, read) {
     const r = read(input);
@@ -645,6 +645,32 @@ export class Record {
  * permission a parent's `access` must hold, all of several, or who.
  * @typedef {{ via?: string, needs?: string, byKind?: string, allOf?: CreateRule[], who?: string }} CreateRule
  */
+
+/**
+ * A record of a key and its value (a setting, a corrected figure): the server's refusals name
+ * its key, the real field, never the bare `value` (S12.15.4).
+ */
+export class KeyedRecord extends Record {
+  /**
+   * A refusal that names the key is its value's: a new value clears it, as at any other
+   * record's field (S12.15).
+   * @override @param {string | null} name @param {string} message
+   */
+  refuse(name, message) {
+    super.refuse(name !== null && name === this.get('key') ? 'value' : name, message);
+  }
+
+  /**
+   * Its value said away from it is named by its key, the screen's label for it where the class
+   * names one, else the key's words (S12.15.4).
+   * @override
+   */
+  labels() {
+    const key = String(this.get('key') ?? '');
+    const own = this.cls.labels;
+    return { ...own, value: own[key] ?? fieldWords(key).join(' ') };
+  }
+}
 
 /**
  * Whether the reader may make a record of a kind (docs/schema.md §7.9), as the save will judge

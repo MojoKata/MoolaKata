@@ -15,7 +15,7 @@ from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from .. import access, clock, valuation
-from ..errors import Problem
+from ..errors import REQUIRED, Problem, away_from
 from ..ledger import types as atypes
 from ..said import Said, said
 from ..store import scoping
@@ -289,10 +289,15 @@ def btc_history(s: Session) -> list[tuple[dt.date, Decimal]]:
     return valuation.market_points(s, [inst.id], GENESIS, clock.today())[inst.id]
 
 
+# The projection screen's names of the fields an Unready names, for its headline said away
+# from them (S12.15.4), as the screen's own (screens/projections.js, LABELS).
+UNREADY_LABELS = {"builtOn": "Built on", "personId": "Person"}
+
+
 class Unready(Exception):
     """What keeps a projection from being worked out: a person it names gone, or without a
-    birth year (R3.11, S10.10). Each is a field and why, refused at Save and said in place of
-    its figures until then; nothing stands in for it."""
+    birth year (R3.11, S10.10). Each is a field, its code and why, refused at Save and said in
+    place of its figures until then; nothing stands in for it."""
 
     def __init__(self, errors: list[dict]):
         super().__init__(errors)
@@ -329,17 +334,21 @@ def people_of(s: Session, inputs: dict) -> list[dict]:
     for i, p in enumerate(inputs.get("people") or []):
         row = person_row(s, p.get("personId"))
         if row is None:
+            # A person gone is none named: the field is blank again (R3.11).
             errors.append(
-                {"field": f"inputs.people.{i}.personId", "message": "Person is required."}
-            )
+                {"field": f"inputs.people.{i}.personId", "code": "person-required",
+                 "message": REQUIRED}
+            )  # fmt: skip
         elif row.birthYear is None:
-            errors.append({"field": f"inputs.people.{i}.birthYear", "message": no_birth_year(row)})
+            errors.append({"field": f"inputs.people.{i}.birthYear", "code": "birth-year-unset",
+                           "message": no_birth_year(row)})  # fmt: skip
         else:
             out.append({"personId": row.id, "name": row.name, "birthYear": row.birthYear,
                         "retireAge": int(p["retireAge"])})  # fmt: skip
     if errors or not out:
+        couple = "Must be one person, or a couple."
         raise Unready(
-            errors or [{"field": "inputs.people", "message": "Must be one person, or a couple."}]
+            errors or [{"field": "inputs.people", "code": "people-invalid", "message": couple}]
         )
     return out
 
@@ -452,7 +461,7 @@ def prepare(s: Session, p: Projection, viewer: str) -> Prepared:
     base = base_of(s, p, viewer)
     if base.unchosen:
         # Its owner chooses again what it is built on, as a save of it asks (R3.11).
-        raise Unready([{"field": "builtOn", "message": "Portfolio is required."}])
+        raise Unready([{"field": "builtOn", "code": "portfolio-required", "message": REQUIRED}])
     today = clock.today()
     year = today.year
     retire_index = target_index = None
@@ -676,7 +685,8 @@ def education_school(s: Session, inputs: dict, year: int) -> dict:
     if inputs.get("firstYear") is not None:
         first = int(inputs["firstYear"])
     elif row.birthYear is None:
-        raise Unready([{"field": "inputs.beneficiary", "message": no_birth_year(row)}])
+        raise Unready([{"field": "inputs.beneficiary", "code": "birth-year-unset",
+                        "message": no_birth_year(row)}])  # fmt: skip
     else:
         first = row.birthYear + int(inputs["startAge"])
     basis = inputs["costBasis"]
@@ -740,8 +750,10 @@ def _education_answer(s: Session, prep: Prepared, result, inputs: dict) -> dict:
 def headline(result: dict) -> Said:
     answer = result.get("answer")
     if answer is None:
-        # Why it can't be worked out names no amount: its words as they are.
-        return Said(result["unready"][0]["message"])
+        # Why it cannot be worked out names no amount: its words, and the field's label when
+        # they do not name it, as the screen says them away from it (S12.15.4).
+        first = result["unready"][0]
+        return Said(away_from(first["field"], first["message"], UNREADY_LABELS))
     if answer["kind"] == "education":
         return said(
             f"{answer['funded']:.0f}% funded for {answer['name']}'s {answer['years']} years"

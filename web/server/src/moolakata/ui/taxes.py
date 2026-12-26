@@ -168,7 +168,7 @@ def _make_book(s, c: Caller, body, book_id: str) -> tuple[TaxBook, list[str]]:
         raise refuse("year", "year-invalid", "Must be a recent tax year.")
     who = list(dict.fromkeys(body.filers or [c.id]))
     if c.id not in who:
-        raise refuse("filers", "filers-invalid", "Must include you as a filer.")
+        raise refuse("filers", "filers-without-you", "Must include you as a filer.")
     if len(who) > 2:
         raise refuse("filers", "filers-invalid", "Must be one filer, or two who are married.")
     if len(who) == 2 and not people.joint_filers(s, who[0], who[1], body.year):

@@ -68,20 +68,22 @@ def record(
     all_cash = kind == "merger" and new_symbol is None
     needs_ratio = kind in ("split", "spin-off") or (kind == "merger" and not all_cash)
     if needs_ratio and ratio is None:
-        e.append(FieldError("ratio", "ratio-invalid", RATIO_REQUIRED[kind]))
+        e.append(FieldError("ratio", "ratio-required", RATIO_REQUIRED[kind]))
     elif needs_ratio and ratio <= 0:
-        e.append(FieldError("ratio", "ratio-invalid", "Must be more than zero."))
+        e.append(FieldError("ratio", "ratio-not-positive", "Must be more than zero."))
     if kind in ("symbol-change", "spin-off") and new_symbol is None:
-        e.append(FieldError("newSymbol", "symbol-missing", SYMBOL_REQUIRED[kind]))
+        e.append(FieldError("newSymbol", "symbol-required", SYMBOL_REQUIRED[kind]))
     if new_symbol and (len(new_symbol) > 12 or new_symbol == inst.symbol):
         e.append(FieldError("newSymbol", "symbol-invalid", "Must be another instrument's symbol."))
     if kind == "spin-off" and basis_share is None:
         e.append(
-            FieldError("basisShare", "share-invalid", "This field is required for a spin-off.")
+            FieldError("basisShare", "share-required", "This field is required for a spin-off.")
         )
     elif kind == "spin-off" and not 0 < basis_share < 100:
         e.append(
-            FieldError("basisShare", "share-invalid", "Must be more than 0% and less than 100%.")
+            FieldError(
+                "basisShare", "share-out-of-range", "Must be more than 0% and less than 100%."
+            )
         )
     # A field the kind doesn't have is refused at it, never taken and dropped (R3.11): only a
     # merger pays cash, and only one paid in cash and shares asks a new share's price; a
@@ -106,19 +108,19 @@ def record(
             e.append(
                 FieldError(
                     "cashPerShare",
-                    "cash-missing",
+                    "cash-required",
                     "This field is required for a merger paid in cash."
                     if all_cash
                     else "This field is required for a merger (0 when it was paid all in shares).",
                 )
             )
         elif cash_per_share < 0:
-            e.append(FieldError("cashPerShare", "cash-invalid", "Must be zero or more."))
+            e.append(FieldError("cashPerShare", "cash-negative", "Must be zero or more."))
         elif all_cash and not cash_per_share:
             e.append(
                 FieldError(
                     "cashPerShare",
-                    "cash-missing",
+                    "cash-not-positive",
                     "Must be more than zero for a merger paid all in cash.",
                 )
             )
@@ -126,12 +128,12 @@ def record(
             e.append(
                 FieldError(
                     "newPrice",
-                    "price-missing",
+                    "price-required",
                     "This field is required for a merger paid in cash and shares.",
                 )
             )
         elif cash_per_share and not all_cash and new_price <= 0:
-            e.append(FieldError("newPrice", "price-missing", "Must be more than zero."))
+            e.append(FieldError("newPrice", "price-not-positive", "Must be more than zero."))
     if repo.after_closing(account, day):
         # A closed account has no money moving after the day it closed (S1.2).
         e.append(FieldError("date", "date-after-closing", repo.closed_after(account.closedOn)))
