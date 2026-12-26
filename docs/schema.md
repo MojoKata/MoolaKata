@@ -166,7 +166,7 @@ and each prefix is unique.
 | LItem  | LinkedItem       | An item a link brings in, as the main database knows it: kind, owner and who it names.                |
 | Link   | Link             | A link with another MoolaKata server: its state, address and key.                                     |
 | LkCol  | LinkColor        | The color a user chose for a linked household's window.                                               |
-| LkFil  | LinkFile         | A linked copy's file as this server fetches it: its name, sealed length and hash, and its blob.       |
+| LkFil  | LinkFile         | A linked copy's file as this server fetches it: its name, sealed length and hash, and its arrival.    |
 | LkSnt  | LinkSent         | What this server last sent a linked server of a shared item, as a hash: a cache.                      |
 | Loan   | Loan             | A loan account's terms: principal, rate, term, escrow, PMI, resets and recasts.                       |
 | Lot    | Lot              | One acquisition of an instrument, and what remains open.                                              |

@@ -1402,7 +1402,7 @@ def test_a_receipt_that_cant_be_fetched_holds_nothing_back_and_comes_later(admin
     assert link["lastError"] is None and link["failingSince"] is None, "the link is fine"
     with b.db.read(unscoped="test") as s:
         (row,) = s.query(LinkFile).all()
-        assert row.blobName is None and row.tries == 1 and row.error
+        assert row.missedAt is not None and row.tries == 1 and row.error
     # The next exchange asks for it again, and it reaches the open copy.
     wire.fail = None
     cb.post(f"/ui/api/settings/links/{b_id}/pull")
@@ -1412,7 +1412,7 @@ def test_a_receipt_that_cant_be_fetched_holds_nothing_back_and_comes_later(admin
     assert got.status_code == 200 and got.content == image
     with b.db.read(unscoped="test") as s:
         (row,) = s.query(LinkFile).all()
-        assert (bool(row.blobName), row.tries, row.error) == (True, 0, None), "staged"
+        assert (row.missedAt, row.tries, row.error) == (None, 0, None), "staged"
 
 
 def test_a_receipt_fetched_while_the_copy_is_locked_reaches_it_at_the_unlock(admins):

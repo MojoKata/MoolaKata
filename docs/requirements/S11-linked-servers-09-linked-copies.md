@@ -13,8 +13,9 @@
         handoff/                  this server writes it; the copy's worker only reads it
           inbox/<sequence>.mkc    changes waiting to be applied, each as it came, sealed
                                   to the copy's key (S11.9.5)
-          files/<random>.mkr      files fetched (receipts, documents), each sealed as its
-                                  source sealed it, checked, then moved in whole (S11.9.6)
+          files/<from id>.mkr     files fetched (receipts, documents), each sealed as its
+                                  source sealed it, checked, then moved in whole (S11.9.6),
+                                  named by its id's SHA-256
         worker/                   the worker's own: it makes, writes and removes anything
                                   in it, its database and whatever its release needs; this
                                   server never looks inside, but measures its size (S11.7.3)
@@ -34,11 +35,13 @@
       avatar, the copy's public key, the copy's folder name, the source's release, the sync's
       position (how far the last change taken reaches, and where a change under way carries
       on), the inbox's newest `as_of`, and each file to fetch by its id, its name, and the
-      length and SHA-256 of its sealed blob, with its stored blob's name and, while it has not
-      arrived, since when, how many tries and why the last failed. This server never opens a
-      change's sealed part or a file, and never checks a change's shape: the copy's worker
-      does (S11.10.1). File and folder names are random, so the folder shows no names, payees
-      or dates, and not even when the link was made. A change waiting in the inbox is kept as
+      length and SHA-256 of its sealed blob and, while it has not arrived, since when, how many
+      tries and why the last failed; its staged blob is found by its id, the name made from it,
+      so no name is kept for it. This server never opens a change's sealed part or a file, and
+      never checks a change's shape: the copy's worker does (S11.10.1). Folder names are
+      random, and a staged file's is the SHA-256 of its id (24 hex digits), which says neither
+      the id nor when it was made, so the folder shows no names, payees or dates, and not even
+      when the link was made. A change waiting in the inbox is kept as
       it came, its registry and signature with its sealed part, the whole sealed to the copy's
       public key: the inbox shows only random names, sizes and file times.
    2. **The access key.** Each linked copy has a random 128-bit **copy key**, shown once as
