@@ -51,11 +51,11 @@ release() {
 pinned() {
   local image="ghcr.io/mojokata/$1" digest
   digest="$(docker buildx imagetools inspect "$image:$2" --format '{{.Manifest.Digest}}')" ||
-    die "$image:$2 isn't on ghcr.io"
+    die "$image:$2 is not on ghcr.io"
   [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "$image:$2: no digest ($digest)"
   gh attestation verify "oci://$image@$digest" -R "$REPO" --signer-workflow "$SIGNER" \
     --source-ref "refs/tags/v$2" --deny-self-hosted-runners >/dev/null ||
-    die "$image@$digest: its provenance doesn't check out"
+    die "$image@$digest: its provenance does not check out"
   echo "$digest"
 }
 
@@ -127,10 +127,10 @@ media() {
   local sha="$1" path
   for path in "${MEDIA[@]}"; do
     if [[ $path == https://* ]]; then
-      curl -sfI "$path" >/dev/null || die "$path isn't published yet"
+      curl -sfI "$path" >/dev/null || die "$path is not published yet"
     else
       curl -sfI "https://raw.githubusercontent.com/$REPO/$sha/$path" >/dev/null ||
-        die "$path isn't on $REPO's main at ${sha:0:12} yet"
+        die "$path is not on $REPO's main at ${sha:0:12} yet"
     fi
   done
 }
@@ -195,7 +195,7 @@ Please upload the following to the CDN:
   section; the permissions container gives the datasets to that user.
 - Each serves HTTPS itself: a certificate from System › Certificates, or one it makes for the
   addresses given in its form. The root filesystem is read-only, except when a certificate
-  is chosen, since compose can't copy one into a read-only container.
+  is chosen, since compose cannot copy one into a read-only container.
 - Neither has Additional Environment Variables or Additional Storage: neither has a setting
   to tune or reads anything outside its own storage, and the connector's one other variable,
   a development switch, would let it reach the loopback and link-local addresses its egress
@@ -224,7 +224,7 @@ main() {
   done
   local version me
   version="$(release)"
-  me="$(gh api user --jq .login)" || die "gh isn't signed in"
+  me="$(gh api user --jq .login)" || die "gh is not signed in"
   local sha
   sha="$(gh api "repos/$REPO/commits/main" --jq .sha)"
   media "$sha"

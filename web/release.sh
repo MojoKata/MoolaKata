@@ -24,7 +24,7 @@ usage() {
 web/release.sh <command> <version>
 
 The steps of docs/RELEASE.md that run from a terminal, in their order. Each checks what it
-can first, and asks before anything that can't be taken back.
+can first, and asks before anything that cannot be taken back.
 
   sign VERSION [COMMIT]
                §5: sign the tag vVERSION on MojoKata's main (or COMMIT, one on main
@@ -48,7 +48,7 @@ can first, and asks before anything that can't be taken back.
                them: a draft, or one published before immutability (0.1.0)
   copy VERSION
                §11: copy both images to Docker Hub, digests unchanged, when
-               release.yml's copy can't; signed in through a throwaway Docker config
+               release.yml's copy cannot; signed in through a throwaway Docker config
   token        §12: check a new Docker Hub token, then store it as the docker-hub
                environment's secret
   setup        §12: check the setup done once (docs/GENESIS.md): immutable releases,
@@ -138,7 +138,7 @@ cmd_sign() {
   # A release is a tag on main (§5): a commit no pull request merged would be uploaded by
   # the tag's push and built from code nobody reviewed.
   git -C "$ROOT" merge-base --is-ancestor "$commit" "$up/main" ||
-    die "${commit:0:12} isn't on $REPO's main: tag the release's merged commit (§5)"
+    die "${commit:0:12} is not on $REPO's main: tag the release's merged commit (§5)"
   [[ "$(git -C "$ROOT" show "$commit:web/VERSION")" == "$version" ]] ||
     die "web/VERSION at ${commit:0:12} says $(git -C "$ROOT" show "$commit:web/VERSION"), not $version (§3)"
   [[ -z "$(git -C "$ROOT" ls-remote --tags "$up" "refs/tags/v$version")" ]] ||
@@ -148,7 +148,7 @@ cmd_sign() {
   # The same question release.yml asks before it builds (§6), asked before anything is signed.
   run=$(gh run list -R "$REPO" --workflow check --branch main --commit "$commit" \
     --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-  [[ -n $run ]] || die "main's check hasn't passed on ${commit:0:12}, so release.yml would refuse it (§6)"
+  [[ -n $run ]] || die "main's check has not passed on ${commit:0:12}, so release.yml would refuse it (§6)"
   tagger=$(git -C "$ROOT" var GIT_COMMITTER_IDENT | sed -E 's/ [0-9]+ [-+][0-9]{4}$//')
   key=$(git -C "$ROOT" config user.signingkey || echo "gpg's default key")
   echo "commit  $(git -C "$ROOT" log -1 --format='%h %s' "$commit")"
@@ -247,7 +247,7 @@ cmd_check() {
       failed=1
     fi
   done
-  [[ $failed == 0 ]] || die "something above failed: don't publish the release (§11)"
+  [[ $failed == 0 ]] || die "something above failed: do not publish the release (§11)"
   echo "next: web/release.sh publish $version notes-$version.md"
 }
 
@@ -272,7 +272,7 @@ cmd_publish() {
   done | sort)
   got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[] | "\(.name) \(.digest)"' |
     grep -v '\.bundle\.tar' | sort || true)
-  [[ $got == "$wanted" ]] || die "the draft's files aren't the tag's install files, by name and SHA-256:
+  [[ $got == "$wanted" ]] || die "the draft's files are not the tag's install files, by name and SHA-256:
 $(diff <(echo "$wanted") <(echo "$got") || true)
 web/release.sh attach $version puts the tag's files on the draft"
   # The bundles were made by the run, not from the tag's files: each is there, and §7's check
@@ -280,7 +280,7 @@ web/release.sh attach $version puts the tag's files on the draft"
   wanted=$(bundle_files "$version" | sort)
   got=$(gh release view "v$version" -R "$REPO" --json assets --jq '.assets[].name' |
     grep '\.bundle\.tar' | sort || true)
-  [[ $got == "$wanted" ]] || die "the draft's bundles aren't one per architecture with its attestation:
+  [[ $got == "$wanted" ]] || die "the draft's bundles are not one per architecture with its attestation:
 $(diff <(echo "$wanted") <(echo "$got") || true)"
   if [[ -n $households ]]; then
     echo "v$version will be published for households: not a pre-release."
@@ -315,15 +315,15 @@ cmd_next() {
   [[ $current =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "web/VERSION says $current, not a release"
   # A failed build is tagged again under the same version (§11), so main keeps it until then.
   [[ "$(gh release view "v$current" -R "$REPO" --json isDraft --jq .isDraft 2>/dev/null)" == false ]] ||
-    die "v$current isn't published yet (§8)"
+    die "v$current is not published yet (§8)"
   [[ $version != "$current" && "$(printf '%s\n' "$current" "$version" | sort -V | tail -1)" == "$version" ]] ||
-    die "$version doesn't come after $current"
+    die "$version does not come after $current"
   dev="$version-dev"
   echo "$dev" >"$WEB/VERSION"
   sed -i "s/^version = \"${current//./\\.}\"$/version = \"$dev\"/" "$ROOT/connector/pyproject.toml"
   sed -i "s/^VERSION = \"${current//./\\.}\"$/VERSION = \"$dev\"/" "$ROOT/connector/moolakata_connector/__init__.py"
   for file in connector/pyproject.toml connector/moolakata_connector/__init__.py; do
-    grep -qF "\"$dev\"" "$ROOT/$file" || die "$file didn't say $current: set $dev there by hand"
+    grep -qF "\"$dev\"" "$ROOT/$file" || die "$file did not say $current: set $dev there by hand"
   done
   (cd "$WEB/server" && uv run --frozen python -m moolakata.contract write)
   git -C "$ROOT" diff --stat
@@ -356,7 +356,7 @@ cmd_copy() {
   local version=$1 image from to yours
   for image in "${IMAGES[@]}"; do
     from="ghcr.io/$OWNER/$image:$version" to="docker.io/$OWNER/$image:$version"
-    docker buildx imagetools inspect "$from" >/dev/null || die "$from isn't there to copy"
+    docker buildx imagetools inspect "$from" >/dev/null || die "$from is not there to copy"
     # A version's tag never moves (S17.8.2): only a copy that is missing, or the same, is made;
     # a registry that doesn't answer stops it too.
     "$WEB/tag-guard.sh" "$to" "$(digest "$from")" || die "nothing copied"
@@ -372,7 +372,7 @@ cmd_copy() {
   for image in "${IMAGES[@]}"; do
     from="ghcr.io/$OWNER/$image:$version" to="docker.io/$OWNER/$image:$version"
     docker buildx imagetools create -t "$to" "$from"
-    [[ "$(digest "$to")" == "$(digest "$from")" ]] || die "$to's digest isn't $from's"
+    [[ "$(digest "$to")" == "$(digest "$from")" ]] || die "$to's digest is not $from's"
     echo "ok    $to: $(digest "$to")"
   done
   echo "next: web/release.sh check $version"
@@ -388,7 +388,7 @@ cmd_token() {
   # A throwaway Docker config: the check signs in there, not in yours.
   TMP=$(mktemp -d)
   printf '%s' "$token" | DOCKER_CONFIG="$TMP" docker login docker.io -u "$OWNER" --password-stdin >/dev/null ||
-    die "the token doesn't sign in to Docker Hub as $OWNER"
+    die "the token does not sign in to Docker Hub as $OWNER"
   echo "ok    it signs in as $OWNER"
   printf '%s' "$token" | gh secret set DOCKERHUB_TOKEN --env docker-hub -R "$REPO"
   gh secret list --env docker-hub -R "$REPO"
