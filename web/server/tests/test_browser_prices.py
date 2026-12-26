@@ -16,10 +16,10 @@ VTIX = {"instrumentId": "Instr_vtix", "symbol": "VTIX", "instrumentClass": "equi
 @pytest.mark.parametrize(
     ("unknown", "elsewhere", "named", "counted"),
     [
-        ([VTIX], 3, ["VTIX"], "and 3 more in accounts you do not see"),
+        ([VTIX], 3, ["VTIX"], "and 3 more in others' accounts"),
         ([VTIX], 0, ["VTIX"], None),
-        ([], 1, [], "1 in accounts you do not see"),
-        ([], 2, [], "2 in accounts you do not see"),
+        ([], 1, [], "1 in others' accounts"),
+        ([], 2, [], "2 in others' accounts"),
         ([], 0, None, None),
     ],
 )
@@ -41,7 +41,7 @@ def test_settings_prices_names_what_the_admin_sees_and_counts_the_rest(
     assert grid.count() == (1 if named else 0)
     if named:
         assert grid_rows(grid).locator("b").all_inner_texts() == named
-    line = page.locator("main p", has_text="in accounts you do not see")
+    line = page.locator("main p", has_text="in others' accounts")
     assert line.all_inner_texts() == ([counted] if counted else [])
     assert problems == []
     page.close()

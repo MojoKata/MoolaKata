@@ -664,7 +664,7 @@ function RecoveryCodes({ close, codes, fresh }) {
   return html`
     <${Dialog} title=${fresh ? 'New Recovery Codes' : 'Two-Step Sign-In Is On'} close=${close}
       onSubmit=${() => saved && close(true)}
-      note="They will not be shown again."
+      note="They are shown only once."
       footer=${html`
         <button type="button" class="btn" onClick=${() =>
           navigator.clipboard?.writeText(text).then(() => toast('Copied'))}>Copy</button>
