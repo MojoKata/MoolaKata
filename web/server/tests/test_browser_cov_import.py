@@ -427,6 +427,34 @@ def test_a_brokerage_statement_kept_by_snapshots_saves_its_holdings(browser, hou
     page.close()
 
 
+def test_a_holding_kept_by_snapshots_opens_to_a_stand_in_lot(browser, household):
+    """S1.3.3.8, S2.2: an account kept by its statements' snapshots holds what they say as a
+    stand-in lot, its basis missing, marked in its lots with why: the history before it was
+    never imported."""
+    h = household
+    brk = account(h, "Cov stand-in", "brokerage", institution="Charles Schwab")
+    page, problems = opened(browser, h, brk)
+    brokerage_statement(page, problems)
+    page.locator(".dialog footer button.primary").click()
+    to_title(page, problems, "Imported")
+    page.get_by_role("button", name="Done").click()
+    wait(page, ".dialog", problems, state="detached")
+    rows = "main .grid-item > .grid-row:not(.loading)"
+    page.goto(f"{h.base}/ui/accounts/{brk['id']}/holdings")
+    wait(page, f'{rows}:has-text("VTI")', problems)
+    vti = page.locator(rows, has_text="VTI").first
+    vti.locator(".grid-toggle").click()
+    lots = page.get_by_role("grid", name="Lots of VTI")
+    lots.wait_for()
+    pill = lots.locator(".pill", has_text="stand-in")
+    expect(pill).to_have_count(1)
+    expect(pill).to_have_attribute(
+        "data-tip", "From the broker's positions: earlier history was not imported"
+    )
+    assert problems == []
+    page.close()
+
+
 def test_a_statements_reinvested_shares_open_as_a_buy_so_its_income_is_saved_once(
     browser, household
 ):
