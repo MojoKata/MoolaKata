@@ -185,7 +185,13 @@ def orphans(srv, link_id: str) -> int:
     def named() -> set[str]:
         # Each file a record names, by the name its id gives (S11.9.1).
         with srv.db.read(unscoped="links.copies: named") as s:
-            ids = s.scalars(select(LinkFile.fileId).where(LinkFile.linkId == link_id))
+            ids = s.scalars(
+                ordered(
+                    select(LinkFile.fileId).where(LinkFile.linkId == link_id),
+                    "default",
+                    model=LinkFile,
+                )
+            )
             return {staged_name(fid) for fid in ids}
 
     data_dir = srv.config.data_dir
