@@ -62,16 +62,21 @@ def problem(r, status, code, words):
 @pytest.mark.parametrize(
     ("fields", "field", "code", "words"),
     [
-        ({"name": ""}, "name", "name-invalid", "This field is required."),
-        ({"name": " "}, "name", "name-invalid", "This field is required."),
-        ({"name": "Ruth\tDoe"}, "name", "name-invalid", people.ONE_LINE),
-        ({"name": "A" * 81}, "name", "name-invalid", "At most 80 characters."),
+        ({"name": ""}, "name", "name-required", "This field is required."),
+        ({"name": " "}, "name", "name-required", "This field is required."),
+        ({"name": "Ruth\tDoe"}, "name", "name-not-one-line", people.ONE_LINE),
+        ({"name": "A" * 81}, "name", "name-too-long", "At most 80 characters."),
         ({"sex": "other"}, "sex", "sex-invalid", "Must be female or male."),
-        ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "month-invalid",
+        ({"birthMonth": 13, "birthDay": 1}, "birthMonth", "birthday-month-invalid",
          "Must be a month, 1 to 12."),
-        ({"birthMonth": 5, "birthDay": 32}, "birthDay", "day-invalid", "Must be a day, 1 to 31."),
-        ({"birthMonth": 5}, "birthDay", "birthday-incomplete", "Must be a month and a day."),
-        ({"birthDay": 5}, "birthDay", "birthday-incomplete", "Must be a month and a day."),
+        ({"birthMonth": 5, "birthDay": 32}, "birthDay", "birthday-not-in-month",
+         "Must be a day that month has."),
+        ({"birthMonth": 2, "birthDay": 30}, "birthDay", "birthday-not-in-month",
+         "Must be a day that month has."),
+        ({"birthMonth": 2, "birthDay": 29, "birthYear": 2001}, "birthDay", "birthday-not-in-month",
+         "Must be a day that month has."),
+        ({"birthMonth": 5}, "birthDay", "birthday-no-day", "Must have a day."),
+        ({"birthDay": 5}, "birthMonth", "birthday-no-month", "Must have a month."),
         ({"birthYear": 1905}, "birthYear", "year-invalid", "Must be a year of birth."),
         ({"birthYear": 2027}, "birthYear", "year-invalid", "Must be a year of birth."),
         ({"diedOn": "2026-10-14"}, "diedOn", "died-on-invalid",
@@ -99,7 +104,7 @@ def test_a_name_holding_a_unicode_line_break_or_c1_control_is_not_one_line(two, 
     wherever the name shows, is refused as an ASCII one is; a name another server sent takes
     a space for it. A no-break space, just past the C1 controls, is no line break."""
     jane, _ = two
-    refused(make(jane, "Persn", name=f"Ruth{ch}Doe", sex="female"), "name", "name-invalid",
+    refused(make(jane, "Persn", name=f"Ruth{ch}Doe", sex="female"), "name", "name-not-one-line",
             people.ONE_LINE)  # fmt: skip
     assert people.one_line(f"Ruth{ch}{ch}Doe") == "Ruth Doe"
     assert people.CONTROL.search("Ruth\xa0Doe") is None
@@ -116,9 +121,9 @@ def test_a_persons_fields_refused_together_lead_with_the_first():
     finally:
         clock.fix(None)
     p = e.value
-    assert (p.status, p.code, p.detail) == (422, "name-invalid", people.ONE_LINE)
+    assert (p.status, p.code, p.detail) == (422, "name-not-one-line", people.ONE_LINE)
     assert [(x.field, x.code, x.message) for x in p.errors] == [
-        ("name", "name-invalid", people.ONE_LINE),
+        ("name", "name-not-one-line", people.ONE_LINE),
         ("sex", "sex-invalid", "Must be female or male."),
     ]
 

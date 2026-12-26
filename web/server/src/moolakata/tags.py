@@ -29,7 +29,11 @@ def clean(name: str) -> str:
     out = (name or "").strip().lower()
     refuse_all(
         text_problems(
-            "name", "tag-invalid", out, MAX_LENGTH, without={",": "Must not have a comma."}
+            "name",
+            "tag",
+            out,
+            MAX_LENGTH,
+            without={",": ("tag-has-comma", "Must not have a comma.")},
         )
     )
     return out

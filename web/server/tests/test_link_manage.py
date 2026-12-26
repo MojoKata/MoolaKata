@@ -16,7 +16,8 @@ from sqlalchemy import select
 
 from moolakata import certs, clock, exactjson, ids, people, settings
 from moolakata.ids import SYSTEM
-from moolakata.links import PROTOCOL, changes, client, keys, manage, serve, signing
+from moolakata.links import PROTOCOL, changes, client, keys, manage, sealed, serve, signing
+from moolakata.links import copy as lcopy
 from moolakata.store.entities.core import Activity, Secret
 from moolakata.store.entities.education import Person
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
@@ -1279,7 +1280,8 @@ def test_a_receipt_that_cant_be_fetched_is_asked_for_once_in_an_exchange(server,
     assert asked == ["r1"]
     with server.db.read(unscoped="test") as s:
         f = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id)).one()
-        assert (f.fileId, f.blobName, f.tries, f.error) == ("r1", None, 1, UNREACHABLE.message)
+        assert (f.fileId, f.tries, f.error) == ("r1", 1, UNREACHABLE.message)
+        assert f.missedAt is not None, "not arrived"
     assert _row(server, link_id).gotUpTo == 2
 
     peer.answer = _pulled(_answer(have=0), [])
@@ -1679,7 +1681,8 @@ def test_a_receipt_delivered_ahead_of_its_change_is_taken_with_it_and_not_fetche
     with server.db.read(unscoped="test") as s:
         (row,) = s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
         assert (row.fileId, row.name, row.tries, row.missedAt) == ("Rcpt_1", "r.png", 0, None)
-        assert row.blobName, "staged for the copy's worker"
+        staged = lcopy.handoff(server.config.data_dir, link_id, "files")
+        assert (staged / sealed.staged_name("Rcpt_1")).is_file(), "staged for the copy's worker"
     assert routes.DELIVERED.take(link_id) is None
 
 

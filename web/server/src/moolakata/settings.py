@@ -21,12 +21,16 @@ from .store.sortings import ordered
 
 
 class Invalid(ValueError):
-    """A value a check refuses: what it must be (the problem's detail), and the words at its
-    field, `Must be …` unless they are given."""
+    """A value a check refuses: what it must be (the problem's detail), the words at its
+    field, `Must be …` unless they are given, and the code of its problem (S13.8.3)."""
 
-    def __init__(self, must: str, words: str | None = None):
+    CODES = ("invalid-setting", "setting-required", "setting-too-small", "setting-too-large",
+             "setting-too-long", "setting-not-in-steps")  # fmt: skip
+
+    def __init__(self, must: str, words: str | None = None, code: str = "invalid-setting"):
         super().__init__(must)
         self.words = words or f"Must be {must}."
+        self.code = code
 
 
 def _int(lo: int, hi: int) -> Callable[[Any], int]:
@@ -35,9 +39,9 @@ def _int(lo: int, hi: int) -> Callable[[Any], int]:
             raise Invalid("a whole number")
         # Out of range is worded as the field marks it while typed (*At least 3.*).
         if v < lo:
-            raise Invalid(f"between {lo} and {hi}", f"At least {lo}.")
+            raise Invalid(f"between {lo} and {hi}", f"At least {lo}.", "setting-too-small")
         if v > hi:
-            raise Invalid(f"between {lo} and {hi}", f"At most {hi}.")
+            raise Invalid(f"between {lo} and {hi}", f"At most {hi}.", "setting-too-large")
         return v
 
     return check
@@ -52,13 +56,14 @@ def _minutes(lo: int, hi: int, step: int = 1) -> Callable[[Any], int]:
             raise Invalid("a duration in whole minutes")
         if v < lo:
             least = duration.format(dt.timedelta(minutes=lo))
-            raise Invalid(f"at least {least}", f"At least {least}.")
+            raise Invalid(f"at least {least}", f"At least {least}.", "setting-too-small")
         if v > hi:
             most = duration.format(dt.timedelta(minutes=hi))
-            raise Invalid(f"at most {most}", f"At most {most}.")
+            raise Invalid(f"at most {most}", f"At most {most}.", "setting-too-large")
         if v % step:
             each = duration.format(dt.timedelta(minutes=step))
-            raise Invalid(f"in steps of {each}", f"Must be in steps of {each}.")
+            each_words = f"Must be in steps of {each}."
+            raise Invalid(f"in steps of {each}", each_words, "setting-not-in-steps")
         return v
 
     return check
@@ -76,9 +81,9 @@ def _text(max_len: int, allow_empty: bool = False) -> Callable[[Any], str]:
             raise Invalid("text")
         v = v.strip()
         if not v and not allow_empty:
-            raise Invalid("cannot be empty", "This field is required.")
+            raise Invalid("cannot be empty", "This field is required.", "setting-required")
         if len(v) > max_len:
-            raise Invalid(f"at most {max_len} characters")
+            raise Invalid(f"at most {max_len} characters", code="setting-too-long")
         return v
 
     return check
@@ -121,7 +126,9 @@ def _domains(v: Any) -> list[str]:
     for d in v:
         d = d.strip().lower().lstrip("@")
         if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", d):
-            raise Invalid(f"{d!r} is not an email domain")
+            raise Invalid(
+                f"{d!r} is not an email domain", f"Must be email domains: {d!r} is not one."
+            )
         out.append(d)
     return out
 
@@ -140,7 +147,10 @@ def _ranges(v: Any) -> list[str]:
         try:
             out.append(str(ipaddress.ip_network(r, strict=False)))
         except ValueError:
-            raise Invalid(f"{r!r} is not an address or a range such as 192.168.1.0/24") from None
+            raise Invalid(
+                f"{r!r} is not an address or a range such as 192.168.1.0/24",
+                f"Must be addresses or ranges such as 192.168.1.0/24: {r!r} is not one.",
+            ) from None
     return out
 
 
@@ -362,16 +372,16 @@ def coerce(key: str, value: Any) -> Any:
             422,
             "unknown-setting",
             f"There is no setting {key!r}.",
-            [FieldError(key, "unknown-setting", "no such setting")],
+            [FieldError(key, "unknown-setting", "There is no such setting.")],
         )
     try:
         return d.check(value)
     except Invalid as e:
         raise Problem(
             422,
-            "invalid-setting",
+            e.code,
             f"{key}: {e}",
-            [FieldError(key, "invalid-setting", e.words)],
+            [FieldError(key, e.code, e.words)],
         ) from None
 
 

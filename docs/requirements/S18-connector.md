@@ -458,9 +458,11 @@ ask it for anything. People give it its words on **its page**, which it serves i
        `docs/connector-protocol.md`), and Settings › Connector links to it.
     2. **The welcome**: with no vault, the page says **Welcome to MoolaKata Connector** and
        offers **Show my words**: a new key on every visit, held in memory only (an hour each,
-       20 at most), shown as its 12 words with the vault's fingerprint; three of them typed
-       back make the vault, unlocked, and drop every other key on offer. Whoever reaches a
-       connector with no vault first can make it: one whose page asks for words nobody wrote
+       20 at most), shown as its 12 words with the vault's fingerprint, kept as a secret shown
+       once is (S12.15.8.4): a checkbox, *I have kept them*, and **Continue**, off until it is
+       ticked; three of them typed back make the vault, unlocked, and drop every other key on
+       offer. Whoever reaches a connector with no vault first can make it: one whose page asks
+       for words nobody wrote
        down is stopped, its volume emptied, and started again.
     3. **Its status, for anyone who opens it**: locked or unlocked, the MoolaKata address it
        is paired with (or not paired) and the connector's fingerprint, whether the pairing is

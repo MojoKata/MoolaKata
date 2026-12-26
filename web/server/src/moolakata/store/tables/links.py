@@ -185,11 +185,12 @@ LinkSent = exception(
 
 # A file of a linked copy (a receipt, a document), as this server fetches it for the copy's
 # worker without opening it (S11.9.5.2): fetch bookkeeping alone, from the registry. Its id at
-# the source and name, the sealed length and SHA-256 of the blob that crosses, the stored
-# blob's random name under the hand-off's files/ once it has arrived and checked, the change
-# that last named it, and while it hasn't arrived, since when, how many tries and why the last
-# failed. Removed when the registry removes it, with everything a full change no longer names,
-# and with its copy: part of the linked copy (schema.md §4.4.3).
+# the source and name, the sealed length and SHA-256 of the blob that crosses, the change
+# that last named it, and while it has not arrived, since when (none once it has arrived and
+# checked), how many tries and why the last failed. Its blob, under the hand-off's files/, is
+# named from its id (links/sealed.py `staged_name`), so no name is kept for it. Removed when
+# the registry removes it, with everything a full change no longer names, and with its copy:
+# part of the linked copy (schema.md §4.4.3).
 LinkFile = exception(
     "LinkFile",
     "linked copies: a file of the copy, while the copy holds it (§4.4.3)",
@@ -198,7 +199,6 @@ LinkFile = exception(
     Column("name", Text),  # its name, as the registry gives it, for the link's reasons
     Column("sealedLength", Integer),
     Column("sealedSha256", Text),
-    Column("blobName", Text),  # random, under the hand-off's files/, once arrived and checked
     Column("listedUpTo", Integer),  # the `upTo` of the change that last named it
     Column("tries", Integer, nullable=False, server_default=text("0")),
     Column("missedAt", UtcTimestamp),  # when it was first found not arrived

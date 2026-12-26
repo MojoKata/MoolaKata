@@ -562,7 +562,7 @@ def test_an_admins_edit_of_a_name_or_invited_address_is_checked(admin_client, se
     corrected only in its case is the user's own, not taken (S10.1.3)."""
     eve, _ = _invite_eve(admin_client, server)
     for fields, field, code in (
-        ({"displayName": " "}, "displayName", "name-invalid"),
+        ({"displayName": " "}, "displayName", "name-required"),
         ({"email": "eve at home"}, "email", "email-invalid"),
     ):
         r = change(admin_client, "User", eve, **fields)
@@ -683,16 +683,16 @@ def test_groups(admin_client, server):
 def test_a_groups_name_is_checked_at_its_field_and_its_own_in_another_case_is_free(admin_client):
     """A group's name is refused at `name` (not a person's `displayName`) when blank or too
     long, made or changed; changing only its case is no clash with itself."""
-    for bad in (" ", "x" * 81):
+    for bad, code in ((" ", "name-required"), ("x" * 81, "name-too-long")):
         r = make(admin_client, "Group", name=bad)
         assert r.status_code == 422, bad
         assert (r.json()["errors"][0]["field"], r.json()["errors"][0]["code"]) == (
-            "name", "name-invalid")  # fmt: skip
+            "name", code)  # fmt: skip
     g = make(admin_client, "Group", name="Family").json()
     r = change(admin_client, "Group", g, name=" ")
     assert r.status_code == 422
     assert (r.json()["errors"][0]["field"], r.json()["errors"][0]["code"]) == (
-        "name", "name-invalid")  # fmt: skip
+        "name", "name-required")  # fmt: skip
     assert saved(change(admin_client, "Group", g, name="FAMILY"))["name"] == "FAMILY"
 
 
@@ -1010,9 +1010,10 @@ def test_the_first_admins_refusals_come_at_once_each_at_its_field_with_the_words
         accounts.make_first_admin(s, name, "other", "nope", short)
     p = e.value
     words = "This field is required." if not name else "At most 80 characters."
-    assert (p.status, p.code, p.detail) == (422, "name-invalid", words)
+    code = "name-required" if not name else "name-too-long"
+    assert (p.status, p.code, p.detail) == (422, code, words)
     assert [(f.field, f.code, f.message) for f in p.errors] == [
-        ("displayName", "name-invalid", words),
+        ("displayName", code, words),
         ("sex", "sex-invalid", "Must be female or male."),
         ("password", *short.problem),
         ("email", "email-invalid", "Must be an email address."),
@@ -1026,7 +1027,7 @@ def test_the_first_admins_name_of_more_than_one_line_is_refused_first(store):
     short = passwords.choose("short", 12)
     with pytest.raises(Problem) as e, store.db.tx(unscoped="test") as s:
         accounts.make_first_admin(s, "Pat\tTester", "other", "nope", short)
-    assert (e.value.code, e.value.detail) == ("name-invalid", ONE_LINE)
+    assert (e.value.code, e.value.detail) == ("name-not-one-line", ONE_LINE)
     assert [f.field for f in e.value.errors] == ["displayName", "sex", "password", "email"]
 
 
@@ -1052,7 +1053,10 @@ def test_the_once_published_password_is_refused_only_at_the_welcome(store):
 )
 def test_a_name_is_one_line_of_at_most_80_characters_refused_at_its_field(name, words):
     # S10.1.1, at the field the caller names (a group's is "name").
-    expected = [] if words is None else [FieldError("name", "name-invalid", words)]
+    code = {"At most 80 characters.": "name-too-long", ONE_LINE: "name-not-one-line"}.get(
+        words, "name-required"
+    )
+    expected = [] if words is None else [FieldError("name", code, words)]
     assert accounts._name_problems(name, "name") == expected
 
 
@@ -1763,7 +1767,7 @@ def test_a_group_named_blank_is_refused_at_its_name_and_made_nowhere(server):
         accounts.create_group(
             s, accounts.by_login(s, "admin"), "", [], group_id=ids.new_id("Group")
         )
-    assert e.value.errors == [FieldError("name", "name-invalid", "This field is required.")]
+    assert e.value.errors == [FieldError("name", "name-required", "This field is required.")]
     assert _new_activity(server, before) == []
 
 

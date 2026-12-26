@@ -71,8 +71,8 @@ def _stage(copy: Path, n: int, signature: str | None = None, **body) -> str:
 
 
 def _blob(copy: Path, fid: str, data: bytes) -> str:
-    """A file staged in the hand-off as its source sealed it, under a random name."""
-    name = sealed.random_name(".mkr")
+    """A file staged in the hand-off as its source sealed it, under the name its id gives."""
+    name = sealed.staged_name(fid)
     sha = hashlib.sha256(data).hexdigest()
     sealed.write(
         copy / "handoff" / "files" / name,
@@ -1054,13 +1054,17 @@ def test_an_iphone_photo_is_shown_as_jpeg_or_refused_when_it_cannot_be(tmp_path,
 
 
 def test_the_worker_opens_only_a_blob_named_as_the_server_names_them(tmp_path):
-    """S11.10.1: the worker opens a staged file only under a name the server gives blobs, and
-    takes a list of staged files only as one."""
+    """S11.9.1, S11.10.1: the worker opens a staged file only under the name its id gives (not
+    another file's, a path or anything not text), and takes a list of staged files only as
+    one."""
     _, copies, _ = _opened_copies(tmp_path)
+    one = sealed.staged_name("F1")
     assert copies.opened("L", "../server/x.mkr", "F1") is None
-    assert copies.opened("M", "a" * 24 + ".mkr", "F1") is None, "a copy it has not open"
-    assert worker._blobs(["a" * 24 + ".mkr"]) == {}
-    assert worker._blobs({"F1": "a" * 24 + ".mkr", "F2": "x", "F3": 7}) == {"F1": "a" * 24 + ".mkr"}
+    assert copies.opened("L", sealed.staged_name("F2"), "F1") is None, "another file's name"
+    assert copies.opened("M", one, "F1") is None, "a copy it has not open"
+    assert worker._blobs([one]) == {} and worker._blobs(None) == {}
+    sent = {"F1": one, "F2": one, "F3": "../x.mkr", "F4": 7, "F5": sealed.staged_name("F5")}
+    assert worker._blobs(sent) == {"F1": one, "F5": sealed.staged_name("F5")}
     copies.close("L")
 
 

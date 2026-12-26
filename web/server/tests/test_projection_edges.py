@@ -81,63 +81,75 @@ def _retire(c, built=TYPED, **inputs):
 
 
 @pytest.mark.parametrize(
-    ("inputs", "field"),
+    ("inputs", "field", "code"),
     [
-        ({"withdrawal": {"method": "fixed", "amount": "lots"}}, "withdrawal.amount"),
-        ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount"),
-        ({"withdrawal": {"method": "fixed"}}, "withdrawal.amount"),
-        ({"withdrawal": {"method": "fixed", "amount": -1}}, "withdrawal.amount"),
-        ({"withdrawal": {"method": "percent", "percent": None}}, "withdrawal.percent"),
-        ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent"),
-        ({"withdrawal": "fourPercent"}, "withdrawal"),
-        ({"overrides": {"inflation": "x"}}, "overrides.inflation"),
-        ({"overrides": {"inflation": 21}}, "overrides.inflation"),
-        ({"overrides": {"classes": {"usStocks": {"return": None}}}}, f"{US}.return"),
-        ({"overrides": {"classes": {"usStocks": {"volatility": -1}}}}, f"{US}.volatility"),
-        ({"overrides": {"classes": {"usStocks": {"growth": 1}}}}, f"{US}.growth"),
-        ({"overrides": {"classes": {"usStocks": 7}}}, US),
-        ({"overrides": {"classes": {"gold": {"return": 5}}}}, "overrides.classes.gold"),
-        ({"overrides": {"taxes": 5}}, "overrides.taxes"),
-        ({"overrides": []}, "overrides"),
-        ({"income": [{**PENSION, "person": "x"}]}, "income.0.person"),
-        ({"income": [{**PENSION, "person": 1}]}, "income.0.person"),
-        ({"income": [{**PENSION, "fromAge": None}]}, "income.0.fromAge"),
-        ({"income": [{**PENSION, "monthly": None}]}, "income.0.monthly"),
-        ({"income": [{**PENSION, "inflates": None}]}, "income.0.inflates"),
-        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates"),
-        ({"income": [{**PENSION, "label": 5}]}, "income.0.label"),
-        ({"income": ["pension"]}, "income.0"),
-        ({"people": ["Jane"]}, "people.0"),
-        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0"),
-        ({"people": [{"retireAge": 62}]}, "people.0.personId"),
-        ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId"),
-        ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId"),
-        ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId"),
-        ({"people": [{"personId": "@john", "retireAge": 62}]}, "people.0.birthYear"),
-        ({"people": [{"personId": "@me"}]}, "people.0.retireAge"),
-        ({"people": []}, "people"),
-        ({"people": None}, "people"),
-        ({"people": [{"personId": "@me", "retireAge": None}]}, "people.0.retireAge"),
-        ({"until": "soon"}, "until"),
-        ({"until": {}}, "until"),
-        ({"until": {"age": 55, "date": "2030-01-01"}}, "until"),
-        ({"until": {"age": 55}}, "until.person"),
-        ({"until": {"age": 55, "person": 1}}, "until.person"),
-        ({"until": {"age": 55, "person": True}}, "until.person"),
-        ({"until": {"age": None, "person": 0}}, "until.age"),
-        ({"until": {"age": 55.5, "person": 0}}, "until.age"),
-        ({"until": {"age": 63, "person": 0}}, "until.age"),
-        ({"until": {"date": "2041-01-01"}}, "until.date"),
-        ({"contribution": None}, "contribution"),
-        ({"contribution": 3000}, "contribution"),
-        ({"runs": None}, "runs"),
-        ({"bitcoinModel": "moon"}, "bitcoinModel"),
+        ({"withdrawal": {"method": "fixed", "amount": "lots"}}, "withdrawal.amount",
+         "input-invalid"),
+        ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount",
+         "input-required"),
+        ({"withdrawal": {"method": "fixed"}}, "withdrawal.amount", "input-required"),
+        ({"withdrawal": {"method": "fixed", "amount": -1}}, "withdrawal.amount", "input-invalid"),
+        ({"withdrawal": {"method": "percent", "percent": None}}, "withdrawal.percent",
+         "input-required"),
+        ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent",
+         "input-invalid"),
+        ({"withdrawal": "fourPercent"}, "withdrawal", "input-not-group"),
+        ({"overrides": {"inflation": "x"}}, "overrides.inflation", "input-invalid"),
+        ({"overrides": {"inflation": 21}}, "overrides.inflation", "input-invalid"),
+        ({"overrides": {"classes": {"usStocks": {"return": None}}}}, f"{US}.return",
+         "input-invalid"),
+        ({"overrides": {"classes": {"usStocks": {"volatility": -1}}}}, f"{US}.volatility",
+         "input-invalid"),
+        ({"overrides": {"classes": {"usStocks": {"growth": 1}}}}, f"{US}.growth", "input-unknown"),
+        ({"overrides": {"classes": {"usStocks": 7}}}, US, "class-unknown"),
+        ({"overrides": {"classes": {"gold": {"return": 5}}}}, "overrides.classes.gold",
+         "class-unknown"),
+        ({"overrides": {"taxes": 5}}, "overrides.taxes", "input-unknown"),
+        ({"overrides": []}, "overrides", "input-not-group"),
+        ({"income": [{**PENSION, "person": "x"}]}, "income.0.person", "input-invalid"),
+        ({"income": [{**PENSION, "person": 1}]}, "income.0.person", "input-invalid"),
+        ({"income": [{**PENSION, "fromAge": None}]}, "income.0.fromAge", "input-required"),
+        ({"income": [{**PENSION, "monthly": None}]}, "income.0.monthly", "input-required"),
+        ({"income": [{**PENSION, "inflates": None}]}, "income.0.inflates", "input-required"),
+        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", "input-invalid"),
+        ({"income": [{**PENSION, "label": 5}]}, "income.0.label", "input-invalid"),
+        ({"income": ["pension"]}, "income.0", "input-not-group"),
+        ({"people": ["Jane"]}, "people.0", "input-not-group"),
+        ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0",
+         "input-invalid"),
+        ({"people": [{"retireAge": 62}]}, "people.0.personId", "person-required"),
+        ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", "person-required"),
+        ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId",
+         "person-required"),
+        ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId",
+         "person-repeated"),
+        ({"people": [{"personId": "@john", "retireAge": 62}]}, "people.0.birthYear",
+         "birth-year-unset"),
+        ({"people": [{"personId": "@me"}]}, "people.0.retireAge", "input-required"),
+        ({"people": []}, "people", "people-invalid"),
+        ({"people": None}, "people", "people-invalid"),
+        ({"people": [{"personId": "@me", "retireAge": None}]}, "people.0.retireAge",
+         "input-required"),
+        ({"until": "soon"}, "until", "until-invalid"),
+        ({"until": {}}, "until", "until-invalid"),
+        ({"until": {"age": 55, "date": "2030-01-01"}}, "until", "until-invalid"),
+        ({"until": {"age": 55}}, "until.person", "person-unknown"),
+        ({"until": {"age": 55, "person": 1}}, "until.person", "person-unknown"),
+        ({"until": {"age": 55, "person": True}}, "until.person", "person-unknown"),
+        ({"until": {"age": None, "person": 0}}, "until.age", "input-invalid"),
+        ({"until": {"age": 55.5, "person": 0}}, "until.age", "input-invalid"),
+        ({"until": {"age": 63, "person": 0}}, "until.age", "until-too-late"),
+        ({"until": {"date": "2041-01-01"}}, "until.date", "until-too-late"),
+        ({"contribution": None}, "contribution", "input-not-group"),
+        ({"contribution": 3000}, "contribution", "input-not-group"),
+        ({"runs": None}, "runs", "input-required"),
+        ({"bitcoinModel": "moon"}, "bitcoinModel", "input-invalid"),
     ],
 )  # fmt: skip
-def test_every_input_the_model_reads_is_checked_at_its_field(jane, inputs, field):
+def test_every_input_the_model_reads_is_checked_at_its_field(jane, inputs, field, code):
     """S13.8.3, R3.11: an input the model reads that isn't of its kind and range is refused
     at its field, never a server error."""
-    refused(_retire(jane, **inputs), f"inputs.{field}")
+    refused(_retire(jane, **inputs), f"inputs.{field}", code)
 
 
 def test_a_person_without_a_birth_year_is_refused_by_name(jane):
@@ -145,7 +157,7 @@ def test_a_person_without_a_birth_year_is_refused_by_name(jane):
     never taken from another's."""
     r = _retire(jane, people=[{"personId": "@me", "retireAge": 62},
                               {"personId": "@john", "retireAge": 62}])  # fmt: skip
-    refused(r, "inputs.people.1.birthYear")
+    refused(r, "inputs.people.1.birthYear", "birth-year-unset")
     assert r.json()["errors"][0]["message"] == (
         "John's birth year is not set: it is set on Gifts › People."
     )
@@ -162,11 +174,15 @@ def test_a_person_it_names_no_longer_is_said_in_place_of_its_figures(server, jan
         row = s.get(Projection, p["id"])
         row.inputs = json.dumps({**json.loads(row.inputs), "people": [{"retireAge": 62}]})
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
-    said = [{"field": "inputs.people.0.personId", "message": "Person is required."}]
-    assert got["result"]["unready"] == said and got["headline"] == "Person is required."
+    said = [{"field": "inputs.people.0.personId", "code": "person-required",
+             "message": "This field is required."}]  # fmt: skip
+    # Away from its field, the headline names it (S12.15.4).
+    headline = "This field is required. [Person]"
+    assert got["result"]["unready"] == said and got["headline"] == headline
     row = next(x for x in jane.get("/ui/api/projections").json()["items"] if x["id"] == p["id"])
-    assert row["headline"] == "Person is required."
-    refused(change(jane, "Prjct", got, name="Retire again"), "inputs.people.0.personId")
+    assert row["headline"] == headline
+    refused(change(jane, "Prjct", got, name="Retire again"), "inputs.people.0.personId",
+            "person-required")  # fmt: skip
 
 
 def test_a_savings_target_on_a_loan_alone_has_nothing_to_track(jane):
@@ -206,10 +222,11 @@ def test_a_retirement_reads_its_peoples_birth_years_live(jane):
     saved(change(jane, "Persn", jim, birthYear=None))
     now = jane.get(f"/ui/api/projections/{p['id']}").json()
     words = "Jim's birth year is not set: it is set on Gifts › People."
-    assert now["result"]["unready"] == [{"field": "inputs.people.0.birthYear", "message": words}]
+    unset = {"field": "inputs.people.0.birthYear", "code": "birth-year-unset", "message": words}
+    assert now["result"]["unready"] == [unset]
     assert now["result"]["answer"] is None and now["headline"] == words
     r = jane.post(f"/ui/api/projections/{p['id']}/activate")
-    refused(r, "inputs.people.0.birthYear")
+    refused(r, "inputs.people.0.birthYear", "birth-year-unset")
 
 
 def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
@@ -225,7 +242,8 @@ def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
     jim = jane.get(f"/ui/api/persons/{p['inputs']['people'][1]['personId']}").json()
     assert remove(jane, "Persn", jim).status_code == 200
     got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
-    gone = {"field": "inputs.people.1.personId", "message": "Person is required."}
+    gone = {"field": "inputs.people.1.personId", "code": "person-required",
+            "message": "This field is required."}  # fmt: skip
     assert got["unready"] == [gone]
     assert got["answer"] is None
     with server.db.tx(unscoped="test: a retirement naming no one") as s:
@@ -233,7 +251,11 @@ def test_a_couple_with_one_not_worked_out_is_unready_by_that_one(server, jane):
         row.inputs = json.dumps({**json.loads(row.inputs), "people": []})
     got = jane.get(f"/ui/api/projections/{p['id']}").json()["result"]
     assert got["unready"] == [
-        {"field": "inputs.people", "message": "Must be one person, or a couple."}
+        {
+            "field": "inputs.people",
+            "code": "people-invalid",
+            "message": "Must be one person, or a couple.",
+        }
     ]
 
 
@@ -242,31 +264,32 @@ def test_a_users_birth_year_not_set_is_set_in_their_profile(server, jane):
     isn't a user has theirs set on Gifts › People."""
     make_user(server, "john", sex="male")
     r = _retire(sign_in(server, "john"))
-    refused(r, "inputs.people.0.birthYear")
+    refused(r, "inputs.people.0.birthYear", "birth-year-unset")
     assert r.json()["errors"][0]["message"] == (
         "John's birth year is not set: it is set in their Profile."
     )
 
 
 @pytest.mark.parametrize(
-    ("goal", "inputs", "field", "words"),
+    ("goal", "inputs", "field", "code", "words"),
     [
-        ("savings", {"until": {"age": 50}}, "inputs.until.personId", ("Must be a person from "
-            "the list.")),
-        ("savings", {"until": {"age": 50, "person": 0}}, "inputs.until",
+        ("savings", {"until": {"age": 50}}, "inputs.until.personId", "person-required",
+         "This field is required."),
+        ("savings", {"until": {"age": 50, "person": 0}}, "inputs.until", "until-invalid",
          "Must be an age or a date."),
         ("savings", {"until": {"age": 50, "personId": "Prsn_none"}}, "inputs.until.personId",
-         "Must be a person from the list."),
-        ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date",
+         "person-unknown", "Must be a person from the list."),
+        ("savings", {"until": {"date": "2030-01-01"}}, "inputs.until.date", "until-too-late",
          "Must be before the target date."),
-        ("education", {"until": {"age": 18}}, "inputs.until.age", "Must be before school starts."),
-        ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date",
+        ("education", {"until": {"age": 18}}, "inputs.until.age", "until-too-late",
          "Must be before school starts."),
-        ("education", {"until": {"age": 10, "person": 0}}, "inputs.until",
+        ("education", {"until": {"date": "2045-09-01"}}, "inputs.until.date", "until-too-late",
+         "Must be before school starts."),
+        ("education", {"until": {"age": 10, "person": 0}}, "inputs.until", "until-invalid",
          "Must be an age or a date."),
     ],
 )  # fmt: skip
-def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, words):
+def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, code, words):
     """S6.1.2: an education goal's saving stops when school starts or earlier, at the
     beneficiary's age or on a date; a savings target's on or before its date, on a date."""
     if goal == "savings":
@@ -277,7 +300,7 @@ def test_saving_stops_before_its_goal_never_after(jane, goal, inputs, field, wor
         who = {"kind": "person", "id": gift["id"]}
         r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
                  inputs={"beneficiary": who, **SCHOOLING, **SPENT, **inputs})  # fmt: skip
-    refused(r, field)
+    refused(r, field, code)
     assert r.json()["errors"][0]["message"] == words
 
 
@@ -301,7 +324,7 @@ def test_an_education_plans_saving_stops_before_its_own_school_start(jane, input
     if field is None:
         made(r)
     else:
-        refused(r, field)
+        refused(r, field, "until-too-late")
         assert r.json()["errors"][0]["message"] == "Must be before school starts."
 
 
@@ -319,12 +342,12 @@ def test_a_savings_target_saves_until_a_household_persons_age(jane):
                     inputs={**target, "until": until})  # fmt: skip
 
     r = car({"age": 13, "personId": lisa})
-    refused(r, "inputs.until.age")
+    refused(r, "inputs.until.age", "until-too-late")
     assert r.json()["errors"][0]["message"] == "Must be before the target date."
     # An age is placed by its year: one reached in the target date's own year is taken.
     made(car({"age": 12, "personId": lisa}))
     r = car({"age": 10, "personId": sam})
-    refused(r, "inputs.until.personId")
+    refused(r, "inputs.until.personId", "birth-year-unset")
     assert r.json()["errors"][0]["message"] == (
         "Sam Roe's birth year is not set: choose a date, or set it."
     )
@@ -379,8 +402,8 @@ def test_saving_to_a_date_already_reached_saves_nothing_more():
         (2030, "date-invalid", "Must be a date."),
         ("someday", "date-invalid", "Must be a date."),
         ("2026-10-13", "date-past", "Must be a date in the future."),
-        ("2127-01-01", "date-invalid", "Must be a date within 100 years."),
-        ("2200-01-01", "date-invalid", "Must be a date within 100 years."),
+        ("2127-01-01", "date-too-far", "Must be a date within 100 years."),
+        ("2200-01-01", "date-too-far", "Must be a date within 100 years."),
     ],
 )  # fmt: skip
 def test_an_until_date_is_a_date_in_the_future(jane, date, code, words):
@@ -440,21 +463,21 @@ def test_an_input_no_goal_reads_is_refused_at_its_field(jane, goal, key):
 def test_a_retirement_age_is_whole_years(jane):
     """R3.11: a retirement age is a whole number of years, never one cut down to it."""
     r = _retire(jane, people=[{"personId": "@me", "retireAge": 62.5}])
-    refused(r, "inputs.people.0.retireAge")
+    refused(r, "inputs.people.0.retireAge", "input-not-whole")
     assert r.json()["errors"][0]["message"] == "Must be a whole number of years."
 
 
 @pytest.mark.parametrize(
     ("inputs", "field", "code", "words"),
     [
-        ({"target": 1000}, "inputs.date", "date-invalid", "Must be a date."),
-        ({"date": "2030-01-01"}, "inputs.target", "input-invalid", "Must be zero or more."),
+        ({"target": 1000}, "inputs.date", "date-required", "This field is required."),
+        ({"date": "2030-01-01"}, "inputs.target", "input-required", "This field is required."),
         ({"target": 1000, "date": "someday", "until": {"date": "2029-01-01"}}, "inputs.date",
          "date-invalid", "Must be a date."),
         ({"target": 1000, "date": "someday", "until": {"age": 50, "personId": "@jim"}},
          "inputs.date", "date-invalid", "Must be a date."),
-        ({"target": 1000, "until": {"date": "2029-01-01"}}, "inputs.date", "date-invalid",
-         "Must be a date."),
+        ({"target": 1000, "until": {"date": "2029-01-01"}}, "inputs.date", "date-required",
+         "This field is required."),
         ({"target": 1000, "date": 20300101, "until": {"date": "2029-01-01"}}, "inputs.date",
          "date-invalid", "Must be a date."),
     ],
@@ -476,7 +499,7 @@ def test_an_education_goal_saving_to_an_age_needs_their_birth_year(jane):
     r = make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
              inputs={"beneficiary": {"kind": "person", "id": kid["id"]}, **SCHOOLING,
                      **SPENT, "firstYear": 2040, "until": {"age": 10}})  # fmt: skip
-    refused(r, "inputs.until.age")
+    refused(r, "inputs.until.age", "birth-year-unset")
     assert r.json()["errors"][0]["message"] == "Kid Doe's birth year is not set: choose a date."
 
 
@@ -579,8 +602,8 @@ SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
 @pytest.mark.parametrize(
     ("given", "field", "code", "words"),
     [
-        ({"name": ""}, "name", "name-invalid", "This field is required."),
-        ({"name": "x" * 81}, "name", "name-invalid", "At most 80 characters."),
+        ({"name": ""}, "name", "name-required", "This field is required."),
+        ({"name": "x" * 81}, "name", "name-too-long", "At most 80 characters."),
         ({"goal": "moon"}, "goal", "goal-invalid", ("Must be retirement, education or a "
             "savings target.")),
         ({"builtOn": {"kind": "loan"}}, "builtOn", "built-on-invalid",
@@ -589,10 +612,10 @@ SAVING = {"target": 1000, "date": "2028-01-01", **SPENT}
          "Must be an amount."),
         ({"builtOn": {**TYPED, "allocation": {}}}, "builtOn.allocation", "allocation-invalid",
          "Must give each class's share from 0 to 100, with some of it held."),
-        ({"builtOn": {"kind": "portfolio", "id": 5}}, "builtOn", "portfolio-unknown",
-         "Portfolio is required."),
+        ({"builtOn": {"kind": "portfolio", "id": 5}}, "builtOn", "portfolio-required",
+         "This field is required."),
         ({"builtOn": {"kind": "portfolio", "id": "Prtfl_none"}}, "builtOn",
-         "portfolio-unknown", "Portfolio is required."),
+         "portfolio-required", "This field is required."),
         ({"builtOn": {"kind": "accounts", "ids": []}}, "builtOn", "accounts-unknown",
          "Must be accounts from the list."),
     ],
@@ -638,7 +661,7 @@ def test_a_person_its_owner_doesnt_see_is_refused_at_who_it_is(server, jane):
     lisa = made(make(jane, "Persn", name="Lisa", sex="female", birthYear=1980, private=True))
     make_user(server, "john")
     r = _retire(sign_in(server, "john"), people=[{"personId": lisa["id"], "retireAge": 62}])
-    refused(r, "inputs.people.0.personId")
+    refused(r, "inputs.people.0.personId", "person-unknown")
     assert r.json()["errors"][0]["message"] == "Must be a person from the list."
 
 
@@ -646,7 +669,7 @@ def test_no_withdrawal_given_is_the_4_percent_rule_and_taken(jane):
     """S6.2.1: a retirement's withdrawal left blank is the 4% rule, the one group of figures
     that may be; any other blank group is refused."""
     assert made(_retire(jane, withdrawal=None))["inputs"]["withdrawal"] is None
-    refused(_retire(jane, contribution=None), "inputs.contribution")
+    refused(_retire(jane, contribution=None), "inputs.contribution", "input-not-group")
 
 
 @pytest.mark.parametrize("share", [1, 0.5])
@@ -669,8 +692,8 @@ def test_a_figures_path_reads_a_groups_key_and_a_lists_place_never_past_its_end(
     for path in ("a.1", "a.x"):
         _num({"a": [5]}, path, 0, 10, e, "Ten or less.", asked=True)
     assert [(x.field, x.code, x.message) for x in e] == [
-        ("inputs.a.1", "input-invalid", "Ten or less."),
-        ("inputs.a.x", "input-invalid", "Ten or less."),
+        ("inputs.a.1", "input-required", "This field is required."),
+        ("inputs.a.x", "input-required", "This field is required."),
     ]
 
 
@@ -1103,7 +1126,10 @@ def test_a_models_targets_run_bear_base_bull(changed, named):
     any of them may change first; the curves' coefficients have no order."""
     from moolakata.projections import modelfigures
 
-    assert modelfigures.out_of_order({**modelfigures.SHIPPED, **changed}) == named
+    got = modelfigures.out_of_order({**modelfigures.SHIPPED, **changed})
+    assert [n for n, _ in got] == named
+    # Each names its base, the figure its refusal is at (S12.15.4).
+    assert all(k.endswith("Base") for _, k in got)
 
 
 def test_a_correction_of_a_figure_no_longer_shipped_is_passed_over(server):
@@ -1168,7 +1194,7 @@ def test_a_bad_due_date_is_refused_and_the_books_still_open(server, admin_client
     assert r.status_code == 422, r.text
     e = r.json()["errors"][0]
     assert (e["field"], e["code"], e["message"]) == (
-        "value",
+        "federalDueDay",
         "figures-clash",
         "Federal return due, day: Must be a day its month has.",
     )
@@ -2178,8 +2204,8 @@ def test_its_owner_sending_a_portfolio_without_its_id_is_refused(server, jane):
     sending one so has chosen none, refused at what it is built on, never kept as it was."""
     p, port = _on_my_portfolio(jane)
     r = change(jane, "Prjct", p, builtOn={"kind": "portfolio"})
-    refused(r, "builtOn", "portfolio-unknown")
-    assert r.json()["errors"][0]["message"] == "Portfolio is required."
+    refused(r, "builtOn", "portfolio-required")
+    assert r.json()["errors"][0]["message"] == "This field is required."
     assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
 
 
@@ -2192,8 +2218,8 @@ def test_one_built_on_a_portfolio_since_deleted_is_refused_till_another_is_chose
     p, port = _on_my_portfolio(jane)
     assert remove(jane, "Portf", port).status_code == 200
     r = change(jane, "Prjct", p, name="House deposit")
-    refused(r, "builtOn", "portfolio-unknown")
-    assert r.json()["errors"][0]["message"] == "Portfolio is required."
+    refused(r, "builtOn", "portfolio-required")
+    assert r.json()["errors"][0]["message"] == "This field is required."
     assert _stored_built_on(server, p["id"]) == {"kind": "portfolio", "id": port["id"]}
     saved(change(jane, "Prjct", p, name="House deposit", builtOn=TYPED))
     assert _stored_built_on(server, p["id"]) == TYPED
@@ -2243,12 +2269,12 @@ def test_its_owner_reads_one_built_on_a_portfolio_they_no_longer_read(server, ja
     listed = owner.get("/ui/api/projections")
     assert listed.status_code == 200, listed.text
     (row,) = [x for x in listed.json()["items"] if x["id"] == p["id"]]
-    assert (row["builtOnLabel"], row["headline"]) == (label, "Portfolio is required.")
+    assert (row["builtOnLabel"], row["headline"]) == (label, "This field is required. [Built on]")
     got = owner.get(f"/ui/api/projections/{p['id']}")
     assert got.status_code == 200, got.text
     assert got.json()["builtOnLabel"] == label
     assert got.json()["result"]["unready"] == [
-        {"field": "builtOn", "message": "Portfolio is required."}
+        {"field": "builtOn", "code": "portfolio-required", "message": "This field is required."}
     ]
     assert got.json()["result"]["answer"] is None
 
@@ -2500,8 +2526,8 @@ def test_a_blank_the_model_would_read_as_0_or_its_default_is_refused(jane, goal,
     else:
         at[key] = blank
     refused(make(jane, "Prjct", name="Goal", goal=goal, builtOn=TYPED, inputs=inputs),
-            f"inputs.{path}")  # fmt: skip
-    refused(change(jane, "Prjct", p, inputs=inputs), f"inputs.{path}")
+            f"inputs.{path}", "input-required")  # fmt: skip
+    refused(change(jane, "Prjct", p, inputs=inputs), f"inputs.{path}", "input-required")
 
 
 def test_after_school_ends_whats_left_stays_and_grows():
@@ -2891,29 +2917,35 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
 @pytest.mark.parametrize(
     ("inputs", "field", "code", "words"),
     [
-        ({"overrides": {"classes": 5}}, "overrides.classes", BAD, "Must be a group of figures."),
-        ({"contribution": 3000}, "contribution", BAD, "Must be a group of figures."),
-        ({"people": ["Jane"]}, "people.0", BAD, "Must be a group of figures."),
-        ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId", BAD,
+        ({"overrides": {"classes": 5}}, "overrides.classes", "input-not-group",
+         "Must be a group of figures."),
+        ({"contribution": 3000}, "contribution", "input-not-group", "Must be a group of figures."),
+        ({"people": ["Jane"]}, "people.0", "input-not-group", "Must be a group of figures."),
+        ({"people": [{"personId": "Persn_gone", "retireAge": 62}]}, "people.0.personId",
+         "person-required",
          "This field is required."),
         # Jane, born in 1979, retires at 62 in 2041: her saving stops before it.
-        ({"until": {"age": 63, "person": 0}}, "until.age", BAD, "Must be before retirement."),
-        ({"until": {"date": "2041-01-01"}}, "until.date", BAD, "Must be before retirement."),
+        ({"until": {"age": 63, "person": 0}}, "until.age", "until-too-late",
+         "Must be before retirement."),
+        ({"until": {"date": "2041-01-01"}}, "until.date", "until-too-late",
+         "Must be before retirement."),
         # Her horizon is an age at her retirement or later: 61 is 2040.
         ({"horizonAge": 61}, "horizonAge", BAD, "Must be at retirement or later."),
         # An end of saving that isn't a group is refused whole, though it names a key.
-        ({"until": ["age"]}, "until", BAD, "Must be an age or a date."),
+        ({"until": ["age"]}, "until", "until-invalid", "Must be an age or a date."),
         ({"until": {"age": -1, "person": 0}}, "until.age", BAD, "Must be between 0 and 120."),
         ({"until": {"age": 121, "person": 0}}, "until.age", BAD, "Must be between 0 and 120."),
-        ({"until": {"age": 55, "person": 1}}, "until.person", BAD, "Must be one of the people."),
+        ({"until": {"age": 55, "person": 1}}, "until.person", "person-unknown",
+         "Must be one of the people."),
         ({"costBasis": "free"}, "costBasis", BAD, "Must be public, private or typed."),
-        ({"income": "Pension"}, "income", BAD, "At most 10 sources of income."),
-        ({"income": [PENSION] * 11}, "income", BAD, "At most 10 sources of income."),
+        ({"income": "Pension"}, "income", "income-too-many", "At most 10 sources of income."),
+        ({"income": [PENSION] * 11}, "income", "income-too-many", "At most 10 sources of income."),
         ({"withdrawal": {"method": "lump"}}, "withdrawal.method", BAD,
          "Must be a rule from the list."),
-        ({"people": [{"name": "A"}] * 3}, "people", BAD, "Must be one person, or a couple."),
+        ({"people": [{"name": "A"}] * 3}, "people", "people-invalid",
+         "Must be one person, or a couple."),
         ({"date": "2026-10-13"}, "date", "date-past", "Must be a date in the future."),
-        ({"date": "3000-01-01"}, "date", "date-invalid", "Must be a date within 100 years."),
+        ({"date": "3000-01-01"}, "date", "date-too-far", "Must be a date within 100 years."),
         # Each figure just past a bound of its own, low or high.
         ({"contribution": {"amount": 10_000_001, "growth": 3}}, "contribution.amount", BAD,
          "Must be zero or more."),
@@ -2928,34 +2960,37 @@ SCHOOL = {"costBasis", "startAge", "schoolYears", "cost", "firstYear"}  # an edu
          "Must be between 30 and 90."),
         ({"people": [{"personId": "@me", "retireAge": 90.5}]}, "people.0.retireAge", BAD,
          "Must be between 30 and 90."),
-        ({"people": [{"personId": "@me", "retireAge": 30.5}]}, "people.0.retireAge", BAD,
+        ({"people": [{"personId": "@me", "retireAge": 30.5}]}, "people.0.retireAge",
+         "input-not-whole",
          "Must be a whole number of years."),
         # A couple's second retirement age is asked for as the first's is.
         ({"people": [{"personId": "@me", "retireAge": 62}, {"personId": "@jim"}]},
-         "people.1.retireAge", BAD, "Must be between 30 and 90."),
+         "people.1.retireAge", "input-required", "This field is required."),
         ({"people": [{"personId": "@me", "retireAge": 62, "birthYear": 1979}]}, "people.0", BAD,
          "Must have a person and their retirement age."),
-        ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", BAD,
+        ({"people": [{"personId": 5, "retireAge": 62}]}, "people.0.personId", "person-required",
          "This field is required."),
-        ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId", BAD,
+        ({"people": [{"personId": "@me", "retireAge": 62}] * 2}, "people.1.personId",
+         "person-repeated",
          "Must be someone else: a couple is two people."),
-        ({"income": [{**PENSION, "person": None}]}, "income.0.person", BAD,
-         "Must be one of the people."),
+        ({"income": [{**PENSION, "person": None}]}, "income.0.person", "input-required",
+         "This field is required."),
         ({"income": [{**PENSION, "fromAge": 121}]}, "income.0.fromAge", BAD,
          "Must be between 0 and 120."),
         ({"income": [{**PENSION, "monthly": 1_000_001}]}, "income.0.monthly", BAD,
          "Must be zero or more."),
-        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", BAD, "Yes or no."),
+        ({"income": [{**PENSION, "inflates": "no"}]}, "income.0.inflates", BAD,
+         "Must be yes or no."),
         ({"income": [{**PENSION, "label": 5}]}, "income.0.label", BAD, "Must be text."),
-        ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount", BAD,
-         "Must be zero or more."),
+        ({"withdrawal": {"method": "fixed", "amount": None}}, "withdrawal.amount",
+         "input-required", "This field is required."),
         ({"withdrawal": {"method": "fixed", "amount": 10_000_001}}, "withdrawal.amount", BAD,
          "Must be zero or more."),
         ({"withdrawal": {"method": "percent", "percent": 101}}, "withdrawal.percent", BAD,
          "Must be between 0% and 100%."),
         ({"bitcoinModel": "moon"}, "bitcoinModel", BAD, "Must be a model from the list."),
         ({"monthly": 1_000_001}, "monthly", BAD, "Must be zero or more."),
-        ({"date": "2127-01-01"}, "date", "date-invalid", "Must be a date within 100 years."),
+        ({"date": "2127-01-01"}, "date", "date-too-far", "Must be a date within 100 years."),
         ({"startAge": 41}, "startAge", BAD, "Must be between 3 and 40."),
         ({"schoolYears": 13}, "schoolYears", BAD, "Must be between 1 and 12."),
         ({"costBasis": "typed", "cost": 1_000_001}, "cost", BAD, "Must be zero or more."),
@@ -2998,11 +3033,11 @@ def test_each_override_past_its_bounds_is_refused_at_its_field_saying_its_bounds
     at = "inputs.overrides"
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
         (f"{at}.inflation", BAD, "Must be between 0% and 20%."),
-        (f"{at}.taxes", BAD, "Not a figure a projection overrides."),
-        (f"{at}.classes.gold", BAD, "Must be an asset class's figures."),
+        (f"{at}.taxes", "input-unknown", "Not a figure a projection overrides."),
+        (f"{at}.classes.gold", "class-unknown", "Must be an asset class's figures."),
         (f"inputs.{US}.return", BAD, "Must be between −50% and 100%."),
         (f"inputs.{US}.volatility", BAD, "Must be between 0% and 200%."),
-        (f"inputs.{US}.growth", BAD, "Not a figure."),
+        (f"inputs.{US}.growth", "input-unknown", "Not a figure."),
         (f"{at}.classes.bonds.return", BAD, "Must be between −50% and 100%."),
     ]  # fmt: skip
 
@@ -3052,7 +3087,7 @@ def test_people_that_arent_a_list_are_refused_at_people_never_a_server_error(jan
     r = _retire(jane, people="Jo")
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert ("inputs.people", BAD, "Must be one person, or a couple.") in got
+    assert ("inputs.people", "people-invalid", "Must be one person, or a couple.") in got
 
 
 @pytest.mark.parametrize("people", ["Jo", {"a": 1}], ids=["text", "group"])
@@ -3062,7 +3097,7 @@ def test_people_that_arent_a_list_are_refused_whole_at_people(jane, people):
     r = _retire(jane, people=people)
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert got == [("inputs.people", BAD, "Must be one person, or a couple.")]
+    assert got == [("inputs.people", "people-invalid", "Must be one person, or a couple.")]
 
 
 EXTRA = ("not-of-kind", "Not a field of the kind chosen.")
@@ -3419,7 +3454,7 @@ def test_an_income_missing_whose_it_is_its_age_its_amount_or_its_rise_is_refused
     whether it rises with inflation, each given: one left out is refused at its field, as a
     blank one is, never read as a default (rising with inflation among them)."""
     income = {k: v for k, v in RETIRE["income"][0].items() if k != key}
-    refused(_retire(jane, income=[income]), f"inputs.income.0.{key}")
+    refused(_retire(jane, income=[income]), f"inputs.income.0.{key}", "input-required")
 
 
 @pytest.mark.parametrize(
@@ -3431,7 +3466,7 @@ def test_a_withdrawal_missing_its_rule_or_its_percent_is_refused(jane, withdrawa
     """S6.2.1, R3.11: a withdrawal given is its rule and, for a percentage, its percent: one
     left out is refused at its field, as a blank one is, never read as the 4% rule or as 4%.
     No withdrawal at all is the 4% rule."""
-    refused(_retire(jane, withdrawal=withdrawal), f"inputs.{field}")
+    refused(_retire(jane, withdrawal=withdrawal), f"inputs.{field}", "input-required")
 
 
 # ---------- what `compute` sends (S6.2, S6.9)
@@ -3589,7 +3624,7 @@ def test_a_typed_cost_per_year_left_out_or_blank_is_refused(jane, cost):
     if cost is not BLANK:
         inputs["cost"] = cost
     refused(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
-                 inputs=inputs), "inputs.cost")  # fmt: skip
+                 inputs=inputs), "inputs.cost", "input-required")  # fmt: skip
 
 
 def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
@@ -3602,7 +3637,7 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     words = "Kid Doe's birth year is not set: it is set on Gifts › People."
     assert r.status_code == 422, r.text
     got = [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]]
-    assert got == [("inputs.beneficiary", "input-invalid", words)]
+    assert got == [("inputs.beneficiary", "birth-year-unset", words)]
     made(make(jane, "Prjct", name="College", goal="education", builtOn=TYPED,
               inputs={**inputs, "firstYear": 2040}))  # fmt: skip
     kid = saved(change(jane, "Persn", kid, birthYear=2020))
@@ -3610,8 +3645,10 @@ def test_a_beneficiary_with_no_birth_year_needs_a_first_year_of_school(jane):
     assert p["result"]["answer"]["firstYear"] == 2038
     saved(change(jane, "Persn", kid, birthYear=None))
     got = jane.get(f"/ui/api/projections/{p['id']}").json()
-    assert got["result"]["unready"] == [{"field": "inputs.beneficiary", "message": words}]
-    assert (got["result"]["answer"], got["headline"]) == (None, words)
+    unset = {"field": "inputs.beneficiary", "code": "birth-year-unset", "message": words}
+    assert got["result"]["unready"] == [unset]
+    # Away from its field, the headline names it (S12.15.4).
+    assert (got["result"]["answer"], got["headline"]) == (None, f"{words} [beneficiary]")
 
 
 def _college(c, cost: float, held: float = 1000, **inputs) -> dict:

@@ -386,9 +386,9 @@ def _check(body: TermsIn, account_type: str) -> list[FieldError]:
     e = []
     # A HELOC opens with nothing drawn; any other loan borrowed something (S1.9.1, R3.11).
     if account_type == "heloc" and body.principal < 0:
-        e.append(FieldError("principal", "principal-invalid", "Must be zero or more."))
+        e.append(FieldError("principal", "principal-negative", "Must be zero or more."))
     if account_type != "heloc" and body.principal <= 0:
-        e.append(FieldError("principal", "principal-invalid", "Must be more than zero."))
+        e.append(FieldError("principal", "principal-not-positive", "Must be more than zero."))
     if not 1 <= body.termMonths <= 600:
         e.append(FieldError("termMonths", "term-invalid", "Must be between 1 and 600 months."))
     if not 0 <= body.rate <= 40:
@@ -475,7 +475,7 @@ def _check_points(body: TermsIn) -> list[FieldError]:
     elif body.points <= 0:
         e.append(FieldError("points", "amount-invalid", "Must be more than zero."))
     if body.pointsPaidOn is None:
-        e.append(FieldError("pointsPaidOn", "required", "This field is required."))
+        e.append(FieldError("pointsPaidOn", "paid-on-required", "This field is required."))
     elif body.pointsPaidOn > loans.add_months(body.startDate, 1):
         # Points are paid at closing: by the first payment at the latest.
         e.append(
@@ -1013,7 +1013,7 @@ def list_plans(account_id: str, request: Request, c: Caller = Depends(caller)):
 
 
 def _check_name(name: str) -> str:
-    refuse_all(text_problems("name", "name-invalid", name, 80))
+    refuse_all(text_problems("name", "name", name, 80))
     return name.strip()
 
 

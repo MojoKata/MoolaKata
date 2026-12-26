@@ -446,19 +446,19 @@ def _way(server, link_id) -> str:
 
 
 def _blob(server, link_id, fid: str, data: bytes, sha: str | None = None) -> str:
-    """A file staged as a fetch stages it: sealed by its source to the copy, under a random
-    name in the hand-off, its record naming the blob."""
+    """A file staged as a fetch stages it: sealed by its source to the copy, under the name
+    its id gives in the hand-off, its record arrived."""
     with server.db.read(unscoped="test") as s:
         public = keys.unb64(s.get(Link, link_id).copyPublicKey)
     sha = sha or hashlib.sha256(data).hexdigest()
-    name = sealed.random_name(".mkr")
+    name = sealed.staged_name(fid)
     path = lcopy.private(server.config.data_dir, link_id, "handoff", "files") / name
     sealed.write(path, sealed.seal_file(public, _way(server, link_id), fid, sha, b"s" * 32, [data]))
     with server.db.tx(unscoped="test") as s:
         row = s.scalars(
             select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileId == fid)
         ).first() or LinkFile(linkId=link_id, fileId=fid)
-        row.blobName, row.name = name, f"{fid}.png"
+        row.missedAt, row.name = None, f"{fid}.png"
         s.add(row)
     return name
 
@@ -513,7 +513,7 @@ def test_a_file_staged_after_its_change_is_placed_and_a_bad_one_fetched_again(se
     assert _copy_files(server, link_id)["F1"] == (good, "image/png")
     assert _copy_files(server, link_id)["F2"][0] == ""
     row = _files(server, link_id)["F2"]
-    assert row.blobName is None and row.tries == 1 and row.missedAt is not None
+    assert row.tries == 1 and row.missedAt is not None
     assert row.error == "File F2 is not the file its change signed."
     assert not (lcopy.handoff(server.config.data_dir, link_id, "files") / bad).exists()
 
@@ -529,16 +529,16 @@ def test_a_file_whose_blob_is_dropped_is_not_arrived_in_the_copy_again(server, l
         server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM], files=files)
     )
     assert _copy_files(server, link_id)["F1"][1] == "image/png"
-    _set_blob(server, link_id, "F1", None)
+    _not_arrived(server, link_id, "F1")
     receive.place_arrived(server, link_id)
     assert _copy_files(server, link_id)["F1"][0] == ""
 
 
-def _set_blob(server, link_id, fid, name) -> None:
+def _not_arrived(server, link_id, fid) -> None:
     with server.db.tx(unscoped="test") as s:
         s.scalars(
             select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileId == fid)
-        ).one().blobName = name
+        ).one().missedAt = clock.now()
 
 
 def test_nothing_is_placed_while_the_copy_is_locked_or_its_release_cant_run(
@@ -561,7 +561,7 @@ def test_a_place_the_worker_cannot_do_leaves_every_record_as_it_is(server, locke
     open_copy()
     _jobs(monkeypatch, lambda op, p: {"error": "the worker stopped"} if op == "place" else None)
     receive.place_arrived(server, link_id)
-    assert _files(server, link_id)["F1"].blobName is not None
+    assert _files(server, link_id)["F1"].missedAt is None
 
 
 def test_resetting_the_copy_forgets_its_files_and_its_refusal(server, locked):  # noqa: F811

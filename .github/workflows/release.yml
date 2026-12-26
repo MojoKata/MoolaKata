@@ -100,7 +100,7 @@ jobs:
         run: |
           run="$(gh run list -R "$GITHUB_REPOSITORY" --workflow check --branch main \
             --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId -q '.[0].databaseId')"
-          test -n "$run" || { echo "main's check hasn't passed on $GITHUB_SHA" >&2; exit 1; }
+          test -n "$run" || { echo "main's check has not passed on $GITHUB_SHA" >&2; exit 1; }
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n screenshots -D "$RUNNER_TEMP/screenshots"
           mkdir -p web/ui/guides/shots
           cp "$RUNNER_TEMP"/screenshots/guides/shots/*.png web/ui/guides/shots/
@@ -267,7 +267,7 @@ jobs:
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           if [ -z "$HUB_USER" ] || [ -z "$HUB_TOKEN" ]; then
-            echo "::warning::Docker Hub isn't set up (docs/GENESIS.md §5): nothing copied"
+            echo "::warning::Docker Hub is not set up (docs/GENESIS.md §5): nothing copied"
             exit 0
           fi
           version="${GITHUB_REF_NAME#v}"

@@ -406,7 +406,7 @@ def _values(body: ItemIn, account_type: str) -> dict:
     """The item's columns from the form, or every refusal at once."""
     e: list[FieldError] = []
     name = body.name.strip()
-    e += text_problems("name", "name-invalid", name, 120)
+    e += text_problems("name", "name", name, 120)
     if body.acquiredHow not in HOW:
         e.append(FieldError("acquiredHow", "how-invalid", "Must be bought, a gift or inherited."))
     if body.acquiredOn > clock.today():
@@ -440,9 +440,9 @@ def _values(body: ItemIn, account_type: str) -> dict:
                 FieldError("metal", "metal-invalid", "Must be gold, silver, platinum or palladium.")
             )
         if body.unitWeight is None:
-            e.append(FieldError("unitWeight", "weight-invalid", "This field is required."))
+            e.append(FieldError("unitWeight", "weight-required", "This field is required."))
         elif body.unitWeight <= 0:
-            e.append(FieldError("unitWeight", "weight-invalid", "Must be more than zero."))
+            e.append(FieldError("unitWeight", "weight-not-positive", "Must be more than zero."))
         if body.weightUnit not in assets.OUNCES:
             e.append(
                 FieldError("weightUnit", "unit-invalid", "Must be troy ounces, grams or kilograms.")
@@ -621,16 +621,13 @@ def _sale_values(body: ItemRecord) -> dict:
         return {"soldOn": None, "proceeds": None, "saleFees": None}
     # A sale records its proceeds and fees (S1.10.5): a blank is refused, never read as 0
     # (R3.11).
-    refuse_all(
-        [
-            FieldError(f, "required", words)
-            for f, words in (
-                ("proceeds", "What it sold for."),
-                ("saleFees", "The fees: 0 for none."),
-            )
-            if getattr(body, f) is None
-        ]
-    )
+    sale = "This field is required to record a sale."
+    e = []
+    if body.proceeds is None:
+        e.append(FieldError("proceeds", "proceeds-required", sale))
+    if body.saleFees is None:
+        e.append(FieldError("saleFees", "sale-fees-required", sale))
+    refuse_all(e)
     proceeds, fees = body.proceeds, body.saleFees
     if proceeds < 0 or fees < 0:
         raise refuse(

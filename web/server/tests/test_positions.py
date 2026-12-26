@@ -437,11 +437,11 @@ def test_deleting_either_leg_of_a_pair_deletes_both(server, jane):
 @pytest.mark.parametrize(
     ("symbol", "cash", "refused"),
     [
-        ("MSFT", None, "cash-missing"),  # blank: asked, never read as none (S2.4.5, R3.11)
+        ("MSFT", None, "cash-required"),  # blank: asked, never read as none (S2.4.5, R3.11)
         ("MSFT", "0", None),  # paid all in shares: 0, typed or filled in by Min
-        ("MSFT", "-1", "cash-invalid"),
-        (None, None, "cash-missing"),  # all in cash: what each share was paid
-        (None, "0", "cash-missing"),
+        ("MSFT", "-1", "cash-negative"),
+        (None, None, "cash-required"),  # all in cash: what each share was paid
+        (None, "0", "cash-not-positive"),
         (None, "54.20", None),
     ],
 )
@@ -755,31 +755,31 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
         (
             {"kind": "split"},
             "ratio",
-            "ratio-invalid",
+            "ratio-required",
             "This field is required for a split.",
         ),
         (
             {"kind": "split", "ratio": "0"},
             "ratio",
-            "ratio-invalid",
+            "ratio-not-positive",
             "Must be more than zero.",
         ),
         (
             {"kind": "split", "ratio": "-2"},
             "ratio",
-            "ratio-invalid",
+            "ratio-not-positive",
             "Must be more than zero.",
         ),
         (
             {"kind": "symbol-change"},
             "newSymbol",
-            "symbol-missing",
+            "symbol-required",
             "This field is required for a symbol change.",
         ),
         (
             {"kind": "symbol-change", "newSymbol": "  "},
             "newSymbol",
-            "symbol-missing",
+            "symbol-required",
             "This field is required for a symbol change.",
         ),
         (
@@ -797,7 +797,7 @@ def test_an_adjusted_contracts_trade_goes_on_under_it_on_the_side_it_was(jane):
         (
             {"kind": "spin-off", "ratio": "1", "basisShare": "10"},
             "newSymbol",
-            "symbol-missing",
+            "symbol-required",
             "This field is required for a spin-off.",
         ),
     ],

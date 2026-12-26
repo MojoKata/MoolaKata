@@ -32,7 +32,7 @@ import {
   within,
 } from './gift-dialogs.js';
 
-export { asFields, DAY, STATUS } from './gift-dialogs.js';
+export { asFields, birthdayError, DAY, STATUS } from './gift-dialogs.js';
 
 /** What an occasion's pill inside its lead time means (S12.19.3). */
 const LEAD_WHY = 'Inside its Remind us time, so it shows on its givers’ Dashboards.';

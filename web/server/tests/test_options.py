@@ -655,8 +655,8 @@ def _adjusted(cash, *symbols):
         ("shares", "assign", "1", ("instrumentId", "not-an-option", "That is not an option.")),
         ("closed", "expired", None,
          ("instrumentId", "nothing-open", "Not open in this account.")),
-        ("short", "assign", "3", ("contracts", "contracts-invalid", "At most 2 contracts.")),
-        ("short", "assign", "0", ("contracts", "contracts-invalid", "At most 2 contracts.")),
+        ("short", "assign", "3", ("contracts", "contracts-too-many", "At most 2 contracts.")),
+        ("short", "assign", "0", ("contracts", "contracts-too-many", "At most 2 contracts.")),
         ("short", "exercise", "1",
          ("how", "short-exercise", "A short option is assigned, not exercised.")),
         ("long", "assign", "1",
@@ -870,21 +870,21 @@ def _refused(r):
     [
         ({"right": "Call"}, ("right", "right-invalid", "Must be a call or a put.")),
         ({"right": None}, ("right", "right-invalid", "Must be a call or a put.")),
-        ({"symbol": None}, ("symbol", "symbol-invalid", "This field is required.")),
-        ({"symbol": "   "}, ("symbol", "symbol-invalid", "This field is required.")),
+        ({"symbol": None}, ("symbol", "symbol-required", "This field is required.")),
+        ({"symbol": "   "}, ("symbol", "symbol-required", "This field is required.")),
         ({"symbol": "ABCDEFGHIJKLM"},
-         ("symbol", "symbol-invalid", "At most 12 characters.")),
-        ({"strike": "0"}, ("strike", "strike-invalid", "Must be more than zero.")),
-        ({"strike": None}, ("strike", "strike-invalid", "This field is required.")),
-        ({"quantity": "0"}, ("quantity", "contracts-invalid", "Must be more than zero.")),
-        ({"quantity": "-1"}, ("quantity", "contracts-invalid", "Must be more than zero.")),
-        ({"quantity": None}, ("quantity", "contracts-invalid", "This field is required.")),
-        ({"quantity": "1.5"}, ("quantity", "contracts-invalid", ("Must be a whole number of "
+         ("symbol", "symbol-too-long", "At most 12 characters.")),
+        ({"strike": "0"}, ("strike", "strike-not-positive", "Must be more than zero.")),
+        ({"strike": None}, ("strike", "strike-required", "This field is required.")),
+        ({"quantity": "0"}, ("quantity", "contracts-not-positive", "Must be more than zero.")),
+        ({"quantity": "-1"}, ("quantity", "contracts-not-positive", "Must be more than zero.")),
+        ({"quantity": None}, ("quantity", "contracts-required", "This field is required.")),
+        ({"quantity": "1.5"}, ("quantity", "contracts-not-whole", ("Must be a whole number of "
             "contracts."))),
-        ({"price": "-0.01"}, ("price", "premium-invalid", "Must be zero or more, a share.")),
-        ({"price": None}, ("price", "premium-invalid", "This field is required.")),
-        ({"fees": "-0.01"}, ("fees", "fees-invalid", "Must be zero or more.")),
-        ({"fees": None}, ("fees", "fees-invalid", "This field is required.")),
+        ({"price": "-0.01"}, ("price", "premium-negative", "Must be zero or more, a share.")),
+        ({"price": None}, ("price", "premium-required", "This field is required.")),
+        ({"fees": "-0.01"}, ("fees", "fees-negative", "Must be zero or more.")),
+        ({"fees": None}, ("fees", "fees-required", "This field is required.")),
         ({"expiry": None}, ("expiry", "expiry-required", "This field is required.")),
         ({"expiry": "2026-09-01"}, ("expiry", "expired",
          "Must be after the trade: it expired before it.")),
@@ -905,9 +905,10 @@ def test_an_option_trade_says_each_field_wrong_in_the_forms_order(jane):
     r = _trade(jane, brk, right="x", symbol="", strike="0", quantity="0", price="-1",
                fees="-1", expiry=None, multiplier=0)  # fmt: skip
     assert [e[:2] for e in _refused(r)] == [
-        ("right", "right-invalid"), ("symbol", "symbol-invalid"), ("strike", "strike-invalid"),
-        ("quantity", "contracts-invalid"), ("price", "premium-invalid"),
-        ("fees", "fees-invalid"), ("expiry", "expiry-required"),
+        ("right", "right-invalid"), ("symbol", "symbol-required"),
+        ("strike", "strike-not-positive"),
+        ("quantity", "contracts-not-positive"), ("price", "premium-negative"),
+        ("fees", "fees-negative"), ("expiry", "expiry-required"),
         ("multiplier", "multiplier-invalid")]  # fmt: skip
 
 
@@ -933,7 +934,7 @@ def test_an_option_trade_takes_each_field_on_its_bound(jane, changed, symbol):
 def test_options_belong_in_an_investing_account(jane):
     chk = new_account(jane, name="Checking")["id"]
     assert _refused(_trade(jane, chk)) == [
-        ("kind", "kind-not-for-account", "Must be an investing account: options belong in one.")
+        ("kind", "kind-needs-investing", "Must be an investing account: options belong in one.")
     ]
 
 
@@ -1043,7 +1044,7 @@ def test_contracts_move_whole_and_no_more_out_than_held_that_day(jane):
     assert opt(jane, brk, "sell-to-open", "2026-09-01", "1.00", right="call").status_code == 200
     held = {r["symbol"]: r["instrumentId"] for r in jane.get("/ui/api/positions").json()["open"]}
     put, call = held["MSFT 20NOV26 480 P"], held["MSFT 20NOV26 480 C"]
-    whole = ("quantity", "contracts-invalid", "Must be a whole number of contracts.")
+    whole = ("quantity", "contracts-not-whole", "Must be a whole number of contracts.")
     assert _refused(_moved(jane, brk, "2026-09-02", "transfer-in", put, "1.5")) == [whole]
     assert _refused(_moved(jane, brk, "2026-09-02", "transfer-out", put, "0.5")) == [whole]
     for day, iid, count, holds in (("2026-09-02", put, "3", "2 long"),
@@ -1126,7 +1127,7 @@ def test_a_corporate_action_is_of_shares_in_an_investing_account(jane):
     r = create(jane, "CorpA", accountId=chk, instrumentId=put["instrumentId"],
                kind="split", date="2026-10-01", ratio="2")  # fmt: skip
     assert _refused(r) == [
-        ("kind", "kind-not-for-account", "Must be an investing account: these belong in one.")
+        ("kind", "kind-needs-investing", "Must be an investing account: these belong in one.")
     ]
 
 
@@ -1218,7 +1219,7 @@ def test_a_count_of_contracts_takes_a_quantitys_places_and_no_more(jane):
     url = f"/ui/api/accounts/{a}/options/{put}/settle"
     over, bound = "1." + "0" * (money.QUANTITY_PLACES + 1), "1." + "0" * money.QUANTITY_PLACES
     r = jane.post(url, json={"how": "expired", "date": "2026-11-20", "contracts": over})
-    assert _refused(r) == [("contracts", "contracts-invalid", "At most 2 contracts.")]
+    assert _refused(r) == [("contracts", "contracts-too-many", "At most 2 contracts.")]
     r = jane.post(url, json={"how": "expired", "date": "2026-11-20", "contracts": bound})
     assert r.status_code == 201, r.text
     assert [(t["kind"], t["quantity"]) for t in r.json()] == [("expire", "1.0")]
@@ -1244,7 +1245,7 @@ def test_an_adjustment_refused_names_its_contracts_field_and_says_why(jane):
     assert _refused(_adjust(jane, _to(put, root="MSFT"))) == [
         ("contracts.0.root", "root-invalid", "Must be the new root, such as XYZ1.")]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, strike="0"))) == [
-        ("contracts.0.strike", "strike-invalid", "Must be a strike above 0.")]  # fmt: skip
+        ("contracts.0.strike", "strike-not-positive", "Must be a strike above 0.")]  # fmt: skip
     assert _refused(_adjust(jane, _to(put, deliverable=()))) == [
         ("contracts.0.deliverable", "deliverable-missing",
          "This field is required.")]  # fmt: skip

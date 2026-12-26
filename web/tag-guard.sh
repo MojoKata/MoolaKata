@@ -34,5 +34,5 @@ fi
 if [[ $(tail -n 1 "$err") =~ ^ERROR:\ .*:\ not\ found$ ]]; then
   exit 0
 fi
-say "the registry didn't say whether $ref exists, so nothing is written: $(cat "$err")"
+say "the registry did not say whether $ref exists, so nothing is written: $(cat "$err")"
 exit 1

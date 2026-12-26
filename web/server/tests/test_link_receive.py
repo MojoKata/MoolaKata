@@ -3,7 +3,6 @@ S11.4, S11.9)."""
 
 import datetime as dt
 import hashlib
-import re
 
 import pytest
 from conftest import make_user
@@ -11,7 +10,7 @@ from sqlalchemy import select
 
 from moolakata import clock, ids
 from moolakata.ids import SYSTEM
-from moolakata.links import changes, client, copy, keys, receive, signing
+from moolakata.links import changes, client, copy, keys, receive, sealed, signing
 from moolakata.store.entities.links import Link, LinkedItem, LinkFile
 from moolakata.store.entities.users import User
 
@@ -479,14 +478,14 @@ def test_a_paused_links_change_deletes_the_files_it_names_removed(server, fixed)
     link_id, src = _link(server, **KEYED)
     _add_items(server, link_id, "gone")
     blobs = copy.private(server.config.data_dir, link_id, "handoff", "files")
-    (blobs / "b.mkr").write_bytes(b"x")
+    (blobs / sealed.staged_name("Rcpt_1")).write_bytes(b"x")
     with server.db.tx(unscoped="test") as s:
-        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1", blobName="b.mkr"))
-        s.add(LinkFile(linkId=link_id, fileId="Rcpt_2", blobName=None, missedAt=EARLIER))
+        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1"))
+        s.add(LinkFile(linkId=link_id, fileId="Rcpt_2", missedAt=EARLIER))
     change = _paused(src, 1, removed=["gone"], filesRemoved=["Rcpt_1"])
     assert receive.take(server, link_id, change, registry_only=True) == set()
     assert list(_files(server, link_id)) == ["Rcpt_2"]
-    assert not (blobs / "b.mkr").exists()
+    assert not (blobs / sealed.staged_name("Rcpt_1")).exists()
     with pytest.raises(changes.ChangeError):
         receive.take(
             server, link_id, _paused(src, 1, removed=[], filesRemoved=[7]), registry_only=True
@@ -646,10 +645,15 @@ def _peer_files(monkeypatch, answers: dict) -> list[tuple]:
 
 
 def _files(srv, link_id: str) -> dict[str, tuple]:
-    """The link's records of its files: each id with its blob, tries and why."""
+    """The link's records of its files: each id with its blob's name once arrived (the one its
+    id gives, S11.9.1), tries and why."""
     with srv.db.read(unscoped="test") as s:
         return {
-            f.fileId: (f.blobName, f.tries, f.error)
+            f.fileId: (
+                sealed.staged_name(f.fileId) if f.missedAt is None else None,
+                f.tries,
+                f.error,
+            )
             for f in s.scalars(select(LinkFile).where(LinkFile.linkId == link_id))
         }
 
@@ -662,7 +666,7 @@ def test_files_are_fetched_over_the_pinned_certificate_checked_and_moved_in_whol
 ):
     """S11.9.5.2: each file the registry names is fetched by id over the certificate pinned
     for the peer, written into this server's own folder as it arrives, checked against its
-    sealed length and hash, and moved whole into the hand-off under a random name; one that
+    sealed length and hash, and moved whole into the hand-off under the name its id gives; one that
     fails leaves nothing behind, and stops none of the others."""
     link_id, src = _link(server, peerCert="pin-a", peerCertNext="pin-b", **KEYED)
     cut = client.LinkError("unreachable", "peer.test did not answer.")
@@ -675,7 +679,7 @@ def test_files_are_fetched_over_the_pinned_certificate_checked_and_moved_in_whol
     ]
     got = _files(server, link_id)
     (blob,) = _staged(server, link_id)
-    assert re.fullmatch(r"[0-9a-f]{24}\.mkr", blob) and got["Rcpt_ok"] == (blob, 0, None)
+    assert blob == sealed.staged_name("Rcpt_ok") and got["Rcpt_ok"] == (blob, 0, None)
     assert (copy.handoff(server.config.data_dir, link_id, "files") / blob).read_bytes() == (
         _sealed("Rcpt_ok")
     )
@@ -724,10 +728,13 @@ def test_a_file_staged_as_its_registry_names_it_is_not_fetched_again(server, fix
     (first,) = _staged(server, link_id)
     receive.take(server, link_id, src.change(2, fetch=[_entry("Rcpt_1")]))
     assert len(calls) == 1 and _staged(server, link_id) == [first]
-    _peer_files(monkeypatch, {"Rcpt_1": b"sealed again"})
+    again = _peer_files(monkeypatch, {"Rcpt_1": b"sealed again"})
     receive.take(server, link_id, src.change(3, fetch=[_entry("Rcpt_1", b"sealed again")]))
     (second,) = _staged(server, link_id)
-    assert second != first and _files(server, link_id)["Rcpt_1"][0] == second
+    # One file, one name (S11.9.1): the new blob is in the old one's place.
+    assert second == first and _files(server, link_id)["Rcpt_1"][0] == second
+    staged = copy.handoff(server.config.data_dir, link_id, "files") / second
+    assert len(again) == 1 and staged.read_bytes() != _sealed("Rcpt_1")
 
 
 def test_a_file_delivered_with_its_change_is_checked_and_moved_in_or_fetched(
@@ -838,9 +845,12 @@ def test_files_not_yet_arrived_are_asked_again_the_longest_waiting_first_a_few_a
             s.add(row(a, fid, minute))
         s.add(row(a, "Rcpt_b", 3))
         s.add(row(a, "Rcpt_tried", 0))
-        s.add(row(a, "Rcpt_kept", 0, blobName="k.mkr"))
+        kept = row(a, "Rcpt_kept", 0)
+        kept.missedAt = None  # arrived
+        s.add(kept)
         s.add(row(b, "Rcpt_old", -1))
-    (copy.private(server.config.data_dir, a, "handoff", "files") / "k.mkr").write_bytes(b"x")
+    staged = copy.private(server.config.data_dir, a, "handoff", "files")
+    (staged / sealed.staged_name("Rcpt_kept")).write_bytes(b"x")
     cut = client.LinkError("unreachable", "peer.test did not answer.")
     calls = _peer_files(monkeypatch, {"Rcpt_a": cut})
     assert receive.fetch_missing(server, a, tried={"Rcpt_tried"}) == 2
@@ -855,9 +865,10 @@ def test_a_fetch_for_a_file_its_change_has_since_removed_keeps_nothing(server):
     """S11.9.5.2: a file fetched while its record was removed (the registry took it back
     meanwhile) is no one's: its blob is deleted, and a failure for one records nothing."""
     link_id, _ = _link(server, **KEYED)
-    blob = copy.private(server.config.data_dir, link_id, "handoff", "files") / "b.mkr"
+    files = copy.private(server.config.data_dir, link_id, "handoff", "files")
+    blob = files / sealed.staged_name("Rcpt_gone")
     blob.write_bytes(b"x")
-    receive._recorded(server, link_id, {"Rcpt_gone": "b.mkr"}, {"Rcpt_lost": "no answer"})
+    receive._recorded(server, link_id, ["Rcpt_gone"], {"Rcpt_lost": "no answer"})
     assert not blob.exists()
     assert _files(server, link_id) == {}
 
@@ -869,7 +880,7 @@ def test_a_file_whose_blob_is_gone_is_fetched_again(server, fixed, monkeypatch):
     with server.db.tx(unscoped="test") as s:
         s.add(
             LinkFile(
-                linkId=link_id, fileId="Rcpt_1", name=e["name"], blobName="gone.mkr",
+                linkId=link_id, fileId="Rcpt_1", name=e["name"],
                 sealedLength=e["sealedLength"], sealedSha256=e["sealedSha256"],
             )
         )  # fmt: skip
@@ -877,7 +888,7 @@ def test_a_file_whose_blob_is_gone_is_fetched_again(server, fixed, monkeypatch):
     assert receive.fetch_missing(server, link_id) == 1
     assert [f for f, _ in calls] == ["Rcpt_1"]
     blob, tries, why = _files(server, link_id)["Rcpt_1"]
-    assert blob != "gone.mkr" and (tries, why) == (0, None)
+    assert _staged(server, link_id) == [blob] and (tries, why) == (0, None)
 
 
 def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_record_is_left(
@@ -889,7 +900,7 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
 
     link_id, _ = _link(server, **KEYED)
     with server.db.tx(unscoped="test") as s:
-        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1", blobName="a" * 24 + ".mkr"))
+        s.add(LinkFile(linkId=link_id, fileId="Rcpt_1"))
     monkeypatch.setattr(server.copies, "get", lambda lid, for_person=True: object())
 
     def cannot(srv, link):
@@ -897,7 +908,7 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
 
     monkeypatch.setattr(workers, "opened", cannot)
     receive.place_arrived(server, link_id)
-    assert _files(server, link_id)["Rcpt_1"][0] == "a" * 24 + ".mkr", "waits"
+    assert _files(server, link_id)["Rcpt_1"][0] == sealed.staged_name("Rcpt_1"), "waits"
 
     class Worker:
         def job(self, op, **params):
@@ -908,4 +919,4 @@ def test_files_staged_wait_while_no_worker_can_run_and_a_bad_one_named_by_no_rec
 
     monkeypatch.setattr(workers, "opened", lambda srv, link: Worker())
     receive.place_arrived(server, link_id)
-    assert _files(server, link_id) == {"Rcpt_1": ("a" * 24 + ".mkr", 0, None)}
+    assert _files(server, link_id) == {"Rcpt_1": (sealed.staged_name("Rcpt_1"), 0, None)}

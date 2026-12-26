@@ -76,7 +76,7 @@ def need(s: Session, entity, item_id: str, user_id: str, permission: str | None 
     if permission == "writable":
         raise Problem(403, "share-read-only", f"You can read this {what} but not change it.")
     if permission == "shareable":
-        raise Problem(403, "owner-only", "Only the owner changes who this is shared with.")
+        raise Problem(403, "owner-only-sharing", "Only the owner changes who this is shared with.")
     raise Problem(403, "owner-only", f"Only the {what}'s owner can do this.")
 
 

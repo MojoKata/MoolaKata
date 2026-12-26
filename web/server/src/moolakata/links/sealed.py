@@ -17,6 +17,7 @@ change's registry names (link-protocol.md §4.4) is that of every copy of it sen
 plain bytes are ever sealed under the same key and nonces, so nothing more is learned than that
 the same file was sent again, which its id says already."""
 
+import hashlib
 import os
 import secrets
 import struct
@@ -53,6 +54,15 @@ def random_name(suffix: str = "") -> str:
     # 12 random bytes: a length no requirement names (they say only "random").
     name = secrets.token_hex(12)  # pragma: no mutate
     return name + suffix
+
+
+def staged_name(file_id: str) -> str:
+    """A fetched file's name in the hand-off's `files/` (S11.9.1), made from its id: one id is
+    always one name, so the file is found by its id with no name kept for it, and the name, a
+    SHA-256 of the id, says nothing of what it holds nor when it was made (an id carries its
+    time)."""
+    # 24 hex digits, as a random name has: a length no requirement names.
+    return hashlib.sha256(file_id.encode()).hexdigest()[:24] + ".mkr"  # pragma: no mutate
 
 
 def sealed_size(plain: int) -> int:

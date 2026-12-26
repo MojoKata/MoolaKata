@@ -141,7 +141,7 @@ def test_the_first_admin_is_set_up_once_and_signed_in(new_server):
         ({**first, "password": "short"}, "password-too-short"),
         # Published for the first admin before the welcome made one (S10.1.2).
         ({**first, "password": "moolakata-setup"}, "password-is-default"),
-        ({**first, "displayName": " ", "password": ADMIN_PW}, "name-invalid"),
+        ({**first, "displayName": " ", "password": ADMIN_PW}, "name-required"),
         ({**first, "sex": "other", "password": ADMIN_PW}, "sex-invalid"),
         ({**first, "email": "nope", "password": ADMIN_PW}, "email-invalid"),
     ):

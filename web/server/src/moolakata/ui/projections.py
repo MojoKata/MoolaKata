@@ -15,6 +15,7 @@ from sqlalchemy import false, select
 from .. import access, activity, clock, exactjson, gifts, ids, projections
 from ..access import Perms
 from ..errors import (
+    REQUIRED,
     FieldError,
     Problem,
     not_of_kind,
@@ -200,9 +201,7 @@ def _check_set(s, owner_id: str, set_id) -> list[FieldError]:
     with scoping.as_server(s, why, expire=False) as srv:
         mine = {r.id for r in assumptions.rows_of(srv, owner_id)}
     if not isinstance(set_id, str) or set_id not in mine:
-        return [
-            FieldError("inputs.assumptionSetId", "input-invalid", "Must be a set from the list.")
-        ]
+        return [FieldError("inputs.assumptionSetId", "set-unknown", "Must be a set from the list.")]
     return []
 
 
@@ -213,7 +212,7 @@ def _check(
     it already names, who stay though the user no longer sees them (R3.14)."""
     errors = []
     if name is not None:
-        errors += text_problems("name", "name-invalid", str(name), 80)
+        errors += text_problems("name", "name", str(name), 80)
     if goal is not None and goal not in GOALS:
         errors.append(
             FieldError("goal", "goal-invalid", "Must be retirement, education or a savings target.")
@@ -247,7 +246,8 @@ def _check(
                     raise Problem(404, "not-found", "Not found")
                 access.portfolio(s, user_id, built["id"])
             except Problem:
-                errors.append(FieldError("builtOn", "portfolio-unknown", "Portfolio is required."))
+                # A portfolio gone is none named: the field is blank again (R3.11).
+                errors.append(FieldError("builtOn", "portfolio-required", REQUIRED))
         else:
             mine = {a.id for a, _ in access.accounts(s, user_id)}
             ids = built.get("ids")
@@ -272,7 +272,7 @@ def _check(
         row = projections.person_row(s, who.get("id"))
         if row is not None and row.birthYear is None:
             words = projections.no_birth_year(row)
-            errors.append(FieldError("inputs.beneficiary", "input-invalid", words))
+            errors.append(FieldError("inputs.beneficiary", "birth-year-unset", words))
     # What reads the people themselves, once the inputs are each of their kind.
     if goal == "retirement" and not errors:
         errors += _check_people(s, user_id, inputs, kept_people)
@@ -295,13 +295,12 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
         row = projections.person_row(s, p["personId"])
         if row is None:
             # A person gone is no person named: the field is blank again (R3.11).
-            errors.append(FieldError(f"inputs.people.{i}.personId", "input-invalid",
-                                     "This field is required."))  # fmt: skip
+            errors.append(FieldError(f"inputs.people.{i}.personId", "person-required", REQUIRED))
         elif p["personId"] not in kept_people and not people.readable(s, user_id, row.id):
-            errors.append(FieldError(f"inputs.people.{i}.personId", "input-invalid",
+            errors.append(FieldError(f"inputs.people.{i}.personId", "person-unknown",
                                      "Must be a person from the list."))  # fmt: skip
         elif row.birthYear is None:
-            errors.append(FieldError(f"inputs.people.{i}.birthYear", "input-invalid",
+            errors.append(FieldError(f"inputs.people.{i}.birthYear", "birth-year-unset",
                                      projections.no_birth_year(row)))  # fmt: skip
         else:
             rows.append({"birthYear": row.birthYear, "retireAge": p.get("retireAge")})
@@ -321,11 +320,11 @@ def _check_people(s, user_id: str, inputs: dict, kept_people=()) -> list[FieldEr
     if "age" in until:
         if rows[until["person"]]["birthYear"] + until["age"] > retire:
             errors.append(
-                FieldError("inputs.until.age", "input-invalid", "Must be before retirement.")
+                FieldError("inputs.until.age", "until-too-late", "Must be before retirement.")
             )
     elif dt.date.fromisoformat(until["date"]).year >= retire:
         errors.append(
-            FieldError("inputs.until.date", "input-invalid", "Must be before retirement.")
+            FieldError("inputs.until.date", "until-too-late", "Must be before retirement.")
         )
     return errors
 
@@ -342,15 +341,15 @@ def _check_saving_until(s, user_id: str, inputs: dict) -> list[FieldError]:
     p = s.get(Person, until["personId"])
     if p is None or not people.readable(s, user_id, p.id):
         return [
-            FieldError("inputs.until.personId", "input-invalid", "Must be a person from the list.")
+            FieldError("inputs.until.personId", "person-unknown", "Must be a person from the list.")
         ]
     if p.birthYear is None:
         # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
         words = f"{p.name}'s birth year is not set: choose a date, or set it."
-        return [FieldError("inputs.until.personId", "input-invalid", words)]
+        return [FieldError("inputs.until.personId", "birth-year-unset", words)]
     # The target date is a date by now: the inputs' check refuses one that isn't.
     if p.birthYear + until["age"] > dt.date.fromisoformat(inputs["date"]).year:
-        return [FieldError("inputs.until.age", "input-invalid", "Must be before the target date.")]
+        return [FieldError("inputs.until.age", "until-too-late", "Must be before the target date.")]
     return []
 
 
@@ -367,13 +366,13 @@ def _check_school_until(s, inputs: dict) -> list[FieldError]:
         if school["birthYear"] is None:
             # An age is reached in a year only a birth year gives; nothing stands in (R3.11).
             words = f"{school['name']}'s birth year is not set: choose a date."
-            return [FieldError("inputs.until.age", "input-invalid", words)]
+            return [FieldError("inputs.until.age", "birth-year-unset", words)]
         if until["age"] >= int(inputs["startAge"]):
             return [
-                FieldError("inputs.until.age", "input-invalid", "Must be before school starts.")
+                FieldError("inputs.until.age", "until-too-late", "Must be before school starts.")
             ]
     elif dt.date.fromisoformat(until["date"]) >= dt.date(school["firstYear"], 9, 1):
-        return [FieldError("inputs.until.date", "input-invalid", "Must be before school starts.")]
+        return [FieldError("inputs.until.date", "until-too-late", "Must be before school starts.")]
     return []
 
 
@@ -448,7 +447,10 @@ def _num(
             v = v[part]
         else:
             v, there = None, False
-    if (v is not None or (there and required) or asked) and not _number(v, lo, hi):
+    if (v is None or v == "") and ((there and required) or asked):
+        # A missing value's one problem (R3.11), a blank's as one left out.
+        errors.append(FieldError(f"inputs.{path}", "input-required", REQUIRED))
+    elif v is not None and not _number(v, lo, hi):
         errors.append(FieldError(f"inputs.{path}", "input-invalid", message))
 
 
@@ -462,13 +464,15 @@ def _shape(inputs: dict, e: list) -> bool:
             and not isinstance(inputs[key], dict)
             and (key != "withdrawal" or inputs[key] is not None)
         ):
-            e.append(FieldError(f"inputs.{key}", "input-invalid", "Must be a group of figures."))
+            e.append(FieldError(f"inputs.{key}", "input-not-group", "Must be a group of figures."))
     for key in ("people", "income"):
         items = inputs.get(key)
         for i, item in enumerate(items if isinstance(items, list) else []):
             if not isinstance(item, dict):
                 e.append(
-                    FieldError(f"inputs.{key}.{i}", "input-invalid", "Must be a group of figures.")
+                    FieldError(
+                        f"inputs.{key}.{i}", "input-not-group", "Must be a group of figures."
+                    )
                 )
     return not e
 
@@ -482,15 +486,15 @@ def _check_overrides(overrides: dict, e: list) -> None:
             if not _number(v, 0, 20):
                 e.append(FieldError(at, "input-invalid", "Must be between 0% and 20%."))
         elif k != "classes":
-            e.append(FieldError(at, "input-invalid", "Not a figure a projection overrides."))
+            e.append(FieldError(at, "input-unknown", "Not a figure a projection overrides."))
         elif not isinstance(v, dict):
-            e.append(FieldError(at, "input-invalid", "Must be a group of figures."))
+            e.append(FieldError(at, "input-not-group", "Must be a group of figures."))
         else:
             for cls, figures in v.items():
                 where = f"{at}.{cls}"
                 if cls not in assumptions.CLASS_KEYS or not isinstance(figures, dict):
                     e.append(
-                        FieldError(where, "input-invalid", "Must be an asset class's figures.")
+                        FieldError(where, "class-unknown", "Must be an asset class's figures.")
                     )
                     continue
                 for name, (lo, hi, words) in {
@@ -500,7 +504,7 @@ def _check_overrides(overrides: dict, e: list) -> None:
                     if name in figures and not _number(figures[name], lo, hi):
                         e.append(FieldError(f"{where}.{name}", "input-invalid", words))
                 for name in figures.keys() - {"return", "volatility"}:
-                    e.append(FieldError(f"{where}.{name}", "input-invalid", "Not a figure."))
+                    e.append(FieldError(f"{where}.{name}", "input-unknown", "Not a figure."))
 
 
 def _check_until(inputs: dict, goal, people: list, e: list) -> None:
@@ -518,7 +522,7 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         "savings": {"age", "personId", "date"},
     }.get(goal, {"age", "date"})
     if len(keys) != 1 or set(until) - allowed:
-        e.append(FieldError(at, "input-invalid", "Must be an age or a date."))
+        e.append(FieldError(at, "until-invalid", "Must be an age or a date."))
         return
     if "date" in until:
         # A date names no one: whose age is read only beside an age (R3.11).
@@ -530,15 +534,13 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
             e.append(FieldError(f"{at}.age", "input-invalid", "Must be between 0 and 120."))
             return
         if goal == "savings" and not isinstance(until.get("personId"), str):
-            e.append(
-                FieldError(f"{at}.personId", "input-invalid", "Must be a person from the list.")
-            )
+            e.append(FieldError(f"{at}.personId", "person-required", REQUIRED))
             return
         if goal != "retirement":
             return
         who = until.get("person")
         if isinstance(who, bool) or not isinstance(who, int) or not 0 <= who < max(1, len(people)):
-            e.append(FieldError(f"{at}.person", "input-invalid", "Must be one of the people."))
+            e.append(FieldError(f"{at}.person", "person-unknown", "Must be one of the people."))
             return
         return
     try:
@@ -556,9 +558,9 @@ def _check_until(inputs: dict, goal, people: list, e: list) -> None:
         except ValueError:
             return
         if when >= target:
-            e.append(FieldError(f"{at}.date", "input-invalid", "Must be before the target date."))
+            e.append(FieldError(f"{at}.date", "until-too-late", "Must be before the target date."))
     if when.year > year + 100:
-        e.append(FieldError(f"{at}.date", "date-invalid", "Must be a date within 100 years."))
+        e.append(FieldError(f"{at}.date", "date-too-far", "Must be a date within 100 years."))
 
 
 # What each rule of withdrawal reads beside its name (S6.2.1).
@@ -599,7 +601,9 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     _num(inputs, "startAge", 3, 40, e, "Must be between 3 and 40.", asked=school)
     _num(inputs, "schoolYears", 1, 12, e, "Must be between 1 and 12.", asked=school)
     basis = inputs.get("costBasis")
-    if (basis is not None or school) and basis not in ("public", "private", "typed"):
+    if school and basis in (None, ""):
+        e.append(FieldError("inputs.costBasis", "input-required", REQUIRED))
+    elif basis is not None and basis not in ("public", "private", "typed"):
         e.append(
             FieldError("inputs.costBasis", "input-invalid", "Must be public, private or typed.")
         )
@@ -618,11 +622,11 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
              asked=goal == "retirement" and len(listed) <= 2)  # fmt: skip
         age = person.get("retireAge")
         if isinstance(age, float) and 30 <= age <= 90 and not age.is_integer():
-            e.append(FieldError(f"inputs.people.{i}.retireAge", "input-invalid",
+            e.append(FieldError(f"inputs.people.{i}.retireAge", "input-not-whole",
                                 "Must be a whole number of years."))  # fmt: skip
     _num(inputs, "runs", 100, 5000, e, "Must be between 100 and 5,000.", required=True)
     if goal == "savings" and not inputs.get("date"):
-        e.append(FieldError("inputs.date", "date-invalid", "Must be a date."))
+        e.append(FieldError("inputs.date", "date-required", REQUIRED))
     elif inputs.get("date"):
         try:
             if not isinstance(inputs["date"], str):
@@ -632,7 +636,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
                 e.append(FieldError("inputs.date", "date-past", "Must be a date in the future."))
             elif when.year > clock.today().year + 100:
                 e.append(
-                    FieldError("inputs.date", "date-invalid", "Must be a date within 100 years.")
+                    FieldError("inputs.date", "date-too-far", "Must be a date within 100 years.")
                 )
         except ValueError:
             e.append(FieldError("inputs.date", "date-invalid", "Must be a date."))
@@ -643,7 +647,7 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     # Who retires is given: one person or a couple, each with their own birth year and
     # retirement age; none listed is refused, never read as the owner retiring at 65 (R3.11).
     if not isinstance(people, list) or len(people) > 2 or (goal == "retirement" and not people):
-        e.append(FieldError("inputs.people", "input-invalid", "Must be one person, or a couple."))
+        e.append(FieldError("inputs.people", "people-invalid", "Must be one person, or a couple."))
         people = []
     # Each names a household person, whose name and birth year are read from them, never
     # copied here (S6.2.1, S10.10): only who and their retirement age are kept.
@@ -652,16 +656,15 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             e.append(FieldError(f"inputs.people.{i}", "input-invalid",
                                 "Must have a person and their retirement age."))  # fmt: skip
         elif not isinstance(p.get("personId"), str):
-            e.append(FieldError(f"inputs.people.{i}.personId", "input-invalid",
-                                "This field is required."))  # fmt: skip
+            e.append(FieldError(f"inputs.people.{i}.personId", "person-required", REQUIRED))
     named = [p.get("personId") for p in people]
     if len(named) == 2 and named[0] == named[1] and isinstance(named[0], str):
-        e.append(FieldError("inputs.people.1.personId", "input-invalid",
+        e.append(FieldError("inputs.people.1.personId", "person-repeated",
                             "Must be someone else: a couple is two people."))  # fmt: skip
     _num(inputs, "firstYear", year - 1, year + 100, e, "Must be a year within the next 100.")
     income = inputs.get("income") or []
     if not isinstance(income, list) or len(income) > 10:
-        e.append(FieldError("inputs.income", "input-invalid", "At most 10 sources of income."))
+        e.append(FieldError("inputs.income", "income-too-many", "At most 10 sources of income."))
     else:
         # Whose age an income starts at: one of the people, the owner when none are listed.
         whose = max(1, len(people))
@@ -673,8 +676,10 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
             _num(inputs, f"{at}.person", 0, whose - 1, e, "Must be one of the people.", asked=True)
             _num(inputs, f"{at}.fromAge", 0, 120, e, "Must be between 0 and 120.", asked=True)
             _num(inputs, f"{at}.monthly", 0, 1_000_000, e, "Must be zero or more.", asked=True)
-            if not isinstance(item.get("inflates"), bool):
-                e.append(FieldError(f"inputs.{at}.inflates", "input-invalid", "Yes or no."))
+            if item.get("inflates") is None:
+                e.append(FieldError(f"inputs.{at}.inflates", "input-required", REQUIRED))
+            elif not isinstance(item["inflates"], bool):
+                e.append(FieldError(f"inputs.{at}.inflates", "input-invalid", "Must be yes or no."))
             if not isinstance(item.get("label", ""), str):
                 e.append(FieldError(f"inputs.{at}.label", "input-invalid", "Must be text."))
     # No withdrawal is the 4% rule (S6.2.1). One given is its rule and what that rule reads,
@@ -682,7 +687,9 @@ def _check_inputs(inputs: dict, goal=None) -> list[FieldError]:
     withdrawal = inputs.get("withdrawal")
     if withdrawal is not None:
         w = withdrawal.get("method")
-        if w not in WITHDRAWALS:
+        if w in (None, ""):
+            e.append(FieldError("inputs.withdrawal.method", "input-required", REQUIRED))
+        elif w not in WITHDRAWALS:
             e.append(
                 FieldError(
                     "inputs.withdrawal.method", "input-invalid", "Must be a rule from the list."
@@ -762,7 +769,7 @@ def activate(
             replaced.append(other.name)
         result = projections.compute(s, p, c.id)
         # Nothing to follow while it can't be worked out: each reason at its field (R3.11).
-        refuse_all([FieldError(x["field"], "input-invalid", x["message"])
+        refuse_all([FieldError(x["field"], x["code"], x["message"])
                     for x in result.get("unready", [])])  # fmt: skip
         p.active = True
         p.baseline = exactjson.dumps(projections.make_baseline(result))
@@ -1022,7 +1029,7 @@ def _assumptions_check(s, user_id: str, body: AssumptionsRecord, record_id: str)
     """A set's name, the user's own and never blank (S6.3.2.4); then its figures."""
     name = body.name.strip()
     if not name:
-        raise refuse("name", "name-required", "This field is required.")
+        raise refuse("name", "name-required", REQUIRED)
     if any(r.name == name and r.id != record_id for r in assumptions.rows_of(s, user_id)):
         raise refuse("name", "name-taken", "Already taken: you have a set by that name.")
     _figures_check(body.figures)
@@ -1254,9 +1261,9 @@ def _figure_check(body: FigureRecord):
     try:
         value = taxtables.check(body.key, body.value)
     except taxtables.Invalid as e:
-        raise refuse("value", "figure-invalid", f"Must be {e}.") from None
+        raise refuse(body.key, "figure-invalid", f"Must be {e}.") from None
     if value == taxtables.SHIPPED[body.year].get(body.key):
-        raise refuse("value", "figure-shipped", "Not a correction: that is the figure as shipped.")
+        raise refuse(body.key, "figure-shipped", "Not a correction: that is the figure as shipped.")
     return value
 
 
@@ -1269,7 +1276,7 @@ def _figure_noted(ctx, row: TaxFigure) -> None:
 
     def fit() -> None:
         for key, why in taxtables.clashes(taxtables.figures(ctx.s, year)).items():
-            raise refuse("value", "figures-clash", f"{taxtables.BY_KEY[key].label}: {why}")
+            raise refuse(key, "figures-clash", f"{taxtables.BY_KEY[key].label}: {why}")
 
     ctx.verify(f"tax-tables-{year}", fit)
 
@@ -1421,9 +1428,9 @@ def _model_figure_check(body: ModelFigureRecord) -> float:
     try:
         value = modelfigures.check(body.key, body.value)
     except modelfigures.Invalid as e:
-        raise refuse("value", "figure-invalid", f"Must be {e}.") from None
+        raise refuse(body.key, "figure-invalid", f"Must be {e}.") from None
     if value == modelfigures.SHIPPED[body.key]:
-        raise refuse("value", "figure-shipped", "Not a correction: that is the figure as shipped.")
+        raise refuse(body.key, "figure-shipped", "Not a correction: that is the figure as shipped.")
     return value
 
 
@@ -1443,9 +1450,9 @@ def _model_figure_noted(ctx, row: ModelFigure) -> None:
         )
 
     def fit() -> None:
-        for name in modelfigures.out_of_order(modelfigures.figures(ctx.s)):
+        for name, key in modelfigures.out_of_order(modelfigures.figures(ctx.s)):
             raise refuse(
-                "value",
+                key,
                 "figures-clash",
                 f"{name}: its bear must be below its base, and its base below its bull.",
             )

@@ -384,7 +384,7 @@ def _receipt_in_copy(
             keys.fingerprint(keys.public_of(s, server.keys.secrets)),
         )
     fid, item = ids.new_id("Rcpt"), ids.new_id("Acct")
-    blob = sealed.random_name(".mkr")
+    blob = sealed.staged_name(fid)
     path = lcopy.handoff(server.config.data_dir, link_id, "files") / blob
     sha = sha or hashlib.sha256(data).hexdigest()
     sealed.write(path, sealed.seal_file(public, way, fid, sha, b"s" * 32, [data]))
@@ -428,7 +428,7 @@ def _receipt_in_copy(
                 createdAt=clock.now(),
             )
         )
-        s.add(LinkFile(linkId=link_id, fileId=fid, name=name, blobName=blob))
+        s.add(LinkFile(linkId=link_id, fileId=fid, name=name))
     return fid, path, item
 
 
@@ -578,7 +578,7 @@ def test_a_copys_sweep_keeps_a_blob_its_own_links_records_name(server, setup):
     import os
     import time
 
-    from moolakata.links import copies
+    from moolakata.links import copies, sealed
     from moolakata.store.entities.links import LinkFile
 
     link_id, admin, _, _ = setup
@@ -594,15 +594,17 @@ def test_a_copys_sweep_keeps_a_blob_its_own_links_records_name(server, setup):
         )
         s.add(other)
         s.flush()
-        for on, name in ((link_id, "kept.mkr"), (other.id, "elsewhere.mkr"), (link_id, None)):
-            s.add(LinkFile(linkId=on, fileId=ids.new_id("Rcpt"), blobName=name))
+        kept, elsewhere = ids.new_id("Rcpt"), ids.new_id("Rcpt")
+        for on, fid in ((link_id, kept), (other.id, elsewhere)):
+            s.add(LinkFile(linkId=on, fileId=fid))
     d = lcopy.handoff(server.config.data_dir, link_id, "files")
     old = time.time() - 3600
-    for name in ("kept.mkr", "elsewhere.mkr"):
-        (d / name).write_bytes(b"x")
-        os.utime(d / name, (old, old))
+    # Each blob is named by its file's id (S11.9.1): one the link's records name stays.
+    for fid in (kept, elsewhere):
+        (d / sealed.staged_name(fid)).write_bytes(b"x")
+        os.utime(d / sealed.staged_name(fid), (old, old))
     assert copies.orphans(server, link_id) == 1
-    assert sorted(p.name for p in d.iterdir()) == ["kept.mkr"]
+    assert sorted(p.name for p in d.iterdir()) == [sealed.staged_name(kept)]
 
 
 def test_a_pull_holds_the_copys_files_from_the_sweep(server, setup):

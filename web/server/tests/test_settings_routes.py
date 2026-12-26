@@ -79,7 +79,7 @@ def test_a_password_setting_is_text_or_none(admin_client):
     """S14.4: a password is a string of 1 to 500 characters, or none to remove it."""
     for bad in ("", 7, "x" * 501):
         e = _error(save_settings(admin_client, {"smtpPassword": bad}), 422)
-        want = ("value", "password-invalid", "Must be a password, or none.")
+        want = ("smtpPassword", "password-invalid", "Must be a password, or none.")
         assert (e["field"], e["code"], e["message"]) == want
 
 
@@ -134,7 +134,7 @@ def test_the_stub_bitcoin_source_is_only_for_dev_modes_stubs(server, admin_clien
     takes it."""
     assert not server.config.stubs
     e = _error(save_settings(admin_client, {"bitcoinSource": "stub"}), 422)
-    assert (e["field"], e["code"]) == ("value", "source-unknown")
+    assert (e["field"], e["code"]) == ("bitcoinSource", "source-unknown")
     assert e["message"] == "Only with dev mode's stubs (--stubs)."
 
 
@@ -805,7 +805,7 @@ def test_copies_kept_takes_the_phrase_only_below_both_the_days_kept_now_and_the_
     r = save_settings(admin_client, {"backupCopies": 3})  # below both: 4, and 5 days
     e = _error(r, 403)
     assert {k: e[k] for k in ("field", "code", "message", "id")} == {
-        "field": "value",
+        "field": "backupCopies",
         "code": "phrase-needed",
         "message": "Must have the recovery phrase: fewer days than the backups kept deletes some.",
         "id": copies()["id"],

@@ -347,12 +347,13 @@ def test_a_trades_fees_are_typed_a_blank_or_less_than_none_refused(server, kind)
     ):
         r = create(c, "Txn", **trade, fees=fees)
         assert r.status_code == 422, r.text
-        refusal = [("fees", "fees-invalid", words)]
+        code = "fees-required" if fees is None else "fees-negative"
+        refusal = [("fees", code, words)]
         assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == refusal
     t = saved(create(c, "Txn", **trade, fees="0"))
     assert t["fees"] == "0.00"
     r = change(c, "Txn", t, fees=None)
-    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("fees", "fees-invalid")]
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [("fees", "fees-required")]
 
 
 def test_trades_make_lots_holdings_and_gains(server):
@@ -363,7 +364,7 @@ def test_trades_make_lots_holdings_and_gains(server):
     add(c, a["id"], "-1000.00", "2025-01-05", kind="buy", symbol="VTI", quantity="10", price="100")
     add(c, a["id"], "-3000.00", "2025-03-05", kind="buy", symbol="VTI", quantity="10", price="300")
     r = make(c, "Txn", accountId=a["id"], date="2025-04-01", amount="-1.00", kind="buy")
-    assert r.json()["errors"][0]["code"] == "trade-incomplete"
+    assert r.json()["errors"][0]["code"] == "symbol-required"
     add(c, a["id"], "2500.00", "2026-02-01", kind="sell", symbol="VTI", quantity="10", price="250")
     h = c.get(f"/ui/api/accounts/{a['id']}/holdings").json()
     vti = h["holdings"][0]
@@ -381,7 +382,7 @@ def test_trades_make_lots_holdings_and_gains(server):
         symbol="VTI",
         quantity="1",
     )
-    assert r.json()["errors"][0]["code"] == "kind-not-for-account"
+    assert r.json()["errors"][0]["code"] == "kind-needs-investing"
 
 
 def test_reconciled_periods_ask_before_an_edit(server):
@@ -862,7 +863,7 @@ REFUSED_WORDS = {
         ("hsa", {"hsaCoverage": "both"}, "hsaCoverage", "coverage-invalid"),
         ("hsa", {"hsaCoverage": "family"}, None, None),
         ("checking", {"type": "savings"}, "type", "type-fixed"),
-        ("checking", {"name": "  "}, "name", "name-invalid"),
+        ("checking", {"name": "  "}, "name", "name-required"),
         ("checking", {"openingBalance": "5.00"}, "openingDate", "opening-incomplete"),
         ("checking", {"openingDate": "2026-01-02"}, "openingDate", "opening-incomplete"),
     ],
@@ -1104,11 +1105,11 @@ TXN_REFUSED_WORDS = {
     "option-kind": (
         "Not here: add the trade from the account's Holdings or Positions, with Add Trade."
     ),
-    "kind-not-for-account": "Must be an investing account: trades belong in one.",
+    "kind-needs-investing": "Must be an investing account: trades belong in one.",
     "amount-sign": "Must be negative: foreign tax paid is money out.",
     "category-unknown": "Must be a category from the list.",
     "instrument-unknown": "Must be an instrument from the list.",
-    "fees-invalid": "Must be zero or more.",
+    "fees-negative": "Must be zero or more.",
     "reimbursable-invalid": "Spending only, and no more than was spent.",
     "owed-by-too-long": "At most 80 characters.",
     "payee-too-long": "At most 200 characters.",
@@ -1124,7 +1125,7 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
         ("checking", {"kind": "gift"}, "kind", "kind-invalid"),
         ("checking", {"kind": "adjustment"}, "memo", "note-required"),
         ("checking", {"kind": "adjustment", "memo": "  "}, "memo", "note-required"),
-        ("checking", {"kind": "foreign-tax"}, "kind", "kind-not-for-account"),
+        ("checking", {"kind": "foreign-tax"}, "kind", "kind-needs-investing"),
         ("brokerage", {"kind": "merger"}, "kind", "corporate-kind"),
         ("checking", {"kind": "option-adjust"}, "kind", "corporate-kind"),
         ("brokerage", {"kind": "expire"}, "kind", "option-kind"),
@@ -1138,21 +1139,21 @@ TRADE = {"kind": "buy", "quantity": "1", "price": "10", "fees": "0"}
             "instrumentId",
             "instrument-unknown",
         ),
-        ("brokerage", {**TRADE, "symbol": "   "}, "symbol", ("symbol-invalid", REQUIRED)),
+        ("brokerage", {**TRADE, "symbol": "   "}, "symbol", ("symbol-required", REQUIRED)),
         (
             "brokerage",
             {**TRADE, "symbol": "X" * 33},
             "symbol",
-            ("symbol-invalid", "At most 32 characters."),
+            ("symbol-too-long", "At most 32 characters."),
         ),
         ("brokerage", {**TRADE, "symbol": "X" * 32}, None, None),
         (
             "brokerage",
             {"kind": "buy", "symbol": "VTI", "quantity": "1", "fees": None},
             "fees",
-            ("fees-invalid", "This field is required for a trade."),
+            ("fees-required", "This field is required for a trade."),
         ),
-        ("brokerage", {**TRADE, "symbol": "VTI", "fees": "-0.01"}, "fees", "fees-invalid"),
+        ("brokerage", {**TRADE, "symbol": "VTI", "fees": "-0.01"}, "fees", "fees-negative"),
         ("checking", {"fees": "0"}, "fees", "not-of-kind"),
         (
             "checking",
@@ -1375,7 +1376,7 @@ def test_a_trade_left_without_fees_keeps_them_until_its_fees_or_kind_change(serv
     r = edit(c, "Txn", path, kind="reinvest")
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("fees", "fees-invalid", "This field is required for a trade.")
+        ("fees", "fees-required", "This field is required for a trade.")
     ]
     assert saved(edit(c, "Txn", path, kind="reinvest", fees="0"))["kind"] == "reinvest"
 
@@ -1583,16 +1584,18 @@ def test_every_kind_in_an_account_of_every_group_is_taken_or_refused_by_its_rule
                 want = "corporate-kind"
             elif kind in tx.OPTION_KINDS:
                 want = "option-kind"
-            elif (kind in (*HOLDING_KINDS, "capital-gain") and not atypes.investing(type_)) or (
-                kind != "transfer" and atypes.GROUPS[type_] == "physical-assets"
-            ):
-                want = "kind-not-for-account"
+            elif kind in HOLDING_KINDS and not atypes.investing(type_):
+                want = "kind-needs-investing"
+            elif kind == "capital-gain" and not atypes.investing(type_):
+                want = "capital-gain-needs-investing"
+            elif kind != "transfer" and atypes.GROUPS[type_] == "physical-assets":
+                want = "kind-on-item"
             else:
                 want = None
             r = make(c, "Txn", **f)
             e = None if r.status_code == 200 else r.json()["errors"][0]
             assert (e and e["code"]) == want, (kind, type_, r.text)
-            if want == "kind-not-for-account":
+            if want in ("kind-needs-investing", "capital-gain-needs-investing", "kind-on-item"):
                 # In the words of the rule that refused it, at the kind.
                 if not atypes.investing(type_) and kind in HOLDING_KINDS:
                     words = "Must be an investing account: trades belong in one."
@@ -1661,7 +1664,7 @@ def test_a_trade_names_its_holding_and_shares_each_missing_refused_on_its_own_fi
         for sent, fields in (({"quantity": "1"}, ["symbol"]), ({"symbol": "VTI"}, ["quantity"]),
                              ({}, ["symbol", "quantity"])):  # fmt: skip
             r = make(c, "Txn", **trade, **sent)
-            want = [(f, "trade-incomplete", words) for f in fields]
+            want = [(f, f"{f}-required", words) for f in fields]
             assert (r.status_code, refusals(r)) == (422, want), (kind, sent)
 
 
@@ -1936,7 +1939,7 @@ def test_a_new_accounts_fields_are_each_refused_on_their_own_in_their_words(serv
     }
     words = REFUSED_WORDS | new
     codes = {
-        "name": "name-invalid",
+        "name": "name-too-long",
         "type": "type-invalid",
         "mask": "mask-invalid",
         "lotMethod": "lot-method-invalid",

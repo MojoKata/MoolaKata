@@ -97,7 +97,6 @@ class LinkFile(Kept):
     name: str | None = None
     sealedLength: int | None = None
     sealedSha256: str | None = None
-    blobName: str | None = None
     listedUpTo: int | None = None
     missedAt: dt.datetime | None = None
     tries: int = 0

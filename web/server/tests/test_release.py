@@ -335,7 +335,7 @@ def test_the_docker_hub_copy_never_replaces_another_digest(fakes):
 def test_an_unset_docker_hub_copies_nothing(fakes):
     done = fakes.run(["bash", "-eo", "pipefail", "-c", _step("docker-hub", "copy both images")],
                      cwd=fakes.tmp, HUB_USER="", HUB_TOKEN="")  # fmt: skip
-    assert done.returncode == 0 and "Docker Hub isn't set up" in done.stdout
+    assert done.returncode == 0 and "Docker Hub is not set up" in done.stdout
     assert fakes.docker_calls() == []
 
 
@@ -352,7 +352,7 @@ UNKNOWN = "ERROR: denied: permission_denied: the token can't read it"
         (_sha("joined"), _sha("joined"), True, ""),
         (_sha("joined"), "", False, f"is already {_sha('joined')}: a version's tag never moves"),
         (_sha("joined"), _sha("x"), False, f"is already {_sha('joined')}, not {_sha('x')}"),
-        (DOWN, "", False, "didn't say whether ghcr.io/mojokata/moolakata:0.2.0 exists"),
+        (DOWN, "", False, "did not say whether ghcr.io/mojokata/moolakata:0.2.0 exists"),
         (UNKNOWN, _sha("joined"), False, UNKNOWN),
         (f"{DOWN}\n{NOT_FOUND}", "", True, ""),
         (f"{NOT_FOUND}\n{DOWN}", "", False, DOWN),
@@ -389,7 +389,7 @@ def test_a_registry_that_doesn_t_answer_stops_the_step_before_it_writes(fakes, s
     fakes.fail(ref, DOWN)
     done = step(fakes)
     assert done.returncode == 1
-    assert f"::error::the registry didn't say whether {ref} exists" in done.stdout
+    assert f"::error::the registry did not say whether {ref} exists" in done.stdout
     assert DOWN in done.stdout
     assert fakes.refs == refs, "nothing pushed, joined or copied"
 
@@ -554,7 +554,7 @@ def test_sign_refuses_a_commit_that_isn_t_on_main(clone):
     for target in ("HEAD", commit, "fix"):
         done = clone.release("sign", "0.2.0", target, stdin="y\ny\n")
         assert done.returncode == 1
-        assert f"{commit[:12]} isn't on MojoKata/MoolaKata's main" in done.stderr
+        assert f"{commit[:12]} is not on MojoKata/MoolaKata's main" in done.stderr
     assert clone.fakes.gh_calls() == [] and clone.git("tag", "-l") == ""
 
 
@@ -563,7 +563,7 @@ def test_sign_refuses_a_commit_main_s_check_hasn_t_passed(clone):
     clone.fakes.gh(_check_runs())
     done = clone.release("sign", "0.2.0", stdin="y\ny\n")
     assert done.returncode == 1
-    assert "main's check hasn't passed on" in done.stderr
+    assert "main's check has not passed on" in done.stderr
     assert clone.git("tag", "-l") == ""
 
 
@@ -637,7 +637,7 @@ def test_publish_refuses_a_draft_without_each_bundle_and_its_attestation(clone, 
     _draft(clone, {**_tag_files(), **{n: d for n, d in _bundles().items() if n != left_out}})
     done = _publish(clone, "v0.2.0\n")
     assert done.returncode == 1
-    assert "the draft's bundles aren't one per architecture with its attestation" in done.stderr
+    assert "the draft's bundles are not one per architecture with its attestation" in done.stderr
     assert not [c for c in clone.fakes.gh_calls() if c[:2] == ["release", "edit"]]
 
 
@@ -658,7 +658,7 @@ def test_publish_refuses_a_draft_whose_files_aren_t_the_tag_s(clone, change):
     _draft(clone, {**change(_tag_files()), **_bundles()})
     done = _publish(clone, "v0.2.0\n")
     assert done.returncode == 1
-    assert "the draft's files aren't the tag's install files, by name and SHA-256" in done.stderr
+    assert "the draft's files are not the tag's install files, by name and SHA-256" in done.stderr
     assert "Type v0.2.0" not in done.stdout + done.stderr
     assert not [c for c in clone.fakes.gh_calls() if c[:2] == ["release", "edit"]]
 
@@ -724,7 +724,7 @@ def test_copy_refuses_an_image_ghcr_io_hasn_t_got(clone):
     clone.fakes.refs = {f"{GHCR}/moolakata:0.2.0": _sha("moolakata")}
     done = clone.release("copy", "0.2.0")
     assert done.returncode == 1
-    assert "ghcr.io/mojokata/moolakata-connector:0.2.0 isn't there to copy" in done.stderr
+    assert "ghcr.io/mojokata/moolakata-connector:0.2.0 is not there to copy" in done.stderr
 
 
 # --- publish/truenas/create-pr.sh's pin ---------------------------------------------------------
@@ -762,9 +762,9 @@ def test_the_catalog_pins_the_digest_whose_provenance_it_checked(fakes):
 @pytest.mark.parametrize(
     ("refs", "verified", "says"),
     [
-        ({}, 0, "ghcr.io/mojokata/moolakata:0.2.0 isn't on ghcr.io"),
+        ({}, 0, "ghcr.io/mojokata/moolakata:0.2.0 is not on ghcr.io"),
         ({f"{GHCR}/moolakata:0.2.0": "latest"}, 0, "moolakata:0.2.0: no digest (latest)"),
-        ({f"{GHCR}/moolakata:0.2.0": _sha("x")}, 1, "provenance doesn't check out"),
+        ({f"{GHCR}/moolakata:0.2.0": _sha("x")}, 1, "provenance does not check out"),
     ],
     ids=["no such tag", "not a digest", "provenance fails"],
 )
