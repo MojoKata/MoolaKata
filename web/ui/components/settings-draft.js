@@ -2,6 +2,7 @@
 // save's (`Setng`), changed where it is saved and made, when it changes, where it stands at its
 // default. The section's form reads and sets its keys by name, through one view of them.
 import { KeyedRecord } from '../app/draft.js';
+import { SETTING_LABELS } from './setting-labels.js';
 import { FIELDS } from '../api/fields.js';
 import { saveOne, useDraft } from './draft-form.js';
 
@@ -11,6 +12,8 @@ export class SettingRec extends KeyedRecord {
   static prefix = 'Setng';
   /** @override */
   static fields = FIELDS.SettingRecord;
+  /** @override */
+  static labels = SETTING_LABELS;
 }
 
 /**

@@ -585,25 +585,26 @@ Deno.test('an Add off says why canAdd refuses it', () => {
   equal(whyNotAdd('Rmbrs', { spendingId: mine, paybackId: mine }), null);
 });
 
-Deno.test('a setting refused at its key is its value, named by the key away from it (S12.15.4)', () => {
+Deno.test('a setting refused at its key is its value, named by its screen label away from it (S12.15.4)', () => {
   class SettingRec extends KeyedRecord {
     /** @override */
     static prefix = 'Setng';
     /** @override */
     static fields = { key: { type: 'text' }, value: { type: 'text', nullable: true } };
+    /** @override */
+    static labels = { bitcoinSource: 'Explorer or node' };
   }
   const { d } = draft();
-  const r = d.load(SettingRec, {
-    id: 'Setng_01k8nfgq4g0000000000000000',
-    version: 1,
-    key: 'bitcoinSource',
-    value: 'esplora',
-  });
+  const at = (/** @type {string} */ key, /** @type {string} */ id) =>
+    d.load(SettingRec, { id, version: 1, key, value: 'x' });
+  const r = at('bitcoinSource', 'Setng_01k8nfgq4g0000000000000000');
   r.refuse('bitcoinSource', 'Only with dev mode’s stubs (--stubs).');
   equal(r.error('value'), 'Only with dev mode’s stubs (--stubs).', 'shown at its value');
-  equal(r.labels().value, 'bitcoin source', 'the key’s words, never [value]');
+  equal(r.labels().value, 'Explorer or node', 'the label its screen shows, never [value]');
   equal(
     awayFrom({ field: 'value', message: 'Must be a whole number.' }, r.labels()),
-    'Must be a whole number. [bitcoin source]',
+    'Must be a whole number. [Explorer or node]',
   );
+  const other = at('smtpPort', 'Setng_01k8nfgq4g0000000000000001');
+  equal(other.labels().value, 'smtp port', 'a key with no label of its own: its words');
 });

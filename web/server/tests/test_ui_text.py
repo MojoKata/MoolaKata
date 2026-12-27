@@ -511,3 +511,31 @@ def test_no_screen_names_a_figure_for_the_password_minimum():
     for guide in ("welcome", "signup", "reset", "profile"):
         text = (paths.UI / "guides" / f"{guide}.md").read_text()
         assert "At least the minimum length" in text, guide
+
+
+def _setting_labels() -> dict[str, str]:
+    """The browser's labels of the settings, by key (components/setting-labels.js)."""
+    text = (paths.UI / "components" / "setting-labels.js").read_text()
+    return {
+        k: a or b for k, a, b in re.findall(r"^  (\w+): (?:'([^']*)'|\"([^\"]*)\"),$", text, re.M)
+    }
+
+
+def test_every_setting_the_server_can_refuse_has_its_screen_label():
+    """S12.15.4: a setting refused away from its field is followed by its label, the one its
+    Settings section shows: every setting a save takes (its secrets too, never one the server
+    keeps itself) has one, and each label is one the screens show."""
+    from moolakata import settings
+    from moolakata.ui.settings import SECRETS
+
+    labels = _setting_labels()
+    saved = {k for k, d in settings.DEFINITIONS.items() if not d.internal} | set(SECRETS)
+    assert set(labels) == saved, (saved - set(labels), set(labels) - saved)
+    shown = "\n".join(
+        p.read_text()
+        for p in [paths.UI / "screens" / "settings.js", *(paths.UI / "components").glob("*.js")]
+        if p.name != "setting-labels.js"
+    )
+    forms = ('"{}"', "'{}'", ">{}</label>")
+    missing = {k: w for k, w in labels.items() if not any(f.format(w) in shown for f in forms)}
+    assert not missing, f"labels no screen shows: {missing}"
