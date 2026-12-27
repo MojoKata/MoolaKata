@@ -314,6 +314,40 @@ def test_a_file_whose_bytes_differ_from_its_type_or_hash_is_not_served(monkeypat
     copies.close("L")
 
 
+def test_a_file_whose_later_piece_does_not_open_shows_nothing_of_it(tmp_path):
+    """S11.9.6.5: a staged blob changed after its first chunk (cut, or a byte flipped) opens its
+    first piece and fails on a later one; read whole before any of it goes, it shows nothing,
+    only why."""
+    from fastapi.testclient import TestClient
+
+    from moolakata.links import window
+
+    api = window.app()
+    copy = tmp_path / "copy"
+    folders = _copy(copy)
+    data = PNG + b"x" * (sealed.CHUNK * 2)
+    blob = _blob(copy, "F1", data)
+    path = copy / "handoff" / "files" / blob
+    raw = bytearray(path.read_bytes())
+    raw[sealed.HEADER + sealed.CHUNK + sealed.TAG + 10] ^= 1  # in the second chunk
+    path.write_bytes(bytes(raw))
+    copies = worker.Copies({"L": folders}, api)
+    assert copies.open("L", f"x'{KEY.hex()}'", PRIVATE.hex(), WAY)["from"] >= 1
+    row = {"id": "F1", "fileName": blob, "contentType": "image/png",
+           "sha256": hashlib.sha256(data).hexdigest()}  # fmt: skip
+    with api.state.copies["L"].begin() as conn:
+        conn.execute(
+            insert(copydb.File).values(
+                itemId="Acct_x", length=len(data), thumbnail=None, meta="{}", **row
+            )
+        )
+    c = TestClient(api, raise_server_exceptions=False)
+    r = c.get("/ui/api/linked/L/files/F1", headers={"mk-viewer": "User_jane"})
+    assert (r.status_code, r.json()["code"]) == (500, "file-unreadable")
+    assert PNG[:8] not in r.content
+    copies.close("L")
+
+
 def test_a_copy_a_later_release_wrote_is_refused_and_left_as_it_is(monkeypatch, tmp_path):
     copy = tmp_path / "copy"
     _copy(copy)
