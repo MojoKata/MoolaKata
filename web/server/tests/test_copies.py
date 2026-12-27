@@ -387,7 +387,10 @@ def _receipt_in_copy(
     blob = sealed.staged_name(fid)
     path = lcopy.handoff(server.config.data_dir, link_id, "files") / blob
     sha = sha or hashlib.sha256(data).hexdigest()
-    sealed.write(path, sealed.seal_file(public, way, fid, sha, b"s" * 32, [data]))
+    # Sealed as its source seals it, `sha` its content's hash even when it is not (a stand-in
+    # for a file changed since): `seal_file` itself refuses to seal other bytes.
+    seed = sealed.seed_of(b"s" * 32, public, way, fid, sha)
+    sealed.write(path, sealed.seal(public, sealed.FILE, way, fid, [data], seed))
     from moolakata.receipts import sniff
 
     people = [jane_id] if viewers is None else viewers
@@ -479,7 +482,9 @@ def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source
     )
     changed, _, _ = _receipt_in_copy(server, link_id, words, jane, big, sha="0" * 64)
     r = jane.get(f"/ui/api/linked/{link_id}/files/{changed}")
-    assert (r.status_code, r.json()["code"]) == (503, "worker"), "cut off before its last piece"
+    # Checked whole before any of it goes (S11.9.6.5): nothing of it reaches the browser.
+    assert (r.status_code, r.json()["code"]) == (500, "file-unreadable")
+    assert big[:64] not in r.content
 
 
 def test_a_linked_file_the_copy_names_no_name_for_is_a_file(server, setup):

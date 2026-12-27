@@ -143,8 +143,10 @@
          S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its
          worker could not apply it*.
    6. **Encrypted files** (the copy's files and its inbox's changes) use one streaming
-      format, so a 25 MB receipt is never held whole in memory. A household's own receipts use it too (S9.2),
-      under the receipts key (S15.3.2.2) in place of the copy's key.
+      format, so a 25 MB receipt is never held whole in memory as it crosses, is fetched or is
+      kept; it is held whole only where its hash is checked before any of it is used: when
+      its source seals it, and when the copy's worker shows it. A household's own receipts use
+      it too (S9.2), under the receipts key (S15.3.2.2) in place of the copy's key.
       1. **Header**: magic and version (`MKR1`), a one-time X25519 public key, a random 32-byte
          salt, a 7-byte nonce prefix, and the chunk size (64 KiB).
       2. **Key**: HKDF-SHA256 over the X25519 exchange between the one-time key and the copy's
@@ -152,20 +154,23 @@
          `moolakata link change`, or `moolakata link inbox entry` for a change as the inbox
          keeps it (S11.9.1); a household's own receipt, under the receipts key, takes
          `moolakata receipt`. Every file therefore has its own key. A file a source sends
-         takes its one-time key, salt and nonce prefix from a secret of the source's, the
-         copy's key, the direction, the file's id and the SHA-256 of its bytes, so it is
-         sealed the same way each time it is sent, and only the same bytes are ever sealed
-         under the same key.
+         takes its one-time key, salt and nonce prefix from a sealing secret of the source's
+         (derived from its link key for this alone), the copy's key, the direction, the file's
+         id and the SHA-256 of its bytes, each field length-prefixed, so it is sealed the same
+         way each time it is sent; its bytes are checked against that SHA-256 before any of
+         them is sealed, so only the same bytes are ever sealed under the same key. A one-time
+         key or copy key of low order is refused, never taken as a key.
       3. **Chunks**: each 64 KiB chunk is sealed with AES-256-GCM. Its nonce is the prefix, a
          4-byte chunk counter and a last-chunk flag, so a chunk cannot be reordered, dropped or
          cut off unnoticed. The associated data names the link, the receipt or change, and the
-         chunk's number; a household's own receipt's names its file's id and the chunk's
+         chunk's number, each length-prefixed; a household's own receipt's names its file's id and the chunk's
          number. So a file renamed or copied onto another receipt fails to open.
       4. This server keeps each file's name and the length and SHA-256 of its sealed blob,
          from the registry (S11.9.1), and checks each blob against them as it arrives; it
          never opens one. The copy's worker keeps each file's type, length and plaintext
-         SHA-256 (the last two signed at the source) in the copy, and checks the hash as the
-         file is shown, before its last part is sent, so an older blob swapped in is caught.
+         SHA-256 (the last two signed at the source) in the copy, and checks the hash when
+         the file is shown, over the whole of it before any part is sent, so an older blob
+         swapped in shows nothing.
       5. **Showing a file**: the copy's worker streams it from its blob through decryption,
          its type checked from its bytes when it was placed and again as it is shown (S9.4),
          an iPhone photo turned into JPEG; this server passes it on through its guard, which

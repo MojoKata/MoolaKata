@@ -936,11 +936,16 @@ def _spoken(value) -> int | None:
 
 
 def _copy_key(value) -> str | None:
-    """A peer's copy key as it sends it: 32 bytes, base64url; anything else is none."""
+    """A peer's copy key as it sends it: 32 bytes, base64url, an X25519 key a file can be
+    sealed to (a trial exchange: one of low order is refused, S11.9.6); anything else is
+    none."""
+    from . import sealed
+
     try:
-        return value if isinstance(value, str) and len(keys.unb64(value)) == 32 else None
+        raw = keys.unb64(value) if isinstance(value, str) else b""
     except ValueError:
         return None
+    return value if len(raw) == 32 and sealed.usable_public(raw) else None
 
 
 def _deliver_file(srv, link_id: str, file_id: str) -> None:

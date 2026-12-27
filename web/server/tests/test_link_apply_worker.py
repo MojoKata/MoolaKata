@@ -453,7 +453,11 @@ def _blob(server, link_id, fid: str, data: bytes, sha: str | None = None) -> str
     sha = sha or hashlib.sha256(data).hexdigest()
     name = sealed.staged_name(fid)
     path = lcopy.private(server.config.data_dir, link_id, "handoff", "files") / name
-    sealed.write(path, sealed.seal_file(public, _way(server, link_id), fid, sha, b"s" * 32, [data]))
+    # Sealed as its source seals it, `sha` its content's hash even when it is not (a stand-in
+    # for a file changed since): `seal_file` itself refuses to seal other bytes.
+    way = _way(server, link_id)
+    seed = sealed.seed_of(b"s" * 32, public, way, fid, sha)
+    sealed.write(path, sealed.seal(public, sealed.FILE, way, fid, [data], seed))
     with server.db.tx(unscoped="test") as s:
         row = s.scalars(
             select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.fileId == fid)

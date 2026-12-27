@@ -603,7 +603,8 @@ def removals_for(srv, link_id: str) -> tuple[dict | None, list[str]]:
 
 def sealing(srv, link_id: str):
     """What a file is sealed for this link with: the peer's copy key, the direction, and this
-    server's own secret its sealing is derived from (`sealed.seal_file`)."""
+    server's sealing secret, derived from its link key for sealing alone (`sealed.seal_file`,
+    `sealed.sealing_secret`)."""
     from cryptography.hazmat.primitives.serialization import (
         Encoding,
         NoEncryption,
@@ -619,21 +620,25 @@ def sealing(srv, link_id: str):
     way = keys.direction(
         keys.fingerprint(keys.raw_public(own.public_key())), keys.fingerprint(peer)
     )
-    secret = own.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
-    return copy_key, way, secret
+    from . import sealed
+
+    raw = own.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+    return copy_key, way, sealed.sealing_secret(raw)
 
 
 def _sealed_of(srv, r, copy_key: bytes, way: str, secret: bytes):
-    """A file's bytes sealed to the peer's copy key, the same each time it is sealed."""
+    """A file's bytes sealed to the peer's copy key, the same each time it is sealed. They are
+    read whole and their SHA-256 checked first (`receipts.whole` raises the file's error), so
+    bytes that are not the content its sealing is derived from are never sealed (S11.9.6)."""
     from .. import receipts
     from . import sealed
 
-    return sealed.seal_file(copy_key, way, r.id, r.sha256, secret, receipts.read_file(srv, r))
+    return sealed.seal_file(copy_key, way, r.id, r.sha256, secret, [receipts.whole(srv, r)])
 
 
-# Each file's sealed length and SHA-256 as last worked out, by the copy key, direction, file
-# and content it was sealed for: sealing it again gives the same bytes, so a file sent again
-# isn't sealed again just to name its hash.
+# Each file's sealed length and SHA-256 as last worked out, by the copy key, direction, the
+# sealing secret's fingerprint, the file and the content it was sealed for: sealing it again
+# gives the same bytes, so a file sent again is not sealed again just to name its hash.
 _DIGESTS: dict[tuple, tuple[int, str]] = {}
 DIGESTS_KEPT = 10_000  # pragma: no mutate
 
@@ -646,11 +651,12 @@ def sealed_digest(srv, sealed_for, file: dict, stored: dict) -> tuple[int, str] 
     from types import SimpleNamespace
 
     from ..keys.files import FileError
+    from . import sealed
 
     copy_key, way, secret = sealed_for
     if copy_key is None:
         return None
-    key = (copy_key, way, file["id"], file["sha256"])
+    key = (copy_key, way, hashlib.sha256(secret).hexdigest(), file["id"], file["sha256"])
     if key in _DIGESTS:
         return _DIGESTS[key]
     r = SimpleNamespace(id=file["id"], fileId=stored["fileId"], sha256=file["sha256"])
@@ -659,7 +665,7 @@ def sealed_digest(srv, sealed_for, file: dict, stored: dict) -> tuple[int, str] 
         for piece in _sealed_of(srv, r, copy_key, way, secret):
             h.update(piece)
             n += len(piece)
-    except OSError, FileError:
+    except OSError, FileError, sealed.SealError:
         return None
     if len(_DIGESTS) >= DIGESTS_KEPT:
         _DIGESTS.clear()

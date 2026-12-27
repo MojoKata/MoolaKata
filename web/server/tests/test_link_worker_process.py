@@ -306,8 +306,11 @@ def test_a_file_whose_bytes_differ_from_its_type_or_hash_is_not_served(monkeypat
     jane = {"mk-viewer": "User_jane"}
     r = c.get("/ui/api/linked/L/files/F1", headers=jane)
     assert (r.status_code, r.json()["code"]) == (415, "file-type")
-    with pytest.raises(sealed.SealError):
-        TestClient(api).get("/ui/api/linked/L/files/F2", headers=jane)
+    # Checked whole before any of it goes (S11.9.6.5): nothing of the file reaches the
+    # browser, only why.
+    r = c.get("/ui/api/linked/L/files/F2", headers=jane)
+    assert (r.status_code, r.json()["code"]) == (500, "file-unreadable")
+    assert PNG[:8] not in r.content
     copies.close("L")
 
 

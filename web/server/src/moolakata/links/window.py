@@ -371,26 +371,20 @@ def _served(r, first: bytes, chunks):
         "Content-Disposition": "inline; filename*=UTF-8''" + quote(shown),
         "Cache-Control": "private, no-store",
     }
-    h = hashlib.sha256(first)
-
-    def checked():
-        # Each piece goes once the next is read, so the last goes only after the hash checks:
-        # a file that is not the one its source sent ends the answer cut off (S11.9.6.5).
-        held = first
-        try:
-            for chunk in chunks:
-                h.update(chunk)
-                yield held
-                held = chunk
-        finally:
-            _close(chunks)
-        if h.hexdigest() != r.sha256:
-            raise sealed.SealError("the file is not the one its source sent")
-        yield held
+    # The whole file is read and its hash checked before any of it goes (a receipt is at most
+    # 25 MB): a file that is not the one its source sent shows nothing (S11.9.6.5).
+    try:
+        data = first + b"".join(chunks)
+    except OSError, sealed.SealError:
+        return _unreadable()
+    finally:
+        _close(chunks)
+    if hashlib.sha256(data).hexdigest() != r.sha256:
+        return _unreadable()
 
     if kind == "image/heic":
         try:
-            jpeg = receipts.as_jpeg(b"".join(checked()))
+            jpeg = receipts.as_jpeg(data)
         except Exception:
             return JSONResponse(
                 {"code": "file-type", "detail": "That photo cannot be shown."}, status_code=415
@@ -398,12 +392,16 @@ def _served(r, first: bytes, chunks):
         return Response(jpeg, media_type="image/jpeg", headers=headers)
 
     async def pieces():
-        # Read in the worker's own loop, a piece a job: no thread is left waiting between the
-        # server's asks for the next piece.
-        for piece in checked():
-            yield piece
+        for at in range(0, len(data), sealed.READ):
+            yield data[at : at + sealed.READ]
 
     return StreamingResponse(pieces(), media_type=kind, headers=headers)
+
+
+def _unreadable():
+    return JSONResponse(
+        {"code": "file-unreadable", "detail": "This file cannot be opened."}, status_code=500
+    )
 
 
 def _close(chunks) -> None:
