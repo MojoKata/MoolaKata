@@ -440,3 +440,36 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
         eventually(lambda: "made and verified" in log.read_text(), timeout=60, what="the backup")
     finally:
         stop(proc)
+
+
+def test_a_locked_server_says_why_its_last_unlock_failed(tmp_path, browser):
+    """S15.4.3: the locked screen says why the last unlock could not open the store, its words
+    after the reason, above the phrase to try again (screens/locked.js). The failure is stood in
+    for in the server's answer, as making the store fail to open would take its files."""
+    import json
+
+    base, proc, _ = start(tmp_path, keyed=True)
+    try:
+        page, problems = open_page(browser, base + "/ui/")
+
+        def failed(route):
+            if route.request.method != "GET":
+                route.continue_()
+                return
+            got = route.fetch()
+            body = {**got.json(), "error": "the database file is not this server's"}
+            route.fulfill(response=got, body=json.dumps(body))
+
+        page.route("**/ui/api/unlock", failed)
+        page.reload()
+        heading(page, "MoolaKata Is Locked")
+        notice = page.locator('.notice.bad[role="status"]')
+        wait(page, '.notice.bad[role="status"]', problems)
+        assert (
+            notice.inner_text() == "The last unlock failed: the database file is not this server's"
+        )
+        assert page.locator("#f-recovery-phrase").is_visible()
+        assert problems == []
+        page.close()
+    finally:
+        stop(proc)
