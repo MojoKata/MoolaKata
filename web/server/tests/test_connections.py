@@ -358,7 +358,7 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         e = r.json()["errors"][0]
         assert (e["field"], e["code"], e["message"]) == (
             "settings.url",
-            "settings-invalid",
+            "settings-address-invalid",
             "Must be an https address.",
         ), url
     for url in ("https://OFX.cu.example:8443/ofx", " https://ofx.cu.example/ofx "):
@@ -375,7 +375,11 @@ def test_an_ofx_connection_may_name_how_many_days_back_each_run_asks_for(server,
         r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "url": url})
         assert r.status_code == 422, url
         e = r.json()["errors"][0]
-        assert (e["field"], e["code"], e["message"]) == ("settings.url", "settings-invalid", words)
+        assert (e["field"], e["code"], e["message"]) == (
+            "settings.url",
+            "settings-address-invalid",
+            words,
+        )
     made = make(c, "Conn", driver="ofx-direct", label="CU 3", settings=base).json()
     r = change(c, "Conn", made, label="CU 3", settings={**base, "url": signed_in[0]})
     assert r.status_code == 422 and r.json()["errors"][0]["message"] == words
@@ -417,7 +421,9 @@ def test_a_connections_name_and_settings_are_refused_at_their_field(server, pair
                               ("bankId", 101000695, "Not text."), ("org", 7, blank),
                               ("org", "  ", blank)):  # fmt: skip
         r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, key: value})
-        code = "settings-missing" if words == "This field is required." else "settings-invalid"
+        code = {blank: "settings-required", long: "settings-too-long"}.get(
+            words, "settings-not-text"
+        )
         refused(r, f"settings.{key}", code, words)
     for bank, kept in (("", None), (None, None), ("  101000695 ", "101000695")):
         r = make(c, "Conn", driver="ofx-direct", label=f"CU {bank!r}",
@@ -511,17 +517,17 @@ def test_an_ofx_connections_days_are_1_to_90_and_its_settings_refused_all_at_onc
     r = make(c, "Conn", driver="ofx-direct", label="CU", settings=wrong)
     assert r.status_code == 422, r.text
     assert [(e["field"], e["code"], e["message"]) for e in r.json()["errors"]] == [
-        ("settings.url", "settings-invalid", "Must be an https address."),
-        ("settings.org", "settings-missing", "This field is required."),
-        ("settings.fid", "settings-invalid", "At most 500 characters."),
-        ("settings.accountId", "settings-invalid", "At most 500 characters."),
-        ("settings.bankId", "settings-invalid", "Not text."),
-        ("settings.days", "settings-invalid", "Must be 1 to 90 days."),
+        ("settings.url", "settings-address-invalid", "Must be an https address."),
+        ("settings.org", "settings-required", "This field is required."),
+        ("settings.fid", "settings-too-long", "At most 500 characters."),
+        ("settings.accountId", "settings-too-long", "At most 500 characters."),
+        ("settings.bankId", "settings-not-text", "Not text."),
+        ("settings.days", "settings-out-of-range", "Must be 1 to 90 days."),
     ]
     # The save reads the refusals; the problem's own code and words are the first one's, for a
     # caller that reads those (as `errors.refuse_all` makes them).
-    for settings, first in ((wrong, ("settings-invalid", "Must be an https address.")),
-                            ({**base, "org": None}, ("settings-missing",
+    for settings, first in ((wrong, ("settings-address-invalid", "Must be an https address.")),
+                            ({**base, "org": None}, ("settings-required",
                              "This field is required."))):  # fmt: skip
         with pytest.raises(Problem) as e:
             _check_settings("ofx-direct", settings)
@@ -537,7 +543,7 @@ def test_a_blank_number_of_days_is_refused_not_read_as_the_default(server, paire
             "accountType": "CHECKING", "accountId": "4417"}  # fmt: skip
     r = make(c, "Conn", driver="ofx-direct", label="CU", settings={**base, "days": ""})
     assert [(e["field"], e["code"], e["message"]) for e in r.json().get("errors", [])] == [
-        ("settings.days", "settings-invalid", "Must be 1 to 90 days.")
+        ("settings.days", "settings-out-of-range", "Must be 1 to 90 days.")
     ]
 
 

@@ -1981,7 +1981,6 @@ def upgrade() -> None:
         sa.Column("name", sa.Text(), nullable=True),
         sa.Column("sealedLength", sa.Integer(), nullable=True),
         sa.Column("sealedSha256", sa.Text(), nullable=True),
-        sa.Column("blobName", sa.Text(), nullable=True),
         sa.Column("listedUpTo", sa.Integer(), nullable=True),
         sa.Column("tries", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("missedAt", moolakata.store.types.UtcTimestamp(), nullable=True),

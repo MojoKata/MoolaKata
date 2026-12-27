@@ -179,7 +179,7 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
     if body.key in SECRETS:
         v = body.value
         if v is not None and (not isinstance(v, str) or not v or len(v) > 500):
-            raise refuse("value", "password-invalid", "Must be a password, or none.")
+            raise refuse(body.key, "password-invalid", "Must be a password, or none.")
         from .deps import recent_auth
 
         recent_auth(c)  # a secret: the password again (S13.7.2)
@@ -196,9 +196,9 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
     else:
         value = settings.coerce(body.key, body.value)
         if body.key == "bitcoinSource" and value == "stub" and not srv.config.stubs:
-            raise refuse("value", "source-unknown", "Only with dev mode's stubs (--stubs).")
+            raise refuse(body.key, "source-unknown", "Only with dev mode's stubs (--stubs).")
         if body.key == "backupCopies":
-            _fewer_copies(srv, settings.get(s, body.key), value)
+            _fewer_copies(srv, body.key, settings.get(s, body.key), value)
         if value != settings.get(s, body.key) or new:
             if body.key in REAUTH or body.key.startswith("network"):
                 # Who reaches the app, a link or the connector, and where a secret or a link
@@ -1323,14 +1323,14 @@ def backups(request: Request, c: Caller = Depends(admin)):
         )
 
 
-def _fewer_copies(srv, was: int, value: int) -> None:
+def _fewer_copies(srv, key: str, was: int, value: int) -> None:
     """Fewer days of backups than are kept now deletes some at the next backup: that takes
     the recovery phrase, as Remove does, so an admin's session alone deletes no backup."""
     from ..store import maintenance
 
     if value < was and value < maintenance.backup_days(srv.config):
         raise refuse(
-            "value",
+            key,
             "phrase-needed",
             "Must have the recovery phrase: fewer days than the backups kept deletes some.",
             403,

@@ -136,34 +136,34 @@ def _check_settings(driver: str, settings: dict) -> dict:
                 continue
             if isinstance(v, bool) or not str(v).strip().isdigit() or not 1 <= int(v) <= 90:
                 errors.append(
-                    FieldError(f"settings.{key}", "settings-invalid", "Must be 1 to 90 days.")
+                    FieldError(f"settings.{key}", "settings-out-of-range", "Must be 1 to 90 days.")
                 )
                 continue
             out[key] = int(v)
             continue
         if kind is None:  # optional text
             if v not in (None, "") and not isinstance(v, str):
-                errors.append(FieldError(f"settings.{key}", "settings-invalid", "Not text."))
+                errors.append(FieldError(f"settings.{key}", "settings-not-text", "Not text."))
             elif isinstance(v, str) and len(v) > 500:
                 errors.append(
-                    FieldError(f"settings.{key}", "settings-invalid", "At most 500 characters.")
+                    FieldError(f"settings.{key}", "settings-too-long", "At most 500 characters.")
                 )
             elif isinstance(v, str) and v.strip():
                 out[key] = v.strip()
             continue
         if not isinstance(v, str) or not v.strip():
             errors.append(
-                FieldError(f"settings.{key}", "settings-missing", "This field is required.")
+                FieldError(f"settings.{key}", "settings-required", "This field is required.")
             )
             continue
         if len(v) > 500:
             errors.append(
-                FieldError(f"settings.{key}", "settings-invalid", "At most 500 characters.")
+                FieldError(f"settings.{key}", "settings-too-long", "At most 500 characters.")
             )
             continue
         why = _address_refused(v.strip()) if ADDRESS.get(driver) == key else None
         if why:
-            errors.append(FieldError(f"settings.{key}", "settings-invalid", why))
+            errors.append(FieldError(f"settings.{key}", "settings-address-invalid", why))
             continue
         out[key] = v.strip()
     refuse_all(errors)

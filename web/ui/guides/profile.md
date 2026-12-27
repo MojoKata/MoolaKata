@@ -35,8 +35,9 @@ Chooses the words for the family tree: wife or husband, mother-in-law or father-
 
 ## Birthday
 
-Typed as `1979-04-12`. For retirement contribution catch-up limits, required minimum distributions
-and your age in projections.
+Typed as the month by its name, the day and the year: Apr 12, 1979. Typed with no month, or no
+day, or a day its month does not have (Feb 30), it is refused, each problem said. For retirement
+contribution catch-up limits, required minimum distributions and your age in projections.
 
 ## Alert emails
 

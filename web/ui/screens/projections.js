@@ -419,7 +419,7 @@ export function Projected({ x }) {
 }
 
 /** The inputs' names on the screen, for a refusal said away from its field (S12.15.4). */
-const LABELS = { builtOn: 'Built on' };
+const LABELS = { builtOn: 'Built on', personId: 'Person' };
 
 /**
  * Why it can't be worked out yet, in place of its figures: a person it names without a birth

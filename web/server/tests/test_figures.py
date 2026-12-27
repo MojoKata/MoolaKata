@@ -133,7 +133,7 @@ def test_a_portfolio_changed_is_checked_and_kept(server):
     a, b = new_account(c, type="brokerage"), new_account(c, type="brokerage", name="Second")
     p = make(c, "Portf", name="Mine", accountIds=[a["id"]]).json()
     for fields, field, code in (
-        ({"name": " "}, "name", "name-invalid"),
+        ({"name": " "}, "name", "name-required"),
         ({"benchmark": "DOW"}, "benchmark", "benchmark-invalid"),
         ({"accountIds": [a["id"], new_id("Acct")]}, "accountIds", "account-unknown"),
     ):

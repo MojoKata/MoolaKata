@@ -246,7 +246,11 @@
       another site is refused, so a web page can't use a token it has found.
 10. **People and relationships.**
     1. **A person** has a name, a **sex** (*male* or *female*, required), a **birthday** (the
-       year optional, for their age) and, once they have died, the date (`diedOn`). **Every
+       year optional, for their age) and, once they have died, the date (`diedOn`). A birthday
+       is typed as one field, the month by its name and the day, the year after them when it
+       is known (*Mar 14*, *Mar 14, 1979*), in Profile and in a person's dialog; one typed has
+       each of its problems said (R3.11): *Must have a month.*, *Must have a day.*, *Must be a
+       day that month has.* (Feb 30, or Feb 29 in a year that is not a leap year). **Every
        user is a person**: a user's display name and birthday are their person's, edited in
        Profile (the name by an admin in Edit user too). A remote user's person is filled from its server (S10.3.3.1) and is used only
        for gifts. A new local user whose name is already that of a person here who isn't a user

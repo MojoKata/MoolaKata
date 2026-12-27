@@ -128,7 +128,8 @@ export function refusal(e) {
 export function awayFrom(e, labels = {}) {
   if (e.field == null) return e.message;
   const said = new Set((plainSaid(e.message).match(/[A-Za-z]+/g) || []).map(stem));
-  if (fieldWords(e.field).some((w) => said.has(stem(w)))) return e.message;
+  const named = fieldWords(e.field).filter((w) => !FUNCTION_WORDS.has(w));
+  if (named.some((w) => said.has(stem(w)))) return e.message;
   const last = lastPart(e.field);
   const label = `[${labels[e.field] ?? labels[last] ?? fieldWords(last).join(' ')}]`;
   const m = e.message;
@@ -139,6 +140,28 @@ export function awayFrom(e, labels = {}) {
   const text = `${m.text} ${placed}`;
   return m.list ? { ...m, text, after: label } : { ...m, text };
 }
+
+/**
+ * Short words that name no field, left out when a refusal's words are matched to its field's:
+ * "Must be on or after the start." names no field "builtOn", though both have "on" (S12.15.4).
+ * The server's `away_from` (errors.py) leaves out the same.
+ */
+const FUNCTION_WORDS = new Set([
+  'on',
+  'to',
+  'at',
+  'of',
+  'in',
+  'by',
+  'for',
+  'from',
+  'the',
+  'a',
+  'an',
+  'is',
+  'and',
+  'or',
+]);
 
 /**
  * A field name's words, lowercase: split at a capital, a hyphen, an underscore, a dot and the

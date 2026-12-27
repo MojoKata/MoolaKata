@@ -303,7 +303,9 @@ def test_a_budgets_name_is_checked_made_or_changed(server, frozen):
         r = make(c, "Bdgt", name=bad, accountIds=[acct["id"]])
         assert r.status_code == 422 and r.json()["errors"][0]["field"] == "name", bad
         r = change(c, "Bdgt", b, name=bad)
-        assert r.status_code == 422 and r.json()["errors"][0]["code"] == "name-invalid", bad
+        assert r.status_code == 422 and r.json()["errors"][0]["code"] == (
+            "name-required" if bad.isspace() else "name-too-long"
+        ), bad
 
 
 def test_a_users_first_budget_is_the_one_they_follow_and_a_later_one_leaves_it(server, frozen):

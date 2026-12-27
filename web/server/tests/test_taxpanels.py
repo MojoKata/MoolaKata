@@ -628,7 +628,7 @@ def test_a_pick_is_of_a_live_lot_of_the_sales_holding_and_more_than_none(jane):
     for none in ("0", "-1"):
         assert refusals(save_picks(jane, (sale, ibm, none))[0]) == (
             422,
-            [("quantity", "quantity-invalid", "Must be more than none.")],
+            [("quantity", "quantity-not-positive", "Must be more than none.")],
         ), none
     assert saved(save_picks(jane, (sale, ibm, "1"))[0])["quantity"] == "1.0"
 

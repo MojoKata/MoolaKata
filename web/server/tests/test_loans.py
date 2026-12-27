@@ -266,7 +266,8 @@ def test_a_mortgages_points_are_kept_whole_on_its_terms(server, frozen):
                        "pointsPurpose": "purchase"}, "points", "not-of-kind"),
         ("mortgage", {"points": "0", "pointsPaidOn": "2026-01-01",
                       "pointsPurpose": "purchase"}, "points", "amount-invalid"),
-        ("mortgage", {"points": "100", "pointsPurpose": "purchase"}, "pointsPaidOn", "required"),
+        ("mortgage", {"points": "100", "pointsPurpose": "purchase"}, "pointsPaidOn",
+         "paid-on-required"),
         ("mortgage", {"points": "100", "pointsPaidOn": "2026-02-02",
                       "pointsPurpose": "purchase"}, "pointsPaidOn", "points-day-invalid"),
         ("mortgage", {"points": "100", "pointsPaidOn": "2026-01-01"}, "pointsPurpose",
@@ -465,7 +466,8 @@ def test_a_loan_borrowed_something_but_a_heloc_may_open_at_zero(server, kind, pr
     assert r.status_code == 422, r.text
     [e] = [e for e in r.json()["errors"] if e["field"] == "principal"]
     want = "Must be zero or more." if kind == "heloc" else "Must be more than zero."
-    assert (e["code"], e["message"]) == ("principal-invalid", want)
+    code = "principal-negative" if kind == "heloc" else "principal-not-positive"
+    assert (e["code"], e["message"]) == (code, want)
 
 
 def test_a_helocs_payment_while_drawing_is_the_interest_due(server, frozen):

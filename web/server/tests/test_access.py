@@ -790,7 +790,7 @@ def test_a_reader_asking_more_is_told_what_they_may_not_do_naming_the_kind(house
         )
         assert refused(lambda: access.portfolio(s, n["john"], retirement.id, "shareable")) == (
             403,
-            "owner-only",
+            "owner-only-sharing",
             "Only the owner changes who this is shared with.",
         )
         assert refused(lambda: access.budget(s, n["john"], budget.id, "configurable")) == (

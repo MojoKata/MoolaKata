@@ -123,8 +123,7 @@ export default function Locked() {
             autocorrect="off" />
           </${Field}>
           ${lock?.error
-            ? html`<div class="notice small bad" role="status">The last unlock could not
-              finish: ${lock.error}</div>`
+            ? html`<div class="notice small bad" role="status">The last unlock failed: ${lock.error}</div>`
             : null}
           <${FormError} error=${unlock.error} />
           <button class="btn primary" style=${{ width: '100%', justifyContent: 'center' }}

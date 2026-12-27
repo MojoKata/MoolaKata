@@ -17,7 +17,8 @@ import { ACCEPT, GiftLineRec, uploadAll } from '../components/receipt.js';
 import { addsUp, followed, giftCost, leftOf } from '../components/receipt-lines.js';
 import { ListGrid, useTyped } from '../components/listgrid.js';
 import { isTicked } from '../kit/grid/selection.js';
-import { Amt } from '../kit/amount.js';
+import { Amt, problems } from '../kit/amount.js';
+import { birthdayText, readBirthday } from '../kit/dates.js';
 import { Dec, dec } from '../kit/dec.js';
 import { READ_ONLY, Record as Rec, whyNot, whyRead } from '../app/draft.js';
 import { birthYearDiffers } from '../app/warnings.js';
@@ -126,19 +127,29 @@ class PersonRec extends Rec {
   };
 }
 
-/** A day as typed, "2018-10-20" or "10-20" without the year, shown back the same way. */
+/**
+ * A birthday typed as one field, "Oct 20, 2018" or "Oct 20" without the year, shown back the
+ * same way (S10.10.1); each problem of one typed is said (R3.11).
+ */
 export const DAY = {
   /** @param {string} s */
   read(s) {
-    if (!s.trim()) return { value: { month: null, day: null, year: null } };
-    const m = s.trim().match(/^(?:(\d{4})-)?(\d{1,2})-(\d{1,2})$/);
-    if (!m) return { error: 'Must be a date such as 2018-10-20, or 10-20 without the year.' };
-    return { value: { year: m[1] ? Number(m[1]) : null, month: Number(m[2]), day: Number(m[3]) } };
+    const r = readBirthday(s);
+    return 'problems' in r ? { error: problems(r.problems) } : r;
   },
-  /** @param {number | null} y @param {number | null} m @param {number | null} d */
-  show: (y, m, d) =>
-    m ? `${y ? y + '-' : ''}${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '',
+  show: birthdayText,
 };
+
+/**
+ * Every refusal of a birthday, the one field its month, day and year are typed in: what was
+ * typed, then the server's at each part, each said (R3.11, S12.15.4).
+ * @param {Rec} rec
+ */
+export function birthdayError(rec) {
+  const all = ['birthday', 'birthMonth', 'birthDay', 'birthYear'].map((f) => rec.error(f));
+  const said = /** @type {import('../kit/amount.js').Words[]} */ (all.filter(Boolean));
+  return said.length ? problems(said) : null;
+}
 
 /** A custom occasion's month and day as typed, "06-05" (S7.7.1). */
 const MONTH_DAY = {
@@ -249,12 +260,11 @@ export function PersonDialog({ close, person: p }) {
                 ['female', 'Female'],
                 ['male', 'Male'],
               ]} />
-              <${Field} label="Birthday" error=${who.error('birthday') || who.error('birthDay') ||
-                who.error('birthMonth') || who.error('birthYear')}
+              <${Field} label="Birthday" error=${birthdayError(who)}
                 hint=${birthYearDiffers(clash, false, who.get('differentPerson'))
                   ? 'A birth year that differs from theirs.'
                   : null}>
-                <${Input} value=${birthday} placeholder="ex: 2018-10-20" onInput=${(
+                <${Input} value=${birthday} placeholder="ex: Oct 20, 2018" onInput=${(
                   /** @type {string} */ v,
                 ) =>
                   who.inputAs('birthday', v, (t) => {
@@ -370,11 +380,11 @@ function NewPersonDialog({ close, draft }) {
           ['female', 'Female'],
           ['male', 'Male'],
         ]} />
-        <${Field} label="Birthday" error=${who.error('birthday')}
+        <${Field} label="Birthday" error=${birthdayError(who)}
           hint=${birthYearDiffers(clash, false, who.get('differentPerson'))
             ? 'A birth year that differs from theirs.'
             : null}>
-          <${Input} value=${birthday} placeholder="ex: 2018-10-20" onInput=${(
+          <${Input} value=${birthday} placeholder="ex: Oct 20, 2018" onInput=${(
             /** @type {string} */ v,
           ) =>
             who.inputAs('birthday', v, (t) => {

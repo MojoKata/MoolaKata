@@ -488,7 +488,7 @@ def shape(s, b: Budget, held: Perms, viewer: str | None = None) -> BudgetRow:
 def _check(body) -> list[FieldError]:
     errors = []
     if body.name is not None:
-        errors += text_problems("name", "name-invalid", body.name, 80)
+        errors += text_problems("name", "name", body.name, 80)
     return errors
 
 
@@ -1463,7 +1463,7 @@ def copy_budget(budget_id: str, body: CopyIn, request: Request, c: Caller = Depe
     follow doesn't change."""
     if body.method not in ("tracking", "envelope"):
         raise refuse("method", "method-invalid", "Must be tracking or envelope.")
-    refuse_all(text_problems("name", "name-invalid", body.name, 80))
+    refuse_all(text_problems("name", "name", body.name, 80))
     month = budgets.month_of(clock.today())
     with server(request).db.tx(user=c.id) as s:
         src, _ = access.budget(s, c.id, budget_id)

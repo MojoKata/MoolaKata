@@ -430,7 +430,7 @@ NO_POINTS = _refused(
     "points", "points-missing", "This field is required when the points' day or purpose is given."
 )
 NONE_PAID = _refused("points", "amount-invalid", "Must be more than zero.")
-NO_DAY = _refused("pointsPaidOn", "required", "This field is required.")
+NO_DAY = _refused("pointsPaidOn", "paid-on-required", "This field is required.")
 LATE = _refused("pointsPaidOn", "points-day-invalid", "Must be by the first payment, at closing.")
 PURPOSE = _refused(
     "pointsPurpose", "points-purpose-invalid", "Must be buying the home, or a refinance."
@@ -1030,7 +1030,7 @@ def _name_refused(name) -> tuple | None:
 def test_a_plans_name_is_1_to_80_characters_both_kept(name, kept):
     # S6.10.5, R3.7: a saved plan needs a name, of up to 80 characters, refused at its field.
     words = "At most 80 characters." if name.strip() else "This field is required."
-    refused = _problem("name", "name-invalid", words)
+    refused = _problem("name", "name-too-long" if name.strip() else "name-required", words)
     assert _name_refused(name) == (None if kept else refused)
 
 
@@ -1246,7 +1246,7 @@ def test_a_saved_plan_stays_with_its_loan_and_a_change_is_checked_and_stamped(bo
         "monthly", "amount-invalid", "Must be zero or more."
     )
     assert _refusal(lambda: update(a.id, name=" ")) == _problem(
-        "name", "name-invalid", "This field is required."
+        "name", "name-required", "This field is required."
     )
     update(a.id, name="  Extra 300 ", monthly=D(300))
     assert (p.accountId, p.name, p.inputs, p.updatedAt) == (

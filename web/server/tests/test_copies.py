@@ -384,10 +384,13 @@ def _receipt_in_copy(
             keys.fingerprint(keys.public_of(s, server.keys.secrets)),
         )
     fid, item = ids.new_id("Rcpt"), ids.new_id("Acct")
-    blob = sealed.random_name(".mkr")
+    blob = sealed.staged_name(fid)
     path = lcopy.handoff(server.config.data_dir, link_id, "files") / blob
     sha = sha or hashlib.sha256(data).hexdigest()
-    sealed.write(path, sealed.seal_file(public, way, fid, sha, b"s" * 32, [data]))
+    # Sealed as its source seals it, `sha` its content's hash even when it is not (a stand-in
+    # for a file changed since): `seal_file` itself refuses to seal other bytes.
+    seed = sealed.seed_of(b"s" * 32, public, way, fid, sha)
+    sealed.write(path, sealed.seal(public, sealed.FILE, way, fid, [data], seed))
     from moolakata.receipts import sniff
 
     people = [jane_id] if viewers is None else viewers
@@ -428,7 +431,7 @@ def _receipt_in_copy(
                 createdAt=clock.now(),
             )
         )
-        s.add(LinkFile(linkId=link_id, fileId=fid, name=name, blobName=blob))
+        s.add(LinkFile(linkId=link_id, fileId=fid, name=name))
     return fid, path, item
 
 
@@ -479,7 +482,9 @@ def test_a_linked_file_is_served_whole_only_to_its_people_and_only_as_its_source
     )
     changed, _, _ = _receipt_in_copy(server, link_id, words, jane, big, sha="0" * 64)
     r = jane.get(f"/ui/api/linked/{link_id}/files/{changed}")
-    assert (r.status_code, r.json()["code"]) == (503, "worker"), "cut off before its last piece"
+    # Checked whole before any of it goes (S11.9.6.5): nothing of it reaches the browser.
+    assert (r.status_code, r.json()["code"]) == (500, "file-unreadable")
+    assert big[:64] not in r.content
 
 
 def test_a_linked_file_the_copy_names_no_name_for_is_a_file(server, setup):
@@ -578,7 +583,7 @@ def test_a_copys_sweep_keeps_a_blob_its_own_links_records_name(server, setup):
     import os
     import time
 
-    from moolakata.links import copies
+    from moolakata.links import copies, sealed
     from moolakata.store.entities.links import LinkFile
 
     link_id, admin, _, _ = setup
@@ -594,15 +599,17 @@ def test_a_copys_sweep_keeps_a_blob_its_own_links_records_name(server, setup):
         )
         s.add(other)
         s.flush()
-        for on, name in ((link_id, "kept.mkr"), (other.id, "elsewhere.mkr"), (link_id, None)):
-            s.add(LinkFile(linkId=on, fileId=ids.new_id("Rcpt"), blobName=name))
+        kept, elsewhere = ids.new_id("Rcpt"), ids.new_id("Rcpt")
+        for on, fid in ((link_id, kept), (other.id, elsewhere)):
+            s.add(LinkFile(linkId=on, fileId=fid))
     d = lcopy.handoff(server.config.data_dir, link_id, "files")
     old = time.time() - 3600
-    for name in ("kept.mkr", "elsewhere.mkr"):
-        (d / name).write_bytes(b"x")
-        os.utime(d / name, (old, old))
+    # Each blob is named by its file's id (S11.9.1): one the link's records name stays.
+    for fid in (kept, elsewhere):
+        (d / sealed.staged_name(fid)).write_bytes(b"x")
+        os.utime(d / sealed.staged_name(fid), (old, old))
     assert copies.orphans(server, link_id) == 1
-    assert sorted(p.name for p in d.iterdir()) == ["kept.mkr"]
+    assert sorted(p.name for p in d.iterdir()) == [sealed.staged_name(kept)]
 
 
 def test_a_pull_holds_the_copys_files_from_the_sweep(server, setup):

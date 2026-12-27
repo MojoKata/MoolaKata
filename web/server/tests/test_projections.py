@@ -779,10 +779,11 @@ def test_only_an_admin_corrects_a_tax_figure(server, frozen, admin_client):
 
 def test_a_correction_is_of_a_figure_its_year_ships_and_never_its_shipped_value(admin_client):
     """S16.11: a correction names a figure its year ships, refused at the figure, and a value
-    other than the shipped one, refused at the value, each in its own words."""
+    other than the shipped one, refused at the figure's own key (S12.15.4), each in its own
+    words."""
     _refused(_figure(admin_client, year=2016, key="collegePublic", value=1), 422, "key",
              "figure-not-of-year", "That year does not ship it.")  # fmt: skip
-    _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "value",
+    _refused(_figure(admin_client, year=2026, key="iraLimit", value=7500), 422, "iraLimit",
              "figure-shipped", "Not a correction: that is the figure as shipped.")  # fmt: skip
 
 

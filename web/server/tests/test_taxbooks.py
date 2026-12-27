@@ -844,7 +844,7 @@ def test_a_new_books_refusals_name_their_field_code_and_words(server, couple):
     assert refused(2015, [a_id]) == recent  # the clock reads 2026
     assert refused(2028, [a_id]) == recent
     assert [book(jane, y, [a_id])["year"] for y in (2016, 2027)] == [2016, 2027]
-    assert refused(2026, [b_id]) == ("filers", "filers-invalid", "Must include you as a filer.")
+    assert refused(2026, [b_id]) == ("filers", "filers-without-you", "Must include you as a filer.")
     assert refused(2026, [a_id, c_id]) == (
         "filers",
         "not-married",

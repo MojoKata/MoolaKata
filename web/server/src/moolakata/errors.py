@@ -2,6 +2,7 @@
 the log (S13.7.8). An error never carries a stack trace, SQL, a host path or a secret."""
 
 import logging
+import re
 import secrets
 from collections.abc import Collection
 from dataclasses import dataclass, field
@@ -137,23 +138,73 @@ def not_of_kind(sent: dict[str, Any], has: Collection[str] = ()) -> list[FieldEr
 # A missing value's one problem (R3.11): checked first, and nothing else is said of it.
 REQUIRED = "This field is required."
 
+# The codes `text_problems` gives, each after its subject (`name-required`): a code names one
+# problem (S13.8.3), so a text's missing value and its length are told apart by code too.
+TEXT_CODES = ("required", "too-long")
+
 
 def text_problems(
-    field: str, code: str, text: str | None, most: int, without: dict[str, str] | None = None
+    field: str,
+    subject: str,
+    text: str | None,
+    most: int,
+    without: dict[str, tuple[str, str]] | None = None,
 ) -> list[FieldError]:
-    """Every problem a typed text has, each a refusal at its field (R3.11, S12.15.4): a blank
-    is missing, its one problem; one given is checked for each of the rest, its length and
-    each character it may not have (`without`, each with its words), and all are said."""
+    """Every problem a typed text has, each a refusal at its field with a code of its own
+    (R3.11, S12.15.4, S13.8.3): a blank is missing (`<subject>-required`), its one problem;
+    one given is checked for each of the rest, its length (`<subject>-too-long`) and each
+    character it may not have (`without`, each with its code and its words), and all are
+    said."""
     t = (text or "").strip()
     if not t:
-        return [FieldError(field, code, REQUIRED)]
+        return [FieldError(field, f"{subject}-required", REQUIRED)]
     e = []
     if len(t) > most:
-        e.append(FieldError(field, code, f"At most {most:,} characters."))
-    for ch, said in (without or {}).items():
+        e.append(FieldError(field, f"{subject}-too-long", f"At most {most:,} characters."))
+    for ch, (code, said) in (without or {}).items():
         if ch in t:
             e.append(FieldError(field, code, said))
     return e
+
+
+# Short words that name no field, left out when a refusal's words are matched to its field's:
+# "Must be on or after the start." names no field "builtOn", though both have "on" (S12.15.4).
+# The browser's `awayFrom` (kit/amount.js) leaves out the same.
+FUNCTION_WORDS = frozenset(
+    ("on", "to", "at", "of", "in", "by", "for", "from", "the", "a", "an", "is", "and", "or")
+)
+
+
+def field_words(name: str) -> list[str]:
+    """A field name's words, lowercase: split at a capital, a hyphen, an underscore, a dot and
+    the digits, an id's "id" or "ids" left out ("inputs.people.0.personId" is inputs, people,
+    person), as the browser's `fieldWords`."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
+    return [
+        w.lower() for w in re.split(r"[\s._\-\d]+", spaced) if w and w.lower() not in ("id", "ids")
+    ]
+
+
+def _stem(w: str) -> str:
+    """A word without its plural ending, so "categories" matches "category"."""
+    w = re.sub(r"ies$", "y", w.lower())
+    return re.sub(r"s$", "", re.sub(r"(s|x|z|ch|sh)es$", r"\1", w))
+
+
+def away_from(field_name: str | None, message: str, labels: dict[str, str] | None = None) -> str:
+    """A refusal said away from its field (a projection's headline): its words, then the
+    field's label in brackets when none of the field's own words are in them, as the browser
+    says it (S12.15.4). `labels` are the screen's own names, by field or its last part."""
+    if field_name is None:
+        return message
+    said = {_stem(w) for w in re.findall(r"[A-Za-z]+", message)}
+    named = [w for w in field_words(field_name) if w not in FUNCTION_WORDS]
+    if any(_stem(w) in said for w in named):
+        return message
+    last = [p for p in field_name.split(".") if not p.isdigit()][-1]
+    labels = labels or {}
+    label = labels.get(field_name) or labels.get(last) or " ".join(field_words(last))
+    return f"{message} [{label}]"
 
 
 def refuse_all(errors: list[FieldError]) -> None:

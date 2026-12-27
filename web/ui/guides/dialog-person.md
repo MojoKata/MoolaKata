@@ -20,8 +20,9 @@ Chooses the words for the family tree: mother or father, niece or nephew.
 
 ## Birthday
 
-Their birthday as `YYYY-MM-DD`, with the year if you know it (for their age): 2018-10-20; or without
-it: 10-20. A birthday plan takes its date from here.
+Their birthday, the month by its name and the day, with the year if you know it (for their
+age): Oct 20, 2018; or without it: Oct 20. Typed with no month, or no day, or a day its month does
+not have (Feb 30), it is refused, each problem said. A birthday plan takes its date from here.
 
 ## Died on {#died-on}
 

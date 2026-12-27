@@ -147,7 +147,9 @@ NO_CHEVRON = "Must not have ›."
 def _name(s, raw: str, parent_id: str | None, but: str | None = None) -> str:
     name = raw.strip()
     refuse_all(
-        text_problems("name", "name-invalid", name, cats.NAME_MAX, without={"›": NO_CHEVRON})
+        text_problems(
+            "name", "name", name, cats.NAME_MAX, without={"›": ("name-has-chevron", NO_CHEVRON)}
+        )
     )
     if cats.name_taken(s, name, parent_id, but):
         where = "at the top level" if parent_id is None else "beside it"
@@ -162,13 +164,13 @@ def _parent(s, parent_id: str | None, cat: Category | None = None) -> None:
     if parent is None or parent.deleted or parent.parentId or (cat and parent.id == cat.id):
         raise refuse(
             "parentId",
-            "parent-invalid",
+            "parent-not-top",
             "Must be a top-level category: categories have two levels.",
         )
     if cat is not None and cats.children(s, cat.id):
         raise refuse(
             "parentId",
-            "parent-invalid",
+            "parent-has-children",
             "Must stay at the top: it has categories of its own, and categories have two levels.",
         )
 

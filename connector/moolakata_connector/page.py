@@ -36,6 +36,8 @@ OFFER_SECONDS = 3600  # a welcome's words stay on offer an hour
 OFFERS_KEPT = 20
 BODY_LIMIT = 16 * 1024
 TRIES = 5  # wrong words from one address in a minute (S18.3.3)
+# Why the words' Continue is off, in the words the app says it in (S12.15.8.4, kit/fields.js).
+KEPT_FIRST = "Tick the box once they are kept"
 CERT_DAYS = 825
 STYLE = Path(__file__).with_name("page.css")
 HEADERS = {
@@ -593,7 +595,7 @@ class Handler(BaseHTTPRequestHandler):
         handler = {
             "/welcome": self.post_welcome,
             "/welcome/words": self.post_offered_words,
-            "/welcome/check": self.post_check,
+            "/welcome/check": self.post_kept,
             "/welcome/vault": self.post_vault,
             "/unlock": self.post_unlock,
             "/lock": self.post_lock,
@@ -620,7 +622,7 @@ class Handler(BaseHTTPRequestHandler):
         token, offer = self.page.offer()
         self.show_words(token, offer)
 
-    def show_words(self, token: str, offer: Offer) -> None:
+    def show_words(self, token: str, offer: Offer, message: str | None = None) -> None:
         grid = "".join(
             f'<div><span class="small dim">{i}.</span> <b>{e(w)}</b></div>'
             for i, w in enumerate(offer.words, 1)
@@ -630,13 +632,26 @@ class Handler(BaseHTTPRequestHandler):
         self.html(
             "The vault’s words",
             "Put these 12 words in your password manager, in order. They are shown here once.",
-            f'<div class="words">{grid}</div><div class="small dim">Vault <code>{e(fp)}</code> · '
+            notice(message)
+            + f'<div class="words">{grid}</div><div class="small dim">Vault <code>{e(fp)}</code> · '
             f'{e(dt.date.today().strftime("%b %-d, %Y"))}</div><div class="notice">A reload, or '
             "another browser, shows other words: only the ones you confirm next open the vault."
-            f'</div><form method="post" action="/welcome/check"><input type="hidden" '
-            f'name="token" value="{e(token)}"><button class="btn primary wide">I have kept them'
-            "</button></form>",
+            # A secret shown once is acknowledged with a checkbox, its button off until it
+            # is ticked (S12.15.8.4): Continue, as three of the words are typed back next.
+            f'</div><form method="post" action="/welcome/check" class="kept"><input '
+            f'type="hidden" name="token" value="{e(token)}"><label class="check"><input '
+            'type="checkbox" name="kept" value="yes" required> I have kept them</label><button '
+            f'class="btn primary wide" title="{e(KEPT_FIRST)}">Continue</button></form>',
         )
+
+    def post_kept(self, form: dict) -> None:
+        """The words acknowledged kept, then three of them asked for; not ticked (a browser that
+        sends the form anyway), the words again, saying so."""
+        if form.get("kept") != "yes":
+            if got := self._offered(form):
+                self.show_words(*got, message=f"{KEPT_FIRST}.")
+            return
+        self.post_check(form)
 
     def _offered(self, form: dict) -> tuple[str, Offer] | None:
         token = form.get("token", "")

@@ -34,7 +34,7 @@ FILINGS = [
 ]
 BOOKS = [
     ({"year": 1990}, "year-invalid"),
-    ({"filers": "nobody"}, "filers-invalid"),
+    ({"filers": "nobody"}, "filers-without-you"),
 ]
 
 

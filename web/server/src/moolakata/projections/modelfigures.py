@@ -120,10 +120,11 @@ def check(key: str, value) -> float:
     return value
 
 
-def out_of_order(values: dict[str, float]) -> list[str]:
-    """The models whose bear isn't below their base, or base below their bull, by name."""
+def out_of_order(values: dict[str, float]) -> list[tuple[str, str]]:
+    """The models whose bear is not below their base, or base below their bull: each its name
+    and its base's key, the figure a refusal names (S12.15.4)."""
     return [
-        m.name
+        (m.name, CASES[m.key][1])
         for m in MODELS
         if m.key in CASES
         and not values[CASES[m.key][0]] < values[CASES[m.key][1]] < values[CASES[m.key][2]]

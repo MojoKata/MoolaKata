@@ -2,6 +2,7 @@
 the copy's key, refusing any change to a file; changes applied in order once unlocked, each
 signature checked."""
 
+import hashlib
 import io
 import json
 import os
@@ -12,7 +13,7 @@ import pytest
 from copyview import copy_engine
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -309,7 +310,11 @@ def _opened_by_the_text(priv, label: bytes, link: str, name: str, blob: bytes) -
     for n, piece in enumerate(pieces):
         flag = b"\x01" if n == len(pieces) - 1 else b"\x00"
         nonce = prefix + n.to_bytes(4, "big") + flag
-        out.append(AESGCM(key).decrypt(nonce, piece, f"{link}\n{name}\n{n}".encode()))
+        aad = b"".join(
+            len(x).to_bytes(4, "big") + x
+            for x in (link.encode(), name.encode(), n.to_bytes(4, "big"))
+        )
+        out.append(AESGCM(key).decrypt(nonce, piece, aad))
     return b"".join(out)
 
 
@@ -382,3 +387,176 @@ def test_a_sealed_files_name_is_random_hex_and_its_suffix_alone():
     assert re.fullmatch(r"[0-9a-f]+", sealed.random_name())
     assert re.fullmatch(r"[0-9a-f]+\.mkr", sealed.random_name(".mkr"))
     assert sealed.random_name() != sealed.random_name()
+
+
+def _sealing_of(priv, blob: bytes) -> tuple[bytes, bytes]:
+    """A sealed file's key and nonce prefix, read back from its header with the copy's key."""
+    eph = X25519PublicKey.from_public_bytes(blob[4:36])
+    salt, prefix = blob[36:68], blob[68:75]
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=sealed.FILE).derive(
+        priv.exchange(eph)
+    )
+    return key, prefix
+
+
+def test_two_contents_under_one_file_id_never_share_a_key_or_a_nonce():
+    # S11.9.6: a file is sealed the same way each time only for the same plain bytes; another
+    # content under the same id, the same copy and direction has another key and other nonces,
+    # so AES-GCM never seals two plaintexts under one key and nonce.
+    priv, pub = keypair()
+    secret, way, fid = b"s" * 32, "ab" * 8, "Rcpt_1"
+    one, other = b"first content" * 9000, b"other content" * 9000
+    sha = {d: hashlib.sha256(d).hexdigest() for d in (one, other)}
+
+    def sealed_of(data: bytes) -> bytes:
+        return b"".join(sealed.seal_file(pub, way, fid, sha[data], secret, [data]))
+
+    a, b = sealed_of(one), sealed_of(other)
+    (key_a, prefix_a), (key_b, prefix_b) = _sealing_of(priv, a), _sealing_of(priv, b)
+    assert key_a != key_b and prefix_a != prefix_b
+    # Each nonce is the prefix, a counter and a flag: with the prefixes apart, none is shared.
+    nonces = {d: {prefix + struct.pack(">I", n) + flag for n in range(3) for flag in (b"\0", b"\1")}
+              for d, prefix in ((one, prefix_a), (other, prefix_b))}  # fmt: skip
+    assert not nonces[one] & nonces[other]
+    assert a[4:36] != b[4:36], "another one-time key"
+    # The same content under the same id seals to the same bytes, every time it is sent.
+    assert sealed_of(one) == a and sealed_of(other) == b
+    assert b"".join(sealed.open_sealed(priv, sealed.FILE, way, fid, io.BytesIO(a))) == one
+
+
+def _fields(*parts: bytes) -> bytes:
+    """Fields as S11.9.6 joins them: each its length, 4 bytes big-endian, then its bytes."""
+    return b"".join(len(x).to_bytes(4, "big") + x for x in parts)
+
+
+def test_a_files_sealing_is_derived_as_written_a_known_answer():
+    # S11.9.6, link-protocol.md: pinned, so a change to how a file's sealing is derived is
+    # seen. The sealing secret from the link key under its own label; the seed from it over
+    # the length-prefixed fields (the label, the copy's key, the direction, the file's id, the
+    # content's hash); the one-time key, salt and nonce prefix from the seed; the header read
+    # back as derived here from the text, and the whole sealed file's SHA-256 for fixed keys,
+    # id and content of two chunks.
+    priv = lcopy.private_key(bytes(range(16)))
+    pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    assert pub.hex() == "9a41cacaf390a6fbc4e61b69674a808ff61bc08852b655791f6c3739ed42f855"
+    link_key = bytes(range(32))
+    secret = HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=None, info=b"moolakata link file seal secret"
+    ).derive(link_key)
+    assert sealed.sealing_secret(link_key) == secret
+    assert secret.hex() == "1810a3619efcc89ebe66df27cc7b182d4e39d539d344b325b1b1e444bacd1439"
+    assert secret != link_key
+    data = bytes(i % 251 for i in range(70_000))
+    way, fid, sha = "ab" * 8, "Rcpt_kat", hashlib.sha256(data).hexdigest()
+    out = b"".join(sealed.seal_file(pub, way, fid, sha, secret, [data]))
+    label = b"moolakata link file seal"
+    info = _fields(label, pub, way.encode(), fid.encode(), sha.encode())
+    seed = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(secret)
+    made = HKDF(algorithm=hashes.SHA256(), length=71, salt=None, info=label).derive(seed)
+    eph = X25519PrivateKey.from_private_bytes(made[:32]).public_key()
+    head = b"MKR1" + eph.public_bytes(Encoding.Raw, PublicFormat.Raw) + made[32:71]
+    assert out[:75] == head and out[75:79] == struct.pack(">I", sealed.CHUNK)
+    assert (len(out), hashlib.sha256(out).hexdigest()) == (
+        70_111,
+        "1e14cef821cd200eb39559b95e0dcca4a664811c6fc0ca99ef1c694011830805",
+    )
+
+
+def test_fields_are_length_prefixed_so_no_two_lists_read_as_one():
+    # S11.9.6: joined by a separator, ("a\nb", "c") and ("a", "b\nc") would be the same bytes.
+    assert sealed.fields(b"a\nb", b"c") != sealed.fields(b"a", b"b\nc")
+    assert sealed.fields(b"ab", b"") != sealed.fields(b"a", b"b")
+    assert sealed.fields(b"ab", b"c") == b"\0\0\0\x02ab\0\0\0\x01c"
+    assert sealed.seed_of(b"s" * 32, b"k" * 32, "a\nb", "c", "0" * 64) != sealed.seed_of(
+        b"s" * 32, b"k" * 32, "a", "b\nc", "0" * 64
+    )
+
+
+def test_bytes_not_their_stored_hash_are_never_sealed():
+    # S11.9.6: the content is checked whole before any of it is sealed, so other bytes are
+    # never sealed under the key and nonces of the content they are named as; nothing comes.
+    _, pub = keypair()
+    data = b"the file as it is now" * 1000
+    stored = hashlib.sha256(b"the file as it was").hexdigest()
+    with pytest.raises(sealed.SealError):
+        sealed.seal_file(pub, "ab", "Rcpt_1", stored, b"s" * 32, [data])
+    got = []
+    with pytest.raises(sealed.SealError):
+        got.extend(sealed.seal_file(pub, "ab", "Rcpt_1", stored, b"s" * 32, iter([data])))
+    assert got == []
+
+
+def test_a_receipt_changed_on_disk_is_never_sealed_for_a_link(monkeypatch):
+    # S11.9.6: the source reads a receipt whole and checks it before sealing (`receipts.whole`
+    # raises the file's error), so no sealed bytes are made, named or sent.
+    from types import SimpleNamespace
+
+    from moolakata import receipts
+    from moolakata.keys.files import FileError
+    from moolakata.links import serve
+
+    def changed(srv, r):
+        raise FileError("the receipt's file is not the one uploaded")
+
+    monkeypatch.setattr(receipts, "whole", changed)
+    _, pub = keypair()
+    r = SimpleNamespace(id="Rcpt_1", fileId="f1", sha256="0" * 64)
+    with pytest.raises(FileError):
+        serve._sealed_of(object(), r, pub, "ab", b"s" * 32)
+    serve._DIGESTS.clear()
+    entry = {"id": "Rcpt_1", "sha256": "0" * 64}
+    assert serve.sealed_digest(object(), (pub, "ab", b"s" * 32), entry, {"fileId": "f1"}) is None
+
+
+def test_the_sealed_digests_are_kept_by_the_sealing_secret_too(monkeypatch):
+    # link-protocol.md §4.4: a digest worked out under one secret is never named for another.
+    from moolakata import receipts
+    from moolakata.links import serve
+
+    data = b"a receipt"
+    monkeypatch.setattr(receipts, "whole", lambda srv, r: data)
+    _, pub = keypair()
+    entry, stored = {"id": "Rcpt_1", "sha256": hashlib.sha256(data).hexdigest()}, {"fileId": "f"}
+    serve._DIGESTS.clear()
+    one = serve.sealed_digest(object(), (pub, "ab", b"1" * 32), entry, stored)
+    other = serve.sealed_digest(object(), (pub, "ab", b"2" * 32), entry, stored)
+    assert one != other and len(serve._DIGESTS) == 2
+
+
+# Low-order X25519 points: their exchange with any key is all zeros, which the library refuses.
+LOW_ORDER = [bytes(32), b"\x01" + bytes(31)]
+
+
+@pytest.mark.parametrize("bad", LOW_ORDER, ids=["zero", "one"])
+def test_a_low_order_key_is_a_seal_error_never_a_value_error(bad):
+    # S11.9.6: sealing to such a key, or opening a file whose one-time key is one, is a
+    # SealError, which `place` and the window take as a file that does not open.
+    with pytest.raises(sealed.SealError):
+        b"".join(sealed.seal(bad, sealed.FILE, "L", "r1", [b"x"]))
+    priv, pub = keypair()
+    blob = bytearray(b"".join(sealed.seal(pub, sealed.FILE, "L", "r1", [b"x"])))
+    blob[4:36] = bad
+    with pytest.raises(sealed.SealError):
+        b"".join(sealed.open_sealed(priv, sealed.FILE, "L", "r1", io.BytesIO(bytes(blob))))
+    assert not sealed.usable_public(bad) and sealed.usable_public(pub)
+
+
+@pytest.mark.parametrize("bad", LOW_ORDER, ids=["zero", "one"])
+def test_a_low_order_copy_key_sent_by_a_peer_is_none(bad):
+    # S11.9.6: a copy key no file can be sealed to is refused when it is received.
+    from moolakata.links import manage
+
+    _, pub = keypair()
+    assert manage._copy_key(b64(bad)) is None
+    assert manage._copy_key(b64(pub)) == b64(pub)
+    assert manage._copy_key(b64(pub[:31])) is None and manage._copy_key(7) is None
+
+
+def test_a_staged_files_name_is_its_id():
+    # S11.9.1: a staged file is named by its id, so a name on disk leads to its record; an id
+    # that could name something outside the folder is no name at all.
+    fid = "Rcpt_01kd8m3v5b0000000000000000"
+    assert sealed.staged_name(fid) == fid + ".mkr"
+    for bad in ("", "../x", "a/b", "a.b", "x" * 65, None):
+        with pytest.raises(sealed.SealError):
+            sealed.staged_name(bad)

@@ -3,6 +3,7 @@ household's unless private, one person is added once, and dated relationships sa
 married to whom on a given day, for wash sales (S3.8) and joint tax books (S8.14.1), once
 either spouse has confirmed it."""
 
+import calendar
 import datetime as dt
 import re
 from dataclasses import dataclass
@@ -11,7 +12,7 @@ from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import access, clock, ids
-from ..errors import FieldError, Problem, text_problems
+from ..errors import TEXT_CODES, FieldError, Problem, text_problems
 from ..store import scoping, sortings
 from ..store.entities.education import Person, Relationship
 from ..store.entities.users import User
@@ -25,12 +26,43 @@ CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 ONE_LINE = "Must be a name on one line, without tabs or control characters."
 
 
-def name_problems(field: str, code: str, name: str | None, most: int = 80) -> list[FieldError]:
-    """Every problem a typed name has (R3.11): a blank is missing, and nothing else is said of
-    it; one given is too long, not on one line, or both."""
-    e = text_problems(field, code, name, most)
+# The codes `name_problems` gives, each after its subject (S13.8.3): a text's, and one of its
+# own for a name not on one line.
+NAME_CODES = (*TEXT_CODES, "not-one-line")
+
+
+def name_problems(field: str, subject: str, name: str | None, most: int = 80) -> list[FieldError]:
+    """Every problem a typed name has (R3.11), each with a code of its own after `subject`
+    (S13.8.3): a blank is missing, and nothing else is said of it; one given is too long,
+    not on one line, or both."""
+    e = text_problems(field, subject, name, most)
     if (name or "").strip() and CONTROL.search(name.strip()):
-        e.append(FieldError(field, code, ONE_LINE))
+        e.append(FieldError(field, f"{subject}-not-one-line", ONE_LINE))
+    return e
+
+
+def birthday_problems(month: int | None, day: int | None, year: int | None) -> list[FieldError]:
+    """Every problem a birthday has (S10.10.1, R3.11), typed as one field and kept as its
+    month, day and year, each with a code of its own (S13.8.3): none is no birthday; one
+    given has a month, a day, and a day that month has (Feb 29 only in a leap year, or with
+    no year known). Its year is checked apart, by its own bounds."""
+    if month is None and day is None:
+        return []
+    e = []
+    if month is None:
+        e.append(FieldError("birthMonth", "birthday-no-month", "Must have a month."))
+    elif not 1 <= month <= 12:
+        e.append(FieldError("birthMonth", "birthday-month-invalid", "Must be a month, 1 to 12."))
+    if day is None:
+        e.append(FieldError("birthDay", "birthday-no-day", "Must have a day."))
+    else:
+        # 2000 is a leap year: Feb 29 without a year is a day February has.
+        known = year if year is not None and 1 <= year <= 9999 else 2000
+        last = calendar.monthrange(known, month)[1] if month and 1 <= month <= 12 else 31
+        if not 1 <= day <= last:
+            e.append(
+                FieldError("birthDay", "birthday-not-in-month", "Must be a day that month has.")
+            )
     return e
 
 

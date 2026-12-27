@@ -13,8 +13,9 @@
         handoff/                  this server writes it; the copy's worker only reads it
           inbox/<sequence>.mkc    changes waiting to be applied, each as it came, sealed
                                   to the copy's key (S11.9.5)
-          files/<random>.mkr      files fetched (receipts, documents), each sealed as its
-                                  source sealed it, checked, then moved in whole (S11.9.6)
+          files/<file id>.mkr     files fetched (receipts, documents), each sealed as its
+                                  source sealed it, checked, then moved in whole (S11.9.6),
+                                  named by its id at the source
         worker/                   the worker's own: it makes, writes and removes anything
                                   in it, its database and whatever its release needs; this
                                   server never looks inside, but measures its size (S11.7.3)
@@ -34,13 +35,17 @@
       avatar, the copy's public key, the copy's folder name, the source's release, the sync's
       position (how far the last change taken reaches, and where a change under way carries
       on), the inbox's newest `as_of`, and each file to fetch by its id, its name, and the
-      length and SHA-256 of its sealed blob, with its stored blob's name and, while it has not
-      arrived, since when, how many tries and why the last failed. This server never opens a
-      change's sealed part or a file, and never checks a change's shape: the copy's worker
-      does (S11.10.1). File and folder names are random, so the folder shows no names, payees
-      or dates, and not even when the link was made. A change waiting in the inbox is kept as
-      it came, its registry and signature with its sealed part, the whole sealed to the copy's
-      public key: the inbox shows only random names, sizes and file times.
+      length and SHA-256 of its sealed blob and, while it has not arrived, since when, how many
+      tries and why the last failed; its staged blob is named by its id, so no name is kept for
+      it, and a name on disk leads to its record. This server never opens a change's sealed
+      part or a file, and never checks a change's shape: the copy's worker does (S11.10.1).
+      Folder names are random and a staged file's is its id, so the folder shows no names or
+      payees, nor when the link was made; an id carries the time its record was made at the
+      source, which a staged file's name therefore shows. A registry naming a file by an id
+      that is not safe as a file's name (only letters, digits, `_` and `-`) is refused. A
+      change waiting in the inbox is kept as it came, its registry and signature with its
+      sealed part, the whole sealed to the copy's public key: the inbox shows only random
+      names, sizes and file times.
    2. **The access key.** Each linked copy has a random 128-bit **copy key**, shown once as
       **12 words** from the BIP39 English word list (the last word carries a checksum). The
       words are the copy's **access key**.
@@ -140,8 +145,10 @@
          S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its
          worker could not apply it*.
    6. **Encrypted files** (the copy's files and its inbox's changes) use one streaming
-      format, so a 25 MB receipt is never held whole in memory. A household's own receipts use it too (S9.2),
-      under the receipts key (S15.3.2.2) in place of the copy's key.
+      format, so a 25 MB receipt is never held whole in memory as it crosses, is fetched or is
+      kept; it is held whole only where its hash is checked before any of it is used: when
+      its source seals it, and when the copy's worker shows it. A household's own receipts use
+      it too (S9.2), under the receipts key (S15.3.2.2) in place of the copy's key.
       1. **Header**: magic and version (`MKR1`), a one-time X25519 public key, a random 32-byte
          salt, a 7-byte nonce prefix, and the chunk size (64 KiB).
       2. **Key**: HKDF-SHA256 over the X25519 exchange between the one-time key and the copy's
@@ -149,20 +156,23 @@
          `moolakata link change`, or `moolakata link inbox entry` for a change as the inbox
          keeps it (S11.9.1); a household's own receipt, under the receipts key, takes
          `moolakata receipt`. Every file therefore has its own key. A file a source sends
-         takes its one-time key, salt and nonce prefix from a secret of the source's, the
-         copy's key, the direction, the file's id and the SHA-256 of its bytes, so it is
-         sealed the same way each time it is sent, and only the same bytes are ever sealed
-         under the same key.
+         takes its one-time key, salt and nonce prefix from a sealing secret of the source's
+         (derived from its link key for this alone), the copy's key, the direction, the file's
+         id and the SHA-256 of its bytes, each field length-prefixed, so it is sealed the same
+         way each time it is sent; its bytes are checked against that SHA-256 before any of
+         them is sealed, so only the same bytes are ever sealed under the same key. A one-time
+         key or copy key of low order is refused, never taken as a key.
       3. **Chunks**: each 64 KiB chunk is sealed with AES-256-GCM. Its nonce is the prefix, a
          4-byte chunk counter and a last-chunk flag, so a chunk cannot be reordered, dropped or
          cut off unnoticed. The associated data names the link, the receipt or change, and the
-         chunk's number; a household's own receipt's names its file's id and the chunk's
+         chunk's number, each length-prefixed; a household's own receipt's names its file's id and the chunk's
          number. So a file renamed or copied onto another receipt fails to open.
       4. This server keeps each file's name and the length and SHA-256 of its sealed blob,
          from the registry (S11.9.1), and checks each blob against them as it arrives; it
          never opens one. The copy's worker keeps each file's type, length and plaintext
-         SHA-256 (the last two signed at the source) in the copy, and checks the hash as the
-         file is shown, before its last part is sent, so an older blob swapped in is caught.
+         SHA-256 (the last two signed at the source) in the copy, and checks the hash when
+         the file is shown, over the whole of it before any part is sent, so an older blob
+         swapped in shows nothing.
       5. **Showing a file**: the copy's worker streams it from its blob through decryption,
          its type checked from its bytes when it was placed and again as it is shown (S9.4),
          an iPhone photo turned into JPEG; this server passes it on through its guard, which

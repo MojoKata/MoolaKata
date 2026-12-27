@@ -13,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, gifts, people, receipts, webaddress
-from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all, text_problems
+from ..errors import REQUIRED, FieldError, Problem, not_of_kind, refuse, refuse_all
 from ..gifts import holidays
 from ..people import owners
 from ..store import scoping
@@ -360,15 +360,10 @@ def check_person_fields(body) -> dict:
     """A person's own fields (S10.10.1): name, sex and birthday."""
     e: list[FieldError] = []
     name = (body.name or "").strip()
-    e += people.name_problems("name", "name-invalid", body.name)
+    e += people.name_problems("name", "name", body.name)
     if body.sex not in people.SEXES:
         e.append(FieldError("sex", "sex-invalid", "Must be female or male."))
-    if body.birthMonth is not None and not 1 <= body.birthMonth <= 12:
-        e.append(FieldError("birthMonth", "month-invalid", "Must be a month, 1 to 12."))
-    if body.birthDay is not None and not 1 <= body.birthDay <= 31:
-        e.append(FieldError("birthDay", "day-invalid", "Must be a day, 1 to 31."))
-    if (body.birthMonth is None) != (body.birthDay is None):
-        e.append(FieldError("birthDay", "birthday-incomplete", "Must be a month and a day."))
+    e += people.birthday_problems(body.birthMonth, body.birthDay, body.birthYear)
     year = clock.today().year
     if body.birthYear is not None and not year - 120 <= body.birthYear <= year:
         e.append(FieldError("birthYear", "year-invalid", "Must be a year of birth."))
@@ -808,21 +803,19 @@ def _plan_values(body: PlanRecord) -> dict:
     name = (body.name or "").strip()
     if kind == "custom":
         # Each blank is missing, and each value given has every problem it has said (R3.11).
-        e += text_problems("name", "name-missing", name, 60)
-        if name and people.CONTROL.search(name):
-            e.append(FieldError("name", "name-invalid", people.ONE_LINE))
+        e += people.name_problems("name", "name", name, 60)
         month_ok = False
         if body.month is None:
-            e.append(FieldError("month", "date-invalid", REQUIRED))
+            e.append(FieldError("month", "month-required", REQUIRED))
         elif not 1 <= body.month <= 12:
-            e.append(FieldError("month", "date-invalid", "Must be a month from 1 to 12."))
+            e.append(FieldError("month", "month-invalid", "Must be a month from 1 to 12."))
         else:
             month_ok = True
         if body.day is None:
-            e.append(FieldError("day", "day-invalid", REQUIRED))
+            e.append(FieldError("day", "day-required", REQUIRED))
         # A day its month has, 29 February among them (2000 is a leap year): R3.11, S7.7.1.
         elif not 1 <= body.day <= (calendar.monthrange(2000, body.month)[1] if month_ok else 31):
-            e.append(FieldError("day", "day-invalid", "Must be a day its month has."))
+            e.append(FieldError("day", "day-not-in-month", "Must be a day its month has."))
         last = clock.today().year + 100  # a graduation's year may be ahead
         if body.year is not None and not 1900 <= body.year <= last:
             e.append(FieldError("year", "year-invalid", f"Must be a year from 1900 to {last}."))

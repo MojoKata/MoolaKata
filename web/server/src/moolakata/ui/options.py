@@ -46,33 +46,35 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
             e.append(FieldError("right", "right-invalid", "Must be a call or a put."))
         # The underlying is found or made in capitals (repo.instrument): msft is MSFT.
         underlying = (body.symbol or "").strip()
-        e += text_problems("symbol", "symbol-invalid", underlying, 12)
+        e += text_problems("symbol", "symbol", underlying, 12)
         if body.strike is None:
-            e.append(FieldError("strike", "strike-invalid", REQUIRED))
+            e.append(FieldError("strike", "strike-required", REQUIRED))
         elif body.strike <= 0:
-            e.append(FieldError("strike", "strike-invalid", "Must be more than zero."))
+            e.append(FieldError("strike", "strike-not-positive", "Must be more than zero."))
     # A blank is missing, and nothing else is said of it; a value given has each of its
     # problems said (R3.11).
     contracts = body.quantity
     if contracts is None:
-        e.append(FieldError("quantity", "contracts-invalid", REQUIRED))
+        e.append(FieldError("quantity", "contracts-required", REQUIRED))
     else:
         if contracts <= 0:
-            e.append(FieldError("quantity", "contracts-invalid", "Must be more than zero."))
+            e.append(FieldError("quantity", "contracts-not-positive", "Must be more than zero."))
         if contracts != contracts.to_integral_value():
             e.append(
-                FieldError("quantity", "contracts-invalid", "Must be a whole number of contracts.")
+                FieldError(
+                    "quantity", "contracts-not-whole", "Must be a whole number of contracts."
+                )
             )
     if body.price is None:
-        e.append(FieldError("price", "premium-invalid", REQUIRED))
+        e.append(FieldError("price", "premium-required", REQUIRED))
     elif body.price < 0:
-        e.append(FieldError("price", "premium-invalid", "Must be zero or more, a share."))
+        e.append(FieldError("price", "premium-negative", "Must be zero or more, a share."))
     # A blank is refused, never read as no fees (R3.11): 0 is typed.
     fees = body.fees
     if fees is None:
-        e.append(FieldError("fees", "fees-invalid", REQUIRED))
+        e.append(FieldError("fees", "fees-required", REQUIRED))
     elif fees < 0:
-        e.append(FieldError("fees", "fees-invalid", "Must be zero or more."))
+        e.append(FieldError("fees", "fees-negative", "Must be zero or more."))
     expiry = given.expiry if given is not None else body.expiry
     if expiry is None:
         e.append(FieldError("expiry", "expiry-required", "This field is required."))
@@ -100,7 +102,7 @@ def make_trade(ctx, record_id: str, body) -> Transaction:
     a, _ = access.account(s, c.id, body.accountId)
     if not atypes.investing(a.type):
         raise refuse(
-            "kind", "kind-not-for-account", "Must be an investing account: options belong in one."
+            "kind", "kind-needs-investing", "Must be an investing account: options belong in one."
         )
     if given is not None:
         contract = given
@@ -232,7 +234,7 @@ def moved(ctx, t: Transaction) -> None:
         s = ctx.s
         contracts = abs(t.quantity)
         if contracts != contracts.to_integral_value():
-            raise refuse("quantity", "contracts-invalid", "Must be a whole number of contracts.")
+            raise refuse("quantity", "contracts-not-whole", "Must be a whole number of contracts.")
         if t.kind == "transfer-out":
             led = repo.load(s, s.get(Account, t.accountId))
             others = replace(led, transactions=[x for x in led.transactions if x.id != t.id])
@@ -418,7 +420,9 @@ def adjust_contracts(body: Adjustment, request: Request, c: Caller = Depends(cal
                     f"contracts.{i}.root", "root-invalid", "Must be the new root, such as XYZ1."
                 )
             if x.strike <= 0:
-                raise refuse(f"contracts.{i}.strike", "strike-invalid", "Must be a strike above 0.")
+                raise refuse(
+                    f"contracts.{i}.strike", "strike-not-positive", "Must be a strike above 0."
+                )
             parts = adjust.check_deliverable(
                 s,
                 [{"symbol": p.symbol, "shares": p.shares} for p in x.deliverable],
@@ -544,7 +548,7 @@ def _action_create(ctx, record_id: str, body: CorporateActionRecord) -> None:
     a, _ = access.account(s, c.id, body.accountId)
     if not atypes.investing(a.type):
         raise refuse(
-            "kind", "kind-not-for-account", "Must be an investing account: these belong in one."
+            "kind", "kind-needs-investing", "Must be an investing account: these belong in one."
         )
     inst = s.get(Instrument, body.instrumentId)
     if inst is None or inst.deleted or inst.instrumentClass == "option":

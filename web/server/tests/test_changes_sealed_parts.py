@@ -155,6 +155,9 @@ def test_a_staged_change_is_the_change_as_it_came_sealed_to_the_copy(tmp_path):
         [{**FETCH, "sealedLength": True}],
         [{k: v for k, v in FETCH.items() if k != "name"}],
         [{**FETCH, "id": ""}],
+        [{**FETCH, "id": "../../server/x"}],
+        [{**FETCH, "id": "Rcpt_1.mkr"}],
+        [{**FETCH, "id": "x" * 65}],
         ["f1"],
         "f1",
     ],
@@ -166,7 +169,10 @@ def test_a_file_to_fetch_without_its_sealed_length_and_hash_is_refused(fetch):
     # refused whole, before any of it is kept.
     with pytest.raises(changes.ChangeError) as e:
         changes.required({"upTo": 3, "asOf": "2024-07-01T00:00:00", "fetch": fetch})
-    assert str(e.value) == "Change 3 names a file to fetch with no sealed length or hash."
+    assert str(e.value) == (
+        "Change 3 names a file to fetch that is not whole: each needs an id that can name a file,"
+        " and its sealed length and hash."
+    )
 
 
 def test_a_file_removed_by_no_id_is_refused():

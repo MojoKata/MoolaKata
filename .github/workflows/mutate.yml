@@ -113,7 +113,7 @@ jobs:
           persist-credentials: false
           submodules: true
           fetch-depth: 0 # the push's commit before, and the agents pin it held
-      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts are not probed)
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: what the run does, and for a full, rest or jobs run whether main's trial of its tooling passed
         id: start
@@ -160,7 +160,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts are not probed)
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup
@@ -194,7 +194,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts are not probed)
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup
@@ -230,7 +230,7 @@ jobs:
           persist-credentials: false
           submodules: true
           fetch-depth: 0 # `changed` reads the lines written since its commit
-      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts are not probed)
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup
@@ -328,7 +328,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts aren't probed)
+      - name: coworker status, unattended (installs what the machine lacks for MoolaKata; a runner has open egress, so the hosts are not probed)
         run: COWORKER_UNATTENDED=1 coworker/bin/coworker status --no-network
       - name: web/dev.sh setup (uv, Python 3.14, Deno and Chromium, each pinned)
         run: web/dev.sh setup

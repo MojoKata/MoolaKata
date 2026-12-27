@@ -328,19 +328,21 @@ def forget(srv, link_id: str) -> None:
 
 
 def blobs(srv, link_id: str) -> dict[str, str]:
-    """The files staged for the copy's worker, by id: each blob's name under the hand-off's
-    `files/`."""
+    """The files staged for the copy's worker, by id: each arrived one's name under the
+    hand-off's `files/`, made from its id (S11.9.1). One arrived is one no longer missed."""
+    from .sealed import staged_name
+
     with srv.db.read(unscoped="links.receive: blobs") as s:
-        rows = s.execute(
+        ids = s.scalars(
             ordered(
-                select(LinkFile.fileId, LinkFile.blobName).where(
-                    LinkFile.linkId == link_id, LinkFile.blobName.is_not(None)
+                select(LinkFile.fileId).where(
+                    LinkFile.linkId == link_id, LinkFile.missedAt.is_(None)
                 ),
                 "default",
                 model=LinkFile,
             )
         ).all()
-    return {fid: name for fid, name in rows}
+    return {fid: staged_name(fid) for fid in ids}
 
 
 def _files_dir(srv, link_id: str):
@@ -349,12 +351,13 @@ def _files_dir(srv, link_id: str):
     return private(srv.config.data_dir, link_id, "handoff", "files")
 
 
-def _drop(srv, link_id: str, name: str | None) -> None:
-    """A staged blob deleted, unless an operation is writing it this moment."""
+def _drop(srv, link_id: str, file_id: str) -> None:
+    """A file's staged blob deleted, if it is there, unless an operation is writing it this
+    moment."""
     from .copies import file_store
+    from .sealed import staged_name
 
-    if name:
-        file_store(srv, link_id).remove(name)
+    file_store(srv, link_id).remove(staged_name(file_id))
 
 
 def _files_of(srv, link_id: str, change: dict, delivered: dict[str, str]) -> dict[str, str]:
@@ -366,6 +369,8 @@ def _files_of(srv, link_id: str, change: dict, delivered: dict[str, str]) -> dic
     entries = {f["id"]: f for f in change.get("fetch") or []}
     if not entries:
         return {}
+    from .sealed import staged_name
+
     wanted: dict[str, dict] = {}
     old: list[str] = []
     files_dir = _files_dir(srv, link_id)
@@ -379,41 +384,42 @@ def _files_of(srv, link_id: str, change: dict, delivered: dict[str, str]) -> dic
             same = row.sealedSha256 == f["sealedSha256"] and row.sealedLength == f["sealedLength"]
             row.name = changes.file_name(f)
             row.listedUpTo = change["upTo"]
-            if same and row.blobName and (files_dir / row.blobName).is_file():
+            arrived = row.missedAt is None
+            if same and arrived and (files_dir / staged_name(fid)).is_file():
                 continue  # staged already, as the registry names it now
-            if row.blobName:
-                old.append(row.blobName)
+            if arrived:
+                old.append(fid)
             row.sealedLength, row.sealedSha256 = f["sealedLength"], f["sealedSha256"]
-            row.blobName = None
             row.missedAt = row.missedAt or now
             wanted[fid] = f
-    for name in old:
-        _drop(srv, link_id, name)
-    stored, failed = {}, {}
+    for fid in old:
+        _drop(srv, link_id, fid)
+    stored, failed = [], {}
     for fid, f in wanted.items():
         try:
             if fid in delivered:
-                stored[fid] = _from_delivered(srv, link_id, f, delivered[fid])
+                _from_delivered(srv, link_id, f, delivered[fid])
             else:
-                stored[fid] = fetch_one(srv, link_id, f)
+                fetch_one(srv, link_id, f)
+            stored.append(fid)
         except changes.ChangeError as e:
             failed[fid] = str(e)
     _recorded(srv, link_id, stored, failed)
     return failed
 
 
-def _recorded(srv, link_id: str, stored: dict[str, str], failed: dict[str, str]) -> None:
-    """What the fetches came to: each file staged under its blob's name, and each that wasn't
-    with why, tried again at the next exchange. One that came damaged is the peer's data
-    refused here: the link says so, by the file's name (S11.7)."""
+def _recorded(srv, link_id: str, stored: list[str], failed: dict[str, str]) -> None:
+    """What the fetches came to: each file staged, under the name its id gives, arrived, and
+    each that wasn't with why, tried again at the next exchange. One that came damaged is the
+    peer's data refused here: the link says so, by the file's name (S11.7)."""
     damaged = None
     with srv.db.tx(unscoped="links.receive: recorded") as s:
-        for fid, name in stored.items():
+        for fid in stored:
             row = _row(s, link_id, fid)
             if row is None:
-                _drop(srv, link_id, name)
+                _drop(srv, link_id, fid)
                 continue
-            row.blobName, row.missedAt, row.error, row.tries = name, None, None, 0
+            row.missedAt, row.error, row.tries = None, None, 0
         for fid, why in failed.items():
             row = _row(s, link_id, fid)
             if row is None:
@@ -448,16 +454,15 @@ def _checked(f: dict, path) -> None:
         )
 
 
-def _moved_in(srv, link_id: str, path) -> str:
-    """A checked blob moved whole into the hand-off, under a random name, for the worker."""
+def _moved_in(srv, link_id: str, file_id: str, path) -> None:
+    """A checked blob moved whole into the hand-off, under the name its file's id gives
+    (S11.9.1), for the worker; one there before of the same file is replaced at once."""
     from . import sealed
 
-    name = sealed.random_name(".mkr")
-    os.replace(path, _files_dir(srv, link_id) / name)
-    return name
+    os.replace(path, _files_dir(srv, link_id) / sealed.staged_name(file_id))
 
 
-def _from_delivered(srv, link_id: str, f: dict, kept: str) -> str:
+def _from_delivered(srv, link_id: str, f: dict, kept: str) -> None:
     """A file the peer delivered ahead of its change, checked against the registry, then moved
     in; a damaged one is deleted, and fetched instead."""
     from .copy import server_folder
@@ -467,11 +472,12 @@ def _from_delivered(srv, link_id: str, f: dict, kept: str) -> str:
         _checked(f, path)
     except OSError, changes.ChangeError:
         path.unlink(missing_ok=True)
-        return fetch_one(srv, link_id, f)
-    return _moved_in(srv, link_id, path)
+        fetch_one(srv, link_id, f)
+        return
+    _moved_in(srv, link_id, f["id"], path)
 
 
-def fetch_one(srv, link_id: str, f: dict) -> str:
+def fetch_one(srv, link_id: str, f: dict) -> None:
     """One file the registry names, fetched by id from the source, sealed to this side's copy
     key: written as it arrives into this server's own folder, its answer's signature checked,
     then its sealed length and hash, and moved in whole (S11.9.5.2). Raises ChangeError with
@@ -491,7 +497,7 @@ def fetch_one(srv, link_id: str, f: dict) -> str:
         if not digest:
             raise changes.ChangeError(f"File {changes.file_name(f)} came with no signature.")
         _checked(f, tmp)
-        name = _moved_in(srv, link_id, tmp)
+        _moved_in(srv, link_id, f["id"], tmp)
     except client.LinkError as e:
         tmp.unlink(missing_ok=True)
         raise changes.ChangeError(e.message or e.code) from None
@@ -509,7 +515,6 @@ def fetch_one(srv, link_id: str, f: dict) -> str:
     finally:
         tmp.with_name(tmp.name + ".tmp").unlink(missing_ok=True)
     checkpoint("file.fetched")
-    return name
 
 
 def _files_removed(srv, link_id: str, file_ids: list[str]) -> None:
@@ -521,10 +526,10 @@ def _files_removed(srv, link_id: str, file_ids: list[str]) -> None:
         for fid in file_ids:
             row = _row(s, link_id, fid)
             if row is not None:
-                gone.append(row.blobName)
+                gone.append(fid)
                 s.delete(row)
-    for name in gone:
-        _drop(srv, link_id, name)
+    for fid in gone:
+        _drop(srv, link_id, fid)
 
 
 def _files_unlisted(srv, link_id: str, up_to: int) -> None:
@@ -536,10 +541,10 @@ def _files_unlisted(srv, link_id: str, up_to: int) -> None:
             ordered(select(LinkFile).where(LinkFile.linkId == link_id), "default")
         ).all():
             if row.listedUpTo != up_to:
-                gone.append(row.blobName)
+                gone.append(row.fileId)
                 s.delete(row)
-    for name in gone:
-        _drop(srv, link_id, name)
+    for fid in gone:
+        _drop(srv, link_id, fid)
 
 
 MISSING_PER_EXCHANGE = 20  # the files not yet arrived asked for again at one exchange
@@ -557,7 +562,7 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
                 ordered(
                     select(LinkFile).where(
                         LinkFile.linkId == link_id,
-                        LinkFile.blobName.is_(None),
+                        LinkFile.missedAt.is_not(None),
                         LinkFile.fileId.not_in(tried),
                     ),
                     "default",
@@ -568,7 +573,7 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
     if not rows or not has_key:
         place_arrived(srv, link_id)
         return 0
-    stored, failed = {}, {}
+    stored, failed = [], {}
     for r in rows:
         f = {
             "id": r.fileId,
@@ -577,7 +582,8 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
             "sealedSha256": r.sealedSha256,
         }
         try:
-            stored[r.fileId] = fetch_one(srv, link_id, f)
+            fetch_one(srv, link_id, f)
+            stored.append(r.fileId)
         except changes.ChangeError as e:
             failed[r.fileId] = str(e)
     _recorded(srv, link_id, stored, failed)
@@ -588,17 +594,18 @@ def fetch_missing(srv, link_id: str, tried: set[str] = frozenset()) -> int:
 def _lost(srv, link_id: str) -> None:
     """The files whose staged blob is no longer there, whatever took it: not arrived again,
     to be fetched (S11.4)."""
+    from .sealed import staged_name
+
     d = copy_files_dir(srv, link_id)
     with srv.db.tx(unscoped="links.receive: lost") as s:
         for row in s.scalars(
             ordered(
-                select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.blobName.is_not(None)),
+                select(LinkFile).where(LinkFile.linkId == link_id, LinkFile.missedAt.is_(None)),
                 "default",
             )
         ).all():
-            if not (d / row.blobName).is_file():
-                row.blobName = None
-                row.missedAt = row.missedAt or clock.now()
+            if not (d / staged_name(row.fileId)).is_file():
+                row.missedAt = clock.now()
 
 
 def copy_files_dir(srv, link_id: str):
@@ -636,12 +643,12 @@ def place_arrived(srv, link_id: str) -> None:
             row = _row(s, link_id, str(fid))
             if row is None:
                 continue
-            gone.append(row.blobName)
-            row.blobName, row.tries = None, row.tries + 1
+            gone.append(row.fileId)
+            row.tries = row.tries + 1
             row.error = changes.shown(str(why), "The file does not open as its change signed it.")
             row.missedAt = row.missedAt or clock.now()
-    for name in gone:
-        _drop(srv, link_id, name)
+    for fid in gone:
+        _drop(srv, link_id, fid)
 
 
 def keep_delivered(srv, link_id: str, chunks) -> str:

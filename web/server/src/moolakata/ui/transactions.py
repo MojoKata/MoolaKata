@@ -573,7 +573,7 @@ def _check(
             errors.append(
                 FieldError(
                     "kind",
-                    "kind-not-for-account",
+                    "kind-needs-investing",
                     "Must be an investing account: trades belong in one.",
                 )
             )
@@ -582,7 +582,7 @@ def _check(
             errors.append(
                 FieldError(
                     "kind",
-                    "kind-not-for-account",
+                    "capital-gain-needs-investing",
                     "Must be an investing account: a capital-gain distribution belongs in one.",
                 )
             )
@@ -592,7 +592,7 @@ def _check(
             errors.append(
                 FieldError(
                     "kind",
-                    "kind-not-for-account",
+                    "kind-on-item",
                     "Not here: record a purchase, improvement or sale on the item.",
                 )
             )
@@ -601,15 +601,17 @@ def _check(
         # symbol typed blank is the symbol's own refusal (`_instrument`), not a gap here.
         if not (body.instrumentId or body.symbol is not None):
             errors.append(
-                FieldError("symbol", "trade-incomplete", "This field is required for a trade.")
+                FieldError("symbol", "symbol-required", "This field is required for a trade.")
             )
         if body.quantity is None:
             errors.append(
-                FieldError("quantity", "trade-incomplete", "This field is required for a trade.")
+                FieldError("quantity", "quantity-required", "This field is required for a trade.")
             )
         elif body.quantity <= 0:
             # A count of shares: the kind says which way they go.
-            errors.append(FieldError("quantity", "quantity-invalid", "Must be more than none."))
+            errors.append(
+                FieldError("quantity", "quantity-not-positive", "Must be more than none.")
+            )
     # A field its kind doesn't have is refused at it, never taken and dropped (R3.11); a
     # change's when it sets it or the kind, so one an import gave stays while the kind does.
     if kind in TXN_KINDS:
@@ -631,9 +633,9 @@ def _check(
     # A trade's fees are typed with it, 0 for none: a blank is refused (R3.11).
     fees = body.fees
     if fees_sent and kind in lots.FEE_KINDS and fees is None:
-        errors.append(FieldError("fees", "fees-invalid", "This field is required for a trade."))
+        errors.append(FieldError("fees", "fees-required", "This field is required for a trade."))
     elif fees is not None and fees < 0:
-        errors.append(FieldError("fees", "fees-invalid", "Must be zero or more."))
+        errors.append(FieldError("fees", "fees-negative", "Must be zero or more."))
     errors += _check_reimbursable(body)
     if body.payee and len(body.payee) > 200:
         errors.append(FieldError("payee", "payee-too-long", "At most 200 characters."))
@@ -679,7 +681,7 @@ def _instrument(s: Session, body: TxnRecord, account: Account) -> str | None:
         return inst.id
     if body.symbol:
         symbol = body.symbol.strip().upper()
-        refuse_all(text_problems("symbol", "symbol-invalid", symbol, 32))
+        refuse_all(text_problems("symbol", "symbol", symbol, 32))
         # A coin typed in a crypto account is crypto, with the 8949 boxes of its own (S8.1); a
         # fund is known by its symbol's shape, as in a file (S2.1).
         return repo.instrument(s, symbol, None, repo.class_named(symbol, account.type)).id
@@ -1935,7 +1937,7 @@ def _pick_checked(ctx, body: LotPickRecord) -> tuple[Transaction, Account]:
     ):
         raise refuse("lotId", "lot-unknown", "Must be a lot of this holding.")
     if body.quantity <= 0:
-        raise refuse("quantity", "quantity-invalid", "Must be more than none.")
+        raise refuse("quantity", "quantity-not-positive", "Must be more than none.")
     _picks_fit(ctx, t, a)
     return t, a
 

@@ -34,7 +34,10 @@
        field's name are in it, since nothing beside it says which field it is (*At most 2,000
        characters. [description]*); the words of a name are split at a capital, a hyphen, an
        underscore, a dot and the digits, and matched in either case, singular or plural, *id*
-       and *ids* left out. The label is the one the screen uses for the field (*[Built on]*), or
+       and *ids* left out, as are the short words that name no field (*on, to, at, of, in, by,
+       for, from, the, a, an, is, and, or*: *Must be on or after the start. [built on]*). A
+       refusal names its real field, never a generic one such as *value*: a setting's names
+       the setting. The label is the one the screen uses for the field (*[Built on]*), or
        else the name's words (*[to date]*); several problems show as their list, then the one
        label. Beside its field, a refusal never carries the label. The info bar is, in a
        dialog, a bar under its title, above its body, which the dialog grows by while it shows;

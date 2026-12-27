@@ -58,7 +58,7 @@ wait_for() {
 }
 post() { curl -s -o /dev/null -w '%{http_code}' -X POST "${JSON[@]}" -d "$2" "$URL$1"; }
 
-echo "== the server: a refused start, with a keyring it can't read (exit 78)"
+echo "== the server: a refused start, with a keyring it cannot read (exit 78)"
 echo "not a keyring" > "$WORK/data/keyring"
 set +e
 docker run --rm "${PF[@]}" "${LOCKED[@]}" "${SOCK[@]}" "${MOUNTS[@]}" "moolakata:$TAG" >/dev/null 2>&1
@@ -159,7 +159,7 @@ CM=(-v mkc-smoke:/var/lib/moolakata-connector --tmpfs /run/moolakata-connector:u
 connector_up() {
   docker run -d --name mkc-smoke "${PF[@]}" "${LOCKED[@]}" "${CM[@]}" "moolakata-connector:$TAG" >/dev/null
   for i in $(seq 1 60); do docker exec mkc-smoke moolakata-connector status >/dev/null 2>&1 && return; sleep 1; done
-  echo "FAILED: the connector didn't answer"; docker logs mkc-smoke; exit 1
+  echo "FAILED: the connector did not answer"; docker logs mkc-smoke; exit 1
 }
 connector_stop() {
   docker stop -t 10 mkc-smoke >/dev/null
@@ -189,7 +189,7 @@ def post(path, form):
 status, text = post("/welcome", {})
 token = re.search(r"name=\"token\" value=\"([^\"]+)\"", text).group(1)
 words = re.findall(r"<b>([a-z]+)</b>", text.split("class=\"words\"")[1].split("</div></div>")[0])
-status, text = post("/welcome/check", {"token": token})
+status, text = post("/welcome/check", {"token": token, "kept": "yes"})
 picks = [int(n) for n in re.findall(r"name=\"word(\d+)\"", text)]
 status, text = post("/welcome/vault", {"token": token, **{f"word{n}": words[n - 1] for n in picks}})
 assert status == 303 and len(words) == 12 and len(picks) == 3, (status, text[:300])

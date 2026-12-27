@@ -121,10 +121,25 @@ def test_a_value_out_of_its_setting_is_refused_at_its_key(key, value, words):
     with pytest.raises(Problem) as e:
         settings.coerce(key, value)
     p = e.value
-    assert (p.status, p.code, p.detail) == (422, "invalid-setting", f"{key}: {words}")
+    # Each problem its own code (S13.8.3): a blank, a length, or a value of another kind.
+    code = (
+        "setting-required"
+        if words == "cannot be empty"
+        else "setting-too-long"
+        if words.endswith(" characters")
+        else "invalid-setting"
+    )
+    assert (p.status, p.code, p.detail) == (422, code, f"{key}: {words}")
     [error] = p.errors
-    said = "This field is required." if words == "cannot be empty" else f"Must be {words}."
-    assert (error.field, error.code, error.message) == (key, "invalid-setting", said)
+    said = {
+        "cannot be empty": "This field is required.",
+        "'localhost' is not an email domain": "Must be email domains: 'localhost' is not one.",
+        "'' is not an email domain": "Must be email domains: '' is not one.",
+        "'10.0.0.0/33' is not an address or a range such as 192.168.1.0/24": (
+            "Must be addresses or ranges such as 192.168.1.0/24: '10.0.0.0/33' is not one."
+        ),
+    }.get(words, f"Must be {words}.")
+    assert (error.field, error.code, error.message) == (key, code, said)
 
 
 @pytest.mark.parametrize(
@@ -161,7 +176,8 @@ def test_a_number_out_of_its_range_is_worded_as_its_field_marks_it(key, value, l
     p = e.value
     assert p.detail == f"{key}: between {lo} and {hi}"
     [error] = p.errors
-    assert (error.field, error.code, error.message) == (key, "invalid-setting", words)
+    code = "setting-too-small" if words.startswith("At least") else "setting-too-large"
+    assert (error.field, error.code, error.message) == (key, code, words)
 
 
 def test_a_key_that_is_no_setting_is_refused_at_itself():
@@ -177,7 +193,7 @@ def test_a_key_that_is_no_setting_is_refused_at_itself():
     assert (error.field, error.code, error.message) == (
         "smtpPassword2",
         "unknown-setting",
-        "no such setting",
+        "There is no such setting.",
     )
 
 
@@ -242,20 +258,20 @@ def test_a_timing_is_minutes_in_its_range(key, default, lo, hi, least, most):
     assert settings.DEFINITIONS[key].default == default
     assert settings.coerce(key, lo) == lo
     assert settings.coerce(key, hi) == hi
-    for value, detail, words in [
-        (lo - 1, f"at least {least}", f"At least {least}."),
-        (hi + 1, f"at most {most}", f"At most {most}."),
-        ("8h", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
-        (90.0, NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
-        (True, NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
-        (None, NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
+    for value, code, detail, words in [
+        (lo - 1, "setting-too-small", f"at least {least}", f"At least {least}."),
+        (hi + 1, "setting-too-large", f"at most {most}", f"At most {most}."),
+        ("8h", "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
+        (90.0, "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
+        (True, "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
+        (None, "invalid-setting", NOT_A_DURATION, f"Must be {NOT_A_DURATION}."),
     ]:
         with pytest.raises(Problem) as e:
             settings.coerce(key, value)
         p = e.value
-        assert (p.status, p.code, p.detail) == (422, "invalid-setting", f"{key}: {detail}")
+        assert (p.status, p.code, p.detail) == (422, code, f"{key}: {detail}")
         [error] = p.errors
-        assert (error.field, error.code, error.message) == (key, "invalid-setting", words)
+        assert (error.field, error.code, error.message) == (key, code, words)
 
 
 def test_the_timings_in_hours_and_days_are_gone():

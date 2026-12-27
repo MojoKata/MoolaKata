@@ -288,9 +288,14 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 A file's bytes are sealed by the source the same way, under the label `moolakata link
 file`, the associated data naming the link (as for a change) and the file, and cross in
 `deliver` or in the answer to `file`. The source seals a file the same way each time: its
-one-time key, salt and nonce prefix are derived from a secret of the source's, the copy's
-key, the direction, the file's id and its bytes' SHA-256, so the blob that crosses is always
-the one `fetch` names. The receiver checks each against its `sealedLength` and
+one-time key, salt and nonce prefix are derived from a sealing secret of the source's (HKDF-SHA256
+over its link key's private bytes, under `moolakata link file seal secret`), the copy's key,
+the direction, the file's id and its bytes' SHA-256, so the blob that crosses is always the
+one `fetch` names. The source reads the bytes whole and checks them against that SHA-256 before
+sealing, so two contents are never sealed under one key and its nonces. Every field a key is
+derived from, and the associated data, is length-prefixed (4 bytes, big-endian), never joined by
+a separator. A copy key of low order, whose exchange is all zeros, is refused when it is
+received. The receiver checks each against its `sealedLength` and
 `sealedSha256` and keeps it as it came, never opening it. Its copy's worker opens it, checks
 it against the hash `files` signed, finds its type from its bytes when the file arrives in
 it (as the change that names it is applied, or, for a file that comes after its change, as

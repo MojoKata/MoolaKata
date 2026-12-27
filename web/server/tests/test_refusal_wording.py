@@ -246,8 +246,15 @@ class Source:
                 elif name in DETAIL:
                     args = call.args[2:3] + [k.value for k in call.keywords if k.arg == "detail"]
                 elif name == "text_problems":
-                    # A typed text's checks: the words for each character it may not have.
-                    args = [k.value for k in call.keywords if k.arg == "without"]
+                    # A typed text's checks: the words for each character it may not have,
+                    # each after its code.
+                    args = [
+                        v.elts[1]
+                        for k in call.keywords
+                        if k.arg == "without" and isinstance(k.value, ast.Dict)
+                        for v in k.value.values
+                        if isinstance(v, ast.Tuple)
+                    ]
                 elif name in CALLS:
                     # (field, code, words) or (code, words, …); a setting's (what it must be,
                     # words)
@@ -308,6 +315,7 @@ def test_the_server_refusals_are_gathered(server_refusals):
         ("ui/accounts.py", "Cannot change an account's type."),  # at the call
         ("people/__init__.py", "Must be a name on one line, without tabs or control characters."),
         ("palette.py", "Must be one of the palette's colors."),  # a constant, by module.NAME
+        ("tags.py", "Must not have a comma."),  # a character a typed text may not have
         ("ui/options.py", "Does not match: the trade comes to {0}."),  # said(…)
         (
             "store/repos/ledger.py",

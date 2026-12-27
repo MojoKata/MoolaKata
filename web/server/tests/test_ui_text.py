@@ -303,14 +303,12 @@ AROUND_VALUES = {
     ("screens/import.js", "do not add up to the summary's"),  # a check worked out, before Save
     ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
     ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
-    ("screens/locked.js", "The last unlock could not finish"),  # a state: why the last one failed
     ("screens/linked.js", "as of their last sync"),  # a count's state
     ("screens/linked.js", "by a newer MoolaKata"),  # a state: items this one cannot show
     ("screens/linked.js", "which this server cannot show yet"),  # a state: what's missing
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No
     ("screens/settings.js", "the database ("),  # what the key encrypts, counted
-    ("screens/settings.js", "in accounts you do not see"),  # symbols counted, not named
     ("screens/signin.js", "has an account here"),  # the answer to Send
     ("screens/signin.js", "can ask for an account"),  # the answer to Request Account
     ("screens/taxes.js", "past a qualifying child's age"),  # who a copy left out, and why
@@ -381,7 +379,6 @@ KEPT = {
     ("screens/import.js", "The ending value becomes"): "Import's consequence, with its date",
     ("screens/import.js", "This account is kept by snapshots"): "Import's consequence, dated",
     ("screens/portfolios.js", "Your accounts, and shared"): "what the portfolio holds",
-    ("screens/profile.js", "They will not be shown again."): "a warning: closing loses the codes",
     ("screens/projections.js", "saving … a month"): "a result worked out",
     ("screens/settings.js", "· needed by"): "a previous key's state: what still needs it",
     ("screens/transaction-dialog.js", "left out: counts"): "the transaction's state in a budget",
@@ -514,3 +511,31 @@ def test_no_screen_names_a_figure_for_the_password_minimum():
     for guide in ("welcome", "signup", "reset", "profile"):
         text = (paths.UI / "guides" / f"{guide}.md").read_text()
         assert "At least the minimum length" in text, guide
+
+
+def _setting_labels() -> dict[str, str]:
+    """The browser's labels of the settings, by key (components/setting-labels.js)."""
+    text = (paths.UI / "components" / "setting-labels.js").read_text()
+    return {
+        k: a or b for k, a, b in re.findall(r"^  (\w+): (?:'([^']*)'|\"([^\"]*)\"),$", text, re.M)
+    }
+
+
+def test_every_setting_the_server_can_refuse_has_its_screen_label():
+    """S12.15.4: a setting refused away from its field is followed by its label, the one its
+    Settings section shows: every setting a save takes (its secrets too, never one the server
+    keeps itself) has one, and each label is one the screens show."""
+    from moolakata import settings
+    from moolakata.ui.settings import SECRETS
+
+    labels = _setting_labels()
+    saved = {k for k, d in settings.DEFINITIONS.items() if not d.internal} | set(SECRETS)
+    assert set(labels) == saved, (saved - set(labels), set(labels) - saved)
+    shown = "\n".join(
+        p.read_text()
+        for p in [paths.UI / "screens" / "settings.js", *(paths.UI / "components").glob("*.js")]
+        if p.name != "setting-labels.js"
+    )
+    forms = ('"{}"', "'{}'", ">{}</label>")
+    missing = {k: w for k, w in labels.items() if not any(f.format(w) in shown for f in forms)}
+    assert not missing, f"labels no screen shows: {missing}"

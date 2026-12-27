@@ -8,7 +8,9 @@ reads every place those words are written for a person to read:
   comment;
 - the pages written whole: the help guides, the hand-written mockup (its screens and its guides)
   and the browser's own HTML;
-- the words the requirements and the link protocol quote: each span set in italics or in quotes.
+- the words the requirements and the link protocol quote: each span set in italics or in quotes;
+- our shell scripts' output: each string they write or pass on (`echo`, `printf`, `die`) and each
+  here-document (a usage, a body sent on), never a comment.
 
 A possessive ("the account's") is no contraction. A contraction found fails, named with its file
 and line. Words from outside (a standard's, a third party's) are allowed in OUTSIDE with their
@@ -211,6 +213,64 @@ def js_spans(s: str) -> list[tuple[int, str]]:
     return out
 
 
+# ---------- shell: its strings and here-documents, never a comment ----------
+
+# Our shell scripts without a `.sh` of their own.
+SHELL = ("web/check",)
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def shell_spans(s: str) -> list[tuple[int, str]]:
+    """Each quoted string of a script (what `echo`, `printf`, `die` or `say` write) and each
+    here-document's body, as (where it starts, its words); never a comment."""
+    out: list[tuple[int, str]] = []
+    waiting: list[str] = []  # the here-documents a line opened, their bodies after it
+    n, i = len(s), 0
+    while i < n:
+        c = s[i]
+        if c == "\n":
+            i += 1
+            for end in waiting:
+                start = i
+                while i < n:
+                    j = s.find("\n", i)
+                    j = n if j < 0 else j
+                    if s[i:j].strip() == end:
+                        out.append((start, s[start:i]))
+                        i = j + 1
+                        break
+                    i = j + 1
+                else:
+                    out.append((start, s[start:]))
+            waiting = []
+        elif c == "\\":
+            i += 2
+        elif c == "#" and (i == 0 or s[i - 1] in " \t\n;("):
+            j = s.find("\n", i)
+            i = n if j < 0 else j
+        elif c == "'":
+            j = s.find("'", i + 1)
+            j = n if j < 0 else j
+            out.append((i + 1, s[i + 1 : j]))
+            i = j + 1
+        elif c == '"':
+            j = i + 1
+            while j < n and s[j] != '"':
+                j += 2 if s[j] == "\\" else 1
+            out.append((i + 1, s[i + 1 : j]))
+            i = j + 1
+        elif s.startswith("<<", i) and not s.startswith("<<<", i):
+            m = HEREDOC.match(s, i)
+            if m:
+                waiting.append(m[2])
+                i = m.end()
+            else:
+                i += 2
+        else:
+            i += 1
+    return out
+
+
 # ---------- Markdown: the words it quotes ----------
 
 # A span may run on to the paragraph's next line, never past it.
@@ -244,6 +304,8 @@ def reader(name: str):
         return lambda text: [(0, text)]
     if name.startswith(QUOTED) and name.endswith(".md"):
         return quoted_spans
+    if name.endswith(".sh") or name in SHELL:
+        return shell_spans
     return None
 
 
@@ -353,6 +415,24 @@ html`<p>Don't ${cond ? "it's" : `that's ${"won't"}`} go.</p>`;
     ]
 
 
+def test_shell_strings_and_here_documents_are_read_but_not_comments():
+    text = """#!/usr/bin/env bash
+# It's a comment, and so is this: don't.
+echo "It's an echo."  # can't be read
+die 'That isn'
+cat <<'USAGE'
+A usage that can't be wrong.
+USAGE
+x=$# y=${#z} # won't be read either
+printf '%s\\n' "they're" >&2
+"""
+    assert _hits(text, sorted(shell_spans(text))) == [
+        Hit(3, "It's"),
+        Hit(6, "can't"),
+        Hit(9, "they're"),
+    ]
+
+
 def test_the_requirements_quoted_words_are_read_but_not_their_prose_or_code():
     text = (
         "The screen says *Can't reach the server*; prose that isn't quoted may stay.\n"
@@ -371,12 +451,16 @@ def test_a_file_is_read_by_where_it_is(tmp_path):
         "web/ui/guides/a.md": "It's a guide.\n",
         "docs/requirements/S1-a.md": "It's prose. *Can't* is quoted.\n",
         "docs/schema.md": "It's not read.\n",
+        "web/a.sh": "# It's a comment.\necho \"Don't.\"\n",
+        "web/check": 'echo "Won\'t."\n',
     }
     for name, text in files.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text)
     assert problems(scan(tmp_path, list(files))) == [
         "docs/requirements/S1-a.md:1: 'Can't' is a contraction: write it out",
+        "web/a.sh:2: 'Don't' is a contraction: write it out",
+        "web/check:1: 'Won't' is a contraction: write it out",
         "web/server/src/moolakata/a.py:1: 'It's' is a contraction: write it out",
         "web/ui/guides/a.md:1: 'It's' is a contraction: write it out",
         "web/ui/screens/a.js:1: 'Can't' is a contraction: write it out",

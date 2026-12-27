@@ -34,7 +34,7 @@ def test_a_symbol_is_kept_in_capitals_and_its_32_characters_counted_so(server):
                     symbol=symbol, quantity="1", price="10", fees="0")  # fmt: skip
 
     r = buy("ß" * 17)
-    assert _refused_at(r) == (422, [("symbol", "symbol-invalid", "At most 32 characters.")])
+    assert _refused_at(r) == (422, [("symbol", "symbol-too-long", "At most 32 characters.")])
     r = buy("ß" * 16)
     assert r.status_code == 200, r.text
     assert r.json()["symbol"] == "SS" * 16

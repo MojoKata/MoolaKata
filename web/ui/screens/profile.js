@@ -32,7 +32,7 @@ import { Draft, Record as Rec } from '../app/draft.js';
 import { openMenu } from '../kit/menu.js';
 import { Icon } from '../kit/icon.js';
 import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form.js';
-import { asFields, DAY } from './gifts.js';
+import { asFields, birthdayError, DAY } from './gifts.js';
 import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Action, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
@@ -155,10 +155,10 @@ export default function Profile() {
               'male',
               'Male',
             ]]} />
-            <${Field} label="Birthday" error=${rec.error('birthday') || rec.error('birthDay') ||
-              rec.error('birthMonth') || rec.error('birthYear')}><${Input}
-              value=${birthday} placeholder="YYYY-MM-DD" onInput=${(/** @type {string} */ v) =>
-                rec.inputAs('birthday', v, readBirthday)} /></${Field}>
+            <${Field} label="Birthday" error=${birthdayError(rec)}><${Input}
+              value=${birthday} placeholder="ex: Apr 12, 1979" onInput=${(
+                /** @type {string} */ v,
+              ) => rec.inputAs('birthday', v, readBirthday)} /></${Field}>
           </div>
           <${RecField} rec=${rec} name="alertEmails" label="Alert emails" options=${[
             ['each', 'Each alert'],
@@ -664,7 +664,7 @@ function RecoveryCodes({ close, codes, fresh }) {
   return html`
     <${Dialog} title=${fresh ? 'New Recovery Codes' : 'Two-Step Sign-In Is On'} close=${close}
       onSubmit=${() => saved && close(true)}
-      note="They will not be shown again."
+      note="They are shown only once."
       footer=${html`
         <button type="button" class="btn" onClick=${() =>
           navigator.clipboard?.writeText(text).then(() => toast('Copied'))}>Copy</button>

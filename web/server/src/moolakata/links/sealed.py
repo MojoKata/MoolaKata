@@ -10,14 +10,22 @@ a last-chunk flag, and its associated data naming the link, the file and the chu
 chunk reordered, dropped or cut off, or a file renamed onto another, fails to open. This is the
 AES-GCM-HKDF streaming construction, built on `cryptography`.
 
-A file a source sends is sealed the same way each time it is asked for (`seal_file`): its
-one-time key, salt and nonce prefix are derived from a secret of the source's, the copy's key,
-the direction, the file's id and the SHA-256 of its plain bytes, so the sealed SHA-256 the
-change's registry names (link-protocol.md §4.4) is that of every copy of it sent. Only the same
-plain bytes are ever sealed under the same key and nonces, so nothing more is learned than that
-the same file was sent again, which its id says already."""
+Each field a key is derived from, and the associated data, is length-prefixed (4 bytes,
+big-endian), so no two lists of fields read as the same bytes.
 
+A file a source sends is sealed the same way each time it is asked for (`seal_file`): its
+one-time key, salt and nonce prefix are derived from a sealing secret of the source's (derived
+from its link key for this alone, `sealing_secret`), the copy's key, the direction, the file's
+id and the SHA-256 of its plain bytes, so the sealed SHA-256 the change's registry names
+(link-protocol.md §4.4) is that of every copy of it sent. The bytes are checked against that
+SHA-256 before anything is sealed, so only the same plain bytes are ever sealed under the same
+key and nonces, and nothing more is learned than that the same file was sent again, which its id
+says already. A one-time key or a copy key of low order, whose exchange is all zeros, is a
+SealError, never a key."""
+
+import hashlib
 import os
+import re
 import secrets
 import struct
 from collections.abc import Iterable, Iterator
@@ -55,6 +63,22 @@ def random_name(suffix: str = "") -> str:
     return name + suffix
 
 
+# A file's id as a name on disk: letters, digits, `_` and `-`, never a dot or a slash, so it
+# names a file in its folder and nothing outside it. Ids are a prefix, `_` and 26 digits
+# (schema.md §2); 64 leaves room and no more.
+FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def staged_name(file_id: str) -> str:
+    """A fetched file's name in the hand-off's `files/` (S11.9.1): its file id itself, so the
+    file is found by its id with no name kept for it, and a name on disk leads to its record.
+    An id that is not safe as a name is a SealError (a registry with one is refused before it
+    is read, `changes.required`)."""
+    if not isinstance(file_id, str) or not FILE_ID.fullmatch(file_id):
+        raise SealError("a file id that is not a name a file can have")
+    return file_id + ".mkr"
+
+
 def sealed_size(plain: int) -> int:
     """How long a sealed file of `plain` bytes is: the header, and a tag for each chunk, the
     last of which is never full (an empty one follows a whole last chunk)."""
@@ -70,7 +94,33 @@ def max_receipt() -> int:
 
 
 class SealError(Exception):
-    """A sealed file that doesn't open: tampered with, cut off, or not this copy's."""
+    """A sealed file that does not open: tampered with, cut off, or not this copy's; or bytes
+    that are not the content they are sealed as."""
+
+
+def fields(*parts: bytes) -> bytes:
+    """Fields joined so they read back one way: each its length (4 bytes, big-endian), then its
+    bytes."""
+    return b"".join(struct.pack(">I", len(x)) + x for x in parts)
+
+
+def _exchange(private: X25519PrivateKey, public: bytes) -> bytes:
+    """The X25519 exchange with a public key as sent: one that is not 32 bytes, or of low
+    order (its exchange all zeros, which the library refuses), is a SealError."""
+    try:
+        return private.exchange(X25519PublicKey.from_public_bytes(public))
+    except ValueError:
+        raise SealError("a key that is not a usable X25519 public key") from None
+
+
+def usable_public(public: bytes) -> bool:
+    """Whether a copy key sent by a peer can be sealed to: a trial exchange with a key made
+    for it."""
+    try:
+        _exchange(X25519PrivateKey.generate(), public)
+    except SealError:
+        return False
+    return True
 
 
 def _key(shared: bytes, salt: bytes, label: bytes) -> AESGCM:
@@ -83,7 +133,7 @@ def _nonce(prefix: bytes, n: int, last: bool) -> bytes:
 
 
 def _aad(link_id: str, name: str, n: int) -> bytes:
-    return f"{link_id}\n{name}\n{n}".encode()
+    return fields(link_id.encode(), name.encode(), struct.pack(">I", n))
 
 
 def _chunks(data: Iterable[bytes]) -> Iterator[bytes]:
@@ -114,7 +164,7 @@ def seal(
         made = HKDF(algorithm=hashes.SHA256(), length=71, salt=None, info=SEEDED).derive(seed)
         eph = X25519PrivateKey.from_private_bytes(made[:32])
         salt, prefix = made[32:64], made[64:71]
-    aead = _key(eph.exchange(X25519PublicKey.from_public_bytes(public)), salt, label)
+    aead = _key(_exchange(eph, public), salt, label)
     yield (
         MAGIC
         + eph.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
@@ -131,21 +181,35 @@ def seal(
 
 
 SEEDED = b"moolakata link file seal"
+SECRET = b"moolakata link file seal secret"
+
+
+def sealing_secret(link_private: bytes) -> bytes:
+    """The source's secret its files' sealing is derived from: its own, derived from its
+    link key's private bytes, so the signing key is never itself a key's input elsewhere."""
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=SECRET).derive(link_private)
 
 
 def seed_of(secret: bytes, public: bytes, way: str, file_id: str, sha256: str) -> bytes:
-    """What a file's sealing is derived from: a secret of the source's, the copy's key it is
-    sealed to, the direction, the file's id and the SHA-256 of its plain bytes. Another file,
-    another copy or another content is sealed under other keys."""
-    info = b"\n".join([SEEDED, public, way.encode(), file_id.encode(), sha256.encode()])
+    """What a file's sealing is derived from: the source's sealing secret, the copy's key it is
+    sealed to, the direction, the file's id and the SHA-256 of its plain bytes, each field
+    length-prefixed. Another file, another copy or another content is sealed under other
+    keys."""
+    info = fields(SEEDED, public, way.encode(), file_id.encode(), sha256.encode())
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(secret)
 
 
 def seal_file(
     public: bytes, way: str, file_id: str, sha256: str, secret: bytes, data: Iterable[bytes]
 ) -> Iterator[bytes]:
-    """A file a source sends, sealed to the copy's key the same way each time (`seed_of`)."""
-    return seal(public, FILE, way, file_id, data, seed_of(secret, public, way, file_id, sha256))
+    """A file a source sends, sealed to the copy's key the same way each time (`seed_of`).
+    Its bytes are read whole first (a receipt is at most 25 MB) and checked against the
+    SHA-256 its sealing is derived from: other bytes are a SealError, and nothing is sealed,
+    so two contents are never sealed under one key and its nonces."""
+    plain = b"".join(data)
+    if hashlib.sha256(plain).hexdigest() != sha256:
+        raise SealError("the file's bytes are not the content it is sealed as")
+    return seal(public, FILE, way, file_id, [plain], seed_of(secret, public, way, file_id, sha256))
 
 
 def open_sealed(
@@ -156,12 +220,11 @@ def open_sealed(
     head = f.read(HEADER)
     if len(head) != HEADER or head[:4] != MAGIC:
         raise SealError("not a sealed file")
-    eph = X25519PublicKey.from_public_bytes(head[4:36])
     salt, prefix = head[36:68], head[68:75]
     (size,) = struct.unpack(">I", head[75:79])
     if size != CHUNK:
         raise SealError("an unknown chunk size")
-    aead = _key(private.exchange(eph), salt, label)
+    aead = _key(_exchange(private, head[4:36]), salt, label)
     n = 0
     block = f.read(CHUNK + TAG)
     while True:

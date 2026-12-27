@@ -53,7 +53,7 @@ web/dev.sh <command>
                a CI run's job times against the budget, and how evenly its parts split
   ci-durations [RUN...] [--pr N] [--last K]
                what each test took in CI runs (by default main's last 5), averaged into
-               tests/durations.json (the parts' split when main's runs' can't be had)
+               tests/durations.json (the parts' split when main's runs' cannot be had)
   mutate       a mutation run over modules, in a worktree of HEAD in web/.dev/mutate (run,
                preflight, summary, check, record; the CI baseline: testrun, testmap, plan,
                export, gather, baseline, stale)

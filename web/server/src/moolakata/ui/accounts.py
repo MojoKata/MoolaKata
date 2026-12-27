@@ -340,7 +340,7 @@ def _check(body: AccountRecord, sent: set[str] | None = None) -> list[FieldError
     new = sent is None
     named = new or "name" in sent
     if named:
-        errors += text_problems("name", "name-invalid", body.name, 80)
+        errors += text_problems("name", "name", body.name, 80)
     if new and body.type not in ACCOUNT_TYPES:
         errors.append(FieldError("type", "type-invalid", "Must be an account type."))
     if body.mask and not (len(body.mask) == 4 and body.mask.isdigit()):

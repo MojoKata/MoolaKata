@@ -902,17 +902,19 @@ def test_a_trades_quantity_is_more_than_none_made_or_changed(server, frozen):
         t = add(c, brk, "-100.00", "2026-10-02", kind=kind, symbol="VTI", quantity="5",
                 price="20", fees="0")  # fmt: skip
         path = f"/ui/api/transactions/{t['id']}"
-        none = ("quantity", "trade-incomplete", words)
-        less = ("quantity", "quantity-invalid", "Must be more than none.")
+        none = ("quantity", "quantity-required", words)
+        less = ("quantity", "quantity-not-positive", "Must be more than none.")
         # A blank is missing; a 0 is given, and wrong (R3.11).
         for value, want in (("0", less), (None, none), ("-5", less)):
             assert _errors(edit(c, "Txn", path, quantity=value)) == [want], (kind, value)
         r = make(c, "Txn", accountId=brk, date="2026-10-02", amount="-100.00", kind=kind,
                  symbol="VTI", quantity="-5", price="20", fees="0")  # fmt: skip
-        assert _errors(r) == [("quantity", "quantity-invalid", "Must be more than none.")], kind
+        assert _errors(r) == [("quantity", "quantity-not-positive", "Must be more than none.")], (
+            kind
+        )
     cash = add(c, brk, "500.00", "2026-10-02", kind="deposit")
     r = edit(c, "Txn", f"/ui/api/transactions/{cash['id']}", kind="buy", fees="0")
-    assert _errors(r) == [("symbol", "trade-incomplete", words), none]
+    assert _errors(r) == [("symbol", "symbol-required", words), none]
 
 
 def test_only_a_split_has_a_ratio_and_a_split_is_a_corporate_action(server, frozen):
@@ -1105,8 +1107,9 @@ def test_a_kind_changed_is_checked_where_it_may_be(server, frozen):
     chk = new_account(c)["id"]
     t = add(c, chk, "10.00", "2026-09-01", kind="deposit")
     path = f"/ui/api/transactions/{t['id']}"
-    for kind, code in (("capital-gain", "kind-not-for-account"), ("split", "corporate-kind"),
-                       ("reinvest", "kind-not-for-account")):  # fmt: skip
+    for kind, code in (("capital-gain", "capital-gain-needs-investing"),
+                       ("split", "corporate-kind"),
+                       ("reinvest", "kind-needs-investing")):  # fmt: skip
         r = edit(c, "Txn", path, kind=kind)
         assert [(e["field"], e["code"]) for e in r.json()["errors"]][:1] == [("kind", code)], kind
 

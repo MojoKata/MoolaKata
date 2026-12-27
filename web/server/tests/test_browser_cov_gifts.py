@@ -737,7 +737,7 @@ def test_a_person_already_here_is_used_and_another_is_added_then_deleted(browser
     page.click('button:has-text("Add Person")')
     page.fill(f"{DIALOG} #f-name", "Pia Gifts")
     choose(page, f"{DIALOG} #f-sex", "female")
-    page.fill(f"{DIALOG} #f-birthday", "2016-03-05")
+    page.fill(f"{DIALOG} #f-birthday", "Mar 5, 2016")
     page.click(SAVE)
     wait(page, f'{SAVED_TOAST}:has-text("Pia Gifts added")', problems)
     pia = person_id(h, "Pia Gifts")

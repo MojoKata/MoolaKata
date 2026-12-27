@@ -4,12 +4,14 @@
 import {
   addDays,
   addMonths,
+  birthdayText,
   dateText,
   daysIn,
   isoOf,
   monthGrid,
   moveDay,
   outside,
+  readBirthday,
   readDate,
   readTime,
   timeText,
@@ -242,4 +244,35 @@ Deno.test("the time picker's hours, and where each key moves its time", async ()
     1425,
     0,
   ]);
+});
+
+Deno.test('a birthday is typed as one field, each problem of it said (S10.10.1, R3.11)', () => {
+  const v = (
+    /** @type {number | null} */ month,
+    /** @type {number | null} */ day,
+    /** @type {number | null} */ y = null,
+  ) => ({
+    value: { month, day, year: y },
+  });
+  equal(readBirthday(''), v(null, null), 'blank is none');
+  equal(readBirthday('  '), v(null, null));
+  equal(readBirthday('Mar 14'), v(3, 14));
+  equal(readBirthday('march 14, 1979'), v(3, 14, 1979));
+  equal(readBirthday('14 Mar 1979'), v(3, 14, 1979));
+  equal(readBirthday('Sept. 5'), v(9, 5));
+  equal(readBirthday('Feb 29'), v(2, 29), 'no year: a day February has');
+  equal(readBirthday('Feb 29, 2000'), v(2, 29, 2000));
+  equal(readBirthday('14'), { problems: ['Must have a month.'] });
+  equal(readBirthday('Mar'), { problems: ['Must have a day.'] });
+  equal(readBirthday('1979'), { problems: ['Must have a month.', 'Must have a day.'] });
+  equal(readBirthday('someday'), { problems: ['Must have a month.', 'Must have a day.'] });
+  equal(readBirthday('Feb 30'), { problems: ['Must be a day that month has.'] });
+  equal(readBirthday('Feb 29, 2001'), { problems: ['Must be a day that month has.'] });
+  equal(readBirthday('Apr 31'), { problems: ['Must be a day that month has.'] });
+  equal(readBirthday('Mar 0'), { problems: ['Must be a day that month has.'] });
+  equal(readBirthday('Mar 14 soon'), { problems: ['Must be a birthday such as Mar 14, 1979.'] });
+  equal(readBirthday('Mrch 14'), { problems: ['Must have a month.'] }, 'a misspelled month');
+  equal(birthdayText(1979, 3, 14), 'Mar 14, 1979');
+  equal(birthdayText(null, 10, 20), 'Oct 20');
+  equal(birthdayText(1979, null, null), '');
 });

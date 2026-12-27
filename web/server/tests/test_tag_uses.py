@@ -67,6 +67,14 @@ def test_a_tag_deleted_comes_off_everything_that_carried_it(server):
     assert uses(jane) == {"work": 0}
 
 
+# Each problem its own code (S13.8.3).
+TAG_CODES = {
+    "This field is required.": "tag-required",
+    "At most 40 characters.": "tag-too-long",
+    "Must not have a comma.": "tag-has-comma",
+}
+
+
 @pytest.mark.parametrize(
     ("name", "words"),
     [
@@ -86,7 +94,7 @@ def test_a_tag_blank_too_long_or_with_a_comma_is_refused_at_its_name(server, nam
     r = jane.post("/ui/api/save", json={"ops": [op]})
     assert r.status_code == 422
     [error] = r.json()["errors"]
-    assert (error["field"], error["code"], error["message"]) == ("name", "tag-invalid", words)
+    assert (error["field"], error["code"], error["message"]) == ("name", TAG_CODES[words], words)
 
 
 def test_a_tag_made_twice_is_refused_and_only_those_the_user_sees_are_taken(unscoped):
