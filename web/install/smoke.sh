@@ -189,7 +189,7 @@ def post(path, form):
 status, text = post("/welcome", {})
 token = re.search(r"name=\"token\" value=\"([^\"]+)\"", text).group(1)
 words = re.findall(r"<b>([a-z]+)</b>", text.split("class=\"words\"")[1].split("</div></div>")[0])
-status, text = post("/welcome/check", {"token": token})
+status, text = post("/welcome/check", {"token": token, "kept": "yes"})
 picks = [int(n) for n in re.findall(r"name=\"word(\d+)\"", text)]
 status, text = post("/welcome/vault", {"token": token, **{f"word{n}": words[n - 1] for n in picks}})
 assert status == 303 and len(words) == 12 and len(picks) == 3, (status, text[:300])
