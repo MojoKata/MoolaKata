@@ -8,8 +8,9 @@ receipt is never held whole in memory.
 The file's key is HKDF-SHA256 over the X25519 exchange between the one-time key and the
 receipts key, with the salt, under a label naming what it is. Each chunk's nonce is the prefix,
 a 4-byte counter and a last-chunk flag, so a chunk can't be reordered, dropped or cut off
-unnoticed; the associated data names the file and the chunk's number, so a file renamed or
-copied onto another fails to open. This is the AES-GCM-HKDF streaming construction, built on
+unnoticed; the associated data names the file and the chunk's number, each field
+length-prefixed (4 bytes, big-endian) so they read back one way, and a file renamed or copied
+onto another fails to open. This is the AES-GCM-HKDF streaming construction, built on
 the `cryptography` library alone.
 """
 
@@ -49,7 +50,9 @@ def _nonce(prefix: bytes, counter: int, last: bool) -> bytes:
 
 
 def _aad(name: str, counter: int) -> bytes:
-    return f"{name}\x1f{counter}".encode()
+    # Each field its length first, never joined by a separator a name could hold (S11.9.6.3).
+    raw = name.encode()
+    return struct.pack(">I", len(raw)) + raw + struct.pack(">I", counter)
 
 
 def seal(

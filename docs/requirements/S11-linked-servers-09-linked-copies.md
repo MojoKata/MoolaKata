@@ -165,8 +165,9 @@
       3. **Chunks**: each 64 KiB chunk is sealed with AES-256-GCM. Its nonce is the prefix, a
          4-byte chunk counter and a last-chunk flag, so a chunk cannot be reordered, dropped or
          cut off unnoticed. The associated data names the link, the receipt or change, and the
-         chunk's number, each length-prefixed; a household's own receipt's names its file's id and the chunk's
-         number. So a file renamed or copied onto another receipt fails to open.
+         chunk's number; a household's own receipt's names its file's id and the chunk's number;
+         each field length-prefixed. So a file renamed or copied onto another receipt fails to
+         open.
       4. This server keeps each file's name and the length and SHA-256 of its sealed blob,
          from the registry (S11.9.1), and checks each blob against them as it arrives; it
          never opens one. The copy's worker keeps each file's type, length and plaintext
