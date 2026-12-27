@@ -9,7 +9,7 @@ import time
 
 import httpx
 import pytest
-from browser import PASSWORD, client, made, open_page, start, stop, unlocked, wait
+from browser import PASSWORD, client, made, open_page, pass_on, start, stop, unlocked, wait
 from edits import change, make, save_settings
 from jscoverage import keep
 
@@ -456,7 +456,7 @@ def test_a_locked_server_says_why_its_last_unlock_failed(tmp_path, browser):
             if route.request.method != "GET":
                 route.continue_()
                 return
-            got = route.fetch()
+            got = pass_on(route)
             body = {**got.json(), "error": "the database file is not this server's"}
             route.fulfill(response=got, body=json.dumps(body))
 
