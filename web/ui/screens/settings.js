@@ -500,8 +500,8 @@ function Prices() {
           `
           : null}${v.unknownElsewhere
           ? v.unknown.length
-            ? html`<p class="small dim">and ${v.unknownElsewhere} more in others' accounts</p>`
-            : html`<p class="small dim">${v.unknownElsewhere} in others' accounts</p>`
+            ? html`<p class="small dim">and ${v.unknownElsewhere} more in unshared accounts</p>`
+            : html`<p class="small dim">${v.unknownElsewhere} in unshared accounts</p>`
           : null}
       `
       : null

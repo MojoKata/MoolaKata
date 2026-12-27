@@ -19,7 +19,8 @@ trade.
 Held or watched symbols that every enabled source serving their kind was asked for at the last
 daily refresh, and none knew: a typing mistake, or a fund the sources do not list. Each leaves the
 list once a source gives it a price, or once nobody holds or watches it. Only symbols in accounts
-you can see, on your own Watchlist, and the benchmarks, are named; the rest are counted.
+you can see, on your own Watchlist, and the benchmarks, are named; the rest are counted, as
+*in unshared accounts*: accounts not shared with you.
 
 ## Add Source
 
