@@ -116,10 +116,14 @@ class Copies:
 
     def opened(self, link_id: str, blob: str, file_id: str):
         """A staged file's plain bytes, chunk by chunk, each checked as it opens; None for a
-        blob not named as its id names it (S11.9.1)."""
+        blob not named by its id (S11.9.1)."""
         from . import sealed
 
-        if link_id not in self.privates or blob != sealed.staged_name(file_id):
+        if (
+            link_id not in self.privates
+            or not sealed.FILE_ID.fullmatch(file_id or "")
+            or blob != sealed.staged_name(file_id)
+        ):
             return None
         path = self.folders[link_id]["handoff"] / "files" / blob
         f = open(path, "rb")  # noqa: SIM115 - closed when its chunks end
@@ -207,13 +211,17 @@ def _wipe(raw: bytearray) -> None:
 
 
 def _blobs(files) -> dict[str, str]:
-    """The staged files the server says have arrived: by id, the blob's name, which is the
-    one its id gives (S11.9.1), so no other file of the folder is opened in its place."""
-    from .sealed import staged_name
+    """The staged files the server says have arrived: by id, the blob's name, which is its id
+    itself (S11.9.1), so no other file of the folder is opened in its place."""
+    from .sealed import FILE_ID
 
     if not isinstance(files, dict):
         return {}
-    return {str(k): v for k, v in files.items() if v == staged_name(str(k))}
+    return {
+        k: v
+        for k, v in files.items()
+        if isinstance(k, str) and FILE_ID.fullmatch(k) and v == k + ".mkr"
+    }
 
 
 class Streams:

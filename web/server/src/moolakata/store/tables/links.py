@@ -188,7 +188,7 @@ LinkSent = exception(
 # the source and name, the sealed length and SHA-256 of the blob that crosses, the change
 # that last named it, and while it has not arrived, since when (none once it has arrived and
 # checked), how many tries and why the last failed. Its blob, under the hand-off's files/, is
-# named from its id (links/sealed.py `staged_name`), so no name is kept for it. Removed when
+# named by its id (links/sealed.py `staged_name`), so no name is kept for it. Removed when
 # the registry removes it, with everything a full change no longer names, and with its copy:
 # part of the linked copy (schema.md §4.4.3).
 LinkFile = exception(

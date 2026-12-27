@@ -96,10 +96,14 @@ def _hex64(v) -> bool:
 def _fetch_ok(f) -> bool:
     """A file a registry names to fetch: its id, its name, and the sealed length and SHA-256 of
     the blob that crosses (link-protocol.md §4.4)."""
+    from .sealed import FILE_ID
+
     return (
         isinstance(f, dict)
         and isinstance(f.get("id"), str)
-        and bool(f["id"])
+        # Its id names its staged blob on disk (S11.9.1): one that is not safe as a name is
+        # refused with the registry.
+        and bool(FILE_ID.fullmatch(f["id"]))
         and isinstance(f.get("name"), str)
         and _whole(f.get("sealedLength"))
         and f["sealedLength"] >= 0
@@ -128,7 +132,10 @@ def required(change: dict) -> None:
         raise ChangeError(f"Change {seq} has an item with no version or no owner.")
     fetch = change.get("fetch") or []
     if not isinstance(fetch, list) or not all(_fetch_ok(f) for f in fetch):
-        raise ChangeError(f"Change {seq} names a file to fetch with no sealed length or hash.")
+        raise ChangeError(
+            f"Change {seq} names a file to fetch that is not whole: each needs an id that can name"
+            " a file, and its sealed length and hash."
+        )
     gone = change.get("filesRemoved") or []
     if not isinstance(gone, list) or not all(isinstance(x, str) for x in gone):
         raise ChangeError(f"Change {seq} names a file removed by no id.")

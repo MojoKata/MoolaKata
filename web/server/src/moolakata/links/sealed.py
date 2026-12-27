@@ -25,6 +25,7 @@ SealError, never a key."""
 
 import hashlib
 import os
+import re
 import secrets
 import struct
 from collections.abc import Iterable, Iterator
@@ -62,13 +63,20 @@ def random_name(suffix: str = "") -> str:
     return name + suffix
 
 
+# A file's id as a name on disk: letters, digits, `_` and `-`, never a dot or a slash, so it
+# names a file in its folder and nothing outside it. Ids are a prefix, `_` and 26 digits
+# (schema.md §2); 64 leaves room and no more.
+FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
 def staged_name(file_id: str) -> str:
-    """A fetched file's name in the hand-off's `files/` (S11.9.1), made from its id: one id is
-    always one name, so the file is found by its id with no name kept for it, and the name, a
-    SHA-256 of the id, says nothing of what it holds nor when it was made (an id carries its
-    time)."""
-    # 24 hex digits, as a random name has: a length no requirement names.
-    return hashlib.sha256(file_id.encode()).hexdigest()[:24] + ".mkr"  # pragma: no mutate
+    """A fetched file's name in the hand-off's `files/` (S11.9.1): its file id itself, so the
+    file is found by its id with no name kept for it, and a name on disk leads to its record.
+    An id that is not safe as a name is a SealError (a registry with one is refused before it
+    is read, `changes.required`)."""
+    if not isinstance(file_id, str) or not FILE_ID.fullmatch(file_id):
+        raise SealError("a file id that is not a name a file can have")
+    return file_id + ".mkr"
 
 
 def sealed_size(plain: int) -> int:
@@ -173,6 +181,13 @@ def seal(
 
 
 SEEDED = b"moolakata link file seal"
+SECRET = b"moolakata link file seal secret"
+
+
+def sealing_secret(link_private: bytes) -> bytes:
+    """The source's secret its files' sealing is derived from: its own, derived from its
+    link key's private bytes, so the signing key is never itself a key's input elsewhere."""
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=SECRET).derive(link_private)
 
 
 def seed_of(secret: bytes, public: bytes, way: str, file_id: str, sha256: str) -> bytes:
@@ -182,13 +197,6 @@ def seed_of(secret: bytes, public: bytes, way: str, file_id: str, sha256: str) -
     keys."""
     info = fields(SEEDED, public, way.encode(), file_id.encode(), sha256.encode())
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(secret)
-SECRET = b"moolakata link file seal secret"
-
-
-def sealing_secret(link_private: bytes) -> bytes:
-    """The source's secret its files' sealing is derived from: its own, derived from its
-    link key's private bytes, so the signing key is never itself a key's input elsewhere."""
-    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=SECRET).derive(link_private)
 
 
 def seal_file(
