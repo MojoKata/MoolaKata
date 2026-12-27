@@ -781,6 +781,18 @@ def _opened(path, key, label: str | None = None) -> bytes:
     return b"".join(files.open_stream(path, key, "f", **extra))
 
 
+def test_a_files_associated_data_is_its_fields_each_length_prefixed():
+    """S11.9.6.3: a chunk's associated data is the file's name and the chunk's number, each its
+    length first (4 bytes, big-endian), so a name that holds any byte, a separator included,
+    still reads back one way."""
+    import struct
+
+    from moolakata.keys import files
+
+    assert files._aad("Rcpt_01", 3) == struct.pack(">I", 7) + b"Rcpt_01" + struct.pack(">I", 3)
+    assert files._aad("a\x1f1", 2) != files._aad("a", 12)
+
+
 def test_a_file_of_exactly_one_chunk_is_one_last_chunk(tmp_path):
     """S11.9.6.3: a full chunk goes out as not-last only once more follows, so a file of exactly
     64 KiB is its header and one chunk, flagged last."""
