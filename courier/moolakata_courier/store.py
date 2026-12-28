@@ -71,14 +71,16 @@ STEPS: list[str] = [
     """,
     # Mail (S19.7.3, S19.3.5.1): the server's address its emails' links must be at, held from
     # the first call that names it until Courier is paired again, and the most emails a day the
-    # server last asked for, under Courier's own cap.
+    # server last asked for, under Courier's own cap: one row a store (its unique index on a
+    # constant).
     """
-    CREATE TABLE mailServer (
-        id INTEGER PRIMARY KEY CHECK (id = 1),
+    CREATE TABLE MailServer (
+        id TEXT PRIMARY KEY CHECK (id GLOB 'MlSrv_*' AND length(id) = 32),
         address TEXT,
         addressAt TEXT,
         most INTEGER NOT NULL
-    );
+    ) WITHOUT ROWID;
+    CREATE UNIQUE INDEX MailServerOne ON MailServer ((0));
     """,
 ]
 

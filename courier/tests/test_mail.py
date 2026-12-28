@@ -251,7 +251,10 @@ def test_the_server_can_only_lower_the_daily_cap(mailer, clock, smtp):
     start = dt.datetime.fromtimestamp(clock.t, dt.UTC)
     for n in range(5):
         at = (start - dt.timedelta(hours=2) + dt.timedelta(seconds=n)).isoformat()
-        c.store.write("INSERT INTO mail_sent VALUES (?, ?, ?)", (f"Email_{n}", at, "250 ok"))
+        c.store.write(
+            "INSERT INTO MailSent VALUES (?, ?, ?, ?)",
+            (store.new_id("MlSnt"), f"Email_{n}", at, "250 ok"),
+        )
     out = call(c, server, clock, port=port, most=5)[1]
     assert out["result"] == "try-again" and out["capped"] is True and out["cap"] == 5
     assert "daily send cap of 5 messages" in out["why"] and smtp.messages == []

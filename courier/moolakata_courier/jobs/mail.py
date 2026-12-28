@@ -78,25 +78,31 @@ def _text(v, name: str, most: int, need: bool = True) -> str | None:
 def held(c) -> tuple[str | None, int]:
     """The server's address Courier holds for links, if any, and the most emails a day it last
     asked for (CAP until it asks)."""
-    rows = c.store.rows("SELECT address, most FROM mailServer WHERE id = 1")
+    rows = c.store.rows("SELECT address, most FROM MailServer")
     return (rows[0][0], rows[0][1]) if rows else (None, CAP)
 
 
 def _hold(c, now: dt.datetime, m: Mail, address: str | None, most: int) -> None:
     """The first address a call names is held until Courier is paired again, which deletes the
-    store (S19.5.5); the most a day follows each call."""
-    if m.address and not address:
+    store (S19.5.5); the most a day follows each call. One row a store."""
+    take = bool(m.address and not address)
+    if not take and m.most == most:
+        return
+    changed = c.store.write(
+        "UPDATE MailServer SET most = ?, "
+        "address = CASE WHEN ? THEN ? ELSE address END, "
+        "addressAt = CASE WHEN ? THEN ? ELSE addressAt END",
+        (m.most, take, m.address, take, now.isoformat()),
+    )
+    if not changed:
         c.store.write(
-            "INSERT INTO mailServer (id, address, addressAt, most) VALUES (1, ?, ?, ?) "
-            "ON CONFLICT (id) DO UPDATE SET address = excluded.address, "
-            "addressAt = excluded.addressAt, most = excluded.most",
-            (m.address, now.isoformat(), m.most),
-        )
-    elif m.most != most:
-        c.store.write(
-            "INSERT INTO mailServer (id, most) VALUES (1, ?) "
-            "ON CONFLICT (id) DO UPDATE SET most = excluded.most",
-            (m.most,),
+            "INSERT INTO MailServer (id, address, addressAt, most) VALUES (?, ?, ?, ?)",
+            (
+                new_id("MlSrv"),
+                m.address if take else None,
+                now.isoformat() if take else None,
+                m.most,
+            ),
         )
 
 
