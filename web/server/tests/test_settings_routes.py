@@ -69,8 +69,8 @@ def test_a_save_answers_a_setting_as_it_now_stands(admin_client):
         "key": "serverName",
         "value": "doe-away",
     }
-    assert _answered(save_settings(admin_client, {"smtpPassword": "app password"})) == {
-        "key": "smtpPassword",
+    assert _answered(save_settings(admin_client, {"bitcoinPassword": "app password"})) == {
+        "key": "bitcoinPassword",
         "value": None,
     }
 
@@ -78,8 +78,8 @@ def test_a_save_answers_a_setting_as_it_now_stands(admin_client):
 def test_a_password_setting_is_text_or_none(admin_client):
     """S14.4: a password is a string of 1 to 500 characters, or none to remove it."""
     for bad in ("", 7, "x" * 501):
-        e = _error(save_settings(admin_client, {"smtpPassword": bad}), 422)
-        want = ("smtpPassword", "password-invalid", "Must be a password, or none.")
+        e = _error(save_settings(admin_client, {"bitcoinPassword": bad}), 422)
+        want = ("bitcoinPassword", "password-invalid", "Must be a password, or none.")
         assert (e["field"], e["code"], e["message"]) == want
 
 
@@ -101,17 +101,17 @@ def test_a_password_settings_row_holds_no_copy_of_it(server, admin_client):
     from moolakata.store.entities.core import Setting
     from moolakata.ui import settings as settings_ui
 
-    assert save_settings(admin_client, {"smtpPassword": "app password"}).status_code == 200
-    row = _row(server, "smtpPassword")
+    assert save_settings(admin_client, {"bitcoinPassword": "app password"}).status_code == 200
+    row = _row(server, "bitcoinPassword")
     assert row.value == "null"
     assert not any("app password" in str(v) for v in vars(row).values())
-    held = Setting(updatedById=SYSTEM, id=row.id, key="smtpPassword", value='"app password"')
-    assert settings_ui._setting_current(None, held) == {"key": "smtpPassword", "value": None}
+    held = Setting(updatedById=SYSTEM, id=row.id, key="bitcoinPassword", value='"app password"')
+    assert settings_ui._setting_current(None, held) == {"key": "bitcoinPassword", "value": None}
 
 
 def test_a_password_of_500_characters_is_kept(admin_client):
     """S14.4: 500 characters is the longest a password may be, and it is kept."""
-    assert save_settings(admin_client, {"smtpPassword": "x" * 500}).status_code == 200
+    assert save_settings(admin_client, {"bitcoinPassword": "x" * 500}).status_code == 200
 
 
 def test_a_setting_records_who_saved_it(server, admin_client):
@@ -123,9 +123,9 @@ def test_a_setting_records_who_saved_it(server, admin_client):
 
     with server.db.read(unscoped="test") as s:
         admin = s.scalars(select(User.id).where(User.username == "admin")).one()
-    assert save_settings(admin_client, {"smtpPassword": "app password"}).status_code == 200
+    assert save_settings(admin_client, {"bitcoinPassword": "app password"}).status_code == 200
     assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
-    assert _row(server, "smtpPassword").updatedById == admin
+    assert _row(server, "bitcoinPassword").updatedById == admin
     assert _row(server, "serverName").updatedById == admin
 
 
@@ -182,11 +182,13 @@ def test_a_settings_change_is_recorded_for_admins_with_every_field_it_changed(se
     import json
 
     from sqlalchemy import select
+    from standin_courier import paired_courier, sealed
 
     from moolakata.store.entities.core import Activity
     from moolakata.store.entities.users import User
 
-    first = {"smtpHost": "smtp.home.lan", "smtpPassword": "app password"}
+    paired_courier(server)
+    first = {"smtpHost": "smtp.home.lan", "smtpPassword": sealed("smtp.home.lan")}
     assert save_settings(admin_client, first).status_code == 200
     moved = {"smtpHost": "mail.home.lan", "serverName": "doe-home"}
     assert save_settings(admin_client, moved).status_code == 200
@@ -198,17 +200,22 @@ def test_a_settings_change_is_recorded_for_admins_with_every_field_it_changed(se
         (["serverName", "smtpHost", "smtpPassword"], admin, True),
         (["smtpHost", "smtpPassword"], admin, True),
     ]
+    # The section names the password as the old host's until one is sealed for the new.
+    password = admin_client.get("/ui/api/settings/email").json()["password"]
+    assert password["host"] == "smtp.home.lan"
 
 
 def test_the_hosts_the_server_may_reach_follow_a_saved_host_or_bitcoin_setting(
     server, admin_client
 ):
-    """S13.5: the egress guard allows what Settings name, from the save that names it: the
-    mail server, and, once a wallet exists, the bitcoin explorer an admin chose."""
+    """S13.5: the egress guard allows what Settings name, from the save that names it: once a
+    wallet exists, the bitcoin explorer an admin chose; never the mail server, which only
+    Courier reaches (S19.7.3)."""
     from test_accounts import new_account
 
     assert save_settings(admin_client, {"smtpHost": "smtp.home.lan"}).status_code == 200
-    assert "smtp.home.lan" in server.guard.snapshot()[0]
+    hosts, named = server.guard.snapshot()
+    assert "smtp.home.lan" not in hosts and "smtp" not in named
     new_account(admin_client, name="Cold storage", type="crypto-wallet")
     assert "esplora.home.lan" not in server.guard.snapshot()[0]
     url = {"bitcoinEsploraUrl": "https://esplora.home.lan/api"}
@@ -462,7 +469,7 @@ def test_the_key_test_says_which_part_fails(server, admin_client, monkeypatch):
     from moolakata.keys import master
     from moolakata.keys import secrets as sealing
 
-    assert save_settings(admin_client, {"smtpPassword": "app password"}).status_code == 200
+    assert save_settings(admin_client, {"bitcoinPassword": "node password"}).status_code == 200
     t = admin_client.post("/ui/api/settings/keys/test").json()
     assert t["ok"] and {"name": "Secrets", "ok": True, "detail": "a secret opens"} in t["checks"]
     real = master.read_keyring(server.config.keyring_path)
@@ -622,20 +629,45 @@ def _when(text: str):
     return at if at.tzinfo else at.replace(tzinfo=dt.UTC)
 
 
-def test_email_shows_the_mail_tasks_last_run_and_a_password_the_server_set_by_system(
+def test_email_shows_the_password_courier_holds_and_one_the_server_set_by_system(
     server, admin_client
 ):
-    """S16.2: Settings › Email shows the mail task's last run and its error, never another
-    task's, nothing before it has run; and a password the server set shows set by
-    System (S10.1.10)."""
-    from moolakata.mail import SMTP_SECRET
+    """S16.2, S19.6.2: Settings › Email shows the password as Courier holds it: its host, when
+    and by whom it was set, never its value; one set by the server shows set by System
+    (S10.1.10); none at all before one is sealed."""
+    import datetime as dt
+
+    from standin_courier import paired_courier
+
+    from moolakata import ids
+    from moolakata.store.entities.courier import CourierCredential
 
     v = admin_client.get("/ui/api/settings/email").json()
-    assert (v["lastRun"], v["lastError"]) == (None, None)
-    at = _task_runs_and_a_password_the_server_set(server, SMTP_SECRET)
-    v = admin_client.get("/ui/api/settings/email").json()
-    assert (_when(v["lastRun"]), v["lastError"]) == (at["mail"], "mail failed")
-    assert v["password"]["setBy"] == "System" and v["password"]["setAt"]
+    assert (v["password"], v["sealable"], v["outbox"]) == (None, False, [])
+    assert v["courier"] == "Courier is not paired"
+    cid = paired_courier(server)
+    at = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.UTC)
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            CourierCredential(
+                id=ids.new_id("CrCrd"),
+                courierId=cid,
+                setting="smtpPassword",
+                host="smtp.home.lan",
+                sealedAt=at,
+                sealedById=SYSTEM,
+                setAt=at,
+                setById=SYSTEM,
+            )
+        )
+    p = admin_client.get("/ui/api/settings/email").json()["password"]
+    assert (p["host"], p["waiting"], p["setBy"], p["problem"]) == (
+        "smtp.home.lan",
+        False,
+        "System",
+        None,
+    )
+    assert p["setAt"] and set(p) == {"host", "waiting", "sealedAt", "setAt", "setBy", "problem"}
 
 
 def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates(
@@ -835,12 +867,15 @@ def test_a_password_kept_without_a_username_stays_when_other_settings_are_saved(
 ):
     """S16.2: only clearing the username clears the password with it; a password kept with no
     username (a relay that takes one alone) stays when other settings are saved."""
-    from moolakata.mail import SMTP_SECRET
+    from standin_courier import paired_courier, sealed
 
-    r = save_settings(admin_client, {"smtpHost": "smtp.home.lan", "smtpPassword": "relay"})
+    paired_courier(server)
+    r = save_settings(
+        admin_client, {"smtpHost": "smtp.home.lan", "smtpPassword": sealed("smtp.home.lan")}
+    )
     assert r.status_code == 200, r.text
     assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
-    assert _stored(server, SMTP_SECRET)
+    assert admin_client.get("/ui/api/settings/email").json()["password"]["host"] == "smtp.home.lan"
 
 
 def test_clearing_the_username_clears_its_password_and_says_so_unless_one_comes_with_it(
@@ -849,18 +884,20 @@ def test_clearing_the_username_clears_its_password_and_says_so_unless_one_comes_
     """S16.2, S10.8: the username cleared clears its password, and the save's Activity entry
     names both; a new password saved with the username cleared is kept."""
     from sqlalchemy import select
-    from test_mail import set_up_smtp
+    from standin_courier import sealed, set_up_smtp
 
-    from moolakata.mail import SMTP_SECRET
     from moolakata.store.entities.core import Activity
 
+    def password():
+        return admin_client.get("/ui/api/settings/email").json()["password"]
+
     set_up_smtp(admin_client)
-    r = save_settings(admin_client, {"smtpUsername": None, "smtpPassword": "relay"})
+    r = save_settings(admin_client, {"smtpUsername": None, "smtpPassword": sealed()})
     assert r.status_code == 200, r.text
-    assert _stored(server, SMTP_SECRET)
+    assert password() is not None
     set_up_smtp(admin_client)
     assert save_settings(admin_client, {"smtpUsername": None}).status_code == 200
-    assert not _stored(server, SMTP_SECRET)
+    assert password() is None
     with server.db.read(unscoped="test: the entries read") as s:
         entries = s.scalars(select(Activity).where(Activity.kind == "settings.changed"))
         last = max(entries, key=lambda a: (a.at, a.id))

@@ -1,12 +1,15 @@
-"""Emails (requirements S10.1.9): plain text. Until SMTP is set up (and always in dev mode)
-each one is written to the mail folder as an .eml file; dev mode also prints its links.
+"""Emails (requirements S10.1.9): plain text. Until SMTP is set up each one is written to the mail
+folder as an .eml file; dev mode also prints its links.
 
-With SMTP set up (S16.2), an email is queued in the database, which is encrypted, and the mail
-task sends it at once, in the background, so a request never waits on the mail server. What
-can't be sent stays queued and is tried again every five minutes, until its link expires (a
-day for one with no link); one the server refuses outright keeps only its recipient, subject
-and the error. Settings › Email shows the queue and the last error. The SMTP host is one the
-egress guard allows, by name (S13.5).
+With an SMTP host set (S16.2), every email waits in the **outbox**, a table in the database, which
+is encrypted, and the mail task hands each one to MoolaKata Courier at once, in the background, so
+a request never waits on the mail server. Courier sends it through the SMTP server and answers
+sent, try again or refused (S19.7.3); the server speaks no SMTP itself (S13.5). An email waits
+while Courier cannot take it (*waiting for Courier*) or after a try that failed for a reason that
+passes, tried again every five minutes until its link expires (a day for one with no link), and
+then fails; one refused outright fails at once. A sent or failed email keeps only its recipient,
+subject, when and the reply or the error, and is listed in Settings › Email for a week. Dev mode's
+Courier writes each one to the mail folder instead of sending it (S19.10.2).
 
 Links are built from Settings › General's public URL, never from the request (S16.1). A
 token rides in the link's fragment (#…), which browsers send to no server and no Referer.
@@ -21,12 +24,10 @@ import logging
 import os
 import re
 import secrets
-import smtplib
-import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import format_datetime, make_msgid, parseaddr
+from email.utils import format_datetime, make_msgid
 from pathlib import Path
 
 from sqlalchemy import event
@@ -44,6 +45,10 @@ log = logging.getLogger("moolakata.mail")
 # email with a link says (a reset's an hour, an invitation's a week, S10.1); a day otherwise.
 LINK_LIFE = dt.timedelta(days=1)
 EXPIRES = "X-MoolaKata-Expires"
+# A sent or failed email stays listed this long (S16.2).
+LISTED = dt.timedelta(weeks=1)
+# How often a waiting email is tried again: the mail task's own interval (S16.2).
+RETRY = dt.timedelta(minutes=5)
 
 
 @dataclass(frozen=True)
@@ -75,24 +80,20 @@ def link(s: Session, config: Config, path: str, token: str | None = None) -> str
     return f"{url}#{token}" if token else url
 
 
-SMTP_TIMEOUT = 20
-SMTP_SECRET = ("Setting", "smtp", "password")
-
-
 @dataclass(frozen=True)
 class Smtp:
+    """The SMTP server as Settings › Email has it, for Courier's `mail` (S19.7.3): its password
+    is Courier's, bound to the host, never the server's (S19.6)."""
+
     host: str
     port: int
     security: str  # starttls, tls or none
     username: str | None
-    password: str | None
     sender: str
 
 
-def smtp_settings(s: Session, secrets_key: bytes) -> Smtp | None:
+def smtp_settings(s: Session) -> Smtp | None:
     """SMTP as Settings › Email has it, or None while no host is set."""
-    from .store.repos import secrets as secret_repo
-
     host = settings.get(s, "smtpHost")
     if not host:
         return None
@@ -107,70 +108,8 @@ def smtp_settings(s: Session, secrets_key: bytes) -> Smtp | None:
         port=settings.get(s, "smtpPort"),
         security=settings.get(s, "smtpSecurity"),
         username=username,
-        password=secret_repo.use(s, secrets_key, *SMTP_SECRET),
         sender=sender,
     )
-
-
-def _vetted(cls, address: str):
-    """An SMTP client that connects to the address the guard checked, while TLS still names
-    and verifies the host (S13.5)."""
-
-    class Vetted(cls):
-        def _get_socket(self, host, port, timeout):
-            return super()._get_socket(address, port, timeout)
-
-    return Vetted
-
-
-class PlainSignIn(Exception):
-    """A sign-in asked for over a link with no encryption, which is never made (S16.2)."""
-
-
-def deliver(smtp: Smtp, msg: EmailMessage, guard) -> None:
-    """Hand one message to the SMTP server, through the egress guard."""
-    if smtp.security == "none" and smtp.username:
-        # A password goes only over STARTTLS or TLS; None is for a relay with no sign-in
-        # (S16.2). Settings refuse the pair at Save; this holds whatever saved them.
-        raise PlainSignIn()
-    address = guard.check(smtp.host, smtp.port, "smtp")
-    context = ssl.create_default_context()
-    if smtp.security == "tls":
-        conn = _vetted(smtplib.SMTP_SSL, address)(
-            smtp.host, smtp.port, timeout=SMTP_TIMEOUT, context=context
-        )
-    else:
-        conn = _vetted(smtplib.SMTP, address)(smtp.host, smtp.port, timeout=SMTP_TIMEOUT)
-    with conn:
-        conn.ehlo()
-        if smtp.security == "starttls":
-            conn.starttls(context=context)
-            conn.ehlo()
-        if smtp.username:
-            conn.login(smtp.username, smtp.password or "")
-        del msg["From"]
-        del msg[EXPIRES]
-        msg["From"] = smtp.sender
-        conn.send_message(msg, from_addr=parseaddr(smtp.sender)[1])
-
-
-def describe(e: Exception) -> str:
-    """What went wrong, in words an admin can act on, never a password."""
-    if isinstance(e, smtplib.SMTPAuthenticationError):
-        return "the SMTP server refused the username or password"
-    if isinstance(e, PlainSignIn):
-        return "sign-in needs STARTTLS or TLS: set Security, or clear the username"
-    if isinstance(e, smtplib.SMTPNotSupportedError):
-        return "the SMTP server does not offer STARTTLS: try TLS or None"
-    if isinstance(e, smtplib.SMTPRecipientsRefused):
-        return "the SMTP server refused the recipient's address"
-    if isinstance(e, smtplib.SMTPSenderRefused):
-        return "the SMTP server refused the From address"
-    if isinstance(e, ssl.SSLError):
-        return f"TLS failed: {e.reason or e}"
-    if isinstance(e, TimeoutError | ConnectionError | OSError):
-        return f"could not reach the SMTP server: {e}"
-    return str(e) or type(e).__name__
 
 
 _counter = itertools.count(1)
@@ -247,19 +186,46 @@ def expire_written(config: Config, now: dt.datetime | None = None) -> int:
 
 @dataclass
 class Waiting:
-    """An email in the queue, as the mail task and Settings › Email see it."""
+    """An email in the outbox not yet sent, as the mail task and Settings › Email see it."""
 
     id: str
     recipient: str
     subject: str
     queuedAt: dt.datetime
     message: EmailMessage
+    tries: int = 0
+    triedAt: dt.datetime | None = None
+    error: str | None = None
+
+
+@dataclass
+class InOutbox:
+    """An email in the outbox in any of its states, as Settings › Email lists it (S16.2)."""
+
+    id: str
+    recipient: str
+    subject: str
+    queuedAt: dt.datetime
+    state: str  # waiting, sent or failed
+    tries: int
+    triedAt: dt.datetime | None
+    sentAt: dt.datetime | None
+    failedAt: dt.datetime | None
+    reply: str | None
+    error: str | None
+
+
+def _out_of_time(row) -> str:
+    """Why a waiting email failed when its time ran out: its link expired, or a day passed for
+    one with no link (S16.2), with the last try's error when there was one."""
+    why = "not sent before its time ran out"
+    return f"{why}: {row.error}" if row.error else why
 
 
 class Mailer:
     def __init__(self, config: Config, db: Callable[[], object] = lambda: None) -> None:
         self.config = config
-        self.db = db  # the server's database once it is open, for the queue
+        self.db = db  # the server's database once it is open, for the outbox
         # Set once the background tasks exist: starts the mail task for a queued email.
         self.notify: Callable[[], None] = lambda: None
 
@@ -275,7 +241,7 @@ class Mailer:
         expires = clock.now() + email.keep
         msg[EXPIRES] = expires.isoformat()
         msg.set_content(email.body)
-        if not self.config.dev and settings.get(s, "smtpHost"):
+        if settings.get(s, "smtpHost"):
             from .store.entities.core import QueuedEmail
 
             s.add(
@@ -288,7 +254,9 @@ class Mailer:
                     expiresAt=expires,
                 )
             )
-            # Sent once the request's transaction has committed it.
+            if self.config.dev:
+                self._links(msg)
+            # Handed to Courier once the request's transaction has committed it.
             event.listen(s, "after_commit", lambda _: self.notify(), once=True)
             return
         self._write(msg)
@@ -305,16 +273,19 @@ class Mailer:
             f.write(bytes(msg))
         return path
 
+    def _links(self, msg: EmailMessage) -> None:
+        links = [w for w in msg.get_content().split() if w.startswith("https://")]
+        log.info("dev mail to %s: %s %s", msg["To"], msg["Subject"], " ".join(links))
+
     def _write(self, msg: EmailMessage) -> None:
         self._file(self.config.mail_dir, msg)
         if self.config.dev:
-            links = [w for w in msg.get_content().split() if w.startswith("https://")]
-            log.info("dev mail to %s: %s %s", msg["To"], msg["Subject"], " ".join(links))
+            self._links(msg)
         else:
             log.info("an email was written to the mail folder (SMTP is not set up)")
 
     def waiting(self) -> list[Waiting]:
-        """The queue, oldest first: what is still to be sent, its link still working."""
+        """What is still to be sent, its link still working, oldest first."""
         from sqlalchemy import select
 
         from .store.entities.core import QueuedEmail
@@ -326,7 +297,7 @@ class Mailer:
             rows = s.scalars(
                 ordered(
                     select(QueuedEmail).where(
-                        QueuedEmail.refusedAt.is_(None), QueuedEmail.expiresAt > clock.now()
+                        QueuedEmail.state == "waiting", QueuedEmail.expiresAt > clock.now()
                     ),
                     "default",
                 )
@@ -340,44 +311,75 @@ class Mailer:
                     email.message_from_string(
                         r.message or "", _class=EmailMessage, policy=email.policy.default
                     ),
+                    r.tries,
+                    r.triedAt,
+                    r.error,
                 )
                 for r in rows
             ]
 
-    def set_aside(self) -> int:
-        """Emails the SMTP server refused outright, kept as recipient, subject and error."""
-        from sqlalchemy import func, select
+    def outbox(self) -> list[InOutbox]:
+        """Every email in the outbox, newest first: waiting, sent or failed (S16.2)."""
+        from sqlalchemy import select
 
         from .store.entities.core import QueuedEmail
 
         db = self.db()
         if db is None:
-            return 0
-        with db.read(unscoped="mail: emails set aside") as s:
-            return s.scalar(
-                select(func.count())
-                .select_from(QueuedEmail)
-                .where(QueuedEmail.refusedAt.is_not(None))
-            )
+            return []
+        with db.read(unscoped="mail: the outbox") as s:
+            rows = s.scalars(ordered(select(QueuedEmail), "default")).all()
+            return [
+                InOutbox(
+                    r.id,
+                    r.recipient,
+                    r.subject,
+                    r.queuedAt,
+                    r.state,
+                    r.tries,
+                    r.triedAt,
+                    r.sentAt,
+                    r.failedAt,
+                    r.reply,
+                    r.error,
+                )
+                for r in reversed(rows)
+            ]
 
     def expire(self) -> int:
-        """Remove queued emails whose links have expired, and refused ones as old: their
-        links work no more, so nothing in them is worth sending (S16.2)."""
-        from sqlalchemy import delete
+        """A waiting email whose time ran out fails, its message gone; a sent or failed one is
+        removed a week after (S16.2). The count changed."""
+        from sqlalchemy import delete, or_, select
 
         from .store.entities.core import QueuedEmail
 
         db = self.db()
         if db is None:
             return 0
-        with db.tx(unscoped="mail: expired emails") as s:
-            return s.execute(
-                delete(QueuedEmail).where(QueuedEmail.expiresAt <= clock.now())
+        now = clock.now()
+        with db.tx(unscoped="mail: the outbox expired") as s:
+            n = 0
+            for row in s.scalars(
+                ordered(
+                    select(QueuedEmail).where(
+                        QueuedEmail.state == "waiting", QueuedEmail.expiresAt <= now
+                    ),
+                    "default",
+                )
+            ):
+                row.error = _out_of_time(row)
+                row.state, row.failedAt, row.message = "failed", now, None
+                n += 1
+            n += s.execute(
+                delete(QueuedEmail).where(
+                    or_(QueuedEmail.sentAt <= now - LISTED, QueuedEmail.failedAt <= now - LISTED)
+                )
             ).rowcount
+            return n
 
     def adopt_outbox(self) -> int:
-        """Emails an earlier release left in `outbox/`, in the clear, move into the queue and
-        their files go; a refused one keeps only its recipient and subject (S16.2)."""
+        """Emails an earlier release left in `outbox/`, in the clear, move into the outbox and
+        their files go; a refused one keeps only its recipient and subject, failed (S16.2)."""
         from .store.entities.core import QueuedEmail
 
         folder = self.config.outbox_dir
@@ -405,7 +407,8 @@ class Mailer:
                         message=None if refused else msg.as_string(),
                         queuedAt=at,
                         expiresAt=_expires(msg, at),
-                        refusedAt=at if refused else None,
+                        state="failed" if refused else "waiting",
+                        failedAt=at if refused else None,
                         error="the SMTP server refused the recipient" if refused else None,
                     )
                 )
@@ -416,33 +419,52 @@ class Mailer:
             folder.rmdir()
         return len(moved)
 
-    def send_waiting(self, smtp: Smtp | None, guard, stop=None) -> int:
-        """The mail task: send what the queue holds, oldest first. The first failure stops
-        the run, which records it, and the rest wait for the next."""
+    def send_waiting(self, srv, stop=None) -> int:
+        """The mail task: each email waiting handed to Courier, oldest first (S19.7.3). Courier
+        away, or an answer that says the rest would meet the same, ends the run, and the rest
+        wait for the next; an email Courier cannot take now is not counted as tried. The count
+        sent."""
+        from .courier import mail as courier_mail
         from .store.entities.core import QueuedEmail
 
-        if smtp is None:
+        with self.db().read(unscoped="mail: SMTP and Courier") as s:
+            smtp = smtp_settings(s)
+            where = courier_mail.peer(s)
+        if smtp is None or where is None:
             return 0
         sent = 0
         for w in self.waiting():
             if stop is not None and stop.is_set():
                 break
-            try:
-                deliver(smtp, w.message, guard)
-            except smtplib.SMTPRecipientsRefused as e:
-                # This address will never take it: set aside, without its message.
-                with self.db().tx(unscoped="mail: a recipient refused") as s:
-                    row = s.get(QueuedEmail, w.id)
-                    row.message, row.refusedAt, row.error = None, clock.now(), describe(e)
-                log.warning("the SMTP server refused an email's recipient; it was set aside")
-                continue
-            except Exception as e:
-                raise RuntimeError(describe(e)) from None
-            with self.db().tx(unscoped="mail: an email sent") as s:
+            body = courier_mail.body(w.id, smtp, w.message)
+            if len(bytes(w.message)) > courier_mail.MAX_MESSAGE:
+                answer = courier_mail.Answer("refused", None, "it is larger than 1 MB")
+            else:
+                try:
+                    answer = courier_mail.send(srv, where, body)
+                except courier_mail.Away as e:
+                    log.info("Courier cannot take the outbox's emails now: %s", e.code)
+                    courier_mail.unheard(srv, e.code)
+                    break
+            now = clock.now()
+            with self.db().tx(unscoped="mail: an email handed to Courier") as s:
                 row = s.get(QueuedEmail, w.id)
-                if row is not None:
-                    s.delete(row)
-            sent += 1
+                if row is None or row.state != "waiting":
+                    continue
+                if answer.result == "sent":
+                    row.state, row.sentAt, row.message = "sent", now, None
+                    row.reply, row.error = answer.reply, None
+                    sent += 1
+                elif answer.result == "refused":
+                    row.state, row.failedAt, row.message = "failed", now, None
+                    row.reply, row.error = answer.reply, answer.why or answer.reply
+                else:
+                    row.tries, row.triedAt = row.tries + 1, now
+                    row.reply, row.error = answer.reply, answer.why or answer.reply
+            if answer.capped:
+                courier_mail.capped(srv)
+            if answer.result == "try-again" and answer.every:
+                break
         if sent:
             log.info("sent %d email%s", sent, "" if sent == 1 else "s")
         return sent

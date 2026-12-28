@@ -45,6 +45,9 @@ Courier = record(
     Column("wrongKey", Boolean, nullable=False, server_default=text("0")),
     # Why the last call failed, when it did: Courier out of reach, or its refusal's code.
     Column("lastError", Text),
+    # When its status said mail's daily send cap was reached, until it says it is not: the
+    # alert of S19.8.3, once each day it is reached.
+    Column("capReachedAt", UtcTimestamp),
     CheckConstraint("state IN ('pairing', 'paired', 'ended')", name="state"),
     done_by("confirmedAt", "confirmedById", "confirmed_by"),
     done_by("endedAt", "endedById", "ended_by"),

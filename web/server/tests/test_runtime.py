@@ -116,29 +116,19 @@ def _task(server, name):
     return stop
 
 
-def test_the_mail_task_sends_what_waits_with_smtp_as_settings_have_it(server, monkeypatch):
-    """S16.2: with emails waiting, the task sends them by Settings › Email's SMTP, its password
-    opened with the server's secrets key, through the egress guard (S13.5), stopping when the
-    server does; with none, it asks nothing of SMTP."""
-    from moolakata import settings
-    from moolakata.mail import SMTP_SECRET
-    from moolakata.store.repos import secrets as secret_repo
-
+def test_the_mail_task_hands_what_waits_to_courier_and_stops_when_the_server_does(
+    server, monkeypatch
+):
+    """S16.2, S19.7.3: with emails waiting, the task hands them to Courier, stopping when the
+    server does; with none, it asks nothing of Courier."""
     mailer = server.services.mailer
     sent = []
-    monkeypatch.setattr(
-        mailer, "send_waiting", lambda smtp, guard, stop: sent.append((smtp, guard, stop))
-    )
+    monkeypatch.setattr(mailer, "send_waiting", lambda srv, stop: sent.append((srv, stop)))
     _task(server, "mail")
     assert sent == [], "nothing waiting"
-    with server.db.tx(unscoped="test") as s:
-        settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
-        secret_repo.put(s, server.keys.secrets, *SMTP_SECRET, "an smtp password", SYSTEM)
     monkeypatch.setattr(mailer, "waiting", lambda: ["an email"])
     stop = _task(server, "mail")
-    [(smtp, guard, given)] = sent
-    assert smtp.host == "smtp.home.lan" and smtp.password == "an smtp password"
-    assert guard is server.guard and given is stop
+    assert sent == [(server, stop)]
 
 
 def test_a_phrase_checked_on_the_host_reruns_the_alerts_at_once(server, monkeypatch):

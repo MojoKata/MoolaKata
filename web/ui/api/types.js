@@ -1244,11 +1244,10 @@
 
 /**
  * @typedef {Object} EmailView
- * @property {(moolakata__ui__settings__SecretSet | null)} password
- * @property {number} waiting
- * @property {number} setAside
- * @property {(string | null)} lastRun
- * @property {(string | null)} lastError
+ * @property {(SealedFor | null)} password
+ * @property {boolean} sealable
+ * @property {(string | null)} courier
+ * @property {Array<OutboxEmail>} outbox
  */
 
 /**
@@ -2776,6 +2775,25 @@
  */
 
 /**
+ * An email in the outbox (S16.2), by its recipient, subject and when it was queued, never
+ * its body: waiting, with its tries, the last one's error and when it is tried next; sent,
+ * with when and the SMTP server's reply; or failed, with when and why.
+ * @typedef {Object} OutboxEmail
+ * @property {string} id
+ * @property {string} recipient
+ * @property {string} subject
+ * @property {string} queuedAt
+ * @property {string} state
+ * @property {number} tries
+ * @property {(string | null)} triedAt
+ * @property {(string | null)} nextAt
+ * @property {(string | null)} sentAt
+ * @property {(string | null)} failedAt
+ * @property {(string | null)} reply
+ * @property {(string | null)} error
+ */
+
+/**
  * @typedef {Object} OutcomeOut
  * @property {(string | null)} payoffDate
  * @property {number} months
@@ -3852,6 +3870,7 @@
  *   | "counted-fixed"
  *   | "counted-set"
  *   | "counting-invalid"
+ *   | "courier-away"
  *   | "courier-refused"
  *   | "coverage-invalid"
  *   | "cursor-invalid"
@@ -4492,6 +4511,7 @@
  *       | "counted-fixed"
  *       | "counted-set"
  *       | "counting-invalid"
+ *       | "courier-away"
  *       | "courier-refused"
  *       | "coverage-invalid"
  *       | "cursor-invalid"
@@ -5734,6 +5754,19 @@
  * @property {import('../kit/dec.js').Dec} carryoverShort
  * @property {import('../kit/dec.js').Dec} carryoverLong
  * @property {import('../kit/dec.js').Dec} net
+ */
+
+/**
+ * The SMTP password as Courier holds it (S19.6.2): the host it is bound to, whether its box
+ * still waits for Courier, when and by whom it was set, and Courier's refusal of the last box.
+ * Never its value.
+ * @typedef {Object} SealedFor
+ * @property {string} host
+ * @property {boolean} waiting
+ * @property {string} sealedAt
+ * @property {(string | null)} setAt
+ * @property {(string | null)} setBy
+ * @property {(string | null)} problem
  */
 
 /**

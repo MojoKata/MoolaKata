@@ -39,13 +39,28 @@ def upgrade() -> None:
         sa.Column("recipient", sa.Text(), nullable=False),
         sa.Column("subject", sa.Text(), nullable=False),
         sa.Column("message", sa.Text(), nullable=True),
+        sa.Column("state", sa.Text(), server_default=sa.text("'waiting'"), nullable=False),
+        sa.Column("tries", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("queuedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("expiresAt", moolakata.store.types.UtcTimestamp(), nullable=False),
-        sa.Column("refusedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("triedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("sentAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("failedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("reply", sa.Text(), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.CheckConstraint(
+            "(state = 'failed') = (failedAt IS NOT NULL)", name=op.f("ck_QueuedEmail_failed")
+        ),
+        sa.CheckConstraint(
+            "(state = 'sent') = (sentAt IS NOT NULL)", name=op.f("ck_QueuedEmail_sent")
+        ),
+        sa.CheckConstraint(
+            "state IN ('waiting', 'sent', 'failed')", name=op.f("ck_QueuedEmail_state")
+        ),
+        sa.CheckConstraint("tries >= 0", name=op.f("ck_QueuedEmail_tries")),
         sa.CheckConstraint("id GLOB 'Email_*' AND length(id) = 32", name=op.f("ck_QueuedEmail_id")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_QueuedEmail")),
         sqlite_with_rowid=False,
@@ -508,6 +523,7 @@ def upgrade() -> None:
         sa.Column("keyHandedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("wrongKey", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("lastError", sa.Text(), nullable=True),
+        sa.Column("capReachedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),

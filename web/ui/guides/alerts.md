@@ -22,7 +22,8 @@ What raises one, by whom it is for:
   the MoolaKata Connector locked, not heard from for 15 minutes, or reporting from a new address;
   a Connection needing a sign-in or failing; MoolaKata Courier locked, its store not opening with
   its key or still locked five minutes after this server handed it, or Courier not heard from
-  for 15 minutes, each opening Settings › Courier; a failed backup; the yearly check of the master
+  for 15 minutes, each opening Settings › Courier, and Courier reaching its daily send cap of 200
+  emails, which opens Settings › Email; a failed backup; the yearly check of the master
   key's recovery phrase, and its rotation once due; a break-glass code asked for on the host; and
   the receipt reader running without its file sandbox on a host that does not offer Landlock.
 - **An account's owner**: their wallets' explorer or node failing; the next statement or import

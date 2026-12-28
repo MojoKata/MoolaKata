@@ -41,7 +41,12 @@ class QueuedEmail(Kept):
     queuedAt: dt.datetime
     expiresAt: dt.datetime
     message: str | None = None
-    refusedAt: dt.datetime | None = None
+    state: str = "waiting"  # waiting, sent or failed (S16.2)
+    tries: int = 0
+    triedAt: dt.datetime | None = None
+    sentAt: dt.datetime | None = None
+    failedAt: dt.datetime | None = None
+    reply: str | None = None
     error: str | None = None
 
 

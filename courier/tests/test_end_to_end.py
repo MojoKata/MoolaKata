@@ -207,3 +207,70 @@ def test_courier_answers_refused_unsigned_or_unreachable_are_errors(
     assert e.value.code == "unreachable"
     r = admin_client.post("/ui/api/settings/courier/confirm")
     assert r.status_code == 200  # confirmed already: nothing to hand over
+
+
+def test_the_outbox_goes_through_courier_its_password_sealed_in_the_save_and_capped(
+    server, admin_client, courier, listening, paired, monkeypatch
+):
+    """S19.7.3, S16.2, S19.8.3: Settings › Email saved with its password sealed for Courier;
+    the outbox handed to Courier, which sends with the password bound to the host and answers
+    sent; an email handed again is not sent twice; past the daily cap the server marks it
+    reached and admins are alerted; a host changed in Settings has Courier forget the password
+    at its next check."""
+    from edits import save_settings
+    from moolakata_courier.jobs import mail as courier_mail
+
+    from moolakata.mail import Email
+    from moolakata.store.entities.core import QueuedEmail
+
+    sent = []
+
+    def smtp(guard, m, password):
+        sent.append((m.host, m.to, password))
+        return {"result": "sent", "reply": "250 2.0.0 queued"}
+
+    monkeypatch.setattr(courier_mail, "send", smtp)
+    sealing = courier_keys.unb64(paired["sealingKey"])
+    iso = dt.datetime.now(dt.UTC).isoformat()
+    box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "hunter22", iso)
+    r = save_settings(
+        admin_client,
+        {
+            "smtpHost": "smtp.fastmail.com",
+            "smtpUsername": "money@doe.example",
+            "smtpPassword": {"box": box, "host": "smtp.fastmail.com", "sealedAt": iso},
+        },
+    )
+    assert r.status_code == 200, r.text
+    manage.check(server)
+    assert courier.store.credential("smtpPassword").host == "smtp.fastmail.com"
+    with server.db.tx(unscoped="test") as s:
+        server.services.mailer.send(s, Email("jane@doe.example", "Hello", "Hi.\n"))
+    (waiting,) = server.services.mailer.waiting()
+    assert server.services.mailer.send_waiting(server) == 1
+    assert sent == [("smtp.fastmail.com", "jane@doe.example", "hunter22")]
+    (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
+    assert (e["state"], e["reply"]) == ("sent", "250 2.0.0 queued")
+    # Handed again, as after a lost answer: answered sent, not sent twice.
+    with server.db.tx(unscoped="test") as s:
+        row = s.get(QueuedEmail, e["id"])
+        row.state, row.sentAt, row.message = "waiting", None, waiting.message.as_string()
+    assert server.services.mailer.send_waiting(server) == 1 and len(sent) == 1
+    # Settings › Courier lists the SMTP host, with the mail job's last call as its status says.
+    manage.check(server)
+    hosts = admin_client.get("/ui/api/settings/courier").json()["hosts"]
+    assert [(h["host"], h["section"], h["outcome"]) for h in hosts] == [
+        ("smtp.fastmail.com:587", "email", "ok")
+    ]
+    # The daily cap: Courier's status says it is reached, and the alert opens; then lifted.
+    monkeypatch.setattr(courier_mail, "CAP", 1)
+    manage.check(server)
+    assert "courier-cap" in open_alerts(server)
+    monkeypatch.setattr(courier_mail, "CAP", 200)
+    manage.check(server)
+    assert "courier-cap" not in open_alerts(server)
+    # A new host: Courier forgets the password bound to the old one at the next check.
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", "smtp.new.example", SYSTEM)
+    manage.check(server)
+    assert courier.store.credential("smtpPassword") is None

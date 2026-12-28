@@ -18,8 +18,9 @@
           unpairs (S18.5), and a Connection needing a sign-in or failing; MoolaKata Courier
           locked (its store did not open with its key, or still locked five minutes after the
           server handed it) or not heard from for 15 minutes (S19.8), each opening Settings ›
-          Courier, and a source failing because Courier could not be reached, its alert naming
-          Courier; the yearly check of
+          Courier, and Courier reaching its daily send cap of 200 emails (S19.8.3), once each day
+          it is reached, which opens Settings › Email; a source failing because Courier could
+          not be reached, its alert naming Courier; the yearly check of
           the master key's recovery phrase (S15.6.5), due a year after the phrase last opened
           the keyring, by an unlock, **Verify key** or `keys verify`, or after the key was made,
           which opens Settings › Key Storage's **Verify key**; the master

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
 from sqlalchemy import false, select
 
-from .. import access, activity, clock, exactjson, settings
+from .. import access, activity, clock, exactjson
 from ..errors import FieldError, Problem, refuse
 from ..people import owners
 from ..prices import SOURCES
@@ -163,9 +163,9 @@ def _view(s, dev: bool, viewer: str) -> SourcesView:
 
 
 def apply_egress(srv) -> None:
-    """Only the hosts of enabled sources, the SMTP server, the bitcoin explorer or node and
-    linked servers may be reached (S13.5). The SMTP host and a node are ones an admin named, so
-    they may be on this machine: each for its own client only, never for a link (S11.2)."""
+    """Only the hosts of enabled sources, the bitcoin explorer or node, linked servers and
+    Courier may be reached (S13.5); email goes through Courier alone (S19.7.3). A node is one an
+    admin named, so it may be on this machine: for its own client only, never a link (S11.2)."""
     from urllib.parse import urlsplit
 
     from ..bitcoin import sync as bitcoin
@@ -179,7 +179,6 @@ def apply_egress(srv) -> None:
     from ..links.workers import hosts as release_hosts
 
     with srv.db.read(unscoped="the price sources' network settings") as s:
-        smtp = [h] if (h := settings.get(s, "smtpHost")) else []
         btc, btc_named = bitcoin.hosts(s)
         peers = link_hosts(s)
         # GitHub, for a linked copy's release, once its admin allowed downloads (S11.10.2).
@@ -196,11 +195,10 @@ def apply_egress(srv) -> None:
         wanted = courier_paired or courier_code_out(s) is not None
         courier = [h] if wanted and (h := host_of(courier_address(s))) else []
         srv.guard.allow(
-            pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own + github + courier,
+            pricing.hosts(s, srv.config.dev) + btc + peers + own + github + courier,
             # A linked server's address came from the other server: never exempt, except
             # between two dev servers on one machine.
             allowed_by_name={
-                "smtp": smtp,
                 "bitcoin": btc_named,
                 "link": peers if srv.config.dev else [],
                 "courier": courier,

@@ -1,7 +1,8 @@
 """Dev mode's MoolaKata Courier (requirements S19.10.2, S17.7): a Courier from the checkout,
 run beside the dev server as a process of its own on the loopback, its data beside the server's
 (`web/.dev/courier`), paired and confirmed at the server's start, so the screens and every later
-change's tests have one. The server stops it as it stops."""
+change's tests have one. Its mail is written to the server's mail folder, never sent (S19.10.2).
+The server stops it as it stops."""
 
 import json
 import logging
@@ -90,6 +91,8 @@ def _start(server) -> None:
         "MOOLAKATA_COURIER_SOCKET": str(sock),
         "MOOLAKATA_COURIER_PORT": str(port),
         "MOOLAKATA_COURIER_HOST": "127.0.0.1",
+        # Its mail goes to the server's mail folder, as dev mode's does, and none is sent.
+        "MOOLAKATA_COURIER_MAIL_DIR": str(server.config.mail_dir),
     }
     sock.unlink(missing_ok=True)
     # This interpreter, Courier's own module; its death signal set before anything runs.
