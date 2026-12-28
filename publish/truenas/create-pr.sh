@@ -39,6 +39,8 @@ release() {
     tag="$(value "$HERE/$app/ix_values.yaml" "d['images']['image']['tag']")"
     [[ "$tag" == "$(value "$HERE/$app/app.yaml" "d['app_version']")" ]] ||
       die "$app: its image is $tag and its app_version another"
+    [[ "$(value "$HERE/$app/ix_values.yaml" "' '.join(sorted({i['tag'] for i in d['images'].values() if i['repository'].startswith('ghcr.io/mojokata/')}))")" == "$tag" ]] ||
+      die "$app: its images name more than one release"
     found+=("$tag")
   done
   [[ "${found[0]}" == "${found[1]}" ]] || die "the apps name ${found[*]}"
@@ -69,8 +71,10 @@ checkout() {
   git -C "$WORK" clean --quiet -fdx
 }
 
+# place <app> <version> <image>@<digest>...: each of the app's images pinned by its digest.
 place() {
-  local app="$1" version="$2" digest="$3" dir="$WORK/ix-dev/community/$1" theirs="" added
+  local app="$1" version="$2" dir="$WORK/ix-dev/community/$1" theirs="" added
+  shift 2
   if [[ -f "$dir/app.yaml" ]]; then
     theirs="$(value "$dir/app.yaml" "d['version']")"
     added="$(value "$dir/app.yaml" "d['date_added']")"
@@ -79,15 +83,19 @@ place() {
   fi
   rm -rf "$dir"
   cp -r "$HERE/$app" "$dir"
-  python3 - "$dir" "$version" "$digest" "$added" "$theirs" <<'PY'
+  python3 - "$dir" "$version" "$added" "$theirs" "$@" <<'PY'
 import pathlib, re, sys
-dir, version, digest, added, theirs = sys.argv[1:]
+dir, version, added, theirs, *pins = sys.argv[1:]
 dir = pathlib.Path(dir)
 values = dir / "ix_values.yaml"
 text = values.read_text()
-old = f'  image:\n    repository: ghcr.io/mojokata/{dir.name}\n    tag: "{version}"\n'
-assert old in text, "ix_values.yaml's image entry"
-values.write_text(text.replace(old, old.replace(f'"{version}"', f'"{version}@{digest}"')))
+for pin in pins:
+    image, digest = pin.split("@", 1)
+    old = f'    repository: ghcr.io/mojokata/{image}\n    tag: "{version}"\n'
+    assert text.count(old) == 1, f"ix_values.yaml's entry for {image}"
+    text = text.replace(old, old.replace(f'"{version}"', f'"{version}@{digest}"'))
+assert re.findall(r'repository: ghcr\.io/mojokata/.*\n    tag: "[^"@]*"\n', text) == [], "an image unpinned"
+values.write_text(text)
 app = dir / "app.yaml"
 text = app.read_text()
 text = re.sub(r"^date_added: .*$", f"date_added: '{added}'", text, flags=re.M)
@@ -154,7 +162,9 @@ MoolaKata is a self-hosted personal finance server for a household: bank, card, 
 retirement, 529 and bitcoin accounts in one place, with portfolios, projections, budgets,
 gifts, receipts and tax books. The MoolaKata Connector is its companion: it keeps accounts
 current from the household's institutions and holds their credentials itself, apart from the
-server. Each is an app of its own, so the connector can run on another machine.
+server. Each is an app of its own, so the connector can run on another machine. MoolaKata's
+app runs a second container, MoolaKata Courier, which makes the server's calls to the internet
+(prices, bitcoin wallets, email) and holds the credentials they need, apart from the server.
 
 ## App Information
 
@@ -167,7 +177,8 @@ server. Each is an app of its own, so the connector can run on another machine.
 ## Testing
 
 Tested locally, each case rendered and started, and the running app looked at (its health,
-its user, its root filesystem and the certificate it serves):
+its user, its root filesystem and the certificate it serves, and Courier's user, root
+filesystem and state):
 
 - [x] moolakata: basic-values.yaml, https-values.yaml, hostnet-values.yaml
 - [x] moolakata-connector: basic-values.yaml, https-values.yaml, hostnet-values.yaml
@@ -191,8 +202,11 @@ Please upload the following to the CDN:
   with its 12 words. Neither is ever stored.
 - Each starts locked after every restart, update or reboot, until someone enters the phrase
   (or the 12 words) on its page. That includes the restart when a chosen certificate renews.
-- Each runs as its image's fixed user (10001 and 10002), so there is no user and group
-  section; the permissions container gives the datasets to that user.
+- Each runs as its image's fixed user (10001 and 10002, and 10003 for Courier), so there is
+  no user and group section; the permissions container gives the datasets to those users.
+- Courier publishes no port: on a bridge it shares a network of the app's own with the server
+  alone, and on the host's network it listens on the loopback only. The server unlocks it
+  after every start, and it is paired once from the server's Settings.
 - Each serves HTTPS itself: a certificate from System › Certificates, or one it makes for the
   addresses given in its form. The root filesystem is read-only, except when a certificate
   is chosen, since compose cannot copy one into a read-only container.
@@ -231,11 +245,16 @@ main() {
   say "MoolaKata $version, the apps checked first"
   "$HERE/check.sh"
   checkout
-  local app digest
+  local app image digest pins
   for app in "${APPS[@]}"; do
-    digest="$(pinned "$app" "$version")"
-    say "$app: ghcr.io/mojokata/$app:$version@$digest"
-    place "$app" "$version" "$digest"
+    pins=()
+    # MoolaKata's app runs Courier's image beside its own (S19.10.1).
+    for image in "$app" $([[ "$app" == moolakata ]] && echo moolakata-courier); do
+      digest="$(pinned "$image" "$version")"
+      say "$app: ghcr.io/mojokata/$image:$version@$digest"
+      pins+=("$image@$digest")
+    done
+    place "$app" "$version" "${pins[@]}"
   done
   (cd "$WORK" && python3 .github/scripts/port_validation.py >/dev/null) ||
     die "a default port the catalog already uses"

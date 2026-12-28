@@ -1,4 +1,4 @@
-"""What else a release bundle's attestation, the bundle itself or GitHub's answers can get wrong
+"""What else a release bundle's attestation, the bundle itself or Courier's answers can get wrong
 (requirements S11.10.1, S11.10.4): each refused, with nothing installed."""
 
 import base64
@@ -6,7 +6,6 @@ import json
 import threading
 import zipfile
 
-import httpx
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -17,7 +16,6 @@ from test_release_bundles import (  # noqa: F401 - the fixtures
     VERSION,
     Signer,
     _srv,
-    github,
     made,
     signer,
 )
@@ -184,50 +182,6 @@ def test_a_wheels_programs_keep_their_mode_and_its_other_data_stays_out(tmp_path
         bundle._wheel_into(bad.read_bytes(), tmp_path / "site")
 
 
-@pytest.mark.parametrize(
-    "answer,why",
-    [
-        (lambda r: httpx.Response(500), "answered 500 for the release"),
-        (lambda r: httpx.Response(200, content=b"not json"), "is not one it gives"),
-    ],
-)
-def test_githubs_answer_for_a_release_that_isnt_one_is_refused(tmp_path, github, answer, why):  # noqa: F811
-    github.handler = answer
-    with pytest.raises(catalog.FetchError, match=why):
-        catalog.published(_srv(tmp_path), VERSION)
-
-
-def test_a_draft_release_is_no_published_one(tmp_path, github):  # noqa: F811
-    github.handler = lambda r: httpx.Response(200, json={"published_at": None, "draft": True})
-    assert catalog.published(_srv(tmp_path), VERSION) is None
-
-
-@pytest.mark.parametrize(
-    "answer,why",
-    [
-        (lambda r: httpx.Response(404), "no bundle for this architecture"),
-        (lambda r: httpx.Response(503), "answered 503 for the download"),
-        (lambda r: httpx.Response(302, headers={"location": str(r.url)}), "too many times"),
-    ],
-)
-def test_a_download_that_fails_installs_nothing(tmp_path, github, signer, answer, why):  # noqa: F811
-    real = github.handler
-
-    def handler(r):
-        return real(r) if "api.github.com" in str(r.url) else answer(r)
-
-    github.handler = handler
-    with pytest.raises(catalog.FetchError, match=why):
-        catalog.fetch(_srv(tmp_path), VERSION, signer.trust)
-    assert not catalog.installed(_srv(tmp_path).config.data_dir, VERSION)
-
-
-def test_a_download_larger_than_a_bundle_can_be_is_cut_off(tmp_path, github, signer, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(catalog, "MAX_BUNDLE", 10)
-    with pytest.raises(catalog.FetchError, match="larger than"):
-        catalog.fetch(_srv(tmp_path), VERSION, signer.trust)
-
-
 def test_no_release_is_fetched_for_an_architecture_none_is_built_for(tmp_path, monkeypatch):
     monkeypatch.setattr(catalog, "this_arch", lambda: None)
     with pytest.raises(catalog.FetchError, match="architecture"):
@@ -251,14 +205,103 @@ def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(tmp_path, mon
     assert catalog.fetch_soon(srv, "1.7.0") is False, "installed already"
 
 
-def test_a_release_is_fetched_behind_the_servers_egress_guard():
-    """S11.10.2, S13.5: releases are fetched by a client behind the server's own egress guard,
-    so GitHub's hosts are reached only while the guard allows them, refused before any
-    connection otherwise."""
-    from types import SimpleNamespace
+def _courier(server, confirmed: bool) -> None:
+    """A Courier row as a pairing leaves it, confirmed or not."""
+    import base64
 
-    from moolakata import net
+    from moolakata import clock, ids
+    from moolakata.store.entities.courier import Courier
 
-    refused = pytest.raises(net.EgressRefused, match=r"^api\.github\.com is not a host")
-    with catalog.http(SimpleNamespace(guard=net.Guard())) as client, refused:
-        client.get("https://api.github.com/repos/MojoKata/MoolaKata/releases/tags/v1.6.0")
+    with server.db.tx(unscoped="test") as s:
+        s.add(
+            Courier(
+                id=ids.new_id("Cour"),
+                state="paired",
+                courierKey=base64.urlsafe_b64encode(b"k" * 32).decode().rstrip("="),
+                certificate="pin",
+                pairedById=ids.SYSTEM,
+                confirmedAt=clock.now() if confirmed else None,
+                confirmedById=ids.SYSTEM if confirmed else None,
+            )
+        )
+
+
+def test_a_release_is_asked_of_a_paired_and_confirmed_courier_only(server, tmp_path):
+    with pytest.raises(catalog.FetchError, match=r"^Courier is not paired$"):
+        catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    _courier(server, confirmed=False)
+    with pytest.raises(catalog.FetchError, match=r"^Courier is not confirmed$"):
+        catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "code,message,why",
+    [
+        ("not-built", "", "the release has no bundle for this architecture"),
+        ("no-attestation", "", "its attestation is missing"),
+        ("release-too-large", "", "the release lists a file larger than one can be"),
+        ("locked", "Courier is locked: the server unlocks it.", "Courier is locked"),
+        ("unreachable", "Courier's answer was cut off: try again.", "Courier's answer was cut off"),
+        (
+            "github-failed",
+            "GitHub answered 500 for the release.",
+            "Courier could not fetch it: GitHub answered 500",
+        ),
+    ],
+)
+def test_courier_refusing_a_release_is_said_in_this_servers_words(
+    server, tmp_path, monkeypatch, code, message, why
+):
+    from moolakata.courier import client
+
+    def refused(*a, **kw):
+        raise client.CourierError(code, message)
+
+    _courier(server, confirmed=True)
+    monkeypatch.setattr(client, "files", refused)
+    with pytest.raises(catalog.FetchError) as e:
+        catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert str(e.value).startswith(why)
+
+
+def test_courier_saying_a_release_is_not_published_is_kept_a_day(server, tmp_path, monkeypatch):
+    from moolakata.courier import client
+
+    def refused(*a, **kw):
+        raise client.CourierError("not-published", "MoolaKata 1.6.0 is not a published release.")
+
+    _courier(server, confirmed=True)
+    monkeypatch.setattr(client, "files", refused)
+    with pytest.raises(catalog.FetchError, match="not a published release"):
+        catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert catalog.known_date(server.config.data_dir, VERSION) == (None, True)
+
+
+def test_an_attestation_courier_carried_that_is_no_json_is_missing(server, tmp_path, monkeypatch):
+    from moolakata.courier import client
+
+    def wrote(srv, peer, name, body, folder, limits):
+        assert (name, body, limits) == (
+            "release",
+            {"version": VERSION, "arch": ARCH},
+            {"attestation": catalog.MAX_ATTESTATION, "bundle": catalog.MAX_BUNDLE},
+        )
+        (folder / "attestation").write_bytes(b"not json")
+        (folder / "bundle").write_bytes(b"tar")
+        return {}, {}
+
+    _courier(server, confirmed=True)
+    monkeypatch.setattr(client, "files", wrote)
+    path, proof = catalog.ask_courier(server, VERSION, ARCH, tmp_path)
+    assert (path, proof) == (tmp_path / "bundle", None)
+
+
+def test_the_server_reaches_none_of_githubs_hosts(server):
+    """S13.5: the server's guard allows linked servers and Courier alone; GitHub is Courier's,
+    whether or not a link allows downloads."""
+    from moolakata.links import workers
+    from moolakata.ui.prices import apply_egress
+
+    apply_egress(server)
+    allowed, _ = server.guard.snapshot()
+    assert not set(workers.GITHUB_HOSTS) & allowed

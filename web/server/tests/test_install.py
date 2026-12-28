@@ -94,13 +94,14 @@ def test_every_compose_service_runs_an_image_of_the_installed_release():
     for name, compose in COMPOSE.items():
         for service, spec in compose["services"].items():
             image = re.fullmatch(
-                rf"{REGISTRY}/moolakata(-connector)?:(\d+\.\d+\.\d+)", spec["image"]
+                rf"{REGISTRY}/moolakata(-connector|-courier)?:(\d+\.\d+\.\d+)", spec["image"]
             )
             assert image, f"{name}: {service} runs {spec['image']}"
             found.add(image[2])
         assert compose["services"]["connector"]["image"].startswith(
             f"{REGISTRY}/moolakata-connector:"
         )
+        assert compose["services"]["courier"]["image"].startswith(f"{REGISTRY}/moolakata-courier:")
     _the_installed_release(found, "the compose files")
 
 
@@ -137,6 +138,82 @@ def test_the_connector_service_is_apart_locked_down_and_reaches_nothing_in():
     assert "USER 10002:10002" in dockerfile and f"EXPOSE {CONNECTOR_PORT}\n" in dockerfile
     assert re.search(r"^ARG PYTHON=python:3\.14-[\w.-]+@sha256:[0-9a-f]{64}$", dockerfile, re.M)
     assert "--require-hashes" in dockerfile
+
+
+COURIER_MAIN = (paths.ROOT / "courier" / "moolakata_courier" / "main.py").read_text()
+COURIER_PORT = int(re.search(r'"MOOLAKATA_COURIER_PORT", "(\d+)"', COURIER_MAIN).group(1))
+COURIER_UID = 10003
+# Every compose file that runs Courier beside the server (S19.10.1).
+WITH_COURIER = {
+    **COMPOSE,
+    "compose.truenas.yaml": yaml.safe_load((INSTALL / "compose.truenas.yaml").read_text()),
+}
+
+
+def test_the_courier_service_is_apart_locked_down_and_reaches_only_the_server():
+    """S19.3, S19.10.1: Courier's own volume, which the server never mounts; no published
+    port; read only, every capability dropped; its socket on a tmpfs of its account; the
+    internal courier network it shares with the server alone, listening on its address there
+    and nowhere else, and courier-out, its own route out, which the server does not join."""
+    import ipaddress
+
+    for name, compose in WITH_COURIER.items():
+        services, networks = compose["services"], compose["networks"]
+        c = services["courier"]
+        assert "ports" not in c and "network_mode" not in c, name
+        assert c["restart"] == "unless-stopped", name
+        assert c["read_only"] is True and c["cap_drop"] == ["ALL"], name
+        assert "no-new-privileges:true" in c["security_opt"], name
+        assert "user" not in c, f"{name}: Courier runs as its image's account"
+        assert c["tmpfs"] == [
+            "/tmp",
+            f"/run/moolakata-courier:uid={COURIER_UID},gid={COURIER_UID},mode=0700",
+        ], name
+        mounts = _mounts(c)
+        assert set(mounts) == {"/var/lib/moolakata-courier"}, name
+        volume = mounts["/var/lib/moolakata-courier"][0]
+        assert volume in (compose.get("volumes") or {}) or volume.startswith("/mnt/"), name
+        for service, spec in services.items():
+            if service not in ("courier", "courier-permissions"):
+                assert volume not in {h for h, _ in _mounts(spec).values()}, f"{name}: {service}"
+        # Its networks: the internal one, at a fixed address it alone listens on, and its own
+        # way out.
+        assert set(c["networks"]) == {"courier", "courier-out"}, name
+        address = c["networks"]["courier"]["ipv4_address"]
+        assert c["environment"] == {"MOOLAKATA_COURIER_HOST": address}, name
+        assert networks["courier"]["internal"] is True, name
+        assert not (networks["courier-out"] or {}).get("internal"), name
+        joined = {s for s, spec in services.items() if "courier" in spec.get("networks", {})}
+        assert joined == {"moolakata", "courier"}, f"{name}: the courier network is theirs alone"
+        assert not [s for s, spec in services.items() if s != "courier"
+                    and "courier-out" in spec.get("networks", {})], name  # fmt: skip
+        # The server keeps its own route out, for its linked servers, at the fixed address
+        # DEPLOY.md §9.3's rule names; a fixed address is never one Docker hands out first.
+        server = services["moolakata"]["networks"]
+        assert set(server) == {"default", "courier"}, name
+        assert server["default"]["ipv4_address"] == "172.30.37.2", name
+        for net, fixed in (("default", server["default"]), ("courier", server["courier"]),
+                           ("courier", c["networks"]["courier"])):  # fmt: skip
+            (pool,) = networks[net]["ipam"]["config"]
+            at = ipaddress.ip_address(fixed["ipv4_address"])
+            assert at in ipaddress.ip_network(pool["subnet"]), f"{name}: {net}"
+            assert at not in ipaddress.ip_network(pool["ip_range"]), f"{name}: {net}"
+        assert networks["default"]["ipam"]["config"][0]["subnet"] == "172.30.37.0/24", name
+        assert "networks" not in services.get("connector", {}), f"{name}: the connector's"
+    dockerfile = (paths.ROOT / "courier" / "Dockerfile").read_text()
+    assert f"USER {COURIER_UID}:{COURIER_UID}" in dockerfile
+    assert f"useradd --uid {COURIER_UID} --gid {COURIER_UID}" in dockerfile
+    assert f"EXPOSE {COURIER_PORT}\n" in dockerfile
+    assert (
+        f"install -d -o {COURIER_UID} -g {COURIER_UID} -m 0700 /var/lib/moolakata-courier "
+        "/run/moolakata-courier"
+    ) in dockerfile
+    assert 'ENTRYPOINT ["moolakata-courier"]' in dockerfile and 'CMD ["serve"]' in dockerfile
+    assert re.search(r'HEALTHCHECK .*\n\s+CMD \["moolakata-courier", "status"\]', dockerfile)
+    assert re.search(r"^ARG PYTHON=python:3\.14-[\w.-]+@sha256:[0-9a-f]{64}$", dockerfile, re.M)
+    assert "--require-hashes" in dockerfile
+    assert '"/var/lib/moolakata-courier"' in COURIER_MAIN
+    assert '"/run/moolakata-courier/sock"' in COURIER_MAIN
 
 
 def test_the_server_service_is_locked_down_and_mounts_no_key():
@@ -202,7 +279,7 @@ def test_no_service_runs_as_root_and_the_key_commands_need_none():
     (S15.4.4, S15.4.7)."""
     for name, compose in COMPOSE.items():
         services = compose["services"]
-        assert set(services) == {"moolakata", "connector"}, name
+        assert set(services) == {"moolakata", "connector", "courier"}, name
         for service, spec in services.items():
             assert "user" not in spec, f"{name}: {service} must run as the image's user"
     text = (INSTALL / "compose.yaml").read_text()
@@ -211,7 +288,7 @@ def test_no_service_runs_as_root_and_the_key_commands_need_none():
 
 
 def test_the_smoke_script_is_there_for_each_platform():
-    """The release gate (S17.8.1): both images built for a platform and run once."""
+    """The release gate (S17.8.1): the three images built for a platform and run once."""
     script = INSTALL / "smoke.sh"
     assert script.exists() and script.stat().st_mode & 0o111, (
         "web/install/smoke.sh must be executable"
@@ -221,14 +298,31 @@ def test_the_smoke_script_is_there_for_each_platform():
     # A new server's welcome, then the locked start after a restart (S15.4).
     assert "wait_for uninitialized" in text and "/ui/api/welcome/key" in text
     assert "wait_for locked" in text
+    for name in ("web/install", "connector", "courier"):
+        assert f'-f "$ROOT/{name}/Dockerfile"' in text, name
+    # Courier (S19.4.2, S19.5): locked and unpaired at its start, on the one address it is
+    # given; paired from Settings › Courier's code and confirmed; unlocked by the server then
+    # and again after a restart; its status reported, and a clean stop each time.
+    assert '-e "MOOLAKATA_COURIER_HOST=$COURIER_IP"' in text
+    assert '"listening on $COURIER_IP:37376"' in text
+    assert '== "unpaired, locked"' in text
+    assert '": paired, locked until the server unlocks it"' in text
+    # A log read whole: under pipefail, grep -q stopping early fails the pipe it reads.
+    assert "docker logs mkcr-smoke 2>&1 | grep" not in text
+    assert "/ui/api/settings/courier/pairings" in text and "moolakata-courier pair" in text
+    assert "/ui/api/settings/courier/confirm" in text
+    assert text.count('[[ "$(courier_state)" == "paired, unlocked" ]]') >= 2
+    assert text.count("courier_up\n") == 2 and text.count("courier_stop\n") == 2
 
 
-def _one_time_step(compose: dict, service: str, uid: int, owned: list[str]) -> None:
+def _one_time_step(
+    compose: dict, service: str, uid: int, owned: list[str], name: str = "permissions"
+) -> None:
     """A TrueNAS app's `permissions` step: root with CHOWN alone, no network, its datasets and
     nothing else, giving them to the service's account once before it starts, which waits for
     it to succeed; so nothing is typed in a shell."""
-    app, step = compose["services"][service], compose["services"]["permissions"]
-    assert app["depends_on"] == {"permissions": {"condition": "service_completed_successfully"}}
+    app, step = compose["services"][service], compose["services"][name]
+    assert app["depends_on"] == {name: {"condition": "service_completed_successfully"}}
     assert step["image"] == app["image"] and step["user"] == "0:0"
     assert step["entrypoint"] == ["chown", f"{uid}:{uid}", *owned]
     assert step["cap_drop"] == ["ALL"] and step["cap_add"] == ["CHOWN"]
@@ -275,6 +369,21 @@ def test_the_truenas_app_keeps_the_compose_files_promises():
     assert (given.mode, given.port) == ("tls", 37373) and given.cert_names
     assert {str(given.data_dir), str(given.backup_dir)} <= set(_mounts(app))
     _one_time_step(truenas, "moolakata", SERVER_UID, [str(given.data_dir), str(given.backup_dir)])
+    # Courier (S19.10.1) is the tls example's, with a dataset of its own for its volume, given
+    # to its account by a one-time step of its own; and the same networks.
+    app = truenas["services"]["courier"]
+    example = COMPOSE["compose.tls.yaml"]["services"]["courier"]
+    differ = {"volumes", "depends_on"}
+    assert {k: v for k, v in app.items() if k not in differ} == {
+        k: v for k, v in example.items() if k not in differ
+    }
+    assert _mounts(app) == {"/var/lib/moolakata-courier": ("/mnt/tank/moolakata/courier", False)}
+    _one_time_step(
+        truenas, "courier", COURIER_UID, ["/var/lib/moolakata-courier"], "courier-permissions"
+    )
+    assert truenas["networks"] == COMPOSE["compose.tls.yaml"]["networks"]
+    steps = {"permissions", "courier-permissions"}
+    assert set(truenas["services"]) == {"moolakata", "courier", *steps}
     tags = re.findall(r"moolakata[:-](\d+\.\d+\.\d+)", guide)
     assert tags
     _the_installed_release(set(tags), "the guide's tags")
@@ -301,6 +410,45 @@ def _catalog_config(template: str, consts: dict, certificate: bool) -> str:
     out = re.sub(r"\{\{ (.*?) \}\}", lambda m: given[m.group(1)], block)
     assert "{%" not in out and "{{" not in out, "the block uses only what is substituted here"
     return out
+
+
+def _catalog_courier(values: dict, template: str, service: dict) -> None:
+    """Courier in MoolaKata's catalog app (S19.10.1): the compose service's image and release,
+    as its own account, read only, with its socket's tmpfs, a storage of its own and no port.
+    On a bridge it shares a network of the app's own with the server alone; on the host's
+    network it listens on the loopback, where the server finds it by its name."""
+    consts = values["consts"]
+    image = values["images"]["courier_image"]
+    assert f"{image['repository']}:{image['tag']}" == service["image"]
+    assert image["tag"] == values["images"]["image"]["tag"]
+    assert consts["courier_container_name"] == "courier" and consts["courier_user"] == COURIER_UID
+    assert consts["courier_data_path"] == "/var/lib/moolakata-courier"
+    c2 = 'tpl.add_container(values.consts.courier_container_name, "courier_image")'
+    assert f"{{% set c2 = {c2} %}}" in template
+    courier = template[template.index(c2) :]
+    for line in (
+        "c2.set_user(values.consts.courier_user, values.consts.courier_user)",
+        "c2.set_read_only(true)",
+        'c2.healthcheck.set_custom_test(["CMD", "moolakata-courier", "status"])',
+        "c2.add_storage(values.consts.courier_data_path, values.storage.courier)",
+        'perm_container.add_or_skip_action("courier", values.storage.courier, courier_perms)',
+        'c2.add_storage("/tmp", {"type": "tmpfs"})',
+        'c2.add_storage("/run/moolakata-courier", {"type": "tmpfs", "tmpfs_config": {"uid": '
+        'values.consts.courier_user, "gid": values.consts.courier_user, "mode": "0700"}})',
+        "c2.depends.add_dependency(values.consts.perms_container_name, "
+        '"service_completed_successfully")',
+    ):
+        assert f"{{% do {line} %}}" in courier, line
+    assert "c2.add_port" not in template and "c2.add_caps" not in template
+    host, bridge = re.search(
+        r"\{% if values\.network\.host_network %\}(.*?)\{% else %\}(.*?)\{% endif %\}",
+        courier,
+        re.S,
+    ).groups()
+    assert 'c2.environment.add_env("MOOLAKATA_COURIER_HOST", "127.0.0.1")' in host
+    assert 'c1.add_extra_host(values.consts.courier_container_name, "127.0.0.1")' in host
+    assert "set courier_net = tpl.networks.create_internal(" in bridge
+    assert "c1.add_network(courier_net)" in bridge and "c2.add_network(courier_net)" in bridge
 
 
 def test_the_truenas_catalog_apps_keep_the_compose_files_promises():
@@ -339,7 +487,9 @@ def test_the_truenas_catalog_apps_keep_the_compose_files_promises():
         tags.add(image["tag"])
         assert meta["train"] == "community" and meta["lib_version_hash"]
         assert (app / "item.yaml").exists()
-        assert [c["uid"] for c in meta["run_as_context"]] == [uid]
+        # TrueNAS's tools list each container's account by the container's name.
+        accounts = {"moolakata": [COURIER_UID, uid]}.get(name, [uid])
+        assert [c["uid"] for c in meta["run_as_context"]] == accounts
         consts = values["consts"]
         assert (consts["run_as_user"], consts["run_as_group"]) == (uid, uid)
         assert sorted(p.name for p in (app / "templates" / "test_values").iterdir()) == [
@@ -391,6 +541,7 @@ def test_the_truenas_catalog_apps_keep_the_compose_files_promises():
                     if certificate
                     else None
                 )
+            _catalog_courier(values, template, services["courier"])
         if name == "moolakata-connector":
             # MoolaKata links to the page at its first address, so the install needs one.
             assert "{% if not values.moolakata_connector.names %}" in template

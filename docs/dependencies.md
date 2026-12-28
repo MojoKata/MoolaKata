@@ -129,6 +129,7 @@ server's (S19.2.5).
 | sqlcipher3 | 0.6.3 | the store, a SQLCipher database (S19.4.1) | the server's own store's library, with its SQLCipher built in | native code, reading only Courier's own store | with the server's |
 | httpx | 0.28.1 | the jobs' HTTP client, beneath the egress guard (S19.3.4) | the server's own client: the guard's checks and ceilings are the server's | **egress**: only through `egress.Client`, which checks each connection's address | with the server's |
 | httpcore, h11, anyio, idna, certifi, typing-extensions | 1.0.9, 0.16.0, 4.15.1, 3.20, 2026.7.22, 4.16.0 | httpx's transport, parser and names; certifi's roots unused, since TLS is verified against the system's | come with httpx | as the server's copies | with the server's |
+| python:3.14-slim-bookworm | by digest in `courier/Dockerfile` | the image's base | the same digest as the server's; moved with it (S17.8.5) | as the server's | with the server's |
 
 ## TrueNAS's catalog apps
 

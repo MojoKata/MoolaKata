@@ -30,6 +30,11 @@ services:
     logging:                # Docker keeps the logs; these bound them (operations.md)
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
+    # Its own route out, to its linked servers only (its egress guard, S13.5), at a fixed
+    # address (DEPLOY.md §9.3); and Courier's internal network, where it reaches Courier.
+    networks:
+      default: { ipv4_address: 172.30.37.2 }
+      courier: { ipv4_address: 172.30.38.2 }
 
   # The MoolaKata Connector (S18.10, S18.11): a second service with a volume of its own, which
   # MoolaKata never mounts. It calls out, and publishes one port: its own page, where its vault
@@ -56,5 +61,50 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
 
+  # MoolaKata Courier (S19.10): MoolaKata's calls to the internet, with a volume of its own,
+  # which MoolaKata never mounts. It publishes no port: MoolaKata alone reaches it, on the
+  # internal courier network, and courier-out is its own route out (S19.3.2). MoolaKata
+  # unlocks it after every start; it is paired from Settings › Courier (operations.md §9).
+  courier:
+    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    restart: unless-stopped
+    environment:
+      # Its courier network address alone, so it never listens on courier-out.
+      MOOLAKATA_COURIER_HOST: 172.30.38.3
+    volumes:
+      - courier-data:/var/lib/moolakata-courier
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/moolakata-courier:uid=10003,gid=10003,mode=0700   # its host commands' socket
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    networks:
+      courier: { ipv4_address: 172.30.38.3 }
+      courier-out: {}
+
 volumes:
   connector-data:
+  courier-data:
+
+# Fixed ranges, so that the addresses above are known: the server's on default is the one
+# DEPLOY.md §9.3's rule names. Docker hands out only the upper half of each range, so the fixed
+# addresses below it are never taken first.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.37.0/24
+          ip_range: 172.30.37.128/25
+  # MoolaKata and Courier alone, with no route out.
+  courier:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.38.0/24
+          ip_range: 172.30.38.128/25
+  courier-out: {}

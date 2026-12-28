@@ -50,7 +50,7 @@ def test_settings_says_a_release_cant_show_yet_and_allows_downloads(page):
         page,
         release="1.6.0",
         releaseState="no-consent",
-        releaseMissing="allow downloads in Settings › Linked Servers",
+        releaseMissing="allow downloads or upload it in Settings › Linked Servers",
         downloadsAllowed=False,
     )
     try:
@@ -85,7 +85,8 @@ def test_settings_says_a_release_runs_here_and_a_full_inbox_waits_for_an_unlock(
 def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
     # S11.9.5.4, S11.10.4: at the cap with no worker for its release, unlocked or not, the
     # pill says what applying the inbox needs.
-    _links(page, inboxFull="inbox full: allow downloads in Settings › Linked Servers", waiting=1000)
+    full = "inbox full: allow downloads or upload MoolaKata 1.6.0 in Settings › Linked Servers"
+    _links(page, inboxFull=full, waiting=1000)
     try:
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
@@ -94,7 +95,8 @@ def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
         expect(pill).to_have_attribute(
             "data-tip",
             "No more data is pulled until its changes are applied, which needs the release "
-            "doe-parents runs: allow downloads in Settings › Linked Servers. What is shared and "
+            "doe-parents runs: allow downloads or upload MoolaKata 1.6.0 in Settings › Linked "
+            "Servers. What is shared and "
             "removed still arrives, and the next pull after the changes are applied carries on "
             "from here.",
         )
@@ -127,7 +129,10 @@ def test_settings_says_a_full_inbox_its_worker_couldnt_apply_is_tried_again(page
 def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(page):
     # S11.9.5.5: locked, and no worker for its release, the pill names both steps, the unlock
     # first.
-    both = "inbox full: waiting for an unlock, and allow downloads in Settings › Linked Servers"
+    both = (
+        "inbox full: waiting for an unlock, and allow downloads or upload MoolaKata 1.6.0 in "
+        "Settings › Linked Servers"
+    )
     _links(page, inboxFull=both, waiting=1000)
     try:
         visit(page, "/ui/settings/links")
@@ -135,7 +140,8 @@ def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(p
         pill = row.locator('[data-help="inbox-full"] .pill')
         expect(pill).to_have_attribute(
             "data-tip",
-            "Waiting for an unlock, and for the release doe-parents runs: allow downloads in "
+            "Waiting for an unlock, and for the release doe-parents runs: allow downloads or "
+            "upload MoolaKata 1.6.0 in "
             "Settings › Linked Servers. No more data is pulled until its changes are applied. "
             "What is shared and removed still arrives, and the next pull after the changes are "
             "applied carries on from here.",
@@ -152,8 +158,10 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     def state(route):
         r = pass_on(route)
         body = r.json()
-        body.update(release="1.6.0-dev", releaseMissing="it is not a published release")
-        body.update(inboxFull="inbox full: it is not a published release", waiting=1000)
+        missing = "it is not a published release: upload its build in Settings › Linked Servers"
+        body.update(release="1.6.0-dev", releaseMissing=missing)
+        full = "inbox full: upload MoolaKata 1.6.0-dev in Settings › Linked Servers"
+        body.update(inboxFull=full, waiting=1000)
         route.fulfill(response=r, body=json.dumps(body))
 
     page.route(f"**/ui/api/linked/{link}", state)
@@ -162,11 +170,14 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
         card = page.locator('.content [data-help="cant-show"]')
         expect(card).to_contain_text(
             "doe-parents runs MoolaKata 1.6.0-dev, which this server cannot show yet: "
-            "it is not a published release."
+            "it is not a published release: upload its build in Settings › Linked Servers."
         )
         # Its sync line at the inbox's cap says what applying it needs (S11.9.5.5, S12.10.6).
         expect(card.locator("p.small")).to_have_text(
-            re.compile(r"^synced .+ · inbox full: it is not a published release$")
+            re.compile(
+                r"^synced .+ · inbox full: upload MoolaKata 1\.6\.0-dev in Settings › Linked "
+                r"Servers$"
+            )
         )
         expect(page.locator(".side nav .nav-item")).to_have_count(0)
         expect(page.locator(".topbar h1")).to_contain_text("Cannot Show Yet")
@@ -215,6 +226,212 @@ def test_an_old_release_is_shown_with_its_notice_in_settings_and_its_window(page
             page.get_by_role("button", name="Open").click()
         expect(page.locator(".content .peer-strip")).to_be_visible()
         expect(page.locator(".content .notice.attention")).to_contain_text(NOTICE)
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+# --- Upload Release… (S11.7.4, S11.10.2.2, S11.10.2.3) ------------------------------------------
+
+
+def _tar(version: str, arch: str) -> bytes:
+    """A bundle's start as the release workflow writes it: its manifest first."""
+    import io
+    import tarfile
+
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        data = json.dumps({"format": 1, "version": version, "arch": arch}).encode()
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+def _uploads(page, bundle_answer=None) -> dict:
+    """Upload Release's two calls answered here: what each was sent."""
+    sent: dict = {}
+
+    def start(route):
+        sent["start"] = route.request.post_data_json
+        route.fulfill(
+            status=201,
+            content_type="application/json",
+            body=json.dumps({"id": "up1", "version": "1.6.0", "expiresAt": "2026-12-28T10:00:00Z"}),
+        )
+
+    def bundle(route):
+        sent["bundle"] = (route.request.headers.get("content-type"), route.request.post_data_buffer)
+        if bundle_answer is not None:
+            route.fulfill(**bundle_answer)
+            return
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"id": "x"}))
+
+    page.route("**/ui/api/settings/links/*/release-uploads", start)
+    page.route("**/ui/api/settings/links/*/release-uploads/*/bundle", bundle)
+    return sent
+
+
+def _dialog(page):
+    from devapp import check_guide
+
+    visit(page, "/ui/settings/links")
+    row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+    row.get_by_role("button", name="Upload Release…").click()
+    dialog = page.locator(".dialog-layer:not([inert]) .dialog")
+    dialog.wait_for()
+    wait_guide(page, "dialog-upload-release")
+    check_guide(page, ".dialog-layer:not([inert]) .dialog", "Upload Release")
+    return dialog
+
+
+def test_upload_release_takes_a_published_release_and_its_attestation(page):
+    _links(
+        page,
+        release="1.6.0",
+        releaseState="no-consent",
+        releaseMissing="allow downloads or upload it in Settings › Linked Servers",
+    )
+    sent = _uploads(page)
+    try:
+        dialog = _dialog(page)
+        expect(dialog).to_contain_text("doe-parents runs" + "MoolaKata 1.6.0")
+        upload = dialog.get_by_role("button", name="Upload")
+        expect(upload).to_have_attribute("aria-disabled", "true")
+        bundle = _tar("1.6.0", "amd64")
+        dialog.locator("#f-release-bundle").set_input_files(
+            {"name": "b.tar", "mimeType": "application/x-tar", "buffer": bundle}
+        )
+        proof = b'{"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json"}'
+        dialog.locator("#f-release-attestation").set_input_files(
+            {"name": "b.tar.sigstore.json", "mimeType": "application/json", "buffer": proof}
+        )
+        upload.click()
+        toast(
+            page,
+            "Checked against its attestation and installed: the copy from doe-parents is ready",
+        )
+        assert sent["start"] == {"dev": False, "attestation": proof.decode()}
+        assert sent["bundle"] == ("application/octet-stream", bundle)
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+def test_a_dev_build_is_confirmed_before_it_is_uploaded(page):
+    from devapp import check_guide
+
+    _links(
+        page,
+        release="1.6.0-dev",
+        releaseState="unpublished",
+        releaseMissing="it is not a published release: upload its build in Settings › Linked "
+        "Servers",
+    )
+    sent = _uploads(page)
+    try:
+        dialog = _dialog(page)
+        expect(dialog.locator("#f-dev-build")).to_be_checked()
+        expect(dialog.locator("#f-release-attestation")).to_have_count(0)
+        dialog.locator("#f-release-bundle").set_input_files(
+            {"name": "b.tar", "mimeType": "application/x-tar", "buffer": _tar("1.6.0-dev", "amd64")}
+        )
+        dialog.get_by_role("button", name="Upload").click()
+        asked = page.locator(".dialog-layer:not([inert]) .dialog")
+        expect(asked).to_contain_text("This build is not a published release")
+        expect(asked).to_contain_text("Its manifest" + "MoolaKata 1.6.0-dev · amd64")
+        wait_guide(page, "dialog-dev-build")
+        check_guide(page, ".dialog-layer:not([inert]) .dialog", "Upload a Dev Build?")
+        asked.get_by_role("button", name="Cancel").click()
+        expect(page.locator(".dialog-layer .dialog")).to_have_count(1)
+        assert "start" not in sent, "nothing sent until it is confirmed"
+        dialog.get_by_role("button", name="Upload").click()
+        page.get_by_role("button", name="Upload Dev Build").click()
+        toast(page, "Uploaded: the copy from doe-parents is drawn by its dev build")
+        assert sent["start"] == {"dev": True, "attestation": None}
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+def test_an_upload_refused_says_so_at_the_file(page):
+    _links(page, release="1.6.0-dev", releaseState="unpublished", releaseMissing="x")
+    refused = {
+        "status": 422,
+        "content_type": "application/problem+json",
+        "body": json.dumps(
+            {
+                "status": 422,
+                "code": "bundle-release",
+                "detail": "Must be the release doe-parents runs: 1.6.0-dev.",
+                "errors": [
+                    {
+                        "field": "bundle",
+                        "code": "bundle-release",
+                        "message": "Must be the release doe-parents runs: 1.6.0-dev.",
+                    },
+                    {
+                        "field": "bundle",
+                        "code": "bundle-arch",
+                        "message": "Must be built for amd64, this server's architecture.",
+                    },
+                ],
+            }
+        ),
+    }
+    _uploads(page, refused)
+    try:
+        dialog = _dialog(page)
+        dialog.locator("#f-release-bundle").set_input_files(
+            {"name": "b.tar", "mimeType": "application/x-tar", "buffer": b"not a tar"}
+        )
+        dialog.get_by_role("button", name="Upload").click()
+        page.get_by_role("button", name="Upload Dev Build").click()
+        err = dialog.locator("#f-release-bundle-err")
+        expect(err).to_contain_text("Must be the release doe-parents runs: 1.6.0-dev.")
+        expect(err).to_contain_text("Must be built for amd64, this server's architecture.")
+        assert [x for x in page.problems if "422" not in x] == []
+        page.problems.clear()  # the refusal asked for
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+DEV = {"by": "Jane", "at": "2026-12-27T15:00:00Z"}
+UPLOADED = "Uploaded by Jane on Dec 27, 2026: not a published release"
+
+
+def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
+    from moolakata.dev.seed_links import words
+
+    _links(page, release="1.6.0-dev", devBuild=DEV)
+    try:
+        visit(page, "/ui/settings/links")
+        row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+        pill = row.locator('[data-help="dev-build"] .pill')
+        expect(pill).to_have_text("dev build")
+        expect(pill).to_have_attribute("data-tip", UPLOADED)
+        expect(row.get_by_role("button", name="Upload Release…")).to_have_count(0)
+    finally:
+        _unroute(page)
+    (home,) = api_items(page, "/ui/api/linked")
+    link = home["linkId"]
+
+    def state(route):
+        r = pass_on(route)
+        body = r.json()
+        body.update(devBuild=DEV)
+        route.fulfill(response=r, body=json.dumps(body))
+
+    page.route(f"**/ui/api/linked/{link}", state)
+    try:
+        visit(page, f"/ui/linked/{link}/")
+        if page.locator(".locked-card").count():
+            page.fill("#f-access-key", words())
+            page.get_by_role("button", name="Open").click()
+        strip = page.locator(".content .peer-strip")
+        expect(strip.locator(".pill")).to_have_text("dev build")
+        expect(strip.locator(".pill")).to_have_attribute("data-tip", UPLOADED)
     finally:
         _unroute(page)
     assert page.problems == []

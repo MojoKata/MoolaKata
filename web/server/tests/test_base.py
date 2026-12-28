@@ -1,5 +1,5 @@
 """The base image's digest (requirements S17.8.5, moolakata.dev.base): `base-update` moves it
-in both Dockerfiles, records the move in web/audit.json and writes it into the register's row;
+in every Dockerfile, records the move in web/audit.json and writes it into the register's row;
 `check` fails when the row and the record disagree, and warns on an old move. Run on copies,
 against a fake Docker Hub and a fake `docker`: nothing here reaches the network (R3.5)."""
 
@@ -25,8 +25,10 @@ CONNECTOR = (
     "| {image} | by digest in `connector/Dockerfile` | the image's base | the same digest as "
     "the server's; moved with it (S17.8.5) | as the server's | with the server's |"
 )
+COURIER = CONNECTOR.replace("connector/", "courier/")
 REGISTER = (
     "# Register\n\n| a | b |\n|---|---|\n" + ROW + "\n\n## The connector\n\n" + CONNECTOR + "\n"
+    "\n## Courier\n\n" + COURIER + "\n"
 )
 # docker printing each image's packages as dpkg-query -W does, by the digest it was given.
 # docker printing each image's packages as dpkg-query -W does, or its Python's version as
@@ -63,8 +65,8 @@ class Hub:
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    """Both Dockerfiles, web/audit.json and the register, copied to a throwaway tree."""
-    files = [tmp_path / "install" / "Dockerfile", tmp_path / "connector" / "Dockerfile"]
+    """The three Dockerfiles, web/audit.json and the register, copied to a throwaway tree."""
+    files = [tmp_path / name / "Dockerfile" for name in ("install", "connector", "courier")]
     for f in files:
         f.parent.mkdir()
         f.write_text(f"FROM scratch\nARG PYTHON={IMAGE}@{OLD}\nRUN true\n")
@@ -113,7 +115,7 @@ def _row(repo) -> str:
     )
 
 
-def test_a_move_writes_both_dockerfiles_the_record_and_the_register(
+def test_a_move_writes_every_dockerfile_the_record_and_the_register(
     repo, docker, monkeypatch, capsys
 ):
     hub = Hub(NEW)
@@ -172,7 +174,7 @@ def test_a_current_digest_not_yet_recorded_is_recorded(repo, monkeypatch):
     )
 
 
-def test_a_new_tag_is_named_in_both_rows_with_where_it_came_from(repo, monkeypatch):
+def test_a_new_tag_is_named_in_every_row_with_where_it_came_from(repo, monkeypatch):
     (repo / "dependencies.md").write_text(
         REGISTER.format(image="python:3.12-slim-bookworm", moved="2026-10-15")
     )
@@ -181,6 +183,7 @@ def test_a_new_tag_is_named_in_both_rows_with_where_it_came_from(repo, monkeypat
     text = (repo / "dependencies.md").read_text()
     assert "| python:3.12" not in text
     assert f"| {IMAGE} | by digest in `connector/Dockerfile` |" in text
+    assert f"| {IMAGE} | by digest in `courier/Dockerfile` |" in text
     assert f"Last moved: {_today()}, from 3.12-slim-bookworm to 3.14-slim-bookworm, the " in text
 
 
@@ -231,6 +234,7 @@ def test_check_warns_when_the_pinned_digest_isn_t_recorded(repo, rec, capsys):
         (
             REGISTER.format(image="python:3.12-slim-bookworm", moved="2026-10-14"),
             [
+                f"a row names python:3.12-slim-bookworm, not {IMAGE}",
                 f"a row names python:3.12-slim-bookworm, not {IMAGE}",
                 f"a row names python:3.12-slim-bookworm, not {IMAGE}",
                 "the row says last moved 2026-10-14, web/audit.json 2026-10-15",

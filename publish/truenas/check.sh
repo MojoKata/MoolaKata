@@ -3,7 +3,8 @@
 # rendered by TrueNAS's own renderer, in a checkout of their catalog, then started with Docker,
 # and what came up is looked at: the server's /healthz or the connector's status, the account
 # each runs as, a read-only root unless a certificate is chosen, and the certificate each page
-# serves. The connector's install must also stop when it has no address. Needs docker with
+# serves; and MoolaKata's Courier, locked, as its own account, with no port. The connector's
+# install must also stop when it has no address. Needs docker with
 # compose, jq, openssl, curl, git, python3 with PyYAML, and the network, for the catalog and
 # the images.
 #
@@ -83,9 +84,20 @@ try() {
     [[ "$rootfs" == "$([[ -n "$cert" ]] && echo false || echo true)" ]] ||
       { echo "read-only root: $rootfs"; ok=0; }
     if [[ "$app" == moolakata ]]; then
-      local health
+      local health courier
       health="$(curl -sk "https://127.0.0.1:$port/healthz" || true)"
       [[ "$health" == *'"uninitialized"'* ]] || { echo "/healthz: $health"; ok=0; }
+      # Courier (S19.10): its own account and a read-only root, locked and waiting for a
+      # pairing, with no port published.
+      courier="$("${compose[@]}" ps -q courier)"
+      [[ "$(docker inspect -f '{{.Config.User}}' "$courier")" == "$(value "$dir/ix_values.yaml" "'%(courier_user)s:%(courier_user)s' % d['consts']")" ]] ||
+        { echo "Courier runs as $(docker inspect -f '{{.Config.User}}' "$courier")"; ok=0; }
+      [[ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$courier")" == true ]] ||
+        { echo "Courier's root is writable"; ok=0; }
+      [[ "$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$courier")" == @('{}'|null) ]] ||
+        { echo "Courier publishes a port"; ok=0; }
+      docker exec "$courier" moolakata-courier status | grep -q "unpaired, locked" ||
+        { echo "Courier is not waiting for a pairing"; ok=0; }
     else
       docker exec "$id" moolakata-connector status | grep -q "vault: None" || { echo "a vault before its welcome"; ok=0; }
       [[ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$port/")" == 200 ]] || { echo "its page did not answer"; ok=0; }

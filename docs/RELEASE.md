@@ -2,11 +2,12 @@
 
 How a new version of MoolaKata reaches testers and households. A release is a `v<version>` tag
 on `main` and a GitHub release that names it. The tag starts `.github/workflows/release.yml`
-(requirements S17.10.2). It builds both images on an amd64 and an arm64 runner and runs
+(requirements S17.10.2). It builds the three images, the server's, the connector's and
+Courier's, on an amd64 and an arm64 runner and runs
 `web/install/smoke.sh` on each, which is the release gate (S17.8.1), and builds each
 architecture's **bundle**, what a linked server's worker installs to show a copy from a server
 on this release (S11.10.1). It then pushes the images to `ghcr.io/mojokata`, joins each image's
-two architectures under the version's tag, and attests both images and both bundles (S17.8.2,
+two architectures under the version's tag, and attests each image and both bundles (S17.8.2,
 S17.10.2). Everything before the tag happens in an ordinary pull request.
 Everything after it is checking what was published.
 
@@ -96,8 +97,9 @@ an earlier one between releases.
    matches MojoKata's.
 2. **Change the version everywhere it is written by hand.** `web/VERSION` (the server's
    version, which the app, the API's document and the release workflow all read) and the
-   connector's `connector/pyproject.toml` and `connector/moolakata_connector/__init__.py` go
-   from the `-dev` version (§9) to the release's. The image tags in the four
+   connector's `connector/pyproject.toml` and `connector/moolakata_connector/__init__.py`, and
+   Courier's `courier/pyproject.toml` and `courier/moolakata_courier/__init__.py`, go from the
+   `-dev` version (§9) to the release's. The image tags in the four
    `web/install/compose*.yaml` files, the two TrueNAS catalog apps' `ix_values.yaml` and
    `app_version`s in `publish/truenas/`, `docs/DEPLOY.md`, `docs/operations.md` and the
    README's **Release** line go from the last release to this one. From the repository's root:
@@ -107,28 +109,32 @@ an earlier one between releases.
    dev=$(cat web/VERSION) new=0.2.0                                  # main's -dev version, and this release
    old=$(git describe --tags --abbrev=0 --match 'v[0-9]*' upstream/main)
    old=${old#v}                                                      # the last release, 0.1.0
-   sed -i "s/${dev//./\\.}/$new/" web/VERSION connector/pyproject.toml connector/moolakata_connector/__init__.py
+   sed -i "s/${dev//./\\.}/$new/" web/VERSION connector/pyproject.toml connector/moolakata_connector/__init__.py \
+     courier/pyproject.toml courier/moolakata_courier/__init__.py
    git grep -lF "$old" -- web/install publish/truenas docs/DEPLOY.md docs/operations.md README.md |
      xargs sed -i "s/${old//./\\.}/$new/g"
-   git diff --stat        # 14 files
+   git diff --stat        # 16 files
    ```
 
-   Then read the diff for two lines that need a person's judgment:
+   Then read the diff for the lines that need a person's judgment:
    - `DEPLOY.md`'s second paragraph says which release its steps were run with. Put the old
      version back there until §10 has run them with the new one.
+   - `DEPLOY.md` §9's first paragraph says that 0.1.0's images have no Courier, for an
+     install of 0.1.0. At the first release with Courier, delete that sentence rather than
+     move its version.
    - The README's **Release** line still says *a pre-release for testers*. Keep that
      unless this release is meant for households to rely on.
 
    The `0.1.0`s left in the dev seed (`seed_connector.py`), in the tests and
    in the hand-written mockup are sample data, and stay as they are.
-3. **Move the base image** (S17.8.5). Both Dockerfiles pin `python:3.14-slim-bookworm` by
-   digest, and the digest moves with each release:
+3. **Move the base image** (S17.8.5). The three Dockerfiles pin `python:3.14-slim-bookworm`
+   by digest, and the digest moves with each release:
 
    ```sh
    web/dev.sh base-update --packages
    ```
 
-   It writes the new digest into both Dockerfiles, records the move in `web/audit.json` and
+   It writes the new digest into each Dockerfile, records the move in `web/audit.json` and
    rewrites the base image's row in `docs/dependencies.md` (the date it last moved and what
    the move picked up; `web/check` fails when the two disagree). It also prints the Debian
    packages that changed, for the commit message and the release notes.
@@ -171,7 +177,7 @@ an earlier one between releases.
    `web/check app-mockup`.
 7. **Commit and open the pull request** against `MojoKata/MoolaKata`'s `main`, titled
    `Release 0.2.0`. Because it touches `web/install/`, two workflows run on it: `check`
-   (`web/check`, about half an hour) and `release`, which builds both images and smoke-runs
+   (`web/check`, about half an hour) and `release`, which builds the three images and smoke-runs
    them on both architectures without pushing anything. A green pull request means the tag
    will build.
 8. **Squash-merge it.** Nothing else should merge between this and the tag. If something
@@ -196,7 +202,7 @@ DEPLOY.md §6, then unlocks.
 (A release with a migration:) At its first unlock the server copies its database to
 data/pre-upgrade/ and migrates it by itself; an older release can't open it after that, so
 going back means restoring that copy (docs/operations.md §3). (A release without one:) Going
-back is setting the old tag again. The connector takes the same version.
+back is setting the old tag again. The connector and Courier take the same version.
 
 ## Compatibility
 (What a server at this release and a connector or linked server at the last one do
@@ -207,8 +213,9 @@ Run: T10 on Proxmox VE 9.2 with a Debian 13 guest; T11 on TrueNAS 25.10.7 (by wh
 Not run: T1–T9, T12, T13.
 
 ## Images
-ghcr.io/mojokata/moolakata:0.2.0 and ghcr.io/mojokata/moolakata-connector:0.2.0, for amd64
-and arm64, each with a build-provenance attestation:
+ghcr.io/mojokata/moolakata:0.2.0, ghcr.io/mojokata/moolakata-connector:0.2.0 and
+ghcr.io/mojokata/moolakata-courier:0.2.0, for amd64 and arm64, each with a build-provenance
+attestation:
 gh attestation verify oci://ghcr.io/mojokata/moolakata:0.2.0 -R MojoKata/MoolaKata \
   --signer-workflow MojoKata/MoolaKata/.github/workflows/release.yml \
   --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
@@ -235,7 +242,7 @@ gh attestation verify oci://ghcr.io/mojokata/moolakata:0.2.0 -R MojoKata/MoolaKa
 The tag and the release are made separately, about five minutes apart:
 
 1. The maintainer signs the tag by hand with their own GPG key and pushes it (this section).
-2. The push starts `release.yml`. It builds both images, smoke-runs them, publishes them to
+2. The push starts `release.yml`. It builds the three images, smoke-runs them, publishes them to
    ghcr.io, and joins and attests each one. It then copies them to Docker Hub with the same
    digests, and drafts the GitHub release with the tag's install files attached (§6).
 3. The maintainer checks the published images (§7).
@@ -311,12 +318,15 @@ request only, so it shows as skipped. The first three took about two minutes in 
    architectures under `0.2.0` and attests each joined image, then makes one attestation that
    names both bundles, each by its file's name and SHA-256. It refuses when `0.2.0` already
    names another index than the one the two builds make.
-3. **the images copied to Docker Hub**, after that. It copies both joined images to
+3. **the images copied to Docker Hub**, after that. It copies the three joined images to
    `docker.io/mojokata/…:0.2.0` as they are, and checks that each copy's digest is the
    original's. It refuses a Docker Hub tag that already names another digest. The
    attestations were made for those digests, so they verify the copies too. It runs in the
    `docker-hub` environment, the only place Docker Hub's token can be read (GENESIS.md §5).
-   If Docker Hub isn't set up yet, the job copies nothing and leaves a warning on the run.
+   If Docker Hub is not set up yet, the job copies nothing and leaves a warning on the run;
+   an image whose repository is not on Docker Hub yet (GENESIS.md §5 step 2) is left out the
+   same way, with a warning naming it, and the others are copied. Make the repository, then
+   `web/release.sh copy 0.2.0` (§11).
 4. **the release drafted, with the tag's install files**, beside the copy. It drafts the
    release *MoolaKata 0.2.0* and attaches, from the tagged commit:
    1. the four `compose*.yaml` files;
@@ -349,7 +359,7 @@ Docker configuration, so they sign in nowhere and leave your own logins as they 
 
 ```sh
 for registry in ghcr.io docker.io; do
-  for image in moolakata moolakata-connector; do
+  for image in moolakata moolakata-connector moolakata-courier; do
     docker buildx imagetools inspect $registry/mojokata/$image:0.2.0                # linux/amd64 and linux/arm64
     gh attestation verify oci://$registry/mojokata/$image:0.2.0 -R MojoKata/MoolaKata \
       --signer-workflow MojoKata/MoolaKata/.github/workflows/release.yml \
@@ -432,7 +442,7 @@ explains what they check.
 Then **move Docker Hub's pull commands to the new tag.** Each repository's overview on Docker
 Hub shows `docker pull mojokata/<image>:<version>` (GENESIS.md §5 step 2), and nothing
 updates it by itself. Sign in to [Docker Hub](https://hub.docker.com) as `mojokata`, go to
-**My Hub › Repositories**, and for `moolakata` and then `moolakata-connector` open the
+**My Hub › Repositories**, and for `moolakata`, `moolakata-connector` and `moolakata-courier` open the
 repository, choose **Edit** under **Repository overview**, change the version in the pull
 command to `0.2.0`, and choose **Update**
 ([repository information](https://docs.docker.com/docker-hub/repos/manage/information/)).
@@ -449,8 +459,8 @@ it really takes (§3 step 2).
 1. **Branch from an up-to-date `main`**: `git switch -c next-0.3.0 upstream/main`.
 2. **Set the version**: `web/release.sh next 0.3.0`. It checks that `web/VERSION` names a
    published release and that `0.3.0` comes after it. It then writes `0.3.0-dev` into
-   `web/VERSION`, `connector/pyproject.toml` and `connector/moolakata_connector/__init__.py`,
-   and regenerates the API's document, `web/ui/api/openapi.json`.
+   `web/VERSION`, `connector/pyproject.toml`, `connector/moolakata_connector/__init__.py`,
+   `courier/pyproject.toml` and `courier/moolakata_courier/__init__.py`, and regenerates the API's document, `web/ui/api/openapi.json`.
 3. **Run every check** (`web/check`), then commit and open the pull request, titled
    `Open 0.3.0-dev`, and squash-merge it. The compose files and the documents still name
    the published release, which is what they install.
@@ -561,15 +571,15 @@ so run it signed in to `gh` as a maintainer: before each release, and after any 
 - **Settings that stay on.** Immutable releases and the tag ruleset (GENESIS.md §3) are what
   make a published release trustworthy. Don't turn either off, not even to mend a release:
   §11 fixes forward instead. `setup` reports either one off.
-- **A third image.** Its package on ghcr.io starts private (GENESIS.md §4 step 2), and it
-  needs its own Docker Hub repository, its place in `release.yml`'s jobs, and in `IMAGES` in
-  `web/release.sh`.
+- **Another image** (as Courier's was the third). Its package on ghcr.io starts private
+  (GENESIS.md §4 step 2), and it needs its own Docker Hub repository (§5 step 2 there), its
+  place in `release.yml`'s jobs and `smoke.sh`, and in `IMAGES` in `web/release.sh`.
 - **TrueNAS's catalog** (S17.8.3.1). Proposing the two apps is the maintainer's decision,
   made once: open an [issue](https://github.com/truenas/apps/issues) there first, as their
   pull request template asks, and fork `truenas/apps` under your account (`gh repo fork
   truenas/apps --clone=false`). Then, after a published release, run
-  `publish/truenas/create-pr.sh`. It runs `publish/truenas/check.sh`, pins both images by
-  digest once their provenance checks out, and leaves a branch and the request's text in
+  `publish/truenas/create-pr.sh`. It runs `publish/truenas/check.sh`, pins each app's images
+  (MoolaKata's runs Courier's beside its own) by digest once their provenance checks out, and leaves a branch and the request's text in
   `web/.dev/`. Read both, then run it again with `--open`, which pushes the branch to your
   fork and opens the pull request as a draft, or updates the open one. Once the apps are in
   the catalog, TrueNAS's update bot moves their images to each new release by itself; run

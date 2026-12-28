@@ -107,6 +107,16 @@ def last_call(s, job: str) -> tuple[str | None, str | None]:
     return (said["at"], said["outcome"]) if said else (None, None)
 
 
+def _releases(s, srv) -> list[CourierHost]:
+    """GitHub's, while any link allows downloads (S11.10.2.1)."""
+    from ..links.workers import courier_hosts
+
+    return courier_hosts(s, srv)
+
+
+HOSTS.append(_releases)
+
+
 def _jobs(row) -> list[CourierJob]:
     said = json.loads(row.jobs or "{}")
     return [

@@ -442,7 +442,7 @@ def test_the_window_refuses_what_its_worker_couldnt_do(
 ):
     srv = _server(tmp_path)
     fake = Fake(answers)
-    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: fake)
+    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid, dev=False: fake)
     with pytest.raises(workers.WindowError) as e:
         workers.forward(srv, LINK, "User_jane", "GET", "/ui/api/linked/Link_1/items", "")
     assert (e.value.status, e.value.code) == (status, code)
@@ -455,7 +455,7 @@ def test_a_copy_a_later_release_wrote_starts_over_and_asks_for_everything(
     source now runs: its worker's folder is deleted whole and everything asked for."""
     srv = _server(tmp_path)
     monkeypatch.setattr(
-        workers.Workers, "get", lambda self, srv, v, lid: Fake([{"error": "later"}])
+        workers.Workers, "get", lambda self, srv, v, lid, dev=False: Fake([{"error": "later"}])
     )
     started = []
     monkeypatch.setattr(workers, "start_over", lambda srv, link_id: started.append(link_id))
@@ -490,7 +490,7 @@ def test_the_window_passes_the_path_query_and_person_and_the_headers_it_allows(
             },
         ]
     )
-    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: fake)
+    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid, dev=False: fake)
     status, headers, pieces = workers.forward(
         srv, LINK, "User_jane", "GET", "/ui/api/linked/Link_1/doc", "path=/a"
     )
@@ -521,7 +521,7 @@ def test_a_long_answer_is_asked_for_a_piece_at_a_time_and_given_up_when_dropped(
         return out | ({"more": more} if more is not None else {})
 
     fake = Fake([{"revision": 1}, piece(b"a", 7), piece(b"b", 7), piece(b"c")])
-    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: fake)
+    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid, dev=False: fake)
     _, _, pieces = workers.forward(srv, LINK, "u", "GET", "/", "")
     assert b"".join(pieces) == b"abc"
     assert [op for op, _ in fake.sent] == ["open", "http", "next", "next"]
@@ -616,7 +616,7 @@ def test_the_window_waits_for_an_unlock_and_for_its_release(tmp_path, monkeypatc
         workers.forward(srv, LINK, "u", "GET", "/", "")
     assert e.value.status == 423
     srv = _server(tmp_path)
-    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: None)
+    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid, dev=False: None)
     with pytest.raises(workers.WindowError) as e:
         workers.forward(srv, LINK, "u", "GET", "/", "")
     assert e.value.code == "cant-show"
@@ -624,7 +624,7 @@ def test_the_window_waits_for_an_unlock_and_for_its_release(tmp_path, monkeypatc
     gone.copies.get = lambda link_id, for_person=True: SimpleNamespace(
         db_key=_released(), key=bytearray(16)
     )
-    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: Fake([]))
+    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid, dev=False: Fake([]))
     with pytest.raises(workers.WindowError) as e:
         workers.forward(gone, LINK, "u", "GET", "/", "")
     assert e.value.status == 423, "its key overwritten since"
@@ -731,7 +731,7 @@ def test_an_installed_release_whose_record_doesnt_read_is_drawn_with_no_date(tmp
     d = catalog.folder(tmp_path, "1.6.0", workers.this_arch())
     d.mkdir(parents=True)
     (d / "installed.json").write_text("{not json")
-    link = SimpleNamespace(peerVersion="1.6.0", downloadsAllowedAt=None)
+    link = SimpleNamespace(id="Link_1", peerVersion="1.6.0", downloadsAllowedAt=None)
     got = workers.release_of(srv, link)
     assert (got.state, got.published, got.notice("doe-parents")) == (workers.READY, None, None)
 
@@ -760,7 +760,7 @@ def test_opening_a_copy_waits_for_a_worker_of_its_release(tmp_path, monkeypatch)
     """S11.9.11, S11.10.4: a copy is opened, and migrated, by its release's own worker; with
     none to be had for it, nothing is done, and it says its release is on its way."""
     srv = _server(tmp_path)
-    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid: None)
+    monkeypatch.setattr(workers.Workers, "get", lambda self, srv, v, lid, dev=False: None)
     with pytest.raises(workers.WindowError) as e:
         workers.opened(srv, LINK)
     assert (e.value.code, e.value.message) == ("cant-show", "downloading it")

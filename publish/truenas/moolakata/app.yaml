@@ -23,6 +23,11 @@ maintainers:
   url: https://www.truenas.com/
 name: moolakata
 run_as_context:
+- description: Container [courier] runs as non-root user and group.
+  gid: 10003
+  group_name: Host group is [unknown (10003)]
+  uid: 10003
+  user_name: Host user is [unknown (10003)]
 - description: Container [moolakata] runs as non-root user and group.
   gid: 10001
   group_name: Host group is [unknown (10001)]
@@ -33,6 +38,7 @@ sources:
 - https://apps.truenas.com/catalog/moolakata_community/
 - https://github.com/MojoKata/MoolaKata
 - https://github.com/MojoKata/MoolaKata/pkgs/container/moolakata
+- https://github.com/MojoKata/MoolaKata/pkgs/container/moolakata-courier
 title: MoolaKata
 train: community
 version: 1.0.0

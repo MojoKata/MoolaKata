@@ -53,10 +53,11 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
    for Courier's client alone, so a Courier on the loopback or a private address is reached,
    and no other client is let through to it (S13.5). Each call connects within 10 seconds,
    waits at most 20 seconds for each read, follows no redirect, and reads at most 20 MB of an
-   answer, but a release's streamed files (S19.7.4).
+   answer, but a release's streamed files (section 4.7.4).
 4. Calls are `POST`s of `application/json`, UTF-8, at most 2 MB (a 1 MB message, encoded,
-   S19.7.3); `hello` is a `GET`. Answers are `application/json`. Courier answers a call of any
-   other type with `type-unsupported`, and one past 2 MB with `too-large` before reading it.
+   S19.7.3); `hello` is a `GET`. Answers are `application/json`, but a release's files
+   (section 4.7.4). Courier answers a call of any other type with `type-unsupported`, and one
+   past 2 MB with `too-large` before reading it.
 
 ## 2. Keys and fingerprints
 
@@ -232,7 +233,8 @@ anything (S19.7). To add one:
 
 ### 4.7 The jobs
 
-Prices, mail and a release's files each add theirs (S19.7.1, S19.7.3, S19.7.4).
+Prices and mail each add theirs (S19.7.1, S19.7.3); bitcoin is 4.7.2 and a release's files are
+4.7.4.
 
 #### 4.7.2 `bitcoin` (S19.7.2, S1.6.2)
 
@@ -306,6 +308,51 @@ its words name the source and the kind of failure, never an address or an amount
 `certificate-changed` (with `certificate`, the one presented) and `needs-credential` (with
 `host`, the node's, and `bound`, the host the password is set for, or null).
 
+#### 4.7.4 A release's files
+
+For a link whose admin allowed downloads (S11.10.2.1), the server asks for the release its source
+runs: `POST /courier/v1/release` with `{version, arch}`, the version a published release's
+(`MAJOR.MINOR.PATCH`) and the architecture `amd64` or `arm64`. Courier reaches GitHub's hosts
+alone: `api.github.com`, `github.com`, and those GitHub sends a release's file on to
+(`release-assets.githubusercontent.com`, `objects.githubusercontent.com`).
+
+1. Courier asks GitHub for the release by its tag (`GET
+   https://api.github.com/repos/MojoKata/MoolaKata/releases/tags/v<version>`): none, or a draft,
+   is refused `not-published`. Among the release's files it finds the bundle,
+   `moolakata-<version>-<arch>.bundle.tar`, and its attestation beside it,
+   `<bundle>.sigstore.json` (S17.10.2), with the size GitHub lists for each: no bundle is refused
+   `not-built`, no attestation `no-attestation`, and a bundle listed past 1 GB or an attestation
+   past 1 MB `release-too-large`.
+2. It downloads each from `https://github.com/MojoKata/MoolaKata/releases/download/v<version>/
+   <name>`, following GitHub's redirects to the host that serves it, at most three, each to one of
+   those hosts over https (S19.3.4). The attestation is read whole; the bundle's answer is opened,
+   and its status and length checked against what GitHub listed, before anything is answered. An
+   answer of GitHub's that is an error, not in the shape GitHub gives, sent elsewhere or not the
+   size listed is refused `github-failed` (502), with what went wrong.
+3. **The answer is the files**, passed on as they arrive, never kept: HTTP 200 with
+   `Content-Type: application/vnd.moolakata.courier-files`, chunked, and `MK-Courier-Time`. Its
+   body is frames and files, each frame an 8-byte big-endian length and that many bytes:
+
+   ```
+   <frame: the head, JSON>   {"version", "arch", "files": [{"name": "attestation", "length": n},
+                                                           {"name": "bundle", "length": m}]}
+   <n bytes: the attestation>
+   <m bytes: the bundle>
+   <frame: the signature, JSON>  {"signature": <the Courier key's, base64url>}
+   ```
+
+   The signature is the Courier key's over an answer's signed text (section 3.3), the SHA-256 in
+   it that of every byte before its frame, and the time `MK-Courier-Time`'s; a refusal before the
+   files start is an ordinary signed answer. A bundle GitHub sends longer or shorter than it
+   listed is cut off part-way: its chunks end with no last chunk and no signature.
+4. **The server** writes each file to a folder of its own as it arrives, holding each to its
+   ceiling and taking only the files it asked for at the lengths the head names; it checks the
+   signature once every byte has arrived (its time checked against its own clock when the answer
+   starts), and nothing more may follow it. An answer cut off, or one whose signature does not
+   check, is taken as no answer (`unreachable`, `answer-unsigned`, `answer-invalid`). It then
+   checks the bundle against its attestation itself (S11.10.3): Courier is never trusted on
+   whether a bundle is genuine.
+
 ## 5. Credentials
 
 1. **Sealed in the browser** (S19.6.2): an admin types a credential in the section that sets it
@@ -375,6 +422,12 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `bitcoin-invalid` | a `bitcoin` call whose source or addresses are not whole (section 4.7.2) |
 | `source-failed` | the explorer or node did not answer, refused, or answered what does not read |
 | `certificate-changed` | an Electrum server presented a certificate other than the one confirmed; `certificate` names it |
+| `release-invalid` | a `release` that names no published version or no architecture a release is built for |
+| `not-published` | GitHub has no published release of that version |
+| `not-built` | the release has no bundle for that architecture |
+| `no-attestation` | the release's bundle has no attestation beside it |
+| `release-too-large` | GitHub lists a bundle past 1 GB or an attestation past 1 MB |
+| `github-failed` | (502) GitHub answered with an error, in a shape it does not give, elsewhere than its own hosts, or not with the size it listed |
 | `not-found` | (404) no such call, or a method other than the call's |
 | `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
 | `type-unsupported` | (415) the call's body is not `application/json` |
