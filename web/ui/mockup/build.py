@@ -83,6 +83,7 @@ SETTINGS = (
     "bitcoin",
     "links",
     "connector",
+    "courier",
     "imports",
     "receipts",
     "tax-tables",

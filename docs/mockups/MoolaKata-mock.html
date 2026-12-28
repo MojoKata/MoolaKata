@@ -6271,10 +6271,7 @@ function renderLinked() {
   helpFor(null);
 }
 
-const SETTINGS_SECS= [['general', 'General'], ['email', 'Email (SMTP)'], ['signin', 'Sign-In and Sessions'], ['signup', 'Sign-Up'], ['passwords', 'Passwords'], ['prices', 'Prices'], ['crypto', 'Bitcoin'], ['imports', 'Imports'], ['links', 'Linked Servers'], ['connector', 'Connector'], ['receipts', 'Receipts'], ['tax', 'Tax Tables'], ['btc-models', 'Bitcoin Models'], ['backups', 'Backups'], ['storage', 'Storage'], ['keys', 'Key Storage'], ['network', 'Network'], ['alerts', 'Alerts']];
-// Sections S16 does not list, which the section list (SETTINGS_SECS, in S16's order) leaves out:
-// each reached by its address and the MOCK pane. Settings › Courier is S19.9's.
-const SETTINGS_AHEAD = [['courier', 'Courier']];
+const SETTINGS_SECS= [['general', 'General'], ['email', 'Email (SMTP)'], ['signin', 'Sign-In and Sessions'], ['signup', 'Sign-Up'], ['passwords', 'Passwords'], ['prices', 'Prices'], ['crypto', 'Bitcoin'], ['imports', 'Imports'], ['links', 'Linked Servers'], ['connector', 'Connector'], ['courier', 'Courier'], ['receipts', 'Receipts'], ['tax', 'Tax Tables'], ['btc-models', 'Bitcoin Models'], ['backups', 'Backups'], ['storage', 'Storage'], ['keys', 'Key Storage'], ['network', 'Network'], ['alerts', 'Alerts']];
 const MOCK_SCREENS= [
   ['dashboard', 'Dashboard'],
   ['dashboard/envelope', 'Dashboard · an envelope budget (cards not backed)'],
@@ -6526,7 +6523,7 @@ const MOCK_DIALOGS= [
   ['itemGift', 'An item received as a gift (held since the giver’s day)'],
   ['itemHome', 'A home and its residence periods (main home)'],
 ];
-window.MOCK_INDEX = { screens: MOCK_SCREENS.map((x) => x[0]), dialogs: MOCK_DIALOGS.map((x) => x[0]), settings: [...SETTINGS_SECS, ...SETTINGS_AHEAD].map((x) => x[0]) };
+window.MOCK_INDEX = { screens: MOCK_SCREENS.map((x) => x[0]), dialogs: MOCK_DIALOGS.map((x) => x[0]), settings: SETTINGS_SECS.map((x) => x[0]) };
 
 /* ---------- linked households menu ---------- */
 // An assumption set's menu (S6.3.2.2): the set shown renamed, made the default, or deleted; the
@@ -6681,7 +6678,7 @@ function applyAddress() {
   if (USERS[q.get('as')]) { state.user = q.get('as'); state.signedOut = false; }
   if (q.has('on')) { const on = new Set(q.get('on').split(',')); for (const x of MOCK_STATES) x[4](on.has(x[0])); }
   const { screen, param } = route();
-  if (screen === 'settings' && [...SETTINGS_SECS, ...SETTINGS_AHEAD].some(([k]) => k === param)) state.settings = param;
+  if (screen === 'settings' && SETTINGS_SECS.some(([k]) => k === param)) state.settings = param;
   // A link to the lots missing a basis opens the Open tab with its Cost column filtered to no
   // value, and no other filter (S12.2.5), as Transactions' ?category= does (S12.2.3).
   if (screen === 'positions' && q.get('basis') === 'none') {
@@ -6703,7 +6700,7 @@ function paneItems() {
   const here = addrPath() || 'dashboard';
   const out = [];
   for (const [k, l] of MOCK_SCREENS) out.push({ group: screenGroup(k), label: l, kind: 'screen', href: mockHref(k) });
-  for (const [k, l] of [...SETTINGS_SECS, ...SETTINGS_AHEAD]) out.push({ group: 'Settings', label: `Settings › ${l}`, kind: 'section', href: mockHref('settings/' + k) });
+  for (const [k, l] of SETTINGS_SECS) out.push({ group: 'Settings', label: `Settings › ${l}`, kind: 'section', href: mockHref('settings/' + k) });
   for (const [k, l] of MOCK_DIALOGS) { const g = dialogGroup(k); out.push({ group: g, label: l, kind: 'dialog', href: mockHref(GROUP_SCREEN[g] || 'dashboard', { dialog: k }) }); }
   for (const u of Object.values(USERS).slice(0, 2)) out.push({ group: 'Signed In As', label: `${u.name}${u.admin ? ' (admin)' : ''}`, kind: 'user', href: mockHref(here, { as: u.username }), on: state.user === u.username });
   for (const [k, l, g, get] of MOCK_STATES) {

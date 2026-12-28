@@ -35,6 +35,7 @@ import { awaitRestart, loadSession } from '../store/session.js';
 import { disconnect } from '../app/stream.js';
 import { LinksSection } from '../components/links.js';
 import { ConnectorSection } from '../components/connector.js';
+import { CourierSection } from '../components/courier.js';
 import { withReauth } from '../components/reauth.js';
 import { StorageSection } from '../components/storage.js';
 import { SrcRec } from '../components/price-sources.js';
@@ -49,8 +50,8 @@ import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
 /** A year, by which the recovery phrase's check is due again (S15.6). */
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
-/** The sections in S16's order: as numbered, but Storage follows Backups and Connector follows
- * Linked servers. */
+/** The sections in S16's order: as numbered, but Storage follows Backups, Connector follows
+ * Linked servers, and Courier follows Connector. */
 const SECTIONS = /** @type {[string, string][]} */ ([
   ['general', 'General'],
   ['email', 'Email (SMTP)'],
@@ -62,6 +63,7 @@ const SECTIONS = /** @type {[string, string][]} */ ([
   ['imports', 'Imports'],
   ['links', 'Linked Servers'],
   ['connector', 'Connector'],
+  ['courier', 'Courier'],
   ['receipts', 'Receipts'],
   ['tax-tables', 'Tax Tables'],
   ['bitcoin-models', 'Bitcoin Models'],
@@ -103,6 +105,8 @@ export default function Settings({ section }) {
         ? html`<${LinksSection} />`
         : current === 'connector'
         ? html`<${ConnectorSection} />`
+        : current === 'courier'
+        ? html`<${CourierSection} />`
         : current === 'tax-tables'
         ? html`<${TaxTables} />`
         : current === 'bitcoin-models'
