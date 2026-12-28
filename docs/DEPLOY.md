@@ -265,6 +265,7 @@ services:
       - /mnt/tank/moolakata/data:/var/lib/moolakata
       - /mnt/tank/moolakata/backups:/var/backups/moolakata
       - /etc/localtime:/etc/localtime:ro
+      - courier-pairing:/var/lib/moolakata-pairing
     read_only: true
     tmpfs:
       - /tmp
@@ -300,6 +301,7 @@ services:
       MOOLAKATA_COURIER_HOST: 172.30.38.3
     volumes:
       - /mnt/tank/moolakata/courier:/var/lib/moolakata-courier
+      - courier-pairing:/var/lib/moolakata-pairing:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -326,6 +328,8 @@ networks:
         - subnet: 172.30.38.0/24
           ip_range: 172.30.38.128/25
   courier-out: {}
+volumes:
+  courier-pairing:
 ```
 
 ![Install via YAML](deploy/truenas-install-yaml.png)
