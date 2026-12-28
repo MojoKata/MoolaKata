@@ -45,8 +45,9 @@ A source's key is sealed in your browser for MoolaKata Courier, which fetches th
 and sends the key to that source's host alone. This server stores only the sealed box until Courier
 takes it, and never shows the key again: **set**, with when, by whom and the host it is sealed
 for; **waiting** until Courier takes it, within a minute while Courier answers; **refused** when
-Courier could not open it (sealed for another Courier) or holds one sealed after it: set it
-again. A Courier paired again holds no key: each is set again.
+Courier could not open it (sealed for another Courier), found it not in a key's shape (8 to 200
+characters, with no spaces), or holds one sealed after it: set it again. A Courier paired again
+holds no key: each is set again. Removing a source has Courier forget its key.
 
 ## Last Run
 

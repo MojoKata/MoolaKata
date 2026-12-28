@@ -409,12 +409,18 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
 
 def _source_delete(ctx, src: PriceSource) -> None:
     c = _source_admin(ctx)
-    # Its key's box and its record go with it; Courier's copy is replaced by the next key
-    # sealed for the source, and is never sent while the source is not added.
-    key = via_courier.credential(ctx.s, SOURCES[src.name])
+    # Its key's box and its record go with it, and Courier is told to forget its copy once the
+    # save commits; one away then forgets it at its next status check, which finds the source
+    # no longer added (S19.6.3).
+    cls = SOURCES[src.name]
+    key = via_courier.credential(ctx.s, cls)
     if key is not None:
         key.sealedBox = None
         key.mark_deleted(c.id)
+    if cls.courier and cls.needs_key:
+        srv = server(ctx.request)
+        setting = cls.setting()
+        ctx.after(f"courier-forget:{setting}", lambda: courier_manage.forget(srv, setting))
     src.mark_deleted(c.id)
     activity.record(ctx.s, "prices.source-removed", actor=c.id, for_admins=True,
                     detail={"source": src.name})  # fmt: skip
