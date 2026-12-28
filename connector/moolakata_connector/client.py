@@ -33,31 +33,48 @@ DEADLINE = 60  # seconds a whole call may take, an answer that trickles in inclu
 LOOPBACK_OK = os.environ.get("MOOLAKATA_CONNECTOR_DEV") == "1"  # a dev MoolaKata on localhost
 
 
-# Cloud metadata services, as MoolaKata's guard names them (S13.5): AWS's IPv6 one is a
-# unique local address, not link-local, so it is named.
+# Cloud metadata services' IPv4 addresses, as MoolaKata's guard names them (S13.5): an IPv6
+# address is never reached.
 METADATA = {
     ipaddress.ip_address("169.254.169.254"),
-    ipaddress.ip_address("fd00:ec2::254"),
     ipaddress.ip_address("100.100.100.200"),
 }
 
 
-def vetted(host: str, port: int) -> str:
-    """The address to connect to, resolved once: cloud metadata, loopback, link-local,
-    multicast, reserved and unspecified addresses are refused, as MoolaKata's guard does
-    (S13.5), and the connection goes to the address checked, never a second lookup's."""
-    addr = None
-    for *_, sa in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
-        ip = ipaddress.ip_address(sa[0])
-        ip = ip.ipv4_mapped or ip if ip.version == 6 else ip
+def vetted(host: str, port: int) -> list[str]:
+    """The addresses to connect to, in the order to try them, resolved once: IPv4 alone, as
+    MoolaKata's guard reaches (S13.5), a host with none refused; cloud metadata, loopback,
+    link-local, multicast, reserved and unspecified addresses are refused, and the connection
+    goes to an address checked, never a second lookup's."""
+    answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not answers:
+        raise EgressRefused(f"{host} does not resolve")
+    addrs: list[str] = []
+    for *_, sa in answers:
+        ip = ipaddress.ip_address(sa[0].split("%")[0])
+        if ip.version != 4 or sa[0] in addrs:
+            continue
         if ip in METADATA or (ip.is_loopback and not LOOPBACK_OK) or ip.is_link_local:
             raise EgressRefused(f"{host} resolves to {ip}, an address the connector never calls")
         if ip.is_unspecified or ip.is_multicast or ip.is_reserved:
             raise EgressRefused(f"{host} resolves to {ip}, not a host address")
-        addr = addr or sa[0]
-    if addr is None:
-        raise EgressRefused(f"{host} does not resolve")
-    return addr
+        addrs.append(sa[0])
+    if not addrs:
+        raise EgressRefused(f"{host} has no IPv4 address: only IPv4 addresses are reached")
+    return addrs
+
+
+def connect(host: str, port: int, timeout: float) -> socket.socket:
+    """A TCP socket to the first of the addresses vetted that connects, each tried in turn
+    (S13.5); the last one's failure when none does."""
+    failed: OSError | None = None
+    for address in vetted(host, port):
+        try:
+            return socket.create_connection((address, port), timeout=timeout)
+        except OSError as e:
+            failed = e
+    assert failed is not None  # vetted answers at least one address, or refuses
+    raise failed
 
 
 @dataclass
@@ -158,7 +175,7 @@ class Transport:
         timer.daemon = True
         timer.start()
         try:
-            hold(socket.create_connection((vetted(host, port), port), timeout=DEADLINE))
+            hold(connect(host, port, DEADLINE))
             conn.sock = hold(ctx.wrap_socket(live[0], server_hostname=host))
             cert = None
             if pins is not None:
