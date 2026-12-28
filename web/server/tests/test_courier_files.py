@@ -42,7 +42,8 @@ class Courier:
         asked = signing.Asked(nonce, self.server_fp, signing.body_hash(request.content))
         t = self.t or str(int(time.time()))
         if self.refusal is not None:
-            body = json.dumps(self.refusal).encode()
+            raw = isinstance(self.refusal, bytes)
+            body = self.refusal if raw else json.dumps(self.refusal).encode()
             sig = signing._answer_lines(COUR, self.status, signing.body_hash(body), t, asked)
             headers = {COUR.h("Time"): t, COUR.h("Signature"): keys.b64(self.key.sign(sig))}
             if not self.sign:
@@ -93,6 +94,9 @@ def test_a_jobs_files_are_written_as_they_arrive_and_taken_once_signed(server, c
         (lambda c: setattr(c, "spoil", lambda b: b[:FRAME] + b"X" + b[FRAME + 1 :]), None),
         (lambda c: setattr(c, "spoil", lambda b: b + b"more"), "answer-invalid"),
         (lambda c: setattr(c, "spoil", lambda b: b[: len(b) // 2]), "unreachable"),
+        # Cut off inside the head, and inside the length before it.
+        (lambda c: setattr(c, "spoil", lambda b: b[: FRAME + 3]), "unreachable"),
+        (lambda c: setattr(c, "spoil", lambda b: b[: FRAME - 2]), "unreachable"),
         (lambda c: c.files.update(bundle=b"b" * 1001), "answer-invalid"),
         (lambda c: c.files.update(other=b"x"), "answer-invalid"),
         (lambda c: c.files.pop("attestation"), "answer-invalid"),
@@ -130,10 +134,11 @@ def test_a_refusal_is_courier_s_own_once_its_signature_checks(server, courier, t
     with pytest.raises(CourierError) as e:
         take(server, courier, tmp_path)
     assert e.value.code == "answer-invalid", "a whole answer is not the files asked for"
-    courier.status, courier.refusal = 403, [1, 2]
-    with pytest.raises(CourierError) as e:
-        take(server, courier, tmp_path)
-    assert e.value.code == "answer-invalid"
+    for refusal in ([1, 2], b"not json"):
+        courier.status, courier.refusal = 403, refusal
+        with pytest.raises(CourierError) as e:
+            take(server, courier, tmp_path)
+        assert e.value.code == "answer-invalid"
 
 
 def test_courier_unreached_is_said_so(server, monkeypatch, tmp_path):

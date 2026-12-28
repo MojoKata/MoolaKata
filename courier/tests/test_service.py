@@ -45,6 +45,13 @@ def test_the_listener_serves_only_while_a_certificate_is_there(courier, listenin
             b"\r\nContent-Length: 3145728\r\n\r\n"
         )
         assert s.recv(100).startswith(b"HTTP/1.1 413")
+    # A length that is no number is answered so too.
+    with socket.create_connection(("127.0.0.1", port)) as raw, plain.wrap_socket(raw) as s:
+        s.sendall(
+            b"POST /courier/v1/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
+            b"\r\nContent-Length: abc\r\n\r\n"
+        )
+        assert s.recv(100).startswith(b"HTTP/1.1 413")
     # A plain connection, no TLS: the handshake fails and the listener carries on.
     with socket.create_connection(("127.0.0.1", port)) as s:
         s.sendall(b"GET / HTTP/1.0\r\n\r\n")
@@ -55,6 +62,14 @@ def test_the_listener_serves_only_while_a_certificate_is_there(courier, listenin
         assert c.get(f"https://127.0.0.1:{port}/courier/v1/hello").status_code == 200
     listening.reload()
     courier.unpair()
+    assert listening.port is None
+
+
+def test_a_certificate_gone_from_the_volume_stops_the_listener_at_the_next_look(courier, listening):
+    courier.pair(Server().code)
+    assert listening.port
+    tlscert.forget(courier.tls)
+    listening.ensure()
     assert listening.port is None
 
 
@@ -139,6 +154,70 @@ def test_the_commands_reach_the_running_courier(running, capsys):
     assert main.main(["unpair"]) == 0 and "deleted" in capsys.readouterr().out
     assert main.main(["unpair"]) == 0 and "was not paired" in capsys.readouterr().out
     assert sock.handle(running, {"command": "dance"}) == {"error": "no command 'dance'"}
+
+
+@pytest.mark.parametrize("command", ["status", "lock", "unpair"])
+def test_a_command_courier_fails_on_is_said_and_the_next_is_still_served(
+    running, capsys, monkeypatch, command
+):
+    def fails(*a):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as m:
+        m.setattr(running, command, fails)
+        assert main.main([command]) == 1
+    assert capsys.readouterr().err == "refused: OSError: [Errno 28] No space left on device\n"
+    assert main.main(["status"]) == 0
+
+
+def test_an_asker_gone_before_its_answer_or_a_read_that_fails_leaves_the_socket_serving(
+    running, tmp_path, monkeypatch
+):
+    import socket
+
+    path = tmp_path / "run" / "sock"
+    answered, gone = threading.Event(), threading.Event()
+    real = sock.handle
+
+    def slow(courier, request):
+        gone.wait(5)  # the asker closes first, so the answer meets a closed connection
+        answered.set()
+        return real(courier, request)
+
+    monkeypatch.setattr(sock, "handle", slow)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.connect(str(path))
+        c.sendall(b'{"command": "status"}\n')
+    gone.set()
+    assert answered.wait(5)
+    monkeypatch.setattr(sock, "handle", real)
+    assert sock.ask(path, {"command": "status"})["state"] == "unpaired"
+    # A request that cannot be read is dropped, the connection closed with no answer: the
+    # asker sees it reset (its request unread) or closed.
+    failed, recv = [], sock._recv
+
+    def broken(conn):
+        if threading.current_thread().name == "courier-socket" and not failed:
+            failed.append(1)
+            raise ConnectionResetError(104, "Connection reset by peer")
+        return recv(conn)
+
+    monkeypatch.setattr(sock, "_recv", broken)
+    with pytest.raises((ConnectionResetError, ValueError)):
+        sock.ask(path, {"command": "status"})
+    assert failed and sock.ask(path, {"command": "status"})["state"] == "unpaired"
+
+
+def test_the_socket_stops_serving_once_it_is_shut(courier, tmp_path):
+    import socket
+
+    before = set(threading.enumerate())
+    s = sock.serve(courier, tmp_path / "sock")
+    (loop,) = [t for t in set(threading.enumerate()) - before if t.name == "courier-socket"]
+    s.shutdown(socket.SHUT_RDWR)
+    s.close()
+    loop.join(5)
+    assert not loop.is_alive()
 
 
 def test_a_command_with_no_courier_running_says_so(tmp_path, monkeypatch):

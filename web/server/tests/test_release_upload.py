@@ -280,6 +280,65 @@ def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
     assert _start(admin, "Link_nope", dev=True).status_code == 404
 
 
+def test_an_upload_whose_record_is_gone_or_damaged_has_expired(server, setup):  # noqa: F811
+    from moolakata.releases import upload
+
+    link_id, admin, _, _ = setup
+    _set(server, link_id, peerVersion="1.6.0-dev")
+    record = upload.staging(server.config.data_dir, link_id) / "upload.json"
+    for damage in ("not json", "{}", '{"endsAt": 5}', None):
+        up = _start(admin, link_id, dev=True).json()["id"]
+        if damage is None:
+            record.unlink()
+        else:
+            record.write_text(damage)
+        r = _send(admin, link_id, up, b"x")
+        assert (r.status_code, r.json()["code"]) == (404, "upload-gone"), damage
+
+
+def test_a_bundle_this_server_cannot_install_is_refused_at_the_bundle(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+):
+    from moolakata.releases import upload
+
+    link_id, admin, _, _ = setup
+    _set(server, link_id, peerVersion="1.6.0-dev")
+    data = _bundle(tmp_path, "1.6.0-dev")
+
+    def no_room(*a, **kw):
+        raise bundle.BundleError("no room left on the data volume")
+
+    with monkeypatch.context() as m:
+        m.setattr(bundle, "install", no_room)
+        r = _upload(admin, link_id, data, dev=True)
+    assert (r.status_code, _errors(r)) == (422, [("bundle", "bundle-unusable")])
+    assert r.json()["errors"][0]["message"] == (
+        "Cannot be installed here: no room left on the data volume."
+    )
+    # A server of an architecture no release is built for installs none.
+    monkeypatch.setattr(upload, "this_arch", lambda: None)
+    r = _upload(admin, link_id, data, dev=True)
+    assert (r.status_code, _errors(r)) == (422, [("bundle", "no-arch")])
+    assert catalog.dev_build(server.config.data_dir, link_id, "1.6.0-dev") is None
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"devBuild": True},
+        {"devBuild": True, "uploadedAt": "yesterday", "uploadedBy": SYSTEM},
+        {"devBuild": True, "uploadedAt": 5, "uploadedBy": SYSTEM},
+    ],
+)
+def test_a_dev_builds_record_that_does_not_say_who_and_when_shows_none(record):
+    from moolakata.ui.links import dev_build_out
+
+    assert dev_build_out(None, record) is None
+
+
 def test_a_source_that_moved_on_meanwhile_is_refused(server, setup, tmp_path):  # noqa: F811
     link_id, admin, _, _ = setup
     _set(server, link_id, peerVersion="1.6.0-dev")

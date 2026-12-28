@@ -189,6 +189,36 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
             page.reload()
             wait(page, f"{row} {pill}", problems)
             assert tip in page.locator(f"{row} {pill}").get_attribute("data-tip")
+        # A source that is off: its key sealed turns it on in the same go (S4.2.3).
+        keys.update(key=None, enabled=False)
+        saved = []
+
+        def save(route):
+            saved.append(route.request.post_data_json)
+            route.fulfill(json={"saved": []})
+
+        page.route("**/ui/api/save", save)
+        page.reload()
+        wait(page, row, problems)
+        page.locator(row).get_by_role("button", name="Set Key").click()
+        wait(page, f"{DIALOG} #f-api-key", problems)
+        page.fill(f"{DIALOG} #f-api-key", "a-test-key-456")
+        page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
+        wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
+        assert len(sent) == 2
+        [op] = saved[0]["ops"]
+        assert op["fields"]["enabled"] is True
+        page.unroute("**/ui/api/save")
+        # A browser that cannot seal says so, and a key cannot be saved in it.
+        page.evaluate(
+            "() => { SubtleCrypto.prototype.generateKey = () => Promise.reject(new Error('no')); }"
+        )
+        page.locator(row).get_by_role("button", name="Set Key").click()
+        wait(page, f'{DIALOG}:has-text("This browser cannot seal a key")', problems)
+        save_button = page.locator(DIALOG).get_by_role("button", name="Save", exact=True)
+        expect(save_button).to_be_disabled()
+        page.locator(DIALOG).get_by_role("button", name="Discard").click()
+        wait(page, DIALOG, problems, state="detached")
         page.unroute("**/ui/api/price-sources")
         page.unroute("**/ui/api/settings/courier")
         page.unroute("**/ui/api/settings/courier/credentials/*")
@@ -569,12 +599,6 @@ def test_an_electrum_servers_certificate_is_offered_and_trusted(browser, househo
     page.close()
 
 
-def _b64(b: bytes) -> str:
-    import base64
-
-    return base64.urlsafe_b64encode(b).decode().rstrip("=")
-
-
 def test_a_nodes_password_is_sealed_in_the_browser_at_save_for_the_host_it_names(
     browser, household
 ):
@@ -601,8 +625,16 @@ def test_a_nodes_password_is_sealed_in_the_browser_at_save_for_the_host_it_names
         "courierKey": _b64(signer.public_key().public_bytes_raw()),
         "sealingKey": _b64(public),
         "sealingSignature": _b64(signer.sign(b"moolakata courier sealing key\x00" + public)),
-        "credentials": [],
-    }
+        # Each section shows its own credential's state: the SMTP password is Email's.
+        "credentials": [
+            {"setting": setting, "host": host, "waiting": waiting,
+             "sealedAt": "2026-12-27T21:00:00Z", "sealedBy": "Ada Admin",
+             "setAt": None if waiting else "2026-12-27T21:01:00Z",
+             "setBy": None if waiting else "Ada Admin", "problem": None}
+            for setting, host, waiting in (("smtpPassword", "smtp.home.lan", False),
+                                           ("bitcoinPassword", "node.lan", True))
+        ],
+    }  # fmt: skip
     sent = []
 
     def saved_node(route):
@@ -622,6 +654,9 @@ def test_a_nodes_password_is_sealed_in_the_browser_at_save_for_the_host_it_names
     form = page.locator('form.card:has(h3:text-is("Bitcoin"))')
     page.goto(h.base + "/ui/settings/bitcoin")
     wait(page, "#f-node-password:enabled", problems)
+    cred = page.locator(".row:has(#f-node-password) .pill")
+    expect(cred).to_have_text("waiting")
+    assert cred.get_attribute("data-tip").startswith("Waiting for Courier: it takes the box")
     page.fill("#f-node-password", "rpc-pass")
     form.locator("button.primary").click()
     wait(page, '.field:has(#f-node-password) :text("Not confirmed yet")', problems)
@@ -647,6 +682,53 @@ def test_a_nodes_password_is_sealed_in_the_browser_at_save_for_the_host_it_names
     wait(page, '.field:has(#f-node-password) :text("not signed by the key")', problems)
     assert len(sent) == 1
     problems[:] = [p for p in problems if "/ui/api/save" not in p]
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
+    page.close()
+
+
+def test_an_smtp_password_is_never_sealed_to_a_key_courier_did_not_sign(browser, household):
+    """S19.6.2: Settings › Email seals the password only to the sealing key the confirmed
+    Courier key signed; another is refused at the password, and nothing is saved. Courier's
+    view is the test's own."""
+    h = household
+    courier, _ = _courier_view()
+    courier |= {"state": "paired", "confirmedAt": "2026-12-27T21:00:00+00:00", "credentials": []}
+    signed = courier["sealingSignature"]
+    courier["sealingSignature"] = _b64(bytes(64))
+    sent = []
+
+    def sealable(route):
+        route.fulfill(json={**pass_on(route).json(), "sealable": True})
+
+    def save(route):
+        sent.append(route.request.post_data_json)
+        route.continue_()
+
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/courier", lambda route: route.fulfill(json=courier))
+    page.route("**/ui/api/settings/email", sealable)
+    page.route("**/ui/api/save", save)
+    page.goto(h.base + "/ui/settings/email")
+    wait(page, "#f-smtp-password:enabled", problems)
+    page.fill("#f-smtp-host", "smtp.home.lan")
+    page.fill("#f-smtp-password", "app password")
+    page.locator("form:has(#f-smtp-password) button.primary").click()
+    words = "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again."
+    wait(page, f'.field:has(#f-smtp-password) :text("{words}")', problems)
+    assert sent == []
+    # Signed, but the browser fails to seal: the save stops, saying why.
+    courier["sealingSignature"] = signed
+    page.reload()
+    wait(page, "#f-smtp-password:enabled", problems)
+    page.evaluate(
+        "() => { SubtleCrypto.prototype.deriveBits = () => Promise.reject(new Error('no key')); }"
+    )
+    page.fill("#f-smtp-host", "smtp.home.lan")
+    page.fill("#f-smtp-password", "app password")
+    page.locator("form:has(#f-smtp-password) button.primary").click()
+    wait(page, 'form:has(#f-smtp-password) :text("no key")', problems)
+    assert sent == []
     assert problems == []
     page.unroute_all(behavior="ignoreErrors")
     page.close()

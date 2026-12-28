@@ -11,10 +11,12 @@ import hashlib
 import io
 import json
 import ssl
+from decimal import Decimal
 
 import httpx
 import pytest
 from moolakata_courier import egress
+from moolakata_courier.calls import CALLS
 from moolakata_courier.jobs import bitcoin, bitcoin_script
 from moolakata_courier.jobs.bitcoin import Failed, Source
 from moolakata_courier.jobs.bitcoin_stub import Stub
@@ -92,9 +94,12 @@ def test_each_kind_is_its_own_reader_and_an_own_node_needs_its_host():
                       bitcoin.Esplora)  # fmt: skip
     assert isinstance(bitcoin.reader(Stand, Source("electrum", host="node.lan", port=1)),
                       bitcoin.Electrum)  # fmt: skip
-    assert isinstance(
-        bitcoin.reader(Stand, Source("stub", at=dt.datetime.now(dt.UTC))), bitcoin_stub.Stub
-    )
+    stub = Source("stub", at=dt.datetime.now(dt.UTC))
+    assert isinstance(bitcoin.reader(Stand, stub), bitcoin_stub.Stub)
+    # Dev mode's stub reaches no host at all, and names itself so in a failure's words.
+    assert stub.hosts() == (frozenset(), frozenset()) and stub.name == "The stub source"
+    body = {"source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"}}
+    assert CALLS["bitcoin"].hosts(body) == CALLS["bitcoin"].typed(body) == set()
     for kind in ("electrum", "bitcoinNode"):
         with pytest.raises(Refused) as e:
             bitcoin.source({"source": {"kind": kind, "port": 1, "tls": True}})
@@ -122,6 +127,63 @@ def test_a_public_explorer_or_its_own_subdomain_is_no_host_an_admin_named(url, n
     hosts, typed = bitcoin.source({"source": {"kind": "esplora", "url": url}}).hosts()
     assert (hosts, typed) == ({host}, {host} if named else set())
     assert server.Config(esploraUrl=url).hosts() == ([host], [host] if named else [])
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://[::1",  # a port that is no number
+        "https://\x00/",  # a character no address holds
+        "https://xn--/",  # a host IDNA refuses
+        "ftp://esplora.lan/api",
+        "https:///api",
+    ],
+)
+def test_an_explorers_address_that_does_not_parse_is_refused(url):
+    with pytest.raises(Refused) as e:
+        bitcoin.source({"source": {"kind": "esplora", "url": url}})
+    assert (e.value.code, e.value.message) == (
+        "bitcoin-invalid",
+        "An Esplora source names its address.",
+    )
+
+
+@pytest.mark.parametrize(
+    "value, sats",
+    [
+        (Decimal("0.001"), 100_000),
+        (1, 100_000_000),
+        (Decimal("0"), 0),
+        (Decimal("20999999.9769"), 2_099_999_997_690_000),
+        (Decimal("0.000000001"), ValueError),  # a fraction of a sat
+        (True, ValueError),
+        ("1", ValueError),
+        (0.001, ValueError),  # a float, which would lose a sat: never read so
+        (Decimal("1E+999999999"), ArithmeticError),  # past the decimal's range
+    ],
+)
+def test_a_nodes_amount_in_bitcoin_is_read_as_whole_sats(value, sats):
+    # S1.6.4: a node's amounts are BTC, read from its JSON as decimals.
+    if isinstance(sats, type):
+        with pytest.raises(sats):
+            bitcoin._btc(value)
+    else:
+        assert bitcoin._btc(value) == sats
+
+
+@pytest.mark.parametrize(
+    "spk, address",
+    [
+        ({"address": FIRST}, FIRST),
+        ({"addresses": [FIRST]}, FIRST),  # as Bitcoin Core before 22 names it
+        ({"addresses": [FIRST, SECOND]}, None),  # bare multisig: no one address
+        ({"addresses": FIRST}, None),
+        ({"type": "nulldata"}, None),  # OP_RETURN
+        (None, None),
+    ],
+)
+def test_a_nodes_output_names_its_address_in_either_form_bitcoin_core_wrote(spk, address):
+    assert bitcoin._node_address({"value": 0, "scriptPubKey": spk}) == address
 
 
 # ---------- Esplora
@@ -248,6 +310,65 @@ def test_esplora_pages_an_addresses_confirmed_transactions_25_at_a_time():
     assert {t.confirmations for t in got} == {10, None}, "the unconfirmed one is not counted"
 
 
+def _full_pages(url):
+    """An explorer whose every page of FIRST's transactions is a full one of 25 confirmed."""
+    if url.endswith("height"):
+        return httpx.Response(200, text="900009")
+    start = int(url.rsplit("/", 1)[1], 16) + 1 if "/chain/" in url else 0
+    status = {"confirmed": True, "block_height": 900_000, "block_time": 1_780_000_000}
+    page = [
+        {"txid": f"{i:064x}", "status": status,
+         "vout": [{"scriptpubkey_address": FIRST, "value": 1}]}
+        for i in range(start, start + 25)
+    ]  # fmt: skip
+    return httpx.Response(200, json=page)
+
+
+def test_an_address_with_more_pages_than_an_explorer_is_read_for_or_a_batch_too_large_fails(
+    monkeypatch,
+):
+    # PAGES of 25 at most an address, and MAX_TRANSACTIONS a batch: past either the read
+    # fails as the source's, rather than answering part of a wallet.
+    monkeypatch.setattr(bitcoin, "PAGES", 2)
+    with pytest.raises(Refused) as got:
+        _run_with(_esplora(_full_pages), [FIRST])
+    assert got.value.message == "mempool.space has too many transactions for one address."
+    # The 31st transaction, on the second page, is one past the batch's.
+    monkeypatch.setattr(bitcoin, "MAX_TRANSACTIONS", 30)
+    with pytest.raises(Refused) as got:
+        _run_with(_esplora(_full_pages), [FIRST])
+    assert got.value.message == "too many transactions for one batch"
+
+
+def test_a_coinbase_input_and_an_output_paying_no_address_are_read_as_no_address():
+    # A miner's coinbase spends no earlier output, and an OP_RETURN output pays no address:
+    # neither has an address, and the coinbase's amount is not known.
+    t = {
+        "txid": "ab" * 32,
+        "status": {"confirmed": False},
+        "vin": [{"is_coinbase": True, "prevout": None}],
+        "vout": [
+            {"scriptpubkey_address": FIRST, "value": 625_000_000},
+            {"scriptpubkey_type": "op_return", "value": 0},
+        ],
+    }
+
+    def answer(url):
+        return (
+            httpx.Response(200, text="1")
+            if url.endswith("height")
+            else httpx.Response(200, json=[t])
+        )
+
+    got = _esplora(answer).read([FIRST])["transactions"]["ab" * 32]
+    assert got["inputs"] == [{"address": None, "sats": None}]
+    assert got["outputs"] == [
+        {"address": FIRST, "sats": 625_000_000},
+        {"address": None, "sats": 0},
+    ]
+    assert got["fee"] is None
+
+
 @pytest.mark.parametrize(
     "answer, words",
     [
@@ -257,6 +378,11 @@ def test_esplora_pages_an_addresses_confirmed_transactions_25_at_a_time():
         (httpx.Response(503), " answered 503."),
         (httpx.Response(200, json=[{"status": {}}]), "'s answer could not be read (KeyError)."),
         (httpx.Response(200, json={"txid": FIRST}), "'s answer could not be read (ValueError)."),
+        # The guard's refusal is passed on as it is, never read as the explorer's silence.
+        (
+            egress.Refused("mempool.space resolves to a private address"),
+            " is not reached: mempool.space resolves to a private address.",
+        ),
     ],
 )
 def test_an_explorers_failure_says_what_to_fix_without_naming_an_address(answer, words):
@@ -488,6 +614,19 @@ def test_an_electrum_server_presenting_its_confirmed_certificate_is_read(monkeyp
     assert e.test()["certificate"] == CERT_SHA
 
 
+def test_an_electrum_server_whose_tls_handshake_fails_says_so_and_is_let_go(monkeypatch):
+    class Context(ssl.SSLContext):
+        def wrap_socket(self, sock, server_hostname=None, **kw):
+            raise ssl.SSLError(1, "[SSL: WRONG_VERSION_NUMBER] wrong version number")
+
+    monkeypatch.setattr(bitcoin.ssl, "create_default_context",
+                        lambda: Context(ssl.PROTOCOL_TLS_CLIENT))  # fmt: skip
+    e, wires = _connected(monkeypatch, tls=True, certificate=CERT_SHA)
+    with pytest.raises(Failed, match=r"^node\.lan:50001 did not answer: .*WRONG_VERSION_NUMBER"):
+        e.read([FIRST])
+    assert wires[0].closed and wires[0].out == b""
+
+
 def test_lines_that_arrive_in_one_read_are_taken_one_at_a_time():
     # Notices the server pushes and the answer behind them often come in one read (S1.6.2.3):
     # each line is taken alone, the rest kept for the next.
@@ -546,10 +685,99 @@ def test_a_count_takes_the_bitcoin_varints_form_its_first_byte_names(first, size
     assert bitcoin_script._varint(f) == n and f.read() == b"rest"
 
 
+# Mainnet addresses and the output scripts they pay, in every form (BIP 173 and BIP 350's
+# vectors): base58check P2PKH and P2SH, bech32 for version 0, bech32m past it.
+ADDRESSES = [
+    ("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", "76a91477bff20c60e522dfaa3350c39b030a5d004e839a88ac"),
+    (SOMEONE, "a914b472a266d0bd89c13706a4132ccfb16f7c3b9fcb87"),
+    ("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", "0014751e76e8199196d454941c45d1b3a323f1433bd6"),
+    (
+        "bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3",
+        "00201863143c14c5166804bd19203356da136c985678cd4d27a1b8c6329604903262",
+    ),
+    (
+        "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0",
+        "512079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    ),
+    ("bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs", "5210751e76e8199196d454941c45d1b3a323"),
+    ("bc1sw50qgdz25j", "6002751e"),
+]
+
+
+@pytest.mark.parametrize("address, script", ADDRESSES)
+def test_an_address_and_the_script_it_pays_are_read_both_ways(address, script):
+    assert bitcoin_script.script_of(address).hex() == script
+    if address.startswith("bc1"):  # bech32 in either case, never mixed
+        assert bitcoin_script.script_of(address.upper()).hex() == script
+        assert not bitcoin_script.is_address(address[:3] + address[3].upper() + address[4:])
+    assert bitcoin_script.address_of_script(bytes.fromhex(script)) == address
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3",  # its checksum off by one character
+        "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN0",  # a character base58 leaves out
+        "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5",  # its checksum off
+        "bc1p38j9r5y49hruaue7wxjce0updqjuyyx0kh56v8s25huc6995vvpql3jow4",  # an `o`
+        "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqh2y7hd",  # v1 in bech32
+        "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kemeawh",  # v0 in bech32m
+        "BC130XLXVLHEMJA6C4DQV22UAPCTQUPFHLXM9H8Z3K2E72Q4K9HCZ7VQ7ZWS8R",  # version 17
+        "bc1pw5dgrnzv",  # a program of one byte
+        "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7v8n0nx0muaewav253zgeav",  # 41
+        "BC1QR508D6QEJXTDG4Y5R3ZARVARYV98GJ9P",  # v0 of 16 bytes
+        "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7v07qwwzcrf",  # 5 bits of padding
+        "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vpggkg4j",  # padding not zero
+        "bc1gmk9yu",  # no data
+        "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",  # testnet
+    ],
+)
+def test_text_that_is_no_mainnet_address_has_no_script(address):
+    assert not bitcoin_script.is_address(address)
+    with pytest.raises(ValueError):
+        bitcoin_script.script_of(address)
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "6a0461626364",  # OP_RETURN: data, no payee
+        "0010" + "00" * 16,  # version 0 of a length no address has
+        "4104" + "11" * 65 + "ac",  # pay to a public key, the way early coins were paid
+        "",
+    ],
+)
+def test_an_output_script_no_address_pays_is_read_as_none(script):
+    assert bitcoin_script.address_of_script(bytes.fromhex(script)) is None
+
+
+def test_a_transaction_without_a_witness_has_the_id_of_all_its_bytes():
+    # Bitcoin's first transaction, the genesis block's coinbase: no segwit marker.
+    raw = bytes.fromhex(
+        "01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff4d04"
+        "ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e"
+        "206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73ffffffff0100f205"
+        "2a01000000434104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6"
+        "bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac00000000"
+    )
+    assert bitcoin_script.txid_of(raw) == (
+        "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"
+    )
+    ins, outs = bitcoin_script.parse_tx(raw)
+    assert ins == [("00" * 32, 0xFFFFFFFF)] and outs[0][1] == 50 * 10**8
+    assert bitcoin_script.address_of_script(outs[0][0]) is None
+
+
 def test_a_count_past_any_transactions_or_bytes_that_end_early_are_no_transaction():
     big = (2).to_bytes(4, "little") + b"\x00" + b"\xfe" + (200_000).to_bytes(4, "little")
-    for raw in (big, b"\x02\x00", (2).to_bytes(4, "little") + b"\x01" + b"\x00" * 10):
-        with pytest.raises(ValueError):
+    many_in = (2).to_bytes(4, "little") + b"\xfe" + (200_000).to_bytes(4, "little")
+    for raw, words in (
+        (big, "too many outputs"),
+        (many_in, "too many inputs"),
+        (b"\x02\x00", "ends early"),
+        ((2).to_bytes(4, "little") + b"\x01" + b"\x00" * 10, "ends early"),
+    ):
+        with pytest.raises(ValueError, match=words):
             bitcoin_script.parse_tx(raw)
 
 
@@ -777,6 +1005,10 @@ def test_an_electrum_servers_refusal_names_what_it_refused():
         (_rpc({"chain": "test", "blocks": 1}), "The Bitcoin node follows another chain"),
         (_rpc(["main"]), "The Bitcoin node's answer could not be read (AttributeError)."),
         (_rpc({"chain": "main"}), "The Bitcoin node's answer could not be read (KeyError)."),
+        (
+            egress.Refused("node.lan resolves to the server's own address"),
+            "The Bitcoin node is not reached: node.lan resolves to the server's own address.",
+        ),
     ],
 )
 def test_a_nodes_failure_says_what_to_fix(answer, words):
@@ -918,6 +1150,27 @@ def test_a_node_lists_a_wallets_transactions_500_at_a_time():
     sent = by["ab" * 32]
     assert (sent.net, sent.fee, sent.confirmedAt) == (-20_010_000, 1_000, None)
     assert out["transactions"]["ab" * 32]["inputs"] == [{"address": FIRST, "sats": 20_010_000}]
+
+
+def test_a_wallet_with_more_pages_than_a_node_is_read_for_fails_as_the_sources(monkeypatch):
+    full = [{"txid": f"{i:064x}", "confirmations": 0} for i in range(500)]
+
+    def answer(method, params):
+        if method == "listwallets":
+            return _rpc(["moolakata-0a1b"])
+        if method == "listdescriptors":
+            return _rpc({"descriptors": [{"desc": f"addr({FIRST})"}]})
+        if method == "getblockchaininfo":
+            return _rpc({"chain": "main", "blocks": 919_402})
+        assert method == "listtransactions"
+        return _rpc(full)
+
+    monkeypatch.setattr(bitcoin, "PAGES", 2)
+    node = _node(answer)
+    with pytest.raises(Refused) as got:
+        _run_with(node, [FIRST])
+    assert got.value.message == "The Bitcoin node has too many transactions for one wallet."
+    assert [a[2][2] for a in node.client.asked if a[1] == "listtransactions"] == [0, 500]
 
 
 # Dev mode's stub wallet source, pinned: the same address gives the same made-up history in every

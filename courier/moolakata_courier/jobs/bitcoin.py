@@ -28,7 +28,7 @@ import json
 import re
 import ssl
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 import httpx
 
@@ -116,9 +116,10 @@ def source(body: dict) -> Source:
             raise _invalid("An Esplora source names its address.")
         try:
             parsed = httpx.URL(url)
-        except httpx.InvalidURL:
+            host = parsed.host  # read here: a host IDNA refuses (`xn--`) raises as it is read
+        except httpx.InvalidURL, UnicodeError:
             raise _invalid("An Esplora source names its address.") from None
-        if parsed.scheme not in ("https", "http") or not parsed.host:
+        if parsed.scheme not in ("https", "http") or not host:
             raise _invalid("An Esplora source names its address.")
         out = Source(kind, url=url.rstrip("/"))
         if parsed.scheme == "http" and not out.hosts()[1]:
@@ -189,10 +190,9 @@ def _btc(v) -> int:
     amount (S1.6.4)."""
     if isinstance(v, bool) or not isinstance(v, (int, Decimal)):
         raise ValueError("an amount is not a number")
-    try:
-        sats = Decimal(v) * SAT
-    except InvalidOperation:
-        raise ValueError("an amount is not a number") from None
+    # The answer's JSON gives finite numbers only (a float read as a decimal, or an int), so
+    # this raises nothing but Overflow past the decimal's range: the answer not read.
+    sats = Decimal(v) * SAT
     if sats != sats.to_integral_value():
         raise ValueError("an amount is not whole sats")
     return int(sats)

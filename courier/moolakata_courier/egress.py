@@ -182,13 +182,8 @@ class _Decoded(httpx.SyncByteStream):
                 raise self._too_large()
             if out:
                 yield out
-        if self._d is not None:
-            out = self._d.flush()
-            size += len(out)
-            if size > self._max:
-                raise self._too_large()
-            if out:
-                yield out
+        # No flush at the end: zlib hands over all it decodes from each chunk, keeping input
+        # back only when the output reached the cap, which is past the ceiling and raised.
 
     def close(self) -> None:
         self._inner.close()

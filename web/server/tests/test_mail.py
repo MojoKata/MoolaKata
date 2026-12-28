@@ -60,7 +60,15 @@ def test_a_password_sealed_for_another_host_or_not_sealed_is_refused_at_the_pass
     (e,) = r.json()["errors"]
     assert (e["field"], e["code"]) == ("smtpPassword", "host-changed")
     assert e["message"] == f"Must be sealed for {HOST}, its host now."
-    for bad in ("app password", {"box": "x"}, {**sealed(), "sealedAt": "yesterday"}):
+    for bad in (
+        "app password",
+        {"box": "x"},
+        {**sealed(), "sealedAt": "yesterday"},
+        {**sealed(), "sealedAt": "2026-12-28T07:00:00"},  # no offset: no moment
+        {**sealed(), "box": 5},
+        {**sealed(), "host": ""},
+        {**sealed(), "host": "h" * 254},
+    ):
         e = save_settings(admin_client, {"smtpPassword": bad}).json()["errors"][0]
         assert (e["field"], e["code"], e["message"]) == (
             "smtpPassword",
@@ -182,6 +190,15 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     assert admin_client.get("/ui/api/settings/email").json()["courier"] == (
         "Courier cannot be reached"
     )
+    # Courier saying it is locked is taken as so at once, for the next check to unlock it.
+    from moolakata.courier import manage
+
+    paired_courier(server, lastError=None)
+    smtp.answer = lambda body: CourierError("locked", "Courier is locked: the server unlocks it.")
+    assert server.services.mailer.send_waiting(server) == 0
+    with server.db.read(unscoped="test") as s:
+        row = manage.paired(s)
+        assert (row.locked, row.lastError) == (True, "locked")
     paired_courier(server, lastError=None, locked=True)
     assert admin_client.get("/ui/api/settings/email").json()["courier"] == "Courier is locked"
     calls = len(smtp.calls)
@@ -242,6 +259,51 @@ def test_an_answer_for_another_email_or_of_no_result_is_not_taken(
     assert (w.tries, w.error) == (0, None)
 
 
+def test_an_email_that_stopped_waiting_while_courier_had_it_is_left_as_it_is(
+    admin_client, server, smtp
+):
+    """S16.2: an email failed meanwhile (its link expired, say) keeps what it came to, whatever
+    Courier answers for it."""
+    from moolakata import clock
+    from moolakata.store.entities.core import QueuedEmail
+
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
+
+    def meanwhile(body):
+        with server.db.tx(unscoped="test") as s:
+            row = s.get(QueuedEmail, body["id"])
+            row.state, row.failedAt, row.message = "failed", clock.now(), None
+            row.error = "its link expired"
+        return {"result": "sent", "reply": "250 2.0.0 queued"}
+
+    smtp.answer = meanwhile
+    assert server.services.mailer.send_waiting(server) == 0
+    (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
+    assert (e["state"], e["error"], e["reply"]) == ("failed", "its link expired", None)
+
+
+def test_in_dev_mode_an_email_for_courier_also_prints_its_links(server, monkeypatch, caplog):
+    """S17.7: with SMTP set up, dev mode still prints each email's links as it queues it."""
+    import dataclasses
+    import logging
+
+    from moolakata.mail import Email
+
+    mailer = server.services.mailer
+    monkeypatch.setattr(mailer, "config", dataclasses.replace(mailer.config, dev=True))
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", HOST, SYSTEM)
+    email = Email("dave@x.lan", "Reset", "Choose: https://localhost:8443/ui/r#t\n")
+    logged = caplog.at_level(logging.INFO, logger="moolakata.mail")
+    with logged, server.db.tx(unscoped="test") as s:
+        mailer.send(s, email)
+    assert [w.message["To"] for w in mailer.waiting()] == ["dave@x.lan"]
+    (line,) = [r.getMessage() for r in caplog.records if r.name == "moolakata.mail"]
+    assert line == "dev mail to dave@x.lan: Reset https://localhost:8443/ui/r#t"
+
+
 def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
     admin_client, server, smtp
 ):
@@ -281,6 +343,10 @@ def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
     with server.db.read(unscoped="test") as s:
         reached = manage.paired(s).capReachedAt
     assert reached is not None
+    # Said again by the next run: reached when it was first, the alert the same one.
+    server.services.mailer.send_waiting(server)
+    with server.db.read(unscoped="test") as s:
+        assert manage.paired(s).capReachedAt == reached
     [(key, about)] = open_caps()
     assert key == f"courier:cap:{reached:%Y-%m-%d}" and "2 waiting in the outbox" in about
     # Courier's status says the cap is lifted: the alert resolves.
@@ -344,6 +410,16 @@ def test_send_a_test_email_through_courier(admin_client, server, smtp):
     r = admin_client.post("/ui/api/settings/email/test")
     assert r.status_code == 502 and r.json()["code"] == "smtp-failed"
     assert r.json()["detail"] == "The test email was not sent: did not answer."
+    # Courier past its daily cap: not sent, and the cap is marked reached for the alert.
+    from moolakata.courier import manage
+
+    cap = "Courier's daily send cap of 200 messages is reached"
+    smtp.answer = lambda body: {"result": "try-again", "reply": None, "why": cap, "every": True,
+                                "capped": True}  # fmt: skip
+    r = admin_client.post("/ui/api/settings/email/test")
+    assert (r.status_code, r.json()["detail"]) == (502, f"The test email was not sent: {cap}.")
+    with server.db.read(unscoped="test") as s:
+        assert manage.paired(s).capReachedAt is not None
     smtp.answer = lambda body: CourierError("locked", "Courier is locked.")
     r = admin_client.post("/ui/api/settings/email/test")
     assert (r.status_code, r.json()["code"]) == (502, "courier-away")
