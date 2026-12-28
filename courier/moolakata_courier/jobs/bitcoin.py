@@ -108,19 +108,19 @@ def source(body: dict) -> Source:
     """The call's source, every field checked: refused `bitcoin-invalid` otherwise."""
     src = body.get("source")
     if not isinstance(src, dict) or src.get("kind") not in KINDS:
-        raise _invalid("A bitcoin call names its source: esplora, electrum or bitcoinNode.")
+        raise _invalid("A bitcoin call must name its source: esplora, electrum or bitcoinNode.")
     kind = src["kind"]
     if kind == "esplora":
         url = src.get("url")
         if not isinstance(url, str) or len(url) > 500:
-            raise _invalid("An Esplora source names its address.")
+            raise _invalid("An Esplora source must name its address.")
         try:
             parsed = httpx.URL(url)
             host = parsed.host  # read here: a host IDNA refuses (`xn--`) raises as it is read
         except httpx.InvalidURL, UnicodeError:
-            raise _invalid("An Esplora source names its address.") from None
+            raise _invalid("An Esplora source must name its address.") from None
         if parsed.scheme not in ("https", "http") or not host:
-            raise _invalid("An Esplora source names its address.")
+            raise _invalid("An Esplora source must name its address.")
         out = Source(kind, url=url.rstrip("/"))
         if parsed.scheme == "http" and not out.hosts()[1]:
             raise _invalid("A public explorer is reached over https only.")
@@ -132,23 +132,25 @@ def source(body: dict) -> Source:
         except ValueError:
             when = None
         if when is None or when.tzinfo is None:
-            raise _invalid("The stub source names the moment it is read at.")
+            raise _invalid("The stub source must name the moment it is read at.")
         return Source(kind, at=when)
     host, port, tls = src.get("host"), src.get("port"), src.get("tls")
     if not isinstance(host, str) or not HOST.fullmatch(host):
-        raise _invalid("An own node names its host.")
+        raise _invalid("An own node must name its host.")
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-        raise _invalid("An own node names its port.")
+        raise _invalid("An own node must name its port.")
     if not isinstance(tls, bool):
-        raise _invalid("An own node says whether it uses TLS.")
+        raise _invalid("An own node must say whether it uses TLS.")
     cert = src.get("certificate")
     if cert is not None and not (isinstance(cert, str) and CERTIFICATE.fullmatch(cert)):
-        raise _invalid("A certificate is named by its SHA-256, in hex.")
+        raise _invalid("A certificate must be named by its SHA-256, in hex.")
     user, wallet = src.get("user"), src.get("wallet")
     if user is not None and not (isinstance(user, str) and 0 < len(user) <= 200):
-        raise _invalid("A node's RPC user is text.")
+        raise _invalid("A node's RPC user must be text.")
     if wallet is not None and not (isinstance(wallet, str) and WALLET.fullmatch(wallet)):
-        raise _invalid("A node's wallet is named by letters, digits, dots, dashes or underscores.")
+        raise _invalid(
+            "A node's wallet must be named by letters, digits, dots, dashes or underscores."
+        )
     return Source(
         kind,
         host=host.lower().rstrip("."),
@@ -392,7 +394,8 @@ class Electrum:
                     "The Electrum server's certificate is not the one trusted: an admin "
                     "confirms it in Settings › Bitcoin."
                     if self.src.certificate
-                    else "Confirm the Electrum server's certificate in Settings › Bitcoin first.",
+                    else "Not confirmed yet: confirm the Electrum server's certificate in "
+                    "Settings › Bitcoin.",
                     certificate=self.seen,
                 )
         self.sock = s
@@ -689,7 +692,7 @@ def _node_password(courier, src: Source) -> str:
     if held.host != src.host:
         raise Refused(
             "needs-credential",
-            f"The Bitcoin node's password is set for {held.host}: enter it again for {src.host}.",
+            f"The Bitcoin node's password is set for {held.host}, not {src.host}: enter it again.",
             host=src.host,
             bound=held.host,
         )
@@ -713,7 +716,7 @@ def run(courier, body: dict) -> dict:
     test = body.get("test") is True
     wanted = [] if test else addresses(body)
     if not test and src.kind == "bitcoinNode" and src.wallet is None:
-        raise _invalid("A node's read names the account's wallet.")
+        raise _invalid("A node's read must name the account's wallet.")
     r = reader(courier, src)
     try:
         return r.test() if test else r.read(wanted)

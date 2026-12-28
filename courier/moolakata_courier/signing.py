@@ -88,7 +88,9 @@ def verify_call(headers: dict, method: str, path: str, body: bytes, own_fp: str,
     if len(public) != 32 or not NONCE_LEAST <= len(nonce) <= NONCE_MOST:
         raise Refused("unsigned", "A call to Courier must be signed.")
     if abs((now if now is not None else time.time()) - t) > SKEW:
-        raise Refused("clock-skew", "The call's time is more than a minute off Courier's.")
+        raise Refused(
+            "clock-skew", "Too far off: the call's time is more than a minute from Courier's."
+        )
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(
             sig, call_text(method, path, body_hash(body), t, nonce, own_fp)

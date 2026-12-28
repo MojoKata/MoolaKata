@@ -54,7 +54,8 @@ def _asks(body: dict, want: str) -> list[tuple[Ref, dt.date | None, dt.date | No
     them otherwise is refused whole."""
     wrong = Refused(
         "call-invalid",
-        "A prices call names each symbol with its class, and for closes its first and last day.",
+        "A prices call must name each symbol with its class, and for closes its first and "
+        "last day.",
     )
     symbols = body.get("symbols")
     if not isinstance(symbols, list) or not 1 <= len(symbols) <= MOST_SYMBOLS:
@@ -86,14 +87,14 @@ def _key(c, provider: type[Provider]) -> str | None:
     if held is None:
         raise Refused(
             "needs-credential",
-            f"{provider.label} needs its API key: set it in Settings › Prices.",
+            f"{provider.label} has no API key set: set it in Settings › Prices.",
             host=host,
             bound=None,
         )
     if held.host != host:
         raise Refused(
             "needs-credential",
-            f"{provider.label}'s key is set for {held.host}: enter it again for {host}.",
+            f"{provider.label}'s key is set for {held.host}, not {host}: enter it again.",
             host=host,
             bound=held.host,
         )
@@ -125,7 +126,9 @@ def run(c, body: dict) -> dict:
         raise Refused("source-unknown", "Courier has no provider for this source: update it.")
     want = body.get("want")
     if want not in WANTS:
-        raise Refused("call-invalid", "A prices call wants closes, the latest close or a quote.")
+        raise Refused(
+            "call-invalid", "A prices call must want closes, the latest close or a quote."
+        )
     if want == "quote" and provider.quote_delay is None:
         raise Refused("call-invalid", f"{provider.label} does not quote through the day.")
     asks = _asks(body, want)
