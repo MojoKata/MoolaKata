@@ -1388,20 +1388,25 @@ const LINK_COPY_REFUSED = 'Change 1,204 cannot be written into the copy at Joint
 // A source on a release more than 12 months old: still shown, asked to update (S11.10.5).
 const LINK_OLD = 'doe-parents runs MoolaKata 1.2 from March 2025: ask them to update';
 // Downloads not allowed for the link's release (S11.10.2), its inbox at its cap or not.
-function linkNoConsent() { return !!state.linkNoConsent || !!state.linkFullNoWorker; }
+function linkNoConsent() { return !state.linkDevBuild && (!!state.linkNoConsent || !!state.linkFullNoWorker); }
 // The copy's inbox at its cap (S11.9.5.4): locked, with no worker for its release, or its
 // worker unable to apply it.
 function linkAtCap() { return !!state.linkCap || !!state.linkFullNoWorker || !!state.linkCantApply; }
-// Why a linked copy cannot be drawn yet (S11.10.4), or none when its source's release can run.
-function linkMissing() {
-  if (linkNoConsent()) return 'allow downloads in Settings › Linked Servers';
+// Why a linked copy cannot be drawn yet (S11.10.4), or none when its source's release can run:
+// downloads or an upload supply it, the sync line naming the release and the window "it".
+function linkMissing(inWindow) {
+  if (linkNoConsent()) return `allow downloads or upload ${inWindow ? 'it' : `MoolaKata ${linkRel()}`} in Settings › Linked Servers`;
   return null;
 }
-// The release a linked copy's source runs (S11.10).
-function linkRel() { return state.linkTooOld ? '1.2' : '0.1.0'; }
+// The release a linked copy's source runs (S11.10): a dev build uploaded for it (S11.10.2.3).
+function linkRel() { return state.linkDevBuild ? '0.2.0-dev' : state.linkTooOld ? '1.2' : '0.1.0'; }
+// A dev build's pill (S11.10.2.3), the attestation's absence said in its tooltip.
+const DEV_BUILD_WHY = 'Uploaded by Jane on Dec 27: not a published release';
+const devBuildPill = () => statePill('dev build', DEV_BUILD_WHY, 'warn');
 // The source's release in Settings › Linked Servers › Linked Copies (S11.7.3, S11.10).
 function linkRelease() {
-  if (linkNoConsent()) return `MoolaKata 0.1.0 ${statePill('cannot show yet', 'This server needs the release doe-parents runs to show its copy. Allow downloads to fetch it from GitHub.', 'warn')}<div><button class="btn sm mt" data-act="mlinkconsent">Allow Downloads</button></div>`;
+  if (linkNoConsent()) return `MoolaKata 0.1.0 ${statePill('cannot show yet', 'This server needs the release doe-parents runs to show its copy: allow downloads to fetch it from GitHub through Courier, or upload it.', 'warn')}<div class="toolbar mt" style="gap:6px"><button class="btn sm" data-act="mlinkconsent">Allow Downloads</button><button class="btn sm" data-act="dlg" data-v="uploadRelease">Upload Release…</button></div>`;
+  if (state.linkDevBuild) return `MoolaKata 0.2.0-dev ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')} <span data-help="dev-build">${devBuildPill()}</span>`;
   if (state.linkTooOld) return `MoolaKata 1.2 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}<div data-help="old-release">${LINK_OLD}</div>`;
   return `MoolaKata 0.1.0 ${statePill('ready', 'Its release runs here, so its copy is shown as doe-parents shows it.', 'ok')}`;
 }
@@ -3481,6 +3486,42 @@ const CONN_COLS = [
   { id: 'host', h: 'Host', cls: 'mono small', kind: 'text', fv: (r) => r[4], cell: (r) => r[4] },
   { id: 'state', h: 'State', kind: 'choice', choices: () => ['ok', 'needs sign-in'], fv: (r) => r[6], cell: (r) => statePill(r[6], r[7], r[5]) },
 ];
+// MoolaKata Courier (S19.8, S19.9): paired and unlocked, locked (its store did not open with its
+// key), or not heard from for 15 minutes; each an address's state (on=courier-…).
+const courierDown = () => !!state.courierLocked || !!state.courierSilent;
+function courierPill() {
+  if (state.courierLocked) return statePill(`${icon('lock')} locked`, 'Its store did not open with the key this server holds: a volume replaced, or a store damaged. Unpair it and pair it again.', 'bad');
+  if (state.courierSilent) return statePill('not heard from since 9:40 PM', 'It is stopped, down, or out of this server’s reach on the courier network.', 'warn');
+  return `<span class="pill ok">${icon('lock')} paired · unlocked</span>`;
+}
+// The hosts Courier reaches, gathered from each source's settings (S19.9): [host, what sets it,
+// where, last call, tone, outcome, why].
+const COURIER_HOSTS = [
+  ['cdn.cboe.com', 'CBOE delayed quotes', 'prices', '6:02 PM', 'ok', 'ok', '226 closes.'],
+  ['api.tiingo.com', 'Tiingo', 'prices', '6:04 PM', 'ok', 'ok', '14 closes; the key is set for this host.'],
+  ['api.coinbase.com', 'Coinbase', 'prices', '9:30 PM', 'ok', 'ok', '2 quotes.'],
+  ['192.168.1.20:50002', 'Electrum server', 'crypto', '9:12 PM', 'ok', 'ok', 'Block 919,402; its certificate is the one trusted.'],
+  ['smtp.fastmail.com:587', 'Email (SMTP)', 'email', '9:31 PM', 'warn', 'trying again', 'The SMTP server did not answer.'],
+  ['github.com', 'Downloads for doe-parents', 'links', 'Oct 12', 'ok', 'ok', 'MoolaKata 0.1.0, checked against its attestation here.'],
+];
+const COURIER_HOST_COLS = [
+  { id: 'host', h: 'Host', cls: 'mono small', kind: 'text', fv: (r) => r[0], cell: (r) => r[0] },
+  { id: 'for', h: 'For', grow: true, kind: 'text', fv: (r) => r[1], cell: (r) => `${r[1]}<div class="small dim"><a data-act="settings" data-v="${r[2]}">${SETTINGS_SECS.find((x) => x[0] === r[2])[1]}</a></div>` },
+  { id: 'last', h: 'Last Call', cls: 'small dim', cell: (r) => r[3] },
+  { id: 'outcome', h: 'Outcome', kind: 'choice', choices: () => ['ok', 'trying again', 'waiting for Courier'], fv: (r) => (courierDown() ? 'waiting for Courier' : r[5]), cell: (r) => (courierDown() ? statePill('waiting for Courier', state.courierLocked ? 'Courier is locked.' : 'Courier has not been heard from since 9:40 PM.', 'warn') : statePill(r[5], r[6], r[4])) },
+];
+// The outbox (S16.2, S19.7.3): each email by its recipient, subject and when it was queued, never
+// its body, waiting (with its tries), sent or failed: [subject, to, queued, state, tone, why].
+const OUTBOX = [
+  ['Your alerts for Dec 27', 'jane@doe.example', '9:30 PM', 'waiting', 'warn', 'Tried 3 times · next at 9:45 PM: the SMTP server did not answer.'],
+  ['You are invited to John & Jane’s MoolaKata', 'dave@ortiz.example', '8:02 PM', 'sent', 'ok', 'The SMTP server took it at 8:02 PM.'],
+  ['Choose a new password', 'bart@doe.example', 'Dec 26, 7:15 AM', 'failed', 'bad', 'The SMTP server refused it: 550 5.1.1 mailbox unavailable.'],
+];
+const OUTBOX_COLS = [
+  { id: 'subject', h: 'Email', grow: true, kind: 'text', fv: (r) => r[0], cell: (r) => `${r[0]}<div class="small dim">to ${r[1]}</div>` },
+  { id: 'queued', h: 'Queued', cls: 'small dim', cell: (r) => r[2] },
+  { id: 'state', h: 'State', kind: 'choice', choices: () => ['waiting', 'sent', 'failed'], fv: (r) => r[3], cell: (r) => (r[3] === 'waiting' && courierDown() ? statePill('waiting for Courier', 'Sent once Courier answers; tried every five minutes until its time runs out.', 'warn') : statePill(r[3], r[5], r[4])) },
+];
 // A pull under way (S11.7.1): three thin bars, by date, by records and, while files are due, by
 // their bytes, under a line saying the same.
 function syncProgress() {
@@ -3528,6 +3569,15 @@ SCREENS.settings = () => {
     <div class="toolbar mt"><button class="btn" data-act="dlg" data-v="connectorPair">Pair Replacement…</button><span class="spacer"></span><button class="btn danger" data-act="confirm" data-v="Unpair the connector?||Unpaired: every Connection removed and every sync is off">Unpair…</button></div></div>
     <div class="card"><h3>Connections</h3>
     ${dgrid({ key: 'connections', cols: CONN_COLS, rows: CONNECTIONS_SHOWN, id: (r) => r[0], name: (r) => r[0], empty: 'No connections yet' })}</div>`;
+  // Settings › Courier (S16.20, S19.9): its pairing, its state, and the hosts it reaches.
+  else if (s === 'courier') body = `<div class="card"><h3>MoolaKata Courier<span class="spacer"></span><span data-help="courier-state">${courierPill()}</span></h3>
+    <div class="list-item"><span class="grow dim">Courier</span><span class="mono small">7a3e 19d0 c4b2 66f1</span>&nbsp;<span class="small dim">· version 0.1.0 · protocol 1</span></div>
+    <div class="list-item"><span class="grow dim">Confirmed</span>Oct 12, 08:05 by Jane Doe</div>
+    <div class="list-item"><span class="grow dim">Last heard from</span>${state.courierSilent ? '9:40 PM, 22 minutes ago' : 'less than a minute ago'}${state.courierLocked ? ' <span class="small dim">· locked since 9:58 PM</span>' : ''}</div>
+    ${field('The server reaches Courier at', inp('', 'the compose files’ address (https://courier:37376)'))}<div class="toolbar" style="margin-bottom:12px"><button class="btn sm" data-act="toast" data-v="Saved">Save</button></div>
+    <div class="toolbar mt"><button class="btn" data-act="dlg" data-v="courierPair">Pair Replacement…</button><span class="spacer"></span><button class="btn danger" data-act="confirm" data-v="Unpair Courier?||Unpaired (after your password): Courier deletes its store, and every credential it kept is typed again for the next one">Unpair…</button></div></div>
+    <div class="card"><h3 data-help="hosts-it-reaches">Hosts It Reaches</h3>
+    ${dgrid({ key: 'courier-hosts', cols: COURIER_HOST_COLS, rows: COURIER_HOSTS, id: (r) => r[0], name: (r) => r[0], empty: 'No hosts yet' })}</div>`;
   else if (s === 'links') body = `<div class="card"><h3 style="flex-wrap:wrap">Linked Servers<span class="spacer"></span><button class="btn" data-act="dlg" data-v="linkAccept">Enter Link Code</button><button class="btn primary" data-act="dlg" data-v="linkInvite">${icon('plus')} Invite Server</button></h3>
     <div class="list-item" style="margin-bottom:12px"><span class="grow dim">This server’s fingerprint</span><code>3f9a 21c0 9b7e d4e5</code></div>
     ${field('This server’s link address', inp('https://money.doe.ts.net', 'the public URL (https://money.doe.ts.net)'))}<div class="toolbar" style="margin-bottom:12px"><button class="btn sm" data-act="toast" data-v="Saved">Save</button></div>
@@ -3598,7 +3648,8 @@ SCREENS.settings = () => {
   else if (s === 'signup') body = `<div class="card" data-form><h3>Sign-Up</h3><div class="list-item"><span class="grow">Sign-up</span>${sw(false)}</div>${field('Allowed email domains', inp('doe.example', 'any domain'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'passwords') body = `<div class="card" data-form><h3>Passwords</h3>${field('Minimum length', inp('12', '', 'spin', '8-128'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'network') body = `<div class="card" data-form><h3>Network</h3>${field('Allowed to use the app', '<textarea class="in" rows="3" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${field('Allowed to link', '<textarea class="in" rows="2" placeholder="any">100.64.0.0/10</textarea>')}${field('Allowed to connect', '<textarea class="in" rows="2" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${state.tlsOwn ? `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>tls mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Certificate</span>its own, self-signed ${statePill('for testing', 'Browsers warn about it, and its key sits in the data directory unencrypted.', 'warn')}</div>` : `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>proxy mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Trusted proxies</span><code>172.20.0.2 (caddy)</code></div>`}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
-  else if (s === 'email') body = `<div class="card" data-form><h3>Email (SMTP)</h3>${state.smtpBar ? infoBar('These settings changed since you opened this, so nothing was saved. <b>Reload</b> shows the latest; what you changed here is lost.') : ''}<div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Must be STARTTLS or TLS to sign in.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', inp('', '••••••••', 'secret'), 'Set Jan 4, 2026 by Jane Doe.')}</div>${field('From address', inp('MoolaKata <money@doe.example>'))}<div class="notice small bad" role="status">2 waiting to be sent. Last try 3 minutes ago: the SMTP server refused the username or password</div><div class="field"><label>Written to the mail folder</label>${[['You are invited to John & Jane’s MoolaKata', 'dave@ortiz.example', '2 days ago'], ['Choose a new password', 'bart@doe.example', '35 minutes ago']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">to ${r[1]} · ${r[2]}</div></div>${rowTool(r[0], 'data-act="toast" data-v="Opened after your password, and recorded in Activity for the person it is addressed to"', true)}</div>`).join('')}</div><div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent to jane@doe.example">Send Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="${state.smtpBar ? 'Read again (mock)' : 'Saved'}">${state.smtpBar ? 'Reload' : 'Save'}</button></div></div>`;
+  else if (s === 'email') body = `<div class="card" data-form><h3>Email (SMTP)</h3>${state.smtpBar ? infoBar('These settings changed since you opened this, so nothing was saved. <b>Reload</b> shows the latest; what you changed here is lost.') : ''}<div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Must be STARTTLS or TLS to sign in.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', inp('', '••••••••', 'secret'), 'Set Jan 4, 2026 by Jane Doe · sealed for smtp.fastmail.com only')}</div>${field('From address', inp('MoolaKata <money@doe.example>'))}<div class="field"><label>Written to the mail folder</label>${[['You are invited to John & Jane’s MoolaKata', 'dave@ortiz.example', '2 days ago'], ['Choose a new password', 'bart@doe.example', '35 minutes ago']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">to ${r[1]} · ${r[2]}</div></div>${rowTool(r[0], 'data-act="toast" data-v="Opened after your password, and recorded in Activity for the person it is addressed to"', true)}</div>`).join('')}</div><div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent through Courier to jane@doe.example">Send Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="${state.smtpBar ? 'Read again (mock)' : 'Saved'}">${state.smtpBar ? 'Reload' : 'Save'}</button></div></div>
+    <div class="card mt"><h3 data-help="outbox">Outbox</h3>${dgrid({ key: 'outbox', cols: OUTBOX_COLS, rows: OUTBOX, id: (r) => r[0], name: (r) => r[0], empty: 'Nothing in the outbox' })}</div>`;
   else if (s === 'receipts') body = `<div class="card"><h3>Receipts</h3>${field('Largest file', inp('25', '', 'spin', '1-100'))}<div class="notice">${icon('info')}<div>1,284 receipts · 1.2 GB on disk · 37 duplicate uploads stored once.</div></div></div>
     <div class="card mt"><h3>Reading Receipts</h3>${state.noLandlock ? `<div class="notice small" role="status" data-help="file-sandbox">${icon('info')}<div>Reading runs without its file sandbox on this host: the reader could open the data directory.</div></div>` : ''}<div class="list-item"><span class="grow">Read receipts</span>${sw(true)}</div>
     ${field('Jobs at a time', sel(['1', '2', '3', '4'], '1'))}
@@ -4032,6 +4083,26 @@ DIALOGS.connectionCreds = () => ({ title: 'Credit union: Credentials', body: `${
   <div class="row">${field('Username', inp('jane.doe'))}${field('Password', inp('', '', 'secret'))}</div>`, ok: 'Seal and Send', note: 'Sealed with the connector’s key c2f1 08aa 5e7d 91b3.' });
 DIALOGS.connectorPair = () => ({ title: 'Pair a Connector', body: `<pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--bg-3);padding:10px;border-radius:8px">mkp1.eyJhIjoiaHR0cHM6Ly9tb25leS5ncmlmZmluLmhvbWUiLCJmIjoiM2Y5YTIxYzA5YjdlZDRlNSIsInMiOiI3UTJLOUY0RFhXM004MVRaIn0</pre>
   <div class="list-item mt"><span class="grow dim">This server’s fingerprint</span><span class="mono small">3f9a 21c0 9b7e d4e5</span></div>`, ok: '' });
+// Pairing Courier (S19.5): the code, given to Courier on its host; the fingerprint compared.
+DIALOGS.courierPair = () => ({ title: 'Pair Courier', body: `<pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--bg-3);padding:10px;border-radius:8px">mkc1.eyJmIjoiM2Y5YTIxYzA5YjdlZDRlNSIsInMiOiJYNFQ4UjJLOVc3UDNNMUQ2In0</pre>
+  <div class="list-item mt"><span class="grow dim">On Courier’s host</span><code class="small">moolakata-courier pair &lt;code&gt;</code></div>
+  <div class="list-item"><span class="grow dim">Courier’s fingerprint</span><span class="small dim">shown once Courier answers</span></div>`, ok: '' });
+// Upload Release (S11.7.4, S11.10.2): a published release's bundle and attestation, checked as a
+// download is, or, ticked, a dev build with no attestation, which a confirmation follows.
+DIALOGS.uploadRelease = (d = {}) => {
+  const dev = !!d.dev;
+  return { title: 'Upload Release', body: `<div class="list-item" style="margin-bottom:12px"><span class="grow dim">doe-parents runs</span>MoolaKata ${dev ? '0.2.0-dev' : '0.1.0'}</div>
+    ${field('Bundle', `<input class="in" type="file" accept=".tar">`)}
+    ${dev ? '' : field('Attestation', `<input class="in" type="file" accept=".json">`)}
+    <label class="list-item" style="cursor:pointer"><input type="checkbox" id="f-dev-build" data-act="dlg" data-v="${dev ? 'uploadRelease' : 'uploadReleaseDev'}"${dev ? ' checked' : ''}> <span class="grow">Dev build (no attestation)</span></label>`,
+    ok: dev ? '' : 'Upload', cancel: 'Cancel', more: dev ? `<button class="btn primary" data-act="dlg" data-v="uploadDevBuild">Upload</button>` : '',
+    after: (sc) => (sc.dataset.done = 'Checked against its attestation and installed: doe-parents’ copy is ready') };
+};
+DIALOGS.uploadReleaseDev = () => DIALOGS.uploadRelease({ dev: '1' });
+// The dev build's confirmation (S11.10.2.3): unattested, it runs as the copy's worker with its data.
+DIALOGS.uploadDevBuild = () => ({ title: 'Upload a Dev Build?', body: `${attention('This build is not a published release: nothing checks its code. It runs as doe-parents’ copy’s worker, with that copy’s data.', '', 'bad', 'alert')}
+  <div class="list-item"><span class="grow dim">Its manifest</span>MoolaKata 0.2.0-dev · amd64</div>`,
+  ok: 'Upload Dev Build', danger: true, after: (sc) => (sc.dataset.done = 'Uploaded (after your password): doe-parents’ copy is drawn by its dev build, recorded in Activity') });
 const fromReceipt = (pctv) => `<span class="ocr">${icon('info')} read from the receipt · ${pctv}%</span>`;
 // The receipt picker (S12.2.3): Transactions attach receipts already uploaded, never upload one
 // (S9.3); the Receipts list in small, Inbox first, the receipts ticked attached.
@@ -4147,7 +4218,7 @@ DIALOGS.btcModels = (d, noPrice = !!state.noBtcPrice) => {
 };
 DIALOGS.addSource = () => ({ title: 'Add Price Source', body: `${field('Source', sel(['Tiingo · stocks, ETFs, mutual funds · free key', 'Massive · options · free key', 'Coinbase · crypto · no key', 'CBOE delayed quotes · stocks, ETFs, options · no key · unofficial'], 'Tiingo · stocks, ETFs, mutual funds · free key'))}
   ${field('API key', inp('', '', 'secret'))}<div style="margin:-6px 0 12px"><a>Get a free key</a></div>
-  <p class="small dim">Terms checked Oct 2026: 500 symbols a month and 50 requests an hour on the free plan.</p>`, ok: 'Save' });
+  <p class="small dim">Terms checked Oct 2026: 500 symbols a month and 50 requests an hour on the free plan.</p>`, ok: 'Save', note: 'Sealed with Courier’s key 7a3e 19d0 c4b2 66f1, for api.tiingo.com only.' });
 DIALOGS.newProjection = () => ({ title: 'New Projection', body: `<div class="field"><label>Goal type</label><div class="seg"><button class="on" data-act="seg">Retirement</button><button data-act="seg">Education</button><button data-act="seg">Savings target</button></div></div>
   ${field('Name', inp(''))}${field('Built on', sel(['Portfolio: Retirement', 'Portfolio: All my accounts', 'Choose accounts…', 'Typed amount…'], 'Portfolio: Retirement'))}${field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)'))}`, ok: 'Save' });
 DIALOGS.makeActive = (d) => { const x = PROJ.find((p) => p.id === d.p) || PROJ[1]; const cur = PROJ.find((p) => p.active && !p.sharedBy && p.type === x.type && (x.type === 'savings' ? p.on === x.on : p.subject === x.subject)); return { title: `Make “${x.name}” Active?`, body: cur ? (x.type === 'savings' ? `<p style="margin-top:0"><b>${cur.name}</b> is active on ${x.on}.</p><p>Make ${x.name} active instead? Its tracking ends, and it stays as a scenario.</p>` : `<p style="margin-top:0"><b>${cur.name}</b> is the active plan for the same ${x.type === 'education' ? 'beneficiary' : 'people'}.</p><p>Make ${x.name} active instead? Its tracking ends, and it stays as a scenario.</p>`) : '', ok: 'Make Active' }; };
@@ -5435,6 +5506,11 @@ const GUIDES = {
     <h2 ${hid('The connector reaches MoolaKata at')}>The connector reaches MoolaKata at</h2><p>The address a pairing code carries, where the connector sends its reports and files under <code>/connector/</code>. The connector usually runs on the household’s own network, so this is often the server’s own address there, not a public URL that leads out through a proxy or a tunnel and back. Empty, the public URL is used; never the link address, whose proxy may pass only <code>/link/</code>. The certificate a pairing code carries for the connector to pin is the one read at this address. A change applies to the next pairing.</p>
     <h2 id="h-new-address">A new address</h2><p>Each report’s address is recorded, the first one as known. A report from another address raises an alert for admins, and it stays whichever address reports next. <b>Accept the New Address</b> (your password again) when the connector moved: a new host, a new network. If it did not, someone may hold a copy of its host or volume and be reporting as it: <b>Unpair</b> at once, then pair it again from its own host.</p>
     <h2>Connections</h2><p>Each person’s sign-ins, kept by the connector. Their credentials are never shown here. Each shows its state from the connector’s last report: <b>ok</b>, <b>waiting</b> for credentials, <b>needs sign-in</b> or <b>failing</b>, with what the last run added or the connector’s words in its tooltip.</p>
+    <h2>Courier</h2><p>MoolaKata Courier is a service beside this server that makes its calls to the internet: it fetches prices, reads bitcoin wallets from the explorer or node, sends email, and downloads a linked server’s release from GitHub. This server reaches nothing else but its linked servers, and takes back only plain answers it checks. Courier keeps the keys and passwords those calls need, sealed in your browser for it, in a store that opens only with a key this server hands it at each unlock, so there are no words to keep for it.</p>
+    <h2 id="h-courier-state">Its state</h2><p><b>paired · unlocked</b>: it answers, and makes the calls the other sections set up. <b>locked</b>: its store did not open with the key this server holds, because its volume was replaced or its store damaged; unpair it and pair it again, then type its keys and passwords again. <b>not heard from</b>: it has not answered for 15 minutes; it is stopped, down, or out of this server’s reach. Admins are alerted to each, and what waits on Courier (prices, wallets, email, downloads) waits until it answers.</p>
+    <h2 ${hid('The server reaches Courier at')}>The server reaches Courier at</h2><p>Courier’s address, on the network it shares with this server alone. Empty, it is the compose files’ <code>https://courier:37376</code>. This is the one address this server reaches besides its linked servers.</p>
+    <h2>Pair Courier</h2><p>Shows a one-time code, good for 24 hours. Give it to Courier on its host with <code>moolakata-courier pair &lt;code&gt;</code>, which prints Courier’s fingerprint; once this section shows a fingerprint too, compare them and <b>Confirm</b> (your password again). Until then Courier is handed nothing. Pairing another Courier replaces this one, and its keys and passwords are typed again. <b>Unpair</b> has Courier delete its store.</p>
+    <h2 id="h-hosts-it-reaches">Hosts It Reaches</h2><p>Every host Courier calls for this server, gathered from the sections that set them: each enabled price source, the bitcoin explorer or node, the SMTP server, and GitHub while a link allows downloads. Each shows its last call and how it went; the section that sets it is linked beside it.</p>
     <h2>Certificate</h2><p>An Electrum server’s certificate is trusted on first use: <b>Test</b> shows its fingerprint and you confirm it. If the server later presents another, MoolaKata stops reading through it and alerts admins until you trust the new one.</p>
     <h2 id="h-server-name">Server name</h2><p>Shown to linked servers.</p>
     <h2 id="h-public-url">Public URL</h2><p>The address people use. Links in emails are built from it, never from the request.</p>
@@ -5446,7 +5522,7 @@ const GUIDES = {
     <h2 id="h-daily-refresh-at">Daily refresh at</h2><p>When the day’s closes are fetched, after the US market close.</p>
     <h2 id="h-watchlist-quotes-every">Watchlist quotes every</h2><p>How often the instruments on Watchlists are quoted through the day, by the enabled sources that need no key: stocks and ETFs while the US market is open and once after it closes, coins at any hour. A duration such as <code>2h</code> or <code>45m</code>, in steps of 15 minutes, from <code>15m</code> to <code>1d</code>; <code>2h</code> by default. Nothing else is quoted: holdings and charts stay on daily closes.</p>
     <h2 id="h-source">Source</h2><p>An integration MoolaKata ships: what it serves, and whether it needs a key.</p>
-    <h2 id="h-api-key">API key</h2><p>For a source that needs one. Most offer a free key: <b>Get a free key</b> opens the source’s page for one. It is stored encrypted and never shown again.</p>
+    <h2 id="h-api-key">API key</h2><p>For a source that needs one. Most offer a free key: <b>Get a free key</b> opens the source’s page for one. It is sealed in this browser for Courier, which fetches the source’s prices and sends the key to that source’s host alone; this server stores only the sealed box until Courier takes it, and never shows the key again.</p>
     <h2>Valued without a Source</h2><p>529 portfolios, 401(k) trusts and individual bonds have no free ticker. Their value comes from a statement, an import or a bank-sync balance. A statement’s value is marked <i>stale</i> once the account’s next statement is overdue.</p>
     <h2 id="h-linked-servers">Linked Servers</h2><p>Other MoolaKata servers that share read-only with this one. <b>Invite Server</b> makes a code to give the other server’s admin alone: it holds this server’s link address, its key’s fingerprint and a one-time secret, and works once, for 24 hours. When they enter it, their server shows up here as a <b>request</b> with its fingerprint: compare fingerprints with them (by phone, in person) before approving. The code carries this server’s certificate as read at its link address, or, when that cannot be reached and this server serves HTTPS itself, the one it serves. When neither can be read, no code is made, since it would carry no key for the other server to pin: the dialog says <i>This server cannot read its own certificate at its link address</i>, and the link address below is the one to check. A paused link shows <b>paused</b>, until when in its tooltip; one that cannot be reached shows <b>unreachable</b>, since when in its tooltip. One that answers, but whose data this server refuses (a list of users that does not fit, a change that does not check), shows <b>refusing</b>, what was refused and why in its tooltip, and admins are alerted at once; it clears at the first exchange that takes all it sends. A change the copy’s own release cannot apply is refusing too: the other server is told why at the next exchange, and everything is asked for once; if that fails as well, the copy stays as it was until the other server runs another release, sends something new, or you press <b>Pull Now</b>. One that refuses what this server sent shows <b>refused by</b> its name, its reason in the tooltip, and admins are alerted at once; it clears once the other server takes what this one sends.</p>
     <h2 id="h-link-code">Link code</h2><p>From the other server’s admin. Valid once, for 24 hours. MoolaKata connects to the address in the code, checks that server’s key against the fingerprint in it, and sends this server’s address and key; their admin approves it.</p>
@@ -5459,10 +5535,14 @@ const GUIDES = {
     <h2 id="h-outgoing">Shared from Here</h2><p>What this server sends each linked server at its pulls: each item shared with people there, by its kind and its owner here, since when, and the people there it names. They see it read only, and only what changes travels after the first pull.</p>
     <h2>Shared from a Linked Server</h2><p>The owner on the other server chooses who here sees each share, from this server’s list of users, which links exchange. You see only the kind, the owner, the date and who it names: names and amounts stay inside the encrypted copy.</p>
     <h2>Linked Copies</h2><p>Each link’s data is kept in its own encrypted copy, under its own <b>access key</b>: 12 words made here once and kept in the household’s password manager. The master key cannot open it. The first person a share names who opens it enters the words. <b>Copy</b> shows its size, its files and the size of its worker’s own folder. <b>Waiting</b> counts changes pulled while it was locked or its release could not run here, applied once it is unlocked and its release runs. Once someone enters the words, the copy is unlocked for everyone it shares with, until it goes unused.</p>
-    <h2 id="h-waiting">Inbox full</h2><p>A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until they are applied, which needs the copy unlocked and its release running here: the pill’s tooltip names each step still missing, an unlock and what its release needs (such as allowing downloads), each gone once it is done, or says that its worker could not apply them, which each exchange tries again. What is shared and removed still arrives, and the next pull after they are applied carries on from the last change it took, so nothing is lost or sent twice.</p>
+    <h2 id="h-waiting">Inbox full</h2><p>A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until they are applied, which needs the copy unlocked and its release running here: the pill’s tooltip names each step still missing, an unlock and what its release needs (allowing downloads, or uploading it), each gone once it is done, or says that its worker could not apply them, which each exchange tries again. What is shared and removed still arrives, and the next pull after they are applied carries on from the last change it took, so nothing is lost or sent twice.</p>
     <h2 id="h-its-release">Its release</h2><p>A linked household’s copy is shown by their own MoolaKata release, which this server runs apart, with no network, so the two servers need not run the same one. <b>ready</b>: it runs here. <b>cannot show yet</b>: downloads are not allowed, it is being downloaded, it could not be fetched, or it is not a published release; the copy still takes everything the other server sends, waiting to be applied, and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note asking the other household to update.</p>
+    <h2>Upload Release</h2><p>Installs the release a linked server runs from its files, for a server with no Courier or downloads kept off. A published release is uploaded as GitHub holds it: its <b>Bundle</b> and its <b>Attestation</b>, checked exactly as a download is. The upload is your consent for that release alone.</p>
+    <h2 ${hid('Bundle')}>Bundle</h2><p>The release’s bundle for this server’s architecture, such as <code>moolakata-0.1.0-amd64.bundle.tar</code>: its wheels and their lock. Its manifest must name the release the linked server runs and this server’s architecture; anything else is refused at the file.</p>
+    <h2 ${hid('Attestation')}>Attestation</h2><p>The file beside the bundle on the release’s page, ending in <code>.sigstore.json</code>: it proves the bundle was built by MoolaKata’s release workflow from that release’s tag, and when.</p>
+    <h2 ${hid('Dev build (no attestation)')}>Dev build (no attestation)</h2><p>For a linked server that runs a build never published, one whose version ends in <code>-dev</code>: its bundle, built from its source with the Dockerfile’s <code>bundle</code> stage, has no attestation. <b>Upload</b> asks you to confirm that nothing checks its code and that it runs as the copy’s worker, with that copy’s data, then asks for your password again. Activity records who uploaded it, and the copy is marked <b>dev build</b>, here and in its household’s window, the pill’s tooltip saying who uploaded it and when. It serves this link’s copy alone, and goes once the other household runs another release.</p>
     <h2 id="h-worker-folder">Its worker’s folder</h2><p>Each copy is applied and shown by the other household’s own release, which keeps its database and whatever else it needs in a folder of its own. This server measures that folder and never reads it; admins are alerted once it passes 2 GB. <b>Reset Copy</b> starts it over, and everything is pulled again.</p>
-    <h2>Allow Downloads</h2><p>Lets this server fetch a linked server’s MoolaKata release from GitHub, checked against its signatures, to show its copy. Given once for each link, it covers that server’s later releases until the link ends. It is the one call this server makes to GitHub.</p>
+    <h2>Allow Downloads</h2><p>Lets Courier fetch a linked server’s MoolaKata release from GitHub for this server, which checks it against its signatures before it shows the copy: Courier only carries the files. Given once for each link, it covers that server’s later releases until the link ends.</p>
     <h2 id="h-old-release">An old release</h2><p>A linked server on a MoolaKata release published more than 12 months ago is still shown, with a note here and in its household’s window asking them to update: an old release goes without the fixes made since.</p>
     <h2>Create Access Key</h2><p>When a link’s first share arrives. The linked household’s copy is kept encrypted under 12 words, which MoolaKata shows once: save them in the household’s password manager, where the people its shares name can reach them. Whoever opens it first enters them, and the words open only what is shared with each person. Knowing the words opens nothing without a share. If they are lost, <b>Reset Copy</b> makes new ones.</p>
     <h2 id="h-words-saved">I have saved the 12 words</h2><p><b>Done</b> waits for this tick, and then everything shared is pulled into the copy.</p>
@@ -5506,15 +5586,16 @@ const GUIDES = {
     <h2 id="h-after-restore">After a restore</h2><p>The first unlock after a restore opens every receipt file and secret with the restored keys and lists what does not open: receipts to put back from the host’s own backup of the same moment, and secrets to enter again.</p>
     <h2 id="h-remind-admins-to-rotate-after">Remind admins to rotate after</h2><p>How old the master key may get before admins are alerted to rotate it: 12 months by default, or never. A rotation brings a new data key as well.</p>
     <h2>On the Host</h2><p>Each command runs inside the server’s container with <code>docker compose exec moolakata moolakata …</code>, beside the running server, or as a one-off container when it is stopped. Each asks for the phrase it needs, with echo off; none shows a phrase or keeps one: keys are made and rotated here.</p>
-    <h2>Email (SMTP)</h2><p>Emails go out through this server, and wait, encrypted, until sent, until their link expires, or for a day when they have none. Until a host is set, they are written to the mail folder in the data directory.</p>
+    <h2>Email (SMTP)</h2><p>Emails wait in the outbox, encrypted, and Courier sends each one through this mail server. Until a host is set, they are written to the mail folder in the data directory instead.</p>
     <h2 id="h-host">Host</h2><p>Your mail server’s address. Changing it asks for your password again and clears the stored SMTP password, so it is never sent to the new host.</p>
     <h2 id="h-port">Port</h2><p>Usually 587 for STARTTLS or 465 for TLS.</p>
     <h2 id="h-security">Security</h2><p>STARTTLS or TLS. None sends in the clear: only for a relay on your own network that needs no sign-in, so a username or password with it is refused.</p>
     <h2 id="h-username">Username</h2><p>The account MoolaKata sends mail as. It signs in with its password, so a username with no password is refused at Save; emptying it clears the stored password too.</p>
-    <h2 id="h-password">Password</h2><p>Stored encrypted and shown only as set, with when and by whom. Type a new one to replace it.</p>
+    <h2 id="h-password">Password</h2><p>Sealed in this browser for Courier, which sends it to this host alone: this server stores only the sealed box until Courier takes it, and shows it as set, with when, by whom and the host it is for. Type a new one to replace it.</p>
     <h2 id="h-from-address">From address</h2><p>What recipients see as the sender.</p>
     <h2 id="h-longest-session">Longest session</h2><p>How long before you are signed out, used or not: a duration, <code>1d</code> to <code>52w</code>, <code>4w 2d</code> (30 days) by default.</p>
     <h2 id="h-written-to-the-mail-folder">Written to the mail folder</h2><p>The emails written while no host was set, in the clear, for an admin to pass their links on. The eye at the end of its row shows one after your password, and records it in Activity for the person it is addressed to. Each is removed once its link has expired: a password reset’s after an hour, an invitation’s after a week, the others’ after a day.</p>
+    <h2 id="h-outbox">Outbox</h2><p>Each email this server sends, by its recipient, its subject and when it was queued, never what it says. <b>waiting</b>: not sent yet, while Courier is away, or after a try that failed for a reason that passes, with its tries and the next in its tooltip; it is tried every five minutes until its link expires, or for a day when it has none. <b>sent</b>: the mail server took it. <b>failed</b>: the mail server refused it outright, or its time ran out, with the reason in its tooltip. Sent and failed emails stay listed for a week.</p>
     <h2 id="h-failed-sign-ins-before-a-lockout">Failed sign-ins before a lockout</h2><p>Wrong passwords or codes in 15 minutes, from one address, that lock that address. 10 by default. A username that keeps failing from anywhere is only slowed, never locked. While the server is locked, wrong recovery phrases at the unlock count against the defaults, 10 for 15 minutes, since these settings cannot be read until it is unlocked.</p>
     <h2 id="h-lockout">Lockout</h2><p>How long a locked address waits: a duration, <code>1m</code> to <code>1d</code>, <code>15m</code> by default. A username that keeps failing is only slowed, never locked.</p>
     <h2 id="h-largest-file">Largest file</h2><p>The size limit for one receipt, in MB: 1 to 100. A receipt is a PDF, JPEG, PNG, WebP or HEIC file, checked from its content, never its name.</p>
@@ -5545,8 +5626,9 @@ const GUIDES = {
      <h2>Lock Now</h2><p>Locks the copy for everyone at once. It also locks after an hour unused and when the server restarts.</p>
     <h2 id="h-color">Color</h2><p>Tints this household’s window for you; other people choose their own. The palette button beside your name opens the colors in a menu, this household’s marked: a click on one, or Enter on the one ↑ and ↓ reach, sets it at once, and Escape leaves it as it was. The name and avatar always come from their server.</p>
     <blockquote>A locked copy keeps syncing. Changes wait, encrypted, and are applied when it opens.</blockquote>
-    <h2 id="h-cant-show">Cannot show yet</h2><p>This household’s copy is shown by their own MoolaKata release, run on this server. Until it can run, the window says why: an admin has not allowed downloads for this link yet (Settings › Linked Servers), it is still downloading, it could not be fetched, or it is not a published release. The copy still takes everything the other household sends, waiting to be applied by their release, so it is up to date the moment it can be shown. Once 1,000 changes or 500 MB wait, the sync line says <b>inbox full</b> with what is missing: only what is shared and removed arrives until then, and the next pull carries on from there.</p>
-    <h2>Not arrived</h2><p>A receipt or document still on its way: asked for again at the next exchange, and opened once it has come.</p>`,
+    <h2 id="h-cant-show">Cannot show yet</h2><p>This household’s copy is shown by their own MoolaKata release, run on this server. Until it can run, the window says why: an admin has not allowed downloads for this link, nor uploaded its release, yet (Settings › Linked Servers), it is still downloading, it could not be fetched, or it is not a published release, which an admin may upload as a dev build. The copy still takes everything the other household sends, waiting to be applied by their release, so it is up to date the moment it can be shown. Once 1,000 changes or 500 MB wait, the sync line says <b>inbox full</b> with what is missing: only what is shared and removed arrives until then, and the next pull carries on from there.</p>
+    <h2>Not arrived</h2><p>A receipt or document still on its way: asked for again at the next exchange, and opened once it has come.</p>
+    <h2 id="h-dev-build">Dev build</h2><p>This window is drawn by a build an admin of this server uploaded with no attestation: not a published release, so nothing has checked its code. Its tooltip says who uploaded it and when.</p>`,
   alerts: `<h1>Alerts</h1><p>What needs you. Activity records what happened; an alert asks for something to be done.</p><div class="shot">screenshot · alerts</div>
     <h2>Open</h2><p>One alert per cause, newest first. It resolves by itself when the cause clears, such as a sync succeeding again. An admin who owns what failed, such as their own Connection, sees it once, as its owner. <b>Dismiss</b> hides it for you only. A loan’s rows an import left out, dated before the loan starts, have <b>Move Start</b>, which opens the loan’s terms, and <b>Leave Them Out</b>, which lets them go and ends the alert at once; once the start is on or before them, <b>Add Them</b> goes to the loan’s Overview.</p>
     <h2>Resolved</h2><p>Alerts whose cause cleared, kept 90 days.</p>
@@ -5646,6 +5728,10 @@ const HELP_ALIAS = {
   newConnection: 'profile',
   connectionCreds: 'profile',
   connectorPair: 'settings',
+  courierPair: 'settings',
+  uploadRelease: 'settings',
+  uploadReleaseDev: 'settings',
+  uploadDevBuild: 'settings',
   linkPause: 'settings',
   nodeCert: 'settings',
   transferMatch: 'account',
@@ -6164,9 +6250,9 @@ function renderLinked() {
   const undrawn = !!state.linkUndrawn && !state.locked && !missing;
   const closed = state.locked || !!missing || undrawn;
   const title = missing ? 'Cannot Show Yet' : state.locked ? 'Locked' : ({ dashboard: 'Dashboard', accounts: 'Accounts', account: 'Account', portfolios: 'Portfolios', positions: 'Positions', transactions: 'Transactions', projections: 'Projections', budgets: 'Budgets', gifts: 'Gifts', giving: 'Giving', taxes: 'Taxes', receipts: 'Receipts' }[sub] || 'Not found');
-  const body = missing ? `<div class="card locked-card" data-help="cant-show">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p><p>${P.id} runs MoolaKata 0.1.0, which this server cannot show yet: ${missing}.</p></div>`
+  const body = missing ? `<div class="card locked-card" data-help="cant-show">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p><p>${P.id} runs MoolaKata 0.1.0, which this server cannot show yet: ${linkMissing(true)}.</p></div>`
     : state.locked ? `<div class="card locked-card">${hhAv(P, 56)}<h3>${P.name}</h3><p class="small dim">${linkSync()}</p>${field('Access key', '<textarea class="in" rows="3" autocomplete="off" spellcheck="false"></textarea>')}<button class="btn primary" data-act="unlock">${icon('lock')} Open</button></div>`
-    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span><span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${undrawn ? `<div class="notice bad" role="alert">${icon('alert')}<div>MoolaKata ${linkRel()} could not draw this window: reload the page.</div></div>` : (PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
+    : `<div class="peer-strip">${icon('link')}<b>${P.id}</b><span>read only</span>${state.linkDevBuild ? `<span data-help="dev-build">${devBuildPill()}</span>` : ''}<span class="dim">synced 41 min ago</span><span class="dim">unlocked by ${state.unlockedBy} at 14:05 · locks after an hour unused</span><span class="spacer"></span><button class="btn sm" data-act="lock">${icon('lock')} Lock Now</button></div>${state.linkTooOld ? attention(LINK_OLD) : ''}${undrawn ? `<div class="notice bad" role="alert">${icon('alert')}<div>MoolaKata ${linkRel()} could not draw this window: reload the page.</div></div>` : (PEER_SCREENS[sub] || (() => '<div class="empty">Nothing here.</div>'))(P, sp)}`;
   $('#root').innerHTML = `<div class="app peer ${state.collapsed ? 'collapsed' : ''} ${state.help ? 'help-open' : ''}" style="--peer:${peerHue()}">
     <aside class="side">
       <div class="brand">${hhAv(P)}<div class="brand-text"><div class="brand-name">${P.name} <span class="pill-mock" data-act="mock" title="Mockup controls">MOCK</span></div><div class="brand-ver">${P.id} · read only</div></div></div>
@@ -6185,7 +6271,7 @@ function renderLinked() {
   helpFor(null);
 }
 
-const SETTINGS_SECS= [['general', 'General'], ['email', 'Email (SMTP)'], ['signin', 'Sign-In and Sessions'], ['signup', 'Sign-Up'], ['passwords', 'Passwords'], ['prices', 'Prices'], ['crypto', 'Bitcoin'], ['imports', 'Imports'], ['links', 'Linked Servers'], ['connector', 'Connector'], ['receipts', 'Receipts'], ['tax', 'Tax Tables'], ['btc-models', 'Bitcoin Models'], ['backups', 'Backups'], ['storage', 'Storage'], ['keys', 'Key Storage'], ['network', 'Network'], ['alerts', 'Alerts']];
+const SETTINGS_SECS= [['general', 'General'], ['email', 'Email (SMTP)'], ['signin', 'Sign-In and Sessions'], ['signup', 'Sign-Up'], ['passwords', 'Passwords'], ['prices', 'Prices'], ['crypto', 'Bitcoin'], ['imports', 'Imports'], ['links', 'Linked Servers'], ['connector', 'Connector'], ['courier', 'Courier'], ['receipts', 'Receipts'], ['tax', 'Tax Tables'], ['btc-models', 'Bitcoin Models'], ['backups', 'Backups'], ['storage', 'Storage'], ['keys', 'Key Storage'], ['network', 'Network'], ['alerts', 'Alerts']];
 const MOCK_SCREENS= [
   ['dashboard', 'Dashboard'],
   ['dashboard/envelope', 'Dashboard · an envelope budget (cards not backed)'],
@@ -6303,6 +6389,10 @@ const MOCK_DIALOGS= [
   ['newConnection', 'New connection (connector)'],
   ['connectionCreds', 'Change credentials (an OFX connection)'],
   ['connectorPair', 'Pair the connector'],
+  ['courierPair', 'Pair Courier'],
+  ['uploadRelease', 'Upload Release: a published release and its attestation'],
+  ['uploadReleaseDev', 'Upload Release: a dev build, with no attestation'],
+  ['uploadDevBuild', 'Upload a dev build: the confirmation'],
   ['linkPause', 'Pause a link'],
   ['nodeCert', 'Bitcoin node’s certificate changed'],
   ['transferMatch', 'Match a transfer (shares or bitcoin)'],
@@ -6535,6 +6625,9 @@ const MOCK_STATES = [
   ['link-undrawn', 'A linked household’s window its release’s page could not draw', 'Linked Households', () => !!state.linkUndrawn, (v) => { state.linkUndrawn = v; }],
   ['connector-moved', 'The connector reports from a new address', 'Settings', () => !!state.connectorMoved, (v) => { state.connectorMoved = v; }],
   ['connector-code-out', 'A replacement pairing code out beside the paired connector', 'Settings', () => !!state.connectorCodeOut, (v) => { state.connectorCodeOut = v; }],
+  ['courier-locked', 'Courier locked: its store did not open with its key (Settings › Courier)', 'Settings', () => !!state.courierLocked, (v) => { state.courierLocked = v; }],
+  ['courier-silent', 'Courier not heard from for 15 minutes (Settings › Courier)', 'Settings', () => !!state.courierSilent, (v) => { state.courierSilent = v; }],
+  ['link-dev-build', 'A linked copy drawn by a dev build an admin uploaded: dev build', 'Linked Households', () => !!state.linkDevBuild, (v) => { state.linkDevBuild = v; }],
   ['no-landlock', 'A host without Landlock', 'Settings', () => !!state.noLandlock, (v) => { state.noLandlock = v; }],
   ['unlimited', 'A strategy with unlimited risk', 'Positions', () => !!state.unlimitedRisk, (v) => { state.unlimitedRisk = v; }],
   ['btc-unsaved', 'Bitcoin not saved yet (Settings › Bitcoin)', 'Settings', () => !!state.btcUnsaved, (v) => { state.btcUnsaved = v; }],
@@ -6792,7 +6885,7 @@ document.addEventListener('click', (e) => {
     case 'mjoin': state.joinable = !state.joinable; render(); break;
     case 'mlinkcert': state.linkCert = !state.linkCert; render(); break;
     case 'mlinkbroken': state.linkBroken = !state.linkBroken; render(); break;
-    case 'mlinkconsent': state.linkNoConsent = false; state.linkFullNoWorker = false; toast('Downloads allowed for doe-parents: fetching MoolaKata 0.1.0'); render(); break;
+    case 'mlinkconsent': state.linkNoConsent = false; state.linkFullNoWorker = false; toast('Downloads allowed for doe-parents: Courier is fetching MoolaKata 0.1.0'); render(); break;
     case 'mconnmoved': state.connectorMoved = !state.connectorMoved; render(); break;
     case 'mconnaccept': state.connectorMoved = false; toast('203.0.113.77 is the connector’s known address (after your password)'); render(); break;
     case 'mlandlock': state.noLandlock = !state.noLandlock; render(); break;
