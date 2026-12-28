@@ -2,7 +2,8 @@
 S11.10.3): the server asks Courier, whose listener passes the bundle and its attestation on in
 chunks as GitHub (stood in for here) sends them, and the server writes them to its own folder,
 checks the Courier key's signature over every byte, then the attestation itself, and installs
-the bundle, dated by the transparency log. Courier is never trusted on whether a bundle is
+the bundle as the release's attested entry in the repository of releases (S11.10.2), dated by
+the transparency log. Courier is never trusted on whether a bundle is
 genuine: a bundle that does not check against its attestation is refused whatever Courier
 says, and an answer cut off part-way installs nothing."""
 
@@ -34,7 +35,11 @@ class GitHub(httpx.BaseTransport):
             if not self.published:
                 return httpx.Response(404)
             assets = [{"name": n, "size": len(b)} for n, b in self.files.items()]
-            body = {"draft": False, "published_at": "2026-11-02T10:00:00Z", "assets": assets}
+            body = {
+                "draft": False,
+                "published_at": "2026-11-02T10:00:00Z",
+                "assets": assets,
+            }
             return httpx.Response(200, json=body)
         name = url.rsplit("/", 1)[1]
         if request.url.host == "github.com":
@@ -77,9 +82,12 @@ def test_a_release_is_fetched_through_courier_checked_dated_and_installed(
     signer,
 ):
     stand_in(monkeypatch, courier, GitHub(files(made, signer)))
-    dest = catalog.fetch(server, VERSION, signer.trust)
-    record = json.loads((dest / "installed.json").read_text())
-    assert record["publishedAt"] == LOGGED.isoformat(), "dated by the log, not by GitHub"
+    entry_id = catalog.fetch(server, VERSION, signer.trust)
+    with server.db.read(unscoped="test") as s:
+        entry = catalog.entry_of(s, VERSION, ARCH)
+        assert (entry.id, entry.attested, entry.source) == (entry_id, True, "download")
+        assert entry.publishedAt == LOGGED, "dated by the log, not by GitHub"
+    dest = catalog.folder(server.config.data_dir, entry_id)
     assert catalog.known_date(server.config.data_dir, VERSION)[0] == LOGGED
     assert (dest / "site" / "moolakata" / "links" / "worker.py").is_file()
     assert courier.last["release"]["outcome"] == "ok"
@@ -98,7 +106,7 @@ def test_a_bundle_courier_carries_that_does_not_check_is_refused(
     stand_in(monkeypatch, courier, GitHub(files(made, signer, attested=made + b"other")))
     with pytest.raises(attest.AttestError, match="another file"):
         catalog.fetch(server, VERSION, signer.trust)
-    assert not catalog.installed(server.config.data_dir, VERSION)
+    assert not catalog.has_attested(server, VERSION)
 
 
 def test_an_answer_cut_off_part_way_installs_nothing(
@@ -112,7 +120,7 @@ def test_an_answer_cut_off_part_way_installs_nothing(
     stand_in(monkeypatch, courier, GitHub(files(made, signer), cut=True))
     with pytest.raises(catalog.FetchError, match="cut off"):
         catalog.fetch(server, VERSION, signer.trust)
-    assert not catalog.installed(server.config.data_dir, VERSION)
+    assert not catalog.has_attested(server, VERSION)
     assert not list(catalog.root(server.config.data_dir).glob(".fetch-*"))
     assert courier.last["release"]["outcome"] == "failed"
 
