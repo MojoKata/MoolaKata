@@ -2,8 +2,8 @@
 
 One screen with a section list on the left, **General first** and selected when Settings opens.
 Each section has its own help guide. In the order below, except Storage (17), which follows
-Backups, Connector (18), which follows Linked servers, and Bitcoin models (19), which follows Tax
-tables; 15 is not a section:
+Backups, Connector (18), which follows Linked servers, Courier (20), which follows Connector,
+and Bitcoin models (19), which follows Tax tables; 15 is not a section:
 
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a color; shown at the top of the sidebar here, and sent to linked servers,
@@ -18,9 +18,10 @@ tables; 15 is not a section:
       one of the palette's colors.*). A linked server sends the key (S11), shown here on
       this server's palette: a key past it taken as S12.8.1.3 says, and anything that is no
       key as S12.8.1.4 says, never refused.
-2. **Email (SMTP)**: host, port, security (STARTTLS, TLS or none), username, password (a
-   secret, set with the password again), from address, and **Send Test Email**, which sends
-   to the admin at once and says what failed. A sign-in needs STARTTLS or TLS: with security
+2. **Email (SMTP)**: host, port, security (STARTTLS, TLS or none), username, password (sealed
+   in the browser for MoolaKata Courier, which sends every email, with the password again,
+   S19.6), from address, and **Send Test Email**, which sends to the admin at once through
+   Courier and says what failed. A sign-in needs STARTTLS or TLS: with security
    none, a username or a stored password is refused at Save (*Must be STARTTLS or TLS to sign in.*),
    and MoolaKata signs in only over an encrypted connection, so none is for a relay that needs
    no sign-in. A username signs in with its password: one with no password stored is refused
@@ -33,10 +34,18 @@ tables; 15 is not a section:
    records the opening in Activity with the user it is addressed to as its owner (S10.2); each
    file is removed once its link has expired: an hour after it was written for a password
    reset, a week for an invitation, and a day for the rest, an email with no link among them
-   (S10.1, S15.1.7). With a host, they go out in the background, queued in the
-   database: an email that can't be sent stays queued and is tried again every five minutes,
-   until its link expires, or a day after it was queued for an email with no link; one the server refuses outright is set aside, keeping only its
-   recipient, subject and the error; and the section shows the queue and the last error.
+   (S10.1, S15.1.7). With a host, each email waits in the **outbox**, a table in the
+   database, and the server hands it to Courier in the background, which sends it through the
+   SMTP server and answers with the result (S19.7.3). The section shows the outbox, each email
+   by its recipient, subject and when it was queued, never its body, in one of three states:
+   1. **waiting**: not yet sent, while Courier is locked, out of reach or not paired (*waiting
+      for Courier*), or after a try that failed for a reason that passes, with how many tries,
+      the last one's error and the next (*tried 3 times · next at 9:45 PM: the SMTP server
+      did not answer*); it is tried again every five minutes, until its link expires, or a day
+      after it was queued for an email with no link, and is then **failed**;
+   2. **sent**: the SMTP server took it, with when; kept in the list for a week;
+   3. **failed**: refused outright by the SMTP server, or out of time, keeping only its
+      recipient, subject and the error, for a week.
 3. **Sign-in and sessions**: idle and absolute session lifetimes (`8h` by default, `1h` to
    `1w`, and `30d`, `1d` to `52w`), and the lockout of an address after failed sign-ins (10
    failures, 3 to 100, for `15m`, `1m` to `1d`, S13.7.5.1); the lifetimes and the lockout's
@@ -45,7 +54,8 @@ tables; 15 is not a section:
 4. **Sign-up**: on or off (it needs SMTP), optionally limited to email domains.
 5. **Passwords**: the minimum length (12 by default, 8 to 128).
 6. **Prices** (S4.2.3): the enabled sources with their classes, keys, order, last run and
-   error; **Add source**; the time of the daily refresh (6:00 PM Eastern by default); and
+   error, every source fetched by MoolaKata Courier and each key sealed in the browser for it
+   (S19.6, S19.7.1); **Add source**; the time of the daily refresh (6:00 PM Eastern by default); and
    **Watchlist quotes every**, how often the Watchlist's instruments are quoted through the
    day (S4.4.1): a duration (S12.13) from 15 minutes to a day, in steps of 15 minutes, 2 hours
    by default.
@@ -58,7 +68,9 @@ tables; 15 is not a section:
    wallet is read until an admin saves this section (R3.5), the suggested choice untouched
    included; until then it says *Not saved yet* in place of when the wallets were last read.
    Changing the node's host clears its stored password, which is entered again for the new
-   host.
+   host. Every read and **Test** goes through MoolaKata Courier, which the server sends the
+   wallets' addresses to and never their keys, and the node's password is sealed in the
+   browser for Courier (S19.6, S19.7.2).
 8. **Imports** (S1.3): the size accepted for statement import (25 MB by default, 1 to 100,
    as for a receipt, S16.10, so one file fits in the uploads a user may have in flight,
    S13.7.6; the file types accepted are in its guide), and whether statements are read on the server
@@ -66,8 +78,9 @@ tables; 15 is not a section:
 9. **Linked servers** (S11.7): this server's **link address** (its public URL when not set,
    S11.2), the links, and each linked copy's state: changes waiting, its access key (*Create
    the access key*, made when and by whom), locked or unlocked (by whom, and when it will
-   lock), *Lock now* and *Reset copy*, and **Release linked keys after** (a duration unused,
-   `1h` by default, `5m` to `1d`).
+   lock), the source's release (with **Allow downloads**, **Upload Release…** and a **dev
+   build** pill for one uploaded, S11.10.2), *Lock now* and *Reset copy*, and **Release linked
+   keys after** (a duration unused, `1h` by default, `5m` to `1d`).
 10. **Receipts**: the size limit (25 MB by default, 1 to 100); **Read receipts** on or off,
     jobs at a time (1 by default, at most 4), the reading queue, and **Re-read all receipts**
     (S9.8.7). On a host without Landlock, the section says that reading runs without its file
@@ -156,3 +169,12 @@ tables; 15 is not a section:
     beside it, and setting it back to the shipped value removes the correction. A coefficient
     is any number; a target is an amount above zero, and a model's bear is below its base, and
     its base below its bull, refused at Save.
+20. **Courier** (S19.9): pairing with MoolaKata Courier (**The server reaches Courier at**, its
+    address, `https://courier:37376` when empty, S19.5.1; **Pair**, whose code shows while it
+    can be used, and beside a Courier paired now, until it pairs another; Courier's
+    fingerprint, its version and the protocol it speaks; **Confirm** once the fingerprints
+    were compared, who confirmed and when; **Unpair**), its state (*paired · unlocked*,
+    *locked*, *not heard from since 9:40 PM*) and when it was last heard from, and **the
+    hosts it reaches**, gathered from each source's settings, each with the section that
+    sets it, its last call and outcome. With no Courier paired, the section says what waits
+    for one: prices, wallets, email and downloads (S19.10.3).

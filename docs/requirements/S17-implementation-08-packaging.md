@@ -1,7 +1,7 @@
 # S17.8. Packaging
 
-8. **Packaging: one Docker (OCI) image for the server** (the connector has an image of its own,
-   S18.10) holding its own Python and venv, the browser app, RapidOCR's models and the
+8. **Packaging: one Docker (OCI) image for the server** (the connector and Courier each have
+   an image of their own, S18.10, S19.10) holding its own Python and venv, the browser app, RapidOCR's models and the
    `moolakata` command, running as an unprivileged user (uid 10001). It serves on port 37373
    and takes two mounts: the **data directory** (database, keyring, receipts, linked copies)
    and the **backup directory**. `moolakata.toml` is mounted too, at `/etc/moolakata.toml`;
@@ -29,9 +29,9 @@
       (a Raspberry Pi, an arm64 NAS), which alone measures the reader's speed there
       (S9.8.4.5), is in the manual test plan (`docs/test-plan.md`), and a release says whether it was
       run.
-   2. **Published images.** Each release is published as `ghcr.io/mojokata/moolakata` and
-      `ghcr.io/mojokata/moolakata-connector`, tagged with the version, one tag for both
-      architectures, which is the tag installs name. Beside it, ghcr.io holds the build's own
+   2. **Published images.** Each release is published as `ghcr.io/mojokata/moolakata`,
+      `ghcr.io/mojokata/moolakata-connector` and `ghcr.io/mojokata/moolakata-courier`,
+      tagged with the version, one tag for both architectures, which is the tag installs name. Beside it, ghcr.io holds the build's own
       per-architecture tags (`<version>-amd64`, `<version>-arm64`), which the version's tag is
       joined from and no install names; a build run again after a failure replaces them only
       until the version's tag exists. There is no `latest`, and once the version's tag exists
@@ -42,9 +42,10 @@
       --signer-workflow MojoKata/MoolaKata/.github/workflows/release.yml --source-ref
       refs/tags/v<version> --deny-self-hosted-runners` passes only for an image that
       `release.yml` built from the version's tag on GitHub's own runners. Each release is
-      also on Docker Hub, as `docker.io/mojokata/moolakata` and
-      `docker.io/mojokata/moolakata-connector`, copied with the same digests, so the same
-      attestation and the same check cover those copies.
+      also on Docker Hub, as `docker.io/mojokata/moolakata`,
+      `docker.io/mojokata/moolakata-connector` and `docker.io/mojokata/moolakata-courier`,
+      copied with the same digests, so the same attestation and the same check cover those
+      copies.
       The compose files name them, so a host pulls them. The image can still be built from
       the source, and carried to a host with no internet access (`docker save` and
       `docker load`). Catalogs make the install a form rather than a file: TrueNAS's apps

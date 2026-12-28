@@ -35,23 +35,26 @@
          server** (Fulcrum, electrs), or a **Bitcoin node** over RPC with a watch-only
          descriptor wallet: Bitcoin Core, or a fork that keeps its RPC, such as Bitcoin Knots.
          An own node keeps the household's addresses private, and is recommended. Its address
-         is named by the admin, so the egress guard (S13.5) lets MoolaKata reach it on the LAN;
-         its credentials are a secret (S14.4).
-      3. **How each is read.** Esplora: each address's transactions over HTTPS, with every
+         is named by the admin, so Courier's egress guard (S19.3.4) lets Courier reach it on
+         the LAN; its password is sealed for Courier (S19.6).
+      3. **How each is read**, by MoolaKata Courier, to which the server sends the addresses
+         it derived, in batches, and from which it takes back each address's transactions
+         (S19.7.2). Esplora: each address's transactions over HTTPS, with every
          input's previous output, so each transaction's effect on the wallet is known. An
          Electrum server: each address's history by its script hash over TCP (TLS by default),
-         and the raw transactions, read by MoolaKata; its certificate is trusted on first use
+         and the raw transactions, read by Courier; its certificate is trusted on first use
          (below). A Bitcoin node over JSON-RPC: a watch-only descriptor wallet, its *Bitcoin
          node wallet*, for each wallet account, named
          `moolakata-` and a random name given with its first keys and kept with the account,
-         never the account's id (schema.md §2); its keys imported as descriptors over the
-         addresses derived, rescanned from the start the first time, then its transactions
-         listed. The wallet is the node's own, watching the account's descriptors on the
+         never the account's id (schema.md §2); the addresses derived imported into it as
+         `addr()` descriptors, rescanned from the start the first time, then its transactions
+         listed. The wallet is the node's own, watching the account's addresses on the
          chain; MoolaKata keeps the account, its descriptors, its transactions and the
-         wallet's name, and reads the same wallet again under that name. Only public keys and
-         addresses are ever sent.
+         wallet's name, and reads the same wallet again under that name. Only addresses are
+         ever sent: the descriptors and extended public keys never leave the server.
       4. **An Electrum server's certificate** is trusted on first use: **Test** in Settings ›
-         Bitcoin shows its SHA-256 fingerprint, an admin confirms it, and it is kept. A server
+         Bitcoin shows its SHA-256 fingerprint, which Courier reads, an admin confirms it, and
+         it is kept, and sent with every batch for Courier to check (S19.7.2). A server
          that later presents another certificate is refused, and admins alerted (*the node's
          certificate changed*), until an admin confirms the new one, as Sparrow does. Until
          one is confirmed, the server is only tested, never read.

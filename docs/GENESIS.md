@@ -215,8 +215,8 @@ These are what `release.yml` needs to publish to Docker Hub:
    Status: alpha
    ```
 
-   The connector's description says how it keeps credentials, which depends on the answer
-   to Q30.
+   The connector's description says how it keeps credentials: encrypted, in a SQLCipher
+   database whose key its words derive (requirements S18.3.1).
 3. **The workflow's token.** Sign in to [Docker Home](https://app.docker.com/) and go to your
    avatar › **Account settings › Personal access tokens › Generate new token**. Describe it as
    *MoolaKata releases* and give it the repository permission **Repo Read & Write**, never

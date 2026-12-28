@@ -43,7 +43,14 @@
       that its worker couldn't apply them, S11.9.5.4), when its access key was made and by
       whom, whether it is unlocked (by whom, and when it will lock), and the source's release
       with whether this server can draw it (*MoolaKata 1.6 · ready*, or what's missing, and
-      the notice for a release more than 12 months old, S11.10.4, S11.10.5), with *Create the
-      access key* (S11.9.2), **Allow downloads** (S11.10.2), *Lock now* and *Reset copy*
-      (S11.9.8). The section also sets **Release linked keys after** (S11.9.4), one hour
-      unused by default.
+      the notice for a release more than 12 months old, S11.10.4, S11.10.5, and a **dev
+      build** pill for one an admin uploaded, S11.10.2.3), with *Create the access key*
+      (S11.9.2), **Allow downloads** (S11.10.2.1), **Upload Release…** (S11.10.2.2), *Lock
+      now* and *Reset copy* (S11.9.8). The section also sets **Release linked keys after**
+      (S11.9.4), one hour unused by default.
+   4. **Upload Release…** opens a dialog for a copy whose source's release this server cannot
+      run yet: the release it needs (*doe-parents runs MoolaKata 1.6.0*), the **Bundle** and
+      its **Attestation** to choose, and **Dev build (no attestation)**, a checkbox that sets
+      the attestation aside and asks the dev build's confirmation at **Upload** (S11.10.2.3).
+      The files are checked as they arrive, and a refusal shows at the file it is about. Once
+      checked, the release is installed and the copy's release reads *ready*.

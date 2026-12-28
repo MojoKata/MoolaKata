@@ -15,7 +15,11 @@
           certificate other than the one trusted (S1.6.2.4); a link's first share waiting for its access key (S11.9.2), a linked copy whose worker's folder passes 2 GB (S11.7.3): *<server name>'s copy takes 2.1 GB on this server*, and a link
           marked broken (S11.6); the MoolaKata Connector locked, not heard from for 15 minutes,
           or reporting from an address other than the one admins know, until one accepts it or
-          unpairs (S18.5), and a Connection needing a sign-in or failing; the yearly check of
+          unpairs (S18.5), and a Connection needing a sign-in or failing; MoolaKata Courier
+          locked (its store did not open with its key, or still locked five minutes after the
+          server handed it) or not heard from for 15 minutes (S19.8), each opening Settings ›
+          Courier, and a source failing because Courier could not be reached, its alert naming
+          Courier; the yearly check of
           the master key's recovery phrase (S15.6.5), due a year after the phrase last opened
           the keyring, by an unlock, **Verify key** or `keys verify`, or after the key was made,
           which opens Settings › Key Storage's **Verify key**; the master

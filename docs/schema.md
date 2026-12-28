@@ -63,7 +63,8 @@ answers keep the API's camelCase fields.
   - **Counted** are the tables the server writes in the background, outside a person's save
     (a scheduled task, a sync, a worker, a refresh), whatever else writes them too:
     `Account`, `AccountShare`, `Activity`, `Alert`, `AlertState`, `Anchor`, `BudgetShare`,
-    `Connection`, `Connector`, `GivingPlanShare`, `Holding`, `HoldingCheck`,
+    `Connection`, `Connector`, `Courier`, `CourierCredential`, `GivingPlanShare`, `Holding`,
+    `HoldingCheck`,
     `Import`, `ImportLeftOut`, `Instrument`, `Link`, `LinkFile`, `LinkSent`,
     `LinkedItem`, `Lot`, `OneTimeToken`, `OptionContract`, `Person`, `PersonShare`,
     `PortfolioShare`, `Price`, `PriceSource`, `ProjectionShare`, `QueuedEmail`, `Quote`,
@@ -144,9 +145,11 @@ and each prefix is unique.
 | Cntrb  | Contribution     | Who a deposit into a 529 came from, and whether it is a five-year election.                           |
 | Conn   | Connection       | One sign-in at one institution, kept by the connector and owned by a user (S18.6).                    |
 | CorpA  | CorporateAction  | A split, symbol change, spin-off or merger of a holding, the transactions it makes named by it.       |
+| Cour   | Courier          | The MoolaKata Courier paired with this server: its address, public keys, confirmation and state (S19.5). |
+| CrCrd  | CourierCredential | A credential kept by Courier: its setting, bound host, who set it and when, its box until taken (S19.6). |
 | Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
-| Email  | QueuedEmail      | An email waiting to go out through SMTP, until it is sent, its link expires, or, with no link, a day. |
+| Email  | QueuedEmail      | An email in the outbox: waiting for Courier to send it, sent or failed, with its tries and last error. |
 | EstPy  | EstimatedPayment | A filing's estimated tax payment for a quarter, matched to its transaction.                           |
 | Filng  | Filing           | One return in a tax book (federal, state or local), with its progress and result.                     |
 | GfBdg  | GiftBudget       | A gift plan's budget, or one receiver's within it, from a year until a later one.                     |
@@ -269,8 +272,9 @@ Records are never removed from the database: they are marked deleted. The except
       by, at **Reset copy**, an inbox change once it is applied (requirements S11.9), and
       this server's record of a file of the copy, its fetch bookkeeping, with the file or the
       full change that no longer names it (`LinkFile`, S11.9.5.2);
-   4. **work queues and counters**: receipt-reading jobs, emails waiting to go out (when sent,
-      when their link expires, or a day after an email with no link was queued), the background tasks' last runs, the data version (§8), and
+   4. **work queues and counters**: receipt-reading jobs, the outbox's emails (a week after
+      they were sent or failed, requirements S16.2), a credential's sealed box once Courier
+      has taken it (S19.6.2), the background tasks' last runs, the data version (§8), and
       the live stream's state. Attempt counters, of sign-ins and access keys among them, are no
       table's: they are held in memory (requirements S13.7.5.5);
    5. **caches**, rebuilt from the records: thumbnails, computed series kept for speed, and
@@ -398,7 +402,7 @@ ever read for them.
    | share (its share kind) | each shareable kind's share table, `<Table>Share` (`AccountShare`, …), made from its root's declaration | generated: whoever holds `shareable` on its item reads and changes it; its grantee reads it, directly or through a group |
    | rule (its share kind, for a root) | `TaxBook`, `Person` (roots with rules of their own); `GiftPlan`, `Receipt`, `ReceiptLink`, `Tag`, `Gift`, `Donation`, `Organization`, `Reimbursement`, `TransferMatch`, `Relationship`, `WashSale`, `Alert`, `ImportMapping`, `StatementLayout`, `TaxBookFiler`, `Activity`, `User`, `Group`, `LinkedItem` | written by hand in `store/access_views.py`, one function each, citing its requirement |
    | per-user (its user column) | `AccessToken`, `AlertState`, `BudgetReviewViewer`, `CountedAccount`, `LinkColor`, `TypedPrice`, `WatchedInstrument`, `Rule`, `AssumptionSet`, `UserTimeZone`, `Connection` | generated: its user's alone, `writable` and `deletable`; `Connection` also `configurable` (its credentials) |
-   | admin | `Setting`, `PriceSource`, `Connector`, `Link`, `LinkFile`, `LinkSent`, `QueuedEmail`, `SignupRequest` | generated: every admin holds everything; no one else reads it |
+   | admin | `Setting`, `PriceSource`, `Connector`, `Courier`, `CourierCredential`, `Link`, `LinkFile`, `LinkSent`, `QueuedEmail`, `SignupRequest` | generated: every admin holds everything; no one else reads it |
    | relation | the many-to-many tables (§1.2) | none: a query asks for one side's records and joins that side's view, and the other side's when it returns both |
    | household | `Category`, `Instrument`, `ModelFigure`, `OptionContract`, `Price`, `Quote`, `TaxFigure` | none: every signed-in user reads it |
    | server | `Secret`, `TaskRun`, `DataVersion`, `Session`, `RecoveryCode`, `OneTimeToken` | none: only the server's own code reads it |
@@ -501,7 +505,8 @@ requirements S7.3.10) are kept under it, and a write makes them unreachable.
    that hasn't committed has moved it for no one else. Only a read's figures are kept; a
    write's could still be rolled back.
 3. **Every table is an input** unless it says why it isn't (`not_figures` on `exception()`:
-   sign-ins, Activity, alerts, the email queue, secrets, the background tasks' runs, a link's
+   sign-ins, Activity, alerts, the email queue, secrets, Courier and its credentials, the
+   background tasks' runs, a link's
    own state and what it brought in, what a link sent or still has to send, so an exchange
    moves the version only by the data it writes). A table added later is watched without
    anyone remembering to; leaving one out costs only speed.
@@ -582,6 +587,8 @@ Each table's default, by the table's name:
 | Category              | `name` folded, `id`                         |
 | Connection            | `label` folded, `id`                        |
 | Connector             | `-createdAt`, `-id`                         |
+| Courier               | `-createdAt`, `-id`                         |
+| CourierCredential     | `setting`, `id`                             |
 | Contribution          | `createdAt`, `id`                           |
 | CorporateAction       | `date`, `createdAt`, `id`                   |
 | CountedAccount        | `createdAt`, `id`                           |

@@ -8,4 +8,6 @@
    recorded on both sides (who, when, which shares, how much changed), and each pause and
    resume on the side that made it. The receiving side records who viewed linked data, and
    every unlock (who), failed unlock, release (unused, Lock now or restart), access key made,
-   and reset of a linked copy.
+   and reset of a linked copy, and each release uploaded for a copy, by whom and whether it is
+   a dev build (*Jane uploaded a dev build of MoolaKata 1.6.0-dev for the linked copy from
+   doe-parents*, S11.10.2).
