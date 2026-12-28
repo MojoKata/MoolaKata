@@ -39,6 +39,7 @@ INVENTORY = {
     "alerts": "alert rows, in transactions: none",
     "host-events": "the host's events, read: none",
     "alert-summaries": "emails queued, in transactions: none",
+    "courier": "the Courier row and its credentials, each write one transaction: none",
 }
 # And what admins start by hand on the same data: the main receipts folder.
 BY_HAND = {

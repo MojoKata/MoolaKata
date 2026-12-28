@@ -29,6 +29,7 @@ def test_build_registers_every_background_task(keyed_config, master_key):
             "linked-copies",
             "host-events",
             "quotes",
+            "courier",
         }
         assert server.tasks.run_now("prices")
         # The Watchlist's quotes at the interval Settings › Prices sets, read at each run (S4.4.1).
@@ -535,6 +536,7 @@ def test_a_tasks_end_is_told_by_its_name_and_looks_at_the_alerts_unless_it_raise
         ("alert-summaries", False),
         ("linked-copies", False),
         ("quotes", False),
+        ("courier", False),
     ):
         assert asyncio.run(ended(name)) == ([Event("task", {"name": name})], looks), name
 
@@ -543,9 +545,9 @@ def test_each_task_resumes_from_its_last_run_on_the_schedule_its_requirement_nam
     """S13.4: a task's last run, kept across a restart, is where its schedule runs on from: the
     hourly prune, bitcoin reads (S1.6.2) and link pulls (S11.4), the daily look at the
     certificate (S13.3), email every five minutes (S16.2), the copies' sweeper every minute
-    (S11.9.4.2), the alerts every 15 minutes (S12.11.2) and the host's events within a quarter
-    of an hour (S15.4.7); backups (S14.6) and prices at the times Settings has, the quotes at
-    its interval (S4.4.1)."""
+    (S11.9.4.2), the alerts every 15 minutes (S12.11.2), the host's events within a quarter
+    of an hour (S15.4.7) and Courier's status every minute (S19.8); backups (S14.6) and prices
+    at the times Settings has, the quotes at its interval (S4.4.1)."""
     import datetime as dt
 
     from moolakata import settings, timezones
@@ -555,7 +557,7 @@ def test_each_task_resumes_from_its_last_run_on_the_schedule_its_requirement_nam
 
     names = [
         "backups", "pruning", "certificate", "prices", "quotes", "mail", "options", "bitcoin",
-        "links", "linked-copies", "alerts", "host-events", "alert-summaries",
+        "links", "linked-copies", "alerts", "host-events", "alert-summaries", "courier",
     ]  # fmt: skip
     at = dt.datetime(2026, 12, 1, 3, 0, tzinfo=dt.UTC)
     # Each its own run, so one task's can't stand in for another's.
@@ -577,7 +579,7 @@ def test_each_task_resumes_from_its_last_run_on_the_schedule_its_requirement_nam
     assert {name: task.last for name, task in tasks.items()} == runs
     every = {
         "pruning": 3600, "certificate": 86400, "mail": 300, "bitcoin": 3600, "links": 3600,
-        "linked-copies": 60, "alerts": 900, "host-events": 900,
+        "linked-copies": 60, "alerts": 900, "host-events": 900, "courier": 60,
     }  # fmt: skip
     assert {name: tasks[name].schedule for name in every} == {
         name: Every(seconds) for name, seconds in every.items()
@@ -720,6 +722,9 @@ def test_each_task_hands_its_work_the_server_and_its_run(server, monkeypatch):
     monkeypatch.setattr(alerts, "evaluate", records("alerts", []))
     monkeypatch.setattr(alerts, "daily_summaries", records("alert-summaries", 0))
     monkeypatch.setattr(runtime, "take_host_events", records("host-events", set()))
+    from moolakata.courier import manage as courier
+
+    monkeypatch.setattr(courier, "check", records("courier"))
     runtime.register_tasks(server)
     expected = []
     for name, with_run in (
@@ -731,6 +736,7 @@ def test_each_task_hands_its_work_the_server_and_its_run(server, monkeypatch):
         ("alerts", False),
         ("alert-summaries", False),
         ("host-events", False),
+        ("courier", True),
     ):
         ctx = TaskContext(name, threading.Event(), server.tasks.limits)
         server.tasks._tasks[name].run(ctx)

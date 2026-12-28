@@ -47,6 +47,10 @@ def remember_phrase(config: Config, key: bytes) -> None:
 
 
 def after_start(server, seed: bool) -> None:
+    # A Courier beside it, paired and confirmed (S19.10.2).
+    from . import courier
+
+    courier.start(server)
     if seed:
         from .seed import seed as run_seed
 

@@ -68,6 +68,10 @@ class Server:
     jobs: Jobs = field(default_factory=Jobs)
     idempotency: Idempotency = field(default_factory=Idempotency)
     guard: net.Guard = field(default_factory=net.Guard)
+    # The paired Courier's addresses, from which nothing is answered (S19.3.3).
+    courier_addresses: frozenset = frozenset()
+    # Dev mode's Courier, a process of its own the server stops as it stops (S19.10.2).
+    courier_process: Any = None
     api_limit: ratelimit.Window = field(default_factory=lambda: ratelimit.Window(600, 60))
     upload_rate: ratelimit.Window = field(default_factory=lambda: ratelimit.Window(60, 3600))
     sign_in: ratelimit.SignInGuard = field(default_factory=ratelimit.SignInGuard)
@@ -357,6 +361,9 @@ def create_app(server: Server) -> FastAPI:
     from .ui import (
         connector as connector_settings,
     )
+    from .ui import (
+        courier as courier_settings,
+    )
     from .ui import settings as settings_routes
 
     for module in (
@@ -369,6 +376,7 @@ def create_app(server: Server) -> FastAPI:
         settings_routes,
         links,
         connector_settings,
+        courier_settings,
         connections,
         linked,
         accounts,
@@ -432,7 +440,11 @@ def create_app(server: Server) -> FastAPI:
         session_user=server.session_user,
     )
     app.add_middleware(middleware.OriginCheck)
-    app.add_middleware(middleware.AddressRanges, ranges=server.network_ranges)
+    app.add_middleware(
+        middleware.AddressRanges,
+        ranges=server.network_ranges,
+        refused=lambda: server.courier_addresses,
+    )
     app.add_middleware(middleware.SecurityHeaders, tls=server.config.mode == "tls")
     app.add_middleware(middleware.AccessLog)
     app.add_middleware(

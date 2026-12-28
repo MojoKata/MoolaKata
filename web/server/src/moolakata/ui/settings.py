@@ -74,7 +74,7 @@ def _secrets():
 # the host its section names, which clears it when it changes (S16.2, S16.7).
 SECRETS = {"smtpPassword": "smtpHost", "bitcoinPassword": "bitcoinNodeHost"}
 # The settings that name a host the egress guard allows (S13.5), with every bitcoin one.
-EGRESS = {"smtpHost", "linkAddress", "publicUrl"}
+EGRESS = {"smtpHost", "linkAddress", "publicUrl", "courierAddress"}
 
 
 @router.get("/settings", response_model=SettingsView)

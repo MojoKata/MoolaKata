@@ -41,9 +41,10 @@ def record_run(server: Server):
                 row.startedAt, row.finishedAt, row.error = run.started, run.finished, run.error
         # Its name only: Settings › Backups and Key storage reload when theirs ends.
         server.events.publish("task", {"name": name})
-        if name not in ("alerts", "alert-summaries", "linked-copies", "quotes"):
+        if name not in ("alerts", "alert-summaries", "linked-copies", "quotes", "courier"):
             # A task's outcome can open or resolve an alert: look now, not in 15 minutes. The
-            # copies' sweeper, every minute, and the Watchlist's quotes raise none.
+            # copies' sweeper, every minute, and the Watchlist's quotes raise none; Courier's
+            # check, every minute, asks for a look itself when what its alerts rest on moved.
             server.tasks.run_now("alerts")
 
     return record
@@ -171,6 +172,16 @@ def register_tasks(server: Server) -> None:
         linked.sweep(server)
 
     server.tasks.register("linked-copies", lock_copies, Every(60), last.get("linked-copies"))
+
+    def courier(ctx: TaskContext) -> None:
+        """Courier's status every minute, its store key handed over when it is locked, and the
+        credentials waiting for it (S19.8, S19.4.2, S19.6.2); every 15 seconds while a pairing
+        code waits (S19.5.2)."""
+        from .courier import manage as courier_manage
+
+        courier_manage.check(server, ctx)
+
+    server.tasks.register("courier", courier, Every(60), last.get("courier"))
 
     from . import alerts
 
@@ -540,6 +551,11 @@ async def start(config: Config, seed: bool = False) -> int:
 
         # Linked copies' workers end with the server, their keys with them (S11.9.4.3).
         workers.workers(server).stop_all()
+        if config.dev:
+            from .dev import courier
+
+            # Dev mode's Courier ends with it (S19.10.2).
+            await asyncio.to_thread(courier.stop, server)
 
     scheme = "https" if config.mode == "tls" else "http"
     log.info(

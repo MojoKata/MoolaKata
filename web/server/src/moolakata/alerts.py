@@ -394,6 +394,46 @@ def connector(s: Session, server) -> Iterable[Cause]:
 
 
 @check
+def courier(s: Session, server) -> Iterable[Cause]:
+    """MoolaKata Courier locked, its store not opening with its key or still locked five
+    minutes after the key was handed over, or not heard from for 15 minutes (S19.8): admins,
+    each opening Settings › Courier."""
+    from .courier import manage
+
+    row = manage.paired(s)
+    if row is None:
+        return
+    silent = manage.silent_for(row)
+    if silent is not None:
+        since = row.lastHeardAt or row.pairedAt
+        yield Cause(
+            key="courier:silent",
+            kind="courier-silent",
+            title="MoolaKata Courier has not been heard from",
+            about=f"Courier · last heard from {since:%b %-d, %H:%M} UTC · it is stopped, "
+            "down, or out of this server's reach",
+            link="/ui/settings/courier",
+            fix="Courier Settings",
+            icon="sync",
+            since=since,
+        )
+    elif manage.locked_alert(row):
+        yield Cause(
+            key="courier:locked",
+            kind="courier-locked",
+            title="MoolaKata Courier is locked",
+            about="Courier · its store does not open with the key this server holds: unpair "
+            "it and pair it again"
+            if row.wrongKey
+            else "Courier · still locked after this server handed it its key",
+            link="/ui/settings/courier",
+            fix="Courier Settings",
+            icon="lock",
+            since=row.keyHandedAt or row.lastHeardAt,
+        )
+
+
+@check
 def backups(s: Session, server) -> Iterable[Cause]:
     from .store.entities.core import TaskRun
 
@@ -1119,6 +1159,7 @@ _KEYS = {
     "bitcoin_certificate": {"bitcoin-certificate"},
     "bitcoin_off_chain": {"off-chain"},
     "connector": {"connector", "connection"},
+    "courier": {"courier"},
     "options_expired": {"option-expired"},
     "options_expiring": {"option-expiring"},
     "pledges_due": {"pledge"},

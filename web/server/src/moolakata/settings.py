@@ -328,6 +328,9 @@ _d("linkReleaseMinutes", "links", HOUR, _minutes(5, DAY))
 # pairing code carries (the public URL when not set); never the link address, which may lead to
 # a proxy that passes only /link.
 _d("connectorAddress", "connector", None, _link_url)
+# Courier (S19.9, S19.5.1): the address the server reaches Courier at, on the network the two
+# share alone; empty, the compose files' https://courier:37376.
+_d("courierAddress", "courier", None, _link_url)
 # Network (S16.14): the address ranges allowed to reach each path; empty allows any. /mcp
 # follows the app's; the connector's defaults to the LAN and the overlay (Tailscale's range)
 # so a connector on a laptop away from home needs an admin to widen it.
