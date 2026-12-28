@@ -125,7 +125,9 @@ def read(call: dict, address: str | None = None) -> Mail:
     username = _text(call.get("username"), "username", 200, need=False) or None
     own = call.get("address")
     if own is not None and not templates.address_ok(own):
-        raise Refused("mail-invalid", "A mail call's address must be the server's, such as https://….")
+        raise Refused(
+            "mail-invalid", "A mail call's address must be the server's, such as https://…."
+        )
     if address and own and own != address:
         raise Refused(
             "mail-address-changed",
