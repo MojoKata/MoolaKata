@@ -20,7 +20,7 @@ COPIES = '.card:has(h3:text-is("Linked Copies"))'
 def _unroute(page) -> None:
     """This test's changed answers taken off, so the next test's never meet them. One may still
     be running for a list the page no longer waits for (Settings asks for its list again after
-    Allow Downloads, and the request before it is dropped): its fulfil then finds its request
+    Allow Downloads, and the request before it is dropped): its fulfill then finds its request
     handled already, which is no fault of the test's, so it is let fail quietly, as the other
     tests' teardowns do."""
     page.unroute_all(behavior="ignoreErrors")
