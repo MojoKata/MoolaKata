@@ -65,7 +65,9 @@ docker load -i moolakata-0.1.0.tar.gz                                          #
 
 The **MoolaKata Connector** (S18), which signs in to institutions that have a driver, is a
 second image, `ghcr.io/mojokata/moolakata-connector:0.1.0`, and is not needed to try
-MoolaKata: accounts are kept current from the files you upload. §8 adds it.
+MoolaKata: accounts are kept current from the files you upload. §8 adds it. **MoolaKata
+Courier** (S19), which makes the server's calls to the internet, is a third,
+`ghcr.io/mojokata/moolakata-courier`, run in the same compose project as the server (§9).
 
 ## 3. A fresh VM on Proxmox VE
 
@@ -500,3 +502,97 @@ services:
 is unlocked: open its page and **Unlock** with its words. Its page's other actions (**Lock**,
 **Pair**, **Unpair**, **Reset**) each ask for the words as well; operations.md §8 covers
 running it on another machine, unpairing a lost one, and lost words.
+
+## 9. MoolaKata Courier
+
+**MoolaKata Courier** (S19) makes the server's calls to the internet: it fetches prices, reads
+bitcoin wallets from the explorer or node, sends email, and downloads a linked server's
+release from GitHub. The server reaches nothing else but its linked servers. Courier keeps the
+credentials those calls need (a price source's key, the SMTP password, the node's password) in
+a store of its own, which opens only with a key the server hands it at each unlock, so there
+are no words to keep for it. The compose files of 0.1.0 above do not carry it yet; this section
+describes how the release that does lays it out.
+
+### 9.1 What the compose files carry
+
+Courier is a **third service**, `courier`, beside `moolakata` and `connector`, in
+`compose.yaml` and `compose.tls.yaml` on the VM, and in MoolaKata's own TrueNAS app
+(`compose.truenas.yaml`, and the catalog's app), never an app of its own, since it serves that
+one server alone:
+
+- **Its image**, `ghcr.io/mojokata/moolakata-courier`, of the same version as the server's,
+  changed with it at every upgrade (§6).
+- **Its own account**, uid 10003, read only, with every capability dropped, as the server's
+  and the connector's are.
+- **Its own volume**: `courier-data` on the VM, a `courier` dataset inside `tank/moolakata` on
+  TrueNAS (a third one, made as in §4.1, which the app's `permissions` service gives to uid
+  10003 with the others). It holds Courier's store and its pairing; the server never mounts
+  it, and Courier mounts nothing of the server's.
+- **Its own networks**: `courier`, an internal network (`internal: true`) that only the server
+  and Courier join, on which Courier listens on port 37376, and `courier-out`, Courier's own
+  route to the internet, which the server does not join. Courier publishes no port: nothing
+  but the server reaches it.
+
+```
+   browsers ──> moolakata:37373 ─────── courier network (internal) ───────> courier:37376
+                     │                                                          │
+                     └── linked servers only                    courier-out ────┴──> price sources,
+                                                                                    explorer or node,
+                                                                                    SMTP, GitHub
+```
+
+### 9.2 Pairing
+
+Once both run, pair them as the connector is paired, from MoolaKata's side:
+
+1. **Settings › Courier › The server reaches Courier at** is `https://courier:37376`, the
+   compose files' name, unless Courier was put elsewhere.
+2. **Pair** (your password again) shows a one-time code, good for 24 hours: **Copy the code**.
+3. On Courier's host, give it the code: on the VM, in `~/moolakata`,
+   `docker compose exec courier moolakata-courier pair <code>`; on TrueNAS, the `courier`
+   container's **Shell** in the app's **Workloads**, `moolakata-courier pair <code>`. It
+   prints Courier's fingerprint.
+4. Within 15 seconds, Settings › Courier shows a fingerprint too. If the two match,
+   **Confirm** (your password again). MoolaKata then makes Courier's store, unlocks it, and
+   Courier starts making the calls Settings sets up.
+5. Each secret is then typed in its own section (**Settings › Prices**, **Email**,
+   **Bitcoin**), sealed in your browser for Courier: MoolaKata stores it until Courier takes
+   it, and cannot open it.
+
+After every restart of MoolaKata, its unlock unlocks Courier too, within a minute; a restart of
+Courier alone is unlocked the same way. Settings › Courier shows its state and every host it
+reaches, and MoolaKata alerts admins when Courier is locked or has not been heard from for 15
+minutes.
+
+### 9.3 Cutting the server's route out
+
+A household with **no linked servers** needs no route from the server to anywhere: Courier
+makes every call out. Cutting it means a compromised server has nowhere to send what it holds
+but through Courier's jobs (S19.2.1). Linking a server later needs the route back.
+
+- **Behind a proxy in the compose project** (`compose.yaml`): give the server only internal
+  networks. Mark `default` internal (`internal: true`), so the server, the proxy and the
+  connector meet on it with no route out; give the proxy a second network, not internal, for
+  its published port (443); give the connector its own network out to its institutions, as
+  Courier has `courier-out`. The server then publishes no port, and the proxy reaches it by
+  name as before.
+- **Serving HTTPS itself** (`compose.tls.yaml`, and TrueNAS): the server publishes 37373, so
+  its network cannot be internal, and the host drops what the server starts outward instead,
+  keeping the answers to the browsers that reach it. The compose files give the server a fixed
+  address on its network (`172.30.37.2`), and on the VM a rule in Docker's own chain for the
+  household's rules drops every connection it starts there:
+
+  ```sh
+  sudo iptables -I DOCKER-USER -s 172.30.37.2 -m conntrack --ctstate NEW -j DROP
+  ```
+
+  made to last across reboots with the host's own tool (`iptables-persistent` on Debian). On
+  TrueNAS, the same line is a **Post Init** command in **System › Advanced Settings ›
+  Init/Shutdown Scripts**, so it is in place after every restart of the NAS. The rule names
+  the server alone: the connector keeps its route to its institutions, and Courier, on
+  `courier-out`, keeps its own; the server still reaches Courier on the `courier` network,
+  where it has another address.
+
+Either way, check it: `docker compose exec moolakata python -c "import socket;
+socket.create_connection(('1.1.1.1', 443), 5)"` fails with a timeout once the route is cut,
+and Settings › Courier still shows every host Courier reaches.
