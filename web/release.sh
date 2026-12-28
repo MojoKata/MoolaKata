@@ -8,7 +8,7 @@ ROOT="$(dirname "$WEB")"
 source "$WEB/uv-path"
 REPO=MojoKata/MoolaKata
 OWNER=mojokata
-IMAGES=(moolakata moolakata-connector)
+IMAGES=(moolakata moolakata-connector moolakata-courier)
 # Each architecture's bundle, which a linked server's worker installs (S17.10.2, S11.10.1).
 ARCHS=(amd64 arm64)
 SIGNER="$REPO/.github/workflows/release.yml"
@@ -33,7 +33,7 @@ can first, and asks before anything that cannot be taken back.
   watch VERSION
                §6: follow the tag's release.yml run, then list the draft's files
   check VERSION
-               §7: both images on both registries: both platforms, the same digests,
+               §7: the three images on both registries: both platforms, the same digests,
                the strict attestation check, each architecture's bundle against its
                attestation, and a pull without signing in
   publish VERSION NOTES [--households]
@@ -42,12 +42,12 @@ can first, and asks before anything that cannot be taken back.
                verify the release and each of its files
   next VERSION
                §9: once web/VERSION's release is published, move web/VERSION and the
-               connector to VERSION-dev, and regenerate the API's document
+               connector and Courier to VERSION-dev, and regenerate the API's document
   attach VERSION
                add the tag's eight install files to a release that can still take
                them: a draft, or one published before immutability (0.1.0)
   copy VERSION
-               §11: copy both images to Docker Hub, digests unchanged, when
+               §11: copy the three images to Docker Hub, digests unchanged, when
                release.yml's copy cannot; signed in through a throwaway Docker config
   token        §12: check a new Docker Hub token, then store it as the docker-hub
                environment's secret
