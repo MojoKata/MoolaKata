@@ -2,14 +2,17 @@
 Email names, with the password bound to that host (S19.6.3), and answered **sent**, **try
 again** or **refused**.
 
-Courier builds the message itself from the plain fields the server sends (from, to, subject, its
-text and HTML parts, its `Message-ID` and date), so a call carries one email to one recipient
-and nothing else: no attachment, no header of the server's choosing. Each email sent is kept by
-its id for a day, so one handed again after an answer that was lost is answered **sent** and
-not sent twice; the same rows count the **daily send cap**, 200 messages in a rolling 24 hours,
-past which Courier answers **try again** and sends nothing (S19.3.5.1). Each message sent is
-logged with its recipient, its `Message-ID` and its time, never its subject or body, in
-`mail-sent.log` beside the store, for 30 days, out of the server's reach.
+Courier writes every email itself, from one of its own templates (`mail_templates.py`): the
+server names the template and its values, and Courier checks them against the template's and
+fills it in, so a call carries one email of Courier's wording to one recipient and nothing else:
+no attachment, no header of the server's choosing, no text of its own but bounded values, and
+links only at the server's address Courier holds from the first call that named it, until it is
+paired again. Each email sent is kept by its id for a day, so one handed again after an answer
+that was lost is answered **sent** and not sent twice; the same rows count the **daily send
+cap**, 200 messages in a rolling 24 hours or the fewer the server asks for, past which Courier
+answers **try again** and sends nothing (S19.3.5.1). Each message sent is logged with its
+recipient, its `Message-ID` and its time, never its subject or body, in `mail-sent.log` beside
+the store, for 30 days, out of the server's reach.
 
 In dev mode (S19.10.2) the message is written to the server's mail folder instead, and nothing
 reaches the network."""
@@ -30,6 +33,7 @@ from email.utils import parseaddr
 import httpx
 
 from .. import egress
+from .. import mail_templates as templates
 from ..calls import Call, register
 from ..signing import Refused
 from ..store import new_id
@@ -38,7 +42,7 @@ log = logging.getLogger("moolakata.courier.mail")
 
 SETTING = "smtpPassword"  # the credential this job sends, bound to the SMTP host (S19.6.1)
 MAX_MESSAGE = 1024 * 1024  # a message whole, as sent (S19.7.3)
-CAP = 200  # messages in a rolling day (S19.3.5.1)
+CAP = 200  # messages in a rolling day, the most the server may ask for (S19.3.5.1)
 DAY = dt.timedelta(days=1)
 LOG_DAYS = 30
 SMTP_SECONDS = 20  # SMTP waits 20 seconds (S19.3.4)
@@ -59,6 +63,8 @@ class Mail:
     sender: str  # the envelope's, from the From address
     to: str
     message_id: str
+    address: str | None  # the server's, its public URL (S16.1), when it has one
+    most: int  # the most emails a day the server asks for (S16.2), at most CAP
 
 
 def _text(v, name: str, most: int, need: bool = True) -> str | None:
@@ -69,8 +75,41 @@ def _text(v, name: str, most: int, need: bool = True) -> str | None:
     return v
 
 
-def read(call: dict) -> Mail:
-    """The call checked whole and its message built; `mail-invalid` for any other shape."""
+def held(c) -> tuple[str | None, int]:
+    """The server's address Courier holds for links, if any, and the most emails a day it last
+    asked for (CAP until it asks)."""
+    rows = c.store.rows("SELECT address, most FROM MailServer")
+    return (rows[0][0], rows[0][1]) if rows else (None, CAP)
+
+
+def _hold(c, now: dt.datetime, m: Mail, address: str | None, most: int) -> None:
+    """The first address a call names is held until Courier is paired again, which deletes the
+    store (S19.5.5); the most a day follows each call. One row a store."""
+    take = bool(m.address and not address)
+    if not take and m.most == most:
+        return
+    changed = c.store.write(
+        "UPDATE MailServer SET most = ?, "
+        "address = CASE WHEN ? THEN ? ELSE address END, "
+        "addressAt = CASE WHEN ? THEN ? ELSE addressAt END",
+        (m.most, take, m.address, take, now.isoformat()),
+    )
+    if not changed:
+        c.store.write(
+            "INSERT INTO MailServer (id, address, addressAt, most) VALUES (?, ?, ?, ?)",
+            (
+                new_id("MlSrv"),
+                m.address if take else None,
+                now.isoformat() if take else None,
+                m.most,
+            ),
+        )
+
+
+def read(call: dict, address: str | None = None) -> Mail:
+    """The call checked whole and its message written from its template, its links checked
+    against `address`, the one Courier holds (the call's own until one is held); its own code
+    for values the template does not take, `mail-invalid` for any other shape."""
     mid = call.get("id")
     if not isinstance(mid, str) or not ID.fullmatch(mid):
         raise Refused("mail-invalid", "A mail call must name the email's id.")
@@ -84,21 +123,38 @@ def read(call: dict) -> Mail:
     if security not in SECURITY:
         raise Refused("mail-invalid", "A mail call's security must be starttls, tls or none.")
     username = _text(call.get("username"), "username", 200, need=False) or None
+    own = call.get("address")
+    if own is not None and not templates.address_ok(own):
+        raise Refused(
+            "mail-invalid", "A mail call's address must be the server's, such as https://…."
+        )
+    if address and own and own != address:
+        raise Refused(
+            "mail-address-changed",
+            f"Must be the address Courier mails links to, {address}: pair Courier again to "
+            f"change it to {own}.",
+            held=address,
+        )
+    most = call.get("most")
+    if isinstance(most, bool) or not isinstance(most, int) or not 1 <= most <= CAP:
+        raise Refused("mail-invalid", f"A mail call's most emails a day must be from 1 to {CAP}.")
     m = call.get("message")
     if not isinstance(m, dict):
         raise Refused("mail-invalid", "A mail call must carry its message.")
-    text = _text(m.get("text"), "text", MAX_MESSAGE)
-    html = _text(m.get("html"), "HTML part", MAX_MESSAGE, need=False)
+    try:
+        values = templates.check(m.get("template"), m.get("values"), address or own)
+    except templates.Invalid as e:
+        raise Refused(e.code, e.message) from None
+    made = templates.render(m["template"], values)
     msg = EmailMessage()
     try:
         msg["From"] = _text(m.get("from"), "From address", 400)
         msg["To"] = _text(m.get("to"), "recipient", 400)
-        msg["Subject"] = _text(m.get("subject"), "subject", 1000)
+        msg["Subject"] = made.subject
         msg["Date"] = _text(m.get("date"), "date", 100)
         msg["Message-ID"] = _text(m.get("messageId"), "Message-ID", 400)
-        msg.set_content(text)
-        if html:
-            msg.add_alternative(html, subtype="html")
+        msg.set_content(made.text)
+        msg.add_alternative(made.html, subtype="html")
         whole = bytes(msg)
     except ValueError:
         # A header with a line break in it, or an address that is not one.
@@ -109,7 +165,17 @@ def read(call: dict) -> Mail:
     if "@" not in to or "@" not in sender:
         raise Refused("mail-invalid", "A mail call must name one recipient and a From address.")
     return Mail(
-        mid, host.lower(), port, security, username, msg, sender, to, str(msg["Message-ID"])
+        mid,
+        host.lower(),
+        port,
+        security,
+        username,
+        msg,
+        sender,
+        to,
+        str(msg["Message-ID"]),
+        own,
+        most,
     )
 
 
@@ -227,11 +293,12 @@ def limits(c) -> dict:
     """Where the daily send cap stands, for `status` (S19.8.3)."""
     now = _now(c)
     sent = _window(c, now)
-    capped = len(sent) >= CAP
-    until = dt.datetime.fromisoformat(sent[len(sent) - CAP][1]) + DAY if capped else None
+    cap = min(held(c)[1], CAP)
+    capped = len(sent) >= cap
+    until = dt.datetime.fromisoformat(sent[len(sent) - cap][1]) + DAY if capped else None
     return {
         "sent": len(sent),
-        "cap": CAP,
+        "cap": cap,
         "capped": capped,
         "until": until.isoformat() if until else None,
     }
@@ -275,23 +342,28 @@ send: Callable[[egress.Guard, Mail, str | None], dict] = _attempt
 
 
 def run(c, call: dict) -> dict:
-    m = read(call)
+    address, most = held(c)
+    m = read(call, address)
     now = _now(c)
+    _hold(c, now, m, address, most)
     sent = _window(c, now)
     for mid, _, reply in sent:
         if mid == m.id:
             # Sent already: the server's answer was lost, and it is not sent twice.
             return {"id": m.id, "result": "sent", "reply": reply, "again": True}
-    if len(sent) >= CAP:
-        until = dt.datetime.fromisoformat(sent[len(sent) - CAP][1]) + DAY
+    # The lower of Courier's cap and the server's own (S16.2): the server can only lower it.
+    cap = min(m.most, CAP)
+    if len(sent) >= cap:
+        until = dt.datetime.fromisoformat(sent[len(sent) - cap][1]) + DAY
         return {
             "id": m.id,
             "result": "try-again",
             "reply": None,
-            "why": f"Courier's daily send cap of {CAP} messages is reached: more go from "
+            "why": f"the daily send cap of {cap} messages is reached: more go from "
             f"{until:%b %-d, %H:%M} UTC",
             "every": True,
             "capped": True,
+            "cap": cap,
             "_outcome": "capped",
         }
     if m.security == "none" and m.username:
@@ -299,22 +371,22 @@ def run(c, call: dict) -> dict:
         raise Refused("sign-in-needs-tls", "Must be STARTTLS or TLS to sign in.")
     password = None
     if m.username:
-        held = c.store.credential(SETTING)
-        if held is None:
+        kept = c.store.credential(SETTING)
+        if kept is None:
             raise Refused(
                 "needs-credential",
                 f"No SMTP password is set for {m.host}: enter it in Settings › Email.",
                 host=m.host,
                 bound=None,
             )
-        if held.host != m.host:
+        if kept.host != m.host:
             raise Refused(
                 "needs-credential",
-                f"The SMTP password is set for {held.host}, not {m.host}: enter it again.",
+                f"The SMTP password is set for {kept.host}, not {m.host}: enter it again.",
                 host=m.host,
-                bound=held.host,
+                bound=kept.host,
             )
-        password = held.value
+        password = kept.value
     out = {"result": "sent", "reply": _written(c.mail_dir, now, m)} if c.mail_dir else None
     if out is None:
         out = send(c.guard, m, password)

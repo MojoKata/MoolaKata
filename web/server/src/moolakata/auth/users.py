@@ -402,14 +402,15 @@ def _send_invitation(s: Db, svc: Services, by: User, u: User) -> None:
         s,
         Email(
             u.email,
-            f"{by.displayName} invited you to MoolaKata",
-            (
-                f"Hello {u.displayName},\n\n"
-                f"{by.displayName} invited you to {household}'s MoolaKata, where the "
-                "household keeps its accounts, budgets and plans.\n\n"
-                f"Your username is {u.username}. Choose your password here:\n\n{url}\n\n"
-                f"The link works once, for {INVITATION_DAYS} days.\n"
-            ),
+            "invitation",
+            {
+                "name": u.displayName,
+                "by": by.displayName,
+                "household": household,
+                "username": u.username,
+                "link": url,
+                "days": INVITATION_DAYS,
+            },
             keep=dt.timedelta(days=INVITATION_DAYS),
         ),
     )
@@ -471,13 +472,13 @@ def request_reset(s: Db, svc: Services, login: str) -> None:
         s,
         Email(
             user.email,
-            "Reset your MoolaKata password",
-            (
-                f"Hello {user.displayName},\n\n"
-                f"Someone asked to reset the password for {user.username}. If it was you, choose a "
-                f"new one here:\n\n{url}\n\nThe link works once, for an hour. If it was not you, "
-                f"ignore this email: your password stays as it is.\n"
-            ),
+            "reset-password",
+            {
+                "name": user.displayName,
+                "username": user.username,
+                "link": url,
+                "hours": RESET_HOURS,
+            },
             keep=dt.timedelta(hours=RESET_HOURS),
         ),
     )
@@ -530,14 +531,8 @@ def _set_password(s: Db, svc: Services, user: User, password_hash: str, kind: st
             s,
             Email(
                 user.email,
-                "Your MoolaKata password was changed",
-                (
-                    f"Hello {user.displayName},\n\nThe password for {user.username} was "
-                    "just changed, and every session was signed out"
-                    + (f" and its {revoked} access tokens revoked" if revoked > 1 else "")
-                    + (" and its access token revoked" if revoked == 1 else "")
-                    + ". If you did not do this, ask an admin to reset your account.\n"
-                ),
+                "password-changed",
+                {"name": user.displayName, "username": user.username, "revoked": revoked},
             ),
         )
 
@@ -558,12 +553,13 @@ def request_email_change(s: Db, svc: Services, user: User, email: str) -> None:
         s,
         Email(
             email,
-            "Confirm your new email address for MoolaKata",
-            (
-                f"Hello {user.displayName},\n\nTo use this address for {user.username} on "
-                f"MoolaKata, open this link:\n\n{url}\n\nIt works once, for a day. Until then "
-                "your old address stays in use.\n"
-            ),
+            "email-change-confirm",
+            {
+                "name": user.displayName,
+                "username": user.username,
+                "link": url,
+                "hours": EMAIL_CHANGE_HOURS,
+            },
             keep=dt.timedelta(hours=EMAIL_CHANGE_HOURS),
         ),
     )
@@ -587,12 +583,8 @@ def confirm_email_change(s: Db, token: str, svc: Services) -> User:
         s,
         Email(
             old,
-            "Your MoolaKata email address was changed",
-            (
-                f"Hello {user.displayName},\n\nThe email address for {user.username} on "
-                f"MoolaKata is now {user.email}. This address no longer receives its "
-                "emails.\n\nIf you did not make this change, tell an admin at once.\n"
-            ),
+            "email-changed",
+            {"name": user.displayName, "username": user.username, "address": user.email},
         ),
     )
     activity.record(
@@ -655,11 +647,8 @@ def set_active(s: Db, svc: Services, by: User, user: User, active: bool) -> list
                 s,
                 Email(
                     user.email,
-                    "Your MoolaKata account is active again",
-                    (
-                        f"Hello {user.displayName},\n\n{by.displayName} made your account active "
-                        "again. You can sign in as before.\n"
-                    ),
+                    "account-active",
+                    {"name": user.displayName, "by": by.displayName},
                 ),
             )
     return ended

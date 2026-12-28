@@ -154,7 +154,7 @@ and any id names its table and the database it is in.
 | Crdnl  | Credential       | In Courier's store: a credential by its setting, the host it is bound to, who set it and when (S19.6). |
 | Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
-| Email  | QueuedEmail      | An email in the outbox (S16.2): waiting, with its tries, until Courier sends it (sent) or it is refused or its link expires, or, with no link, a day passes (failed); sent and failed ones are kept a week, without their message. |
+| Email  | QueuedEmail      | An email in the outbox (S16.2), as Courier's template and its values (S19.7.3): waiting, with its tries, until Courier sends it (sent) or it is refused or its link expires, or, with no link, a day passes (failed); sent and failed ones are kept a week, without their values. |
 | EstPy  | EstimatedPayment | A filing's estimated tax payment for a quarter, matched to its transaction.                           |
 | Filng  | Filing           | One return in a tax book (federal, state or local), with its progress and result.                     |
 | GfBdg  | GiftBudget       | A gift plan's budget, or one receiver's within it, from a year until a later one.                     |
@@ -183,6 +183,7 @@ and any id names its table and the database it is in.
 | Map    | ImportMapping    | A saved column mapping for one institution's CSV files.                                               |
 | MdlFg  | ModelFigure      | An admin's correction of a bitcoin model's shipped figure, kept once (S16.19).                        |
 | MlSnt  | MailSent         | In Courier's store: an email sent in the last day, by the server's id of it, with its reply (S19.7.3). |
+| MlSrv  | MailServer       | In Courier's store, one row: the server's address its emails' links are held to, and its most emails a day (S19.7.3). |
 | OTTkn  | OneTimeToken     | An emailed link's token, as its hash: an invitation, a reset, an email change.                        |
 | OptCt  | OptionContract   | An option's contract: underlying, call or put, strike, expiry, multiplier, root and deliverable.      |
 | Orgzn  | Organization     | An organization given to: its EIN, whether gifts to it are deductible, causes, pledges.               |
@@ -722,8 +723,8 @@ Connector's vault (`vault.db`, requirements S18.3), whose tables `docs/connector
    is in another database.
 2. **What does not.** The rest is the server's alone. Their rows carry no record fields (§2's
    `version`, `createdAt` and `updatedAt`), only the times their requirements name (`sealedAt`,
-   `filedAt`, `sentAt`). Nothing is soft-deleted (§4): a credential replaced or forgotten is
-   gone, as a secret's old ciphertext is (§4.4.2), and what a provider's limits and the daily
+   `filedAt`, `sentAt`, `addressAt`). Nothing is soft-deleted (§4): a credential replaced or
+   forgotten is gone, as a secret's old ciphertext is (§4.4.2), and what a provider's limits and the daily
    send cap count are counters (§4.4.4). Only their own service reads them, so they have no
    access views (§7) and no data version (§8); a query that lists rows names its order, ending
    on a unique column (§9.3).
@@ -732,6 +733,6 @@ Connector's vault (`vault.db`, requirements S18.3), whose tables `docs/connector
    | Database | Tables |
    |---|---|
    | `vault.db` | `ConnectionCredential`, `PairingKey` |
-   | `store.db` | `Credential`, `MailSent`, `ProviderCall`, `SealingKey` |
+   | `store.db` | `Credential`, `MailSent`, `MailServer`, `ProviderCall`, `SealingKey` |
 
    Each service's tests open a new vault or store and hold its tables to this section (§5.7).

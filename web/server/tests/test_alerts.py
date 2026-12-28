@@ -229,6 +229,13 @@ def _outbox_subjects(server) -> list[str]:
     return [w.subject for w in server.services.mailer.waiting()]
 
 
+def _text(w) -> str:
+    """A waiting email's text part, as Courier's template writes it (S19.7.3)."""
+    from moolakata.mail import templates
+
+    return templates().render(w.template, w.values).text
+
+
 def test_each_alert_is_emailed_once_when_smtp_is_set(server, admin_client, frozen):
     with server.db.tx(unscoped="test") as s:
         s.add(TaskRun(name="backups", startedAt=T0, finishedAt=T0, error="disk full"))
@@ -242,7 +249,7 @@ def test_each_alert_is_emailed_once_when_smtp_is_set(server, admin_client, froze
         s.get(TaskRun, "backups").error = "disk full again"
     alerts.evaluate(server)
     alerts.evaluate(server)
-    assert _outbox_subjects(server) == ["MoolaKata alert: Backup failed"]
+    assert _outbox_subjects(server) == ["MoolaKata · Alert: Backup failed"]
 
 
 def test_the_daily_summary_goes_once_a_day_after_its_time(server, frozen):
@@ -277,7 +284,7 @@ def test_the_daily_summary_goes_once_a_day_after_its_time(server, frozen):
         s.get(User, jane.id).timeZone = "America/New_York"
     assert alerts.daily_summaries(server) == 1
     assert alerts.daily_summaries(server) == 0, "once a day"
-    assert _outbox_subjects(server)[-1] == "MoolaKata: 1 new alert"
+    assert _outbox_subjects(server)[-1] == "MoolaKata · 1 new alert"
     at(days=1)
     assert alerts.daily_summaries(server) == 0, "none on a day without new alerts"
 
@@ -539,8 +546,8 @@ def test_email_that_cant_be_sent_alerts_admins_from_the_oldest_waiting(server, f
     queued = T0 - dt.timedelta(hours=5)
     tried = T0 - dt.timedelta(hours=1)
     waiting = [
-        Waiting("Email_1", "a@b.lan", "s", queued, None),
-        Waiting("Email_2", "c@d.lan", "s", queued, None, 1, tried, "could not reach it"),
+        Waiting("Email_1", "a@b.lan", "s", queued, "test", {}),
+        Waiting("Email_2", "c@d.lan", "s", queued, "test", {}, 1, tried, "could not reach it"),
     ]
     monkeypatch.setattr(server.services.mailer, "waiting", lambda: waiting)
     [cause] = _causes(server, alerts.email)
@@ -976,21 +983,19 @@ def test_an_opened_alert_is_emailed_to_each_who_chose_each_alert_and_has_an_addr
         s.get(User, made["dee"].id).alertEmails = "each"
         s.add(TaskRun(name="backups", startedAt=T0, finishedAt=T0, error="disk full"))
     alerts.evaluate(server)
-    sent = sorted(
-        (w.recipient, w.subject, w.message.get_content()) for w in server.services.mailer.waiting()
-    )
+    sent = sorted((w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting())
 
     def body(name):
         return (
             f"Hello {name},\n\nBackup failed\ndisk full\n\n"
-            "Backups: https://money.home.lan/ui/settings/backups\n\n"
+            "Backups:\n\nhttps://money.home.lan/ui/settings/backups\n\n"
             "Alerts resolve by themselves when their cause clears. Choose how they "
             "reach you in Profile.\n"
         )
 
     assert sent == [
-        ("admin@home.lan", "MoolaKata alert: Backup failed", body("Ada Admin")),
-        ("dee@home.lan", "MoolaKata alert: Backup failed", body("Dee")),
+        ("admin@home.lan", "MoolaKata · Alert: Backup failed", body("Ada Admin")),
+        ("dee@home.lan", "MoolaKata · Alert: Backup failed", body("Dee")),
     ]
     with server.db.read(unscoped="test") as s:
         names = {u.id: u.username for u in s.scalars(select(User))}
@@ -1000,8 +1005,9 @@ def test_an_opened_alert_is_emailed_to_each_who_chose_each_alert_and_has_an_addr
 
 def test_an_alert_email_links_its_fix_or_the_alerts_screen_from_the_public_url(server, monkeypatch):
     """S12.11.1, S12.11.3: an alert's email links to the place to fix it, named by its fix, or
-    else to the Alerts screen. Links in emails are built from the public URL (a dev server's
-    own address without one); with neither, the email goes without a link."""
+    else to the Alerts screen, its link a value of Courier's template. Links in emails are
+    built from the public URL (a dev server's own address without one); with neither, the email
+    goes without a link."""
     import dataclasses
 
     fixable = _alert("backups")
@@ -1012,17 +1018,17 @@ def test_an_alert_email_links_its_fix_or_the_alerts_screen_from_the_public_url(s
         with server.db.read(unscoped="test") as s:
             return [alerts._where(s, server, a) for a in (fixable, plain)]
 
-    assert where() == ["", ""]
+    assert where() == [None, None]
     monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=True, port=37999))
     assert where() == [
-        "Backups: https://localhost:37999/ui/settings/backups\n\n",
-        "See it: https://localhost:37999/ui/alerts\n\n",
+        "https://localhost:37999/ui/settings/backups",
+        "https://localhost:37999/ui/alerts",
     ]
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
     assert where() == [
-        "Backups: https://money.home.lan/ui/settings/backups\n\n",
-        "See it: https://money.home.lan/ui/alerts\n\n",
+        "https://money.home.lan/ui/settings/backups",
+        "https://money.home.lan/ui/alerts",
     ]
 
 
@@ -1256,9 +1262,7 @@ def test_a_daily_summary_lists_each_users_alerts_opened_in_one_email(server, fro
             AlertState(alertId=dismissed.id, userId=jane.id, dismissedAt=T0),
         ])  # fmt: skip
     assert alerts.daily_summaries(server) == 2
-    sent = sorted(
-        (w.recipient, w.subject, w.message.get_content()) for w in server.services.mailer.waiting()
-    )
+    sent = sorted((w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting())
 
     def body(name: str, *lines: str) -> str:
         listed = "".join(f"- {line}\n" for line in lines)
@@ -1268,10 +1272,10 @@ def test_a_daily_summary_lists_each_users_alerts_opened_in_one_email(server, fro
         )
 
     assert sent == [
-        ("bea@home.lan", "MoolaKata: 1 new alert", body("Bea", "Backup failed (disk full)")),
+        ("bea@home.lan", "MoolaKata · 1 new alert", body("Bea", "Backup failed (disk full)")),
         (
             "jane@home.lan",
-            "MoolaKata: 2 new alerts",
+            "MoolaKata · 2 new alerts",
             body("Jane", "Pledge due (Food bank)", "Statement overdue (Savings)"),
         ),
     ]
@@ -1360,4 +1364,4 @@ def test_a_daily_summary_goes_once_on_each_of_the_users_own_days(server, frozen)
         finally:
             mp.undo()
             time.tzset()
-    assert _outbox_subjects(server) == ["MoolaKata: 1 new alert"]
+    assert _outbox_subjects(server) == ["MoolaKata · 1 new alert"]

@@ -172,7 +172,7 @@ def confirm(s: Db, svc, key: bytes, user: User, code: str) -> list[str]:
         owner=user.id,
         for_admins=True,
     )
-    _tell(s, svc, user, "turned on", "Each sign-in now asks for a code from your app.")
+    _tell_on(s, svc, user)
     return codes
 
 
@@ -215,33 +215,43 @@ def turn_off(s: Db, svc, user: User, by: User) -> None:
     if by_admin:
         # Whoever holds the password alone could sign in now: their sessions end too.
         sessions.end_all(s, user.id)
-    _tell(
+    if not user.email:
+        return
+    server_name = settings.get(s, "serverName")
+    svc.mailer.send(
         s,
-        svc,
-        user,
-        "turned off",
-        (
-            f"{by.displayName}, an admin, turned it off for you. Sign in with your password, "
-            "and turn it on again in Profile."
-            if by_admin
-            else "Signing in now needs only your password."
+        Email(
+            user.email,
+            "two-step-off-by-admin",
+            {
+                "name": user.displayName,
+                "username": user.username,
+                "server": server_name,
+                "by": by.displayName,
+            },
+        )
+        if by_admin
+        else Email(
+            user.email,
+            "two-step-off",
+            {"name": user.displayName, "username": user.username, "server": server_name},
         ),
     )
 
 
-def _tell(s: Db, svc, user: User, what: str, more: str) -> None:
+def _tell_on(s: Db, svc, user: User) -> None:
     if not user.email:
         return
     svc.mailer.send(
         s,
         Email(
             user.email,
-            f"Two-step sign-in was {what}",
-            (
-                f"Hello {user.displayName},\n\nTwo-step sign-in for {user.username} on "
-                f"{settings.get(s, 'serverName')} was just {what}. {more}\n\n"
-                "If you did not do this, tell an admin.\n"
-            ),
+            "two-step-on",
+            {
+                "name": user.displayName,
+                "username": user.username,
+                "server": settings.get(s, "serverName"),
+            },
         ),
     )
 

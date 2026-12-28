@@ -323,10 +323,11 @@ def test_the_outbox_goes_through_courier_its_password_sealed_in_the_save_and_cap
     from moolakata.mail import Email
     from moolakata.store.entities.core import QueuedEmail
 
-    sent = []
+    sent, subjects = [], []
 
     def smtp(guard, m, password):
         sent.append((m.host, m.to, password))
+        subjects.append(str(m.message["Subject"]))
         return {"result": "sent", "reply": "250 2.0.0 queued"}
 
     monkeypatch.setattr(courier_mail, "send", smtp)
@@ -345,16 +346,23 @@ def test_the_outbox_goes_through_courier_its_password_sealed_in_the_save_and_cap
     manage.check(server)
     assert courier.store.credential("smtpPassword").host == "smtp.fastmail.com"
     with server.db.tx(unscoped="test") as s:
-        server.services.mailer.send(s, Email("jane@doe.example", "Hello", "Hi.\n"))
+        settings.put(s, "publicUrl", "https://money.doe.example", SYSTEM)
+        values = {"name": "Jane", "username": "jane", "hours": 1,
+                  "link": "https://money.doe.example/ui/reset#t"}  # fmt: skip
+        server.services.mailer.send(s, Email("jane@doe.example", "reset-password", values))
     (waiting,) = server.services.mailer.waiting()
     assert server.services.mailer.send_waiting(server) == 1
     assert sent == [("smtp.fastmail.com", "jane@doe.example", "hunter22")]
+    # Written by Courier from its template; the server's address held for links (S19.3.5.1).
+    assert subjects == ["MoolaKata · Reset your password"]
+    assert courier_mail.held(courier) == ("https://money.doe.example", 200)
     (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
     assert (e["state"], e["reply"]) == ("sent", "250 2.0.0 queued")
     # Handed again, as after a lost answer: answered sent, not sent twice.
     with server.db.tx(unscoped="test") as s:
         row = s.get(QueuedEmail, e["id"])
-        row.state, row.sentAt, row.message = "waiting", None, waiting.message.as_string()
+        row.state, row.sentAt = "waiting", None
+        row.templateValues = json.dumps(waiting.values)
     assert server.services.mailer.send_waiting(server) == 1 and len(sent) == 1
     # Settings › Courier lists the SMTP host, with the mail job's last call as its status says.
     manage.check(server)

@@ -1,17 +1,21 @@
 """The mail job on the server's side (requirements S19.7.3, S16.2): each email in the outbox handed
 to Courier on its own, `mail` with the SMTP host, port, security and username from Settings ›
-Email and the message in its plain fields, of at most 1 MB; Courier's answer checked field by
-field before anything in it is used. The server speaks no SMTP itself (S13.5)."""
+Email, the server's address and its most emails a day, and the email as one of Courier's
+templates and its values; Courier's answer checked field by field before anything in it is used.
+The server speaks no SMTP itself (S13.5) and writes no email's words (S19.7.3)."""
 
+import datetime as dt
 from dataclasses import dataclass
-from email.message import EmailMessage
+from email.utils import format_datetime
 
 from .. import clock
 from . import manage
 from .client import CourierError, Peer, call
 
-MAX_MESSAGE = 1024 * 1024  # a message whole (S19.7.3)
 RESULTS = ("sent", "try-again", "refused")
+# Courier's own daily send cap, which Settings › Email's most emails a day can only lower (S16.2,
+# S19.3.5.1); a test holds it to Courier's.
+COURIER_CAP = 200
 # Courier cannot take an email now: it is out of reach, locked, or not the Courier paired. The
 # email waits for Courier, and no try is counted (S16.2).
 AWAY = {
@@ -28,8 +32,19 @@ AWAY = {
     "replayed",
     "unsigned",
 }
-# Refusals about the email itself, which no try changes: it fails.
-LASTING = {"mail-invalid", "too-large"}
+# Refusals about the email itself, which no try changes: it fails. A template, a value or a link
+# Courier does not take, and an address other than the one it holds (S19.3.5.1), among them.
+LASTING = {
+    "mail-invalid",
+    "too-large",
+    "mail-template-unknown",
+    "mail-value-missing",
+    "mail-value-extra",
+    "mail-value-too-long",
+    "mail-value-invalid",
+    "mail-link-elsewhere",
+    "mail-address-changed",
+}
 
 
 @dataclass(frozen=True)
@@ -75,28 +90,26 @@ def peer(s) -> Peer | None:
     return manage.peer(s, row)
 
 
-def _plain(msg: EmailMessage, kind: str) -> str | None:
-    part = msg.get_body((kind,))
-    return part.get_content() if part is not None else None
-
-
-def body(email_id: str, smtp, msg: EmailMessage) -> dict:
-    """The `mail` call (courier/protocol.md §4.7): the SMTP server as Settings › Email has it,
-    and the message in its plain fields, its From the section's."""
+def body(email_id: str, smtp, to: str, template: str, values: dict, queued_at: dt.datetime) -> dict:
+    """The `mail` call (courier/protocol.md §4.7.3): the SMTP server as Settings › Email has it,
+    the server's address and its most emails a day, and the email as its template and values,
+    its From the section's, its `Message-ID` its outbox row's id and its date when it was
+    queued."""
     return {
         "id": email_id,
         "host": smtp.host,
         "port": smtp.port,
         "security": smtp.security,
         "username": smtp.username,
+        "address": smtp.address,
+        "most": smtp.most,
         "message": {
             "from": smtp.sender,
-            "to": str(msg["To"] or ""),
-            "subject": str(msg["Subject"] or ""),
-            "text": _plain(msg, "plain") or "",
-            "html": _plain(msg, "html"),
-            "messageId": str(msg["Message-ID"] or ""),
-            "date": str(msg["Date"] or ""),
+            "to": to,
+            "template": template,
+            "values": values,
+            "messageId": f"<{email_id}@moolakata.local>",
+            "date": format_datetime(queued_at),
         },
     }
 

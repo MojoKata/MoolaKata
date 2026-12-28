@@ -21,8 +21,13 @@ def mails(server) -> list[email.message.EmailMessage]:
     ]
 
 
+def text(msg: email.message.EmailMessage) -> str:
+    """An email's text part, as Courier's template wrote it (S19.7.3)."""
+    return msg.get_body(("plain",)).get_content()
+
+
 def last_link(server) -> tuple[str, str]:
-    body = mails(server)[-1].get_content()
+    body = text(mails(server)[-1])
     url = re.search(r"https://\S+", body).group(0)
     path, _, token = url.partition("#")
     return path, token

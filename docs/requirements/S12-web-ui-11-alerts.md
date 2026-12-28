@@ -18,7 +18,8 @@
           unpairs (S18.5), and a Connection needing a sign-in or failing; MoolaKata Courier
           locked (its store did not open with its key, or still locked five minutes after the
           server handed it) or not heard from for 15 minutes (S19.8), each opening Settings ›
-          Courier, and Courier reaching its daily send cap of 200 emails (S19.8.3), once each day
+          Courier, and Courier reaching its daily send cap (S19.8.3: the most emails a day Settings ›
+          Email sets, at most 200), once each day
           it is reached, which opens Settings › Email; a source failing because Courier could
           not be reached, its alert naming Courier; the yearly check of
           the master key's recovery phrase (S15.6.5), due a year after the phrase last opened
@@ -72,5 +73,7 @@
        3. **none**: on screen only.
 
        Admins start on *each alert*, other users on *daily summary*. Without SMTP set up, the
-       choice is shown but nothing is sent. Alert emails name the kind and the thing it is
+       choice is shown but nothing is sent. Alert emails are Courier's *alert* and *daily summary*
+       templates (S19.7.3), *MoolaKata · Alert: Backup failed* and *MoolaKata · 3 new alerts*,
+       the alert's title and about line its values. They name the kind and the thing it is
        about, never amounts.

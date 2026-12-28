@@ -71,15 +71,18 @@ DataVersion = exception(
 )
 
 # The outbox (S16.2, S19.7.3): every email, in the database, which is encrypted, until Courier
-# sends it. Waiting, with its tries, until it is sent or fails (refused outright, or its link
-# expired, a day for one with no link); a sent or failed one keeps only its recipient, subject,
-# when and the SMTP server's reply or the error, and is removed a week after.
+# sends it, as the name of Courier's template and its values. Waiting, with its tries, until it
+# is sent or fails (refused outright, or its link expired, a day for one with no link); a sent or
+# failed one keeps only its recipient, subject, template, when and the SMTP server's reply or
+# the error, and is removed a week after.
 QueuedEmail = exception(
     "QueuedEmail",
     "the outbox: a sent or failed email is removed a week after (§4.4.4)",
     Column("recipient", Text, nullable=False),
     Column("subject", Text, nullable=False),
-    Column("message", Text),  # the whole message while it waits; none once sent or failed
+    Column("template", Text, nullable=False),  # Courier's template it is (S19.7.3)
+    # its values, in JSON, while it waits; none once sent or failed
+    Column("templateValues", Text),
     Column("state", Text, nullable=False, server_default=text("'waiting'")),
     Column("tries", Integer, nullable=False, server_default=text("0")),
     Column("queuedAt", UtcTimestamp, nullable=False),

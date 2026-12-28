@@ -114,8 +114,10 @@ def test_making_a_token_needs_the_password_again_and_is_emailed(server, jane):
     assert jane.post("/ui/api/session/reauth", json={"password": PW}).status_code == 204
     assert make(jane, "Token", name="Fresh").status_code == 200
     told = mails(server)[-1]
-    assert told["To"] == "jane@home.lan" and told["Subject"] == "An access token was made"
-    assert '"Fresh"' in told.get_content()
+    assert (
+        told["To"] == "jane@home.lan" and told["Subject"] == "MoolaKata · An access token was made"
+    )
+    assert '"Fresh"' in told.get_body(("plain",)).get_content()
 
 
 def test_a_password_change_or_reset_stops_every_token(server, jane):
@@ -129,7 +131,7 @@ def test_a_password_change_or_reset_stops_every_token(server, jane):
     with server.db.read(unscoped="test") as s:
         assert tokens.find(s, secret) is None
     assert jane.get("/ui/api/profile/tokens").json()["items"] == []
-    assert "access token revoked" in mails(server)[-1].get_content()
+    assert "access token revoked" in mails(server)[-1].get_body(("plain",)).get_content()
 
 
 def test_a_chosen_item_its_user_can_no_longer_see_is_listed_unnamed(server, jane):

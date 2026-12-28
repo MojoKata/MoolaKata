@@ -14,6 +14,7 @@ export const SETTING_LABELS = {
   smtpUsername: 'Username',
   smtpFrom: 'From address',
   smtpPassword: 'Password',
+  mailDailyMost: 'Most emails a day',
   sessionIdleMinutes: 'Idle timeout',
   sessionAbsoluteMinutes: 'Longest session',
   lockoutFailures: 'Failed sign-ins before a lockout',

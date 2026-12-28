@@ -8,7 +8,8 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a color; shown at the top of the sidebar here, and sent to linked servers,
    which always show them as set here, S12.10), public URL (links in emails are built from
-   it, never from the request), and the server's time zone, read from the host (S14.9).
+   it, never from the request, and Courier sends links only to the one it first mailed for until
+   it is paired again, S19.3.5.1), and the server's time zone, read from the host (S14.9).
    1. **The avatar's color** is one of the palette's (S12.8.1), the colors a linked
       household's window is tinted from too (S12.10.3.2), kept as its key: its letters are in
       the text color the theme sets for it, so they read on each in the dark and the light
@@ -20,8 +21,13 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
       key as S12.8.1.4 says, never refused.
 2. **Email (SMTP)**: host, port, security (STARTTLS, TLS or none), username, password (sealed
    in the browser for MoolaKata Courier, which sends every email, with the password again,
-   S19.6), from address, and **Send Test Email**, which sends to the admin at once through
-   Courier and says what failed. A sign-in needs STARTTLS or TLS: with security
+   S19.6), from address, **Most emails a day**, and **Send Test Email**, which sends to the
+   admin at once through Courier and says what failed. **Most emails a day** is a whole number
+   from 1 to 200, 200 by default: Courier sends no more in a rolling 24 hours than it, or than
+   its own cap of 200, so it can only lower that cap (S19.3.5.1); a blank, 0, a number past 200
+   or one not whole is refused at Save, and its guide says the most it allows is 200. Every
+   email is one of Courier's own templates, its words Courier's and its subject starting with
+   *MoolaKata ·* (S19.7.3). A sign-in needs STARTTLS or TLS: with security
    none, a username or a stored password is refused at Save (*Must be STARTTLS or TLS to sign in.*),
    and MoolaKata signs in only over an encrypted connection, so none is for a relay that needs
    no sign-in. A username signs in with its password: one with no password stored is refused
@@ -35,9 +41,12 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
    file is removed once its link has expired: an hour after it was written for a password
    reset, a week for an invitation, and a day for the rest, an email with no link among them
    (S10.1, S15.1.7). With a host, each email waits in the **outbox**, a table in the
-   database, and the server hands it to Courier in the background, which sends it through the
-   SMTP server and answers with the result (S19.7.3). The section shows the outbox, each email
-   by its recipient, subject and when it was queued, never its body, in one of three states:
+   database, as its template's name and values, and the server hands it to Courier in the
+   background, which writes it from its template, sends it through the SMTP server and answers
+   with the result (S19.7.3). Until a host is set, the server writes each email to the mail
+   folder in the same templates' words, read from Courier's own module. The section shows the
+   outbox, each email by its recipient, subject (its template's, as filled in) and when it was
+   queued, never its body, in one of three states:
    1. **waiting**: not yet sent, while Courier is locked, out of reach or not paired (*waiting
       for Courier*), or after a try that failed for a reason that passes, with how many tries,
       the last one's error and the next (*tried 3 times · next at 9:45 PM: the SMTP server

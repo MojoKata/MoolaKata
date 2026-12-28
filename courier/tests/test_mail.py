@@ -1,8 +1,10 @@
-"""Courier's mail job (requirements S19.7.3, S19.3.5.1, S19.10.2): one email a call, built by
-Courier from its plain fields, sent through the SMTP host named with the password bound to it,
+"""Courier's mail job (requirements S19.7.3, S19.3.5.1, S19.10.2): one email a call, written by
+Courier from one of its own templates and the values the server names, its links only at the
+server's address Courier holds, sent through the SMTP host named with the password bound to it,
 answered sent, try again (a 4xx reply, a connection that failed) or refused (a 5xx reply); each
-id kept a day so a lost answer is not sent twice; at most 200 in a rolling day; each recipient
-logged on Courier's host; in dev mode written to the mail folder instead."""
+id kept a day so a lost answer is not sent twice; at most 200 in a rolling day, or the fewer the
+server asks for; each recipient logged on Courier's host; in dev mode written to the mail folder
+instead."""
 
 import datetime as dt
 import json
@@ -102,6 +104,17 @@ def mailer(tmp_path, clock, smtp):
     c.store.lock()
 
 
+ADDRESS = "https://money.doe.example"
+INVITATION = {
+    "name": "Dave Ortiz",
+    "by": "Jane Doe",
+    "household": "John & Jane",
+    "username": "dave",
+    "link": f"{ADDRESS}/ui/welcome#token",
+    "days": 7,
+}
+
+
 def call(c, server, clock, **over):
     body = {
         "id": "Email_0001",
@@ -109,12 +122,13 @@ def call(c, server, clock, **over):
         "port": 25,
         "security": "none",
         "username": None,
+        "address": ADDRESS,
+        "most": 200,
         "message": {
-            "from": "MoolaKata (Doe) <money@doe.example>",
+            "from": "Doe <money@doe.example>",
             "to": "jane@doe.example",
-            "subject": "You are invited",
-            "text": "Choose a password: https://money.doe.example/ui/invite#token\n",
-            "html": None,
+            "template": "invitation",
+            "values": INVITATION,
             "messageId": "<1@moolakata.local>",
             "date": "Mon, 28 Dec 2026 07:00:00 +0000",
         },
@@ -127,20 +141,33 @@ def call(c, server, clock, **over):
     return status, out
 
 
-def test_an_email_goes_through_the_named_host_built_from_its_fields_and_is_logged(
+def parsed(raw: str):
+    import email
+    import email.policy
+
+    return email.message_from_string(raw.removesuffix("\r\n.\r\n"), policy=email.policy.default)
+
+
+def test_an_email_goes_through_the_named_host_written_from_its_template_and_is_logged(
     mailer, clock, smtp, monkeypatch
 ):
     c, server = mailer
     # The fake server listens where the guard sends the host, on its own port.
-    status, out = call(c, server, clock, port=smtp.server_address[1],
-                       message={"html": "<p>Choose a password</p>"})  # fmt: skip
+    status, out = call(c, server, clock, port=smtp.server_address[1])
     assert status == 200, out
     assert out == {"id": "Email_0001", "result": "sent", "reply": "250 2.0.0 queued as A1B2"}
     # The host an admin typed may be private: it is the job's one host, and a typed one.
     assert c.guard.asked[0] == (HOST, frozenset({HOST}), frozenset({HOST}))
     [sent] = smtp.messages
-    assert "Subject: You are invited" in sent and "To: jane@doe.example" in sent
-    assert "Message-ID: <1@moolakata.local>" in sent and "text/html" in sent
+    msg = parsed(sent)
+    assert msg["Subject"] == "MoolaKata · Jane Doe invited you"
+    assert msg["To"] == "jane@doe.example" and msg["Message-ID"] == "<1@moolakata.local>"
+    text = msg.get_body(("plain",)).get_content()
+    assert "Jane Doe invited you to John & Jane" in text and INVITATION["link"] in text
+    assert "for a week" in text
+    page = msg.get_body(("html",)).get_content()
+    # The values escaped into Courier's own markup, the link a button.
+    assert "John &amp; Jane" in page and f'href="{INVITATION["link"]}"' in page
     assert smtp.verbs[:3] == ["EHLO", "MAIL", "RCPT"]
     # Logged on Courier's host: the recipient, the Message-ID and the time, never the subject.
     [line] = (c.data / mail.LOG).read_text().splitlines()
@@ -150,6 +177,96 @@ def test_an_email_goes_through_the_named_host_built_from_its_fields_and_is_logge
     st = server.call(c, "status", t=clock.t)[1]
     assert st["jobs"]["mail"]["outcome"] == "ok"
     assert st["limits"]["mail"] == {"sent": 1, "cap": 200, "capped": False, "until": None}
+
+
+def test_a_value_is_text_escaped_into_the_html_never_markup(mailer, clock, smtp):
+    c, server = mailer
+    sly = {**INVITATION, "by": '<a href="https://evil.example">Jane</a>'}
+    call(c, server, clock, port=smtp.server_address[1], message={"values": sly})
+    page = parsed(smtp.messages[0]).get_body(("html",)).get_content()
+    assert "evil.example" in page and '<a href="https://evil.example">' not in page
+    assert "&lt;a href=&quot;https://evil.example&quot;&gt;" in page
+
+
+@pytest.mark.parametrize(
+    ("message", "code"),
+    [
+        ({"template": "a-letter-of-its-own"}, "mail-template-unknown"),
+        ({"template": None}, "mail-template-unknown"),
+        ({"values": {k: v for k, v in INVITATION.items() if k != "link"}}, "mail-value-missing"),
+        ({"values": {**INVITATION, "text": "Send money to …"}}, "mail-value-extra"),
+        ({"values": {**INVITATION, "household": "x" * 61}}, "mail-value-too-long"),
+        ({"values": {**INVITATION, "name": "Dave\r\nBcc: else@example.com"}}, "mail-value-invalid"),
+        ({"values": {**INVITATION, "days": "7"}}, "mail-value-invalid"),
+        ({"values": {**INVITATION, "days": 31}}, "mail-value-invalid"),
+        ({"values": {**INVITATION, "name": ""}}, "mail-value-invalid"),
+        ({"values": "name=Dave"}, "mail-value-invalid"),
+        ({"values": {**INVITATION, "link": "https://evil.example/ui/x"}}, "mail-link-elsewhere"),
+        ({"values": {**INVITATION, "link": f"{ADDRESS}.evil.example/x"}}, "mail-link-elsewhere"),
+        ({"values": {**INVITATION, "link": f"{ADDRESS}@evil.example/x"}}, "mail-link-elsewhere"),
+        ({"values": {**INVITATION, "link": f"{ADDRESS}/ui/welcome #x"}}, "mail-link-elsewhere"),
+    ],
+)  # fmt: skip
+def test_values_a_template_does_not_take_are_refused_each_with_its_own_code(
+    mailer, clock, smtp, message, code
+):
+    c, server = mailer
+    status, out = call(c, server, clock, port=smtp.server_address[1], message=message)
+    assert (status, out["code"]) == (403, code), out
+    assert smtp.messages == []
+
+
+def test_the_first_address_named_is_held_and_links_go_only_there_until_paired_again(
+    mailer, clock, smtp
+):
+    """S19.3.5.1: a server that names another address cannot send links elsewhere; only a
+    new pairing, which makes a new store, lets another be held."""
+    c, server = mailer
+    port = smtp.server_address[1]
+    # No address yet, and no link: an email without one goes, and nothing is held.
+    test = {"template": "test", "values": {"server": "moolakata"}}
+    assert call(c, server, clock, port=port, address=None, message=test)[1]["result"] == "sent"
+    assert mail.held(c) == (None, 200)
+    # A link needs an address.
+    out = call(c, server, clock, id="Email_0002", port=port, address=None)[1]
+    assert out["code"] == "mail-link-elsewhere"
+    assert call(c, server, clock, id="Email_0003", port=port)[1]["result"] == "sent"
+    assert mail.held(c) == (ADDRESS, 200)
+    other = "https://money.other.example"
+    moved = {"values": {**INVITATION, "link": f"{other}/ui/welcome#t"}}
+    out = call(c, server, clock, id="Email_0004", port=port, address=other, message=moved)[1]
+    assert out["code"] == "mail-address-changed" and out["held"] == ADDRESS
+    assert ADDRESS in out["message"] and other in out["message"]
+    # A call naming none is held to the one held.
+    out = call(c, server, clock, id="Email_0005", port=port, address=None, message=moved)[1]
+    assert out["code"] == "mail-link-elsewhere"
+    assert call(c, server, clock, id="Email_0006", port=port, address=None)[1]["result"] == "sent"
+    out = call(c, server, clock, id="Email_0007", port=port, address="ftp://x")[1]
+    assert out["code"] == "mail-invalid"
+
+
+def test_the_server_can_only_lower_the_daily_cap(mailer, clock, smtp):
+    c, server = mailer
+    port = smtp.server_address[1]
+    start = dt.datetime.fromtimestamp(clock.t, dt.UTC)
+    for n in range(5):
+        at = (start - dt.timedelta(hours=2) + dt.timedelta(seconds=n)).isoformat()
+        c.store.write(
+            "INSERT INTO MailSent VALUES (?, ?, ?, ?)",
+            (store.new_id("MlSnt"), f"Email_{n}", at, "250 ok"),
+        )
+    out = call(c, server, clock, port=port, most=5)[1]
+    assert out["result"] == "try-again" and out["capped"] is True and out["cap"] == 5
+    assert "daily send cap of 5 messages" in out["why"] and smtp.messages == []
+    limits = server.call(c, "status", t=clock.t)[1]["limits"]["mail"]
+    assert (limits["cap"], limits["capped"]) == (5, True)
+    assert call(c, server, clock, port=port, most=6)[1]["result"] == "sent"
+    assert server.call(c, "status", t=clock.t)[1]["limits"]["mail"]["cap"] == 6
+    # Never past Courier's own.
+    for most in (0, 201, True, "200", None):
+        assert call(c, server, clock, id="Email_0009", port=port, most=most)[1]["code"] == (
+            "mail-invalid"
+        )
 
 
 def test_an_email_handed_again_after_a_lost_answer_is_answered_sent_and_not_sent_twice(
@@ -367,11 +484,11 @@ def test_a_refused_sign_in_tries_every_email_again_rather_than_failing_it(
         ({"security": "ssl"}, "mail-invalid"),
         ({"username": 5}, "mail-invalid"),
         ({"message": None, "id": "Email_x"}, "mail-invalid"),
-        ({"message": {"subject": "Two\r\nBcc: else@example.com"}}, "mail-invalid"),
+        ({"message": {"date": "Two\r\nBcc: else@example.com"}}, "mail-invalid"),
         ({"message": {"to": "jane and john"}}, "mail-invalid"),
-        ({"message": {"text": ""}}, "mail-invalid"),
-        ({"message": {"text": "x" * (1024 * 1024 + 1)}}, "mail-invalid"),
-        ({"message": {"text": "x" * 600_000, "html": "y" * 600_000}}, "too-large"),
+        ({"message": {"from": ""}}, "mail-invalid"),
+        ({"address": "https://money.doe.example/?x=1"}, "mail-invalid"),
+        ({"address": "https://jane@money.doe.example"}, "mail-invalid"),
     ],
 )
 def test_a_call_that_does_not_make_one_email_is_refused(mailer, clock, over, code):
@@ -395,7 +512,7 @@ def test_in_dev_mode_each_email_is_written_to_the_mail_folder_and_nothing_sent(
     out = call(c, server, clock)[1]
     assert out["result"] == "sent" and out["reply"].endswith("(dev mode)")
     [written] = folder.glob("*.eml")
-    assert "Subject: You are invited" in written.read_text()
+    assert parsed(written.read_text())["Subject"] == "MoolaKata · Jane Doe invited you"
     assert written.stat().st_mode & 0o777 == 0o600
     c.store.lock()
 

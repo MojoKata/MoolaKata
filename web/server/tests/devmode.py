@@ -11,8 +11,15 @@ from moolakata.ids import SYSTEM
 
 def dev_services(server) -> accounts.Services:
     """The services of a server in dev mode: sign-up opens without SMTP, its links are built
-    on localhost and its emails written to the mail folder."""
-    return accounts.Services(dataclasses.replace(server.config, dev=True), server.services.mailer)
+    on localhost and its emails written to the mail folder, their links checked as at that
+    address (S19.7.3)."""
+    from moolakata.mail import Mailer
+
+    config = dataclasses.replace(server.config, dev=True)
+    mailer = server.services.mailer
+    dev = Mailer(config, mailer.db)
+    dev.notify = lambda: mailer.notify()
+    return accounts.Services(config, dev)
 
 
 def set_public_url(server):

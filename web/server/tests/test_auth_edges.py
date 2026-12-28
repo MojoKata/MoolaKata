@@ -275,8 +275,8 @@ def test_a_sign_in_from_a_new_address_is_the_users_own_doing_recorded_and_emaile
         ("signin.new-address", *own),
     ]
     [m] = mails(server)
-    assert (m["To"], m["Subject"]) == ("gil@home.lan", "A sign-in to MoolaKata from a new address")
-    assert m.get_content() == (
+    assert (m["To"], m["Subject"]) == ("gil@home.lan", "MoolaKata · A sign-in from a new address")
+    assert m.get_body(("plain",)).get_content() == (
         "Hello Gil,\n\nSomeone signed in as gil from 203.0.113.9, an address not used in the last "
         "30 days. If it was you, there is nothing to do. If it was not, change your password now "
         "and tell an admin.\n"
@@ -546,8 +546,11 @@ def test_reactivation_tells_the_user_by_email(admin_client, server):
     row = saved(change(admin_client, "User", _row(admin_client, u.id), active=True))
     assert row["active"] is True and row["reactivationAskedAt"] is None
     msg = mails(server)[-1]
-    assert (msg["To"], msg["Subject"]) == ("zed@home.lan", "Your MoolaKata account is active again")
-    assert "Ada Admin made your account active again" in msg.get_content()
+    assert (msg["To"], msg["Subject"]) == (
+        "zed@home.lan",
+        "MoolaKata · Your account is active again",
+    )
+    assert "Ada Admin made your account active again" in msg.get_body(("plain",)).get_content()
     assert kinds(server)[-1] == "user.reactivated"
     # One invited who never joined has nothing to sign in with: no mail.
     ivy = make_user(server, "ivy")
@@ -968,19 +971,19 @@ def test_a_sign_up_mails_its_link_once_while_its_request_waits(server, frozen):
         )
         token_hash = req.confirmTokenHash
     (msg,) = mails(server)
-    body = msg.get_content()
+    body = msg.get_body(("plain",)).get_content()
     url = re.search(r"https://\S+", body).group(0)
     token = url.partition("#")[2]
     assert digest(token) == token_hash
     assert url == f"https://localhost:{server.config.port}/ui/signup/confirm#{token}"
     assert (msg["To"], msg["Subject"], msg["X-MoolaKata-Expires"]) == (
         "erin@shaw.family",
-        "Confirm your email for MoolaKata",
+        "MoolaKata · Confirm your email",
         (T0 + dt.timedelta(hours=24)).isoformat(),
     )
     assert body == (
-        "Hello Erin Shaw,\n\nYou asked for an account on Shaw's MoolaKata. Confirm this "
-        f"address here:\n\n{url}\n\nThe link works once, for 24 hours. An admin then approves "
+        "Hello Erin Shaw,\n\nYou asked for an account on Shaw's server. Confirm this "
+        f"address here:\n\n{url}\n\nThe link works once, for a day. An admin then approves "
         "or rejects the request, and you will get an email either way. If you did not ask, ignore "
         "this email.\n"
     )
@@ -1153,8 +1156,8 @@ def test_an_approved_request_becomes_a_user_who_is_told_where_to_sign_in(server,
             True,
         )
     (msg,) = mails(server)
-    assert (msg["To"], msg["Subject"]) == ("erin@shaw.family", "Your MoolaKata account is ready")
-    assert msg.get_content() == (
+    assert (msg["To"], msg["Subject"]) == ("erin@shaw.family", "MoolaKata · Your account is ready")
+    assert msg.get_body(("plain",)).get_content() == (
         "Hello Erin Shaw,\n\nAda Admin approved your request. Sign in as erin with the password "
         f"you chose:\n\nhttps://localhost:{server.config.port}/ui/signin\n"
     )
@@ -1200,9 +1203,9 @@ def test_a_rejected_request_tells_the_admins_and_the_person_in_the_households_na
             {"name": "Erin Shaw"},
         )
     (msg,) = mails(server)
-    assert (msg["To"], msg["Subject"]) == ("erin@shaw.family", "Your MoolaKata request")
-    assert msg.get_content() == (
-        "Hello Erin Shaw,\n\nYour request for an account on Shaw's MoolaKata was not approved.\n"
+    assert (msg["To"], msg["Subject"]) == ("erin@shaw.family", "MoolaKata · Your request")
+    assert msg.get_body(("plain",)).get_content() == (
+        "Hello Erin Shaw,\n\nYour request for an account on Shaw's server was not approved.\n"
     )
 
 

@@ -219,7 +219,8 @@ Courier's version and protocol, the SHA-256 of its certificate's key, and each j
 as `{name: {at, outcome}}`, `outcome` being `ok`, `failed`, the code of the job's refusal, or
 an outcome the job names (mail's `try-again`, `refused` and `capped`). Unlocked, it also
 answers `limits`, where each job's limits stand (`{mail: {sent, cap, capped, until}}`: the
-emails sent in the rolling day, the cap of 200, whether it is reached and when it lifts), and
+emails sent in the rolling day, the cap in force (200, or the fewer the last `mail` call's
+`most` asked for), whether it is reached and when it lifts), and
 `credentials`, `{setting: host}` for each credential the store holds, never a value.
 The server asks every minute while it is unlocked; it records when Courier was last heard from,
 and alerts admins when Courier is locked (its store did not open, or it is still locked five
@@ -384,35 +385,71 @@ its words name the source and the kind of failure, never an address or an amount
 
 #### 4.7.3 `mail` (S19.7.3)
 
-One email a call, from the outbox or Settings › Email's **Send Test Email**:
+One email a call, from the outbox or Settings › Email's **Send Test Email**, as one of Courier's
+templates (`courier/moolakata_courier/mail_templates.py`) and its values:
 
 ```
-{id, host, port, security, username,
- message: {from, to, subject, text, html, messageId, date}}
+{id, host, port, security, username, address, most,
+ message: {from, to, template, values, messageId, date}}
 ```
 
 `id` is the email's own (`Email_…`, its outbox row's); `host`, `port`, `security` (`starttls`,
-`tls` or `none`) and `username` (or null) are Settings › Email's; `message` is the email in plain
-fields, `html` null for one with no HTML part. Courier builds the message from them, so a call
-carries one email to one recipient and no header of the server's choosing; the message whole is
-at most 1 MB. Courier reaches `host` alone, a host an admin typed, so it may be a private address
-(S19.3.4), connects within 10 seconds and waits 20 for each reply, verifies TLS against the
-system's roots, signs in only over STARTTLS or TLS with the password bound to `host` (section
-5.4), and answers:
+`tls` or `none`) and `username` (or null) are Settings › Email's; `address` is the server's, its
+public URL (S16.1), or null when it has none; `most` is Settings › Email's most emails a day, from
+1 to 200. `message` names `template`, one of Courier's, and `values`, an object of exactly the
+keys the template takes:
+
+| Template | Its values |
+|---|---|
+| `alert` | `name`, `title` (200), `about` (500), `fix` (60, the link's label), `link` (or null) |
+| `alert-digest` | `name`, `alerts` (at most 100 entries, each `title` and `about`), `more` (the count past them) |
+| `two-step-on`, `two-step-off` | `name`, `username`, `server` (the server's name) |
+| `two-step-off-by-admin` | `name`, `username`, `server`, `by` (the admin's name) |
+| `access-token` | `name`, `username`, `server`, `token` (its name), `until` (a day, `2026-12-28`) |
+| `invitation` | `name`, `by`, `household`, `username`, `link`, `days` (1 to 30) |
+| `reset-password` | `name`, `username`, `link`, `hours` (1 to 48) |
+| `password-changed` | `name`, `username`, `revoked` (the access tokens revoked) |
+| `email-change-confirm` | `name`, `username`, `link`, `hours` (1 to 168) |
+| `email-changed` | `name`, `username`, `address` (the new one, 254) |
+| `account-active` | `name`, `by` |
+| `signup-confirm` | `name`, `household`, `link`, `hours` |
+| `signup-approved` | `name`, `by`, `username`, `link` |
+| `signup-declined` | `name`, `household` |
+| `recovery-code-sign-in` | `name`, `username`, `left` (0 to 100) |
+| `new-address-sign-in` | `name`, `username`, `address` (the network address, 100), `days` |
+| `test` | `server` |
+
+A text value is one line, its limit the number beside it (`name`, `by` and `username` 100;
+`household` and `server` 60). A value is text, never HTML: Courier escapes it into the HTML
+part, which is its own markup. A link is at most 2,000 characters and must be at the address
+Courier holds: the address itself, or under it (`<address>/…`, `#…` or `?…`). Courier holds the
+first `address` a call names, in its store, until it is paired again (S19.5.5); a call naming
+another is refused `mail-address-changed`, naming the one held in `held`; a call naming none has
+its links checked against the one held, and with none held a link is refused. Every subject
+starts with `MoolaKata · `. Courier writes the message itself from the template, its text and
+HTML parts, so a call carries one email to one recipient and no header of the server's choosing;
+the message whole is at most 1 MB. Courier reaches `host` alone, a host an admin typed, so it may
+be a private address (S19.3.4), connects within 10 seconds and waits 20 for each reply, verifies
+TLS against the system's roots, signs in only over STARTTLS or TLS with the password bound to
+`host` (section 5.4), and answers:
 
 | Answer | When |
 |---|---|
 | `{id, result: "sent", reply}` | the SMTP server took it; `reply` is its reply to the message (`250 2.0.0 queued as …`); `again: true` when the id was sent in the last day already, so it is not sent twice |
 | `{id, result: "try-again", reply, why, every}` | a refusal the SMTP server marks as passing (a 4xx reply), a sign-in it refused, a connection that failed or a wait that ran out; `every` when every email would meet the same now (the server out of reach, the sign-in), so the server tries the rest at its next run |
-| `{id, result: "try-again", why, every: true, capped: true}` | Courier's daily send cap is reached: 200 messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
+| `{id, result: "try-again", why, every: true, capped: true, cap}` | the daily send cap is reached: `cap`, the lower of 200 and the call's `most`, messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
 | `{id, result: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
 
 `why` says it in words an admin can act on (*the SMTP server did not answer*). Courier keeps the
 ids of the emails sent in the last day, and logs each one sent with its recipient, its
 `Message-ID` and its time, never its subject or body, in `mail-sent.log` beside the store, for
-30 days. Its refusals: `mail-invalid` (a call that does not make one email), `too-large`,
+30 days. Its refusals: `mail-invalid` (a call that does not make one email: its id, host, port,
+security, username, address, most or headers), `mail-template-unknown`, `mail-value-missing`,
+`mail-value-extra`, `mail-value-too-long`, `mail-value-invalid` (a value of another kind, out of
+its range, or holding a line break), `mail-link-elsewhere`, `mail-address-changed`, `too-large`,
 `sign-in-needs-tls` (a username with `security` none) and `needs-credential` (no password set
-for `host`, or one bound to another: `host` and `bound` name both). In dev mode (S19.10.2)
+for `host`, or one bound to another: `host` and `bound` name both). The server fails an email
+Courier refuses for its call's shape or values, without another try. In dev mode (S19.10.2)
 Courier writes the message to the server's mail folder (`MOOLAKATA_COURIER_MAIL_DIR`) and
 reaches nothing.
 
@@ -551,6 +588,13 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `release-too-large` | GitHub lists a bundle past 1 GB or an attestation past 1 MB |
 | `github-failed` | (502) GitHub answered with an error, in a shape it does not give, elsewhere than its own hosts, or not with the size it listed |
 | `mail-invalid` | a `mail` call that does not make one email (section 4.7.3) |
+| `mail-template-unknown` | a `mail` call naming a template Courier does not have |
+| `mail-value-missing` | a `mail` call's values lacking a key its template takes |
+| `mail-value-extra` | a `mail` call's values holding a key its template does not take |
+| `mail-value-too-long` | a value past its limit, or a list of more entries than it takes |
+| `mail-value-invalid` | a value of another kind than its template's, out of its range, or holding a line break |
+| `mail-link-elsewhere` | a link not at the server's address Courier holds |
+| `mail-address-changed` | a `mail` call naming an address other than the one Courier holds; `held` names it |
 | `too-large` | (413, unsigned) a body past 2 MB, refused before it is read; (403) a message past 1 MB |
 | `sign-in-needs-tls` | a `mail` call with a username and security `none` |
 | `not-found` | (404) no such call, or a method other than the call's |
@@ -598,3 +642,4 @@ prefix (`schema.md` §3), the key the code looks it up by a unique column beside
 | `Credential` | `Crdnl` | `setting` (unique), `host`, `value`, `sealedAt`, `setById`, `filedAt` | each credential, by the setting it is for, bound to its host (section 5): when the browser sealed it, the user the server named, when Courier filed it |
 | `ProviderCall` | `PvCal` | `provider`, `at` | each call a price provider made, by its moment, kept for its longest limit's window (section 4.7.1) |
 | `MailSent` | `MlSnt` | `emailId` (unique), `sentAt`, `reply` | each email sent in the last day, by the server's id of it, with the SMTP server's reply: what an email handed again is answered, and what the daily send cap counts (section 4.7.3) |
+| `MailServer` | `MlSrv` | `address`, `addressAt`, `most` | the server's address its emails' links must be at, held from the first `mail` call that names it until Courier is paired again, and the most emails a day the server last asked for, one a store (section 4.7.3) |

@@ -366,7 +366,7 @@ def _from(client, address: str) -> TestClient:
     )
 
 
-NOTICE = "A sign-in to MoolaKata from a new address"
+NOTICE = "MoolaKata · A sign-in from a new address"
 
 
 def test_a_new_address_after_a_quiet_month_is_emailed(client, server):
@@ -403,7 +403,7 @@ def test_the_first_sign_in_after_accepting_an_invitation(admin_client, server):
         admin_client, "User", displayName="Hal", username="hal", email="hal@home.lan", sex="male"
     )
     assert r.status_code == 200, r.text
-    token = re.search(r"#(\S+)", _mails(server)[-1].get_content()).group(1)
+    token = re.search(r"#(\S+)", _mails(server)[-1].get_body(("plain",)).get_content()).group(1)
     here = _from(admin_client, "198.51.100.7")
     r = here.post("/ui/api/invitations/accept", json={"token": token, "password": PW})
     assert r.status_code == 200, r.text
@@ -507,7 +507,7 @@ def test_an_invitation_from_a_name_stored_with_a_line_break_still_goes(admin_cli
         admin.displayName = "Ada\nAdmin"
     r = make(admin_client, "User", displayName="Kay", username="kay", email="k@h.lan", sex="male")
     assert r.status_code == 200, r.text
-    assert _subjects(server)[-1] == "Ada Admin invited you to MoolaKata"
+    assert _subjects(server)[-1] == "MoolaKata · Ada Admin invited you"
 
 
 def test_a_peers_names_are_kept_on_one_line():
