@@ -536,3 +536,17 @@ Courier), `answer-unsigned` (an answer not signed by the Courier key, or at pair
 code's HMAC), `answer-invalid` (an answer that is not a JSON object, or a sealing key not signed
 by the Courier key) and `certificate-mismatch` (a certificate other than the one pinned, or at
 pairing one other than Courier's answer names).
+
+## 8. The store's tables
+
+`store.db` (S19.4.1) is made by the steps of `courier/moolakata_courier/store.py`, numbered by
+`PRAGMA user_version`, each run once at the unlock that finds it missing. Its tables follow
+`schema.md` as the server's do (`schema.md` §10): each row known by an `id` of its table's
+prefix (`schema.md` §3), the key the code looks it up by a unique column beside it.
+
+| Table | Prefix | Columns | Holds |
+|---|---|---|---|
+| `SealingKey` | `SlKey` | `private` | the sealing key's private half (section 2.1), one a store |
+| `Credential` | `Crdnl` | `setting` (unique), `host`, `value`, `sealedAt`, `setById`, `filedAt` | each credential, by the setting it is for, bound to its host (section 5): when the browser sealed it, the user the server named, when Courier filed it |
+| `ProviderCall` | `PvCal` | `provider`, `at` | each call a price provider made, by its moment, kept for its longest limit's window (section 4.7.1) |
+| `MailSent` | `MlSnt` | `emailId` (unique), `sentAt`, `reply` | each email sent in the last day, by the server's id of it, with the SMTP server's reply: what an email handed again is answered, and what the daily send cap counts (section 4.7.3) |
