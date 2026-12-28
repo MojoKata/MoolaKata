@@ -179,7 +179,9 @@ def pair_at_install(srv) -> bool:
     if folder(srv) is None:
         return False
     with srv.db.read(unscoped="courier.manage: pair at install") as s:
-        rows = list(s.scalars(select(Courier).where(Courier.deleted == false())))
+        rows = list(
+            s.scalars(ordered(select(Courier).where(Courier.deleted == false()), "default"))
+        )
         # Only codes this server left itself, none ever answered, none ended by an admin.
         mine = (r.via == "folder" and r.pairedAt is None and r.pairedById == ids.SYSTEM
                 and r.endedById in (None, ids.SYSTEM) for r in rows)  # fmt: skip
