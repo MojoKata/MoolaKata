@@ -32,6 +32,10 @@ KINDS = ("esplora", "electrum", "bitcoinNode")
 # default, so most wallets are one batch; a long-used one, a few.
 BATCH = 100
 GENESIS = 1_231_006_505  # the first block's time
+# How long a node's read through Courier may take: Courier's wait on the node's import of new
+# addresses, which rescans the chain (courier/moolakata_courier/jobs/bitcoin.py,
+# IMPORT_SECONDS), and a minute more for the rest of the read.
+NODE_READ_SECONDS = 600.0 + 60.0
 TXID = re.compile(r"[0-9a-f]{64}")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 # The node's password (S1.6.2.2): a setting whose credential Courier keeps (S19.6.1).
@@ -283,7 +287,7 @@ class CourierSource:
         self.txs: dict[str, Read] = {}
         self.tip = 0
 
-    def _call(self, body: dict) -> dict:
+    def _call(self, body: dict, read_seconds: float | None = None) -> dict:
         from ..courier import client, manage
         from ..courier.client import CourierError
 
@@ -293,7 +297,7 @@ class CourierSource:
                 raise WaitsForCourier()
             peer = manage.peer(s, row)
         try:
-            out, _ = client.call(self.server, peer, "bitcoin", body)
+            out, _ = client.call(self.server, peer, "bitcoin", body, read_seconds=read_seconds)
         except CourierError as e:
             raise _refused(e) from None
         return out
@@ -328,7 +332,8 @@ class CourierSource:
         for i in range(0, len(new), BATCH):
             batch = new[i : i + BATCH]
             body = {"source": self.cfg.body(self.wallet), "addresses": batch}
-            height, txs, _ = check(self._call(body), batch)
+            wait = NODE_READ_SECONDS if self.cfg.kind == "bitcoinNode" else None
+            height, txs, _ = check(self._call(body, wait), batch)
             self.tip = max(self.tip, height)
             for txid, r in txs.items():
                 self.txs[txid] = self.txs[txid].merged(r) if txid in self.txs else r

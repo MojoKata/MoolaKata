@@ -131,7 +131,7 @@ def test_a_bitcoin_node_is_sent_the_wallets_addresses_and_never_its_keys(server,
     w = _wallet(jane, f"{ZPUB}\n{LONE}")
     calls = []
 
-    def call(self, body):
+    def call(self, body, read_seconds=None):
         calls.append(body)
         return {"height": 919_402, "addresses": {}, "transactions": {}}
 
@@ -148,7 +148,9 @@ def test_a_bitcoin_node_is_sent_the_wallets_addresses_and_never_its_keys(server,
 def test_a_bitcoin_node_reads_nothing_for_a_wallet_never_given_keys(server, jane, monkeypatch):
     _node_settings(server)
     w = new_account(jane, name="Empty", type="crypto-wallet")["id"]
-    monkeypatch.setattr(sources.CourierSource, "_call", lambda self, body: pytest.fail("called"))
+    monkeypatch.setattr(
+        sources.CourierSource, "_call", lambda self, body, *a: pytest.fail("called")
+    )
     assert sync.sync_account(server, w).made == 0
 
 

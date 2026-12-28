@@ -112,7 +112,9 @@ takes back only a plain answer it checks.
       the server's own addresses, and a private address but for a host an admin typed in
       Settings › Email or Settings › Bitcoin, for that job alone. It follows no redirect but
       GitHub's from a release's file to the host that serves it, at most three, each checked
-      as the first. A call connects within 10 seconds, waits at most 20 seconds for each read,
+      as the first. A call connects within 10 seconds, waits at most 20 seconds for each read
+      (but a Bitcoin node's import of new addresses, which it answers once it has rescanned the
+      chain: 10 minutes, the server waiting 11 for that read),
       and reads at most 20 MB of an answer, counted in the bytes it decodes to, only gzip and
       deflate asked for; a release's bundle at most 1 GB and its attestation 1 MB (S19.7.4).
       SMTP waits 20 seconds. Every TLS certificate is verified against the system's roots,

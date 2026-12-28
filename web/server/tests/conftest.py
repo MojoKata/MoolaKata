@@ -524,7 +524,7 @@ def courier_job(courier_ready, monkeypatch, tmp_path):
 
     calls: list[dict] = []
 
-    def call(self, body: dict) -> dict:
+    def call(self, body: dict, read_seconds: float | None = None) -> dict:
         calls.append(body)
         try:
             out = job.run(Stand(), json.loads(json.dumps(body)))

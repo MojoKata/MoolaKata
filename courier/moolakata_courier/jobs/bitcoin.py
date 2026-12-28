@@ -42,6 +42,12 @@ MAX_SATS = 21_000_000 * SAT
 MAX_ADDRESSES = 1000  # in one call: the server sends its batches smaller
 MAX_TRANSACTIONS = 20_000  # in one answer, past which a batch is too large to read at once
 PAGES = 400  # of an address's transactions on Esplora, 25 to a page
+# A node's import of new addresses rescans the chain from its start (S1.6.2.3), which Bitcoin
+# Core answers only once done: with block filters a few minutes, without them far longer. Ten
+# minutes lets a first read finish on a node that keeps its filters, and keeps one hourly read
+# well inside its hour; a rescan past it goes on in the node, and the next read finds the
+# addresses held and reads on. Every other call keeps egress's 20 seconds (S19.3.4).
+IMPORT_SECONDS = 600.0
 KINDS = ("esplora", "electrum", "bitcoinNode", "stub")
 PUBLIC_EXPLORERS = ("mempool.space", "blockstream.info")
 CREDENTIAL = "bitcoinPassword"  # the node's password, a setting of the server's (S19.6.1)
@@ -535,11 +541,17 @@ class BitcoinNode:
             headers={"Authorization": "Basic " + auth},
         )
 
-    def call(self, method: str, *params, wallet: str | None = None, quiet: bool = False):
+    def call(self, method: str, *params, wallet: str | None = None, quiet: bool = False,
+             wait: float | None = None):  # fmt: skip
+        """One RPC; `wait`, a longer read than egress's for a call the node answers only once
+        its work is done."""
         url = self.url + (f"/wallet/{wallet}" if wallet else "/")
         body = {"jsonrpc": "1.0", "id": "mk", "method": method, "params": list(params)}
+        timeout = (
+            egress.TIMEOUT if wait is None else httpx.Timeout(wait, connect=egress.CONNECT_SECONDS)
+        )
         try:
-            r = self.client.post(url, json=body)
+            r = self.client.post(url, json=body, timeout=timeout)
         except egress.Refused:
             raise
         except httpx.HTTPError as e:
@@ -583,7 +595,7 @@ class BitcoinNode:
             {"desc": bs.descriptor(a), "timestamp": 0} for a in wanted if f"addr({a})" not in have
         ]
         if new:
-            done = self.call("importdescriptors", new, wallet=name)
+            done = self.call("importdescriptors", new, wallet=name, wait=IMPORT_SECONDS)
             if not isinstance(done, list) or not all(
                 isinstance(x, dict) and x.get("success") is True for x in done
             ):

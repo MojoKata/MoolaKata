@@ -282,7 +282,9 @@ bitcoin.py` reads the explorer or node; the server's side is `bitcoin/sources.py
    transaction parsed and its id checked against the one asked for. A Bitcoin node,
    `listwallets`, then `loadwallet` or `createwallet` (watch-only, blank, descriptors), the
    batch's addresses not yet held imported with `importdescriptors` as `addr(<a>)#<checksum>`
-   rescanned from timestamp 0, `getblockchaininfo` (mainnet only), `listtransactions "*"` 500 at
+   rescanned from timestamp 0 (the node answers once it has rescanned: Courier waits 10 minutes
+   for it, and the server 11 for a node's read, every other call keeping 20 seconds; a rescan
+   past that goes on in the node, and the next read finds the addresses held), `getblockchaininfo` (mainnet only), `listtransactions "*"` 500 at
    a time with watch-only entries, and `gettransaction` (verbose) for each transaction and each
    input's previous one the wallet holds.
 4. **Test's answer**: `{height, server, certificate}`: the chain's height; an Electrum

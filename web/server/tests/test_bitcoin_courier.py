@@ -146,6 +146,31 @@ class Calls:
         return self.answer(body)
 
 
+@pytest.mark.parametrize(
+    "cfg, wait",
+    [
+        (sources.Config(kind="bitcoinNode", host="node.lan"), sources.NODE_READ_SECONDS),
+        (sources.Config(kind="electrum", host="node.lan"), None),
+        (sources.Config(), None),
+    ],
+)
+def test_only_a_nodes_read_waits_past_the_clients_20_seconds(monkeypatch, cfg, wait):
+    """S1.6.2.3: a node answers its import of new addresses only once it has rescanned, so its
+    read waits for Courier's wait on it; every other read and Test keep the client's own."""
+    waits = []
+
+    def call(src, body, read_seconds=None):
+        waits.append(read_seconds)
+        return {"height": 5} if body.get("test") else answer(addresses={}, transactions={})
+
+    monkeypatch.setattr(sources.CourierSource, "_call", call)
+    src = sources.CourierSource(None, cfg, "moolakata-0123456789abcdef")
+    src.history([FIRST])
+    src.test()
+    assert waits == [wait, None]
+    assert sources.NODE_READ_SECONDS > 600
+
+
 def test_each_address_is_sent_once_in_batches_and_every_answer_is_the_history(monkeypatch):
     addresses = [f"1{'A' * 30}{i:03d}" for i in range(250)]  # any text, as Courier is a stand-in
     addresses[0] = FIRST
@@ -156,7 +181,7 @@ def test_each_address_is_sent_once_in_batches_and_every_answer_is_the_history(mo
         return {"height": 900_012, "addresses": {}, "transactions": {}}
 
     calls = Calls(answered)
-    monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body: calls(body))
+    monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body, *a: calls(body))
     src = sources.CourierSource(None, sources.Config())
     (t,) = src.history(addresses)
     assert [len(b["addresses"]) for b in calls.bodies] == [100, 100, 50]
@@ -260,14 +285,14 @@ def test_test_says_the_chains_height_and_an_electrum_servers_certificate(
     monkeypatch, cfg, said, words
 ):
     calls = Calls(lambda body: said)
-    monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body: calls(body))
+    monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body, *a: calls(body))
     assert sources.CourierSource(None, cfg).test() == words
     assert calls.bodies[0]["test"] is True
 
 
 def test_a_test_answer_that_is_no_height_is_refused(monkeypatch):
     for said in ([], {"height": -1}):
-        monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body, s=said: s)
+        monkeypatch.setattr(sources.CourierSource, "_call", lambda src, body, *a, s=said: s)
         with pytest.raises(sources.SourceError, match="could not be used"):
             sources.CourierSource(None, sources.Config()).test()
 

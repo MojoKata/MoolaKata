@@ -490,7 +490,7 @@ def test_an_answer_a_read_cant_use_is_the_wallets_reported_failure(server, jane,
     failure: Check now says so, and the hourly read reports it, never a server error."""
     from moolakata.courier.client import CourierError
 
-    def unread(self, body):
+    def unread(self, body, read_seconds=None):
         message = "The Electrum server's answer could not be read (ValueError)."
         raise sources._refused(CourierError("source-failed", message, 403))
 
@@ -507,7 +507,7 @@ def test_an_answer_a_read_cant_use_is_the_wallets_reported_failure(server, jane,
 def _node(monkeypatch, wallets: dict[str, list]) -> None:
     """A Bitcoin node through Courier: each named wallet's addresses, as they were sent."""
 
-    def call(self, body):
+    def call(self, body, read_seconds=None):
         wallets.setdefault(body["source"]["wallet"], []).extend(body["addresses"])
         return {"height": 919_402, "addresses": {}, "transactions": {}}
 

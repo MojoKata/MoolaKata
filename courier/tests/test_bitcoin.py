@@ -531,6 +531,28 @@ def test_a_well_formed_node_answer_reads(server, courier, answered):
     }
 
 
+def test_a_nodes_import_waits_for_its_rescan_and_every_other_call_does_not(
+    server, courier, answered
+):
+    """S1.6.2.3: the import of new addresses is answered once the node has rescanned, so it is
+    waited on for IMPORT_SECONDS; every other call keeps egress's 20 seconds (S19.3.4)."""
+    file_password(server, courier, "node.lan")
+    waits = {}
+    canned = rpc({**NODE, "listdescriptors": {"descriptors": []},
+                  "importdescriptors": [{"success": True}]})  # fmt: skip
+
+    def answer(r):
+        waits[json.loads(r.content)["method"]] = r.extensions["timeout"]["read"]
+        return canned(r)
+
+    answered(answer)
+    status, out = read(server, courier, NODE_SOURCE, [ADDRESS])
+    assert status == 200, out
+    assert waits.pop("importdescriptors") == bitcoin.IMPORT_SECONDS == 600
+    assert set(waits.values()) == {egress.READ_SECONDS}
+    assert {"listwallets", "listdescriptors", "listtransactions", "gettransaction"} <= set(waits)
+
+
 def decoded(**over) -> dict:
     return {**WALLET_TX, "decoded": {**WALLET_TX["decoded"], **over}}
 
