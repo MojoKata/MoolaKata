@@ -128,7 +128,7 @@ def _refusal(peer: Peer, status: int, answer: bytes, asked, headers) -> CourierE
     return CourierError(str(out.get("code") or "refused"), str(out.get("message") or ""), status)
 
 
-# A job's files as Courier passes them on (courier-protocol.md §4.7.1): their type, the length
+# A job's files as Courier passes them on (courier-protocol.md §4.7.4): their type, the length
 # before each frame, and the most a head or the signature's frame may hold.
 STREAM_TYPE = "application/vnd.moolakata.courier-files"
 FRAME = 8
@@ -206,7 +206,7 @@ def files(
 
 class _Reader:
     """An answer's bytes read in exact pieces as they arrive: a frame and its length, or a file
-    of a given length written as it comes (courier-protocol.md §4.7.1)."""
+    of a given length written as it comes (courier-protocol.md §4.7.4)."""
 
     def __init__(self, chunks) -> None:
         self._chunks, self._buf = iter(chunks), b""

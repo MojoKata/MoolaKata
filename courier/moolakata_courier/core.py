@@ -43,7 +43,7 @@ SETTING = re.compile(r"[A-Za-z][A-Za-z0-9.:_-]{0,99}")
 
 # A call's answer: its status, headers and body, whole, or a job's files as they arrive.
 Answer = tuple[int, dict[str, str], bytes | Iterator[bytes]]
-# A streamed answer's type (courier-protocol.md §4.7.1), and a frame's length before it.
+# A streamed answer's type (courier-protocol.md §4.7.4), and a frame's length before it.
 STREAM_TYPE = "application/vnd.moolakata.courier-files"
 FRAME = 8
 
@@ -226,7 +226,7 @@ class Courier:
 
     def _streamed(self, entry: Call, answer: Streamed, nonce: str, caller_fp: str,
                   body: bytes) -> Answer:  # fmt: skip
-        """A job's files as they arrive (courier-protocol.md §4.7.1): its head, then each file's
+        """A job's files as they arrive (courier-protocol.md §4.7.4): its head, then each file's
         bytes, then a frame holding the Courier key's signature over every byte before it, as
         an answer's is (§3.3), its time in the headers. Its outcome is kept once it has ended:
         one cut off part-way is `failed`, and the server, with no signature, takes nothing."""

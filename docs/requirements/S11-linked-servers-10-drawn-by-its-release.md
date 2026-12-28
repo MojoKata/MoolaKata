@@ -59,8 +59,9 @@
           manifest must name the release the source runs and this server's architecture, and
           that release must be one no published release carries (one ending in `-dev`,
           S17.10.2.2); anything else is refused at the file (*Must be the release doe-parents
-          runs: 1.6.0-dev.*, *Must be built for amd64, this server's architecture.*, *1.6.0 is
-          a published release: upload it with its attestation.*). A dev build serves only the
+          runs: 1.6.0-dev.*, *Must be built for amd64, this server's architecture.*, *Must be
+          uploaded with its attestation: 1.6.0 is a published release.*), every problem of the
+          file said at once. A dev build serves only the
           copy of the link it was uploaded for, since another server's build of the same
           version may differ, and is removed once that source runs another release. Activity
           records who uploaded it, and when (S11.8). It is marked with a **dev build** pill
@@ -69,7 +70,7 @@
           and when: *Uploaded by Jane on Dec 27: not a published release*.
        4. **This server's own release**, published or not, is never uploaded or downloaded: a
           source running it needs no worker of its own (S11.10.5), and an upload of it is
-          refused (*doe-parents runs this server's own release.*).
+          refused (*Not needed: doe-parents runs this server's own release.*).
     3. **Across time**: each change names the source's release and schema revision (S11.4).
        When the source runs a release this server does not have, it is fetched at once where
        downloads are allowed, so its worker is ready before the first change in the new schema

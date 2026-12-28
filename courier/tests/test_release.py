@@ -1,4 +1,4 @@
-"""Courier's release job (requirements S19.7.4, courier-protocol.md §4.7.1): a release's bundle
+"""Courier's release job (requirements S19.7.4, courier-protocol.md §4.7.4): a release's bundle
 and attestation downloaded from GitHub, which these tests stand in for, and passed on as they
 arrive, the attestation first, each with its length, signed at the end; refused plainly when
 GitHub has no such release or file, or a file is larger than one can be; cut off when what GitHub

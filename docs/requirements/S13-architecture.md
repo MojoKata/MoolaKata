@@ -200,7 +200,10 @@
       a call names is never charged for a body its holder didn't sign. A link's `join` and the
       connector's `pair` take a body of 16 KB and 64 KB at most. Each upload's
       type is checked from its content, never its name (S9.1), and an upload is held in memory,
-      never spooled to a temporary file. An import waiting for its mapping or its check (S1.3)
+      never spooled to a temporary file, but a release's bundle an admin uploads (S11.10.2.2):
+      the request's whole body, up to 1 GB, written as it arrives to the server's own folder
+      for it, as Courier's download of one is (S19.7.4), and so counted in no upload in
+      flight; one at a time for each link, its session checked before a byte is read. An import waiting for its mapping or its check (S1.3)
       counts against its user's uploads in flight while it waits: past them, the user's
       oldest waiting upload is let go, and its dialog asks for the file again. Closing the
       dialog lets its upload go at once.
