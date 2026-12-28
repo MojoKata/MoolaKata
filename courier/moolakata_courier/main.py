@@ -38,9 +38,14 @@ def cmd_serve(args) -> int:
     from .listener import Listener
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # The HTTP client logs each address it asks, which carries symbols and, for some sources,
+    # a key: Courier's log names a call's job, host and outcome only (S19.7, S19.6.4).
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     data = data_dir()
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     courier = Courier(data)
+    courier.canned = os.environ.get("MOOLAKATA_COURIER_CANNED") == "1"
     tlscert.renew(courier.tls)
     listener = Listener(courier, host(), port())
     listener.ensure()

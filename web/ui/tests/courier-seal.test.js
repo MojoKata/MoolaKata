@@ -1,15 +1,19 @@
 /// <reference lib="deno.ns" />
-// Credentials sealed for MoolaKata Courier (requirements S19.6.2): a box opens with the sealing
-// key for its setting alone and holds the host and time it was sealed with; the sealing key
-// counts only when the confirmed Courier key signed it; the time is written in whole seconds
-// of UTC.
+// Credentials sealed for MoolaKata Courier (requirements S19.6.2), through the one sealing module
+// (app/sealed.js): a box opens with the sealing key for its setting alone and holds the host and
+// time it was sealed with; the sealing key counts only when the confirmed Courier key signed it,
+// under Courier's label; the time is written in whole seconds of UTC.
 import {
-  courierSealingKeyIsSigned,
-  openForCourier,
+  b64,
+  COURIER,
+  CourierKeyUnsigned,
+  open,
+  seal,
   sealedAtNow,
   sealForCourier,
-} from '../app/courier-seal.js';
-import { b64, unb64 } from '../app/sealed.js';
+  sealingKeyIsSigned,
+  unb64,
+} from '../app/sealed.js';
 import { equal } from '../kit/tests/assert.js';
 
 const SIGNED = new TextEncoder().encode('moolakata courier sealing key\0');
@@ -32,11 +36,11 @@ Deno.test('a box opens for its setting alone, holding its host and when it was s
     value: 'hunter2',
     sealedAt: '2026-12-27T21:00:00+00:00',
   };
-  const box = await sealForCourier(c, pub);
-  equal(await openForCourier(box, pair.privateKey, 'bitcoinPassword'), c);
+  const box = await seal(JSON.stringify(c), pub, c.setting, COURIER);
+  equal(JSON.parse(await open(box, pair.privateKey, 'bitcoinPassword', COURIER)), c);
   let refused = false;
   try {
-    await openForCourier(box, pair.privateKey, 'smtpPassword');
+    await open(box, pair.privateKey, 'smtpPassword', COURIER);
   } catch {
     refused = true;
   }
@@ -56,10 +60,10 @@ Deno.test("the sealing key counts only signed by the Courier key, under Courier'
   message.set(SIGNED, 0);
   message.set(raw, SIGNED.length);
   const sig = b64(new Uint8Array(await crypto.subtle.sign('Ed25519', courier.privateKey, message)));
-  equal(await courierSealingKeyIsSigned(pub, courierPub, sig), true);
+  equal(await sealingKeyIsSigned(pub, courierPub, sig, COURIER), true);
   const { pub: other } = await sealing();
-  equal(await courierSealingKeyIsSigned(other, courierPub, sig), false);
-  equal(await courierSealingKeyIsSigned(pub, 'AAAA', sig), false);
+  equal(await sealingKeyIsSigned(other, courierPub, sig, COURIER), false);
+  equal(await sealingKeyIsSigned(pub, 'AAAA', sig, COURIER), false);
   // The connector's label signs nothing for Courier.
   const connector = new TextEncoder().encode('moolakata connector sealing key\0');
   const theirs = new Uint8Array(connector.length + raw.length);
@@ -68,7 +72,20 @@ Deno.test("the sealing key counts only signed by the Courier key, under Courier'
   const wrong = b64(
     new Uint8Array(await crypto.subtle.sign('Ed25519', courier.privateKey, theirs)),
   );
-  equal(await courierSealingKeyIsSigned(pub, courierPub, wrong), false);
+  equal(await sealingKeyIsSigned(pub, courierPub, wrong, COURIER), false);
+  // Nor is anything sealed to it: the section says why.
+  let refused = null;
+  try {
+    await sealForCourier(
+      { courierKey: courierPub, sealingKey: pub, sealingSignature: wrong },
+      'bitcoinPassword',
+      'node.lan',
+      'hunter2',
+    );
+  } catch (e) {
+    refused = e;
+  }
+  equal(refused instanceof CourierKeyUnsigned, true);
 });
 
 Deno.test('a box is timed in whole seconds of UTC', () => {

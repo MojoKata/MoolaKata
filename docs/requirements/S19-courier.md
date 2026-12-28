@@ -250,7 +250,10 @@ takes back only a plain answer it checks.
       quote's moment with its delay; or that the source does not list it, or knows no close of
       it (S4.2.2). What the source's limits hold back is answered `limited`, with when they
       allow more, so the server moves on to the next source as S4.4 says; Courier answers
-      within a minute and never waits on a limit. The server takes a value only for a symbol
+      within a minute and never waits on a limit, and what its minute does not reach is
+      answered *not asked*, for the server to ask again. The server asks for many symbols of
+      one source in a call. A source's key is the setting `priceKey:<source>`, sealed for the
+      source's first host. The server takes a value only for a symbol
       and class it asked for, a price above zero within its column's places (S14.3), and a
       time inside what it asked and not in the future, and stores it as the source's.
    2. **Bitcoin** (S1.6): the server derives each wallet's addresses from its keys (S1.6.1)

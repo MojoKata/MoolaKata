@@ -3445,12 +3445,22 @@ SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</
 
 // Settings › Prices (S4.2.3, S16.6): the sources added, in their order of preference, never
 // sorted; below them the symbols no source knows. Each a list on the grid (S12.20).
-const PRICE_SOURCES = [['CBOE delayed quotes', 'Stocks, ETFs, options · unofficial, 15 min delayed', 'none needed', 'Oct 11, 6:15 PM · 41 closes, 5 contracts', true, ''], ['Tiingo', 'Mutual funds · fallback for stocks and ETFs', 'set', 'Oct 11, 6:40 PM · 6 closes', true, ''], ['Coinbase', 'Crypto, major coins · gold (PAXG)', 'none needed', 'Oct 11, 6:02 PM · 4 coins', true, ''], ['Massive', 'Options · end of day · fallback', 'not set', '—', false, ''], ['Stub (dev)', 'Everything · random walks', '—', 'off outside dev', false, 'dev']];
+const PRICE_SOURCES = [['CBOE delayed quotes', 'Stocks, ETFs, options · unofficial, 15 min delayed', 'none needed', 'Oct 11, 6:15 PM · 41 closes, 5 contracts', true, ''], ['Tiingo', 'Mutual funds · fallback for stocks and ETFs', 'set', 'Oct 11, 6:40 PM · 6 closes', true, '', 'api.tiingo.com'], ['Coinbase', 'Crypto, major coins · gold (PAXG)', 'none needed', 'Oct 11, 6:02 PM · 4 coins', true, ''], ['Massive', 'Options · end of day · fallback', 'not set', '—', false, '', 'api.polygon.io'], ['Stub (dev)', 'Everything · random walks', '—', 'off outside dev', false, 'dev']];
+// A price source's key (S4.2.3, S19.6.2): none needed; set, its host in its tooltip; waiting
+// for Courier to take it; or not set, Set Key off while no Courier is confirmed.
+function keyCell(r) {
+  if (r[2] === 'none needed' || r[2] === '—') return `<span class="dim">${r[2]}</span>`;
+  const off = state.noCourier ? 'Pair and confirm Courier first: Settings › Courier.' : '';
+  const change = act('change', off, 'linklike small', 'data-act="dlg" data-v="sourceKey"');
+  if (r[2] === 'set' && state.keyWaiting) return `${statePill('waiting', `Sealed Oct 12, 9:58 PM by Jane Doe for ${r[6]} only: waiting for Courier to take it.`, 'info')} ${change}`;
+  if (r[2] === 'set') return `<span class="pill ok" tabindex="0" title="${esc(`set Oct 2, 8:14 PM by Jane Doe · sealed for ${r[6]} only`)}">${icon('lock')} set</span> ${change}`;
+  return act('Set Key', off, 'btn sm', 'data-act="dlg" data-v="sourceKey"');
+}
 const SRC_COLS = [
   { id: 'source', h: 'Source', kind: 'text', fv: (r) => r[0], cell: (r) => `<b>${r[0]}</b> ${r[5] ? '<span class="pill bad">dev</span>' : ''}` },
   // What a source serves and its last run wrap, as they did in the table.
   { id: 'serves', h: 'Serves', cls: 'small dim', kind: 'text', fv: (r) => r[1], cell: (r) => `<div style="white-space:normal;min-width:140px">${r[1]}</div>` },
-  { id: 'key', h: 'Key', cls: 'small', cell: (r) => (r[2].startsWith('set') ? `<span class="pill ok">${icon('lock')} ${r[2]}</span>` : `<span class="dim">${r[2]}</span>`) },
+  { id: 'key', h: 'Key', cls: 'small', cell: (r) => keyCell(r) },
   { id: 'run', h: 'Last Run', cls: 'small dim', cell: (r) => `<div style="white-space:normal;min-width:120px">${r[3]}</div>` },
   { id: 'enabled', h: 'Enabled', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: (r) => (r[4] ? 'Yes' : 'No'), cell: (r) => sw(r[4]) },
 ];
@@ -3497,9 +3507,9 @@ function courierPill() {
 // The hosts Courier reaches, gathered from each source's settings (S19.9): [host, what sets it,
 // where, last call, tone, outcome, why].
 const COURIER_HOSTS = [
-  ['cdn.cboe.com', 'CBOE delayed quotes', 'prices', '6:02 PM', 'ok', 'ok', '226 closes.'],
+  ['cdn-api.cboe.com', 'CBOE delayed quotes', 'prices', '6:02 PM', 'ok', 'ok', '226 closes.'],
   ['api.tiingo.com', 'Tiingo', 'prices', '6:04 PM', 'ok', 'ok', '14 closes; the key is set for this host.'],
-  ['api.coinbase.com', 'Coinbase', 'prices', '9:30 PM', 'ok', 'ok', '2 quotes.'],
+  ['api.exchange.coinbase.com', 'Coinbase', 'prices', '9:30 PM', 'ok', 'ok', '2 quotes.'],
   ['192.168.1.20:50002', 'Electrum server', 'crypto', '9:12 PM', 'ok', 'ok', 'Block 919,402; its certificate is the one trusted.'],
   ['smtp.fastmail.com:587', 'Email (SMTP)', 'email', '9:31 PM', 'warn', 'trying again', 'The SMTP server did not answer.'],
   ['github.com', 'Downloads for doe-parents', 'links', 'Oct 12', 'ok', 'ok', 'MoolaKata 0.1.0, checked against its attestation here.'],
@@ -3551,7 +3561,7 @@ SCREENS.settings = () => {
   const secs = SETTINGS_SECS;
   const s = state.settings;
   let body = '';
-  if (s === 'prices') body = `<div class="card"><h3>Price Sources<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="addSource">${icon('plus')} Add Source</button></h3>
+  if (s === 'prices') body = `<div class="card"><h3>Price Sources${state.noCourier ? ` <span data-help="no-courier">${statePill('no Courier', 'Sources that call out are fetched by MoolaKata Courier, and none is paired: none of them is asked, and no key can be set. Pair one in Settings › Courier.', 'warn')}</span>` : ''}<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="addSource">${icon('plus')} Add Source</button></h3>
     ${state.noSource ? '<div class="empty">No sources yet</div>' : `${dgrid({ key: 'price-sources', cols: SRC_COLS, rows: PRICE_SOURCES, id: (r) => r[0], name: (r) => r[0], empty: 'No sources yet' })}`}
     ${state.unknownSymbol || state.unknownElsewhere ? `<h3 class="mt" data-help="symbols-no-source-knows">Symbols No Source Knows</h3>${state.unknownSymbol ? dgrid({ key: 'unknown-symbols', cols: UNKNOWN_COLS, rows: [['VTIX', 'equity', 'Oct 2, 6:15 PM', '2026-10-02']], id: (r) => r[0], empty: 'No symbols' }) : ''}<p class="small dim">${state.unknownSymbol ? 'and 2 more' : '2'} in unshared accounts</p>` : ''}
     <div class="row mt">${field('Daily refresh at', inp('6:00 PM Eastern'))}${field('Watchlist quotes every', withWords(inp('2h', 'ex: 2h', 'duration'), [['min', '15m', 'Min: 15m'], ['default', '2h', 'Use the default: 2h'], ['max', '1d', 'Max: 1d']]))}</div>
@@ -4233,6 +4243,7 @@ DIALOGS.btcModels = (d, noPrice = !!state.noBtcPrice) => {
 DIALOGS.addSource = () => ({ title: 'Add Price Source', body: `${field('Source', sel(['Tiingo · stocks, ETFs, mutual funds · free key', 'Massive · options · free key', 'Coinbase · crypto · no key', 'CBOE delayed quotes · stocks, ETFs, options · no key · unofficial'], 'Tiingo · stocks, ETFs, mutual funds · free key'))}
   ${field('API key', inp('', '', 'secret'))}<div style="margin:-6px 0 12px"><a>Get a free key</a></div>
   <p class="small dim">Terms checked Oct 2026: 500 symbols a month and 50 requests an hour on the free plan.</p>`, ok: 'Save', note: 'Sealed with Courier’s key 7a3e 19d0 c4b2 66f1, for api.tiingo.com only.' });
+DIALOGS.sourceKey = () => ({ title: 'Tiingo’s Key', body: `<p class="small" data-help="key-sealed-for" style="margin:0 0 12px">Sealed for <b class="mono">api.tiingo.com</b> only</p>${field('API key', inp('', '', 'secret'))}<div style="margin:-6px 0 12px"><a>Get a free key</a></div>`, ok: 'Save', cancel: 'Discard' });
 DIALOGS.newProjection = () => ({ title: 'New Projection', body: `<div class="field"><label>Goal type</label><div class="seg"><button class="on" data-act="seg">Retirement</button><button data-act="seg">Education</button><button data-act="seg">Savings target</button></div></div>
   ${field('Name', inp(''))}${field('Built on', sel(['Portfolio: Retirement', 'Portfolio: All my accounts', 'Choose accounts…', 'Typed amount…'], 'Portfolio: Retirement'))}${field('Who', sel(['John & Jane (couple)', 'Jane Doe', 'John Doe'], 'John & Jane (couple)'))}`, ok: 'Save' });
 DIALOGS.makeActive = (d) => { const x = PROJ.find((p) => p.id === d.p) || PROJ[1]; const cur = PROJ.find((p) => p.active && !p.sharedBy && p.type === x.type && (x.type === 'savings' ? p.on === x.on : p.subject === x.subject)); return { title: `Make “${x.name}” Active?`, body: cur ? (x.type === 'savings' ? `<p style="margin-top:0"><b>${cur.name}</b> is active on ${x.on}.</p><p>Make ${x.name} active instead? Its tracking ends, and it stays as a scenario.</p>` : `<p style="margin-top:0"><b>${cur.name}</b> is the active plan for the same ${x.type === 'education' ? 'beneficiary' : 'people'}.</p><p>Make ${x.name} active instead? Its tracking ends, and it stays as a scenario.</p>`) : '', ok: 'Make Active' }; };
@@ -5532,11 +5543,13 @@ const GUIDES = {
     <h2 id="h-idle-timeout">Idle timeout</h2><p>How long a session lasts without use before you are signed out: a duration such as <code>8h</code>, <code>30d</code> or <code>2w 3d</code>, largest unit first, shown back that way. <code>1h</code> to <code>1w</code>, <code>8h</code> by default; <b>min</b>, <b>default</b> and <b>max</b> fill those in, and a blank, or one outside the range, is refused at Save.</p><h2 id="h-minimum-length">Minimum length</h2><p>12 by default, 8 to 128. The other rules are fixed: at most 1,024 characters, and none of the most common passwords; no character classes and no expiry.</p>
     <h2 id="h-allowed-email-domains">Allowed email domains</h2><p>Limits sign-up requests to these domains, separated by commas; requests from other domains are refused.</p>
     <h2 id="h-price-sources">Price Sources</h2><p>Where daily prices come from: free sources, each serving some classes of instrument. Free, daily closes. The order is the preference for each class: the first enabled source for a class is used, the next if it fails. Every price shows its source and date. Sources are listed in the order they were added. <b>Add Source</b> picks from those MoolaKata ships; a source added comes last for each class it serves, first for a class no other serves.</p><p>A new server has none: until one is enabled, nothing is priced, the header reads <b>No price source</b>, and the benchmark charts have no prices yet.</p>
+    <h2 id="h-no-courier">Courier’s state</h2><p>Every source that calls out is fetched by MoolaKata Courier. <b>no Courier</b>: none is paired; <b>unconfirmed</b>: one is paired and an admin has not confirmed it yet. Either way no source Courier fetches is asked, and no key can be set, until one is confirmed in Settings › Courier. Typed prices go on as ever.</p>
     <h2 id="h-symbols-no-source-knows">Symbols No Source Knows</h2><p>Held symbols that every enabled source serving their kind was asked for at the last daily refresh, and none knew: a typing mistake, or a fund the sources do not list. Each leaves the list once a source gives it a price, or once nobody holds it. Only symbols in accounts you can see, and the benchmarks, are named; the rest are counted, as <i>in unshared accounts</i>: accounts not shared with you.</p>
     <h2 id="h-daily-refresh-at">Daily refresh at</h2><p>When the day’s closes are fetched, after the US market close.</p>
     <h2 id="h-watchlist-quotes-every">Watchlist quotes every</h2><p>How often the instruments on Watchlists are quoted through the day, by the enabled sources that need no key: stocks and ETFs while the US market is open and once after it closes, coins at any hour. A duration such as <code>2h</code> or <code>45m</code>, in steps of 15 minutes, from <code>15m</code> to <code>1d</code>; <code>2h</code> by default. Nothing else is quoted: holdings and charts stay on daily closes.</p>
     <h2 id="h-source">Source</h2><p>An integration MoolaKata ships: what it serves, and whether it needs a key.</p>
-    <h2 id="h-api-key">API key</h2><p>For a source that needs one. Most offer a free key: <b>Get a free key</b> opens the source’s page for one. It is sealed in this browser for Courier, which fetches the source’s prices and sends the key to that source’s host alone; this server stores only the sealed box until Courier takes it, and never shows the key again.</p>
+    <h2 id="h-api-key">API key</h2><p>For a source that needs one. Most offer a free key: <b>Get a free key</b> opens the source’s page for one. It is sealed in this browser for Courier, which fetches the source’s prices and sends the key to that source’s host alone; this server stores only the sealed box until Courier takes it, and never shows the key again: <b>set</b>, with when, by whom and the host it is sealed for; <b>waiting</b> until Courier takes it; <b>refused</b> when Courier could not open it or holds one sealed after it: set it again.</p>
+    <h2 id="h-key-sealed-for">Sealed for</h2><p>The one host Courier will ever send a source’s key to: the source’s own. It is sealed with the key, so nothing changed later can send it elsewhere.</p>
     <h2>Valued without a Source</h2><p>529 portfolios, 401(k) trusts and individual bonds have no free ticker. Their value comes from a statement, an import or a bank-sync balance. A statement’s value is marked <i>stale</i> once the account’s next statement is overdue.</p>
     <h2 id="h-linked-servers">Linked Servers</h2><p>Other MoolaKata servers that share read-only with this one. <b>Invite Server</b> makes a code to give the other server’s admin alone: it holds this server’s link address, its key’s fingerprint and a one-time secret, and works once, for 24 hours. When they enter it, their server shows up here as a <b>request</b> with its fingerprint: compare fingerprints with them (by phone, in person) before approving. The code carries this server’s certificate as read at its link address, or, when that cannot be reached and this server serves HTTPS itself, the one it serves. When neither can be read, no code is made, since it would carry no key for the other server to pin: the dialog says <i>This server cannot read its own certificate at its link address</i>, and the link address below is the one to check. A paused link shows <b>paused</b>, until when in its tooltip; one that cannot be reached shows <b>unreachable</b>, since when in its tooltip. One that answers, but whose data this server refuses (a list of users that does not fit, a change that does not check), shows <b>refusing</b>, what was refused and why in its tooltip, and admins are alerted at once; it clears at the first exchange that takes all it sends. A change the copy’s own release cannot apply is refusing too: the other server is told why at the next exchange, and everything is asked for once; if that fails as well, the copy stays as it was until the other server runs another release, sends something new, or you press <b>Pull Now</b>. One that refuses what this server sent shows <b>refused by</b> its name, its reason in the tooltip, and admins are alerted at once; it clears once the other server takes what this one sends.</p>
     <h2 id="h-link-code">Link code</h2><p>From the other server’s admin. Valid once, for 24 hours. MoolaKata connects to the address in the code, checks that server’s key against the fingerprint in it, and sends this server’s address and key; their admin approves it.</p>
@@ -5778,6 +5791,7 @@ const HELP_ALIAS = {
   statementShort: 'account',
   statementRefused: 'transactions',
   addSource: 'settings',
+  sourceKey: 'settings',
   btcModels: 'profile',
   btcModelsNoPrice: 'profile',
   newProjection: 'projections',
@@ -6465,6 +6479,7 @@ const MOCK_DIALOGS= [
   ['btcModels', 'Bitcoin models'],
   ['btcModelsNoPrice', 'Bitcoin models: no bitcoin price yet'],
   ['addSource', 'Add price source'],
+  ['sourceKey', 'A price source’s key'],
   ['statementImport', 'Import a statement (PDF)'],
   ['statementLoan', 'Import a loan’s statement (a line before the loan starts)'],
   ['statementShort', 'Import a statement that comes up short (Import anyway)'],
@@ -6612,6 +6627,8 @@ function dialogGroup(name) { return GUIDE_GROUP[HELP_ALIAS[name] || name] || 'Da
 const MOCK_STATES = [
   ['stale', 'Prices stale', 'States', () => state.stale, (v) => { state.stale = v; }],
   ['no-source', 'No price source enabled (a new server)', 'States', () => !!state.noSource, (v) => { state.noSource = v; }],
+  ['no-courier', 'No Courier paired: Settings › Prices says so', 'Settings', () => !!state.noCourier, (v) => { state.noCourier = v; }],
+  ['key-waiting', 'A price source’s key waiting for Courier (Settings › Prices)', 'Settings', () => !!state.keyWaiting, (v) => { state.keyWaiting = v; }],
   ['privacy', 'Privacy mode', 'States', () => state.privacy, (v) => { state.privacy = v; }],
   ['update', 'Update available', 'States', () => state.update, (v) => { state.update = v; }],
   ['tour', 'Tour: Find uses of Pet › Dog', 'Budgets', () => !!state.tour, (v) => { state.tour = v ? 'uses' : null; }],

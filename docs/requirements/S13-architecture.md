@@ -365,7 +365,7 @@
       3. with the current one, it is applied and the version goes up with what it changed.
 
       Pure relations, two keys and nothing of their own (a user in a group), have no
-      version. A secret (a password, a price source's key) is
+      version. A secret (a password) is
       written with the record it belongs to, a setting's among them, and never read back. A
       test walks every route and fails when a change skips its version or a `DELETE` answers
       another shape.

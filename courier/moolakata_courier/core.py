@@ -77,6 +77,8 @@ class Courier:
         self.last: dict[str, dict] = {}
         # Set when the last unlock's key opened no store (S19.4.3), until one does.
         self.wrong_key = False
+        # Dev mode's Courier answers from canned feeds and calls nothing out (S19.10.2).
+        self.canned = False
         self._lock = threading.RLock()
         # Told when the certificate is made or forgotten, so the listener starts or stops.
         self.changed: Callable[[], None] = lambda: None

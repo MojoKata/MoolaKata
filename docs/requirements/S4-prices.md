@@ -11,7 +11,8 @@
    1. **What a source declares**: its name, the instrument classes it serves, the hosts it
       reaches, whether it needs an **API key** (and where to get a free one), its rate limits,
       and the terms it was written against, with the date. The server knows each source by
-      what it declares, which Courier sends it.
+      the same declaration, kept beside Courier's provider and held to it by a test; a source
+      that makes no call (typed prices, dev mode's stub) is the server's alone.
    2. **What it does**: the latest close of some symbols, or a symbol's daily closes over a
       range of dates, each answered in Courier's one plain shape (symbol, class, price, time
       and source, S19.7.1), or an answer that it does not list the symbol. A source that quotes
@@ -25,9 +26,11 @@
       that finds it no longer held or watched, or has no source to ask; a source that fails leaves it as it was. An option's ticker
       and a metal's proxy are MoolaKata's own and never recorded.
    3. **Settings › Prices** lists the sources added, in the order they were added, each with
-      its classes, whether it is enabled, its key (*set*, with when and by whom; a key is
-      sealed in the browser for Courier, which keeps it bound to the source's host, S19.6),
-      its order of preference per class, its last run and its last error, and
+      its classes, whether it is enabled, its key (a key is sealed in the browser for
+      Courier, which keeps it bound to the source's host, S19.6: *set*, with when, by whom and
+      the one host it is sealed for; *waiting* until Courier takes it; *refused* when Courier
+      could not open it or holds a newer one), its order of preference per class, its last run
+      and its last error, and
       below them **Symbols No Source Knows**
       (S4.2.2): each symbol priced for an account the admin can see (what it holds, an open
       option's underlying or deliverable parts, a spot metal's spot) or as a benchmark, its
@@ -41,6 +44,10 @@
       a source that fetches is enabled, nothing is priced: the header's price status reads
       *No price source*, its tip saying an admin adds one in Settings › Prices, and for an
       admin it links there (S12.5); a benchmark chart says it has no prices yet (S5.2.1).
+      Until a Courier is paired and confirmed (S19.5), no source Courier fetches is asked and
+      no key can be set: the section says so beside its heading (*no Courier*, or
+      *unconfirmed* while a pairing waits for an admin's **Confirm**), Set Key is off with why
+      in its tooltip, and only the sources that make no call price anything (S19.10.3).
 3. **Starting sources**, chosen for being free and daily. Their terms change, so each is
    checked again when a release ships.
 

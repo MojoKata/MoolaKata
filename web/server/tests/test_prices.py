@@ -5,6 +5,7 @@ from decimal import Decimal as D
 
 import pytest
 from conftest import ADMIN_PW, NUDGES, make_user, sign_in
+from couriers import confirmed, seal_key
 from edits import change, create, make, remove, saved
 from sqlalchemy import func, select
 
@@ -14,30 +15,14 @@ from moolakata.ledger.types import investing
 from moolakata.prices import SOURCES, SourceError, TickerSource, register
 from moolakata.prices import refresh as pricing
 from moolakata.prices.base import Ref
-from moolakata.prices.coinbase import Coinbase
 from moolakata.prices.stub import Stub, walk
 from moolakata.prices.tiingo import Tiingo
 from moolakata.store.entities.accounts import Account
 from moolakata.store.entities.prices import Price, PriceSource, TypedPrice
 from moolakata.store.repos import ledger as repo
+from moolakata.tasks import Later
 
 TODAY = dt.date.today()
-
-
-class FakeResponse:
-    def __init__(self, status):
-        self.status_code = status
-
-
-class FakeClient:
-    def __init__(self, answers):
-        self.answers = answers
-        self.calls = []
-
-    def get_bytes(self, url, **kw):
-        self.calls.append((url, kw))
-        status, body = self.answers(url)
-        return FakeResponse(status), json.dumps(body).encode()
 
 
 def test_stub_is_repeatable_and_waits_for_the_close():
@@ -45,70 +30,13 @@ def test_stub_is_repeatable_and_waits_for_the_close():
     # The clock held on TODAY: a run crossing midnight UTC would otherwise end a day later.
     clock.fix(dt.datetime.combine(TODAY, dt.time(21), dt.UTC))
     try:
-        rows = Stub(None, None).history(
-            Ref("i", "VTI", "etf"), TODAY - dt.timedelta(days=10), TODAY
-        )
-        crypto = Stub(None, None).history(
-            Ref("i", "BTC", "crypto"), TODAY - dt.timedelta(days=3), TODAY
-        )
+        rows = Stub().history(Ref("i", "VTI", "etf"), TODAY - dt.timedelta(days=10), TODAY)
+        crypto = Stub().history(Ref("i", "BTC", "crypto"), TODAY - dt.timedelta(days=3), TODAY)
     finally:
         clock.fix(None)
     assert rows and rows[-1][0] < TODAY
     assert all(d.weekday() < 5 for d, _ in rows)
     assert crypto[-1][0] == TODAY
-
-
-def test_tiingo_reads_closes_and_sends_its_key_in_a_header():
-    client = FakeClient(
-        lambda url: (
-            200,
-            [
-                {"date": "2026-10-08T00:00:00.000Z", "close": 250.5},
-                {"date": "2026-10-09T00:00:00.000Z", "close": 251.25},
-            ],
-        )
-    )
-    rows = Tiingo(client, "secret-key").history(
-        Ref("i", "VTI", "etf"), dt.date(2026, 10, 8), dt.date(2026, 10, 9)
-    )
-    assert rows == [(dt.date(2026, 10, 8), D("250.5")), (dt.date(2026, 10, 9), D("251.25"))]
-    url, kw = client.calls[0]
-    assert "secret-key" not in url and kw["headers"]["Authorization"] == "Token secret-key"
-    with pytest.raises(SourceError, match="refused the key"):
-        Tiingo(FakeClient(lambda u: (401, {})), "bad").history(Ref("i", "VTI", "etf"), TODAY, TODAY)
-    with pytest.raises(SourceError, match="needs its API key"):
-        Tiingo(client, None).history(Ref("i", "VTI", "etf"), TODAY, TODAY)
-
-
-def test_coinbase_pages_daily_candles():
-    def answers(url):
-        return 200, [
-            [int(dt.datetime(2026, 1, 2, tzinfo=dt.UTC).timestamp()), 1, 2, 1, 98000.5, 10]
-        ]
-
-    client = FakeClient(answers)
-    rows = Coinbase(client, None).history(
-        Ref("i", "BTC", "crypto"), dt.date(2025, 1, 1), dt.date(2026, 1, 31)
-    )
-    assert rows == [(dt.date(2026, 1, 2), D("98000.5"))]
-    assert len(client.calls) == 2  # 300 days a call
-
-
-def test_coinbase_leaves_out_todays_open_candle():
-    def stamp(day):
-        return int(dt.datetime.combine(day, dt.time(), dt.UTC).timestamp())
-
-    yesterday = TODAY - dt.timedelta(days=1)
-    client = FakeClient(
-        lambda url: (200, [[stamp(TODAY), 1, 2, 1, 101.0, 1], [stamp(yesterday), 1, 2, 1, 99.5, 1]])
-    )
-    clock.fix(dt.datetime.combine(TODAY, dt.time(21), dt.UTC))
-    try:
-        rows = Coinbase(client, None).history(Ref("i", "BTC", "crypto"), yesterday, TODAY)
-    finally:
-        clock.fix(None)
-    assert rows == [(yesterday, D("99.5"))]
-    assert f"end={yesterday.isoformat()}T23:59:59Z" in client.calls[0][0]
 
 
 @register
@@ -274,30 +202,42 @@ def test_price_sources_in_settings(admin_client, server):
     [tiingo] = [s for s in view["available"] if s["name"] == "tiingo"]
     assert tiingo == {
         "name": "tiingo", "label": "Tiingo", "classes": ["equity", "etf", "mutual-fund"],
-        "needsKey": True, "keyUrl": Tiingo.key_url, "terms": Tiingo.terms,
+        "needsKey": True, "keyUrl": Tiingo.key_url, "keyHost": "api.tiingo.com",
+        "keySetting": "priceKey:tiingo", "terms": Tiingo.terms,
         "termsChecked": Tiingo.terms_checked.isoformat(), "fetches": True,
         "hosts": ["api.tiingo.com"],
     }  # fmt: skip
-    assert view["refreshTime"] == "18:00"
+    assert view["refreshTime"] == "18:00" and view["courier"] == "none"
     r = make(admin_client, "Src", name="tiingo")
     assert r.status_code == 200
     src = r.json()
     assert src["enabled"] is False and src["needsKey"] and src["key"] is None
     r = change(admin_client, "Src", src, enabled=True)
     assert r.json()["errors"][0]["code"] == "key-needed"
-    r = change(admin_client, "Src", src, apiKey="abcdef0123456789", enabled=True)
-    row = saved(r)
-    assert row["enabled"] and row["key"]["setBy"] == "Ada Admin"
-    assert "abcdef0123456789" not in r.text
+    # Its key is sealed in the browser for Courier, once one is confirmed (S19.6.2).
+    assert seal_key(admin_client, "tiingo", "api.tiingo.com").json()["code"] == "not-confirmed"
+    confirmed(server)
+    assert admin_client.get("/ui/api/price-sources").json()["courier"] == "ready"
+    r = seal_key(admin_client, "tiingo", "api.tiingo.example")
+    assert (r.status_code, r.json()["code"]) == (422, "host-changed")
+    assert seal_key(admin_client, "tiingo", "api.tiingo.com").status_code == 200
+    row = saved(change(admin_client, "Src", src, enabled=True))
+    assert row["enabled"] and row["key"]["sealedBy"] == "Ada Admin"
+    assert row["key"]["waiting"] is True and row["key"]["host"] == "api.tiingo.com"
+    # The server reaches no price source: Courier does (S13.5, S19.7.1).
     with pytest.raises(Exception, match="not a host"):
-        server.guard.check("api.exchange.coinbase.com", 443)
+        server.guard.check("api.tiingo.com", 443)
     assert make(admin_client, "Src", name="tiingo").status_code == 409
     assert make(admin_client, "Src", name="stub").status_code == 422
     assert remove(admin_client, "Src", row).status_code == 200
-    from moolakata.store.repos import secrets as secret_repo
+    from moolakata.store.entities.courier import CourierCredential
 
     with server.db.read(unscoped="test") as s:
-        assert secret_repo.info(s, "PriceSource", src["id"], "apiKey") is None
+        [c] = s.scalars(select(CourierCredential)).all()
+        assert c.deleted and c.sealedBox is None
+    # A source not added takes no key.
+    r = seal_key(admin_client, "tiingo", "api.tiingo.com")
+    assert (r.status_code, r.json()["code"]) == (422, "host-changed")
 
 
 def test_typed_prices_win_and_only_for_holders(server):
@@ -352,69 +292,6 @@ def test_a_server_that_holds_nothing_has_no_stale_prices(admin_client, server):
     assert admin_client.get("/ui/api/prices/status").json()["stale"] is False
     attention = admin_client.get("/ui/api/dashboard").json()["attention"]
     assert all(a["kind"] != "stale-prices" for a in attention)
-
-
-def test_cboe_marks_options_from_one_chain_per_underlying():
-    """CBOE's delayed quotes (S4.5): a chain fetched once marks every contract on it, at the
-    middle of the bid and the ask; SPX contracts are found under SPXW too."""
-    from pathlib import Path
-
-    from moolakata.prices.cboe import Cboe
-
-    chains = json.loads((Path(__file__).parent / "fixtures" / "cboe-chains.json").read_text())
-    client = FakeClient(lambda u: (200, chains[u.rsplit("/", 1)[-1].removesuffix(".json")]))
-    src = Cboe(client, None)
-    day = dt.date(2026, 10, 14)
-    start, end = day - dt.timedelta(days=5), day
-    leap = src.history(Ref("a", "O:AAPL270115C00230000", "option"), start, end)
-    assert leap == [(day, D("115.55"))]  # bid 114.30, ask 116.80
-    assert src.history(Ref("b", "O:AAPL261014C00245000", "option"), start, end) == [
-        (day, D("97.88"))  # (96.10 + 99.65) / 2 = 97.875, to the even cent
-    ]
-    weekly = src.history(Ref("c", "O:SPX261027C07570000", "option"), start, end)
-    assert weekly == [(day, D("183.05"))]
-    assert src.history(Ref("w", "O:SPXW261027C07570000", "option"), start, end) == weekly
-    assert src.history(Ref("d", "O:AAPL270115C00999000", "option"), start, end) == []
-    assert [u for u, _ in client.calls] == [
-        "https://cdn-api.cboe.com/api/global/delayed_quotes/options/AAPL.json",
-        "https://cdn-api.cboe.com/api/global/delayed_quotes/options/_SPX.json",
-    ]
-    # A chain older than the range asked for gives nothing.
-    assert (
-        src.history(Ref("a", "O:AAPL270115C00230000", "option"), end + dt.timedelta(1), end) == []
-    )
-
-
-def test_cboe_prices_listed_stocks_and_waits_for_the_close():
-    """Stocks and ETFs from CBOE (S4.3): daily closes for a backfill, and the day's close from
-    the quote only once the market has closed; a symbol it doesn't list goes to the next
-    source."""
-    from pathlib import Path
-
-    from moolakata.prices.cboe import Cboe
-
-    answers = json.loads((Path(__file__).parent / "fixtures" / "cboe-listed.json").read_text())
-
-    def answer(url):
-        key = url.split("/delayed_quotes/", 1)[1].removesuffix(".json")
-        return (200, answers[key]) if key in answers else (403, {})
-
-    tsla = Ref("t", "TSLA", "equity")
-    start, day = dt.date(2026, 10, 1), dt.date(2026, 10, 14)
-    try:
-        # 2:00 PM Eastern: the history only, up to yesterday's close.
-        clock.fix(dt.datetime(2026, 10, 14, 18, 0, tzinfo=dt.UTC))
-        rows = Cboe(FakeClient(answer), None).history(tsla, start, day)
-        assert rows[-1] == (dt.date(2026, 10, 13), D("375.23")) and len(rows) == 7
-        # 8:00 PM Eastern: today's close from the quote.
-        clock.fix(dt.datetime(2026, 10, 15, 0, 0, tzinfo=dt.UTC))
-        rows = Cboe(FakeClient(answer), None).history(tsla, start, day)
-        assert rows[-1] == (day, D("367.16")) and len(rows) == 8
-    finally:
-        clock.fix(None)
-    with pytest.raises(SourceError, match="does not list VFIAX"):
-        Cboe(FakeClient(answer), None).history(Ref("f", "VFIAX", "etf"), start, day)
-    assert "mutual-fund" not in Cboe.classes
 
 
 def test_an_options_underlying_is_priced_held_or_not(server):
@@ -537,6 +414,9 @@ def _d(month, day, year=2026):
 
 CALLS: list = []  # each history asked of a recording source: (source, ref, start, end)
 ANSWERS: dict = {}  # what a recording source answers for a symbol: closes, or an exception
+# The calls a recording source has left before its limits hold it back for an hour, as
+# Courier answers a provider's limits (S19.7.1); none named: no limit.
+LEFT: dict = {}
 
 
 @register
@@ -546,7 +426,10 @@ class Recorder(TickerSource):
     classes = frozenset({"equity", "etf", "crypto", "option"})
 
     def history(self, ref, start, end):
-        self.wait()
+        if self.name in LEFT:
+            if LEFT[self.name] <= 0:
+                raise Later(self.name, 3600.0)
+            LEFT[self.name] -= 1
         CALLS.append((self.name, ref, start, end))
         answer = ANSWERS.get(ref.symbol, [])
         if isinstance(answer, BaseException):
@@ -561,7 +444,6 @@ class Keyed(Recorder):
     classes = frozenset({"etf"})
     needs_key = True
     hosts = ("keyed.test",)
-    limits = ((2, 3600.0),)
 
 
 @register
@@ -591,10 +473,12 @@ def monday():
     clock.fix(MONDAY)
     CALLS.clear()
     ANSWERS.clear()
+    LEFT.clear()
     yield
     clock.fix(None)
     CALLS.clear()
     ANSWERS.clear()
+    LEFT.clear()
 
 
 class Rows:
@@ -792,8 +676,27 @@ def test_the_sources_in_use_and_their_order_for_a_class(server, monday):
         assert {x.id for x in dev} == {unranked.id, second.id, first.id, hosted.id}
         assert {x.id for x in pricing.enabled(s, False)} == {unranked.id, second.id}
         assert [x.id for x in pricing.for_class(dev, "etf")] == [first.id, second.id, unranked.id]
-        assert pricing.hosts(s, True) == ["dev.test", "keyed.test"]
-        assert pricing.hosts(s, False) == ["keyed.test"]
+        assert pricing.asked(s, True) == dev  # none of them Courier's
+
+
+def test_a_source_courier_fetches_is_asked_only_once_a_courier_is_confirmed(server, monday):
+    """S19.7.1, S19.10.3: with no Courier paired, or one paired and not confirmed, a refresh
+    asks only the sources that answer here."""
+    with server.db.tx(unscoped="test") as s:
+        r = Rows(s)
+        rec, cboe = r.source("recorder-test"), r.source("cboe")
+    with server.db.read(unscoped="test") as s:
+        assert [x.id for x in pricing.asked(s, False)] == [rec.id]
+    courier_id = confirmed(server, confirmedAt=None, confirmedById=None)
+    with server.db.read(unscoped="test") as s:
+        assert [x.id for x in pricing.asked(s, False)] == [rec.id]
+    with server.db.tx(unscoped="test") as s:
+        from moolakata.store.entities.courier import Courier
+
+        row = s.get(Courier, courier_id)
+        row.confirmedAt, row.confirmedById = MONDAY, SYSTEM
+    with server.db.read(unscoped="test") as s:
+        assert {x.id for x in pricing.asked(s, False)} == {rec.id, cboe.id}
 
 
 def test_what_is_priced_and_from_when(server, monday):
@@ -1047,33 +950,19 @@ def test_the_header_judges_an_option_at_intrinsic_value_by_its_owners_price_of_t
         assert pricing.status(s, True, r.owner)["stale"] is False
 
 
-def test_a_source_is_built_with_its_key_its_client_and_its_tasks_limits(server, monday):
-    """S4.2.2: a source that needs a key gets it, one that calls out gets a client, and in a
-    task its calls wait on the task's limits for it; outside one, nothing waits."""
-    import threading
-
-    from moolakata import net
-    from moolakata.store.repos import secrets as secret_repo
-    from moolakata.tasks import ProviderLimits, TaskContext
+def test_a_source_is_asked_here_or_of_courier(server, monday):
+    """S4.2, S19.7.1: a source that calls out is asked of Courier, which holds its key and its
+    limits; one that makes no call is asked here."""
+    from moolakata.prices import asking
+    from moolakata.prices.courier import CourierAsk
 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
-        keyed, plain = r.source("keyed-test"), r.source("recorder-test")
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k-123", SYSTEM)
-    built = pricing.build(server, plain, None)
-    assert built.key is None and built.client is None
-    built.wait()
-    built = pricing.build(server, keyed, None)
-    assert built.key == "k-123" and isinstance(built.client, net.Client)
-    built.wait()
-    built.wait()
-    built.wait()  # past its limits: outside a task nothing waits
-    ctx = TaskContext("prices", threading.Event(), ProviderLimits())
-    built = pricing.build(server, keyed, ctx)
-    assert built.key == "k-123" and isinstance(built.client, net.Client)
-    built.wait()
-    built.wait()
-    assert ctx.limits.delay("keyed-test") > 0  # its two calls an hour, taken
+        tiingo, plain = r.source("tiingo"), r.source("recorder-test")
+    built = asking.build(server, plain)
+    assert isinstance(built, asking.LocalAsk) and isinstance(built.source, Recorder)
+    built = asking.build(server, tiingo)
+    assert isinstance(built, CourierAsk) and built.cls is Tiingo and built.server is server
 
 
 def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, monday):
@@ -1083,7 +972,6 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
     import threading
 
     from moolakata.projections import taxtables
-    from moolakata.store.repos import secrets as secret_repo
     from moolakata.tasks import ProviderLimits, TaskContext
 
     server.events = Published()
@@ -1092,7 +980,6 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
         idle = r.source("idle-test")  # serves nothing held: never run
         keyed = r.source("keyed-test", {"etf": 1})
         rec = r.source("recorder-test")
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", SYSTEM)
         acct = r.account()
         e0, e1, e2, e3, e4 = (r.inst(f"E{k}") for k in range(5))
         for e in (e0, e1, e2, e3):
@@ -1143,7 +1030,6 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
         ("keyed-test", Ref(xag.id, "SLV", "etf"), _d(9, 1) - week, D0),
         ("keyed-test", Ref(spy.id, "SPY", "etf"), backfill, D0),
     ], key=repr)  # fmt: skip
-    assert ctx.limits.delay("keyed-test") > 0  # the task's limits, used
     assert server.events == [("prices", {"asOf": MONDAY.isoformat(), "stored": 6})]
     with server.db.read(unscoped="test") as s:
         closes = pricing.stored_closes(s, [xau.id, xag.id], D0)
@@ -1243,13 +1129,11 @@ def test_a_symbol_is_unknown_only_once_every_source_serving_it_was_asked_and_kne
     import threading
 
     from moolakata.store.entities.accounts import Instrument
-    from moolakata.store.repos import secrets as secret_repo
     from moolakata.tasks import ProviderLimits, TaskContext
 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
         keyed = r.source("keyed-test", {"etf": 1})
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", SYSTEM)
         r.source("recorder-test", {"etf": 3})  # knows no close of anything
         acct = r.account()
         for symbol, cls in (("E0", "etf"), ("E1", "etf"), ("EQ", "equity")):
@@ -1261,10 +1145,8 @@ def test_a_symbol_is_unknown_only_once_every_source_serving_it_was_asked_and_kne
 
     # The keyed source's window already full: set aside at the first ETF, not asked for the
     # second; the recorder alone serves the share.
-    limits = ProviderLimits()
-    limits.set("keyed-test", Keyed.limits)
-    assert [limits.delay("keyed-test") for _ in range(2)] == [0, 0]
-    ctx = TaskContext("prices", threading.Event(), limits, again=lambda _: None)
+    LEFT["keyed-test"] = 0
+    ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=lambda _: None)
     assert pricing.refresh(server, ctx) == {"stored": 0, "unpriced": 0, "unknown": 1}
     assert missed() == {"EQ"}
     with server.db.tx(unscoped="test") as s:
@@ -1333,15 +1215,19 @@ def test_settings_prices_neither_names_nor_counts_a_deleted_instrument(server, m
 def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_key_and_last_run(
     server, monday
 ):
-    """S4.2.3: each source with its order of preference, its key (set, with when and by whom;
-    one no one is recorded as setting names no one), its last run and its last error, in the
-    order the sources were added, whatever order their rows were written in."""
-    from moolakata.store.repos import secrets as secret_repo
+    """S4.2.3, S19.6.2: each source with its order of preference, its key (sealed for Courier's
+    host, with when and by whom, and once Courier took it when it was set; one whose box still
+    waits says so), its last run and its last error, in the order the sources were added,
+    whatever order their rows were written in. A key sealed for a Courier no longer paired is
+    no key."""
+    from moolakata.store.entities.courier import CourierCredential
 
     def at(t):
         return t.isoformat().replace("+00:00", "Z")
 
     day = dt.timedelta(days=1)
+    gone = confirmed(server, state="ended")
+    courier_id = confirmed(server)
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
         idle = r.source("idle-test", enabled=False, createdAt=MONDAY)
@@ -1350,20 +1236,31 @@ def test_settings_prices_lists_each_source_in_the_order_it_was_added_with_its_ke
                             lastError="Recorder answered HTTP 500")  # fmt: skip
         keyed = r.source("keyed-test", createdAt=MONDAY - 2 * day)
         tiingo = r.source("tiingo", createdAt=MONDAY - 4 * day)
-        for src, by in ((keyed, r.owner), (tiingo, SYSTEM)):
-            secret_repo.put(s, server.keys.secrets, "PriceSource", src.id, "apiKey", "k", by)
+        massive = r.source("massive", enabled=False, createdAt=MONDAY - day)
+        for setting, by, box, cid in (("priceKey:keyed-test", r.owner, "x" * 80, courier_id),
+                                      ("priceKey:tiingo", SYSTEM, None, courier_id),
+                                      ("priceKey:massive", SYSTEM, None, gone)):  # fmt: skip
+            r.add(CourierCredential(
+                id=ids.new_id("CrCrd"), courierId=cid, setting=setting, host="h.test",
+                sealedBox=box, sealedAt=MONDAY - day, sealedById=by,
+                setAt=None if box else MONDAY, setById=None if box else by,
+            ))  # fmt: skip
     view = sign_in(server, "admin", ADMIN_PW).get("/ui/api/price-sources").json()
     fields = ("id", "enabled", "preference", "key", "lastRunAt", "lastOkAt", "lastError")
     shown = [{k: row[k] for k in fields} for row in view["sources"]]
     never = {"lastRunAt": None, "lastOkAt": None, "lastError": None}
+    sealed = {"host": "h.test", "sealedAt": at(MONDAY - day), "problem": None}
     assert shown == [
         {"id": tiingo.id, "enabled": True, "preference": {},
-         "key": {"setAt": at(MONDAY), "setBy": "System"}, **never},
+         "key": {**sealed, "waiting": False, "sealedBy": "System", "setAt": at(MONDAY),
+                 "setBy": "System"}, **never},
         {"id": recorder.id, "enabled": True, "preference": {"equity": 2, "etf": 1}, "key": None,
          "lastRunAt": at(MONDAY), "lastOkAt": at(MONDAY - day),
          "lastError": "Recorder answered HTTP 500"},
         {"id": keyed.id, "enabled": True, "preference": {},
-         "key": {"setAt": at(MONDAY), "setBy": "Ada Admin"}, **never},
+         "key": {**sealed, "waiting": True, "sealedBy": "Ada Admin", "setAt": None,
+                 "setBy": None}, **never},
+        {"id": massive.id, "enabled": False, "preference": {}, "key": None, **never},
         {"id": idle.id, "enabled": False, "preference": {}, "key": None, **never},
     ]  # fmt: skip
 
@@ -1384,25 +1281,25 @@ def test_a_dev_server_offers_its_dev_only_sources_to_add(server, monkeypatch):
 def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its_client_alone(
     server, monkeypatch
 ):
-    """S13.5, S11.2: the enabled sources' hosts (a dev-only one's on a dev server alone), the
-    SMTP server, linked servers, this server's own link and connector addresses, and Courier
-    while one is paired or a code waits, may be reached. The SMTP host, named by an admin, is
-    exempt for the mail client, and Courier's for its own; a linked server's address came from
-    the other server, so it is exempt only between dev servers."""
+    """S13.5, S11.2, S19.7.1: the SMTP server, linked servers, this server's own link and
+    connector addresses, and Courier while one is paired or a code waits, may be reached; no
+    price source is, enabled or not, a dev-only one included: Courier reaches them. The SMTP
+    host, named by an admin, is exempt for the mail client, and Courier's for its own; a linked
+    server's address came from the other server, so it is exempt only between dev servers."""
     from moolakata import settings
     from moolakata.store.entities.links import Link
     from moolakata.ui.prices import apply_egress
 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
-        for name in ("keyed-test", "dev-hosted-test", "idle-test"):
+        for name in ("keyed-test", "dev-hosted-test", "idle-test", "cboe", "tiingo"):
             r.source(name)
         r.add(Link(createdById=SYSTEM, id=ids.new_id("Link"), state="active", role="inviter",
                    address="https://peer.test:37375"))  # fmt: skip
         settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         settings.put(s, "linkAddress", "https://link.test", SYSTEM)
         settings.put(s, "connectorAddress", "https://money.lan:37373", SYSTEM)
-    reached = {"keyed.test", "smtp.home.lan", "peer.test", "link.test", "money.lan"}
+    reached = {"smtp.home.lan", "peer.test", "link.test", "money.lan"}
     apply_egress(server)
     assert server.guard.snapshot() == (
         reached,
@@ -1411,7 +1308,7 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
     monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=True))
     apply_egress(server)
     assert server.guard.snapshot() == (
-        reached | {"dev.test"},
+        reached,
         {"smtp": {"smtp.home.lan"}, "link": {"peer.test"}, "courier": set()},
     )
     # S13.5, S19.5: Courier's host, once a pairing code waits for it (or one is paired), named
@@ -1420,7 +1317,7 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
 
     manage.pair_code(server, SYSTEM)
     assert server.guard.snapshot() == (
-        reached | {"dev.test", "courier"},
+        reached | {"courier"},
         {"smtp": {"smtp.home.lan"}, "link": {"peer.test"},
          "courier": {"courier"}},
     )  # fmt: skip
@@ -1435,25 +1332,20 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
     before any call has not run."""
     import threading
 
-    from moolakata.store.repos import secrets as secret_repo
     from moolakata.tasks import ProviderLimits, TaskContext
 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
         keyed = r.source("keyed-test", {"etf": 1})
-        secret_repo.put(s, server.keys.secrets, "PriceSource", keyed.id, "apiKey", "k", SYSTEM)
         acct = r.account()
         etfs = [r.inst(f"E{k}", "etf") for k in range(3)]
         for e in etfs:
             r.txn(acct, e, _d(10, 1))
     ANSWERS.update({f"E{k}": [(D0, D(10 + k))] for k in range(5)})  # up to date once asked
     asked = []
+    LEFT["keyed-test"] = 2  # two calls an hour
     ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=asked.append)
-    assert pricing.refresh(server, ctx) == {
-        "stored": 2,
-        "unpriced": 0,
-        "unknown": 0,
-    }  # two calls an hour
+    assert pricing.refresh(server, ctx) == {"stored": 2, "unpriced": 0, "unknown": 0}
     assert len(CALLS) == 2 and asked == [pytest.approx(3600, abs=5)]
     with server.db.read(unscoped="test") as s:
         from moolakata.store.entities.accounts import Instrument
@@ -1462,12 +1354,9 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
             "a symbol its source was set aside before asking about is no unknown symbol"
         )
     CALLS.clear()
+    LEFT["keyed-test"] = 2  # the hour past
     ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=asked.append)
-    assert pricing.refresh(server, ctx) == {
-        "stored": 1,
-        "unpriced": 0,
-        "unknown": 0,
-    }  # the one left
+    assert pricing.refresh(server, ctx) == {"stored": 1, "unpriced": 0, "unknown": 0}
     [(_, left, _, _)] = CALLS
     assert left.symbol in {"E0", "E1", "E2"} and len(asked) == 1
     with server.db.read(unscoped="test") as s:
@@ -1483,10 +1372,8 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
             r.txn(acct, e, _d(10, 1))
         s.get(PriceSource, keyed.id).lastRunAt = None
     CALLS.clear()
-    limits = ProviderLimits()
-    limits.set("keyed-test", Keyed.limits)
-    assert [limits.delay("keyed-test") for _ in range(2)] == [0, 0]
-    ctx = TaskContext("prices", threading.Event(), limits, again=asked.append)
+    LEFT["keyed-test"] = 0
+    ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=asked.append)
     assert pricing.refresh(server, ctx) == {"stored": 2, "unpriced": 0, "unknown": 0}
     assert sorted(CALLS, key=repr) == sorted(
         [("recorder-test", Ref(e.id, e.symbol, "etf"), _d(9, 24), D0) for e in late], key=repr
@@ -1602,14 +1489,13 @@ def test_only_an_admin_changes_or_removes_a_source(server):
         assert _refusals(r) == only
 
 
-def test_a_source_added_that_needs_no_key_is_reached_once_saved(server):
-    """S13.5, S4.2.3: a source that needs no key is on as soon as it is added, so the guard
-    lets the server reach its hosts from that save on."""
+def test_a_source_added_that_needs_no_key_is_on_once_saved_and_never_the_servers_to_reach(server):
+    """S4.2.3, S13.5, S19.7.1: a source that needs no key is on as soon as it is added; Courier
+    reaches its hosts, never the server."""
     admin = sign_in(server, "admin", ADMIN_PW)
+    assert make(admin, "Src", name="coinbase").json()["enabled"] is True
     with pytest.raises(Exception, match="not a host"):
         server.guard.check("api.exchange.coinbase.com", 443)
-    assert make(admin, "Src", name="coinbase").json()["enabled"] is True
-    server.guard.check("api.exchange.coinbase.com", 443)
 
 
 def test_a_source_moolakata_no_longer_ships_or_one_removed_is_not_found_to_change(server):
@@ -1638,63 +1524,69 @@ def test_turning_a_source_off_keeps_its_places(server):
     assert (off["enabled"], off["preference"]) == (False, {"crypto": 3})
 
 
-def test_a_keyed_source_is_on_only_with_its_key_and_the_guard_follows_it_on_and_off(server):
-    """S4.2.3, S13.5: a source that needs a key is refused on, at its switch, until it has
-    one; turned on, the server may reach its hosts from that save on, and turned off, no
-    longer."""
+def test_a_keyed_source_is_on_only_with_its_key_sealed_for_courier(server):
+    """S4.2.3, S19.6.2: a source that needs a key is refused on, at its switch, until a key is
+    sealed for it, waiting for Courier or set there; one Courier refused, with none set before,
+    is no key; and a Courier unpaired takes its keys with it."""
+    from moolakata.courier import manage
+    from moolakata.store.entities.courier import CourierCredential
+
     admin = sign_in(server, "admin", ADMIN_PW)
     src = make(admin, "Src", name="tiingo").json()
+    refused = [("enabled", "key-needed", "Cannot enable Tiingo without its key: set it first.")]
     r = change(admin, "Src", src, enabled=True)
-    assert r.status_code == 422
-    assert _refusals(r) == [
-        ("enabled", "key-needed", "Cannot enable Tiingo without its key: add it first.")
-    ]
-    keyed = saved(change(admin, "Src", src, apiKey="abcdef0123456789"))
-    with pytest.raises(Exception, match="not a host"):
-        server.guard.check("api.tiingo.com", 443)
-    on = saved(change(admin, "Src", keyed, enabled=True))
-    server.guard.check("api.tiingo.com", 443)
-    saved(change(admin, "Src", on, enabled=False))
-    with pytest.raises(Exception, match="not a host"):
-        server.guard.check("api.tiingo.com", 443)
+    assert r.status_code == 422 and _refusals(r) == refused
+    confirmed(server)
+    assert seal_key(admin, "tiingo", "API.Tiingo.com").status_code == 200
+    with server.db.tx(unscoped="test") as s:
+        [c] = s.scalars(select(CourierCredential)).all()
+        assert c.host == "api.tiingo.com"
+        c.sealedBox, c.problem = None, "box-unopened"  # refused by Courier, none set before
+    assert _refusals(change(admin, "Src", src, enabled=True)) == refused
+    with server.db.tx(unscoped="test") as s:
+        c = s.scalars(select(CourierCredential)).one()
+        c.setAt, c.setById = clock.now(), SYSTEM  # one set before
+    on = saved(change(admin, "Src", src, enabled=True))
+    assert on["enabled"] is True and on["key"]["problem"] == "box-unopened"
+    manage.unpair(server, SYSTEM)
+    row = [x for x in admin.get("/ui/api/price-sources").json()["sources"] if x["id"] == src["id"]]
+    assert row[0]["key"] is None
 
 
 def test_a_source_changed_tells_every_admin_who_changed_which_of_its_fields(server):
     """S4.2.3, S10.8: a change to a source is told to every admin, and no one else, naming
-    who made it and each field it changed, never the key itself (R3.8)."""
+    who made it and each field it changed; its key is sealed on its own (S19.6.2)."""
     bob = make_user(server, "bob")
     eve = make_user(server, "eve", admin=True)
     admin = sign_in(server, "admin", ADMIN_PW)
     src = make(admin, "Src", name="tiingo").json()
+    confirmed(server)
+    seal_key(admin, "tiingo", "api.tiingo.com")
     places = {"equity": 2, "etf": 1, "mutual-fund": 1}
-    saved(change(admin, "Src", src, apiKey="abcdef0123456789", enabled=True, preference=places))
+    saved(change(admin, "Src", src, enabled=True, preference=places))
     with server.db.read(unscoped="test") as s:
         by = Rows(s).owner
 
     def changes(name):
         items = sign_in(server, name).get("/ui/api/activity").json()["items"]
-        return [(e["kind"], e["actorId"], e["text"]) for e in items
-                if e["kind"] != "prices.source-added"
-                and not e["kind"].startswith(("signin", "user."))]  # fmt: skip
+        kinds = ("prices.source-changed", "prices.source-removed")
+        return [(e["kind"], e["actorId"], e["text"]) for e in items if e["kind"] in kinds]
 
     assert changes(eve.username) == [(
         "prices.source-changed", by,
-        "Ada Admin changed the key, on or off and the order of the price source tiingo",
+        "Ada Admin changed on or off and the order of the price source tiingo",
     )]  # fmt: skip
     assert changes(bob.username) == []
 
 
-def test_a_source_removed_is_no_longer_reached_and_every_admin_is_told_who_removed_it(server):
-    """S4.2.3, S13.5, S10.8: a source removed records who removed it, the server may no longer
-    reach its hosts from that save on, and Activity tells every admin, and no one else."""
+def test_a_source_removed_records_who_removed_it_and_every_admin_is_told(server):
+    """S4.2.3, S10.8: a source removed records who removed it, and Activity tells every admin,
+    and no one else."""
     bob = make_user(server, "bob")
     eve = make_user(server, "eve", admin=True)
     admin = sign_in(server, "admin", ADMIN_PW)
     src = make(admin, "Src", name="coinbase").json()
-    server.guard.check("api.exchange.coinbase.com", 443)
     assert remove(admin, "Src", src).status_code == 200
-    with pytest.raises(Exception, match="not a host"):
-        server.guard.check("api.exchange.coinbase.com", 443)
     with server.db.read(unscoped="test") as s:
         by = Rows(s).owner
         assert s.get(PriceSource, src["id"]).deletedById == by

@@ -7363,7 +7363,7 @@
           "password": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/moolakata__ui__settings__SecretSet"
+                "$ref": "#/components/schemas/SecretSet"
               },
               {
                 "type": "null"
@@ -27244,6 +27244,27 @@
         "title": "ScheduleDOut",
         "type": "object"
       },
+      "SecretSet": {
+        "additionalProperties": false,
+        "description": "A stored secret as the UI shows it: set, when and by whom.",
+        "properties": {
+          "setAt": {
+            "format": "date-time",
+            "title": "Setat",
+            "type": "string"
+          },
+          "setBy": {
+            "title": "Setby",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setAt",
+          "setBy"
+        ],
+        "title": "SecretSet",
+        "type": "object"
+      },
       "Securable": {
         "additionalProperties": false,
         "properties": {
@@ -27932,6 +27953,74 @@
         "title": "Size",
         "type": "object"
       },
+      "SourceKey": {
+        "additionalProperties": false,
+        "description": "A source's key, sealed for Courier (S19.6.2): the host it is for, whether its box waits\nfor Courier, when and by whom it was sealed and set, and Courier's refusal of the last box,\nby its code. Never its value.",
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "sealedAt": {
+            "format": "date-time",
+            "title": "Sealedat",
+            "type": "string"
+          },
+          "sealedBy": {
+            "title": "Sealedby",
+            "type": "string"
+          },
+          "setAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setat"
+          },
+          "setBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setby"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "host",
+          "waiting",
+          "sealedAt",
+          "sealedBy",
+          "setAt",
+          "setBy",
+          "problem"
+        ],
+        "title": "SourceKey",
+        "type": "object"
+      },
       "SourceKind": {
         "additionalProperties": false,
         "properties": {
@@ -27952,6 +28041,28 @@
             },
             "title": "Hosts",
             "type": "array"
+          },
+          "keyHost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyhost"
+          },
+          "keySetting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keysetting"
           },
           "keyUrl": {
             "anyOf": [
@@ -27999,6 +28110,8 @@
           "classes",
           "needsKey",
           "keyUrl",
+          "keyHost",
+          "keySetting",
           "terms",
           "termsChecked",
           "fetches",
@@ -28009,21 +28122,8 @@
       },
       "SourceRecord": {
         "additionalProperties": false,
-        "description": "A price source as a draft saves it (S4.2): added by name; on or off, its place for\neach class it serves, and its key, a secret written and never read back (S14.4).",
+        "description": "A price source as a draft saves it (S4.2): added by name; on or off, and its place for\neach class it serves. Its key is not here: it is sealed in the browser for Courier and sent\non its own (S19.6.2).",
         "properties": {
-          "apiKey": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "the source's key, written, never read back",
-            "title": "Apikey"
-          },
           "enabled": {
             "default": false,
             "title": "Enabled",
@@ -28083,12 +28183,34 @@
           "key": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/moolakata__ui__prices__SecretSet"
+                "$ref": "#/components/schemas/SourceKey"
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "keyHost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyhost"
+          },
+          "keySetting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keysetting"
           },
           "keyUrl": {
             "anyOf": [
@@ -28182,6 +28304,8 @@
           "classes",
           "needsKey",
           "keyUrl",
+          "keyHost",
+          "keySetting",
           "terms",
           "termsChecked",
           "fetches",
@@ -28207,6 +28331,10 @@
             },
             "title": "Available",
             "type": "array"
+          },
+          "courier": {
+            "title": "Courier",
+            "type": "string"
           },
           "refreshTime": {
             "title": "Refreshtime",
@@ -28241,7 +28369,8 @@
           "unknown",
           "unknownElsewhere",
           "refreshTime",
-          "refreshZone"
+          "refreshZone",
+          "courier"
         ],
         "title": "SourcesView",
         "type": "object"
@@ -34277,26 +34406,6 @@
         "title": "JoinIn",
         "type": "object"
       },
-      "moolakata__ui__prices__SecretSet": {
-        "additionalProperties": false,
-        "properties": {
-          "setAt": {
-            "format": "date-time",
-            "title": "Setat",
-            "type": "string"
-          },
-          "setBy": {
-            "title": "Setby",
-            "type": "string"
-          }
-        },
-        "required": [
-          "setAt",
-          "setBy"
-        ],
-        "title": "SecretSet",
-        "type": "object"
-      },
       "moolakata__ui__projections__Confirm": {
         "additionalProperties": false,
         "description": "The questions a step asks first, answered (S13.8.11.5): each `{code, id}`.",
@@ -34523,27 +34632,6 @@
           "opens"
         ],
         "title": "CopyOut",
-        "type": "object"
-      },
-      "moolakata__ui__settings__SecretSet": {
-        "additionalProperties": false,
-        "description": "A stored secret as the UI shows it: set, when and by whom.",
-        "properties": {
-          "setAt": {
-            "format": "date-time",
-            "title": "Setat",
-            "type": "string"
-          },
-          "setBy": {
-            "title": "Setby",
-            "type": "string"
-          }
-        },
-        "required": [
-          "setAt",
-          "setBy"
-        ],
-        "title": "SecretSet",
         "type": "object"
       },
       "moolakata__ui__tags__TagOut": {

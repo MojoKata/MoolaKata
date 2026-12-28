@@ -90,6 +90,9 @@ def _start(server) -> None:
         "MOOLAKATA_COURIER_SOCKET": str(sock),
         "MOOLAKATA_COURIER_PORT": str(port),
         "MOOLAKATA_COURIER_HOST": "127.0.0.1",
+        # Its providers answer from the canned feeds, so dev mode calls no price source
+        # (S19.10.2).
+        "MOOLAKATA_COURIER_CANNED": "1",
     }
     sock.unlink(missing_ok=True)
     # This interpreter, Courier's own module; its death signal set before anything runs.

@@ -1,14 +1,14 @@
-"""The TickerSource interface (requirements S4.2.1, S4.2.2)."""
+"""The TickerSource interface (requirements S4.2.1, S4.2.2): what the server knows of each price
+source, by what it declares, and how it is asked. A source fetched from the internet is MoolaKata
+Courier's (`courier`): its code, its limits and its key live there, and the server asks Courier
+for it (S19.7.1, `prices.courier`). A source that makes no call (typed prices, dev mode's stub)
+answers here, through `history` and `intraday`."""
 
 import datetime as dt
-from abc import ABC, abstractmethod
-from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import ClassVar
 
-from .. import clock
-from ..net import Client
 from ..tasks import TaskError
 
 SOURCES: dict[str, type[TickerSource]] = {}
@@ -19,7 +19,7 @@ class SourceError(TaskError):
 
 
 class NotListed(SourceError):
-    """A source's answer that it doesn't know a symbol: the next source for the class is asked,
+    """A source's answer that it does not know a symbol: the next source for the class is asked,
     and one no source knows is recorded so (S4.2.2)."""
 
 
@@ -47,7 +47,7 @@ class Ref:
     instrumentClass: str
 
 
-class TickerSource(ABC):
+class TickerSource:
     """A source of free, daily prices. It declares what it serves and under which terms."""
 
     name: ClassVar[str]
@@ -55,67 +55,35 @@ class TickerSource(ABC):
     classes: ClassVar[frozenset[str]]
     needs_key: ClassVar[bool] = False
     key_url: ClassVar[str | None] = None
-    # Calls per window, as (calls, seconds): Tiingo's 50 an hour and 1,000 a day.
-    limits: ClassVar[tuple[tuple[int, float], ...]] = ()
     hosts: ClassVar[tuple[str, ...]] = ()
     terms: ClassVar[str] = ""
     terms_checked: ClassVar[dt.date | None] = None
     fetches: ClassVar[bool] = True  # false for sources that are typed, not fetched
+    # Fetched by MoolaKata Courier, whose provider of the same name reads its answers (S19.7.1).
+    courier: ClassVar[bool] = False
     # A source that quotes through the day with no key, and how many minutes its quotes lag
     # the market (S4.4); None for one that gives daily closes only.
     quote_delay: ClassVar[int | None] = None
     dev_only: ClassVar[bool] = False
 
-    def __init__(
-        self, client: Client | None, key: str | None, wait: Callable[[], None] = lambda: None
-    ) -> None:
-        self.client = client
-        self.key = key
-        self.wait = wait  # blocks until the source's limits allow one more call
+    @classmethod
+    def setting(cls) -> str:
+        """The credential its key is sealed for Courier as (S19.6.1)."""
+        return f"priceKey:{cls.name}"
 
-    @abstractmethod
+    @classmethod
+    def key_host(cls) -> str | None:
+        """The host its key is sealed for, and bound to (S19.6.3): its first."""
+        return cls.hosts[0] if cls.needs_key and cls.hosts else None
+
     def history(self, ref: Ref, start: dt.date, end: dt.date) -> list[tuple[dt.date, Decimal]]:
-        """Daily closes from start to end, by market day."""
-
-    def quotes(self, refs: list[Ref]) -> dict[str, Quote]:
-        """The latest close for each instrument, by its id."""
-        out = {}
-        today = clock.today()
-        for ref in refs:
-            closes = self.history(ref, today - dt.timedelta(days=10), today)
-            if closes:
-                day, price = closes[-1]
-                out[ref.id] = Quote(price, day)
-        return out
+        """Daily closes from start to end, by market day: a source that answers here."""
+        return []
 
     def intraday(self, ref: Ref) -> Intraday | None:
         """The latest price through the day, for a source with a `quote_delay`; None when it
         has none for the instrument."""
         return None
-
-    def get_json(self, url: str, **kw):
-        if self.client is None:
-            raise SourceError(f"{self.label} has no network client")
-        self.wait()
-        try:
-            r, body = self.client.get_bytes(url, **kw)
-        except Exception as e:
-            raise SourceError(f"{self.label} could not be reached ({type(e).__name__})") from None
-        if r.status_code in (401, 403):
-            raise SourceError(f"{self.label} refused the key (HTTP {r.status_code})")
-        if r.status_code == 404:
-            return None
-        if r.status_code == 429:
-            raise SourceError(f"{self.label} says the limit is reached (HTTP 429)")
-        if r.status_code >= 400:
-            raise SourceError(f"{self.label} answered HTTP {r.status_code}")
-        import json
-
-        try:
-            # Prices as the source wrote them, never through a float (S14.3).
-            return json.loads(body, parse_float=Decimal)
-        except ValueError:
-            raise SourceError(f"{self.label} answered with something that is not JSON") from None
 
 
 def register(cls: type[TickerSource]) -> type[TickerSource]:

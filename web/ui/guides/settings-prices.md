@@ -14,6 +14,13 @@ its source and date.
 Until a source is added, prices are off: holdings are valued from the brokers' files and the last
 trade.
 
+## Courier's state {#no-courier}
+
+Every source that calls out is fetched by MoolaKata Courier, which this server asks for its
+prices. **no Courier**: none is paired; **unconfirmed**: one is paired and an admin has not
+confirmed it yet. Either way no source Courier fetches is asked, and no key can be set, until
+one is confirmed in Settings › Courier. Typed prices go on as ever.
+
 ## Symbols No Source Knows {#unknown-symbols}
 
 Held or watched symbols that every enabled source serving their kind was asked for at the last
@@ -36,7 +43,10 @@ Whether the source is used.
 
 A source's key is sealed in your browser for MoolaKata Courier, which fetches the source's prices
 and sends the key to that source's host alone. This server stores only the sealed box until Courier
-takes it, and never shows the key again: only that it is set, when and by whom.
+takes it, and never shows the key again: **set**, with when, by whom and the host it is sealed
+for; **waiting** until Courier takes it, within a minute while Courier answers; **refused** when
+Courier could not open it (sealed for another Courier) or holds one sealed after it: set it
+again. A Courier paired again holds no key: each is set again.
 
 ## Last Run
 
