@@ -18,7 +18,7 @@ takes back only a plain answer it checks.
 | **Courier key** | an Ed25519 key pair made at pairing, kept **beside** the store, whose private half signs every answer Courier gives, so the server knows it reached the Courier it paired with. Its fingerprint is Courier's, the one an admin confirms (S19.5.2). |
 | **sealing key** | an X25519 key pair made when the store is made. The server holds the public half, signed by the Courier key, and gives it to browsers; the private half lives **in** the store and is the only thing that opens a sealed box (S19.6). |
 | **sealed box** | a credential encrypted in an admin's browser to the sealing key, which the server stores and hands over but cannot open (S19.6.2). |
-| **pairing / pairing code** | the one-time introduction of Courier to a server, from a code Settings › Courier shows (S19.5). |
+| **pairing / pairing code** | the one-time introduction of Courier to a server, from a code the server leaves in the folder the two share beside each other, or an admin types on Courier's page (S19.5). |
 | **bound host** | the one host a credential may be sent to, sealed with it and fixed when Courier files it (S19.6.3). |
 | **job** | one kind of call Courier makes for the server: prices, bitcoin, mail or a release (S19.7). |
 | **provider** | Courier's code for one price source: its hosts, its rate limits, what it needs and how its answers are read (S19.7.1). |
@@ -91,18 +91,22 @@ takes back only a plain answer it checks.
    1. **Separate**: its own process, unprivileged user (uid 10003), image and volume
       (`courier-data`), mounted at `/var/lib/moolakata-courier` (mode 0700): `store.db`, the
       store; `pairing.json` (mode 0600: the server's link key, the Courier key's private
-      half, and the fingerprint of the certificate it serves); and `mail-sent.log` (mode 0600:
-      each email sent in the last 30 days, S19.7.3). `tls/` holds the certificate it serves,
-      made at pairing and good for 825 days, made again with the same key within 30 days of
-      its end. The socket is `/run/moolakata-courier/sock` (mode 0600, on a tmpfs), for the
-      commands an admin runs on its host. The server never mounts its volume; Courier never
-      mounts the server's data, keys or backups. `MOOLAKATA_COURIER_DATA`,
+      half, the digest of the code it was paired from, and the fingerprint of the certificate
+      it serves); and `mail-sent.log` (mode 0600: each email sent in the last 30 days,
+      S19.7.3). `tls/` holds the certificate it serves, made at its first start and good for
+      825 days, made again with the same key within 30 days of its end. The socket is
+      `/run/moolakata-courier/sock` (mode 0600, on a tmpfs), for the commands an admin runs on
+      its host. The server never mounts its volume; Courier never mounts the server's data,
+      keys or backups. Beside the server, the two share one folder of their own,
+      `/var/lib/moolakata-pairing`, Courier's read only, where the server leaves a pairing
+      code (S19.5.2). `MOOLAKATA_COURIER_DATA`, `MOOLAKATA_COURIER_PAIRING`,
       `MOOLAKATA_COURIER_SOCKET` and `MOOLAKATA_COURIER_PORT` move them, and
       `MOOLAKATA_COURIER_HOST` names the address it listens on (every one of its container's by
       default; dev mode's, the loopback).
    2. **Its networks**: `courier`, an internal network it shares with the server alone, and
       `courier-out`, its own route to the internet. It publishes no port: it listens on port
-      37376, on the `courier` network only.
+      37376, on the `courier` network only. Installed on its own, its port is published for
+      the server and for its page (S19.5.6).
    3. **One way.** The server calls Courier, and Courier answers; Courier never calls the
       server. It takes a call only when it is signed by the link key of the server it paired
       with (S19.5.4), and the server answers nothing that comes from Courier's address on any
@@ -170,33 +174,53 @@ takes back only a plain answer it checks.
    3. **A store that does not open**: a key that opens no store (a volume replaced, a store
       damaged) is answered `wrong-key`, and Courier stays locked; admins are alerted (S19.8)
       and pair it again (S19.5).
-5. **Pairing with the server**, once, as the Connector is paired (S18.4).
-   1. An admin sets **The server reaches Courier at** in Settings › Courier
-      (`https://courier:37376` by default, the compose files' name, S19.9) and chooses
-      **Pair** (the password again), which shows a one-time **pairing code** in the form of a
-      link code (`mkc1.`, `docs/link-protocol.md` §4.1): the fingerprint of the server's link
-      key and a one-time secret, valid 24 hours, of which the server keeps only the secret's
-      hash.
-   2. On Courier's host, `docker compose exec courier moolakata-courier pair <code>` makes
-      the **Courier key** and the certificate Courier serves, keeps them with the code beside
-      the store, and prints Courier's fingerprint, the first 16 hex digits of the SHA-256 of
-      its public key. While a code waits, the server calls Courier's address every 15 seconds:
-      `GET /courier/v1/hello`, then `POST /courier/v1/pair` with its link key and an
-      HMAC-SHA256 under the code's secret over the call. Courier checks that the key hashes to
-      the code's fingerprint and the HMAC, keeps the link key, and answers with its public
-      key and the fingerprint of its certificate, signed by the Courier key and under an
-      HMAC of the same secret, so no one without the code pairs either side; the server checks
-      that fingerprint against the certificate it was served. Settings ›
-      Courier then shows Courier's fingerprint. **The pairing is not trusted until an admin
-      confirms it** (Settings › Courier › **Confirm**, the password again), once the
-      fingerprint `pair` printed and the one Settings shows are the same; until then Courier
-      is handed no key, no box and no job. Fingerprints that differ mean another service
-      answered at that address: Unpair.
-   3. **At the confirmation** the server makes the store key and hands it to Courier
-      (`unlock`); Courier makes the store, makes the **sealing key** in it, and answers with
-      its public half signed by the Courier key, which the server keeps. From then on the
-      server pins Courier's certificate by the fingerprint it gave, and every later unlock
-      opens that store.
+5. **Pairing with the server**, once, as the Connector is paired (S18.4): with no one handling a
+   code when Courier is installed beside the server, and on Courier's page when it runs on its
+   own.
+   1. **The pairing code**: Settings › Courier's **The server reaches Courier at** names where
+      the server reaches Courier (`https://courier:37376` by default, the compose files' name,
+      S19.9), and a **pairing code** is in the form of a link code (`mkc1.`,
+      `docs/link-protocol.md` §4.1): the fingerprint of the server's link key and a one-time
+      secret, valid 24 hours, of which the server keeps only the secret's hash. **Pair** (the
+      password again) makes one, and a new code withdraws the one before.
+   2. **How the code reaches Courier, and the exchange.**
+      1. **Beside the server** (the compose files, TrueNAS's app and dev mode, S19.10): the
+         two share a folder, `/var/lib/moolakata-pairing` (`[paths] pairing`, S13.3, and
+         `MOOLAKATA_COURIER_PAIRING` for Courier), a volume of their own that no other service
+         mounts, the server's to write and Courier's read only. Once the server is unlocked
+         with no Courier ever paired, it makes a code by itself and leaves it there, never
+         shown; **Pair** leaves its code there too. Courier looks at the folder every
+         2 seconds and takes a code it has not taken before, as its page would. The exchange
+         below pairs them, and **the server confirms the pairing itself**: no one but the two
+         can have read the code, so no fingerprints wait to be compared, and Settings ›
+         Courier shows Courier paired, with both fingerprints for reference. The server takes
+         the code away once it is used, expires or is withdrawn, and leaves another when one
+         it made itself expired unanswered; an admin's Unpair ends that, and pairing again is
+         **Pair**. A folder the server cannot write is passed over, and the code is shown, as
+         for a Courier on its own.
+      2. **On its own** (another host, or Courier added to an install later): the code is shown,
+         and an admin gives it to Courier on its page (S19.5.6), which shows Courier's
+         fingerprint.
+      3. **The exchange**, either way: Courier makes the **Courier key** and keeps it with the
+         code beside the store; Courier's fingerprint is the first 16 hex digits of the SHA-256 of
+         its public key. While a code waits, the server calls Courier's address, every 15 seconds
+         for a code an admin made and every minute for one it left itself: `GET
+         /courier/v1/hello`, then `POST /courier/v1/pair` with its link key and an HMAC-SHA256
+         under the code's secret over the call. Courier checks that the key hashes to the code's
+         fingerprint and the HMAC, keeps the link key, and answers with its public key and the
+         fingerprint of the certificate it serves, signed by the Courier key and under an HMAC of
+         the same secret, so no one without the code pairs either side; the server checks that
+         fingerprint against the certificate it was served. The code works once: Courier drops it
+         at its first unlock and takes no code twice, and the server keeps nothing of it.
+      4. **A pairing made on Courier's page is not trusted until an admin confirms it** (Settings ›
+         Courier › **Confirm**, the password again), once the fingerprint the page showed and the
+         one Settings shows are the same; until then Courier is handed no key, no box and no job.
+         Fingerprints that differ mean another service answered at that address: Unpair.
+   3. **At the confirmation**, the admin's or the server's own, the server makes the store key
+      and hands it to Courier (`unlock`); Courier makes the store, makes the **sealing key** in
+      it, and answers with its public half signed by the Courier key, which the server keeps.
+      From then on the server pins Courier's certificate by the fingerprint it gave, and every
+      later unlock opens that store.
    4. **Every call is signed** by the server's link key, with a timestamp and a nonce, as
       link calls are (S11.1.3), at `/courier/v1/` on Courier's address, and every answer is
       signed by the Courier key, its body included, so the server knows it reached the Courier
@@ -208,9 +232,38 @@ takes back only a plain answer it checks.
    5. **Unpair** (Settings › Courier, the password again) tells Courier (`unpair`), which
       deletes its store, its keys and the pairing, and the server forgets Courier's keys and
       the store key, deletes the boxes still waiting and shows every credential as not set.
-      A Courier that cannot be reached keeps them until `moolakata-courier unpair` on its host
-      deletes them, as a new pairing does. A server restored from a backup older than the
-      pairing knows no store key: it shows Courier as not paired, and an admin pairs it again.
+      A Courier that cannot be reached keeps them until it is unpaired on its page, or by
+      `moolakata-courier unpair` on its host, or a new pairing replaces them. A server restored
+      from a backup older than the pairing knows no store key: it shows Courier as not paired,
+      and an admin pairs it again.
+   6. **Its page**, for a Courier installed on its own: HTTPS on its listening address, at
+      every path but the server's calls' (`/courier/v1/`), with the certificate it serves the
+      server, made at its first start and kept across pairings.
+      1. **Its status, for anyone who reaches it**: not paired, waiting for its server, or
+         paired, locked or unlocked; Courier's fingerprint and its server's; its version and
+         protocol. Never a credential, a host it reaches or a job.
+      2. **Its actions**: **Pair**, with the code from Settings › Courier, after which it shows
+         Courier's fingerprint to compare with Settings › Courier, where an admin confirms it;
+         pairing again replaces the server Courier is paired with, and its store. **Unpair**,
+         with UNPAIR typed, for a Courier whose server is gone: its store, its keys and the
+         pairing deleted, as Unpair from Settings has it do. The host commands stay for what
+         the page cannot reach: `moolakata-courier reset` clears the volume of a Courier that
+         does not start, and `moolakata-courier unpair` unpairs one beside the server, whose
+         page no browser reaches.
+      3. **What it guards**: its actions are taken only in the first 15 minutes after Courier
+         starts, so only someone who can restart it on its host pairs or unpairs it there, and
+         a Courier left unpaired cannot be claimed from the network later; the code's secret
+         crosses TLS, and Courier keeps only its hash, as the server does; the fingerprints
+         compared before Confirm catch a code answered by another service. Forms post only to
+         the page itself, and one from another origin is refused; a form's body is at most
+         16 KB; five refused a minute from one address make it wait a minute; no answer is
+         cached or framed, and its content policy allows its own stylesheet and nothing else.
+      4. **How it is built**: forms Courier renders itself, with no JavaScript, from the
+         standard library's HTTP server and `ssl`; its stylesheet uses the app's color and type
+         tokens, light and dark as the browser prefers, held equal to them by a test. Its words,
+         and Courier's refusals that reach Settings › Courier, keep the app's rules: no
+         contraction, a refusal that names the problem and the action, US English, and no
+         product name as a proper noun.
 6. **Credentials**: the secrets Courier's jobs need, and none the server keeps.
    1. **Which**: a price source's key (S4.2.3), the SMTP password (S16.2) and a Bitcoin node's
       RPC password (S1.6.2.2). Each is a setting of the server's, kept by Courier.
@@ -224,17 +277,23 @@ takes back only a plain answer it checks.
       field of the same section (the node's password beside the node's address) is sealed at
       that section's **Save**, for the host the save names, and carried in it, so the host and
       the credential change together or not at all; one bound to a fixed host (a price source's
-      key) is sent on its own. The server stores the box, which it cannot open, and hands it to Courier at its next call (`credential`). Courier
-      opens it, refuses one older than the credential it holds for that setting, files it in
-      the store bound to its host, and answers which box it took (by its time); the server
-      then deletes the box, and the section shows the credential *set*, with when, by whom and
-      for which host. A box waits while Courier is locked or out of reach, and the section
+      key) is sent on its own. The server stores the box, which it cannot open, and hands it to
+      Courier at once while Courier is unlocked, else at its next call (`credential`). Courier
+      opens it, refuses one older than the credential it holds for that setting, and a price
+      source's key not in a key's shape (8 to 200 characters with no spaces, the browser's own
+      check, S4.2.3), which the key's dialog then refuses at its Save in the browser's words;
+      it files the credential in the store bound to its host, and answers which box it took
+      (by its time); the server then deletes the box, and the section shows the credential
+      *set*, with when, by whom and for which host. A box waits while Courier is locked or out of reach, and the section
       says so (*Waiting for Courier*).
    3. **Bound to one host.** Courier sends a credential to the host it was filed for, and
       nowhere else. A job that names another host for that setting gets no credential: Courier
       answers `needs-credential` naming both hosts, and the section shows *set for
       smtp.old.example: enter it again for smtp.new.example*. Changing a host in Settings
-      clears its credential and asks for it again for the new host (S16.2, S16.7).
+      clears its credential and asks for it again for the new host (S16.2, S16.7), and
+      removing a price source takes its key with it (S4.2.3): either way Courier is told to
+      forget the credential once the save commits, and one out of reach then forgets it at
+      the next status check, which finds no section naming its host (S19.8).
    4. **Never shown**: no answer of Courier's carries a credential, none is written to its
       log, and the server never sends one back to a browser.
 7. **The jobs**: each is one signed call from the server and Courier's signed answer, in one
@@ -320,10 +379,12 @@ takes back only a plain answer it checks.
    source, the explorer or node, email that cannot be sent, a release that could not be
    fetched (S12.11.1), each naming Courier when it is Courier that could not be reached.
 9. **Settings › Courier**, a section of Settings (S16) after Connector: pairing (**The server
-   reaches Courier at**; **Pair**, whose code shows while it can be used, and beside a Courier
-   paired now until it pairs another; Courier's fingerprint, its version and the protocol it
-   speaks; **Confirm** once the fingerprints were compared, who confirmed and when;
-   **Unpair**), its state (*paired · unlocked*, *locked*, *silent*, when it was last heard from
+   reaches Courier at**; **Pair**, whose code is left for a Courier beside the server, never
+   shown, and for one on its own shows while it can be used, beside a Courier paired now
+   until it pairs another; Courier's fingerprint and this server's, its version and the
+   protocol it speaks; when it was paired beside the server, or for one paired on its page
+   **Confirm** once the fingerprints were compared, who confirmed and when; **Unpair**), its
+   state (*paired · unlocked*, *locked*, *silent*, when it was last heard from
    in its tooltip), when it was last heard from, and **the hosts it reaches**, gathered from each source's
    settings, each with the section that sets it, its last call and its outcome: each enabled
    price source's hosts (Settings › Prices), the explorer or node (Settings › Bitcoin), the
@@ -334,13 +395,16 @@ takes back only a plain answer it checks.
     1. **The service**: `install/compose.yaml` and `install/compose.tls.yaml` carry the
        `courier` service, from the `moolakata-courier` image of the same version,
        `restart: unless-stopped`, read only, all capabilities dropped, no published port, its
-       own volume, and its two networks (S19.3.2); the server joins `courier` too. On TrueNAS
-       it is a third service in MoolaKata's own app (`install/compose.truenas.yaml`, and the
-       app in TrueNAS's catalog, S17.8.3.1), with a dataset of its own. `docs/DEPLOY.md` §9
-       shows both, and how a household with no linked servers cuts the server's own route
-       out.
+       own volume, and its two networks (S19.3.2); the server joins `courier` too. The two
+       share `courier-pairing`, a volume of their own for the folder they pair through, so
+       they pair at the first start with no one handling a code (S19.5.2). On TrueNAS it is
+       a third service in MoolaKata's own app (`install/compose.truenas.yaml`, and the app in
+       TrueNAS's catalog, S17.8.3.1), with a dataset of its own and the same shared volume.
+       `docs/DEPLOY.md` §9 shows both, how a Courier installed on its own is paired on its
+       page, and how a household with no linked servers cuts the server's own route out.
     2. **Dev mode** (S17.7): `moolakata dev` runs a Courier from the checkout beside the
-       server, paired and confirmed at its start, whose providers answer from the canned
+       server, paired and confirmed at its start through a folder the two share, as an
+       install beside each other is (S19.5.2), whose providers answer from the canned
        price feeds and whose bitcoin job answers the stub source from a canned chain, dated
        from the server's clock (S17.7); its mail goes to the mail folder, as dev mode's does.
        The wallets are read as soon as it answers.

@@ -18,7 +18,8 @@ CARD = '.card:has(h3:has-text("MoolaKata Courier"))'
 HOSTS = '.card:has(h3:text-is("Hosts It Reaches"))'
 NOW = "2026-12-28T18:00:00Z"
 BASE = {
-    "state": "paired", "address": "https://courier:37376", "fingerprint": "7a3e 19d0 c4b2 66f1",
+    "state": "paired", "via": "page", "address": "https://courier:37376",
+    "fingerprint": "7a3e 19d0 c4b2 66f1",
     "serverFingerprint": "1111 2222 3333 4444", "courierKey": None, "sealingKey": None,
     "sealingSignature": None, "locked": False, "wrongKey": False, "lockedAlert": False,
     "pairedAt": NOW, "pairedBy": "Jane Doe", "confirmedAt": NOW, "confirmedBy": "Jane Doe",
@@ -104,10 +105,30 @@ def test_each_state_reads_as_its_pill_with_why_in_its_tooltip(page):
     expect(pill(page)).to_have_text("pairing")
     out = page.locator(CARD).locator(".pill", has_text="code out")
     assert out.get_attribute("data-tip").endswith(
-        ": run it on Courier's host, then compare the fingerprint both sides show."
+        ": give it to Courier on its page, then compare the fingerprint both sides show."
     )
     expect(page.locator(CARD).get_by_role("button", name="Unpair…")).to_be_visible()
-    shown(page, state="none", fingerprint=None, pairedAt=None, confirmedAt=None)
+    # Beside this server: the code left in the folder the two share (S19.5.2).
+    shown(page, state="pairing", via="folder", codeExpiresAt=NOW, fingerprint=None,
+          confirmedAt=None)  # fmt: skip
+    out = page.locator(CARD).locator(".pill", has_text="code out")
+    expect(out).to_have_attribute(
+        "data-tip", "Left for the Courier beside this server, which pairs with it once it runs."
+    )
+    # Paired beside it, confirmed here: when, and both fingerprints, with no Confirm.
+    shown(page, via="folder", confirmedBy="System")
+    card = page.locator(CARD)
+    expect(card.locator(".list-item", has_text="Paired")).to_be_visible()
+    expect(card.locator(".list-item", has_text="This server")).to_contain_text(
+        "1111 2222 3333 4444"
+    )
+    expect(card.locator(".list-item", has_text="Confirmed")).to_have_count(0)
+    shown(page, via="folder", confirmedAt=None, confirmedBy=None, locked=True)
+    expect(pill(page)).to_have_attribute(
+        "data-tip", "Paired beside this server: it is handed its store key within a minute."
+    )
+    expect(page.locator(CARD)).not_to_contain_text("Fingerprints not compared yet")
+    shown(page, state="none", via=None, fingerprint=None, pairedAt=None, confirmedAt=None)
     expect(pill(page)).to_have_text("not paired")
     expect(page.locator(CARD)).to_contain_text("No Courier paired")
     expect(page.locator(CARD)).to_contain_text("1111 2222 3333 4444")
@@ -175,17 +196,15 @@ def test_unpair_asks_first_then_tells_courier_to_delete_its_store(page, state):
     assert page.problems == []
 
 
-def test_the_pairing_code_is_shown_with_its_command_and_copied(page):
-    """S19.5.1: Pair Replacement… makes a code, shows it with the command to run on Courier's
-    host and copies it; a replacement warns that the Courier paired now is replaced."""
+def test_the_pairing_code_is_shown_for_couriers_page_and_copied(page):
+    """S19.5.1, S19.5.2: Pair Replacement… makes a code, shows it for Courier's page and
+    copies it; a replacement warns that the Courier paired now is replaced."""
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     shown(page)
-    run = "docker compose exec courier moolakata-courier pair mkc1.example"
-    answered(page, "pairings", {"code": "mkc1.example", "expiresAt": NOW, "command": run})
+    answered(page, "pairings", {"code": "mkc1.example", "expiresAt": NOW, "via": "page"})
     page.locator(CARD).get_by_role("button", name="Pair Replacement…").click()
     dialog = page.locator(".dialog")
     expect(dialog.locator("code").first).to_have_text("mkc1.example")
-    expect(dialog).to_contain_text(f"On Courier's host: {run}")
     expect(dialog).to_contain_text("Pairing replaces the Courier paired now")
     dialog.get_by_role("button", name="Copy Code").click()
     expect(page.locator('.toast:has-text("Copied")')).to_be_visible()
@@ -204,6 +223,22 @@ def test_the_pairing_code_is_shown_with_its_command_and_copied(page):
     expect(dialog).to_have_count(0)
     page.unroute("**/ui/api/settings/courier/*")
     page.problems[:] = [p for p in page.problems if not p.startswith("409 for ")]
+    assert page.problems == []
+
+
+def test_a_code_left_for_the_courier_beside_this_server_is_never_shown(page):
+    """S19.5.2: with the folder the two share, Pair leaves the code there: the dialog says so,
+    shows no code and offers none to copy."""
+    shown(page, state="none", via=None, fingerprint=None)
+    answered(page, "pairings", {"code": None, "expiresAt": NOW, "via": "folder"})
+    page.locator(CARD).get_by_role("button", name="Pair…").click()
+    dialog = page.locator(".dialog")
+    expect(dialog).to_contain_text("Left for the Courier beside this server")
+    expect(dialog.locator("code")).to_have_count(0)
+    expect(dialog.get_by_role("button", name="Copy Code")).to_have_count(0)
+    dialog.get_by_role("button", name="Done").click()
+    expect(dialog).to_have_count(0)
+    page.unroute("**/ui/api/settings/courier/*")
     assert page.problems == []
 
 

@@ -76,6 +76,13 @@ names = {{ values.moolakata.names | tojson }}
 {% do perm_container.add_or_skip_action("courier", values.storage.courier, courier_perms) %}
 {% do c2.add_storage("/tmp", {"type": "tmpfs"}) %}
 {% do c2.add_storage("/run/moolakata-courier", {"type": "tmpfs", "tmpfs_config": {"uid": values.consts.courier_user, "gid": values.consts.courier_user, "mode": "0700"}}) %}
+{# The folder the two share alone, where the server leaves Courier's pairing code: a volume of
+   the app's own, the server's to write and Courier's to read, so they pair by themselves at
+   the first start (S19.5.2). #}
+{% set pairing = {"type": "volume", "volume_config": {"volume_name": values.consts.pairing_volume, "auto_permissions": true}} %}
+{% do c1.add_storage(values.consts.pairing_path, pairing) %}
+{% do c2.add_storage(values.consts.pairing_path, {"type": "volume", "read_only": true, "volume_config": {"volume_name": values.consts.pairing_volume}}) %}
+{% do perm_container.add_or_skip_action("pairing", pairing, perms_config) %}
 
 {% if perm_container.has_actions() %}
   {% do perm_container.activate() %}
@@ -85,7 +92,7 @@ names = {{ values.moolakata.names | tojson }}
 
 {% do tpl.notes.add_info("The first visit to the web page welcomes the first admin: it shows the recovery phrase once, takes three of its words back, and sets up the admin account. Keep the phrase offline: it is the only key to the data.") %}
 {% do tpl.notes.add_info("After every restart, an update or a reboot, MoolaKata starts locked until someone enters the phrase on its page.") %}
-{% do tpl.notes.add_info("Courier makes MoolaKata's calls to the internet. Pair it once from Settings › Courier: give the code it shows to moolakata-courier pair in the courier container's shell. MoolaKata unlocks it after every start.") %}
+{% do tpl.notes.add_info("Courier makes MoolaKata's calls to the internet. The two pair by themselves once MoolaKata is first unlocked, and MoolaKata unlocks Courier after every start.") %}
 {% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
 
 {{ tpl.render() | tojson }}

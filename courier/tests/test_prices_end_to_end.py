@@ -126,6 +126,105 @@ def test_a_key_sealed_in_settings_reaches_its_host_alone_and_the_refresh_stores_
     assert {h["host"] for h in jobs["hosts"]} == {"api.tiingo.com"}
 
 
+def _set_key(server, admin_client, confirmed_pairing, value: str, minute: int = 0):
+    """A key sealed for Tiingo's host as a browser seals it, skipping the browser's own check of
+    its shape, and posted as the Set Key dialog posts it: the route's answer."""
+    from moolakata_courier import keys
+
+    sealed_at = f"2026-12-27T21:{minute:02}:00+00:00"
+    sealing = keys.unb64(confirmed_pairing["sealingKey"])
+    box = seal(sealing, "priceKey:tiingo", "api.tiingo.com", value, sealed_at)
+    return admin_client.post(
+        "/ui/api/settings/courier/credentials/priceKey:tiingo",
+        json={"box": box, "host": "api.tiingo.com", "sealedAt": sealed_at},
+    )
+
+
+def _key_row(admin_client, source_id: str) -> dict:
+    view = admin_client.get("/ui/api/price-sources").json()
+    return next(x for x in view["sources"] if x["id"] == source_id)["key"]
+
+
+@pytest.mark.parametrize(
+    "value", ["k-12345", "k" * 201, "k-123 456", "k-123\t456", "k-1234\u00a05"]
+)
+def test_a_key_courier_finds_not_in_a_keys_shape_is_refused_at_the_dialogs_field(
+    server, admin_client, courier, listening, confirmed_pairing, value
+):
+    """S4.2.3, S19.6.2: Courier checks a source's key as the browser does when it opens the box
+    (8 to 200 characters, no spaces of any kind), and the Set Key dialog's Save is refused at
+    its field, in the browser's words, with its own code; the box ends, and nothing is filed."""
+    tiingo = source(server, "tiingo", {"etf": 1})
+    r = _set_key(server, admin_client, confirmed_pairing, value)
+    assert r.status_code == 422, r.text
+    [error] = r.json()["errors"]
+    assert (error["field"], error["code"], error["message"]) == (
+        "apiKey",
+        "key-invalid",
+        "Must be the key as the source gives it: 8 to 200 characters, with no spaces.",
+    )
+    assert courier.store.credential("priceKey:tiingo") is None
+    key = _key_row(admin_client, tiingo)
+    assert (key["waiting"], key["problem"], key["setAt"]) == (False, "key-invalid", None)
+
+
+@pytest.mark.parametrize("value", ["k" * 8, "k" * 200, "Kz-9_/+=.:~" * 3])
+def test_a_key_in_a_keys_shape_is_filed_at_the_save_itself(
+    server, admin_client, courier, listening, confirmed_pairing, value
+):
+    """S19.6.2: an unlocked Courier is handed the box in the save's own request, at either end
+    of a key's length and with any printable characters but a space."""
+    tiingo = source(server, "tiingo", {"etf": 1})
+    assert _set_key(server, admin_client, confirmed_pairing, value).status_code == 200
+    assert courier.store.credential("priceKey:tiingo").value == value
+    key = _key_row(admin_client, tiingo)
+    assert key["setAt"] and key["waiting"] is False and key["problem"] is None
+
+
+def _remove_source(server, admin_client, source_id: str):
+    from edits import remove
+
+    with server.db.read(unscoped="test") as s:
+        version = s.get(PriceSource, source_id).version
+    r = remove(admin_client, "Src", {"id": source_id, "version": version})
+    assert r.status_code == 200, r.text
+
+
+def test_removing_a_source_has_courier_forget_its_key_in_the_same_request(
+    server, admin_client, courier, listening, confirmed_pairing
+):
+    """S19.6.3: a source removed takes its key with it: Courier is told to forget its copy once
+    the save commits, not at its next status check."""
+    tiingo = source(server, "tiingo", {"etf": 1})
+    assert _set_key(server, admin_client, confirmed_pairing, "k-tiingo-1").status_code == 200
+    assert courier.store.credential("priceKey:tiingo") is not None
+    _remove_source(server, admin_client, tiingo)
+    assert courier.store.credential("priceKey:tiingo") is None
+
+
+def test_a_source_removed_while_courier_is_away_has_its_key_forgotten_at_the_next_check(
+    server, admin_client, courier, listening, confirmed_pairing, monkeypatch
+):
+    """S19.6.3: Courier out of reach at the removal keeps the key until the minute's status
+    check, which finds no source naming its host and has Courier forget it."""
+    from moolakata.courier import client
+    from moolakata.courier.client import CourierError
+
+    tiingo = source(server, "tiingo", {"etf": 1})
+    assert _set_key(server, admin_client, confirmed_pairing, "k-tiingo-1").status_code == 200
+    reach = client.call
+
+    def away(*a, **k):
+        raise CourierError("unreachable", "Courier did not answer.")
+
+    monkeypatch.setattr(client, "call", away)
+    _remove_source(server, admin_client, tiingo)
+    assert courier.store.credential("priceKey:tiingo") is not None
+    monkeypatch.setattr(client, "call", reach)
+    manage.check(server)
+    assert courier.store.credential("priceKey:tiingo") is None
+
+
 def test_dev_modes_courier_prices_and_quotes_from_its_canned_feeds(
     server,
     admin_client,

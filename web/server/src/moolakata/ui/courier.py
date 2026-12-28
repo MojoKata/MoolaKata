@@ -53,6 +53,9 @@ class CourierCredentialOut(Model):
 
 class CourierOut(Model):
     state: str  # none, pairing, paired
+    # How the pairing's code reaches Courier (S19.5.2): folder, beside this server, confirmed
+    # here; page, typed on Courier's page, which an admin confirms. None with none.
+    via: str | None
     address: str  # where the server reaches Courier: the setting, else the compose files'
     fingerprint: str | None  # Courier's, four groups of four
     serverFingerprint: str  # this server's link key's
@@ -80,9 +83,11 @@ class CourierOut(Model):
 
 
 class CourierPairingOut(Model):
-    code: str  # shown while it can be used
+    # Shown while it can be used, for Courier's page; None when it was left for the Courier
+    # beside this server, in the folder they share, and is never shown (S19.5.2).
+    code: str | None
     expiresAt: dt.datetime
-    command: str  # what to run on Courier's host
+    via: str  # folder or page
 
 
 class CourierCredentialIn(Model):
@@ -182,6 +187,7 @@ def view(s, srv) -> CourierOut:
     if row is None or row.state != "paired":
         return CourierOut(
             state="pairing" if row is not None else "none",
+            via=row.via if row is not None else None,
             fingerprint=None,
             courierKey=None,
             sealingKey=None,
@@ -205,6 +211,7 @@ def view(s, srv) -> CourierOut:
     silent = manage.silent_for(row)
     return CourierOut(
         state="paired",
+        via=row.via,
         fingerprint=keys.short(keys.fingerprint(keys.unb64(row.courierKey))),
         courierKey=row.courierKey,
         sealingKey=row.sealingKey,
@@ -228,6 +235,14 @@ def view(s, srv) -> CourierOut:
 
 
 STATUS = {"not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
+# Courier's refusals of what a box holds, at the dialog's field that typed it: a price source's
+# key (S4.2.3), in the words of the browser's own check (`keyProblem`).
+AT_FIELD = {
+    "key-invalid": (
+        "apiKey",
+        "Must be the key as the source gives it: 8 to 200 characters, with no spaces.",
+    ),
+}
 
 
 def _problem(e: CourierError) -> Problem:
@@ -247,9 +262,10 @@ def get_courier(request: Request, c: Caller = Depends(admin)):
 
 @router.post("/settings/courier/pairings", response_model=CourierPairingOut, status_code=201)
 def pair(request: Request, c: Caller = Depends(admin)):
-    """Pair (S19.5.1): a one-time code, valid 24 hours, for Courier's host; the server then
-    calls Courier's address every 15 seconds until Courier answers with it. The password
-    again (S13.7.2)."""
+    """Pair (S19.5.1): a one-time code, valid 24 hours, left for the Courier beside this server
+    in the folder they share, or shown for Courier's page (S19.5.2); the server then calls
+    Courier's address every 15 seconds until Courier answers with it. The password again
+    (S13.7.2)."""
     recent_auth(c)
     srv = server(request)
     row, code = manage.pair_code(srv, c.id)
@@ -257,7 +273,7 @@ def pair(request: Request, c: Caller = Depends(admin)):
     return CourierPairingOut(
         code=code,
         expiresAt=row.codeExpiresAt,
-        command=f"docker compose exec courier moolakata-courier pair {code}",
+        via=row.via,
     )
 
 
@@ -297,14 +313,22 @@ def seal_credential(
     setting: str, body: CourierCredentialIn, request: Request, c: Caller = Depends(admin)
 ):
     """A credential typed in its section, sealed in the browser for Courier (S19.6.2): stored
-    as a box the server cannot open, handed to Courier at its next check. The password again
+    as a box the server cannot open, handed to an unlocked Courier at once (else at its next
+    check), so a key Courier refuses is refused here, at its field. The password again
     (S13.7.2). An action, as sealing a Connection's credential is (S18.7.1): no draft is saved
     against a credential, and a newer box wins by when it was sealed, not by a version."""
     recent_auth(c)
     srv = server(request)
     try:
-        manage.seal(srv, setting, body.host, body.box, body.sealedAt.astimezone(dt.UTC), c.id)
+        problem = manage.seal(
+            srv, setting, body.host, body.box, body.sealedAt.astimezone(dt.UTC), c.id
+        )
     except CourierError as e:
         raise _problem(e) from None
+    if problem in AT_FIELD:
+        # Courier opened it and refused what it holds: said at the dialog's field, in the
+        # words the browser's own check uses (S4.2.3), never Courier's.
+        field_name, words = AT_FIELD[problem]
+        raise refuse(field_name, problem, words)
     with srv.db.read(user=c.id) as s:
         return view(s, srv)

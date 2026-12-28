@@ -51,8 +51,8 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
     server, admin_client, courier, listening, monkeypatch
 ):
     code = admin_client.post("/ui/api/settings/courier/pairings").json()
-    assert code["code"].startswith("mkc1.") and code["command"].endswith(code["code"])
-    # The code waits until Courier is given it on its host; meanwhile nothing pairs.
+    assert code["code"].startswith("mkc1.") and code["via"] == "page"
+    # The code waits until Courier is given it on its page; meanwhile nothing pairs.
     at(server, 1)
     manage.check(server)
     assert admin_client.get("/ui/api/settings/courier").json()["state"] == "pairing"
@@ -101,13 +101,11 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
     assert r.json()["code"] == "box-invalid"
     r = admin_client.post("/ui/api/settings/courier/credentials/nothing", json=body)
     assert r.status_code == 404
+    # An unlocked Courier is handed the box in the same request.
     r = admin_client.post(url, json=body)
     assert r.status_code == 200, r.text
-    assert r.json()["credentials"][0]["waiting"] is True
     assert "hunter22" not in r.text
-    manage.check(server)
-    view = admin_client.get("/ui/api/settings/courier").json()
-    cred = view["credentials"][0]
+    cred = r.json()["credentials"][0]
     assert cred["waiting"] is False and cred["setAt"] and cred["host"] == "smtp.fastmail.com"
     assert courier.store.credential("smtpPassword").value == "hunter22"
     # A box sealed for another Courier is refused, and the section says so.
@@ -115,10 +113,21 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
 
     elsewhere = X25519PrivateKey.generate().public_key().public_bytes_raw()
     other = seal(elsewhere, "smtpPassword", "smtp.fastmail.com", "x", iso)
-    admin_client.post(url, json={**body, "box": other})
-    manage.check(server)
+    assert admin_client.post(url, json={**body, "box": other}).status_code == 200
     cred = admin_client.get("/ui/api/settings/courier").json()["credentials"][0]
     assert cred["problem"] == "box-unopened" and cred["waiting"] is False
+    # A box for a locked Courier waits for the check that unlocks it.
+    courier.lock()
+    with server.db.tx(unscoped="test") as s:
+        manage.paired(s).locked = True  # as its last status said
+    later = (sealed_at + dt.timedelta(minutes=1)).isoformat()
+    box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "hunter23", later)
+    r = admin_client.post(url, json={**body, "box": box, "sealedAt": later})
+    assert r.status_code == 200 and r.json()["credentials"][0]["waiting"] is True
+    manage.check(server)
+    cred = admin_client.get("/ui/api/settings/courier").json()["credentials"][0]
+    assert cred["waiting"] is False and cred["problem"] is None
+    assert courier.store.credential("smtpPassword").value == "hunter23"
 
     # Unpair: Courier is told, and the server forgets its keys and credentials (S19.5.5).
     r = admin_client.post("/ui/api/settings/courier/unpair")
@@ -132,6 +141,97 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
         row = s.get(Courier, view_id(s))
         assert row.state == "ended"
         assert secret_repo.info(s, "Courier", row.id, manage.STORE_KEY) is None
+
+
+def test_a_courier_installed_beside_the_server_pairs_at_the_first_start_through_their_folder(
+    server, admin_client, courier, listening, tmp_path
+):
+    """S19.5.2: with the folder the two share, the server, once unlocked with no Courier ever
+    paired, leaves a code there that Courier takes; the pairing is confirmed and Courier
+    unlocked with no one comparing fingerprints, and the code is gone. An admin's Unpair ends
+    that; Pair then leaves a new code there, never shown."""
+    import dataclasses
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    server.config = dataclasses.replace(server.config, pairing_dir=shared)
+    at(server, listening.port)
+    manage.check(server)
+    assert (shared / "code").read_text().startswith("mkc1.")
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert (view["state"], view["via"]) == ("pairing", "folder")
+    manage.check(server)  # a code out already: no other is left
+    assert courier.look(shared) is True
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["state"] == "paired" and view["via"] == "folder"
+    assert view["confirmedAt"] and view["locked"] is False and courier.store.open
+    assert view["fingerprint"] == courier_keys.short(courier.pairing.fingerprint)
+    assert view["serverFingerprint"] == courier_keys.short(courier.pairing.server_fp)
+    assert not (shared / "code").exists(), "the code is used once, and gone"
+    # A restart of Courier finds the pairing as it was: the server unlocks it again.
+    courier.lock()
+    manage.check(server)
+    assert courier.store.open and not (shared / "code").exists()
+    # Unpaired by an admin: nothing is left again on its own.
+    assert admin_client.post("/ui/api/settings/courier/unpair").status_code == 200
+    manage.check(server)
+    assert not (shared / "code").exists()
+    assert admin_client.get("/ui/api/settings/courier").json()["state"] == "none"
+    # Pair leaves a new code there, never shown, and the pairing is confirmed here.
+    made = admin_client.post("/ui/api/settings/courier/pairings").json()
+    assert made["code"] is None and made["via"] == "folder"
+    assert courier.look(shared) is True
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["state"] == "paired" and view["confirmedAt"] and view["locked"] is False
+
+
+def test_a_folder_the_server_cannot_write_is_passed_over_for_the_page(
+    server, admin_client, tmp_path, caplog
+):
+    import dataclasses
+    import os
+
+    shared = tmp_path / "shared"
+    shared.mkdir(mode=0o500)
+    server.config = dataclasses.replace(server.config, pairing_dir=shared)
+    if os.access(shared, os.W_OK):
+        pytest.skip("this account writes anywhere (root)")
+    made = admin_client.post("/ui/api/settings/courier/pairings").json()
+    assert made["code"].startswith("mkc1.") and made["via"] == "page"
+    assert "cannot be written" in caplog.text
+    # No folder at all: the page as well, and nothing is left at the start.
+    server.config = dataclasses.replace(server.config, pairing_dir=tmp_path / "none")
+    assert manage.pair_at_install(server) is False
+
+
+def test_a_code_left_in_the_folder_that_expired_is_taken_away_and_another_left(
+    server, admin_client, tmp_path
+):
+    import dataclasses
+
+    from moolakata import clock
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    server.config = dataclasses.replace(server.config, pairing_dir=shared)
+    assert manage.pair_at_install(server) is True
+    first = (shared / "code").read_text()
+    with server.db.tx(unscoped="test") as s:
+        manage.code_out(s).codeExpiresAt = clock.now() - dt.timedelta(minutes=1)
+    manage.check(server)  # no Courier answers at the default address
+    second = (shared / "code").read_text()
+    assert second != first and second.startswith("mkc1.")
+    # A code an admin made, and let expire, ends that: none is left on its own after it.
+    with server.db.tx(unscoped="test") as s:
+        manage.code_out(s).codeExpiresAt = clock.now() - dt.timedelta(minutes=1)
+    admin_client.post("/ui/api/settings/courier/pairings")
+    with server.db.tx(unscoped="test") as s:
+        manage.code_out(s).codeExpiresAt = clock.now() - dt.timedelta(minutes=1)
+    assert manage.pair_at_install(server) is False
+    manage.check(server)
+    assert not (shared / "code").exists()
 
 
 def view_id(s) -> str:

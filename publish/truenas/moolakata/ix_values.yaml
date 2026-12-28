@@ -19,5 +19,7 @@ consts:
   data_path: /var/lib/moolakata
   backups_path: /var/backups/moolakata
   courier_data_path: /var/lib/moolakata-courier
+  pairing_path: /var/lib/moolakata-pairing
+  pairing_volume: courier-pairing
   ssl_cert_path: /etc/moolakata/tls/fullchain.pem
   ssl_key_path: /etc/moolakata/tls/privkey.pem

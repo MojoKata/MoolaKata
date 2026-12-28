@@ -22,6 +22,8 @@ data = "/var/lib/moolakata"
 backups = "/var/backups/moolakata"
 # socket = "/run/moolakata/sock"   where host commands reach the running server (S13.6): a
 #                                  directory of the server's account alone, as compose.yaml's tmpfs
+# pairing = "/var/lib/moolakata-pairing"   the folder it shares with the Courier beside it,
+#                                          where it leaves Courier's pairing code (S19.5.2)
 
 # [tls]   in "tls" mode: a certificate and key, for real use; without them, a self-signed pair
 # cert = "/etc/moolakata/tls/fullchain.pem"   is made on first start and kept in the data

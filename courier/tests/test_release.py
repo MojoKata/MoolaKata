@@ -192,7 +192,7 @@ def _hostile(answer):
 @pytest.mark.parametrize(
     "answer,why",
     [
-        (lambda r: httpx.Response(500), "answered 500 for the release"),
+        (lambda r: httpx.Response(500), "the release: it answered 500"),
         (lambda r: httpx.Response(200, content=b"not json"), "cannot be read"),
         (lambda r: httpx.Response(200, json={"draft": False}), "not in the shape"),
         (lambda r: httpx.Response(200, json=[1, 2]), "not in the shape"),
@@ -222,7 +222,7 @@ def _hostile(answer):
         ),
         (
             lambda r: httpx.Response(503) if r.url.host.startswith("release-assets") else None,
-            "answered 503 for the download",
+            "the download: it answered 503",
         ),
         (
             lambda r: (

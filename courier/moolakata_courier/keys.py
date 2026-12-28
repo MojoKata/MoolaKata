@@ -1,8 +1,8 @@
 """Courier's pairing (requirements S19.3.1, S19.5): `pairing.json` beside the store, mode 0600,
 holding the Courier key's private half (Ed25519, which signs every answer), the server's link
-key once the server introduced itself, the code that waits until then, and the fingerprint of
-the certificate Courier serves. Nothing here opens the store: its key is the server's, handed
-over at every unlock and kept in memory only (S19.4)."""
+key once the server introduced itself, the code that waits until then, the digest of the last
+code taken, and the fingerprint of the certificate Courier serves. Nothing here opens the
+store: its key is the server's, handed over at every unlock and kept in memory only (S19.4)."""
 
 import base64
 import hashlib
@@ -48,6 +48,9 @@ class Pairing:
     code: Code | None = None  # waiting for the server's `pair`
     server: bytes | None = None  # the server's link key, once it paired
     store_made: bool = False  # the first unlock made the store (S19.5.3)
+    # The SHA-256 of the code it was paired from, so a code the server left in the folder they
+    # share is taken once (S19.5.2), and not again after the first unlock drops the code.
+    taken: str | None = None
 
     @property
     def public(self) -> bytes:
@@ -60,6 +63,11 @@ class Pairing:
     @property
     def server_fp(self) -> str | None:
         return fingerprint(self.server) if self.server else None
+
+
+def code_digest(code: str) -> str:
+    """A code's SHA-256, its spaces and line breaks dropped, as it is compared once taken."""
+    return hashlib.sha256("".join(code.split()).encode()).hexdigest()
 
 
 def decode_code(code: str) -> Code | None:
@@ -92,6 +100,7 @@ def load(path: Path) -> Pairing | None:
         Code(code["f"], unb64(code["k"])) if code else None,
         unb64(d["server"]) if d.get("server") else None,
         bool(d.get("storeMade")),
+        d.get("taken"),
     )
 
 
@@ -108,6 +117,7 @@ def save(path: Path, p: Pairing) -> None:
                 "code": {"f": p.code.server_fp, "k": b64(p.code.hmac_key)} if p.code else None,
                 "server": b64(p.server) if p.server else None,
                 "storeMade": p.store_made,
+                "taken": p.taken,
             },
             f,
         )

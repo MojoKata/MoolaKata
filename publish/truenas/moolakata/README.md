@@ -6,4 +6,4 @@ portfolios, projections, budgets, gifts, receipts and tax books. Its data is enc
 key is a recovery phrase that is never stored: a new server shows the phrase once to its first
 admin, and starts locked after every restart until someone enters it. A second container,
 MoolaKata Courier, makes the server's calls to the internet and keeps the credentials they
-need in a store of its own; it is paired once from the server's Settings.
+need in a store of its own; the two pair by themselves once the server is first unlocked.

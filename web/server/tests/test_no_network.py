@@ -56,7 +56,7 @@ def test_nothing_leaves_the_server_with_no_network(server, admin_client):
     devmode.enable_stub_prices(server)
     from moolakata.tasks import TaskContext
 
-    refresh.refresh(server, TaskContext("prices", __import__("threading").Event(), None))
+    refresh.refresh(server, TaskContext("prices", __import__("threading").Event()))
     maintenance.backup(server.config, server.store)
     alerts.evaluate(server)
     assert admin_client.get("/ui/api/dashboard").status_code == 200

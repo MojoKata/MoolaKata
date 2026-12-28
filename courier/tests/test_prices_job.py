@@ -183,12 +183,12 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
     }
     status, out, _ = ask(ready, courier, body)
     assert status == 403 and out["code"] == "needs-credential" and out["host"] == "api.tiingo.com"
-    assert out["message"] == "Tiingo needs its API key: set it in Settings › Prices."
+    assert out["message"] == "Tiingo has no API key set: set it in Settings › Prices."
     courier.store.file("priceKey:tiingo", "api.tiingo.example", "k", SEALED, None)
     status, out, _ = ask(ready, courier, body)
     assert status == 403 and out["code"] == "needs-credential"
     assert out["message"] == (
-        "Tiingo's key is set for api.tiingo.example: enter it again for api.tiingo.com."
+        "Tiingo's key is set for api.tiingo.example, not api.tiingo.com: enter it again."
     )
     assert out["bound"] == "api.tiingo.example" and o.asked == []
     assert courier.last["prices"]["outcome"] == "needs-credential"
@@ -320,7 +320,7 @@ def test_the_store_counts_each_window_and_frees_the_oldest_call_first(tmp_path):
     assert s.take("p", limits, 11) == 100  # the 100 seconds' window is full: three calls
     assert s.take("other", limits, 11) is None  # each provider its own
     assert s.take("p", limits, 200) is None  # long gone
-    rows = s._c().execute("SELECT count(*) FROM providerCall WHERE provider = 'p'").fetchone()
+    rows = s._c().execute("SELECT count(*) FROM ProviderCall WHERE provider = 'p'").fetchone()
     assert rows[0] == 1  # what no window still holds is dropped
     s.delete()
 

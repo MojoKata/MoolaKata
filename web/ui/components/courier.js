@@ -39,11 +39,16 @@ function statePill(v, moment) {
     }>${lock} locked</${StatePill}>`;
   }
   if (!v.confirmedAt) {
-    return html`
-      <${StatePill} tone="info"
-        why="Paired, not confirmed: compare the fingerprints, then confirm. Until then Courier is handed nothing."
-      >not confirmed</${StatePill}>
-    `;
+    return v.via === 'folder'
+      ? html`
+        <${StatePill} tone="info"
+          why="Paired beside this server: it is handed its store key within a minute.">${lock} locked</${StatePill}>
+      `
+      : html`
+        <${StatePill} tone="info"
+          why="Paired, not confirmed: compare the fingerprints, then confirm. Until then Courier is handed nothing."
+        >not confirmed</${StatePill}>
+      `;
   }
   return v.locked
     ? html`
@@ -86,6 +91,8 @@ export function CourierSection() {
                 : null}${v.protocol
                 ? html`${' '}<span class="small dim">· protocol ${v.protocol}</span>`
                 : null}</div>
+          <div class="list-item"><span class="grow dim">This server</span><code
+              class="mono small">${v.serverFingerprint}</code></div>
           ${v.codeExpiresAt
             ? html`
               <div class="list-item"><span class="grow dim">Replacement code</span><${StatePill}
@@ -95,7 +102,13 @@ export function CourierSection() {
                   out</${StatePill}></div>
             `
             : null}
-          ${v.confirmedAt
+          ${v.via === 'folder'
+            ? html`
+              <div class="list-item"
+                data-help="paired-beside"><span class="grow dim">Paired</span>${fmt
+                  .moment(v.pairedAt)}</div>
+            `
+            : v.confirmedAt
             ? html`
               <div class="list-item"><span class="grow dim">Confirmed</span>${fmt.moment(
                 v.confirmedAt,
@@ -120,10 +133,14 @@ export function CourierSection() {
         `
         : v.state === 'pairing'
         ? html`
-          <${StatePill} tone="info" why=${`It expires ${
-            fmt.moment(v.codeExpiresAt)
-          }: run it on Courier's host, then compare the fingerprint both sides show.`}>code
+          <${StatePill} tone="info" why=${v.via === 'folder'
+            ? 'Left for the Courier beside this server, which pairs with it once it runs.'
+            : `It expires ${
+              fmt.moment(v.codeExpiresAt)
+            }: give it to Courier on its page, then compare the fingerprint both sides show.`}>code
             out</${StatePill}>
+          <div class="list-item"><span class="grow dim">This server</span><code>${v
+            .serverFingerprint}</code></div>
         `
         : html`
           <${Attention} tone="info" icon=${html`<${Icon} name="info" />`}>No Courier
@@ -221,15 +238,26 @@ function CourierPairDialog({ close, paired }) {
   useEffect(() => {
     make.run().catch(() => {});
   }, []);
+  // Beside this server, the code is left in the folder the two share and never shown; for a
+  // Courier on its own, it is shown for Courier's page (S19.5.2).
+  const beside = made && !made.code;
   return html`
     <${Dialog} title="Pair Courier" close=${close} onSubmit=${() => close(true)}
       footer=${html`
-        <button type="button" class="btn" disabled=${!made} onClick=${() =>
-          navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy
-          Code</button>
+        ${beside ? null : html`
+          <button type="button" class="btn" disabled=${!made} onClick=${() =>
+            navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy
+            Code</button>
+        `}
         <button class="btn primary">Done</button>
       `}>
-      ${make.error ? html`<${FormError} error=${make.error} />` : made
+      ${make.error ? html`<${FormError} error=${make.error} />` : beside
+        ? html`
+          <div data-help="paired-beside">
+            <${Attention} tone="info" icon=${html`<${Icon} name="info" />`}>Left for the Courier
+              beside this server</${Attention}></div>
+        `
+        : made
         ? html`
           <div class="field"
             data-help="pairing-code"><code class="mono" style=${{
@@ -240,7 +268,6 @@ function CourierPairDialog({ close, paired }) {
               whiteSpace: 'pre-wrap',
               wordBreak: 'break-all',
             }}>${made.code}</code></div>
-          <p class="small dim">On Courier's host: <code class="mono">${made.command}</code></p>
         `
         : html`<${Loading} lines=${2} />`}
       ${paired

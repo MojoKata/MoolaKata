@@ -194,7 +194,7 @@ def test_an_electrum_server_is_read_once_its_certificate_is_confirmed(
         "(not trusted yet: confirm it)"
     )
     # Not read until an admin confirms it; the hourly read keeps the one it showed.
-    with pytest.raises(sync.SourceError, match="Confirm the Electrum server's certificate"):
+    with pytest.raises(sync.SourceError, match="confirm the Electrum server's certificate"):
         sync.sync_all(server)
     assert admin_client.get("/ui/api/settings/bitcoin").json()["certificateOffered"] == sha
     r = admin_client.post("/ui/api/settings/bitcoin/certificate", json={"sha256": sha})

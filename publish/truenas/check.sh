@@ -98,6 +98,12 @@ try() {
         { echo "Courier publishes a port"; ok=0; }
       docker exec "$courier" moolakata-courier status | grep -q "unpaired, locked" ||
         { echo "Courier is not waiting for a pairing"; ok=0; }
+      # The folder the two share for the pairing (S19.5.2): the server's to write, Courier's
+      # to read only.
+      docker exec "$id" test -w /var/lib/moolakata-pairing ||
+        { echo "the server cannot write the folder it shares with Courier"; ok=0; }
+      docker exec "$courier" sh -c 'test -r /var/lib/moolakata-pairing && ! test -w /var/lib/moolakata-pairing' ||
+        { echo "Courier cannot read the folder it shares with the server, or can write it"; ok=0; }
     else
       docker exec "$id" moolakata-connector status | grep -q "vault: None" || { echo "a vault before its welcome"; ok=0; }
       [[ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$port/")" == 200 ]] || { echo "its page did not answer"; ok=0; }

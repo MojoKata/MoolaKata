@@ -505,6 +505,7 @@ def upgrade() -> None:
         sa.Column("state", sa.Text(), nullable=False),
         sa.Column("codeHash", sa.Text(), nullable=True),
         sa.Column("codeExpiresAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("via", sa.Text(), server_default=sa.text("'page'"), nullable=False),
         sa.Column("courierKey", sa.Text(), nullable=True),
         sa.Column("certificate", sa.Text(), nullable=True),
         sa.Column("sealingKey", sa.Text(), nullable=True),
@@ -534,6 +535,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "state IN ('pairing', 'paired', 'ended')", name=op.f("ck_Courier_state")
         ),
+        sa.CheckConstraint("via IN ('folder', 'page')", name=op.f("ck_Courier_via")),
         sa.CheckConstraint(
             '("confirmedAt" IS NULL) = ("confirmedById" IS NULL)',
             name=op.f("ck_Courier_confirmed_by"),

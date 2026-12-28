@@ -1,6 +1,7 @@
 """Courier as a service (requirements S19.3.1, S19.3.2, S19.4.2, S19.5): its HTTPS listener,
-there only while a pairing made its certificate, which is renewed with its own key; the socket
-an admin's commands reach; the commands themselves; and the store's schema taken step by step."""
+there from its start with a certificate kept across pairings and renewed with its own key; the
+socket an admin's commands reach; the commands themselves; the folder it shares with the server
+looked at; and the store's schema taken step by step."""
 
 import contextlib
 import datetime as dt
@@ -16,12 +17,15 @@ from calling import Server, b64
 from moolakata_courier import main, sock, store, tlscert
 
 
-def test_the_listener_serves_only_while_a_certificate_is_there(courier, listening):
-    assert listening.port is None
+def test_the_listener_serves_from_the_start_with_its_certificate_kept_across_pairings(
+    courier, listening
+):
+    port = listening.port
+    assert port and (courier.tls / "cert.pem").exists()
+    made = (courier.tls / "cert.pem").read_bytes()
     server = Server()
     courier.pair(server.code)
-    port = listening.port
-    assert port
+    assert (courier.tls / "cert.pem").read_bytes() == made
     with httpx.Client(verify=False) as c:  # noqa: S501 - the server pins it, the test reads it
         r = c.get(f"https://127.0.0.1:{port}/courier/v1/hello")
         assert r.status_code == 200 and r.json()["state"] == "waiting"
@@ -61,16 +65,24 @@ def test_the_listener_serves_only_while_a_certificate_is_there(courier, listenin
     with httpx.Client(verify=False) as c:  # noqa: S501 - as above
         assert c.get(f"https://127.0.0.1:{port}/courier/v1/hello").status_code == 200
     listening.reload()
+    # Unpaired, it still serves, its page with the same certificate (S19.5.6).
     courier.unpair()
-    assert listening.port is None
+    assert listening.port == port and (courier.tls / "cert.pem").read_bytes() == made
+    listening.ensure()  # listening already: nothing more
+    assert listening.port == port
 
 
-def test_a_certificate_gone_from_the_volume_stops_the_listener_at_the_next_look(courier, listening):
-    courier.pair(Server().code)
-    assert listening.port
-    tlscert.forget(courier.tls)
-    listening.ensure()
-    assert listening.port is None
+def test_a_certificate_half_written_is_made_again_whole(tmp_path):
+    folder = tmp_path / "tls"
+    first = tlscert.ensure(folder)
+    assert tlscert.ensure(folder) == first
+    (folder / "key.pem").unlink()
+    tlscert.make(tmp_path / "other")
+    (folder / "key.pem").write_bytes((tmp_path / "other" / "key.pem").read_bytes())
+    again = tlscert.ensure(folder)
+    assert again not in (first, None) and tlscert.ensure(folder) == again
+    (folder / "cert.pem").write_bytes(b"not a certificate")
+    assert tlscert.ensure(folder) != again
 
 
 def test_the_certificate_is_renewed_with_its_own_key_near_its_end(tmp_path):
@@ -111,7 +123,7 @@ def test_the_store_takes_each_step_of_its_schema_once(tmp_path, monkeypatch):
         s.unlock(b"short")
     # A store whose sealing key is gone opens nothing but at the making.
     s.unlock(key)
-    s._c().execute("DELETE FROM sealing")
+    s._c().execute("DELETE FROM SealingKey")
     s.lock()
     with pytest.raises(store.WrongKey, match="no sealing key"):
         s.unlock(key)
@@ -135,12 +147,13 @@ def running(courier, tmp_path, monkeypatch):
 def test_the_commands_reach_the_running_courier(running, capsys):
     server = Server()
     assert main.main(["status"]) == 0
-    assert "unpaired, locked" in capsys.readouterr().out
-    assert main.main(["pair", "not a code"]) == 1
-    assert "not a pairing code" in capsys.readouterr().err
-    assert main.main(["pair", server.code]) == 0
-    printed = capsys.readouterr().out
-    assert running.status()["fingerprint"] in printed
+    out = capsys.readouterr().out
+    assert "unpaired, locked" in out and "MoolaKata" not in out
+    # No command pairs it: its page or the folder it shares with the server does (S19.5.2).
+    with pytest.raises(SystemExit):
+        main.main(["pair", server.code])
+    capsys.readouterr()
+    running.pair(server.code)
     server.call(running, "pair", {}, with_code=True)
     server.call(running, "unlock", {"key": b64(os.urandom(32)), "make": True})
     running.last["prices"] = {"at": "2026-12-27T21:00:00+00:00", "outcome": "ok"}
@@ -236,18 +249,21 @@ def test_reset_clears_the_volume_of_a_stopped_courier(courier, tmp_path, monkeyp
 
 
 def test_serve_runs_until_it_is_told_to_stop(tmp_path, monkeypatch):
-    """`serve`: the data folder made, the socket served, the listener started once paired, and
-    a stop signal ends it, the store locked."""
+    """`serve`: the data folder made, the socket served, the listener started, the folder it
+    shares with the server looked at, and a stop signal ends it, the store locked."""
     import signal
 
     monkeypatch.setenv("MOOLAKATA_COURIER_DATA", str(tmp_path / "data"))
     monkeypatch.setenv("MOOLAKATA_COURIER_SOCKET", str(tmp_path / "run" / "sock"))
     monkeypatch.setenv("MOOLAKATA_COURIER_PORT", "0")
     monkeypatch.setenv("MOOLAKATA_COURIER_HOST", "127.0.0.1")
+    shared = tmp_path / "pairing"
+    monkeypatch.setenv("MOOLAKATA_COURIER_PAIRING", str(shared))
     handlers = {}
     monkeypatch.setattr(signal, "signal", lambda sig, fn: handlers.setdefault(sig, fn))
     renewals = []
     monkeypatch.setattr(main, "RENEW_SECONDS", 0.05)
+    monkeypatch.setattr(main, "LOOK_SECONDS", 0.02)
     monkeypatch.setattr(tlscert, "renew", lambda folder, now=None: renewals.append(1) or True)
     done = []
     t = threading.Thread(target=lambda: done.append(main.main(["serve"])), daemon=True)
@@ -258,6 +274,15 @@ def test_serve_runs_until_it_is_told_to_stop(tmp_path, monkeypatch):
         threading.Event().wait(0.02)
     answer = sock.ask(tmp_path / "run" / "sock", {"command": "status"})
     assert answer["state"] == "unpaired"
+    # The server beside it leaves a code in the folder they share: taken at the next look,
+    # even when the folder came after the start.
+    shared.mkdir()
+    (shared / "code").write_text(Server().code + "\n")
+    for _ in range(200):
+        if sock.ask(tmp_path / "run" / "sock", {"command": "status"})["state"] == "waiting":
+            break
+        threading.Event().wait(0.02)
+    assert sock.ask(tmp_path / "run" / "sock", {"command": "status"})["state"] == "waiting"
     handlers[signal.SIGTERM]()
     t.join(5)
     assert done == [0]

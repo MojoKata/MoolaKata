@@ -1,5 +1,6 @@
-"""The checks of docs/schema.md §5, run by the test suite against the table declarations and
-a database migrated to head."""
+"""The checks of docs/schema.md §5, run by the test suite against the table declarations, a
+database migrated to head, and the Connector's vault and Courier's store as each makes it
+(§10)."""
 
 import re
 from dataclasses import dataclass
@@ -80,10 +81,66 @@ def check_metadata(metadata: MetaData, text: str | None = None) -> list[str]:
         problems += _check_seen(t)
         problems += _check_counters(t)
         problems += check_sortings(t)
+    elsewhere = other_tables(text)
+    theirs = {name for names in elsewhere.values() for name in names}
     for r in rows:
-        if r.table not in metadata.tables:
+        if r.table not in metadata.tables and r.table not in theirs:
             problems.append(f"schema.md §3 names {r.table}, which is not a table")
+    for name in sorted(theirs & set(metadata.tables)):
+        problems.append(f"schema.md §10 names {name}, a table of the server's database")
+    for name in sorted(theirs):
+        if sum(name in names for names in elsewhere.values()) > 1:
+            problems.append(f"schema.md §10 names {name} in more than one database")
     problems += _check_defaults_written(metadata, text)
+    return problems
+
+
+OTHERS = "## 10. The Connector's vault and Courier's store"
+
+
+def other_tables(text: str | None = None) -> dict[str, set[str]]:
+    """schema.md §10's tables of the Connector's vault and Courier's store, by the name of the
+    database's file (`vault.db`, `store.db`)."""
+    text = text if text is not None else SCHEMA_MD.read_text()
+    section = text.partition(OTHERS)[2].split("\n## ", 1)[0]
+    out: dict[str, set[str]] = {}
+    for line in section.splitlines():
+        m = re.match(r"^\s*\|\s*`([a-z]+\.db)`\s*\|(.*)\|\s*$", line)
+        if m:
+            out[m.group(1)] = set(re.findall(r"`([A-Za-z]+)`", m.group(2)))
+    return out
+
+
+def check_sqlite(connection, database: str, text: str | None = None) -> list[str]:
+    """schema.md §5.7: the tables of the Connector's vault or Courier's store (`database`, its
+    file's name), as the service's own code made them in `connection`, held to §1's names,
+    §2's id and §3's prefixes, and to §10's list of that database's tables."""
+    text = text if text is not None else SCHEMA_MD.read_text()
+    named = other_tables(text).get(database, set())
+    prefixes = {r.table: r.prefix for r in prefix_rows(text)}
+    have = dict(
+        connection.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+    )
+    problems = []
+    for name in sorted(have):
+        sql = have[name]
+        cols = list(connection.execute(f'PRAGMA table_info("{name}")'))
+        if name not in named:
+            problems.append(f"{database}: {name} is not among schema.md §10's tables")
+        problems += [f"{database}: {p}" for p in _name_problems(name, [c[1] for c in cols])]
+        prefix = prefixes.get(name)
+        if prefix is None:
+            problems.append(f"{database}: {name} has no row in schema.md §3")
+        if [(c[1], c[2].upper()) for c in cols if c[5]] != [("id", "TEXT")]:
+            problems.append(f"{database}: {name} has no id TEXT PRIMARY KEY (schema.md §2)")
+        if "WITHOUT ROWID" not in sql.upper():
+            problems.append(f"{database}: {name} is not WITHOUT ROWID")
+        if prefix and f"id GLOB '{prefix}_*' AND length(id) = {len(prefix) + 27}" not in sql:
+            problems.append(f"{database}: {name} lacks the CHECK on its id's form")
+    for name in sorted(named - set(have)):
+        problems.append(f"schema.md §10 names {name}, which {database} lacks")
     return problems
 
 
@@ -167,21 +224,25 @@ def check_sortings(t: Table) -> list[str]:
 
 
 def _check_names(t: Table) -> list[str]:
+    return _name_problems(t.name, [c.name for c in t.c], bool(t.info.get("pairs")))
+
+
+def _name_problems(table: str, columns: list[str], pairs: bool = False) -> list[str]:
+    """§1's names, of a table and its columns, in any of the three databases (§10)."""
     out = []
-    pairs = bool(t.info.get("pairs"))
-    if not re.match(r"^[A-Z][A-Za-z]*$", t.name) and t.name not in INFRA:
-        out.append(f"table {t.name}: names are capitalized words")
-    if re.search(r"[A-Z]{3}", t.name):
-        out.append(f"table {t.name}: write acronyms as words")
-    if pairs and not t.name.endswith("s"):
-        out.append(f"table {t.name}: a many-to-many table's name is plural")
-    if not pairs and t.name.endswith("s") and not t.name.endswith("ss"):
-        out.append(f"table {t.name}: names are singular")
-    for c in t.c:
-        if not CAMEL.match(c.name):
-            out.append(f"{t.name}.{c.name}: field names are camelCase")
-        elif re.search(r"[A-Z]{3}", c.name):
-            out.append(f"{t.name}.{c.name}: write acronyms as words")
+    if not re.match(r"^[A-Z][A-Za-z]*$", table) and table not in INFRA:
+        out.append(f"table {table}: names are capitalized words")
+    if re.search(r"[A-Z]{3}", table):
+        out.append(f"table {table}: write acronyms as words")
+    if pairs and not table.endswith("s"):
+        out.append(f"table {table}: a many-to-many table's name is plural")
+    if not pairs and table.endswith("s") and not table.endswith("ss"):
+        out.append(f"table {table}: names are singular")
+    for name in columns:
+        if not CAMEL.match(name):
+            out.append(f"{table}.{name}: field names are camelCase")
+        elif re.search(r"[A-Z]{3}", name):
+            out.append(f"{table}.{name}: write acronyms as words")
     return out
 
 

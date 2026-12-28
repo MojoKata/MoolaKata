@@ -50,7 +50,8 @@
          the proxy's own addresses.
       3. `[paths] data` and `[paths] backups`: absolute paths, set, the backups outside the
          data; `[paths] socket`, where host commands reach the running server (S13.6),
-         `/run/moolakata/sock` by default.
+         `/run/moolakata/sock` by default; `[paths] pairing`, the folder it shares with the
+         Courier installed beside it (S19.5.2), `/var/lib/moolakata-pairing` by default.
       4. `[tls] cert` and `[tls] key`, both or neither: a certificate and its key for `tls`
          mode; `[tls] names`, the names and addresses the self-signed certificate carries.
 4. **Background tasks** in the server process: price refresh and the Watchlist's quotes (S4.4), bitcoin wallet reads
@@ -61,9 +62,10 @@
    credentials waiting for it (S19.8, S19.6.2), the events host commands queue, taken
    every few minutes (S15.4.7), an hourly prune that removes expired sessions and one-time
    tokens (`schema.md` §4.4.1), and a daily look at the self-signed certificate (S13.3). Recurring transactions are found when they are shown (S7.5).
-   Each records its last run and error, which Settings shows. They run in a thread pool with
-   per-provider rate limits and never block a request; a task never waits more than five
-   minutes on a provider's limits, but ends and runs again once they allow (S4.4).
+   Each records its last run and error, which Settings shows. They run in a thread pool and
+   never block a request. Courier keeps each price provider's rate limits (S19.7.1); a task
+   never waits more than five minutes on what they hold back, but ends and runs again once
+   they allow (S4.4).
 5. **Outbound calls** go through one httpx client with an **egress guard**, which allows two
    kinds of host and no other: **linked servers** (and this server's own link address, read
    behind a proxy for the certificate it presents, S11.1.3, which counts as public only when
