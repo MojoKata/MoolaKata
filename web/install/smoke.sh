@@ -183,7 +183,12 @@ courier_stop() {
   echo "   stopped cleanly"
 }
 # Its state as its own status command says it: unpaired, waiting or paired; locked or unlocked.
-courier_state() { docker exec mkcr-smoke moolakata-courier status | head -1 | sed 's/.*: //'; }
+# Read whole before it is looked at: under pipefail a reader that stops early (head, grep -q)
+# fails the pipe when the writer still has lines to give it.
+courier_state() { docker exec mkcr-smoke moolakata-courier status | sed -n '1s/.*: //p'; }
+# Whether Courier's log, or its status, holds this text.
+courier_logged() { local log; log="$(docker logs mkcr-smoke 2>&1)"; [[ "$log" == *"$1"* ]]; }
+courier_says() { local said; said="$(docker exec mkcr-smoke moolakata-courier status)"; [[ "$said" == *"$1"* ]]; }
 # Courier's state as Settings › Courier shows it.
 courier_view() {
   get /ui/api/settings/courier | python3 -c 'import json, sys
@@ -210,7 +215,7 @@ done
 [[ "$VIEW" == "paired locked $SHOWN "* ]] || {
   echo "FAILED: Settings › Courier shows $VIEW, not $SHOWN"; docker logs mk-smoke 2>&1 | tail -20; exit 1; }
 echo "   paired after ${i}s, fingerprint $SHOWN on both sides"
-docker logs mkcr-smoke 2>&1 | grep -q "listening on $COURIER_IP:37376" \
+courier_logged "listening on $COURIER_IP:37376" \
   || { echo "FAILED: Courier does not listen on its one address"; docker logs mkcr-smoke; exit 1; }
 code="$(apost /ui/api/settings/courier/confirm)"
 [[ "$code" == 200 ]] || { echo "FAILED: Confirm answered $code: $(cat "$WORK/answer")"; exit 1; }
@@ -221,7 +226,7 @@ courier_stop
 echo "== Courier: locked after a restart, unlocked by the server's next status call"
 courier_up
 # Its own word at its start, since the server may unlock it at any moment from then on.
-docker logs mkcr-smoke 2>&1 | grep -q ": paired, locked until the server unlocks it" \
+courier_logged ": paired, locked until the server unlocks it" \
   || { echo "FAILED: restarted, Courier did not start locked"; docker logs mkcr-smoke; exit 1; }
 # The server asks for its status every minute and unlocks a locked Courier at once (S19.4.2).
 for i in $(seq 1 150); do
@@ -231,7 +236,7 @@ done
 [[ "$(courier_state)" == "paired, unlocked" ]] || {
   echo "FAILED: the server did not unlock Courier"; docker logs mkcr-smoke 2>&1 | tail -20; exit 1; }
 echo "   unlocked by the server after ${i}s"
-docker exec mkcr-smoke moolakata-courier status | grep -q "  server: " \
+courier_says "  server: " \
   || { echo "FAILED: its status names no server"; exit 1; }
 # Its status as the server read it, the version among it (S19.8), once the server has written
 # down the unlock it made.

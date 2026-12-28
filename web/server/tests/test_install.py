@@ -307,6 +307,8 @@ def test_the_smoke_script_is_there_for_each_platform():
     assert '"listening on $COURIER_IP:37376"' in text
     assert '== "unpaired, locked"' in text
     assert '": paired, locked until the server unlocks it"' in text
+    # A log read whole: under pipefail, grep -q stopping early fails the pipe it reads.
+    assert "docker logs mkcr-smoke 2>&1 | grep" not in text
     assert "/ui/api/settings/courier/pairings" in text and "moolakata-courier pair" in text
     assert "/ui/api/settings/courier/confirm" in text
     assert text.count('[[ "$(courier_state)" == "paired, unlocked" ]]') >= 2
