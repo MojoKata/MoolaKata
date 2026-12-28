@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from . import client, keys, sealed, signing
 from .client import Egress, ServerError, Transport
 from .drivers import Account, Driver, File, registry
-from .vault import Vault, VaultError
+from .vault import NAME, Vault, VaultError
 from .words import PhraseError
 
 log = logging.getLogger("connector")
@@ -70,7 +70,7 @@ class Core:
     def __init__(self, data: Path, transport: Transport | None = None, drivers=None):
         self.data = data
         data.mkdir(parents=True, exist_ok=True)
-        self.vault = Vault(data / "vault.json")
+        self.vault = Vault(data / NAME)
         self.egress = Egress()
         self.transport = transport or Transport(self.egress)
         self.drivers: dict[str, Driver] = drivers or registry()

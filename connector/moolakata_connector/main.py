@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from . import VERSION, sock, words
-from .vault import Vault, VaultError
+from .vault import NAME, Vault, VaultError
 
 DATA = Path(os.environ.get("MOOLAKATA_CONNECTOR_DATA", "/var/lib/moolakata-connector"))
 SOCKET = Path(os.environ.get("MOOLAKATA_CONNECTOR_SOCKET", "/run/moolakata-connector/sock"))
@@ -86,7 +86,7 @@ def cmd_init(args, tty=None) -> int:
 
     t = tty or Terminal()
     DATA.mkdir(parents=True, exist_ok=True)
-    v = Vault(DATA / "vault.json")
+    v = Vault(DATA / NAME)
     if v.exists():
         print(f"refused: {v.path} already exists; `reset` replaces it", file=sys.stderr)
         return 78

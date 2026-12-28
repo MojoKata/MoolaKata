@@ -53,7 +53,7 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 | argon2-cffi | 25.1.0 | password hashes, argon2id (S13.7.3) | the reference binding | none known | — |
 | cryptography | 50.0.2 | AES-GCM, HKDF, Ed25519 for links and the connector, X25519 for receipts, copies and sealed boxes (S15.3, S11.9.6, S18.4.5) | the one maintained Python crypto library with these primitives; Rust and OpenSSL inside | none known | on every OpenSSL advisory it carries |
 | httpx | 0.28.1 | the one outbound client, behind the egress guard (S13.5) | sync and async, HTTP/2, a transport the guard can wrap | **the** egress path, by design: every call goes through the guard | — |
-| sqlcipher3 | 0.6.3 | SQLCipher for the main database and the linked copies (S14.1, S11.9.11) | the wheel that bundles SQLCipher, so the image compiles nothing | few maintainers; a stale wheel would pin SQLCipher's version | each release: is its SQLCipher current, and does the arm64 wheel exist |
+| sqlcipher3 | 0.6.3 | SQLCipher for the main database and the linked copies (S14.1, S11.9.11), and the connector's vault (S18.3.1, below) | the wheel that bundles SQLCipher, so the image compiles nothing | few maintainers; a stale wheel would pin SQLCipher's version | each release: is its SQLCipher current, and does the arm64 wheel exist |
 | ofxtools | 1.1.1 | reading OFX and QFX (S1.3.2) | the only maintained parser; pure Python; GPL-3.0-only, compatible | slow releases | if an institution's file it refuses can't be worked around |
 | pillow | 12.3.0 | thumbnails, EXIF orientation, preparing images for OCR (S9.5, S9.8.2) | the standard | a decoder bug is reachable from an upload: the decompression-bomb limit and the pixel cap (S9.8.4.3) guard it; the worker is separate | on every Pillow security advisory |
 | numpy | 2.5.4 | projections (S6.9) and RapidOCR's arrays | required by the OCR stack anyway | none known | — |
@@ -103,12 +103,15 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 ## The connector
 
 `connector/requirements.txt`, pinned with hashes for CPython 3.14 on amd64 and arm64; Python
-3.14; the standard library and one dependency (S18.1.2). No driver has a dependency yet.
+3.14; the standard library and two dependencies (S18.1.2), each at the version and by hashes of
+the wheels the server's `uv.lock` holds (a connector test fails otherwise). No driver has a
+dependency yet.
 
 | Library | Version | Purpose | Decision | Risks | Revisit |
 |---|---|---|---|---|---|
-| cryptography | 50.0.2 | the identity and sealing keys, the vault's AES-GCM, opening sealed credentials | the one library with Ed25519, X25519 and AES-GCM; the standard library has none | none known; with the server's copy | with the server's |
+| cryptography | 50.0.2 | the action, status and sealing keys, the vault key's HKDF, opening sealed credentials | the one library with Ed25519, X25519, HKDF and AES-GCM; the standard library has none | none known; with the server's copy | with the server's |
 | cffi, pycparser | 2.1.1, 3.11 | cryptography's binding | come with it | none known | — |
+| sqlcipher3 | 0.6.3 | the vault, `vault.db`, a SQLCipher database under the raw key its words derive (S18.3.1) | the wheel the server's database uses, which bundles SQLCipher, so the image compiles nothing; the standard library's sqlite3 has no encryption | as the server's copy: few maintainers, and a stale wheel would pin SQLCipher's version | with the server's |
 | python:3.14-slim-bookworm | by digest in `connector/Dockerfile` | the image's base | the same digest as the server's; moved with it (S17.8.5) | as the server's | with the server's |
 
 ## Courier

@@ -1,6 +1,8 @@
 # The connector's dependencies for its image, pinned with the hashes of their wheels for
 # CPython 3.14 on amd64 and arm64 (requirements S18.1.2, S13.7.11). cffi and pycparser come
-# with cryptography. Updated by hand with each release, then audited (docs/dependencies.md).
+# with cryptography; sqlcipher3 is the vault (S18.3.1), the version and hashes the server's
+# web/server/uv.lock holds. Updated by hand with each release, then audited
+# (docs/dependencies.md).
 cryptography==50.0.2 \
     --hash=sha256:79def8d059362e7831389ed3be0ecdf58a89386e1271e35dd9f5af84e81bffd0 \
     --hash=sha256:630ebfea3bf689d075f82316324ff7433dc447fe6bc1bfc76524b74b4a9567d2 \
@@ -33,3 +35,8 @@ cffi==2.1.1 \
     --hash=sha256:51b31d1c98274844cfd7838ce00bfc27c7423a4dc00fc0772fc3331c2cc90676
 pycparser==3.11 \
     --hash=sha256:51d5a8ba2be0bbe440b99d2112604c95bbbc3c2748a64260186c541e1729cd80
+sqlcipher3==0.6.3 \
+    --hash=sha256:ecd75edf5bc10927cd98c6ca1f75b0ab72b21c0cfd490ddaa32d36ed58ceb601 \
+    --hash=sha256:f9af0aa0017636c70c8ed61fdb152c187a74283b28f71bbf3550556be909bde5 \
+    --hash=sha256:b179fb609b87d88d96357da332e2b58177741199dba8cb764d9f480c2c425057 \
+    --hash=sha256:5ebbd6fa37f57f96442a63757d932a9a98bf768902dca63bd50c4e4a28662e77

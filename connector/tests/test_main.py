@@ -173,7 +173,7 @@ def test_init_without_a_terminal_refuses_and_makes_nothing(tmp_path):
     )
     assert r.returncode == 1
     assert r.stderr == "refused: the words are shown on a terminal only; run it with -it\n"
-    assert r.stdout == "" and not (data / "vault.json").exists()
+    assert r.stdout == "" and not (data / "vault.db").exists()
 
 
 def test_reset_on_the_host_asks_twice_and_says_when_moolakata_wasnt_told(running, capsys):

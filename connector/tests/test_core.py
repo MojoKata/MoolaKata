@@ -32,7 +32,7 @@ def test_words_round_trip_and_catch_a_wrong_word():
 
 
 def test_the_vault_opens_only_with_its_words_and_makes_no_one_wait(tmp_path):
-    v = vault.Vault(tmp_path / "vault.json")
+    v = vault.Vault(tmp_path / "vault.db")
     phrase = " ".join(v.create())
     fp = v.fingerprint()
     v.put("Conn_1", {"username": "jane", "password": "pw"})
@@ -50,9 +50,10 @@ def test_the_vault_opens_only_with_its_words_and_makes_no_one_wait(tmp_path):
     v.delete("Conn_1")
     assert v.ids() == []
     assert fp == v.fingerprint() and len(fp) == 16
-    # The file holds no credential in clear.
+    # The file holds no credential in clear, and its fingerprint is beside it (S18.3.1).
     v.put("Conn_2", {"password": "hunter2-secret"})
-    assert "hunter2" not in (tmp_path / "vault.json").read_text()
+    assert b"hunter2" not in (tmp_path / "vault.db").read_bytes()
+    assert (tmp_path / "vault.id").read_text() == fp + "\n"
     # Wrong words make no one wait (S18.3.3): the right ones open it at once after any.
     v.lock()
     for _ in range(20):
@@ -83,18 +84,18 @@ def test_keys_are_made_at_pairing_the_sealing_key_in_the_vault_and_forgotten(tmp
     text = (tmp_path / "pairing.json").read_text()
     assert keys.b64(private) not in text and "sealingPublic" in text and '"sealing"' not in text
     assert keys.b64(action) not in text and "actionPublic" in text
-    v = vault.Vault(tmp_path / "vault.json")
+    v = vault.Vault(tmp_path / "vault.db")
     v.create()
     assert v.sealing_key() is None and v.action_key() is None
     v.keep_keys(private, action)
-    assert v.sealing_key() == private and private.hex() not in (tmp_path / "vault.json").read_text()
-    assert v.action_key() == action and action.hex() not in (tmp_path / "vault.json").read_text()
+    assert v.sealing_key() == private and private not in (tmp_path / "vault.db").read_bytes()
+    assert v.action_key() == action and action not in (tmp_path / "vault.db").read_bytes()
     keys.forget(tmp_path / "pairing.json")
     assert keys.load(tmp_path / "pairing.json") is None
 
 
 def test_credentials_are_bound_to_the_host_they_were_filed_for(tmp_path):
-    v = vault.Vault(tmp_path / "vault.json")
+    v = vault.Vault(tmp_path / "vault.db")
     v.create()
     v.put("Conn_1", {"username": "jane", "password": "pw"}, "ofx.cu.example")
     v.put("Conn_2", {"appSecret": "s"})
@@ -230,6 +231,35 @@ def test_each_drivers_size_is_listed_with_its_color_and_nothing_imports_moolakat
         assert not re.search(r"^\s*(from|import)\s+moolakata\b", p.read_text(), re.M), p
 
 
+def test_the_cores_two_wheels_are_pinned_as_the_server_locks_them():
+    """S18.1.2: the core's dependencies are `cryptography` and `sqlcipher3`; the image's lock
+    pins each, and what comes with them, at the version the server's lock holds and only by
+    hashes of wheels that lock names, so the two images carry the same SQLCipher."""
+    import tomllib
+
+    root = PACKAGE.parents[1]
+    project = tomllib.loads((root / "connector" / "pyproject.toml").read_text())["project"]
+    wanted = dict(d.split("==") for d in project["dependencies"])
+    assert set(wanted) == {"cryptography", "sqlcipher3"}
+    text = (root / "connector" / "requirements.txt").read_text()
+    pinned = {
+        m["name"]: (m["version"], set(re.findall(r"--hash=sha256:([0-9a-f]{64})", m["hashes"])))
+        for m in re.finditer(
+            r"^(?P<name>[a-z0-9-]+)==(?P<version>\S+)(?P<hashes>(?: \\\n\s+--hash=\S+)+)$",
+            text,
+            re.M,
+        )
+    }
+    assert len(pinned) == len(re.findall(r"^[a-z]", text, re.M)), "an entry not read"
+    assert {k: v[0] for k, v in pinned.items() if k in wanted} == wanted
+    lock = tomllib.loads((root / "web" / "server" / "uv.lock").read_text())["package"]
+    locked = {p["name"]: p for p in lock}
+    for name, (version, hashes) in pinned.items():
+        assert locked[name]["version"] == version, name
+        wheels = {w["hash"].removeprefix("sha256:") for w in locked[name]["wheels"]}
+        assert hashes and hashes <= wheels, f"{name}: a hash the server's lock does not hold"
+
+
 def test_the_socket_commands_talk_to_the_running_connector(tmp_path):
     from moolakata_connector.core import ConnectionState, Core
 
@@ -268,7 +298,7 @@ def test_the_socket_commands_talk_to_the_running_connector(tmp_path):
     key = bytes(range(16))
     out = sock.ask(path, {"command": "reset", "words": " ".join(words.to_words(key))})
     assert out == {"ok": True, "fingerprint": fingerprint(key), "told": False}
-    assert json.loads((tmp_path / "vault.json").read_text())["format"]
+    assert (tmp_path / "vault.id").read_text() == fingerprint(key) + "\n"
     assert core.vault.get("Conn_1") is None and core.pairing is None
     assert "error" in sock.ask(path, {"command": "reset", "words": "not twelve words"})
     assert "error" in sock.ask(path, {"command": "nothing"})
@@ -432,11 +462,11 @@ def test_init_and_reset_show_the_words_on_the_terminal_only(tmp_path, monkeypatc
 
     class Gone(Tty):
         def ask(self, prompt):
-            seen.append((tmp_path / "vault.json").exists())
+            seen.append((tmp_path / "vault.db").exists())
             return "wrong\n"
 
     assert main.cmd_init(None, tty=Gone()) == 78
-    assert seen and not any(seen) and not (tmp_path / "vault.json").exists()
+    assert seen and not any(seen) and not (tmp_path / "vault.db").exists()
     shown.clear()
     assert main.cmd_init(None, tty=Tty()) == 0
     out = capsys.readouterr().out
@@ -985,42 +1015,219 @@ def test_reset_tells_moolakata_with_the_status_key(tmp_path):
     assert core.pairing is None and fp == vault.fingerprint(bytes(range(16)))
 
 
+DAMAGED = "the vault does not open with these words: its file is damaged or changed"
+
+
 def test_a_vault_file_missing_damaged_or_changed_is_said_and_status_still_answers(tmp_path):
-    # S18.3.1, S18.3.2: `status` answers whatever the file holds; unlocking names what is
-    # wrong with it, never opening a file changed since it was sealed.
+    # S18.3.1, S18.3.2: `status` answers whatever the files hold; unlocking names what is
+    # wrong with them, never opening a database changed since it was written.
     from moolakata_connector.core import Core
 
     core = Core(tmp_path, transport=client.Transport(client.Egress()))
     path = tmp_path / "sock"
     sock.serve(core, path)
-    phrase = " ".join(words.to_words(bytes(range(16))))
+    key = bytes(range(16))
+    phrase = " ".join(words.to_words(key))
     out = sock.ask(path, {"command": "unlock", "words": phrase})
     assert out == {"error": "no vault: run `moolakata-connector init` first"}
-    file = tmp_path / "vault.json"
-    for held in ("not json", "[1, 2]", '{"format": "moolakata-connector-vault-1"}', '"text"'):
-        file.write_text(held)
+    db, ident = tmp_path / "vault.db", tmp_path / "vault.id"
+    # The fingerprint beside it missing, or not one, says so; the database is not tried.
+    db.write_bytes(b"anything")
+    for held in (None, b"", b"not hex here at all", b"0123", b"\xff\xfe", b"ABCDEF0123456789"):
+        if held is None:
+            ident.unlink(missing_ok=True)
+        else:
+            ident.write_bytes(held)
         st = sock.ask(path, {"command": "status"})
         assert st["vault"] is None and st["locked"] is True, held
         out = sock.ask(path, {"command": "unlock", "words": phrase})
-        assert out == {"error": f"{file} is not a vault"}, held
-    file.unlink()
-    v = vault.Vault(file)
-    v.create(bytes(range(16)))
-    sealed = json.loads(file.read_text())
-    sealed["sealed"] = sealed["sealed"][:-2] + ("00" if sealed["sealed"][-2:] != "00" else "11")
-    file.write_text(json.dumps(sealed))
-    out = sock.ask(path, {"command": "unlock", "words": phrase})
-    assert out == {"error": "the vault does not open: changed, or another vault's words"}
-    assert core.vault.locked
+        assert out == {"error": f"{ident} does not hold the vault's fingerprint"}, held
+    # The words are the fingerprint's, but the database is not one they open.
+    ident.write_text(vault.fingerprint(key) + "\n")
+    for held in (b"", b"not a database", bytes(4096)):
+        db.write_bytes(held)
+        assert sock.ask(path, {"command": "status"})["vault"] == vault.fingerprint(key)
+        out = sock.ask(path, {"command": "unlock", "words": phrase})
+        assert out == {"error": DAMAGED}, held
+        assert core.vault.locked
+    # A real vault with one byte changed on any page, its first or a later one, is told at
+    # the unlock, never at its first use.
+    for n in (100, -100):
+        db.unlink()
+        ident.unlink()
+        v = vault.Vault(db)
+        v.create(key)
+        v.put("Conn_1", {"password": "x" * 5000})  # a second page
+        v.lock()
+        data = bytearray(db.read_bytes())
+        assert len(data) > 4096
+        data[n] ^= 1
+        db.write_bytes(bytes(data))
+        out = sock.ask(path, {"command": "unlock", "words": phrase})
+        assert out == {"error": DAMAGED}, n
+        assert core.vault.locked
     # Locking twice is locking; deleting what isn't held writes nothing.
     v.lock()
     v.lock()
     assert v.locked
-    file.unlink()
     v.reset()
-    before = file.read_bytes()
+    before = db.read_bytes()
     v.delete("Conn_9")
-    assert file.read_bytes() == before
+    assert db.read_bytes() == before
+
+
+def test_a_copy_of_the_volume_without_the_words_opens_nothing(tmp_path):
+    """S18.2.4.4, S18.4.5: the vault, copied, is an encrypted database whose key no file
+    holds: not SQLite to anything without its key, closed to any other words, and the
+    credentials, the action key and the sealing key read nowhere in it."""
+    import shutil
+    import sqlite3
+
+    import sqlcipher3
+
+    key = bytes(range(16))
+    v = vault.Vault(tmp_path / "vault.db")
+    v.create(key)
+    v.put("Conn_1", {"username": "jane", "password": "hunter2-secret"}, "ofx.cu.example")
+    sealing, action = b"S" * 32, b"A" * 32
+    v.keep_keys(sealing, action)
+    v.lock()
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    for name in ("vault.db", "vault.id"):
+        shutil.copy2(tmp_path / name, copy / name)
+    data = (copy / "vault.db").read_bytes()
+    assert not data.startswith(b"SQLite format 3"), "no page of it is in the clear"
+    for clear in (b"hunter2", b"jane", b"ofx.cu.example", sealing, action, b"credential"):
+        assert clear not in data, clear
+    # Nothing else in the volume holds the key: its fingerprint is a hash of it.
+    assert (copy / "vault.id").read_text().strip() == vault.fingerprint(key)
+    assert key.hex() not in (copy / "vault.id").read_text()
+    with pytest.raises(sqlite3.DatabaseError, match="not a database"):
+        sqlite3.connect(copy / "vault.db").execute("SELECT * FROM sqlite_master").fetchall()
+    # SQLCipher with no key, a password, the words' own bits, or another vault's key.
+    for given in (None, "the words", f"x'{key.hex() * 2}'", f"x'{vault.raw_key(b'1' * 16).hex()}'"):
+        db = sqlcipher3.connect(str(copy / "vault.db"))
+        if given:
+            db.execute(f'PRAGMA key = "{given}"')
+        with pytest.raises(sqlcipher3.DatabaseError, match="not a database"):
+            db.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        db.close()
+    other = vault.Vault(copy / "vault.db")
+    assert other.locked and other.fingerprint() == vault.fingerprint(key)
+    with pytest.raises(vault.VaultError, match="not this vault's"):
+        other.unlock(" ".join(words.to_words(b"\x01" * 16)))
+    with pytest.raises(vault.VaultError, match="the vault is locked"):
+        other.action_key()
+    # Only the words open it: the key is HKDF-SHA256 of their 128 bits, given raw (S18.3.1).
+    db = sqlcipher3.connect(str(copy / "vault.db"))
+    db.execute(f"PRAGMA key = \"x'{vault.raw_key(key).hex()}'\"")
+    assert db.execute("SELECT connection, host FROM credential").fetchall() == [
+        ("Conn_1", "ofx.cu.example")
+    ]
+    db.close()
+    other.unlock(" ".join(words.to_words(key)))
+    assert other.get("Conn_1") == {"username": "jane", "password": "hunter2-secret"}
+    assert other.action_key() == action
+
+
+def test_the_vault_key_is_hkdf_of_the_words_given_raw():
+    # S18.3.1: HKDF-SHA256 of the words' 128 bits, labeled, and a fingerprint that is a hash.
+    import hashlib
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    key = bytes(range(16))
+    want = HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=None, info=b"moolakata connector vault key"
+    ).derive(key)
+    assert vault.raw_key(key) == want and len(want) == 32
+    fp = hashlib.sha256(b"moolakata connector vault" + key).hexdigest()[:16]
+    assert vault.fingerprint(key) == fp
+
+
+def test_the_vault_is_made_whole_with_its_own_mode_and_its_schema_numbered(tmp_path):
+    """S18.2.1, S18.3.1: made under another name and moved into place, mode 0600, its
+    migrations numbered in it; one made by an older connector is carried forward at its
+    unlock, and one made by a newer connector is refused, unchanged."""
+    import sqlcipher3
+
+    key = bytes(range(16))
+    v = vault.Vault(tmp_path / "vault.db")
+    v.create(key)
+    for name in ("vault.db", "vault.id"):
+        assert oct((tmp_path / name).stat().st_mode & 0o777) == "0o600", name
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["vault.db", "vault.id"]
+    with pytest.raises(vault.VaultError, match="already exists"):
+        v.create()
+    v.lock()
+
+    def schema(n: int | None = None, sql: str = "") -> int:
+        db = sqlcipher3.connect(str(tmp_path / "vault.db"), isolation_level=None)
+        db.execute(f"PRAGMA key = \"x'{vault.raw_key(key).hex()}'\"")
+        db.executescript(sql)
+        if n is not None:
+            db.execute(f"PRAGMA user_version = {n}")
+        got = db.execute("PRAGMA user_version").fetchone()[0]
+        db.close()
+        return got
+
+    assert schema() == len(vault.MIGRATIONS)
+    # An older connector's: none of its migrations run yet.
+    schema(0, "DROP TABLE credential; DROP TABLE pairing_key;")
+    phrase = " ".join(words.to_words(key))
+    v.unlock(phrase)
+    assert schema() == len(vault.MIGRATIONS) and v.ids() == []
+    v.put("Conn_1", {"a": "b"})
+    v.lock()
+    newer = len(vault.MIGRATIONS) + 1
+    schema(newer)
+    with pytest.raises(vault.VaultError, match="made by a newer connector") as e:
+        v.unlock(phrase)
+    assert e.value.kind == "newer" and v.locked and schema() == newer
+    schema(len(vault.MIGRATIONS))
+    v.unlock(phrase)
+    assert v.get("Conn_1") == {"a": "b"}
+    # A database left half made (its maker stopped) is made again, never opened.
+    v.lock()
+    (tmp_path / "vault.db").unlink()
+    (tmp_path / "vault.db.new").write_bytes(b"left over")
+    v.create(key)
+    assert not (tmp_path / "vault.db.new").exists() and v.ids() == []
+
+
+def test_a_change_to_the_vault_is_one_transaction_and_threads_take_turns(tmp_path):
+    """S18.3.1: a change writes only its own rows, all or nothing; the loop, its page and the
+    socket share the one open database."""
+    import threading
+
+    v = vault.Vault(tmp_path / "vault.db")
+    v.create()
+    v.put("Conn_1", {"a": "b"}, "h.example", at=5)
+    with pytest.raises(TypeError):
+        v.put("Conn_1", {"a": object()})
+    assert v.get("Conn_1") == {"a": "b"} and v.sealed_at("Conn_1") == 5
+    # Filed again without a time, the time the owner sealed them stays (S18.7.1).
+    v.put("Conn_1", {"a": "c"}, "h.example")
+    assert v.get("Conn_1") == {"a": "c"} and v.sealed_at("Conn_1") == 5
+    v.put("Conn_1", {"a": "d"}, None, at=9)
+    assert (v.host("Conn_1"), v.sealed_at("Conn_1")) == (None, 9)
+    assert v.sealed_at("Conn_9") == 0 and v.get("Conn_9") is None
+    v.keep_keys(b"s" * 32, b"a" * 32)
+    v.keep_keys(b"", b"")
+    assert v.sealing_key() is None and v.action_key() is None
+
+    def file(n: int) -> None:
+        for i in range(20):
+            v.put(f"Conn_{n}_{i}", {"i": i})
+
+    threads = [threading.Thread(target=file, args=(n,)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+    assert len(v.ids()) == 81
 
 
 def test_the_socket_takes_one_request_a_connection_and_answers_whatever_it_is(tmp_path):
