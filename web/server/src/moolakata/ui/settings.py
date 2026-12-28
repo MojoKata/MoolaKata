@@ -685,19 +685,17 @@ def bitcoin_test(request: Request, c: Caller = Depends(admin)):
 @router.post("/settings/email/test", response_model=TestEmail)
 def email_test(request: Request, c: Caller = Depends(admin)):
     """Send a test email to the admin now, through Courier and the saved settings, and say what
-    failed (S16.2). It goes straight to Courier, not through the outbox."""
-    from email.message import EmailMessage
-    from email.utils import format_datetime, make_msgid
-
+    failed (S16.2). It goes straight to Courier, not through the outbox, as Courier's `test`
+    template (S19.7.3)."""
     from .. import ids
     from ..courier import mail as courier_mail
-    from ..mail import smtp_settings
+    from ..mail import smtp_settings, templates
 
     srv = server(request)
     if not c.user.email:
         raise Problem(409, "no-email", "Your profile has no email address to send to.")
     with srv.db.read(user=c.id) as s:
-        smtp = smtp_settings(s)
+        smtp = smtp_settings(s, srv.config)
         name = settings.get(s, "serverName")
         where = courier_mail.peer(s)
         away = courier_mail.away(s)
@@ -710,14 +708,10 @@ def email_test(request: Request, c: Caller = Depends(admin)):
         )
     if where is None:
         raise Problem(409, "courier-away", f"Not sent: {away or 'Courier is locked'}.")
-    msg = EmailMessage()
-    msg["To"] = c.user.email
-    msg["Subject"] = "MoolaKata test email"
-    msg["Date"] = format_datetime(clock.now())
-    msg["Message-ID"] = make_msgid(domain="moolakata.local")
-    msg.set_content(f"This is a test email from {name}. Email from MoolaKata reaches you.\n")
+    values = templates().check("test", {"server": name}, smtp.address)
+    call = courier_mail.body(ids.new_id("Email"), smtp, c.user.email, "test", values, clock.now())
     try:
-        answer = courier_mail.send(srv, where, courier_mail.body(ids.new_id("Email"), smtp, msg))
+        answer = courier_mail.send(srv, where, call)
     except courier_mail.Away as e:
         raise Problem(502, "courier-away", f"Not sent: {e.why}.") from None
     if answer.capped:

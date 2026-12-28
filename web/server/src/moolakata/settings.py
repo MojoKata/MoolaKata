@@ -35,6 +35,9 @@ class Invalid(ValueError):
 
 def _int(lo: int, hi: int) -> Callable[[Any], int]:
     def check(v: Any) -> int:
+        # A blank is refused, never read as the default (R3.11).
+        if v is None or (isinstance(v, str) and not v.strip()):
+            raise Invalid("cannot be empty", "This field is required.", "setting-required")
         if isinstance(v, bool) or not isinstance(v, int):
             raise Invalid("a whole number")
         # Out of range is worded as the field marks it while typed (*At least 3.*).
@@ -173,6 +176,8 @@ def _choice(*options: str) -> Callable[[Any], str]:
 
 def _optional_int(lo: int, hi: int) -> Callable[[Any], int | None]:
     def check(v: Any) -> int | None:
+        if isinstance(v, str):  # none is null here, never text
+            raise Invalid("a whole number")
         return None if v is None else _int(lo, hi)(v)
 
     return check
@@ -291,6 +296,8 @@ _d("smtpPort", "email", 587, _int(1, 65535))
 _d("smtpSecurity", "email", "starttls", _choice("starttls", "tls", "none"))
 _d("smtpUsername", "email", None, _optional_text(200))
 _d("smtpFrom", "email", None, _address)
+# The most emails a day, which can only lower Courier's own cap of 200 (S16.2, S19.3.5.1)
+_d("mailDailyMost", "email", 200, _int(1, 200))
 # Sign-in and sessions (S16.3, S13.7.1)
 # The timings, here and below, are in minutes, typed as durations (S12.13); the longest
 # session is the longest a duration is, 52 weeks.

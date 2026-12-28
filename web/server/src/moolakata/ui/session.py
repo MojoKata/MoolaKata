@@ -284,14 +284,8 @@ def sign_in_code(body: TwoStepCode, request: Request):
                         s,
                         Email(
                             user.email,
-                            "A sign-in to MoolaKata with a recovery code",
-                            (
-                                f"Hello {user.displayName},\n\nSomeone signed in as "
-                                f"{user.username} with one of your two-step recovery codes; "
-                                f"{left} {'is' if left == 1 else 'are'} left. If it was you, "
-                                "make new codes in Profile once you have your app again. If it "
-                                "was not, change your password now and tell an admin.\n"
-                            ),
+                            "recovery-code-sign-in",
+                            {"name": user.displayName, "username": user.username, "left": left},
                         ),
                     )
     finally:
@@ -401,13 +395,13 @@ def _note_address(s, user: User, address: str | None, svc, before: bool) -> None
                 s,
                 Email(
                     user.email,
-                    "A sign-in to MoolaKata from a new address",
-                    (
-                        f"Hello {user.displayName},\n\nSomeone signed in as {user.username} "
-                        f"from {address}, an address not used in the last {ADDRESS_DAYS} "
-                        "days. If it was you, there is nothing to do. If it was not, change "
-                        "your password now and tell an admin.\n"
-                    ),
+                    "new-address-sign-in",
+                    {
+                        "name": user.displayName,
+                        "username": user.username,
+                        "address": address,
+                        "days": ADDRESS_DAYS,
+                    },
                 ),
             )
 

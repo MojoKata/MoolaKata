@@ -62,12 +62,6 @@ class Config:
         return self.mail_folder or self.data_dir / "mail"
 
     @property
-    def outbox_dir(self) -> Path:
-        """Where an earlier release kept emails waiting for SMTP, in the clear; the mail task
-        moves what it finds into the database's queue (S16.2)."""
-        return self.data_dir / "outbox"
-
-    @property
     def bind(self) -> str:
         """The listener's address and port, as a bind or a URL names them (S13.3)."""
         return _host_port(self.host, self.port)

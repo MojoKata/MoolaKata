@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 PREFIX = "MoolaKata · "
 # A value is one line: a line break in a subject would make a header of it.
-CONTROL = re.compile(r"[\x00-\x1f\x7f  ]")
+CONTROL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 # The server's address (its public URL, S16.1): http or https, a host, a path at most.
 ADDRESS = re.compile(r"https?://[^\s/?#@\\]+(/[^\s?#\\]*)?")
 LINK_MOST = 2000
@@ -406,7 +406,7 @@ def _invitation(v):
     return f"{v['by']} invited you", [
         _hello(v),
         P(
-            f"{v['by']} invited you to {v['household']}, where the household keeps its "
+            f"{v['by']} invited you to {v['household']}'s server, where the household keeps its "
             "accounts, budgets and plans."
         ),
         P(f"Your username is {v['username']}. Choose your password here:"),
@@ -450,9 +450,7 @@ def _password_changed(v):
     ]
 
 
-@_template(
-    "email-change-confirm", name=NAME, username=USERNAME, link=Link(), hours=Count(1, 168)
-)
+@_template("email-change-confirm", name=NAME, username=USERNAME, link=Link(), hours=Count(1, 168))
 def _email_change_confirm(v):
     return "Confirm your new email address", [
         _hello(v),
@@ -486,7 +484,7 @@ def _account_active(v):
 def _signup_confirm(v):
     return "Confirm your email", [
         _hello(v),
-        P(f"You asked for an account with {v['household']}. Confirm this address here:"),
+        P(f"You asked for an account on {v['household']}'s server. Confirm this address here:"),
         Go("Confirm This Address", v["link"]),
         P(
             f"The link works once, for {_hours(v['hours'])}. An admin then approves or rejects "
@@ -512,7 +510,7 @@ def _signup_approved(v):
 def _signup_declined(v):
     return "Your request", [
         _hello(v),
-        P(f"Your request for an account with {v['household']} was not approved."),
+        P(f"Your request for an account on {v['household']}'s server was not approved."),
     ]
 
 

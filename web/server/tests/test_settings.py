@@ -23,7 +23,9 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         ("smtpPort", True, "a whole number"),
         ("smtpPort", 25.0, "a whole number"),
         ("smtpPort", "25", "a whole number"),
-        ("smtpPort", None, "a whole number"),
+        # A blank is refused, never read as the default (R3.11).
+        ("smtpPort", None, "cannot be empty"),
+        ("mailDailyMost", "", "cannot be empty"),
         ("keepStatementsYears", "ten", "a whole number"),
         ("signupEnabled", 1, "on or off"),
         ("signupEnabled", None, "on or off"),

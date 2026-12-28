@@ -518,7 +518,7 @@ def last_mail_link() -> str:
 
     newest = max((DEV["data"] / "mail").glob("*.eml"), key=lambda p: p.stat().st_mtime)
     msg = email.message_from_bytes(newest.read_bytes(), policy=email.policy.default)
-    return re.search(r"https://\S+", msg.get_body().get_content()).group(0)
+    return re.search(r"https://\S+", msg.get_body(("plain",)).get_content()).group(0)
 
 
 def test_sign_up_through_the_app(page):

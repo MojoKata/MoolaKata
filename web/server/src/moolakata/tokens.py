@@ -80,13 +80,14 @@ def tell_made(s: Session, svc, user: User, t: AccessToken) -> None:
         s,
         Email(
             user.email,
-            "An access token was made",
-            (
-                f'Hello {user.displayName},\n\nAn access token named "{t.name}" was just made '
-                f"for {user.username} on {settings.get(s, 'serverName')}. It lets an agent read "
-                f"what you can see until {t.expiresAt:%b %-d, %Y}.\n\nIf you did not make it, "
-                "revoke it in Profile › Access tokens, change your password, and tell an admin.\n"
-            ),
+            "access-token",
+            {
+                "name": user.displayName,
+                "username": user.username,
+                "server": settings.get(s, "serverName"),
+                "token": t.name,
+                "until": t.expiresAt.date().isoformat(),
+            },
         ),
     )
 

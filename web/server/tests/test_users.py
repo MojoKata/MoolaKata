@@ -778,7 +778,7 @@ def test_a_sign_in_from_a_new_address_is_emailed(client, server):
     )
     assert r.status_code == 200, r.text
     subjects = [m["Subject"] for m in mails(server)]
-    assert subjects == ["A sign-in to MoolaKata from a new address"]
+    assert subjects == ["MoolaKata · A sign-in from a new address"]
     assert "signin.new-address" in kinds(server)
     far.post("/ui/api/session", json={"login": "gil", "password": PW}, headers={"Origin": ORIGIN})
     assert len(mails(server)) == 1  # now a known address
@@ -1174,14 +1174,14 @@ def test_an_invitation_makes_a_user_the_admin_added_and_mails_a_link_for_seven_d
         )
         uid = u.id
     (msg,) = mails(server)
-    assert (msg["To"], msg["Subject"]) == ("eve@home.lan", "Ada Admin invited you to MoolaKata")
+    assert (msg["To"], msg["Subject"]) == ("eve@home.lan", "MoolaKata · Ada Admin invited you")
     assert msg[EXPIRES] == (frozen + dt.timedelta(days=7)).isoformat()
     path, token = last_link(server)
     assert path == f"https://localhost:{server.config.port}/ui/welcome"
-    assert msg.get_content() == (
-        "Hello Eve Shaw,\n\nAda Admin invited you to Shaw's MoolaKata, where the household "
+    assert msg.get_body(("plain",)).get_content() == (
+        "Hello Eve Shaw,\n\nAda Admin invited you to Shaw's server, where the household "
         "keeps its accounts, budgets and plans.\n\nYour username is eve. Choose your password "
-        f"here:\n\n{path}#{token}\n\nThe link works once, for 7 days.\n"
+        f"here:\n\n{path}#{token}\n\nThe link works once, for a week.\n"
     )
     with server.db.read(unscoped="test") as s:
         assert accounts.peek_invitation(s, token).id == uid
@@ -1339,7 +1339,7 @@ def test_a_reset_link_is_mailed_only_to_an_active_user_who_has_joined(server, fr
         with server.db.tx(unscoped="test") as s:
             accounts.request_reset(s, dev_services(server), login)
     (msg,) = mails(server)
-    assert (msg["To"], msg["Subject"]) == ("ann@home.lan", "Reset your MoolaKata password")
+    assert (msg["To"], msg["Subject"]) == ("ann@home.lan", "MoolaKata · Reset your password")
     path, token = last_link(server)
     assert path == f"https://localhost:{server.config.port}/ui/reset"
     with server.db.read(unscoped="test") as s:
@@ -1401,8 +1401,8 @@ def test_a_changed_password_is_the_users_own_doing_and_mailed_with_the_tokens_it
             True,
         )
     (msg,) = mails(server)
-    assert (msg["To"], msg["Subject"]) == ("gus@home.lan", "Your MoolaKata password was changed")
-    assert msg.get_content() == (
+    assert (msg["To"], msg["Subject"]) == ("gus@home.lan", "MoolaKata · Your password was changed")
+    assert msg.get_body(("plain",)).get_content() == (
         "Hello Gus,\n\nThe password for gus was just changed, and every session was signed out"
         f"{said}. If you did not do this, ask an admin to reset your account.\n"
     )
@@ -1423,13 +1423,13 @@ def test_an_email_change_mails_the_new_address_a_link_to_confirm_it_for_a_day(se
     (msg,) = mails(server)
     assert (msg["To"], msg["Subject"]) == (
         "hal@new.lan",
-        "Confirm your new email address for MoolaKata",
+        "MoolaKata · Confirm your new email address",
     )
     assert msg[EXPIRES] == (frozen + dt.timedelta(hours=24)).isoformat()
     path, token = last_link(server)
     assert path == f"https://localhost:{server.config.port}/ui/confirm-email"
-    assert msg.get_content() == (
-        "Hello Hal,\n\nTo use this address for hal on MoolaKata, open this link:\n\n"
+    assert msg.get_body(("plain",)).get_content() == (
+        "Hello Hal,\n\nTo use this address for hal, open this link:\n\n"
         f"{path}#{token}\n\nIt works once, for a day. Until then your old address stays in use.\n"
     )
     with server.db.read(unscoped="test") as s:
@@ -1470,10 +1470,10 @@ def test_a_confirmed_email_change_takes_effect_tells_the_old_address_and_is_the_
     (msg,) = mails(server)
     assert (msg["To"], msg["Subject"]) == (
         "hal@home.lan",
-        "Your MoolaKata email address was changed",
+        "MoolaKata · Your email address was changed",
     )
-    assert msg.get_content() == (
-        "Hello Hal,\n\nThe email address for hal on MoolaKata is now hal@new.lan. This address "
+    assert msg.get_body(("plain",)).get_content() == (
+        "Hello Hal,\n\nThe email address for hal is now hal@new.lan. This address "
         "no longer receives its emails.\n\nIf you did not make this change, tell an admin at "
         "once.\n"
     )
@@ -1593,8 +1593,11 @@ def test_switching_a_user_on_ends_nothing_mails_them_and_is_the_admins_doing_abo
             "{}",
         )
     (msg,) = mails(server)
-    assert (msg["To"], msg["Subject"]) == ("jo@home.lan", "Your MoolaKata account is active again")
-    assert msg.get_content() == (
+    assert (msg["To"], msg["Subject"]) == (
+        "jo@home.lan",
+        "MoolaKata · Your account is active again",
+    )
+    assert msg.get_body(("plain",)).get_content() == (
         "Hello Jo,\n\nAda Admin made your account active again. You can sign in as before.\n"
     )
 

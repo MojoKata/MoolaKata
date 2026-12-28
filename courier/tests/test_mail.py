@@ -201,7 +201,7 @@ def test_a_value_is_text_escaped_into_the_html_never_markup(mailer, clock, smtp)
         ({"values": {**INVITATION, "days": 31}}, "mail-value-invalid"),
         ({"values": {**INVITATION, "name": ""}}, "mail-value-invalid"),
         ({"values": "name=Dave"}, "mail-value-invalid"),
-        ({"values": {**INVITATION, "link": "https://evil.example/ui/welcome"}}, "mail-link-elsewhere"),
+        ({"values": {**INVITATION, "link": "https://evil.example/ui/x"}}, "mail-link-elsewhere"),
         ({"values": {**INVITATION, "link": f"{ADDRESS}.evil.example/x"}}, "mail-link-elsewhere"),
         ({"values": {**INVITATION, "link": f"{ADDRESS}@evil.example/x"}}, "mail-link-elsewhere"),
         ({"values": {**INVITATION, "link": f"{ADDRESS}/ui/welcome #x"}}, "mail-link-elsewhere"),

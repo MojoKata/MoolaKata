@@ -40,7 +40,8 @@ class QueuedEmail(Kept):
     subject: str
     queuedAt: dt.datetime
     expiresAt: dt.datetime
-    message: str | None = None
+    template: str  # Courier's template (S19.7.3)
+    templateValues: str | None = None  # its values in JSON, while it waits
     state: str = "waiting"  # waiting, sent or failed (S16.2)
     tries: int = 0
     triedAt: dt.datetime | None = None

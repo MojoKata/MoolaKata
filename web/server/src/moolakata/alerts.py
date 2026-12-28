@@ -432,13 +432,15 @@ def courier(s: Session, server) -> Iterable[Cause]:
             since=row.keyHandedAt or row.lastHeardAt,
         )
     if row.capReachedAt is not None:
-        # Once each day it is reached (S19.8.3): a later day's is an alert of its own.
+        # Once each day it is reached (S19.8.3): a later day's is an alert of its own. The cap
+        # in force is the most emails a day Settings › Email sets, never past Courier's (S16.2).
         waiting = len(server.services.mailer.waiting())
+        most = settings.get(s, "mailDailyMost")
         yield Cause(
             key=f"courier:cap:{row.capReachedAt:%Y-%m-%d}",
             kind="courier-cap",
             title="MoolaKata Courier reached its daily send cap",
-            about=f"Courier · 200 emails sent in a day · {waiting} waiting in the outbox · "
+            about=f"Courier · {most} emails sent in a day · {waiting} waiting in the outbox · "
             "more go as the day's count allows",
             link="/ui/settings/email",
             fix="Email Settings",
@@ -1214,26 +1216,26 @@ def _announce(s: Session, server, a: Alert) -> None:
             s,
             Email(
                 u.email,
-                f"MoolaKata alert: {a.title}",
-                (
-                    f"Hello {u.displayName},\n\n{a.title}\n{a.about}\n\n"
-                    f"{_where(s, server, a)}"
-                    "Alerts resolve by themselves when their cause clears. Choose how they "
-                    "reach you in Profile.\n"
-                ),
+                "alert",
+                {
+                    "name": u.displayName,
+                    "title": a.title[:200],
+                    "about": a.about[:500],
+                    "fix": a.fix or "See It",
+                    "link": _where(s, server, a),
+                },
             ),
         )
         state = _state(s, a.id, u.id)
         state.emailedAt = clock.now()
 
 
-def _where(s: Session, server, a: Alert) -> str:
-    from .mail import base_url
+def _where(s: Session, server, a: Alert) -> str | None:
+    """The alert's place in the app, at the server's address, or none without one."""
+    from .mail import address
 
-    try:
-        return f"{a.fix or 'See it'}: {base_url(s, server.config)}{a.link or '/ui/alerts'}\n\n"
-    except Exception:
-        return ""
+    base = address(s, server.config)
+    return f"{base}{a.link or '/ui/alerts'}" if base else None
 
 
 def _state(s: Session, alert_id: str, user_id: str) -> AlertState:
@@ -1305,6 +1307,8 @@ def dismiss(s: Session, user_id: str, admin: bool, alert_id: str) -> bool:
 
 # ---------- the daily summary (S12.11.5) ----------
 
+DIGEST = 100  # the most alerts a summary lists, the rest counted (Courier's alert-digest)
+
 
 def daily_summaries(server) -> int:
     """For each user on the daily summary, once their day has passed the summary's time:
@@ -1346,16 +1350,13 @@ def daily_summaries(server) -> int:
             u.alertSummaryAt = now
             if not fresh:
                 continue
-            lines = "\n".join(f"- {a.title} ({a.about})" for a in fresh)
+            listed = [{"title": a.title[:200], "about": a.about[:500]} for a in fresh[:DIGEST]]
             server.services.mailer.send(
                 s,
                 Email(
                     u.email,
-                    f"MoolaKata: {len(fresh)} new alert{'' if len(fresh) == 1 else 's'}",
-                    (
-                        f"Hello {u.displayName},\n\nOpened since your last summary:\n\n{lines}\n\n"
-                        "See them on the Alerts screen. Choose how alerts reach you in Profile.\n"
-                    ),
+                    "alert-digest",
+                    {"name": u.displayName, "alerts": listed, "more": len(fresh) - len(listed)},
                 ),
             )
             sent += 1

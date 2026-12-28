@@ -141,13 +141,13 @@ def request(
         s,
         Email(
             email,
-            "Confirm your email for MoolaKata",
-            (
-                f"Hello {req.displayName},\n\nYou asked for an account on {household}'s "
-                f"MoolaKata. Confirm this address here:\n\n{url}\n\nThe link works once, for "
-                f"{CONFIRM_HOURS} hours. An admin then approves or rejects the request, and "
-                "you will get an email either way. If you did not ask, ignore this email.\n"
-            ),
+            "signup-confirm",
+            {
+                "name": req.displayName,
+                "household": household,
+                "link": url,
+                "hours": CONFIRM_HOURS,
+            },
             keep=dt.timedelta(hours=CONFIRM_HOURS),
         ),
     )
@@ -278,11 +278,8 @@ def approve(s: Db, svc: Services, by: User, request_id: str, group_ids: list[str
         s,
         Email(
             u.email,
-            "Your MoolaKata account is ready",
-            (
-                f"Hello {u.displayName},\n\n{by.displayName} approved your request. Sign in "
-                f"as {u.username} with the password you chose:\n\n{url}\n"
-            ),
+            "signup-approved",
+            {"name": u.displayName, "by": by.displayName, "username": u.username, "link": url},
         ),
     )
     return u
@@ -304,10 +301,7 @@ def reject(s: Db, svc: Services, by: User, request_id: str) -> None:
         s,
         Email(
             req.email,
-            "Your MoolaKata request",
-            (
-                f"Hello {req.displayName},\n\nYour request for an account on {household}'s "
-                "MoolaKata was not approved.\n"
-            ),
+            "signup-declined",
+            {"name": req.displayName, "household": household},
         ),
     )

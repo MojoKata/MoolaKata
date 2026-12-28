@@ -91,7 +91,7 @@ def _subjects_to(server) -> list[tuple[str, str, str]]:
         email.message_from_bytes(p.read_bytes(), policy=email.policy.default)
         for p in sorted(folder.iterdir())
     ] if folder.exists() else []  # fmt: skip
-    return [(m["To"], m["Subject"], m.get_content()) for m in sent]
+    return [(m["To"], m["Subject"], m.get_body(("plain",)).get_content()) for m in sent]
 
 
 def test_each_token_one_save_makes_is_emailed_to_its_maker(server, jane):
@@ -105,7 +105,7 @@ def test_each_token_one_save_makes_is_emailed_to_its_maker(server, jane):
     assert r.status_code == 200, r.text
     told = [(to, re.search(r'named "([^"]*)"', body).group(1))
             for to, subject, body in _subjects_to(server)
-            if subject == "An access token was made"]  # fmt: skip
+            if subject == "MoolaKata · An access token was made"]  # fmt: skip
     assert sorted(told) == [("jane@home.lan", "Desktop"), ("jane@home.lan", "Laptop")]
 
 

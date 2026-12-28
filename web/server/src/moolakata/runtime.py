@@ -123,7 +123,6 @@ def register_tasks(server: Server) -> None:
 
         expire_written(server.config)
         mailer = server.services.mailer
-        mailer.adopt_outbox()
         mailer.expire()
         if not mailer.waiting():
             return

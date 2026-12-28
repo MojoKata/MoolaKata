@@ -73,7 +73,7 @@ def test_turning_it_on_needs_a_code_from_the_seed(server, frozen):
         fields = {x.field for x in s.scalars(select(Secret).where(Secret.recordType == "User"))}
         assert fields == {"totp"}
     assert "user.two-step-on" in kinds(server)
-    assert mails(server)[-1]["Subject"] == "Two-step sign-in was turned on"
+    assert mails(server)[-1]["Subject"] == "MoolaKata · Two-step sign-in was turned on"
 
 
 def test_sign_in_asks_for_the_code_and_takes_each_step_once(server, frozen):
@@ -143,7 +143,7 @@ def test_a_recovery_code_works_once(server, frozen):
         }
     # The sign-in with a recovery code is emailed, with how many are left.
     [m] = [m for m in mails(server) if "recovery code" in m["Subject"]]
-    assert "9 are left" in m.get_content()
+    assert "9 are left" in m.get_body(("plain",)).get_content()
 
 
 def test_five_wrong_codes_end_the_sign_in_and_ten_lock_the_address(server, frozen, monkeypatch):
@@ -210,7 +210,7 @@ def test_changing_two_step_needs_the_password_within_ten_minutes(server, frozen)
         "since": None,
         "recoveryCodesLeft": 0,
     }
-    assert mails(server)[-1]["Subject"] == "Two-step sign-in was turned off"
+    assert mails(server)[-1]["Subject"] == "MoolaKata · Two-step sign-in was turned off"
     with new_client(server) as b:
         assert b.post("/ui/api/session", json={"login": "jane", "password": PW}).status_code == 200
 
@@ -228,7 +228,7 @@ def test_an_admins_reset_turns_it_off_and_ends_the_users_sessions(server, admin_
         assert s.scalars(select(Session).where(Session.userId == jane.id)).first() is None
         assert s.scalars(select(Secret).where(Secret.recordId == jane.id)).first() is None
     assert "user.two-step-reset" in kinds(server)
-    assert "an admin, turned it off for you" in mails(server)[-1].get_content()
+    assert "an admin, turned it off for you" in mails(server)[-1].get_body(("plain",)).get_content()
     # Not an admin: refused.
     c2 = sign_in(server, "jane")
     assert c2.post(f"/ui/api/users/{jane.id}/two-step/reset").status_code == 403
@@ -393,7 +393,7 @@ def test_turning_it_on_keeps_the_seed_as_set_by_its_user_and_tells_the_admins_an
     assert (seed.field, seed.setById) == (twostep.SEED, jane.id)
     # The admins see it in the activity log, about the user, as the user's own doing.
     assert _entry(server, "user.two-step-on") == (jane.id, "user", jane.id, jane.id, True)
-    body = mails(server)[-1].get_content()
+    body = mails(server)[-1].get_body(("plain",)).get_content()
     assert "was just turned on. Each sign-in now asks for a code from your app.\n\n" in body
 
 
@@ -448,10 +448,17 @@ def test_turning_it_off_keeps_nothing_of_it_and_tells_the_admins_and_the_user(se
     # The admins see it in the activity log, about the user, as the user's own doing.
     assert _entry(server, "user.two-step-off") == (jane.id, "user", jane.id, jane.id, True)
     mail = mails(server)[-1]
-    assert (mail["To"], mail["Subject"]) == ("jane@home.lan", "Two-step sign-in was turned off")
-    assert mail.get_content().endswith(
-        "was just turned off. Signing in now needs only your password.\n\n"
-        "If you did not do this, tell an admin.\n"
+    assert (mail["To"], mail["Subject"]) == (
+        "jane@home.lan",
+        "MoolaKata · Two-step sign-in was turned off",
+    )
+    assert (
+        mail.get_body(("plain",))
+        .get_content()
+        .endswith(
+            "was just turned off. Signing in now needs only your password.\n\n"
+            "If you did not do this, tell an admin.\n"
+        )
     )
 
 
@@ -466,9 +473,13 @@ def test_an_admins_reset_is_logged_as_the_admins_doing_and_tells_the_user_how_to
     assert _entry(server, "user.two-step-reset") == (admin, "user", jane.id, jane.id, True)
     mail = mails(server)[-1]
     assert mail["To"] == "jane@home.lan"
-    assert mail.get_content().endswith(
-        "was just turned off. Ada Admin, an admin, turned it off for you. Sign in with your "
-        "password, and turn it on again in Profile.\n\nIf you did not do this, tell an admin.\n"
+    assert (
+        mail.get_body(("plain",))
+        .get_content()
+        .endswith(
+            "was just turned off. Ada Admin, an admin, turned it off for you. Sign in with your "
+            "password, and turn it on again in Profile.\n\nIf you did not do this, tell an admin.\n"
+        )
     )
 
 

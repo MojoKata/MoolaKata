@@ -112,7 +112,7 @@ def test_the_email_telling_of_a_token_made_says_what_to_do_if_it_wasnt_you(serve
         server_name = settings.get(s, "serverName")
         shown = s.get(User, s.get(AccessToken, made["id"]).userId).displayName
     told = mails(server)[-1]
-    assert told.get_content() == (
+    assert told.get_body(("plain",)).get_content() == (
         f'Hello {shown},\n\nAn access token named "Claude on my laptop" was just made '
         f"for jane on {server_name}. It lets an agent read what you can see until "
         f"{expires:%b %-d, %Y}.\n\nIf you did not make it, revoke it in Profile › Access "

@@ -81,7 +81,7 @@ def held(c) -> tuple[str | None, int]:
     return (rows[0][0], rows[0][1]) if rows else (None, CAP)
 
 
-def _hold(c, now: dt.datetime, m: "Mail", address: str | None, most: int) -> None:
+def _hold(c, now: dt.datetime, m: Mail, address: str | None, most: int) -> None:
     """The first address a call names is held until Courier is paired again, which deletes the
     store (S19.5.5); the most a day follows each call."""
     if m.address and not address:
@@ -284,7 +284,7 @@ def limits(c) -> dict:
     """Where the daily send cap stands, for `status` (S19.8.3)."""
     now = _now(c)
     sent = _window(c, now)
-    cap = held(c)[1]
+    cap = min(held(c)[1], CAP)
     capped = len(sent) >= cap
     until = dt.datetime.fromisoformat(sent[len(sent) - cap][1]) + DAY if capped else None
     return {
@@ -343,7 +343,7 @@ def run(c, call: dict) -> dict:
             # Sent already: the server's answer was lost, and it is not sent twice.
             return {"id": m.id, "result": "sent", "reply": reply, "again": True}
     # The lower of Courier's cap and the server's own (S16.2): the server can only lower it.
-    cap = m.most
+    cap = min(m.most, CAP)
     if len(sent) >= cap:
         until = dt.datetime.fromisoformat(sent[len(sent) - cap][1]) + DAY
         return {
