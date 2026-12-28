@@ -318,3 +318,78 @@ def test_a_childs_or_a_shares_key_is_judged_by_that_key_alone():
         "PlainShare": [f"PlainShare.targetId: {share}"],
         "LooseShare": [f"LooseShare.targetId: {share}"],
     }
+
+
+def _others(*rows: str) -> str:
+    """schema.md §10 with these rows, each a database's file and its tables."""
+    used = "\n".join(f"   | {r} |" for r in rows)
+    return f"{schema_check.OTHERS}\n\n3. **Their tables**:\n\n   | Database | Tables |\n{used}\n"
+
+
+def test_s10s_tables_are_read_by_database_and_nothing_past_s10():
+    text = _others("`vault.db` | `Alpha`, `Beta`", "`store.db` | `Gamma`") + (
+        "\n## 11. Later\n\n| `later.db` | `Delta` |\n"
+    )
+    assert schema_check.other_tables(text) == {
+        "vault.db": {"Alpha", "Beta"},
+        "store.db": {"Gamma"},
+    }
+    assert schema_check.other_tables(_prefixes()) == {}
+
+
+def test_s3s_rows_may_name_the_vaults_and_the_stores_tables_but_none_of_the_servers():
+    """§10: the vault's and the store's tables have their rows in §3 beside the server's, and a
+    name is one table's across the three databases."""
+    md = MetaData()
+    Table("Spare", md, Column("id", Text, primary_key=True),
+          CheckConstraint("id GLOB 'Spare_*' AND length(id) = 32"), sqlite_with_rowid=False,
+          info={**SERVER, "prefix": "Spare"})  # fmt: skip
+    text = _prefixes("Away | Away", "Spare | Spare", "Twice | Twice") + _others(
+        "`vault.db` | `Away`, `Spare`, `Twice`", "`store.db` | `Twice`"
+    )
+    found = [p for p in _problems(md, text) if "§3" in p or "§10" in p]
+    assert found == [
+        "schema.md §10 names Spare, a table of the server's database",
+        "schema.md §10 names Twice in more than one database",
+    ]
+
+
+def _db(*sql: str):
+    import sqlite3
+
+    db = sqlite3.connect(":memory:")
+    for s in sql:
+        db.execute(s)
+    return db
+
+
+ID = "id TEXT PRIMARY KEY CHECK (id GLOB '{}_*' AND length(id) = {})"
+
+
+def test_a_vaults_or_a_stores_table_is_held_to_s1_s2_and_s3():
+    """§5.7: as its service makes it, each table of the vault or the store has §1's names,
+    §2's id in its form and WITHOUT ROWID, its row in §3, and is one of §10's for its
+    database; §10's tables it lacks are named."""
+    text = _prefixes("Good | Good", "Mine | Mine", "Other | Other", "Rowd | Rowed") + _others(
+        "`vault.db` | `Good`, `Gone`, `Mine`, `Rowed`, `Things`", "`store.db` | `Other`"
+    )
+    db = _db(
+        f"CREATE TABLE Good ({ID.format('Good', 31)}, connectionId TEXT UNIQUE) WITHOUT ROWID",
+        f"CREATE TABLE Mine ({ID.format('Mien', 31)}, bad_name TEXT) WITHOUT ROWID",
+        f"CREATE TABLE Rowed ({ID.format('Rowd', 31)})",
+        "CREATE TABLE Things (n INTEGER PRIMARY KEY)",
+        f"CREATE TABLE Other ({ID.format('Other', 32)}) WITHOUT ROWID",
+    )
+    assert schema_check.check_sqlite(db, "vault.db", text) == [
+        "vault.db: Mine.bad_name: field names are camelCase",
+        "vault.db: Mine lacks the CHECK on its id's form",
+        "vault.db: Other is not among schema.md §10's tables",
+        "vault.db: Rowed is not WITHOUT ROWID",
+        "vault.db: table Things: names are singular",
+        "vault.db: Things has no row in schema.md §3",
+        "vault.db: Things has no id TEXT PRIMARY KEY (schema.md §2)",
+        "vault.db: Things is not WITHOUT ROWID",
+        "schema.md §10 names Gone, which vault.db lacks",
+    ]
+    good = _db(f"CREATE TABLE Other ({ID.format('Other', 32)}) WITHOUT ROWID")
+    assert schema_check.check_sqlite(good, "store.db", text) == []

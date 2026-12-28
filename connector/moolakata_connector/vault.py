@@ -13,6 +13,7 @@ import json
 import os
 import re
 import threading
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -30,22 +31,34 @@ DAMAGED = "the vault does not open with these words: its file is damaged or chan
 
 # The vault's schema, made by the connector's own migrations: the vault keeps the number of
 # the last one it ran (SQLite's user_version), and an unlock runs any after it (S18.3.1).
+# Its tables follow docs/schema.md as the server's do (§10): each named in §3 with its prefix,
+# its rows known by an `id` of that prefix (`_new_id`), the server's id of a Connection a
+# column beside it.
 MIGRATIONS = (
     # 1: each Connection's credentials, the host they are bound to (none for a driver whose
     # hosts are fixed) and when its owner sealed them; and the pairing's private keys.
     """
-    CREATE TABLE credential (
-        connection TEXT PRIMARY KEY,
+    CREATE TABLE ConnectionCredential (
+        id TEXT PRIMARY KEY CHECK (id GLOB 'CnCrd_*' AND length(id) = 32),
+        connectionId TEXT NOT NULL UNIQUE,
         credentials TEXT NOT NULL,
         host TEXT,
-        sealed_at REAL NOT NULL DEFAULT 0
-    );
-    CREATE TABLE pairing_key (
-        name TEXT PRIMARY KEY CHECK (name IN ('action', 'sealing')),
+        sealedAt REAL NOT NULL DEFAULT 0
+    ) WITHOUT ROWID;
+    CREATE TABLE PairingKey (
+        id TEXT PRIMARY KEY CHECK (id GLOB 'PrKey_*' AND length(id) = 32),
+        name TEXT NOT NULL UNIQUE CHECK (name IN ('action', 'sealing')),
         raw BLOB NOT NULL
-    );
+    ) WITHOUT ROWID;
     """,
 )
+# schema.md §2's id: a prefix, an underscore and a UUIDv7 in 26 Crockford base-32 digits.
+ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+
+
+def _new_id(prefix: str) -> str:
+    n = uuid.uuid7().int
+    return prefix + "_" + "".join(ALPHABET[(n >> (5 * i)) & 31] for i in range(25, -1, -1))
 
 
 class VaultError(Exception):
@@ -245,7 +258,8 @@ class Vault:
         """The credentials, or None."""
         with self._use() as db:
             row = db.execute(
-                "SELECT credentials FROM credential WHERE connection = ?", (connection_id,)
+                "SELECT credentials FROM ConnectionCredential WHERE connectionId = ?",
+                (connection_id,),
             ).fetchone()
         return json.loads(row[0]) if row else None
 
@@ -253,7 +267,7 @@ class Vault:
         """The host the credentials were bound to when filed (S18.7.3)."""
         with self._use() as db:
             row = db.execute(
-                "SELECT host FROM credential WHERE connection = ?", (connection_id,)
+                "SELECT host FROM ConnectionCredential WHERE connectionId = ?", (connection_id,)
             ).fetchone()
         return row[0] if row else None
 
@@ -263,33 +277,35 @@ class Vault:
         without it, the time already held stays."""
         with self._use(write=True) as db:
             db.execute(
-                "INSERT INTO credential (connection, credentials, host, sealed_at)"
-                " VALUES (?, ?, ?, ?) ON CONFLICT (connection) DO UPDATE SET"
+                "INSERT INTO ConnectionCredential (id, connectionId, credentials, host, sealedAt)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT (connectionId) DO UPDATE SET"
                 " credentials = excluded.credentials, host = excluded.host,"
-                " sealed_at = CASE WHEN ? THEN excluded.sealed_at ELSE sealed_at END",
-                (connection_id, json.dumps(credentials), host, at or 0, bool(at)),
+                " sealedAt = CASE WHEN ? THEN excluded.sealedAt ELSE sealedAt END",
+                (_new_id("CnCrd"), connection_id, json.dumps(credentials), host, at or 0, bool(at)),
             )
 
     def sealed_at(self, connection_id: str) -> float:
         with self._use() as db:
             row = db.execute(
-                "SELECT sealed_at FROM credential WHERE connection = ?", (connection_id,)
+                "SELECT sealedAt FROM ConnectionCredential WHERE connectionId = ?", (connection_id,)
             ).fetchone()
         return row[0] if row else 0
 
     def delete(self, connection_id: str) -> None:
         with self._use(write=True) as db:
-            db.execute("DELETE FROM credential WHERE connection = ?", (connection_id,))
+            db.execute("DELETE FROM ConnectionCredential WHERE connectionId = ?", (connection_id,))
 
     def ids(self) -> list[str]:
         with self._use() as db:
-            return [r[0] for r in db.execute("SELECT connection FROM credential ORDER BY 1")]
+            return [
+                r[0] for r in db.execute("SELECT connectionId FROM ConnectionCredential ORDER BY 1")
+            ]
 
     # ----- the pairing's keys -----
 
     def _pairing_key(self, name: str) -> bytes | None:
         with self._use() as db:
-            row = db.execute("SELECT raw FROM pairing_key WHERE name = ?", (name,)).fetchone()
+            row = db.execute("SELECT raw FROM PairingKey WHERE name = ?", (name,)).fetchone()
         return bytes(row[0]) if row else None
 
     def sealing_key(self) -> bytes | None:
@@ -306,11 +322,11 @@ class Vault:
     def keep_keys(self, sealing: bytes, action: bytes) -> None:
         """A pairing's private keys, kept together; empty ones forget them (S18.4.4)."""
         with self._use(write=True) as db:
-            db.execute("DELETE FROM pairing_key")
+            db.execute("DELETE FROM PairingKey")
             if sealing and action:
                 db.executemany(
-                    "INSERT INTO pairing_key (name, raw) VALUES (?, ?)",
-                    (("sealing", sealing), ("action", action)),
+                    "INSERT INTO PairingKey (id, name, raw) VALUES (?, ?, ?)",
+                    ((_new_id("PrKey"), "sealing", sealing), (_new_id("PrKey"), "action", action)),
                 )
 
 

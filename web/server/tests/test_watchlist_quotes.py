@@ -27,7 +27,7 @@ from moolakata.store.entities.accounts import Instrument
 from moolakata.store.entities.prices import PriceSource, Quote, WatchedInstrument
 from moolakata.store.entities.users import User
 from moolakata.store.repos import ledger as repo
-from moolakata.tasks import Later, ProviderLimits, Spaced, Stopping, TaskContext
+from moolakata.tasks import Later, Spaced, Stopping, TaskContext
 
 ET = ZoneInfo("America/New_York")
 
@@ -471,7 +471,7 @@ def test_spy_is_asked_as_a_fund_by_the_id_of_the_spy_watched(market, spy_watched
     quotes.refresh(server)
     ASKED.clear()
     clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
-    ctx = TaskContext("quotes", threading.Event(), ProviderLimits())
+    ctx = TaskContext("quotes", threading.Event())
     quotes.refresh(server, ctx)
     # No share asked after it.
     assert [Ref(spy, "SPY", "etf")] == ASKED
@@ -767,7 +767,7 @@ def test_the_task_stops_when_the_server_does(market):
     stop = threading.Event()
     stop.set()
     with pytest.raises(Stopping):
-        quotes.refresh(server, TaskContext("quotes", stop, ProviderLimits()))
+        quotes.refresh(server, TaskContext("quotes", stop))
 
 
 def test_a_stop_while_a_source_is_asked_ends_the_run_and_keeps_nothing(market):
@@ -785,7 +785,7 @@ def test_a_watched_instrument_is_asked_by_its_id_and_class_of_a_source_built_for
     server = market
     enable(server, "hosted-test")
     aapl = watch(server, make_user(server, "jane"), "AAPL")
-    ctx = TaskContext("quotes", threading.Event(), ProviderLimits())
+    ctx = TaskContext("quotes", threading.Event())
     assert quotes.refresh(server, ctx)["quoted"] == 1
     assert [Ref(aapl, "AAPL", "equity")] == ASKED
 

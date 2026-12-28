@@ -320,7 +320,7 @@ def test_the_store_counts_each_window_and_frees_the_oldest_call_first(tmp_path):
     assert s.take("p", limits, 11) == 100  # the 100 seconds' window is full: three calls
     assert s.take("other", limits, 11) is None  # each provider its own
     assert s.take("p", limits, 200) is None  # long gone
-    rows = s._c().execute("SELECT count(*) FROM providerCall WHERE provider = 'p'").fetchone()
+    rows = s._c().execute("SELECT count(*) FROM ProviderCall WHERE provider = 'p'").fetchone()
     assert rows[0] == 1  # what no window still holds is dropped
     s.delete()
 

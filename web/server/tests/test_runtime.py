@@ -112,7 +112,7 @@ def _task(server, name):
 
     runtime.register_tasks(server)
     stop = threading.Event()
-    server.tasks._tasks[name].run(TaskContext(name, stop, server.tasks.limits))
+    server.tasks._tasks[name].run(TaskContext(name, stop))
     return stop
 
 
@@ -728,7 +728,7 @@ def test_each_task_hands_its_work_the_server_and_its_run(server, monkeypatch):
         ("host-events", False),
         ("courier", True),
     ):
-        ctx = TaskContext(name, threading.Event(), server.tasks.limits)
+        ctx = TaskContext(name, threading.Event())
         server.tasks._tasks[name].run(ctx)
         if name == "links":
             expected.append(("announce", (server,)))

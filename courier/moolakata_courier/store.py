@@ -3,10 +3,12 @@ raw key the server made at the confirmation and hands over at every unlock, neve
 Courier's volume. It holds the sealing key's private half and each credential with the host it
 is bound to, who set it and when (S19.6); each price provider's use of its limits (S19.7.1);
 and the emails sent in the last day (S19.7.3). A job that keeps more adds its own tables as
-further steps of `STEPS`."""
+further steps of `STEPS`. Its tables follow docs/schema.md as the server's do (§10): each
+named in §3 with its prefix, its rows known by an `id` of that prefix (`new_id`)."""
 
 import datetime as dt
 import threading
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,32 +16,58 @@ import sqlcipher3
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 KEY_BYTES = 32
+# schema.md §2's id: a prefix, an underscore and a UUIDv7 in 26 Crockford base-32 digits.
+ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+
+
+def new_id(prefix: str) -> str:
+    """A new row's id in one of the store's tables, by the table's prefix (schema.md §3)."""
+    n = uuid.uuid7().int
+    return prefix + "_" + "".join(ALPHABET[(n >> (5 * i)) & 31] for i in range(25, -1, -1))
+
 
 # The store's schema, one step a version (`PRAGMA user_version`): a later PR appends its step,
 # and a store made earlier takes it at its next unlock.
 STEPS: list[str] = [
+    # The sealing key's private half, one a store (its unique index on a constant), and each
+    # credential by its setting, bound to its host (S19.6.3).
     """
-    CREATE TABLE sealing (id INTEGER PRIMARY KEY CHECK (id = 1), private BLOB NOT NULL);
-    CREATE TABLE credential (
-        setting TEXT PRIMARY KEY,
+    CREATE TABLE SealingKey (
+        id TEXT PRIMARY KEY CHECK (id GLOB 'SlKey_*' AND length(id) = 32),
+        private BLOB NOT NULL
+    ) WITHOUT ROWID;
+    CREATE UNIQUE INDEX SealingKeyOne ON SealingKey ((0));
+    CREATE TABLE Credential (
+        id TEXT PRIMARY KEY CHECK (id GLOB 'Crdnl_*' AND length(id) = 32),
+        setting TEXT NOT NULL UNIQUE,
         host TEXT NOT NULL,
         value TEXT NOT NULL,
         sealedAt TEXT NOT NULL,
-        setBy TEXT,
+        setById TEXT,
         filedAt TEXT NOT NULL
-    );
+    ) WITHOUT ROWID;
     """,
     # Each provider's use of its rate limits (S19.4.1, S19.7.1): a call's moment, kept for its
     # longest window, so a restart keeps to them.
     """
-    CREATE TABLE providerCall (provider TEXT NOT NULL, at REAL NOT NULL);
-    CREATE INDEX providerCallAt ON providerCall (provider, at);
+    CREATE TABLE ProviderCall (
+        id TEXT PRIMARY KEY CHECK (id GLOB 'PvCal_*' AND length(id) = 32),
+        provider TEXT NOT NULL,
+        at REAL NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX ProviderCallAt ON ProviderCall (provider, at);
     """,
-    # Mail (S19.7.3): each email sent in the last day, by the id the server gave it, so one
-    # handed again after a lost answer is not sent twice; the same rows count the daily cap.
+    # Mail (S19.7.3): each email sent in the last day, by the id the server gave it
+    # (`emailId`), so one handed again after a lost answer is not sent twice; the same rows
+    # count the daily cap.
     """
-    CREATE TABLE mail_sent (id TEXT PRIMARY KEY, sentAt TEXT NOT NULL, reply TEXT);
-    CREATE INDEX mail_sent_sentAt ON mail_sent (sentAt);
+    CREATE TABLE MailSent (
+        id TEXT PRIMARY KEY CHECK (id GLOB 'MlSnt_*' AND length(id) = 32),
+        emailId TEXT NOT NULL UNIQUE,
+        sentAt TEXT NOT NULL,
+        reply TEXT
+    ) WITHOUT ROWID;
+    CREATE INDEX MailSentSentAt ON MailSent (sentAt);
     """,
 ]
 
@@ -93,13 +121,15 @@ class Store:
         conn.execute("PRAGMA synchronous = FULL")
         for n, step in enumerate(STEPS[version:], version + 1):
             conn.executescript(f"BEGIN; {step} PRAGMA user_version = {n}; COMMIT;")
-        row = conn.execute("SELECT private FROM sealing WHERE id = 1").fetchone()
+        row = conn.execute("SELECT private FROM SealingKey").fetchone()
         if row is None:
             if not make:
                 conn.close()
                 raise WrongKey("the store has no sealing key")
             private = X25519PrivateKey.generate().private_bytes_raw()
-            conn.execute("INSERT INTO sealing (id, private) VALUES (1, ?)", (private,))
+            conn.execute(
+                "INSERT INTO SealingKey (id, private) VALUES (?, ?)", (new_id("SlKey"), private)
+            )
         else:
             private = bytes(row[0])
         with self._lock:
@@ -121,7 +151,7 @@ class Store:
 
     def sealing(self) -> X25519PrivateKey:
         with self._lock:
-            row = self._c().execute("SELECT private FROM sealing WHERE id = 1").fetchone()
+            row = self._c().execute("SELECT private FROM SealingKey").fetchone()
         return X25519PrivateKey.from_private_bytes(bytes(row[0]))
 
     def credential(self, setting: str) -> Credential | None:
@@ -129,7 +159,7 @@ class Store:
             row = (
                 self._c()
                 .execute(
-                    "SELECT setting, host, value, sealedAt, setBy, filedAt FROM credential "
+                    "SELECT setting, host, value, sealedAt, setById, filedAt FROM Credential "
                     "WHERE setting = ?",
                     (setting,),
                 )
@@ -143,16 +173,16 @@ class Store:
         now = dt.datetime.now(dt.UTC).isoformat()
         with self._lock:
             self._c().execute(
-                "INSERT INTO credential (setting, host, value, sealedAt, setBy, filedAt) "
-                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (setting) DO UPDATE SET host = "
+                "INSERT INTO Credential (id, setting, host, value, sealedAt, setById, filedAt) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (setting) DO UPDATE SET host = "
                 "excluded.host, value = excluded.value, sealedAt = excluded.sealedAt, "
-                "setBy = excluded.setBy, filedAt = excluded.filedAt",
-                (setting, host, value, sealed_at, set_by, now),
+                "setById = excluded.setById, filedAt = excluded.filedAt",
+                (new_id("Crdnl"), setting, host, value, sealed_at, set_by, now),
             )
 
     def forget(self, setting: str) -> bool:
         with self._lock:
-            cur = self._c().execute("DELETE FROM credential WHERE setting = ?", (setting,))
+            cur = self._c().execute("DELETE FROM Credential WHERE setting = ?", (setting,))
         return cur.rowcount > 0
 
     def rows(self, sql: str, params: tuple = ()) -> list[tuple]:
@@ -169,7 +199,7 @@ class Store:
         """Each credential held, by its setting, host and when it was sealed: never its value."""
         with self._lock:
             return list(
-                self._c().execute("SELECT setting, host, sealedAt FROM credential ORDER BY setting")
+                self._c().execute("SELECT setting, host, sealedAt FROM Credential ORDER BY setting")
             )
 
     def take(
@@ -183,12 +213,12 @@ class Store:
         with self._lock:
             c = self._c()
             c.execute(
-                "DELETE FROM providerCall WHERE provider = ? AND at <= ?", (provider, now - longest)
+                "DELETE FROM ProviderCall WHERE provider = ? AND at <= ?", (provider, now - longest)
             )
             until = None
             for calls, seconds in limits:
                 rows = c.execute(
-                    "SELECT at FROM providerCall WHERE provider = ? AND at > ? ORDER BY at DESC "
+                    "SELECT at FROM ProviderCall WHERE provider = ? AND at > ? ORDER BY at DESC "
                     "LIMIT ?",
                     (provider, now - seconds, calls),
                 ).fetchall()
@@ -198,7 +228,10 @@ class Store:
                     until = free if until is None else max(until, free)
             if until is not None:
                 return until
-            c.execute("INSERT INTO providerCall (provider, at) VALUES (?, ?)", (provider, now))
+            c.execute(
+                "INSERT INTO ProviderCall (id, provider, at) VALUES (?, ?, ?)",
+                (new_id("PvCal"), provider, now),
+            )
         return None
 
     def delete(self) -> None:

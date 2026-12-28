@@ -456,21 +456,28 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
    Save instead, for the host the save names, and carried in it as the setting's value `{box,
    host, sealedAt}`, refused with the save when it cannot be kept. The server stores the box,
    which it cannot open.
-2. At its next check of an unlocked, confirmed Courier, the server calls `credential` with
-   `{setting, box, sealedAt, by}`, `by` the admin who sealed it. Courier opens the box with the
-   sealing key, refuses one that does not open (`box-unopened`: sealed for another Courier or
-   another setting), one whose setting is not the call's or whose time is another moment than
-   the call's (`credential-invalid`; the same moment written another way, `Z` for `+00:00` or
-   another offset, is the same) and one older than the credential it holds for that setting
-   (`credential-older`), and files the value
+2. In the same request, once the box is kept, when its last status said Courier is unlocked,
+   or else at its next check of an unlocked, confirmed Courier, the server calls `credential`
+   with `{setting, box, sealedAt, by}`, `by` the admin who sealed it. Courier opens the box with
+   the sealing key, refuses one that does not open (`box-unopened`: sealed for another Courier
+   or another setting), one whose setting is not the call's or whose time is another moment
+   than the call's (`credential-invalid`; the same moment written another way, `Z` for
+   `+00:00` or another offset, is the same), a price source's key (`priceKey:<source>`) that is
+   not 8 to 200 characters with no spaces, the browser's own rule (`key-invalid`, S4.2.3), and
+   one older than the credential it holds for that setting (`credential-older`), and files the
+   value
    in the store **bound to the host sealed with it**, with who set it and when. It answers
    `{setting, host, sealedAt, filed: true}`. The server deletes that box, and only that one (a
    newer one sealed meanwhile waits for the next check), and records the credential as set, by
-   whom and for which host; a refused box is deleted too, and the section names the refusal.
+   whom and for which host; a refused box is deleted too, and the section names the refusal. A
+   refusal in the request that sealed it is that request's answer: `key-invalid` at the Set
+   Key dialog's field (`apiKey`), in the browser's words.
 3. `{setting, forget: true}` deletes the credential held for a setting, as a host changed in
-   Settings asks (S19.6.3): answered `{setting, forgotten}`. The server sends it at its check for
-   each credential `status` names (section 4.4) that its section no longer names the host of, or
-   that was cleared there, but one whose box it handed over in the same check.
+   Settings asks (S19.6.3): answered `{setting, forgotten}`. The server sends it once the save
+   that changed the host, cleared the credential or removed its price source commits, and, as
+   the backstop for a Courier away then, at its check for each credential `status` names
+   (section 4.4) that its section no longer names the host of, or that was cleared there, but
+   one whose box it handed over in the same check.
 4. **Bound to one host** (S19.6.3): a job sends a credential only to the host it was filed for;
    a job that names another host for that setting gets none, and is refused `needs-credential`
    naming both hosts.
@@ -511,6 +518,7 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `credential-invalid` | a credential call that names no setting, no box or no time, or a box holding another setting or time |
 | `box-unopened` | the box does not open with the sealing key |
 | `credential-older` | Courier holds a newer credential for the setting |
+| `key-invalid` | a price source's key that is not 8 to 200 characters with no spaces (section 5.2) |
 | `needs-credential` | a job needs a credential Courier does not hold, or names a host its setting's credential is not bound to: `host`, the one named, and `bound`, the host it is set for, or null |
 | `source-unknown` | a `prices` call names a source Courier has no provider for (section 4.7.1) |
 | `bitcoin-invalid` | a `bitcoin` call whose source or addresses are not whole (section 4.7.2) |
@@ -536,3 +544,17 @@ Courier), `answer-unsigned` (an answer not signed by the Courier key, or at pair
 code's HMAC), `answer-invalid` (an answer that is not a JSON object, or a sealing key not signed
 by the Courier key) and `certificate-mismatch` (a certificate other than the one pinned, or at
 pairing one other than Courier's answer names).
+
+## 8. The store's tables
+
+`store.db` (S19.4.1) is made by the steps of `courier/moolakata_courier/store.py`, numbered by
+`PRAGMA user_version`, each run once at the unlock that finds it missing. Its tables follow
+`schema.md` as the server's do (`schema.md` §10): each row known by an `id` of its table's
+prefix (`schema.md` §3), the key the code looks it up by a unique column beside it.
+
+| Table | Prefix | Columns | Holds |
+|---|---|---|---|
+| `SealingKey` | `SlKey` | `private` | the sealing key's private half (section 2.1), one a store |
+| `Credential` | `Crdnl` | `setting` (unique), `host`, `value`, `sealedAt`, `setById`, `filedAt` | each credential, by the setting it is for, bound to its host (section 5): when the browser sealed it, the user the server named, when Courier filed it |
+| `ProviderCall` | `PvCal` | `provider`, `at` | each call a price provider made, by its moment, kept for its longest limit's window (section 4.7.1) |
+| `MailSent` | `MlSnt` | `emailId` (unique), `sentAt`, `reply` | each email sent in the last day, by the server's id of it, with the SMTP server's reply: what an email handed again is answered, and what the daily send cap counts (section 4.7.3) |

@@ -8,6 +8,7 @@ const REFUSED = /** @type {Record<string, string>} */ ({
   'box-unopened': 'it was sealed for another Courier',
   'credential-older': 'Courier holds a newer one',
   'credential-invalid': 'it was not the credential it was sent as',
+  'key-invalid': 'it was not a key as the source gives it, 8 to 200 characters with no spaces',
 });
 
 /**

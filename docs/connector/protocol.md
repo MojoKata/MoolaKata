@@ -412,3 +412,15 @@ doesn't answer `hello` as MoolaKata, or an answer's body isn't `application/json
 `fingerprint-mismatch` (the server's fingerprint isn't the
 code's or the pairing's), `answer-unsigned` (an answer without its signature) and
 `code-invalid` (not a pairing code, or a damaged one).
+
+## 8. The vault's tables
+
+`vault.db` (S18.3.1) is made by the migrations of `connector/moolakata_connector/vault.py`,
+numbered by `PRAGMA user_version`, any the vault has not run taken at its unlock. Its tables
+follow `schema.md` as the server's do (`schema.md` §10): each row known by an `id` of its
+table's prefix (`schema.md` §3), the key the code looks it up by a unique column beside it.
+
+| Table | Prefix | Columns | Holds |
+|---|---|---|---|
+| `ConnectionCredential` | `CnCrd` | `connectionId` (unique), `credentials`, `host`, `sealedAt` | each Connection's credentials, by the server's id of it, as JSON; the host they are bound to, none for a driver whose hosts are fixed (section 4.3.3); and when the owner sealed them, so an older box is refused |
+| `PairingKey` | `PrKey` | `name` (unique: `action` or `sealing`), `raw` | the private halves of the pairing's action and sealing keys (section 2.1), kept and forgotten together |

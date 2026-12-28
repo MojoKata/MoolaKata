@@ -1,14 +1,12 @@
 """Background tasks (requirements S13.4): price refresh, backups, pruning and the others. They
-run in a thread pool, never block a request, keep within each provider's rate limits, and
-record their last run and error, which Settings shows."""
+run in a thread pool, never block a request, and record their last run and error, which
+Settings shows. Courier keeps each price provider's rate limits (S19.7.1)."""
 
 import asyncio
 import datetime as dt
 import logging
 import threading
-import time
-from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
@@ -112,66 +110,12 @@ class Task:
 class TaskContext:
     name: str
     stop: threading.Event
-    limits: ProviderLimits
     # Asks for another run in so many seconds, for a run that ends before its work is done.
     again: Callable[[float], None] = lambda seconds: None
 
     def check(self) -> None:
         if self.stop.is_set():
             raise Stopping
-
-    def wait_for(self, provider: str) -> None:
-        """Block until the provider's limits allow one more call."""
-        self.limits.acquire(provider, self.stop)
-
-
-@dataclass
-class Window:
-    calls: int
-    seconds: float
-    seen: deque = field(default_factory=deque)
-
-
-class ProviderLimits:
-    """Per-provider call limits (Tiingo's 50 an hour, 1,000 a day; Massive's 5 a minute)."""
-
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
-        self._windows: dict[str, list[Window]] = {}
-        self._lock = threading.Lock()
-        self._clock = clock
-
-    def set(self, provider: str, limits: Sequence[tuple[int, float]]) -> None:
-        """Set at every refresh: the calls already made in each window still count, so a
-        refresh soon after another keeps within the provider's limits (S13.4)."""
-        with self._lock:
-            made = {w.seconds: w.seen for w in self._windows.get(provider, [])}
-            self._windows[provider] = [Window(n, s, made.get(s, deque())) for n, s in limits]
-
-    def delay(self, provider: str) -> float:
-        """Seconds until a call is allowed; 0 records the call."""
-        with self._lock:
-            now = self._clock()
-            windows = self._windows.get(provider, [])
-            wait = 0.0
-            for w in windows:
-                while w.seen and now - w.seen[0] >= w.seconds:
-                    w.seen.popleft()
-                if len(w.seen) >= w.calls:
-                    wait = max(wait, w.seconds - (now - w.seen[0]))
-            if wait == 0:
-                for w in windows:
-                    w.seen.append(now)
-            return wait
-
-    def acquire(self, provider: str, stop: threading.Event) -> None:
-        while True:
-            wait = self.delay(provider)
-            if wait <= 0:
-                return
-            if wait > LONGEST_WAIT:
-                raise Later(provider, wait)
-            if stop.wait(min(wait, RECHECK)):
-                raise Stopping
 
 
 RecordFn = Callable[[str, TaskRun], None]
@@ -193,7 +137,6 @@ class Tasks:
         self._started = now()
         self._lock = threading.Lock()
         self._runner: asyncio.Task | None = None
-        self.limits = ProviderLimits()
 
     def register(
         self,
@@ -251,7 +194,7 @@ class Tasks:
                 when = self._now() + dt.timedelta(seconds=seconds)
                 task.again_at = min(task.again_at or when, when)
 
-        ctx = TaskContext(task.name, self._stop, self.limits, again)
+        ctx = TaskContext(task.name, self._stop, again)
 
         def body() -> None:
             try:

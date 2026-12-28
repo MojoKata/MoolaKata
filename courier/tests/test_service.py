@@ -111,7 +111,7 @@ def test_the_store_takes_each_step_of_its_schema_once(tmp_path, monkeypatch):
         s.unlock(b"short")
     # A store whose sealing key is gone opens nothing but at the making.
     s.unlock(key)
-    s._c().execute("DELETE FROM sealing")
+    s._c().execute("DELETE FROM SealingKey")
     s.lock()
     with pytest.raises(store.WrongKey, match="no sealing key"):
         s.unlock(key)
