@@ -307,13 +307,16 @@ def shares_of(s, link_id: str, change: dict, here: bool) -> list[str]:
 
 def forget(srv, link_id: str) -> None:
     """A link ended: its copy, its worker's folder with it, and what the main database knew of
-    it go (S11.4, S11.6)."""
+    it go (S11.4, S11.6), and a dev build uploaded for it, its worker stopped (S11.10.2.3)."""
     from sqlalchemy import delete as sql_delete
 
+    from ..releases import catalog
     from ..store.entities.links import LinkSent
     from . import workers
 
     workers.workers(srv).forget(link_id)
+    workers.workers(srv).forget_dev(link_id)
+    catalog.forget_dev(srv.config.data_dir, link_id)
     srv.copies.reset(srv.config.data_dir, link_id)
     with srv.db.tx(unscoped="links.receive: forget") as s:
         s.execute(sql_delete(LinkedItem).where(LinkedItem.linkId == link_id))

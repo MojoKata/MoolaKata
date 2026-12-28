@@ -24,5 +24,5 @@ bundle, built from its source with the Dockerfile's `bundle` stage, has no attes
 **Upload** asks you to confirm that nothing checks its code and that it runs as the copy's
 worker, with that copy's data, then asks for your password again. Activity records who uploaded
 it, and the copy is marked **dev build**, here and in its household's window. It serves this
-link's copy alone, and is removed once the other household runs another release. A published
-release is never uploaded this way: it is uploaded with its attestation.
+link's copy alone, and is removed once the other household runs another release or the link
+ends. A published release is never uploaded this way: it is uploaded with its attestation.

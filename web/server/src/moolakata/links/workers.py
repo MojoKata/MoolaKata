@@ -104,6 +104,8 @@ class Release:
             return f"allow downloads or upload {where}"
         if self.state == UNPUBLISHED:
             return f"upload {where}"
+        if self.state == FAILED:
+            return f"{self.missing()}; upload {where}"
         return self.missing()
 
     def notice(self, peer_name: str | None) -> str | None:

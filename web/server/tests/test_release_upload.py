@@ -296,3 +296,47 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
     assert limit.limit_for(path, "application/octet-stream") == (RELEASE_BUNDLE_LIMIT, False)
     assert limit.limit_for(path, "application/json")[0] == 1024 * 1024
     assert limit.limit_for("/ui/api/settings/links/Link_1/release-uploads", "x")[0] == 1024 * 1024
+
+
+def test_a_dev_build_goes_with_its_link(server, setup, tmp_path):  # noqa: F811
+    """S11.10.2.3: a link ended takes its dev build and that build's worker with it."""
+    link_id, admin, _, _ = setup
+    _set(server, link_id, peerVersion="1.6.0-dev")
+    assert _upload(admin, link_id, _bundle(tmp_path, "1.6.0-dev"), dev=True).status_code == 200
+    pool = workers.workers(server)
+    key = workers.worker_key("1.6.0-dev", link_id)
+    pool.by_release[key] = workers.Worker(["true"], {})
+    assert admin.post(f"/ui/api/settings/links/{link_id}/end").status_code == 200
+    assert catalog.dev_build(server.config.data_dir, link_id, "1.6.0-dev") is None
+    left = catalog.root(server.config.data_dir) / "dev" / link_id
+    assert not left.exists() or not list(left.iterdir()), "its folder gone"
+    assert key not in pool.by_release, "its worker stopped"
+
+
+@pytest.mark.parametrize(
+    "state,why,step",
+    [
+        (
+            workers.FAILED,
+            "Courier is not paired",
+            "it could not be fetched: Courier is not paired; upload MoolaKata 1.6.0 in "
+            "Settings › Linked Servers",
+        ),
+        (
+            workers.FAILED,
+            None,
+            "it could not be fetched; upload MoolaKata 1.6.0 in Settings › Linked Servers",
+        ),
+        (
+            workers.NO_CONSENT,
+            None,
+            "allow downloads or upload MoolaKata 1.6.0 in Settings › Linked Servers",
+        ),
+        (workers.UNPUBLISHED, None, "upload MoolaKata 1.6.0 in Settings › Linked Servers"),
+        (workers.DOWNLOADING, None, "downloading it"),
+    ],
+)
+def test_the_sync_line_names_upload_as_a_way_to_supply_the_release(state, why, step):
+    """S11.9.5.5, S11.10.4: at the inbox's cap, every release that cannot run but one on its
+    way names upload, a failed download's reason first."""
+    assert workers.Release("1.6.0", state, why).step() == step
