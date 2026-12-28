@@ -80,14 +80,6 @@ def test_a_portfolios_version_moves_with_its_accounts(admin_client, frozen):
     assert q["version"] == p["version"] + 1
 
 
-def test_a_price_sources_version_moves_with_its_key_alone(admin_client, frozen):
-    """S4.2.3: a source's key is a secret's row; given alone, the source's version moves."""
-    src = make(admin_client, "Src", name="tiingo").json()
-    later()
-    keyed = saved(change(admin_client, "Src", src, apiKey="abcdef0123456789"))
-    assert keyed["version"] == src["version"] + 1
-
-
 def test_a_profiles_version_moves_with_its_persons_fields(server, frozen):
     """S12.2.16, S10.10.1: the sex and birthday a profile shows are its person's; changed
     alone, the user's version moves too."""

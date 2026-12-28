@@ -4,13 +4,12 @@ Through the day, every so often (Settings › Prices), each instrument on a Watc
 the enabled sources that quote with no key: CBOE's delayed quotes for stocks and ETFs while the
 market is open on a trading day, and once more after it closes, Coinbase for coins at any hour.
 A quote is the latest price only, replacing the one before, never kept as history or as a
-close: holdings, net worth and charts stay on daily closes (S4.1). A quote that can't be taken
+close: holdings, net worth and charts stay on daily closes (S4.1). A quote that cannot be taken
 leaves the one before, which turns stale. A day the market never opens (a holiday) is learned
 from the shares' quotes, and no share is asked again that day (S4.4.1).
 """
 
 import datetime as dt
-import logging
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import false, select
@@ -21,11 +20,11 @@ from ..store.entities.accounts import Instrument
 from ..store.entities.prices import PriceSource, Quote, WatchedInstrument
 from ..store.entities.users import User
 from ..store.sortings import ordered
-from ..tasks import Later, Stopping, TaskContext
+from ..tasks import TaskContext
+from . import asking
 from . import refresh as pricing
-from .base import SOURCES, Intraday, Ref, SourceError
+from .base import SOURCES, Intraday
 
-log = logging.getLogger("moolakata.prices")
 EASTERN = ZoneInfo("America/New_York")
 OPENS, CLOSES = dt.time(9, 30), dt.time(16, 0)
 # What is quoted: listed shares on the market's hours, coins at any hour. A mutual fund has a
@@ -189,35 +188,36 @@ def interval(s: Session) -> dt.timedelta:
 
 
 def reference(
-    server, sources, built: dict, later: set, now: dt.datetime, spy, ctx
+    server, sources, built: dict, later: dict, now: dt.datetime, spy, ctx
 ) -> tuple[bool | None, tuple[Intraday, str, int] | None]:
     """SPY's word on whether the share market is shut today (S4.4.1), asked once a day of the
     first enabled source that quotes a fund with no key (CBOE's delayed quotes), and kept in
     memory: True when its quote carries an earlier day's trade, False when today's, None when
-    it couldn't be had. Also the quote it gave, with its source and delay."""
+    it could not be had. Also the quote it gave, with its source and delay."""
     words = server.market_days
     today = day_of("equity", now)
     if today in words:
         return words[today], None
     words.clear()  # only today's word is kept
     word, got = None, None
+    answers: list[tuple[PriceSource, asking.Got]] = []
     for src in quoting(sources, "etf")[:1]:
-        try:
-            # Asked before any instrument of the run: nothing is built or set aside yet.
-            built[src.id] = pricing.build(server, src, ctx)
-            q = built[src.id].intraday(Ref(spy.id if spy else "", REFERENCE, "etf"))
-        except Stopping:
-            raise
-        except Later:
-            later.add(src.id)
-            q = None
-        except Exception as e:
-            if not isinstance(e, SourceError):
-                log.warning("%s failed to quote %s: %r", src.name, REFERENCE, e)
-            q = None
-        if q is not None:
+        # Asked before any instrument of the run: nothing is built or set aside yet.
+        ask = asking.Ask(spy.id if spy else "", REFERENCE, "etf")
+        asking.ask_all(
+            server,
+            ctx,
+            "quote",
+            [(ask, [src])],
+            lambda a, s, g: answers.append((s, g)) is None,
+            later=later,
+            built=built,
+        )
+    for src, g in answers:
+        if g.quote is not None:
             delay = SOURCES[src.name].quote_delay
             assert delay is not None  # only a source with a delay quotes
+            q = g.quote
             seen = Quote(instrumentId="", price=q.price, quotedAt=q.at, source=src.name,
                          delayMinutes=delay, fetchedAt=now)  # fmt: skip
             word, got = shows_closed(seen), (q, src.name, delay)
@@ -230,7 +230,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
     watches any more goes."""
     now = clock.now()
     with server.db.read(unscoped="prices.quotes: refresh") as s:
-        sources = pricing.enabled(s, server.config.dev)
+        sources = pricing.asked(s, server.config.dev)
         watchers = watched(s)
         insts = list(
             s.scalars(
@@ -241,8 +241,8 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
     listed = {i.id for i in insts if i.instrumentClass in LISTED}
     taken: dict[str, tuple[Intraday, str, int]] = {}
     built: dict = {}
-    # Sources whose limits allow no call now: set aside for the rest of the run.
-    later: set[str] = set()
+    # Sources whose limits allow no call for a while: set aside for the rest of the run.
+    later: dict[str, float] = {}
     # A day the market never opens is learned from the shares' quotes, and SPY's (S4.4.1): no
     # share is asked again that day. Without SPY's word, the shares' decide.
     closed = closed_on([q for iid, q in have.items() if iid in listed], day_of("equity", now))
@@ -252,35 +252,26 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         closed = word is not False
         if got is not None and spy is not None:
             taken[spy.id] = got  # kept only as a Watchlist's own quote of SPY
+    items = []
     for inst in insts:
         if ctx:
             ctx.check()
         cls = inst.instrumentClass
         if inst.id in taken or cls not in QUOTED or not due(cls, have.get(inst.id), now, closed):
             continue
-        ref = Ref(inst.id, inst.symbol, cls)
-        for src in quoting(sources, cls):
-            if src.id in later:
-                continue
-            try:
-                if src.id not in built:
-                    built[src.id] = pricing.build(server, src, ctx)
-                q = built[src.id].intraday(ref)
-            except Stopping:
-                raise
-            except Later:
-                later.add(src.id)
-                continue
-            except Exception as e:
-                # A failed quote leaves the one before, which turns stale (S4.7).
-                if not isinstance(e, SourceError):
-                    log.warning("%s failed to quote %s: %r", src.name, inst.symbol, e)
-                continue
-            if q is not None:
-                delay = SOURCES[src.name].quote_delay
-                assert delay is not None  # only a source with a delay quotes
-                taken[inst.id] = (q, src.name, delay)
-                break
+        items.append((asking.Ask(inst.id, inst.symbol, cls), quoting(sources, cls)))
+
+    def answered(ask: asking.Ask, src: PriceSource, g: asking.Got) -> bool:
+        # A failed quote leaves the one before, which turns stale (S4.7): the next source is
+        # asked.
+        if g.quote is None:
+            return False
+        delay = SOURCES[src.name].quote_delay
+        assert delay is not None  # only a source with a delay quotes
+        taken[ask.key] = (g.quote, src.name, delay)
+        return True
+
+    asking.ask_all(server, ctx, "quote", items, answered, later=later, built=built)
     with server.db.tx(unscoped="prices.quotes: refresh") as s:
         rows = {q.instrumentId: q for q in s.scalars(ordered(select(Quote), "default"))}
         for iid, (q, source, delay) in taken.items():

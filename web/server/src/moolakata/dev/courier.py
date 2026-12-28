@@ -93,6 +93,9 @@ def _start(server) -> None:
         "MOOLAKATA_COURIER_HOST": "127.0.0.1",
         # Its mail goes to the server's mail folder, as dev mode's does, and none is sent.
         "MOOLAKATA_COURIER_MAIL_DIR": str(server.config.mail_dir),
+        # Its providers answer from the canned feeds, so dev mode calls no price source
+        # (S19.10.2).
+        "MOOLAKATA_COURIER_CANNED": "1",
     }
     sock.unlink(missing_ok=True)
     # This interpreter, Courier's own module; its death signal set before anything runs.
@@ -114,6 +117,7 @@ def _start(server) -> None:
     if state.get("state") == "paired" and confirmed:
         manage.check(server)
         log.info("dev: MoolaKata Courier on port %s, unlocked", port)
+        _ready(server)
         return
     if row is not None:
         manage.unpair(server, ids.SYSTEM)
@@ -133,6 +137,13 @@ def _start(server) -> None:
     manage.confirm(server, ids.SYSTEM)
     apply_egress(server)
     log.info("dev: MoolaKata Courier on port %s, paired %s", port, answer["fingerprint"])
+    _ready(server)
+
+
+def _ready(server) -> None:
+    """The jobs that waited for Courier run once it answers: the wallets are read at once, as
+    a server started with one reads them (S1.6.2.5), not an hour later."""
+    server.tasks.run_now("bitcoin")
 
 
 def stop(server) -> None:

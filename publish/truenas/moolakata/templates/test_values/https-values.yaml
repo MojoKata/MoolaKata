@@ -20,6 +20,7 @@ network:
 ix_volumes:
   data: /opt/tests/mnt/moolakata/data
   backups: /opt/tests/mnt/moolakata/backups
+  courier: /opt/tests/mnt/moolakata/courier
 
 storage:
   data:
@@ -31,6 +32,11 @@ storage:
     type: ix_volume
     ix_volume_config:
       dataset_name: backups
+      create_host_path: true
+  courier:
+    type: ix_volume
+    ix_volume_config:
+      dataset_name: courier
       create_host_path: true
 
 # A certificate and key made for these tests alone, for moolakata.test and 192.168.1.20.

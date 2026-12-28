@@ -303,14 +303,15 @@ def run(c, call: dict) -> dict:
             raise Refused(
                 "needs-credential",
                 f"No SMTP password is set for {m.host}: enter it in Settings › Email.",
-                named=m.host,
+                host=m.host,
+                bound=None,
             )
         if held.host != m.host:
             raise Refused(
                 "needs-credential",
                 f"The SMTP password is set for {held.host}: enter it again for {m.host}.",
-                held=held.host,
-                named=m.host,
+                host=m.host,
+                bound=held.host,
             )
         password = held.value
     out = {"result": "sent", "reply": _written(c.mail_dir, now, m)} if c.mail_dir else None

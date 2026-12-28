@@ -57,7 +57,17 @@ def _answered(r) -> dict:
     return {"key": rec["key"], "value": rec["value"]}
 
 
-def test_a_save_answers_a_setting_as_it_now_stands(admin_client):
+def _sealed_smtp(server, admin_client) -> dict:
+    """Settings › Email's host saved and a Courier paired, so a password sealed for that host
+    saves (S19.6.2): the box as the browser sends it."""
+    from standin_courier import paired_courier, sealed
+
+    paired_courier(server)
+    assert save_settings(admin_client, {"smtpHost": "smtp.home.lan"}).status_code == 200
+    return sealed("smtp.home.lan")
+
+
+def test_a_save_answers_a_setting_as_it_now_stands(server, admin_client):
     """S13.8.11: the save's answer is each record as saved; a password is never read back
     (S14.4), so its value answers null."""
     assert _answered(save_settings(admin_client, {"serverName": "doe-home"})) == {
@@ -69,18 +79,23 @@ def test_a_save_answers_a_setting_as_it_now_stands(admin_client):
         "key": "serverName",
         "value": "doe-away",
     }
-    assert _answered(save_settings(admin_client, {"bitcoinPassword": "app password"})) == {
-        "key": "bitcoinPassword",
+    box = _sealed_smtp(server, admin_client)
+    assert _answered(save_settings(admin_client, {"smtpPassword": box})) == {
+        "key": "smtpPassword",
         "value": None,
     }
 
 
-def test_a_password_setting_is_text_or_none(admin_client):
-    """S14.4: a password is a string of 1 to 500 characters, or none to remove it."""
-    for bad in ("", 7, "x" * 501):
-        e = _error(save_settings(admin_client, {"bitcoinPassword": bad}), 422)
-        want = ("bitcoinPassword", "password-invalid", "Must be a password, or none.")
+def test_a_password_setting_is_a_sealed_box_or_none(server, admin_client):
+    """S19.6.2, S14.4: a password a section saves is a box sealed for Courier, with the host it
+    was sealed for and when, or none to clear it; a password in the clear is refused."""
+    box = _sealed_smtp(server, admin_client)
+    for bad in ("", 7, "app password", {"box": "x"}, {**box, "sealedAt": "yesterday"},
+                {**box, "sealedAt": "2026-12-28T07:00:00"}):  # fmt: skip
+        e = _error(save_settings(admin_client, {"smtpPassword": bad}), 422)
+        want = ("smtpPassword", "box-invalid", "Must be a credential sealed for Courier.")
         assert (e["field"], e["code"], e["message"]) == want
+    assert save_settings(admin_client, {"smtpPassword": None}).status_code == 200
 
 
 def _row(server, key: str):
@@ -95,37 +110,34 @@ def _row(server, key: str):
 
 
 def test_a_password_settings_row_holds_no_copy_of_it(server, admin_client):
-    """S14.4: a secret is kept encrypted on its own, apart from the record, so a password
-    setting's row holds no value (JSON null), never the password nor a placeholder; and its
-    record never answers one, whatever its row held."""
+    """S14.4, S19.6.2: the box is kept for Courier apart from the record, so a password
+    setting's row holds no value (JSON null), never the box nor a placeholder; and its record
+    never answers one, whatever its row held."""
     from moolakata.store.entities.core import Setting
     from moolakata.ui import settings as settings_ui
 
-    assert save_settings(admin_client, {"bitcoinPassword": "app password"}).status_code == 200
-    row = _row(server, "bitcoinPassword")
+    box = _sealed_smtp(server, admin_client)
+    assert save_settings(admin_client, {"smtpPassword": box}).status_code == 200
+    row = _row(server, "smtpPassword")
     assert row.value == "null"
-    assert not any("app password" in str(v) for v in vars(row).values())
-    held = Setting(updatedById=SYSTEM, id=row.id, key="bitcoinPassword", value='"app password"')
-    assert settings_ui._setting_current(None, held) == {"key": "bitcoinPassword", "value": None}
-
-
-def test_a_password_of_500_characters_is_kept(admin_client):
-    """S14.4: 500 characters is the longest a password may be, and it is kept."""
-    assert save_settings(admin_client, {"bitcoinPassword": "x" * 500}).status_code == 200
+    assert not any(box["box"] in str(v) for v in vars(row).values())
+    held = Setting(updatedById=SYSTEM, id=row.id, key="smtpPassword", value='"app password"')
+    assert settings_ui._setting_current(None, held) == {"key": "smtpPassword", "value": None}
 
 
 def test_a_setting_records_who_saved_it(server, admin_client):
-    """schema.md: a setting's updatedById is who last saved it, a password included (its
-    value kept apart, S14.4)."""
+    """schema.md: a setting's updatedById is who last saved it, a password included (its box
+    kept apart, S19.6.2)."""
     from sqlalchemy import select
 
     from moolakata.store.entities.users import User
 
     with server.db.read(unscoped="test") as s:
         admin = s.scalars(select(User.id).where(User.username == "admin")).one()
-    assert save_settings(admin_client, {"bitcoinPassword": "app password"}).status_code == 200
+    box = _sealed_smtp(server, admin_client)
+    assert save_settings(admin_client, {"smtpPassword": box}).status_code == 200
     assert save_settings(admin_client, {"serverName": "doe-home"}).status_code == 200
-    assert _row(server, "bitcoinPassword").updatedById == admin
+    assert _row(server, "smtpPassword").updatedById == admin
     assert _row(server, "serverName").updatedById == admin
 
 
@@ -200,28 +212,24 @@ def test_a_settings_change_is_recorded_for_admins_with_every_field_it_changed(se
         (["serverName", "smtpHost", "smtpPassword"], admin, True),
         (["smtpHost", "smtpPassword"], admin, True),
     ]
-    # The section names the password as the old host's until one is sealed for the new.
+    # A new host clears the password, which is typed again for it (S19.6.3).
     password = admin_client.get("/ui/api/settings/email").json()["password"]
-    assert password["host"] == "smtp.home.lan"
+    assert password is None
 
 
-def test_the_hosts_the_server_may_reach_follow_a_saved_host_or_bitcoin_setting(
-    server, admin_client
-):
-    """S13.5: the egress guard allows what Settings name, from the save that names it: once a
-    wallet exists, the bitcoin explorer an admin chose; never the mail server, which only
-    Courier reaches (S19.7.3)."""
+def test_the_hosts_the_server_may_reach_are_never_the_smtp_or_bitcoin_ones(server, admin_client):
+    """S13.5, S19.7.2, S19.7.3: the egress guard reaches none of the hosts Settings name for
+    Courier: neither the mail server nor the bitcoin explorer an admin chose."""
     from test_accounts import new_account
 
     assert save_settings(admin_client, {"smtpHost": "smtp.home.lan"}).status_code == 200
     hosts, named = server.guard.snapshot()
     assert "smtp.home.lan" not in hosts and "smtp" not in named
     new_account(admin_client, name="Cold storage", type="crypto-wallet")
-    assert "esplora.home.lan" not in server.guard.snapshot()[0]
-    url = {"bitcoinEsploraUrl": "https://esplora.home.lan/api"}
+    url = {"bitcoinSource": "esplora", "bitcoinEsploraUrl": "https://esplora.home.lan/api"}
     assert save_settings(admin_client, url).status_code == 200
     hosts, named = server.guard.snapshot()
-    assert "esplora.home.lan" in hosts and named["bitcoin"] == {"esplora.home.lan"}
+    assert "esplora.home.lan" not in hosts and "bitcoin" not in named
 
 
 def test_reading_jobs_changed_while_reading_is_off_resize_the_reader_and_queue_nothing(
@@ -265,12 +273,11 @@ def test_an_email_not_written_isnt_found(admin_client):
     assert r.status_code == 404 and r.json()["detail"] == "No such email."
 
 
-def test_the_bitcoin_test_allows_its_host_for_the_test_and_says_what_failed(
-    server, admin_client, monkeypatch
+def test_the_bitcoin_test_asks_courier_and_says_what_failed(
+    server, admin_client, monkeypatch, courier_ready
 ):
-    """S1.6, S13.5: Test reaches the saved node, allowed by the egress guard for the test even
-    before a wallet needs it, and a failure is answered with its words; the guard is back to
-    what Settings allow after."""
+    """S1.6.2.5, S19.7.2: Test asks the saved node through Courier, and a failure is answered
+    with its words; the server's own guard never lets the node's host through."""
     from types import SimpleNamespace
 
     from moolakata.bitcoin import sources, sync
@@ -279,17 +286,14 @@ def test_the_bitcoin_test_allows_its_host_for_the_test_and_says_what_failed(
 
     def failing():
         seen.append(server.guard.snapshot()[1].get("bitcoin"))
-        raise sources.SourceError("the node refused the RPC user")
+        raise sources.SourceError("The Bitcoin node refused the RPC user or password.")
 
-    cfg = SimpleNamespace(hosts=lambda: ({"node.home.lan"}, ["node.home.lan"]))
-    monkeypatch.setattr(sync, "config", lambda s, key: cfg)
-    monkeypatch.setattr(sync, "source", lambda srv, s: SimpleNamespace(test=failing))
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: SimpleNamespace(test=failing))
     assert not server.config.stubs
     r = admin_client.post("/ui/api/settings/bitcoin/test")
     assert r.status_code == 502 and r.json()["code"] == "source-failed"
-    assert r.json()["detail"] == "the node refused the RPC user"
-    assert seen == [{"node.home.lan"}], "allowed while it ran"
-    assert "node.home.lan" not in (server.guard.snapshot()[1].get("bitcoin") or set())
+    assert r.json()["detail"] == "The Bitcoin node refused the RPC user or password."
+    assert seen == [None], "nothing of the node's let through the server's guard"
 
 
 def test_key_storage_answers_what_isnt_there(server, admin_client, master_key, monkeypatch):
@@ -468,8 +472,10 @@ def test_the_key_test_says_which_part_fails(server, admin_client, monkeypatch):
 
     from moolakata.keys import master
     from moolakata.keys import secrets as sealing
+    from moolakata.store.repos import secrets as secret_repo
 
-    assert save_settings(admin_client, {"bitcoinPassword": "node password"}).status_code == 200
+    with server.db.tx(unscoped="test") as s:
+        secret_repo.put(s, server.keys.secrets, *SECRET, "a secret", SYSTEM)
     t = admin_client.post("/ui/api/settings/keys/test").json()
     assert t["ok"] and {"name": "Secrets", "ok": True, "detail": "a secret opens"} in t["checks"]
     real = master.read_keyring(server.config.keyring_path)
@@ -603,6 +609,10 @@ def test_a_setting_put_back_to_its_default_records_who_did(server, admin_client)
         assert s.get(Setting, ref["id"]).deletedById == admin
 
 
+# A secret of the server's own, kept as every secret is (S14.4).
+SECRET = ("Setting", "test", "secret")
+
+
 def _task_runs_and_a_password_the_server_set(server, secret: tuple) -> dict:
     """The mail and bitcoin tasks' last runs, each its own, as the server records them, and a
     password stored as set by System."""
@@ -675,12 +685,11 @@ def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates
 ):
     """S16.7, S1.6.2.4: Settings › Bitcoin shows the bitcoin task's last run and its error,
     never another task's; counts the household's wallets not deleted, no other account; and
-    shows the trusted certificate beside another one offered since. A password the server
-    set shows set by System (S10.1.10)."""
+    shows the trusted certificate beside another one offered since, and whether a Courier
+    reads the wallets."""
     from test_accounts import new_account
 
     from moolakata import settings
-    from moolakata.bitcoin.sync import PASSWORD
 
     make_user(server, "jane")
     c = sign_in(server, "jane")
@@ -692,12 +701,13 @@ def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "bitcoinNodeCert", "a" * 64, SYSTEM)
         settings.put(s, "bitcoinNodeCertOffered", "b" * 64, SYSTEM)
-    at = _task_runs_and_a_password_the_server_set(server, PASSWORD)
+    at = _task_runs_and_a_password_the_server_set(server, SECRET)
     v = admin_client.get("/ui/api/settings/bitcoin").json()
     assert v["wallets"] == 1
     assert (_when(v["lastRun"]), v["lastError"]) == (at["bitcoin"], "bitcoin failed")
     assert (v["certificate"], v["certificateOffered"]) == ("a" * 64, "b" * 64)
-    assert v["password"]["setBy"] == "System" and v["password"]["setAt"]
+    # Its node's password is Courier's, and no Courier is paired: no wallet is read (S19.10.3).
+    assert "password" not in v and v["courier"] is False
 
 
 def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_last_read(
@@ -845,21 +855,17 @@ def test_copies_kept_takes_the_phrase_only_below_both_the_days_kept_now_and_the_
     assert admin_client.get("/ui/api/settings").json()["values"]["backupCopies"] == 4
 
 
-def _stored(server, where) -> bool:
-    from moolakata.store.repos import secrets as secret_repo
-
-    with server.db.read(unscoped="test: whether a password is stored") as s:
-        return secret_repo.info(s, *where) is not None
-
-
 def test_a_password_saved_as_none_is_removed(server, admin_client):
-    """S14.4, S16.7: a password setting saved as none removes the password kept for it."""
-    from moolakata.bitcoin.sync import PASSWORD
+    """S19.6.3, S16.2: a password setting saved as none clears the credential kept for it."""
+    from moolakata.courier import manage
 
-    assert save_settings(admin_client, {"bitcoinPassword": "node password"}).status_code == 200
-    assert _stored(server, PASSWORD)
-    assert save_settings(admin_client, {"bitcoinPassword": None}).status_code == 200
-    assert not _stored(server, PASSWORD)
+    box = _sealed_smtp(server, admin_client)
+    assert save_settings(admin_client, {"smtpPassword": box}).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        assert manage.credential(s, "smtpPassword") is not None
+    assert save_settings(admin_client, {"smtpPassword": None}).status_code == 200
+    with server.db.read(unscoped="test") as s:
+        assert manage.credential(s, "smtpPassword") is None
 
 
 def test_a_password_kept_without_a_username_stays_when_other_settings_are_saved(

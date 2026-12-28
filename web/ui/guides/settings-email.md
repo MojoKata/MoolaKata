@@ -37,10 +37,14 @@ empty for a relay that needs none; emptying it clears the stored password too.
 
 ## Password {#smtp-password}
 
-Sealed in this browser for Courier, which sends it to this host alone: this server stores only
-the sealed box until Courier takes it, and never shows it again. The field says when it was set,
-by whom and for which host, and a new one typed replaces it. Many providers want an app password rather
-than your own. Your password is asked again when it was given over 10 minutes
+Kept by Courier, never by this server. Type it and **Save**: your browser seals it for Courier
+and the host this save names, so a new host and its password are saved together, or neither is;
+only the sealed box is sent, which this server cannot open. The pill says where it stands:
+*set*, its tooltip saying when, by whom and for which host; *waiting*, until Courier takes it at
+its next check, within a minute; *set elsewhere*, for a host the section no longer names, to
+enter again; *refused*, when Courier could not take it; *not set*. It is never shown again, and
+a new one replaces it. Courier must be paired and confirmed first. Many providers want an app
+password rather than your own. Your password is asked again when it was given over 10 minutes
 ago.
 
 ## From address {#smtp-from}

@@ -537,7 +537,6 @@ export const FIELDS = {
     name: {"type": "text"},
     enabled: {"type": "bool"},
     preference: {"type": "json"},
-    apiKey: {"type": "text", "nullable": true},
   },
   SplitRecord: {
     transactionId: {"type": "ref", "prefix": "Txn"},

@@ -1,9 +1,11 @@
 """Keeping wallets current (requirements S1.6.2): every hour, and when asked, each wallet's
-addresses are read from the explorer or node; the addresses found used extend the derivation
-to keep the gap limit; and each transaction with 6 confirmations is recorded once (by its txid)
-as bitcoin received (a transfer in, its basis to be entered) or sent (a transfer out, with its
-network fee as a sale of its own). A recorded one that leaves the chain is marked, never
-deleted. Nothing is sent to the explorer or node but the addresses or the public keys."""
+addresses are read from the explorer or node through MoolaKata Courier (S19.7.2); the addresses
+found used extend the derivation to keep the gap limit, and only those derived since are sent
+next; and each transaction with 6 confirmations is recorded once (by its txid) as bitcoin
+received (a transfer in, its basis to be entered) or sent (a transfer out, with its network fee
+as a sale of its own). A recorded one that leaves the chain is marked, never deleted. Nothing is
+sent but the addresses: the descriptors and extended public keys never leave the server. With
+no Courier paired, no wallet is read (S19.10.3)."""
 
 import datetime as dt
 import logging
@@ -23,19 +25,16 @@ from ..store.entities.accounts import (
 )
 from ..store.entities.prices import Price
 from ..store.repos import ledger as repo
-from ..store.repos import secrets as secret_repo
 from ..store.sortings import ordered
 from . import sources, wallet
 from .sources import SAT, Config, SourceError
 
 log = logging.getLogger("moolakata.bitcoin")
-PASSWORD = ("Setting", "bitcoin", "password")
 ROUNDS = 10  # derivation rounds a sync extends the gap by, at most
 
 
-def config(s, secrets_key: bytes | None) -> Config:
+def config(s) -> Config:
     get = lambda k: settings.get(s, k)  # noqa: E731
-    pw = secret_repo.use(s, secrets_key, *PASSWORD) if secrets_key else None
     return Config(
         kind=get("bitcoinSource"),
         esploraUrl=get("bitcoinEsploraUrl") or sources.DEFAULT_ESPLORA,
@@ -43,7 +42,6 @@ def config(s, secrets_key: bytes | None) -> Config:
         port=get("bitcoinNodePort"),
         tls=get("bitcoinNodeTls"),
         rpcUser=get("bitcoinRpcUser"),
-        password=pw,
         certSha256=get("bitcoinNodeCert"),
     )
 
@@ -55,39 +53,40 @@ def chosen(s) -> bool:
     return settings.saved(s, "bitcoinSource")
 
 
-def source(server, s):
-    """With dev mode's stubs, nothing outside is read: the stub answers whatever is saved."""
-    if server.config.stubs:
-        from .stub import Stub
+def courier_ready(s) -> bool:
+    """Whether a Courier is paired and confirmed, which every read goes through (S19.7.2): read
+    as the server, as a wallet's owner asks it too, who sees no Courier."""
+    from ..store import scoping
+    from ..store.entities.courier import Courier
 
-        return Stub()
-    cfg = config(s, server.keys.secrets)
-    if cfg.kind == "stub":
+    ready = select(Courier.id).where(
+        Courier.deleted == false(), Courier.state == "paired", Courier.confirmedAt.is_not(None)
+    )
+    return s.scalar(scoping.unscoped(ready.limit(1), "whether Courier reads wallets")) is not None
+
+
+def source(server, s, account_id: str | None = None):
+    """Settings › Bitcoin's source, read through Courier; for a Bitcoin node, the account's
+    own wallet on it. The stub is dev mode's (`--stubs`), which Courier answers from its canned
+    chain (S17.7)."""
+    cfg = config(s)
+    if cfg.kind == "stub" and not server.config.stubs:
         raise SourceError("The stub source is dev mode's: choose an explorer or a node.")
-    return sources.make(cfg, server.guard)
+    name = s.get(Account, account_id).bitcoinNodeWallet if account_id else None
+    return sources.CourierSource(server, cfg, name)
 
 
 def hosts(s) -> tuple[list[str], list[str]]:
-    """The explorer's or node's host, for the egress guard, once a wallet exists."""
-    has_wallet = s.scalars(
-        select(Account.id).where(Account.type == "crypto-wallet", Account.deleted == false())
-    ).first()
-    return config(s, None).hosts() if has_wallet else ([], [])
+    """The explorer's or node's host, which Courier reaches once Settings › Bitcoin is saved
+    (S19.9)."""
+    return config(s).hosts() if chosen(s) else ([], [])
 
 
 def _scan(src, account_id: str, s) -> tuple[list[sources.Tx], set[str]]:
+    node = config(s).kind == "bitcoinNode"
+    if node and s.get(Account, account_id).bitcoinNodeWallet is None:
+        return [], set()  # never given keys: nothing for the node to watch
     rows = wallet.addresses_of(s, account_id)
-    if isinstance(src, sources.BitcoinNode):
-        name = s.get(Account, account_id).bitcoinNodeWallet
-        if name is None:
-            return [], set()  # never given keys: nothing for the node to watch
-        wanted = []
-        for k in wallet.keys_of(s, account_id):
-            top = max((r.idx for r in rows if r.keyId == k.id and r.idx is not None), default=None)
-            wanted += sources.descriptors(k, top)
-        src.wallet(name, wanted)
-        txs, used = src.history_of(name)
-        return txs, used | {a for t in txs for a in t.addresses}
     txs = src.history([r.address for r in rows])
     return txs, {a for t in txs for a in t.addresses}
 
@@ -104,7 +103,9 @@ def sync_account(server, account_id: str) -> Recorded:
     with server.db.read(unscoped="bitcoin.sync: sync account") as s:
         if not chosen(s):
             raise SourceError("no wallet is read until an admin saves Settings › Bitcoin")
-        src = source(server, s)
+        if not courier_ready(s):
+            raise sources.WaitsForCourier()
+        src = source(server, s, account_id)
     txs: dict[str, sources.Tx] = {}
     for _ in range(ROUNDS):
         with server.db.read(unscoped="bitcoin.sync: sync account") as s:
@@ -380,9 +381,10 @@ def mark_gone(s, account_id: str, txs: list[sources.Tx]) -> None:
 
 def sync_all(server, ctx=None) -> str | None:
     """Every wallet, for the hourly task; returns the first error, if any. Nothing until
-    Settings › Bitcoin is saved."""
+    Settings › Bitcoin is saved and a Courier is paired."""
     with server.db.read(unscoped="bitcoin.sync: sync all") as s:
-        if not chosen(s):
+        # With no Courier, wallets wait for one, which is no failure to alert on (S19.10.3).
+        if not chosen(s) or not courier_ready(s):
             return None
         wallets = list(
             s.scalars(

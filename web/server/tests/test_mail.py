@@ -64,8 +64,8 @@ def test_a_password_sealed_for_another_host_or_not_sealed_is_refused_at_the_pass
         e = save_settings(admin_client, {"smtpPassword": bad}).json()["errors"][0]
         assert (e["field"], e["code"], e["message"]) == (
             "smtpPassword",
-            "sealed-invalid",
-            "Must be a password sealed for Courier, or none.",
+            "box-invalid",
+            "Must be a credential sealed for Courier.",
         )
     r = save_settings(admin_client, {"smtpHost": HOST, "smtpPassword": sealed()})
     assert r.status_code == 200, r.text

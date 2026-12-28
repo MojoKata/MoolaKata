@@ -59,17 +59,19 @@
           manifest must name the release the source runs and this server's architecture, and
           that release must be one no published release carries (one ending in `-dev`,
           S17.10.2.2); anything else is refused at the file (*Must be the release doe-parents
-          runs: 1.6.0-dev.*, *Must be built for amd64, this server's architecture.*, *1.6.0 is
-          a published release: upload it with its attestation.*). A dev build serves only the
+          runs: 1.6.0-dev.*, *Must be built for amd64, this server's architecture.*, *Must be
+          uploaded with its attestation: 1.6.0 is a published release.*), every problem of the
+          file said at once. A dev build serves only the
           copy of the link it was uploaded for, since another server's build of the same
-          version may differ, and is removed once that source runs another release. Activity
+          version may differ, and is removed, its worker stopped, once that source runs
+          another release or the link ends. Activity
           records who uploaded it, and when (S11.8). It is marked with a **dev build** pill
           where the copy's release is shown, in Settings › Linked Servers (S11.7.3) and in the
           linked window's header strip (S12.10.3.3), the pill's tooltip naming who uploaded it
           and when: *Uploaded by Jane on Dec 27: not a published release*.
        4. **This server's own release**, published or not, is never uploaded or downloaded: a
           source running it needs no worker of its own (S11.10.5), and an upload of it is
-          refused (*doe-parents runs this server's own release.*).
+          refused (*Not needed: doe-parents runs this server's own release.*).
     3. **Across time**: each change names the source's release and schema revision (S11.4).
        When the source runs a release this server does not have, it is fetched at once where
        downloads are allowed, so its worker is ready before the first change in the new schema
@@ -90,7 +92,9 @@
        Settings › Linked Servers*, and, while the copy is locked as well, *… · inbox full:
        waiting for an unlock, and allow downloads or upload MoolaKata 1.6 in Settings ›
        Linked Servers*; for a release that was not published, *… · inbox full: upload
-       MoolaKata 1.6.0-dev in Settings › Linked Servers*. Its window says what is missing
+       MoolaKata 1.6.0-dev in Settings › Linked Servers*; and for a download that failed, with
+       why, *… · inbox full: it could not be fetched: Courier is not paired; upload MoolaKata
+       1.6 in Settings › Linked Servers*. Its window says what is missing
        (S12.10.6): *doe-parents runs MoolaKata 1.6, which this server cannot show yet: allow
        downloads or upload it in Settings › Linked Servers*, *…: downloading it*, *…: it is
        not a published release: upload its build in Settings › Linked Servers*, or *…: it

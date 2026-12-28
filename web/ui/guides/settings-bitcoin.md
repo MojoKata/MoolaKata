@@ -53,8 +53,13 @@ Bitcoin Core's `rpcuser`, or the user of an `rpcauth` line.
 
 ## Node password {#node-password}
 
-Its password, sealed in your browser for Courier, which sends it to this node alone, and never
-shown again: the field says when it was set and by whom, and a new one typed replaces it.
+Its password, kept by Courier, never by this server. Type it and **Save**: your browser seals it
+for Courier and the node address this save names, so a new address and its password are saved
+together, or neither is; only the sealed box is sent, which this server cannot open. The pill
+says where it stands: *set*, its tooltip saying when, by whom and for which host; *waiting*,
+until Courier takes it at its next check, within a minute; *set elsewhere*, for an address the
+node no longer has, to enter again; *refused*, when Courier could not take it; *not set*. It is
+never shown again, and a new one replaces it. Courier must be paired and confirmed first.
 
 ## Last checked {#checked}
 
@@ -62,9 +67,15 @@ How many wallets there are and when they were last read. Wallets are read every 
 wallet's **Check Now** reads it at once. A failure lasting longer than Settings › Alerts allows
 alerts admins and each wallet's owner.
 
+## Waiting for Courier {#waiting-for-courier}
+
+No MoolaKata Courier is paired and confirmed. Every read goes through Courier, so until one is,
+no wallet is read and balances do not move. Pair one in Settings › Courier.
+
 ## Test
 
-Asks the saved explorer or node for the chain's height, and says what failed. Save first.
+Asks the saved explorer or node, through Courier, for the chain's height, and says what failed.
+Save first.
 
 Setting or replacing the node's password asks for your password again when it was given over 10
 minutes ago.

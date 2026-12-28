@@ -379,7 +379,7 @@
 
 /**
  * @typedef {Object} BitcoinView
- * @property {(moolakata__ui__settings__SecretSet | null)} password
+ * @property {boolean} courier
  * @property {number} wallets
  * @property {(string | null)} lastRun
  * @property {(string | null)} lastError
@@ -950,6 +950,7 @@
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
  * @property {(string | null)} [inboxFull]
+ * @property {(DevBuildOut | null)} [devBuild]
  */
 
 /**
@@ -1121,6 +1122,13 @@
  * @property {boolean} [student]
  * @property {Array<string>} [accountIds]
  * @property {string} bookId
+ */
+
+/**
+ * A dev build uploaded for a linked copy (S11.10.2.3): who uploaded it, and when.
+ * @typedef {Object} DevBuildOut
+ * @property {string} by
+ * @property {string} at
  */
 
 /**
@@ -3798,6 +3806,9 @@
  *   | "answer-invalid"
  *   | "answer-unsigned"
  *   | "assumption-invalid"
+ *   | "attestation-invalid"
+ *   | "attestation-missing"
+ *   | "attestation-refused"
  *   | "avatar-invalid"
  *   | "bad-credentials"
  *   | "bad-signature"
@@ -3818,6 +3829,11 @@
  *   | "budget-twice"
  *   | "budget-unknown"
  *   | "built-on-invalid"
+ *   | "bundle-arch"
+ *   | "bundle-invalid"
+ *   | "bundle-release"
+ *   | "bundle-too-large"
+ *   | "bundle-unusable"
  *   | "busy"
  *   | "cadence-invalid"
  *   | "cannot-join"
@@ -3871,6 +3887,7 @@
  *   | "counted-set"
  *   | "counting-invalid"
  *   | "courier-away"
+ *   | "courier-not-paired"
  *   | "courier-refused"
  *   | "coverage-invalid"
  *   | "cursor-invalid"
@@ -4076,6 +4093,7 @@
  *   | "name-taken"
  *   | "name-too-long"
  *   | "no-address"
+ *   | "no-arch"
  *   | "no-beneficiary"
  *   | "no-certificate"
  *   | "no-connector"
@@ -4135,6 +4153,7 @@
  *   | "overspend-invalid"
  *   | "owed-by-too-long"
  *   | "own-profile"
+ *   | "own-release"
  *   | "owner-counts"
  *   | "owner-only"
  *   | "owner-only-sharing"
@@ -4145,7 +4164,6 @@
  *   | "parent-has-children"
  *   | "parent-not-top"
  *   | "part-unknown"
- *   | "password-invalid"
  *   | "password-is-default"
  *   | "password-needed"
  *   | "password-wrong"
@@ -4243,6 +4261,10 @@
  *   | "reimbursable-twice"
  *   | "relation-invalid"
  *   | "relationship-exists"
+ *   | "release-moved"
+ *   | "release-not-published"
+ *   | "release-published"
+ *   | "release-unknown"
  *   | "replayed"
  *   | "reserve-unknown"
  *   | "result-invalid"
@@ -4371,6 +4393,7 @@
  *   | "until-invalid"
  *   | "until-too-late"
  *   | "upload-gone"
+ *   | "upload-under-way"
  *   | "uploads-busy"
  *   | "uploads-in-flight"
  *   | "user-delete"
@@ -4439,6 +4462,9 @@
  *       | "answer-invalid"
  *       | "answer-unsigned"
  *       | "assumption-invalid"
+ *       | "attestation-invalid"
+ *       | "attestation-missing"
+ *       | "attestation-refused"
  *       | "avatar-invalid"
  *       | "bad-credentials"
  *       | "bad-signature"
@@ -4459,6 +4485,11 @@
  *       | "budget-twice"
  *       | "budget-unknown"
  *       | "built-on-invalid"
+ *       | "bundle-arch"
+ *       | "bundle-invalid"
+ *       | "bundle-release"
+ *       | "bundle-too-large"
+ *       | "bundle-unusable"
  *       | "busy"
  *       | "cadence-invalid"
  *       | "cannot-join"
@@ -4512,6 +4543,7 @@
  *       | "counted-set"
  *       | "counting-invalid"
  *       | "courier-away"
+ *       | "courier-not-paired"
  *       | "courier-refused"
  *       | "coverage-invalid"
  *       | "cursor-invalid"
@@ -4717,6 +4749,7 @@
  *       | "name-taken"
  *       | "name-too-long"
  *       | "no-address"
+ *       | "no-arch"
  *       | "no-beneficiary"
  *       | "no-certificate"
  *       | "no-connector"
@@ -4776,6 +4809,7 @@
  *       | "overspend-invalid"
  *       | "owed-by-too-long"
  *       | "own-profile"
+ *       | "own-release"
  *       | "owner-counts"
  *       | "owner-only"
  *       | "owner-only-sharing"
@@ -4786,7 +4820,6 @@
  *       | "parent-has-children"
  *       | "parent-not-top"
  *       | "part-unknown"
- *       | "password-invalid"
  *       | "password-is-default"
  *       | "password-needed"
  *       | "password-wrong"
@@ -4884,6 +4917,10 @@
  *       | "reimbursable-twice"
  *       | "relation-invalid"
  *       | "relationship-exists"
+ *       | "release-moved"
+ *       | "release-not-published"
+ *       | "release-published"
+ *       | "release-unknown"
  *       | "replayed"
  *       | "reserve-unknown"
  *       | "result-invalid"
@@ -5012,6 +5049,7 @@
  *       | "until-invalid"
  *       | "until-too-late"
  *       | "upload-gone"
+ *       | "upload-under-way"
  *       | "uploads-busy"
  *       | "uploads-in-flight"
  *       | "user-delete"
@@ -5509,6 +5547,21 @@
  */
 
 /**
+ * Upload Release… begun (S11.7.4): a dev build (with no attestation), or a published
+ * release's attestation, the text of its `.sigstore.json` file.
+ * @typedef {Object} ReleaseUploadIn
+ * @property {boolean} [dev]
+ * @property {(string | null)} [attestation]
+ */
+
+/**
+ * @typedef {Object} ReleaseUploadOut
+ * @property {string} id
+ * @property {string} version
+ * @property {string} expiresAt
+ */
+
+/**
  * An active projection that making another active turns off, and the accounts the two
  * share (a savings target's; S6.7.1).
  * @typedef {Object} Replaced
@@ -5935,12 +5988,28 @@
  */
 
 /**
+ * A source's key, sealed for Courier (S19.6.2): the host it is for, whether its box waits
+ * for Courier, when and by whom it was sealed and set, and Courier's refusal of the last box,
+ * by its code. Never its value.
+ * @typedef {Object} SourceKey
+ * @property {string} host
+ * @property {boolean} waiting
+ * @property {string} sealedAt
+ * @property {string} sealedBy
+ * @property {(string | null)} setAt
+ * @property {(string | null)} setBy
+ * @property {(string | null)} problem
+ */
+
+/**
  * @typedef {Object} SourceKind
  * @property {string} name
  * @property {string} label
  * @property {Array<string>} classes
  * @property {boolean} needsKey
  * @property {(string | null)} keyUrl
+ * @property {(string | null)} keyHost
+ * @property {(string | null)} keySetting
  * @property {string} terms
  * @property {(string | null)} termsChecked
  * @property {boolean} fetches
@@ -5948,13 +6017,13 @@
  */
 
 /**
- * A price source as a draft saves it (S4.2): added by name; on or off, its place for
- * each class it serves, and its key, a secret written and never read back (S14.4).
+ * A price source as a draft saves it (S4.2): added by name; on or off, and its place for
+ * each class it serves. Its key is not here: it is sealed in the browser for Courier and sent
+ * on its own (S19.6.2).
  * @typedef {Object} SourceRecord
  * @property {string} name
  * @property {boolean} [enabled]
  * @property {Object<string, number>} [preference]
- * @property {(string | null)} [apiKey]
  */
 
 /**
@@ -5964,6 +6033,8 @@
  * @property {Array<string>} classes
  * @property {boolean} needsKey
  * @property {(string | null)} keyUrl
+ * @property {(string | null)} keyHost
+ * @property {(string | null)} keySetting
  * @property {string} terms
  * @property {(string | null)} termsChecked
  * @property {boolean} fetches
@@ -5971,7 +6042,7 @@
  * @property {string} id
  * @property {boolean} enabled
  * @property {Object<string, number>} preference
- * @property {(moolakata__ui__prices__SecretSet | null)} key
+ * @property {(SourceKey | null)} key
  * @property {(string | null)} lastRunAt
  * @property {(string | null)} lastOkAt
  * @property {(string | null)} lastError
@@ -5986,6 +6057,7 @@
  * @property {number} unknownElsewhere
  * @property {string} refreshTime
  * @property {string} refreshZone
+ * @property {string} courier
  */
 
 /**
@@ -6732,6 +6804,7 @@
  * @property {number} used
  * @property {number} balanceSats
  * @property {(string | null)} checkedAt
+ * @property {boolean} waitsForCourier
  * @property {number} version
  */
 
@@ -6945,6 +7018,7 @@
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
  * @property {boolean} [downloadsAllowed]
+ * @property {(DevBuildOut | null)} [devBuild]
  * @property {(string | null)} [inboxFull]
  */
 
@@ -7037,12 +7111,6 @@
  */
 
 /**
- * @typedef {Object} moolakata__ui__prices__SecretSet
- * @property {string} setAt
- * @property {string} setBy
- */
-
-/**
  * The questions a step asks first, answered (S13.8.11.5): each `{code, id}`.
  * @typedef {Object} moolakata__ui__projections__Confirm
  * @property {Array<Confirmed>} [confirm]
@@ -7083,13 +7151,6 @@
  * @property {number} bytes
  * @property {(string | null)} masterKey
  * @property {string} opens
- */
-
-/**
- * A stored secret as the UI shows it: set, when and by whom.
- * @typedef {Object} moolakata__ui__settings__SecretSet
- * @property {string} setAt
- * @property {string} setBy
  */
 
 /**

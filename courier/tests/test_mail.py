@@ -301,11 +301,11 @@ def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
     monkeypatch.setattr(mail, "_connect", lambda guard, m: conn)
     signed = {"username": "money@doe.example", "security": "starttls", "port": 587}
     out = call(c, server, clock, **signed)[1]
-    assert out["code"] == "needs-credential" and out["named"] == HOST
+    assert out["code"] == "needs-credential" and (out["host"], out["bound"]) == (HOST, None)
     file_password(c, server, clock, "smtp.old.example")
     out = call(c, server, clock, **signed)[1]
     assert out["code"] == "needs-credential"
-    assert (out["held"], out["named"]) == ("smtp.old.example", HOST)
+    assert (out["bound"], out["host"]) == ("smtp.old.example", HOST)
     assert out["message"] == (
         f"The SMTP password is set for smtp.old.example: enter it again for {HOST}."
     )

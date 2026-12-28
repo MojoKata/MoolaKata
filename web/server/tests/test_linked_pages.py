@@ -54,7 +54,7 @@ def release(server, monkeypatch):
     )
     own = workers.command(server, server.version)
     monkeypatch.setattr(
-        workers, "command", lambda srv, v: own if v in (srv.version, FIXTURE) else None
+        workers, "command", lambda srv, v, dev=None: own if v in (srv.version, FIXTURE) else None
     )
     return d / "ui"
 

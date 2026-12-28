@@ -36,11 +36,12 @@ import { disconnect } from '../app/stream.js';
 import { LinksSection } from '../components/links.js';
 import { ConnectorSection } from '../components/connector.js';
 import { CourierSection } from '../components/courier.js';
+import { credentialState } from '../components/courier-credential.js';
+import { CourierKeyUnsigned, sealForCourier } from '../app/sealed.js';
 import { withReauth } from '../components/reauth.js';
-import { sealForCourier } from '../app/courier-sealed.js';
 import { StorageSection } from '../components/storage.js';
-import { SrcRec } from '../components/price-sources.js';
-import { DraftDialog, DraftForm, saveNow, useDraft } from '../components/draft-form.js';
+import { CourierState, KeyCell, SetKey, SrcRec } from '../components/price-sources.js';
+import { DraftForm, saveNow, useDraft } from '../components/draft-form.js';
 import { FIELDS } from '../api/fields.js';
 import { KeyedRecord } from '../app/draft.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
@@ -479,7 +480,8 @@ function Prices() {
       toast(/** @type {any} */ (e).message);
     }
   };
-  return html`<div class="card"><h3>Price Sources<span class="spacer"></span><button type="button" class="btn sm"
+  return html`<div class="card"><h3>Price Sources <${CourierState} courier=${v.courier} /><span
+    class="spacer"></span><button type="button" class="btn sm"
     onClick=${() =>
     openDialog(AddSource, { sources: v }).then((x) =>
       x && res.reload()
@@ -489,7 +491,7 @@ function Prices() {
       ? html`
         <${ListGrid} label="Price sources" name="price-sources" rows=${v.sources}
           rowKey=${(/** @type {any} */ src) => src.name} empty="No sources yet"
-          columns=${sourceColumns(v.sources, fmt, change, remove, res.reload)} />
+          columns=${sourceColumns(v.sources, fmt, change, remove, res.reload, v.courier)} />
       `
       : html`<${Empty}>No sources yet</${Empty}>`
   }${
@@ -536,9 +538,9 @@ function Prices() {
  * (S12.15).
  * @param {any[]} rows @param {import('../kit/formats.js').Fmt} fmt
  * @param {(src: any, body: any) => void} change @param {(src: any) => void} remove
- * @param {() => void} reload
+ * @param {() => void} reload @param {string} courier Courier's state, for the keys (S19.6.2)
  */
-const sourceColumns = (rows, fmt, change, remove, reload) => [
+const sourceColumns = (rows, fmt, change, remove, reload, courier) => [
   {
     id: 'source',
     header: 'Source',
@@ -567,19 +569,8 @@ const sourceColumns = (rows, fmt, change, remove, reload) => [
     header: 'Key',
     width: 170,
     cell: (/** @type {any} */ src) =>
-      html`<span class="small">${
-        !src.needsKey ? html`<span class="dim">none needed</span>` : src.key
-          ? html`
-            <span class="pill ok" data-tip=${`set ${
-              fmt.moment(src.key.setAt)
-            } by ${src.key.setBy}`}><${Icon}
-              name="lock" /> set</span>
-            <button type="button" class="linklike small" onClick=${() =>
-              openDialog(SetKey, { src }).then((x) => x && reload())}>change</button>
-          `
-          : html`<button type="button" class="btn sm" onClick=${() =>
-            openDialog(SetKey, { src }).then((x) => x && reload())}>Set Key</button>`
-      }</span>`,
+      html`<${KeyCell} src=${src} courier=${courier} fmt=${fmt} setKey=${() =>
+        openDialog(SetKey, { src }).then((x) => x && reload())} />`,
   },
   {
     id: 'lastRun',
@@ -751,40 +742,6 @@ function VerifyKey({ close }) {
         </${Field}>
         <${FormError} error=${check.error} shown=${['phrase']} />
         </${Dialog}>
-  `;
-}
-
-/** @param {{ close: (v?: any) => void, src: any }} p */
-function SetKey({ close, src }) {
-  useDialogGuide('dialog-source-key');
-  const f = useDraft((draft) => {
-    draft.load(SrcRec, src);
-  }, [src.id]);
-  const rec = f.draft?.records[0];
-  return html`
-    <${DraftDialog} f=${f} title=${`${src.label}'s Key`} close=${close} what="This source"
-      done=${`${src.label}'s key is set and the source is on`}>
-      ${rec
-        ? html`
-          <${Field} label="API key" error=${rec.error('apiKey')}>
-            <${Input} type="secret" value=${rec.get('apiKey') || ''} autocomplete="off"
-              onInput=${(/** @type {string} */ x) => {
-                // A key turns the source on with it.
-                if (x) {
-                  rec.set('apiKey', x);
-                  rec.set('enabled', true);
-                } else rec.revertAll();
-              }} />
-          </${Field}>
-          ${src.keyUrl
-            ? html`
-              <p class="small"><a href=${src.keyUrl} target="_blank" rel="noopener noreferrer"
-                >Get a free key</a></p>
-            `
-            : null}
-        `
-        : null}
-    </${DraftDialog}>
   `;
 }
 
@@ -1039,15 +996,33 @@ function EmailSection() {
     // Marks the draft changed; `seal` puts the box in its place as the save goes.
     x ? rec.set('smtpPassword', { box: '', host: '', sealedAt: '' }) : rec.revert('smtpPassword');
   };
+  const cv = /** @type {any} */ (courier.data);
+  const sealable = v.sealable && !!cv;
+  // Sealed in this browser just before the save, for the host the save names (S19.6.2): only
+  // the box is sent, which the server cannot open.
   const seal = async () => {
-    if (!typed) return;
-    const host = String(rec.get('smtpHost') || '');
-    rec.set('smtpPassword', await sealForCourier(courier.data || {}, 'smtpPassword', host, typed));
+    if (!typed) return true;
+    const host = String(rec.get('smtpHost') || '').trim().toLowerCase();
+    try {
+      rec.set('smtpPassword', await sealForCourier(cv || {}, 'smtpPassword', host, typed));
+    } catch (e) {
+      if (!(e instanceof CourierKeyUnsigned)) throw e;
+      rec.refuse(
+        'smtpPassword',
+        "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again.",
+      );
+      return false;
+    }
+    return true;
   };
+  const pw = credentialState(
+    v.password,
+    values.smtpHost || null,
+    (/** @type {any} */ t) => fmt.day(t),
+  );
   const e = {
     errors: rec.errors.map((x) => (x.field === 'smtpPassword' ? { ...x, field: 'password' } : x)),
   };
-  const sealable = v.sealable && courier.data;
   return html`
     <${DraftForm} f=${fd} class="card content-narrow" where="Settings › Email (SMTP)"
       what="These settings" before=${seal} saved=${() => {
@@ -1086,15 +1061,16 @@ function EmailSection() {
                     'smtpUsername',
                   )} autocomplete="off" />
                   </${Field}>
-                  <${Field} label="Password" id="smtp-password" error=${errAt(e, 'password')}
-                    hint=${passwordHint(v.password, String(values.smtpHost || ''), fmt)}>
+                  <${Field} label="Password" id="smtp-password" error=${errAt(e, 'password')}>
                     <${Input} type="password" value=${typed} onInput=${setPassword}
                       autocomplete="new-password" disabled=${!sealable}
                       data-tip=${sealable
                         ? undefined
-                        : 'Pair and confirm Courier first (Settings › Courier): it keeps the password.'}
+                        : 'Pair Courier and confirm it first (Settings › Courier).'}
                       placeholder=${v.password ? '••••••••' : ''} />
                     </${Field}>
+                    <span style=${{ flex: 'none' }}><${StatePill}
+                      tone=${pw.tone} why=${pw.why}>${pw.pill}</${StatePill}></span>
                     </div>
                     <${Field} label="From address" id="smtp-from" error=${errAt(e, 'smtpFrom')}>
         <${Input} value=${f.smtpFrom} onInput=${set('smtpFrom')} />
@@ -1113,21 +1089,6 @@ function EmailSection() {
       `
       : null}
   `;
-}
-
-/**
- * The password's line under its field (S16.2, S19.6.3): set, by whom and for which host;
- * waiting for Courier; set for another host; refused by Courier; or not set.
- * @param {any} p @param {string} host @param {any} fmt
- */
-function passwordHint(p, host, fmt) {
-  if (!p) return 'Not set.';
-  if (host && p.host !== host.toLowerCase()) {
-    return `Set for ${p.host}: enter it again for ${host}.`;
-  }
-  if (p.problem) return `Not taken by Courier (${p.problem}): enter it again.`;
-  if (p.waiting) return `Sealed for ${p.host} only · waiting for Courier.`;
-  return `Set ${fmt.day(p.setAt)} by ${p.setBy} · sealed for ${p.host} only.`;
 }
 
 /**
@@ -1214,15 +1175,19 @@ const BITCOIN_KEYS = [
   'bitcoinRpcUser',
 ];
 
-/** Settings › Bitcoin (S16.7, S1.6.2): where self-custody wallets are read. */
+/** Settings › Bitcoin (S16.7, S1.6.2): where self-custody wallets are read, through Courier
+ * (S19.7.2). */
 function BitcoinSection() {
-  const fmt = useFormats();
   const res = useApi('/settings/bitcoin', {}, ['task']);
   const s = useApi('/settings');
+  // The node's password is Courier's: sealed here for it at Save, shown as Courier's view
+  // says (S19.6.2).
+  const courier = useApi('/settings/courier', {}, ['task']);
   const v = /** @type {any} */ (res.data);
-  // The password is a key of the draft too, written and never read back (S14.4).
+  const fmt = useFormats();
   // The source is written by the first Save even at the suggested default: saving the section
-  // is what turns wallet reading on (S16.7).
+  // is what turns wallet reading on (S16.7). The password is a key of the draft too: typed,
+  // then sealed for the host the same save names, so the two change together, all or nothing.
   const fd = useSettingsDraft(s.data, [...BITCOIN_KEYS, 'bitcoinPassword'], {
     required: ['bitcoinSource'],
   });
@@ -1282,9 +1247,41 @@ function BitcoinSection() {
     rec.set('bitcoinNodeTls', next.tls);
     rec.set('bitcoinRpcUser', next.rpcUser || null);
   };
-  const password = rec.get('bitcoinPassword') || '';
+  // The password as typed: a box once sealed, which the field no longer shows.
+  const typed = rec.get('bitcoinPassword');
+  const password = typeof typed === 'string' ? typed : '';
   const setPassword = (/** @type {string} */ x) =>
     x ? rec.set('bitcoinPassword', x) : rec.revert('bitcoinPassword');
+  const cv = /** @type {any} */ (courier.data);
+  const confirmed = cv?.state === 'paired' && !!cv?.confirmedAt && !!cv?.sealingKey;
+  const cred = (cv?.credentials || []).find((/** @type {any} */ c) =>
+    c.setting === 'bitcoinPassword'
+  );
+  const pw = credentialState(cred, f.host || null, (/** @type {any} */ t) => fmt.day(t));
+  // Sealed in this browser just before the save, for the host the save names (S19.6.2): only
+  // the box is sent, which the server cannot open.
+  const seal = async () => {
+    if (f.node !== 'bitcoinNode' || !password) return true;
+    if (!confirmed) {
+      rec.refuse(
+        'bitcoinPassword',
+        'Not confirmed yet: pair Courier and confirm it (Settings › Courier).',
+      );
+      return false;
+    }
+    const host = f.host.trim().toLowerCase();
+    try {
+      rec.set('bitcoinPassword', await sealForCourier(cv, 'bitcoinPassword', host, password));
+    } catch (e) {
+      if (!(e instanceof CourierKeyUnsigned)) throw e;
+      rec.refuse(
+        'bitcoinPassword',
+        "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again.",
+      );
+      return false;
+    }
+    return true;
+  };
   const set = (/** @type {string} */ k, num = false) => (/** @type {any} */ x) =>
     setF({ ...f, [k]: num ? (x === '' ? '' : Number(x)) : x });
   const pick = (/** @type {string} */ node) =>
@@ -1294,24 +1291,21 @@ function BitcoinSection() {
       port: node === 'bitcoinNode' ? 8332 : node === 'electrum' ? 50002 : f.port,
       tls: node === 'bitcoinNode' ? false : node === 'electrum' ? true : f.tls,
     });
-  const e = {
-    errors: rec.errors.map((
-      x,
-    ) => (x.field === 'bitcoinPassword' ? { ...x, field: 'password' } : x)),
-  };
+  const e = { errors: rec.errors };
   const own = ['electrum', 'bitcoinNode'].includes(f.node);
   return html`
     <${DraftForm} f=${fd} class="card content-narrow" where="Settings › Bitcoin"
       what="These settings" before=${() => {
         // An own Esplora's address has no default: left blank it would be read as the public
         // one's, so Save refuses it there.
-        if (f.node !== 'esplora' || f.url.trim()) return true;
+        if (f.node !== 'esplora' || f.url.trim()) return seal();
         rec.refuse('bitcoinEsploraUrl', 'This field is required.');
         return false;
       }} saved=${() => {
         toast('Saved');
         res.reload();
         s.reload();
+        courier.reload();
       }} extra=${() =>
         html`<button type="button" class="btn" disabled=${test.busy} onClick=${() =>
           test.run().catch(() => {})}>Test</button>`}>
@@ -1345,18 +1339,22 @@ function BitcoinSection() {
         : null}
       ${f.node === 'bitcoinNode'
         ? html`
-          <div class="row">
-            <${Field} label="RPC user" id="rpc-user" error=${errAt(e, 'bitcoinRpcUser')}>
-              <${Input} value=${f.rpcUser} onInput=${set('rpcUser')} autocomplete="off" />
-              </${Field}>
-              <${Field} label="Node password" id="node-password" error=${errAt(e, 'password')}
-                hint=${v.password
-                  ? `Set ${fmt.day(v.password.setAt)} by ${v.password.setBy}.`
-                  : 'Not set.'}>
+          <${Field} label="RPC user" id="rpc-user" error=${errAt(e, 'bitcoinRpcUser')}>
+            <${Input} value=${f.rpcUser} onInput=${set('rpcUser')} autocomplete="off" />
+            </${Field}>
+            <div class="row" data-help="node-password" style=${{ alignItems: 'center' }}>
+              <${Field} label="Node password" id="node-password" error=${errAt(
+                e,
+                'bitcoinPassword',
+              )}>
                 <${Input} type="password" value=${password} onInput=${setPassword}
-                  autocomplete="new-password" placeholder=${v.password ? '••••••••' : ''} />
+                  autocomplete="new-password" disabled=${!confirmed} data-tip=${confirmed
+                    ? null
+                    : 'Pair Courier and confirm it first (Settings › Courier).'} />
                 </${Field}>
-                </div>
+                <span style=${{ flex: 'none' }}><${StatePill} tone=${pw.tone} why=${pw.why}>${pw
+                  .pill}</${StatePill}></span>
+            </div>
         `
         : null}
       ${f.node === 'electrum' && f.tls
@@ -1384,7 +1382,14 @@ function BitcoinSection() {
             : null
         }`
         : null}
-      ${s.data.records.bitcoinSource
+      ${s.data.records.bitcoinSource && !v.courier
+        ? html`
+          <div data-help="waiting-for-courier">
+            <${Attention} icon=${html`<${Icon} name="alert" />`} actions=${html`
+              <a class="txt" href="/ui/settings/courier">Settings › Courier</a>
+            `}>Waiting for Courier</${Attention}></div>
+        `
+        : s.data.records.bitcoinSource
         ? html`
           <div data-help="checked">
             <${Attention} tone=${v.lastError ? 'bad' : 'info'}

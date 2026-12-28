@@ -53,10 +53,11 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
    for Courier's client alone, so a Courier on the loopback or a private address is reached,
    and no other client is let through to it (S13.5). Each call connects within 10 seconds,
    waits at most 20 seconds for each read, follows no redirect, and reads at most 20 MB of an
-   answer, but a release's streamed files (S19.7.4).
+   answer, but a release's streamed files (section 4.7.4).
 4. Calls are `POST`s of `application/json`, UTF-8, at most 2 MB (a 1 MB message, encoded,
-   S19.7.3); `hello` is a `GET`. Answers are `application/json`. Courier answers a call of any
-   other type with `type-unsupported`, and one past 2 MB with `too-large` before reading it.
+   S19.7.3); `hello` is a `GET`. Answers are `application/json`, but a release's files
+   (section 4.7.4). Courier answers a call of any other type with `type-unsupported`, and one
+   past 2 MB with `too-large` before reading it.
 
 ## 2. Keys and fingerprints
 
@@ -226,7 +227,8 @@ anything (S19.7). To add one:
    registers `Call(name, run, job=True, hosts=…, typed=…)`. `hosts` names, from the call's body,
    the hosts the job may reach, and `typed` those of them an admin typed (the SMTP server, the
    explorer or node), which may be private addresses. `run(courier, body)` makes the call through
-   `egress.Client(courier.guard, hosts, typed)`, or `egress.connect` for a plain socket, and
+   `egress.Client(courier.guard, hosts, typed)` (with `plain=`, the typed hosts an admin chose
+   plain HTTP for, the only ones reached without TLS), or `egress.connect` for a plain socket, and
    answers a JSON object, or raises `Refused(code, message)` with the job's own code. A test
    holds each job's module to the hosts it declares.
 2. This document: the job's call and answer in section 4.7, its codes in section 7.
@@ -237,7 +239,128 @@ anything (S19.7). To add one:
 
 ### 4.7 The jobs
 
-Prices, bitcoin and a release's files add theirs (S19.7.1, S19.7.2, S19.7.4).
+Prices are 4.7.1, bitcoin 4.7.2, mail 4.7.3 and a release's files 4.7.4.
+
+#### 4.7.1 Prices
+
+`POST /courier/v1/prices` (S19.7.1, S4.4): one source, what is wanted, and up to 200 symbols.
+
+```json
+{"source": "tiingo", "want": "closes",
+ "symbols": [{"symbol": "VTI", "class": "etf", "from": "2026-10-12", "to": "2026-10-14"}]}
+```
+
+1. `source` is a provider's name (`tiingo`, `massive`, `cboe`, `coinbase`); `want` is `closes`
+   (each symbol's daily closes from its `from` to its `to`, both ISO dates), `latest` (its
+   latest close, from the last ten days) or `quote` (its price through the day, for a source
+   that quotes, S4.4.1). Each symbol names its class (S2.1); an option is named by its OCC
+   ticker in the source's own form (`O:MSFT261120P00480000`). A call that names them otherwise
+   is refused `call-invalid`, and one for a source Courier has no provider of
+   `source-unknown`.
+2. The job reaches the provider's hosts alone (the call's `hosts`), with its key, when it needs
+   one, from the credential `priceKey:<source>`, sent only to the host it is bound to; one not
+   held, or bound to another host, is refused `needs-credential`, naming `host` and `bound`,
+   the host it is set for, or null (section 5.4).
+3. Each call the provider makes is counted against its rate limits in the store before it is
+   made (S19.4.1). Courier never waits on a limit, and starts no call 25 seconds into the job,
+   so it answers within a minute.
+4. The answer has one entry a symbol, in the order asked:
+
+   ```json
+   {"source": "tiingo", "want": "closes", "answers": [
+     {"symbol": "VTI", "class": "etf", "outcome": "ok",
+      "prices": [{"price": "250.5", "time": "2026-10-13"}, {"price": "251.25", "time": "2026-10-14"}]},
+     {"symbol": "VTIX", "class": "etf", "outcome": "not-listed"}]}
+   ```
+
+   | `outcome` | What it says |
+   |---|---|
+   | `ok` | `prices`: each `price` exact decimal text, each `time` a close's market day (an ISO date) or, for a quote, the moment it traded (ISO, UTC), with the source's `delay` in minutes |
+   | `not-listed` | the source does not list the symbol, or does not serve its class (S4.2.2) |
+   | `no-close` | the source lists it and has no close of it in the days asked, or no quote now |
+   | `failed` | the source failed for it: `error`, worded for Settings (never a key) |
+   | `limited` | the source's limits held it back: `until`, the moment they allow more (ISO, UTC); every symbol after it is answered the same |
+   | `unasked` | the job's time ran out before it: asked again in another call |
+
+5. The server checks each entry before it uses anything (S19.7.1): an entry for a symbol and
+   class it did not ask for is ignored, and one asked for and not answered is not asked; a
+   price is plain decimal text above zero, of at most 15 digits before the point and 18 after
+   (S14.3); a close's day is inside what was asked and not after today, once each; a quote is
+   one price at a moment no later than a minute past the server's clock and no older than 31
+   days, with the delay the source declares. A value that fails fails its symbol's answer,
+   named so as the source's last error; an answer of another shape fails the call.
+
+#### 4.7.2 `bitcoin` (S19.7.2, S1.6.2)
+
+The server derives each wallet's addresses and sends them a batch at a time, never a
+descriptor, an extended public key or a derivation path. `courier/moolakata_courier/jobs/
+bitcoin.py` reads the explorer or node; the server's side is `bitcoin/sources.py`.
+
+1. **The call**: `{source, addresses}`, or `{source, test: true}` for Settings › Bitcoin's
+   **Test**. `addresses` holds at most 1,000 mainnet addresses (the server sends 100 at a time);
+   a bech32 one is answered in lower case. `source` is one of:
+
+   | `kind` | Its other fields | Hosts it reaches |
+   |---|---|---|
+   | `esplora` | `url`: the API's address, `https`, or `http` for an own instance | the URL's host; typed unless it is `mempool.space` or `blockstream.info` or under them |
+   | `electrum` | `host`, `port`, `tls`, `certificate`: the SHA-256 (hex) of the certificate an admin confirmed, or null | `host`, typed |
+   | `bitcoinNode` | `host`, `port`, `tls`, `user`: the RPC user, `wallet`: the account's *Bitcoin node wallet*, needed for a read | `host`, typed |
+   | `stub` | `at`: the server's moment, ISO 8601 with its offset | none: dev mode's canned chain (S17.7) |
+
+   A typed host may be a private address (S19.3.4), and is reached over plain HTTP when its
+   source says so (an Esplora `http` address, a node with `tls` false); every other call is
+   HTTPS. A node's password is the credential `bitcoinPassword`, sent only to the host it is
+   bound to (section 5.4).
+2. **A read's answer**:
+
+   ```
+   {"height": 919402,
+    "addresses": {"bc1q…": ["<txid>", …], …},
+    "transactions": {"<txid>": {"height": 900100, "time": 1760070000,
+                                "inputs":  [{"address": "bc1q…", "sats": 50000000}],
+                                "outputs": [{"address": "3J98…", "sats": 20000000}, …],
+                                "fee": 1000}, …}}
+   ```
+
+   `height` is the chain's (0 from an Electrum server for a batch no transaction touches,
+   whose tip it is not asked for); a transaction's `height` and `time` (Unix seconds) are its block's,
+   both null while it is unconfirmed or where the source names no block. Each input and output
+   is `{address, sats}`: `address` null for a script that pays none (`OP_RETURN`, bare
+   multisig) or an input the source cannot say (a coinbase, or someone else's coins a node's
+   wallet does not hold), and an input's `sats` null with it; `fee` is the source's, or what
+   the inputs less the outputs come to when every input is known, else null. An address asked
+   that no transaction touches is absent. Courier lists a transaction under an address only
+   when one of its inputs or outputs names it.
+3. **How each is read**: Esplora, `/blocks/tip/height`, then `/address/<a>/txs` and its
+   confirmed pages 25 at a time (`/txs/chain/<last txid>`). An Electrum server,
+   `server.version`, `blockchain.scripthash.get_history` for each address's script,
+   `blockchain.headers.subscribe` for the tip, `blockchain.block.header` for a block's time and
+   `blockchain.transaction.get` for each transaction and every input's previous one, each raw
+   transaction parsed and its id checked against the one asked for. A Bitcoin node,
+   `listwallets`, then `loadwallet` or `createwallet` (watch-only, blank, descriptors), the
+   batch's addresses not yet held imported with `importdescriptors` as `addr(<a>)#<checksum>`
+   rescanned from timestamp 0 (the node answers once it has rescanned: Courier waits 10 minutes
+   for it, and the server 11 for a node's read, every other call keeping 20 seconds; a rescan
+   past that goes on in the node, and the next read finds the addresses held), `getblockchaininfo` (mainnet only), `listtransactions "*"` 500 at
+   a time with watch-only entries, and `gettransaction` (verbose) for each transaction and each
+   input's previous one the wallet holds.
+4. **Test's answer**: `{height, server, certificate}`: the chain's height; an Electrum
+   server's name from `server.version`, printable text of at most 100 characters, else null;
+   and over TLS the SHA-256 of the certificate it presented, whether or not one is confirmed.
+5. **The server's checks** (S19.7.2), before anything is used: `height` a whole number to
+   10^8; each txid 64 lower-case hex digits; each transaction's height at most the chain's and
+   its time from the first block's (1231006505) to two hours past now; every amount and fee
+   whole sats of at most 21 million bitcoin, an output's always given and an input's whenever it
+   names its address; only addresses asked for, each listed with transactions that touch it,
+   and no transaction listed under none. A transaction read in two batches must agree in both:
+   one may know an input's address and amount the other did not, and its place in the chain is
+   the later read's. Anything else fails the whole answer, and the wallet's read with it.
+
+The job's codes: `bitcoin-invalid` (the call's source or addresses are not whole),
+`source-failed` (the explorer or node did not answer, refused, or answered what does not read:
+its words name the source and the kind of failure, never an address or an amount),
+`certificate-changed` (with `certificate`, the one presented) and `needs-credential` (with
+`host`, the node's, and `bound`, the host the password is set for, or null).
 
 #### 4.7.3 `mail` (S19.7.3)
 
@@ -269,9 +392,54 @@ ids of the emails sent in the last day, and logs each one sent with its recipien
 `Message-ID` and its time, never its subject or body, in `mail-sent.log` beside the store, for
 30 days. Its refusals: `mail-invalid` (a call that does not make one email), `too-large`,
 `sign-in-needs-tls` (a username with `security` none) and `needs-credential` (no password set
-for `host`, or one bound to another host: `held` and `named` name both). In dev mode (S19.10.2)
+for `host`, or one bound to another: `host` and `bound` name both). In dev mode (S19.10.2)
 Courier writes the message to the server's mail folder (`MOOLAKATA_COURIER_MAIL_DIR`) and
 reaches nothing.
+
+#### 4.7.4 A release's files
+
+For a link whose admin allowed downloads (S11.10.2.1), the server asks for the release its source
+runs: `POST /courier/v1/release` with `{version, arch}`, the version a published release's
+(`MAJOR.MINOR.PATCH`) and the architecture `amd64` or `arm64`. Courier reaches GitHub's hosts
+alone: `api.github.com`, `github.com`, and those GitHub sends a release's file on to
+(`release-assets.githubusercontent.com`, `objects.githubusercontent.com`).
+
+1. Courier asks GitHub for the release by its tag (`GET
+   https://api.github.com/repos/MojoKata/MoolaKata/releases/tags/v<version>`): none, or a draft,
+   is refused `not-published`. Among the release's files it finds the bundle,
+   `moolakata-<version>-<arch>.bundle.tar`, and its attestation beside it,
+   `<bundle>.sigstore.json` (S17.10.2), with the size GitHub lists for each: no bundle is refused
+   `not-built`, no attestation `no-attestation`, and a bundle listed past 1 GB or an attestation
+   past 1 MB `release-too-large`.
+2. It downloads each from `https://github.com/MojoKata/MoolaKata/releases/download/v<version>/
+   <name>`, following GitHub's redirects to the host that serves it, at most three, each to one of
+   those hosts over https (S19.3.4). The attestation is read whole; the bundle's answer is opened,
+   and its status and length checked against what GitHub listed, before anything is answered. An
+   answer of GitHub's that is an error, not in the shape GitHub gives, sent elsewhere or not the
+   size listed is refused `github-failed` (502), with what went wrong.
+3. **The answer is the files**, passed on as they arrive, never kept: HTTP 200 with
+   `Content-Type: application/vnd.moolakata.courier-files`, chunked, and `MK-Courier-Time`. Its
+   body is frames and files, each frame an 8-byte big-endian length and that many bytes:
+
+   ```
+   <frame: the head, JSON>   {"version", "arch", "files": [{"name": "attestation", "length": n},
+                                                           {"name": "bundle", "length": m}]}
+   <n bytes: the attestation>
+   <m bytes: the bundle>
+   <frame: the signature, JSON>  {"signature": <the Courier key's, base64url>}
+   ```
+
+   The signature is the Courier key's over an answer's signed text (section 3.3), the SHA-256 in
+   it that of every byte before its frame, and the time `MK-Courier-Time`'s; a refusal before the
+   files start is an ordinary signed answer. A bundle GitHub sends longer or shorter than it
+   listed is cut off part-way: its chunks end with no last chunk and no signature.
+4. **The server** writes each file to a folder of its own as it arrives, holding each to its
+   ceiling and taking only the files it asked for at the lengths the head names; it checks the
+   signature once every byte has arrived (its time checked against its own clock when the answer
+   starts), and nothing more may follow it. An answer cut off, or one whose signature does not
+   check, is taken as no answer (`unreachable`, `answer-unsigned`, `answer-invalid`). It then
+   checks the bundle against its attestation itself (S11.10.3): Courier is never trusted on
+   whether a bundle is genuine.
 
 ## 5. Credentials
 
@@ -283,16 +451,18 @@ reaches nothing.
    credential` and the setting's name as salt, AES-256-GCM with a random 96-bit nonce; the box is
    the ephemeral public key, the nonce and the ciphertext, base64url. It sends the box, the host
    and `sealedAt` to `POST /ui/api/settings/courier/credentials/{setting}`, which refuses a host
-   other than the one the section names now (`host-changed`). The server stores the box, which
-   it cannot open. A section that saves its credential with its other settings (Settings ›
-   Email's SMTP password, S16.2) carries `{box, host, sealedAt}` as the setting's value in its
-   save instead, checked the same way against the host the save leaves the section naming, so
-   the settings and the box are kept together or not at all.
+   other than the one the section names now (`host-changed`); a credential whose host is a field
+   of the same section (`bitcoinPassword`, beside `bitcoinNodeHost`; `smtpPassword`, beside `smtpHost`) is sealed at that section's
+   Save instead, for the host the save names, and carried in it as the setting's value `{box,
+   host, sealedAt}`, refused with the save when it cannot be kept. The server stores the box,
+   which it cannot open.
 2. At its next check of an unlocked, confirmed Courier, the server calls `credential` with
    `{setting, box, sealedAt, by}`, `by` the admin who sealed it. Courier opens the box with the
    sealing key, refuses one that does not open (`box-unopened`: sealed for another Courier or
-   another setting), one whose setting or time is not the call's (`credential-invalid`) and one
-   older than the credential it holds for that setting (`credential-older`), and files the value
+   another setting), one whose setting is not the call's or whose time is another moment than
+   the call's (`credential-invalid`; the same moment written another way, `Z` for `+00:00` or
+   another offset, is the same) and one older than the credential it holds for that setting
+   (`credential-older`), and files the value
    in the store **bound to the host sealed with it**, with who set it and when. It answers
    `{setting, host, sealedAt, filed: true}`. The server deletes that box, and only that one (a
    newer one sealed meanwhile waits for the next check), and records the credential as set, by
@@ -334,14 +504,24 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `not-paired` | Courier is not paired, or the key is not the paired server's |
 | `code-used` | a `pair` with no code waiting |
 | `code-mismatch` | a `pair` from a key the code does not name, or without the code's HMAC |
-| `call-invalid` | the body is not a JSON object |
+| `call-invalid` | the body is not a JSON object, or a job's call does not name what it asks as its section says |
 | `locked` | (423) the call needs the store, which is shut until the server's next unlock |
 | `wrong-key` | the store does not open with the key |
 | `store-missing` | there is no store, and the unlock does not make it |
 | `credential-invalid` | a credential call that names no setting, no box or no time, or a box holding another setting or time |
 | `box-unopened` | the box does not open with the sealing key |
 | `credential-older` | Courier holds a newer credential for the setting |
-| `needs-credential` | a job names a host its setting's credential is not bound to, or none is set |
+| `needs-credential` | a job needs a credential Courier does not hold, or names a host its setting's credential is not bound to: `host`, the one named, and `bound`, the host it is set for, or null |
+| `source-unknown` | a `prices` call names a source Courier has no provider for (section 4.7.1) |
+| `bitcoin-invalid` | a `bitcoin` call whose source or addresses are not whole (section 4.7.2) |
+| `source-failed` | the explorer or node did not answer, refused, or answered what does not read |
+| `certificate-changed` | an Electrum server presented a certificate other than the one confirmed; `certificate` names it |
+| `release-invalid` | a `release` that names no published version or no architecture a release is built for |
+| `not-published` | GitHub has no published release of that version |
+| `not-built` | the release has no bundle for that architecture |
+| `no-attestation` | the release's bundle has no attestation beside it |
+| `release-too-large` | GitHub lists a bundle past 1 GB or an attestation past 1 MB |
+| `github-failed` | (502) GitHub answered with an error, in a shape it does not give, elsewhere than its own hosts, or not with the size it listed |
 | `mail-invalid` | a `mail` call that does not make one email (section 4.7.3) |
 | `too-large` | (413, unsigned) a body past 2 MB, refused before it is read; (403) a message past 1 MB |
 | `sign-in-needs-tls` | a `mail` call with a username and security `none` |

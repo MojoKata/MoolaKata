@@ -9,7 +9,7 @@ keys, a re-encryption's report, a restore's); the rotation reminder; each sectio
 import re
 
 import pytest
-from browser import GRID_ROWS, SAVED_TOAST, choose, picked, signed_in, wait
+from browser import GRID_ROWS, SAVED_TOAST, choose, pass_on, picked, signed_in, wait
 from edits import save_settings
 from playwright.sync_api import expect
 
@@ -54,12 +54,60 @@ def test_sign_up_domains_and_link_ranges_are_saved_as_lists(browser, household):
     page.close()
 
 
+def _b64(b: bytes) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def _courier_view():
+    """A Courier as Settings › Courier shows one confirmed: its key, and its sealing key signed
+    by it as Courier signs it (S19.6.2); and the sealing key's private half, to open a box."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    signer, sealing = Ed25519PrivateKey.generate(), X25519PrivateKey.generate()
+    public = sealing.public_key().public_bytes_raw()
+    view = {
+        "courierKey": _b64(signer.public_key().public_bytes_raw()),
+        "sealingKey": _b64(public),
+        "sealingSignature": _b64(signer.sign(b"moolakata courier sealing key\x00" + public)),
+    }
+    return view, sealing
+
+
+def _opened(box: str, sealing, setting: str) -> dict:
+    """A box opened as Courier opens it (courier-protocol.md §5.1)."""
+    import base64
+    import json
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    raw = base64.urlsafe_b64decode(box + "=" * (-len(box) % 4))
+    shared = sealing.exchange(X25519PublicKey.from_public_bytes(raw[:32]))
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=setting.encode(),
+               info=b"moolakata courier credential").derive(shared)  # fmt: skip
+    return json.loads(AESGCM(key).decrypt(raw[32:44], raw[44:], None))
+
+
 def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, household):
+    """S4.2.3, S19.6.2, S19.10.3: with no Courier, Settings › Prices says so and no key can be
+    set; with one confirmed, a key typed is refused unless it reads as a key, then sealed in the
+    browser for the source's host and setting alone and sent as a box the server cannot open;
+    the key's states show in its column."""
+    import json
+
     h = household
     v = h.c.get("/ui/api/price-sources").json()
     added = {s["name"] for s in v["sources"]}
     src = next(s for s in v["available"] if s["needsKey"] and s["name"] not in added)
     page, problems = signed_in(browser, h, "/ui/settings/prices", "main .card h3")
+    pill = page.locator('main .card h3 .pill:text-is("no Courier")')
+    expect(pill).to_have_count(1)
+    assert "none is paired" in pill.get_attribute("data-tip")
     page.get_by_role("button", name="Add Source").click()
     wait(page, f'{DIALOG}:has-text("Add Price Source") .picker', problems)
     choose(page, f"{DIALOG} .picker", src["name"])
@@ -72,29 +120,80 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
     row = f'main {GRID_ROWS}:has(b:text-is("{src["label"]}"))'
     try:
         wait(page, row, problems)
+        set_key = page.locator(row).get_by_role("button", name="Set Key")
+        expect(set_key).to_be_disabled()
+        assert set_key.get_attribute("data-tip").startswith("Pair and confirm Courier first")
+        # A Courier confirmed, and the source's key in each of its states (S19.6.2).
+        courier, sealing = _courier_view()
+        # Shown on, as a source is whose key Courier lost (a Courier paired again): its key
+        # sealed again leaves it on.
+        keys = {"key": None, "enabled": True}
+
+        def sources(route):
+            got = pass_on(route).json()
+            for s in got["sources"]:
+                if s["name"] == src["name"]:
+                    s.update(keys)
+            route.fulfill(json={**got, "courier": "ready"})
+
+        def courier_view(route):
+            got = pass_on(route).json()
+            route.fulfill(json={**got, **courier})
+
+        sent = []
+
+        def credential(route):
+            sent.append((route.request.url, json.loads(route.request.post_data)))
+            route.fulfill(json={})
+
+        page.route("**/ui/api/price-sources", sources)
+        page.route("**/ui/api/settings/courier", courier_view)
+        page.route("**/ui/api/settings/courier/credentials/*", credential)
+        page.reload()
+        wait(page, row, problems)
+        expect(page.locator('main .card h3 .pill:text-is("no Courier")')).to_have_count(0)
         page.locator(row).get_by_role("button", name="Set Key").click()
         wait(page, f"{DIALOG} #f-api-key", problems)
-        # Typed and cleared, nothing changes; typed, it turns the source on with it.
-        page.fill(f"{DIALOG} #f-api-key", "x")
-        page.fill(f"{DIALOG} #f-api-key", "")
-        page.fill(f"{DIALOG} #f-api-key", "a-test-key-123")
+        host = src["keyHost"]
+        expect(page.locator(f'{DIALOG} [data-help="key-sealed-for"]')).to_have_text(
+            f"Sealed for {host} only"
+        )
+        for bad, words in (("", "This field is required."),
+                           ("a key", "Must be the key as the source gives it")):  # fmt: skip
+            page.fill(f"{DIALOG} #f-api-key", bad)
+            page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
+            wait(page, f'{DIALOG} .err:has-text("{words}")', problems)
+        assert sent == []
+        page.fill(f"{DIALOG} #f-api-key", "  a-test-key-123 ")
         page.locator(DIALOG).get_by_role("button", name="Save", exact=True).click()
-        words = f"{src['label']}'s key is set and the source is on"
+        words = f"{src['label']}'s key is sealed for Courier and the source is on"
         wait(page, f'{SAVED_TOAST}:has-text("{words}")', problems)
-        wait(page, f"{row} .pill.ok", problems)
-        assert page.locator(f"{row} .pill.ok").get_attribute("data-tip").startswith("set ")
-        page.locator(row).get_by_role("switch").click()
-        eventually(
-            lambda: not next(
-                s for s in h.c.get("/ui/api/price-sources").json()["sources"]
-                if s["name"] == src["name"]
-            )["enabled"],
-            what="the source switched off",
-        )  # fmt: skip
-        page.locator(row).get_by_role("button", name="change").click()
-        wait(page, f"{DIALOG} #f-api-key", problems)
-        page.click(".dialog-x")
-        wait(page, DIALOG, problems, state="detached")
+        [(url, body)] = sent
+        setting = src["keySetting"]
+        assert url.endswith("/ui/api/settings/courier/credentials/" + setting.replace(":", "%3A"))
+        assert body["host"] == host and "a-test-key-123" not in json.dumps(body)
+        assert _opened(body["box"], sealing, setting) == {
+            "setting": setting, "host": host, "value": "a-test-key-123",
+            "sealedAt": body["sealedAt"],
+        }  # fmt: skip
+        sealed = {"host": host, "sealedAt": "2026-10-12T21:00:00Z", "sealedBy": "Ada Admin",
+                  "setAt": None, "setBy": None, "problem": None}  # fmt: skip
+        for key, pill, tip in (
+            ({**sealed, "waiting": True}, ".pill.info", "Waiting for Courier"),
+            ({**sealed, "waiting": False, "problem": "box-unopened"}, ".pill.bad",
+             "sealed for another Courier"),
+            ({**sealed, "waiting": False, "setAt": "2026-10-12T21:01:00Z", "setBy": "Ada Admin"},
+             ".pill.ok", f"Sealed for {host} only"),
+        ):  # fmt: skip
+            keys["key"] = key
+            page.reload()
+            wait(page, f"{row} {pill}", problems)
+            assert tip in page.locator(f"{row} {pill}").get_attribute("data-tip")
+        page.unroute("**/ui/api/price-sources")
+        page.unroute("**/ui/api/settings/courier")
+        page.unroute("**/ui/api/settings/courier/credentials/*")
+        page.reload()
+        wait(page, row, problems)
         page.locator(row).get_by_role("button", name="Remove").click()
         page.get_by_role("button", name="No", exact=True).click()
         expect(page.locator(row)).to_have_count(1)
@@ -108,7 +207,7 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
         if left:
             from edits import remove
 
-            remove(h.c, "PrcSr", left[0])
+            remove(h.c, "Src", left[0])
     was = h.c.get("/ui/api/settings").json()["values"]["priceRefreshTime"]
     try:
         page.fill("#f-daily-refresh-at", "05:15")
@@ -120,6 +219,38 @@ def test_a_price_source_is_added_keyed_switched_off_and_removed(browser, househo
     page.get_by_role("button", name="Refresh Prices").click()
     wait(page, f'{SAVED_TOAST}:has-text("Refreshing prices")', problems)
     assert [p for p in problems if not p.startswith(("409 for", "503 for"))] == []
+    page.close()
+
+
+def test_a_source_needing_no_key_is_switched_off_and_on(browser, household):
+    """S4.2.3: the Enabled switch saves at once, off and on again."""
+    h = household
+    v = h.c.get("/ui/api/price-sources").json()
+    added = {s["name"] for s in v["sources"]}
+    src = next(s for s in v["available"] if not s["needsKey"] and s["fetches"]
+               and s["name"] not in added)  # fmt: skip
+    from edits import make, remove
+
+    made = make(h.c, "Src", name=src["name"]).json()
+    page, problems = signed_in(browser, h, "/ui/settings/prices", "main .card h3")
+    row = f'main {GRID_ROWS}:has(b:text-is("{src["label"]}"))'
+    try:
+        wait(page, row, problems)
+        expect(page.locator(f"{row} .small.dim", has_text="none needed")).to_have_count(1)
+
+        def enabled():
+            return next(s for s in h.c.get("/ui/api/price-sources").json()["sources"]
+                        if s["name"] == src["name"])["enabled"]  # fmt: skip
+
+        page.locator(row).get_by_role("switch").click()
+        eventually(lambda: not enabled(), what="the source switched off")
+        page.locator(row).get_by_role("switch").click()
+        eventually(enabled, what="the source switched on")
+    finally:
+        remove(h.c, "Src", {**made, "version": next(
+            s for s in h.c.get("/ui/api/price-sources").json()["sources"]
+            if s["name"] == src["name"])["version"]})  # fmt: skip
+    assert problems == []
     page.close()
 
 
@@ -332,22 +463,24 @@ def test_the_outbox_says_each_state_and_why_and_a_password_waits_for_courier(bro
     page.route("**/ui/api/settings/email", lambda route: route.fulfill(json=email))
     page.goto(h.base + "/ui/settings/email")
     wait(page, "main h3:text-is('Outbox')", problems)
-    hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
-    assert hint.startswith("Set ") and hint.endswith(
-        " by Admin · sealed for smtp.fastmail.com only."
-    )
+    # The password's state as every credential for Courier shows it: its pill, the rest in its
+    # tooltip.
+    cred = page.locator(".row:has(#f-smtp-password) .pill")
+    expect(cred).to_have_text("set")
+    assert cred.get_attribute("data-tip").endswith(" by Admin. Sealed for smtp.fastmail.com only.")
     expect(page.locator("#f-smtp-password")).to_be_disabled()
     tip = page.locator("#f-smtp-password").get_attribute("data-tip")
-    assert tip.startswith("Pair and confirm Courier first")
+    assert tip == "Pair Courier and confirm it first (Settings › Courier)."
     expect(page.get_by_role("button", name="Send Test Email")).to_be_disabled()
-    pill = page.locator(".pill", has_text=re.compile("^waiting$"))
+    outbox = page.locator("main .card:has(h3:text-is('Outbox'))")
+    pill = outbox.locator(".pill", has_text=re.compile("^waiting$"))
     expect(pill).to_have_count(1)
     assert pill.get_attribute("data-tip").startswith(
         "Waiting for Courier: Courier is locked. It is sent once Courier answers"
     )
-    sent = page.locator(".pill", has_text=re.compile("^sent$"))
+    sent = outbox.locator(".pill", has_text=re.compile("^sent$"))
     assert sent.get_attribute("data-tip").endswith(": 250 2.0.0 queued.")
-    failed = page.locator(".pill", has_text="failed")
+    failed = outbox.locator(".pill", has_text="failed")
     assert failed.get_attribute("data-tip") == (
         "the SMTP server refused it: 550 5.1.1 mailbox unavailable."
     )
@@ -357,11 +490,11 @@ def test_the_outbox_says_each_state_and_why_and_a_password_waits_for_courier(bro
     email["password"] = {**email["password"], "waiting": True}
     page.reload()
     wait(page, "main h3:text-is('Outbox')", problems)
-    waiting = page.locator(".pill", has_text=re.compile("^waiting$"))
+    waiting = outbox.locator(".pill", has_text=re.compile("^waiting$"))
     assert waiting.get_attribute("data-tip").startswith("Tried 3 times · next at ")
     assert waiting.get_attribute("data-tip").endswith(": the SMTP server did not answer.")
-    hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
-    assert hint == "Sealed for smtp.fastmail.com only · waiting for Courier."
+    expect(cred).to_have_text("waiting")
+    assert cred.get_attribute("data-tip").startswith("Waiting for Courier: it takes the box")
     expect(page.locator("#f-smtp-password")).to_be_enabled()
     # A password typed and cleared changes nothing.
     page.fill("#f-smtp-password", "secret")
@@ -411,11 +544,11 @@ def test_an_electrum_servers_certificate_is_offered_and_trusted(browser, househo
     )
     page.goto(h.base + "/ui/settings/bitcoin")
     wait(page, "#f-explorer-or-node", problems)
-    # A node's password typed and cleared changes nothing.
+    # A node's password is Courier's: with none paired, its field is off and says it is not set.
     choose(page, "#f-explorer-or-node", "bitcoinNode")
     wait(page, "#f-node-password", problems)
-    page.fill("#f-node-password", "pw")
-    page.fill("#f-node-password", "")
+    assert page.locator("#f-node-password").is_disabled()
+    expect(page.locator("[data-help=node-password] .pill")).to_have_text("not set")
     choose(page, "#f-explorer-or-node", "electrum")
     tls = page.get_by_role("switch", name="TLS")
     if tls.get_attribute("aria-checked") != "true":
@@ -428,6 +561,89 @@ def test_an_electrum_servers_certificate_is_offered_and_trusted(browser, househo
     wait(page, f'{SAVED_TOAST}:has-text("Certificate trusted")', problems)
     assert trusted == [{"sha256": sha}]
     assert problems == []
+    page.close()
+
+
+def _b64(b: bytes) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def test_a_nodes_password_is_sealed_in_the_browser_at_save_for_the_host_it_names(
+    browser, household
+):
+    """S19.6.2: Save seals the password in the browser to the sealing key the confirmed Courier
+    key signed, with the node's host as this save names it and the time, and carries the box as
+    the setting's value: the server is sent the box, which opens only with Courier's sealing
+    key. Courier's view is the test's own; the server, paired with none, refuses the save at
+    the password, so nothing of the household changes."""
+    import json
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    h = household
+    signer, sealing = Ed25519PrivateKey.generate(), X25519PrivateKey.generate()
+    public = sealing.public_key().public_bytes_raw()
+    courier = {
+        "state": "paired",
+        "confirmedAt": "2026-12-27T21:00:00+00:00",
+        "fingerprint": "7a3e 19d0 c4b2 66f1",
+        "courierKey": _b64(signer.public_key().public_bytes_raw()),
+        "sealingKey": _b64(public),
+        "sealingSignature": _b64(signer.sign(b"moolakata courier sealing key\x00" + public)),
+        "credentials": [],
+    }
+    sent = []
+
+    def saved_node(route):
+        # The section as saved with a node at node.lan.
+        got = route.fetch().json()
+        got["values"] |= {"bitcoinSource": "bitcoinNode", "bitcoinNodeHost": "node.lan"}
+        route.fulfill(json=got)
+
+    def save(route):
+        sent.append(route.request.post_data_json)
+        route.continue_()
+
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/courier", lambda route: route.fulfill(json=courier))
+    page.route("**/ui/api/settings", saved_node)
+    page.route("**/ui/api/save", save)
+    form = page.locator('form.card:has(h3:text-is("Bitcoin"))')
+    page.goto(h.base + "/ui/settings/bitcoin")
+    wait(page, "#f-node-password:enabled", problems)
+    page.fill("#f-node-password", "rpc-pass")
+    form.locator("button.primary").click()
+    wait(page, '.field:has(#f-node-password) :text("Not confirmed yet")', problems)
+    (body,) = sent
+    (op,) = [o for o in body["ops"] if o["fields"].get("key") == "bitcoinPassword"]
+    value = op["fields"]["value"]
+    assert op["fields"]["key"] == "bitcoinPassword" and value["host"] == "node.lan"
+    assert value["sealedAt"].endswith("+00:00") and "rpc-pass" not in json.dumps(body)
+    raw = __import__("base64").urlsafe_b64decode(value["box"] + "=" * (-len(value["box"]) % 4))
+    shared = sealing.exchange(X25519PublicKey.from_public_bytes(raw[:32]))
+    key = HKDF(hashes.SHA256(), 32, b"bitcoinPassword", b"moolakata courier credential").derive(
+        shared
+    )
+    plain = json.loads(AESGCM(key).decrypt(raw[32:44], raw[44:], None))
+    assert plain == {"setting": "bitcoinPassword", "host": "node.lan", "value": "rpc-pass",
+                     "sealedAt": value["sealedAt"]}  # fmt: skip
+    # A sealing key the confirmed key did not sign: refused at the field, and nothing is sent.
+    courier["sealingSignature"] = _b64(signer.sign(b"something else"))
+    page.reload()
+    wait(page, "#f-node-password:enabled", problems)
+    page.fill("#f-node-password", "rpc-pass")
+    form.locator("button.primary").click()
+    wait(page, '.field:has(#f-node-password) :text("not signed by the key")', problems)
+    assert len(sent) == 1
+    problems[:] = [p for p in problems if "/ui/api/save" not in p]
+    assert problems == []
+    page.unroute_all(behavior="ignoreErrors")
     page.close()
 
 

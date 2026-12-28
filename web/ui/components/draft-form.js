@@ -94,7 +94,7 @@ function useSave(draft, o) {
     : null;
   const save = useSubmit(async () => {
     if (!draft) return;
-    // It may wait: a credential is sealed for Courier just before the save carries it (S19.6.2).
+    // A step just before the save may wait: a credential sealed for Courier (S19.6.2).
     if ((await latest.current.before?.()) === false) return;
     setRuns((n) => n + 1);
     const confirmAsks = last?.outcome.status === 'asks' && last.at === at();

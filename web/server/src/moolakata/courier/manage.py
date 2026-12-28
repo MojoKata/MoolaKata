@@ -34,12 +34,22 @@ BOX_ENDED = ("box-unopened", "credential-older", "credential-invalid")
 # The store does not open with the key (S19.4.3).
 NO_STORE = ("wrong-key", "store-missing")
 
-# The settings whose credentials Courier keeps (S19.6.1), each with the host its section
-# names now, which a box must be sealed for: each job's change adds its own.
-CREDENTIALS: dict[str, Callable] = {
+# The settings whose credentials Courier keeps (S19.6.1) and the credentials route takes, each
+# with the host its section names now, which a box must be sealed for: each job's change adds
+# its own (a price source's key).
+CREDENTIALS: dict[str, Callable] = {}
+# Those sealed inside their own section's save instead, their host a field of the same section
+# (S19.6.2): the route refuses them, as their host and their box change together.
+IN_SAVE: dict[str, Callable] = {
     # The SMTP password, bound to Settings › Email's host (S16.2).
     "smtpPassword": lambda s: settings.get(s, "smtpHost"),
 }
+
+
+def named_host(s, setting: str) -> str | None:
+    """The host a setting's credential is bound to as its section names it now, or None."""
+    f = CREDENTIALS.get(setting) or IN_SAVE.get(setting)
+    return f(s) if f is not None else None
 
 
 def _hash(secret: str) -> str:
@@ -376,7 +386,7 @@ def forget_unnamed(srv, row: Courier, held, handed: frozenset = frozenset()) -> 
                 )
             )
         }
-        named = {k: (f(s) or "").lower() for k, f in CREDENTIALS.items()}
+        named = {k: (named_host(s, k) or "").lower() for k in {*CREDENTIALS, *IN_SAVE}}
     said = sorted((k, v) for k, v in held.items() if isinstance(k, str) and isinstance(v, str))
     for setting, host in said:
         if setting in handed or (live.get(setting) == host and named.get(setting) == host):
@@ -463,27 +473,36 @@ def hand_credentials(srv, row: Courier) -> frozenset[str]:
 
 
 def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str) -> None:
-    """A credential typed in its Settings section, sealed in the browser for Courier (S19.6.2):
-    kept as a box the server cannot open until Courier takes it at its next check."""
+    """A credential bound to a host its section does not change (a price source's key), typed
+    there and sealed in the browser for Courier (S19.6.2): kept as a box the server cannot open
+    until Courier takes it at its next check."""
     with srv.db.tx(unscoped="courier.manage: seal") as s:
-        seal_in(s, setting, host, box, sealed_at, by)
+        _confirmed(s)
+        if setting not in CREDENTIALS:
+            raise CourierError("not-found", f"Courier keeps no credential {setting}.")
+        keep_box(s, setting, CREDENTIALS[setting](s), host, box, sealed_at, by)
     srv.tasks.run_now("courier")
 
 
-def seal_in(s, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str) -> None:
-    """`seal` in the caller's transaction: a section's save that carries its credential's box
-    keeps both or neither (S12.15)."""
-    from ..connector.sealed import looks_sealed
-
+def _confirmed(s) -> Courier:
+    """The Courier paired and confirmed, which a box is sealed for; CourierError else."""
     row = paired(s)
     if row is None or row.confirmedAt is None or row.sealingKey is None:
         raise CourierError(
             "not-confirmed",
             "Not confirmed yet: pair Courier and confirm it (Settings › Courier).",
         )
-    if setting not in CREDENTIALS:
-        raise CourierError("not-found", f"Courier keeps no credential {setting}.")
-    named = CREDENTIALS[setting](s)
+    return row
+
+
+def keep_box(s, setting: str, named: str | None, host: str, box: str, sealed_at: dt.datetime,
+             by: str) -> None:  # fmt: skip
+    """A box kept for Courier in this session, sealed for `host`, which must be `named`, the
+    host its section names: by the credentials route, or inside the section's own save when its
+    host is a field of it (S19.6.2). Raises CourierError."""
+    from ..connector.sealed import looks_sealed
+
+    row = _confirmed(s)
     if not named or named.lower() != host.lower():
         raise CourierError(
             "host-changed",
@@ -521,6 +540,27 @@ def seal_in(s, setting: str, host: str, box: str, sealed_at: dt.datetime, by: st
     )  # fmt: skip
 
 
+def clear(s, setting: str, by: str) -> bool:
+    """A credential's host changed in its section (S19.6.3): the server's record of it, and any
+    box waiting, gone, so the section asks for it again for the new host. False when none was
+    set. Courier is told after the save (`forget`)."""
+    row = paired(s)
+    if row is None:
+        return False
+    c = s.scalars(
+        select(CourierCredential).where(
+            CourierCredential.courierId == row.id,
+            CourierCredential.setting == setting,
+            CourierCredential.deleted == false(),
+        )
+    ).first()
+    if c is None:
+        return False
+    c.sealedBox = None
+    c.mark_deleted(by)
+    return True
+
+
 def credential(s, setting: str) -> CourierCredential | None:
     """The paired Courier's credential for a setting, set or its box waiting, whatever host it
     is bound to."""
@@ -539,7 +579,7 @@ def credential(s, setting: str) -> CourierCredential | None:
 def bound_here(s, setting: str) -> bool:
     """Whether a credential is set or waits for the host its section names now (S19.6.3)."""
     c = credential(s, setting)
-    named = CREDENTIALS[setting](s) if setting in CREDENTIALS else None
+    named = named_host(s, setting)
     return (
         c is not None
         and bool(named)
@@ -548,15 +588,19 @@ def bound_here(s, setting: str) -> bool:
     )
 
 
-def clear(s, setting: str, by: str) -> bool:
-    """A credential cleared in its section: the server forgets it, and Courier forgets it at
-    its next check (S19.6.3). Whether there was one."""
-    c = credential(s, setting)
-    if c is None:
-        return False
-    c.sealedBox = None
-    c.mark_deleted(by)
-    return True
+def forget(srv, setting: str) -> None:
+    """Courier told to delete the credential it holds for a setting whose host changed. Best
+    effort: one Courier still holds is bound to the old host, so it is sent nowhere new
+    (S19.6.3)."""
+    with srv.db.read(unscoped="courier.manage: forget") as s:
+        row = paired(s)
+        if row is None or row.confirmedAt is None:
+            return
+        where = peer(s, row)
+    try:
+        client.call(srv, where, "credential", {"setting": setting, "forget": True})
+    except CourierError as e:
+        log.info("Courier was not told to forget %s: %s", setting, e.code)
 
 
 def silent_for(row: Courier, now: dt.datetime | None = None) -> dt.timedelta | None:

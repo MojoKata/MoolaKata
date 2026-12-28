@@ -1,7 +1,7 @@
-"""The Watchlist's quotes through the day (requirements S4.4, S4.7): each source's quote and
-what it can't read, the market's hours, when a quote is due and when it is stale, and the task
-that takes them, replacing each and dropping one nobody watches. No network: a client answers
-what each test says."""
+"""The Watchlist's quotes through the day (requirements S4.4, S4.7): the market's hours, when a
+quote is due and when it is stale, and the task that takes them, replacing each and dropping one
+nobody watches. No network: recording sources answer what each test says; each provider's own
+quotes are read in Courier (S19.7.1)."""
 
 import dataclasses
 import datetime as dt
@@ -44,103 +44,12 @@ def row(quoted: dt.datetime, fetched: dt.datetime, delay: int = 15) -> Quote:
     )  # fmt: skip
 
 
-class Answer:
-    def __init__(self, status):
-        self.status_code = status
-
-
-class Client:
-    def __init__(self, status, body):
-        self.status, self.body, self.urls = status, body, []
-
-    def get_bytes(self, url, **kw):
-        self.urls.append(url)
-        body = self.body if isinstance(self.body, bytes) else json.dumps(self.body).encode()
-        return Answer(self.status), body
-
-
 SHARE = Ref("i", "tsla", "equity")
 COIN = Ref("i", "btc", "crypto")
 
 
 # ---------- the sources' quotes ----------
-
-
-def test_cboe_quotes_a_share_at_its_last_trade_in_eastern_time():
-    c = Client(200, {"data": {"current_price": 366.78, "last_trade_time": "2026-10-14T15:59:59"}})
-    q = Cboe(c, None).intraday(SHARE)
-    assert q == Intraday(
-        D("366.78"), et(2026, 10, 14, 15, 59).replace(second=59).astimezone(dt.UTC)
-    )
-    assert c.urls == ["https://cdn-api.cboe.com/api/global/delayed_quotes/quotes/TSLA.json"]
-    assert Cboe.quote_delay == 15
-
-
-def test_cboe_keeps_a_time_that_names_its_offset():
-    c = Client(200, {"data": {"current_price": 5, "last_trade_time": "2026-10-14T20:00:00+00:00"}})
-    assert Cboe(c, None).intraday(SHARE).at == dt.datetime(2026, 10, 14, 20, tzinfo=dt.UTC)
-
-
-@pytest.mark.parametrize(
-    "data",
-    [
-        {"current_price": 0, "last_trade_time": "2026-10-14T15:59:59"},
-        {"current_price": -1, "last_trade_time": "2026-10-14T15:59:59"},
-        {"current_price": "NaN", "last_trade_time": "2026-10-14T15:59:59"},
-        {"current_price": "abc", "last_trade_time": "2026-10-14T15:59:59"},
-        {"current_price": 5, "last_trade_time": "yesterday"},
-        {"current_price": 5},
-        {},
-    ],
-)
-def test_cboe_gives_no_quote_for_what_it_cant_read(data):
-    assert Cboe(Client(200, {"data": data}), None).intraday(SHARE) is None
-
-
-def test_cboe_quotes_no_option_and_says_when_it_doesnt_list_a_share():
-    c = Client(200, {"data": {"current_price": 5, "last_trade_time": "2026-10-14T15:59:59"}})
-    assert Cboe(c, None).intraday(Ref("i", "O:X261120P00480000", "option")) is None
-    assert c.urls == []
-    with pytest.raises(SourceError, match="does not list TSLA"):
-        Cboe(Client(404, {}), None).intraday(SHARE)
-
-
-def test_coinbase_quotes_a_coins_last_trade():
-    c = Client(200, {"price": "98000.12", "time": "2026-11-18T18:59:01.5Z"})
-    q = Coinbase(c, None).intraday(COIN)
-    assert q.price == D("98000.12") and q.at == dt.datetime(
-        2026, 11, 18, 18, 59, 1, 500000, tzinfo=dt.UTC
-    )
-    assert c.urls == ["https://api.exchange.coinbase.com/products/BTC-USD/ticker"]
-    assert Coinbase.quote_delay == 0
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {"price": "0", "time": "2026-11-18T18:59:01Z"},
-        {"price": "Infinity", "time": "2026-11-18T18:59:01Z"},
-        {"price": "x", "time": "2026-11-18T18:59:01Z"},
-        {"price": "5", "time": "2026-11-18T18:59:01"},  # no time zone
-        {"price": "5", "time": "soon"},
-        {"price": "5"},
-        [],
-    ],
-)
-def test_coinbase_gives_no_quote_for_what_it_cant_read(body):
-    assert Coinbase(Client(200, body), None).intraday(COIN) is None
-
-
-def test_cboe_quotes_an_etf_as_a_share_at_any_price_above_zero():
-    c = Client(200, {"data": {"current_price": 0.01, "last_trade_time": "2026-10-14T15:59:59"}})
-    q = Cboe(c, None).intraday(Ref("i", "spy", "etf"))
-    assert q is not None and q.price == D("0.01")
-    assert c.urls == ["https://cdn-api.cboe.com/api/global/delayed_quotes/quotes/SPY.json"]
-
-
-def test_coinbase_quotes_a_coin_worth_less_than_a_dollar():
-    c = Client(200, {"price": "0.15", "time": "2026-11-18T18:59:01Z"})
-    assert Coinbase(c, None).intraday(Ref("i", "doge", "crypto")).price == D("0.15")
+# Each provider's own quotes are read in Courier (S19.7.1): courier/tests/test_providers.py.
 
 
 @pytest.fixture
@@ -156,34 +65,18 @@ def local_zone(monkeypatch):
     time.tzset()
 
 
-def test_a_sources_quote_is_timed_in_utc_whatever_the_servers_time_zone(local_zone):
-    """Every moment is kept in UTC (S14.3): a quote's time comes from its source so."""
-    local_zone("America/Chicago")
-    share = Client(200, {"data": {"current_price": 5, "last_trade_time": "2026-10-14T15:59:59"}})
-    coin = Client(200, {"price": "98000.12", "time": "2026-11-18T18:59:01-05:00"})
-    for q in (Cboe(share, None).intraday(SHARE), Coinbase(coin, None).intraday(COIN)):
-        assert q.at.utcoffset() == dt.timedelta(0)
-    assert Cboe(share, None).intraday(SHARE).at == dt.datetime(
-        2026, 10, 14, 19, 59, 59, tzinfo=dt.UTC
-    )
-
-
-def test_coinbase_gives_no_quote_for_a_coin_it_doesnt_list():
-    assert Coinbase(Client(404, {}), None).intraday(COIN) is None
-
-
 def test_a_source_of_daily_closes_quotes_nothing():
-    assert Tiingo.quote_delay is None
-    assert Tiingo(None, "k").intraday(SHARE) is None
+    assert Tiingo.quote_delay is None and Cboe.quote_delay == 15 and Coinbase.quote_delay == 0
+    assert Tiingo().intraday(SHARE) is None
 
 
 def test_the_stub_quotes_shares_and_coins_alike_each_minute():
     clock.fix(dt.datetime(2026, 11, 18, 19, 0, 30, tzinfo=dt.UTC))
     try:
-        a = Stub(None, None).intraday(SHARE)
-        b = Stub(None, None).intraday(SHARE)
-        coin = Stub(None, None).intraday(COIN)
-        fund = Stub(None, None).intraday(Ref("i", "VTSAX", "mutual-fund"))
+        a = Stub().intraday(SHARE)
+        b = Stub().intraday(SHARE)
+        coin = Stub().intraday(COIN)
+        fund = Stub().intraday(Ref("i", "VTSAX", "mutual-fund"))
     finally:
         clock.fix(None)
     assert a == b and a.at == dt.datetime(2026, 11, 18, 19, tzinfo=dt.UTC)
@@ -565,11 +458,9 @@ def test_a_stop_while_spy_is_asked_ends_the_run_and_keeps_nothing(market):
 
 
 @pytest.mark.parametrize("spy_watched", [True, False])
-def test_spy_is_asked_as_a_fund_of_a_source_built_with_the_servers_client_and_the_runs_limits(
-    market, spy_watched
-):
-    """S4.4.1: SPY's word is asked as any quote is: of a source built to call out under the
-    task's limits, by the id of the SPY watched (none when nobody watches it)."""
+def test_spy_is_asked_as_a_fund_by_the_id_of_the_spy_watched(market, spy_watched):
+    """S4.4.1: SPY's word is asked as any quote is, by the id of the SPY watched (none when
+    nobody watches it)."""
     server = market
     SHUT.update(AAPL=et(2026, 11, 25, 15, 59), SPY=et(2026, 11, 25, 15, 59))
     enable(server, "hosted-test")
@@ -582,10 +473,9 @@ def test_spy_is_asked_as_a_fund_of_a_source_built_with_the_servers_client_and_th
     clock.fix(et(*THANKSGIVING, 12, 30).astimezone(dt.UTC))
     ctx = TaskContext("quotes", threading.Event(), ProviderLimits())
     quotes.refresh(server, ctx)
-    # Built with a client, and no share asked after it.
-    assert [(Ref(spy, "SPY", "etf"), True)] == ASKED
+    # No share asked after it.
+    assert [Ref(spy, "SPY", "etf")] == ASKED
     assert server.market_days == {dt.date(*THANKSGIVING): True}
-    assert ctx.limits.delay("hosted-test") > 0  # the call counted against the run's limits
 
 
 def test_spys_word_is_never_another_funds_quote(market):
@@ -690,22 +580,19 @@ class Second(Quoting):
         return Intraday(D("7"), clock.now())
 
 
-# What the source that calls out was asked, and whether it was built with a client.
-ASKED: list[tuple[Ref, bool]] = []
+# What the recording source was asked.
+ASKED: list[Ref] = []
 
 
 @register
 class Hosted(Quoting):
-    """A source that calls out and keeps limits, as CBOE does."""
+    """A source that records each instrument it is asked for, as itself."""
 
     name = "hosted-test"
     label = "Hosted"
-    hosts = ("quotes.example",)
-    limits = ((1, 60.0),)
 
     def intraday(self, ref):
-        ASKED.append((ref, self.client is not None))
-        self.wait()
+        ASKED.append(ref)
         return super().intraday(ref)
 
 
@@ -894,15 +781,13 @@ def test_a_stop_while_a_source_is_asked_ends_the_run_and_keeps_nothing(market):
 
 
 def test_a_watched_instrument_is_asked_by_its_id_and_class_of_a_source_built_for_the_run(market):
-    """S4.4: each instrument is asked as itself, by its id, symbol and class, of a source built
-    to call out with the server's client under the task's limits."""
+    """S4.4: each instrument is asked as itself, by its id, symbol and class."""
     server = market
     enable(server, "hosted-test")
     aapl = watch(server, make_user(server, "jane"), "AAPL")
     ctx = TaskContext("quotes", threading.Event(), ProviderLimits())
     assert quotes.refresh(server, ctx)["quoted"] == 1
-    assert [(Ref(aapl, "AAPL", "equity"), True)] == ASKED
-    assert ctx.limits.delay("hosted-test") > 0  # the call counted against the run's limits
+    assert [Ref(aapl, "AAPL", "equity")] == ASKED
 
 
 @pytest.mark.parametrize("dev", [True, False])

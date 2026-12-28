@@ -53,23 +53,21 @@ def test_a_source_is_an_admins_to_add_and_change(server, admin_client):
     _turned_away(change(admin_client, "Src", src, enabled=False), 404, "not-found")
 
 
-def test_a_sources_key_is_set_with_it_or_after_and_refused_when_it_cant_be_one(admin_client):
-    """S4.2.3, S14.4, R3.11: a key given as the source is added is kept with it; one for a
-    source that needs none, too short, too long or with a space is refused at the key; a
-    source keeps its name."""
-    tiingo = make(admin_client, "Src", name="tiingo", apiKey="abcdef0123456789").json()
-    assert tiingo["key"]["setBy"] == "Ada Admin" and tiingo["enabled"] is False
-    coinbase = make(admin_client, "Src", name="coinbase").json()
-    _refused(change(admin_client, "Src", coinbase, apiKey="abcdef0123456789"), 422, "apiKey",
-             "no-key", "Coinbase needs no key.")  # fmt: skip
-    for bad in ("short", "abcdefg", "x" * 201, "abcd efgh ijkl", "  "):
-        _refused(change(admin_client, "Src", tiingo, apiKey=bad), 422, "apiKey", "key-invalid",
-                 "Invalid key: paste it as the source gives it.")  # fmt: skip
-    # A key of 8 to 200 characters is taken, both bounds included, once its ends are trimmed.
-    for good in ("abcdefgh", "  " + "k" * 200 + " "):
-        tiingo = saved(change(admin_client, "Src", tiingo, apiKey=good))
-        assert tiingo["key"]
+def test_a_sources_key_is_sealed_on_its_own_for_its_host_and_a_source_keeps_its_name(
+    server, admin_client
+):
+    """S4.2.3, S19.6.2: a key is sealed in the browser for Courier, on its own, for the host the
+    source names; a source that needs none has no key to seal; a source keeps its name."""
+    from couriers import confirmed, seal_key
+
+    tiingo = make(admin_client, "Src", name="tiingo").json()
+    make(admin_client, "Src", name="coinbase")
+    confirmed(server)
+    r = seal_key(admin_client, "coinbase", "api.exchange.coinbase.com")
+    assert (r.status_code, r.json()["code"]) == (404, "not-found")
+    assert seal_key(admin_client, "tiingo", "api.tiingo.com").status_code == 200
     tiingo = admin_client.get("/ui/api/price-sources").json()["sources"][0]
+    assert tiingo["key"]["waiting"] is True and tiingo["enabled"] is False
     _refused(change(admin_client, "Src", tiingo, name="cboe"), 422, "name", "source-fixed",
              "Cannot change a source's name: add another.")  # fmt: skip
 

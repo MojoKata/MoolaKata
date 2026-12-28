@@ -2,9 +2,11 @@
 
 Once a day after the US close (Settings › Prices), and on demand, every held or watched
 instrument's close is loaded; history is backfilled when an instrument is first held, or a
-year of it when first on a Watchlist. A source that fails falls back to the next one for that
-class. Charts and screens read only the stored closes, through `stored_closes`, never a source
-during a request.
+year of it when first on a Watchlist. The server decides what is priced and when, and asks
+MoolaKata Courier for a source it fetches, checking its answer before it stores anything
+(S19.7.1); with no Courier confirmed, those sources are not asked. A source that fails falls
+back to the next one for that class. Charts and screens read only the stored closes, through
+`stored_closes`, never a source during a request.
 """
 
 import datetime as dt
@@ -22,11 +24,12 @@ from ..store.entities.accounts import Account, Holding, Instrument, OptionContra
 from ..store.entities.assets import Item
 from ..store.entities.prices import Price, PriceSource, WatchedInstrument
 from ..store.entities.users import User
-from ..store.repos import secrets as secret_repo
 from ..store.sortings import ordered, sort_key
 from ..store.tables import prices as prices_table
-from ..tasks import Later, Stopping, TaskContext
-from .base import SOURCES, NotListed, Ref, SourceError, TickerSource
+from ..tasks import TaskContext
+from . import asking
+from . import courier as via_courier
+from .base import SOURCES, SourceError
 
 log = logging.getLogger("moolakata.prices")
 BENCHMARKS = ("SPY", "VT", "BND")
@@ -119,8 +122,13 @@ def enabled(s: Session, dev: bool) -> list[PriceSource]:
     return [r for r in rows if r.name in SOURCES and (dev or not SOURCES[r.name].dev_only)]
 
 
-def hosts(s: Session, dev: bool) -> list[str]:
-    return sorted({h for r in enabled(s, dev) for h in SOURCES[r.name].hosts})
+def asked(s: Session, dev: bool) -> list[PriceSource]:
+    """The enabled sources a refresh asks: those Courier fetches only while a Courier is paired
+    and confirmed (S19.7.1, S19.10.3)."""
+    rows = enabled(s, dev)
+    if any(SOURCES[r.name].courier for r in rows) and not via_courier.ready(s):
+        return [r for r in rows if not SOURCES[r.name].courier]
+    return rows
 
 
 def for_class(sources: list[PriceSource], cls: str) -> list[PriceSource]:
@@ -385,22 +393,6 @@ def store(
 # ---------- the refresh ----------
 
 
-def build(server, src: PriceSource, ctx: TaskContext | None) -> TickerSource:
-    """A source ready to call: its key, a client if it calls out, and its limits kept by the
-    task it runs in (a call outside a task waits for nothing)."""
-    cls = SOURCES[src.name]
-    key = None
-    if cls.needs_key:
-        # Secrets have no access view: named or not, the reason changes nothing read.
-        with server.db.read(unscoped="prices.refresh: build") as s:  # pragma: no mutate
-            key = secret_repo.use(s, server.keys.secrets, "PriceSource", src.id, "apiKey")
-    client = server.http() if cls.hosts else None
-    if ctx is None:
-        return cls(client, key)
-    ctx.limits.set(src.name, cls.limits)
-    return cls(client, key, lambda: ctx.wait_for(src.name))
-
-
 def spot(server, figure: str | None, closes: list[tuple[dt.date, Decimal]]) -> list:
     """Metal spot from a proxy's closes, to the cent (S4.3): each close divided by the metal a
     share held in its own year, which shrinks a little each year by the fund's fee; a proxy
@@ -418,19 +410,22 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
     dev = server.config.dev
     today = clock.today()
     with server.db.read(unscoped="prices.refresh: refresh") as s:
-        sources = enabled(s, dev)
+        sources = asked(s, dev)
         wanted = priced(s)
         last = last_stored(s)
     # A source tried either answers ("ok") or fails, and then has its "error".
     runs: dict[str, dict] = {r.id: {"ok": False, "used": False} for r in sources}
-    built: dict[str, TickerSource] = {}
     # Sources whose limits would hold the refresh too long, with the seconds until they allow
     # a call: set aside for the rest of it, and a run once they allow picks up (S4.4).
     later: dict[str, float] = {}
-    stored = missing = 0
-    # Instruments no source knows (S4.2.2), and those a failure leaves unknown either way.
-    misses: set[str] = set()
-    unsure: set[str] = set()
+    missing = 0
+    items: list[tuple[asking.Ask, list[PriceSource]]] = []
+    # Each instrument asked: its metal's proxy, if any (S4.3: its figure of metal per share);
+    # whether a source gave a close; whether every one asked said it does not know the symbol,
+    # or knew no close of it.
+    proxies: dict[str, tuple] = {}
+    known: dict[str, bool] = {}
+    unknown: dict[str, bool] = {}
     for inst, first in wanted:
         if ctx:
             ctx.check()
@@ -442,8 +437,7 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
         if start > today:
             continue
         candidates = for_class(sources, inst.instrumentClass)
-        ref = Ref(inst.id, inst.symbol, inst.instrumentClass)
-        end = today
+        ask = asking.Ask(inst.id, inst.symbol, inst.instrumentClass, start, today)
         if inst.instrumentClass == "option":
             # An option is fetched by its OCC ticker, and only until it expires (S4.4); one a
             # file named without a contract MoolaKata could read is not fetched at all.
@@ -454,60 +448,54 @@ def refresh(server, ctx: TaskContext | None = None) -> dict:
                 root = (c.root or s.get(Instrument, c.underlyingId).symbol) if c else None
             if c is None or c.expiry < start:
                 continue
-            ref = Ref(inst.id, options.occ(root, c), "option")
-            end = min(today, c.expiry)
-        # A metal's proxy (S4.3): its symbol, class and figure of metal per share.
-        proxy = None
+            ask = asking.Ask(inst.id, options.occ(root, c), "option", start, min(today, c.expiry))
         if not candidates and inst.symbol in METAL_PROXIES:
-            proxy = METAL_PROXIES[inst.symbol]
+            proxies[inst.id] = proxy = METAL_PROXIES[inst.symbol]
             symbol, cls, _ = proxy
             candidates = for_class(sources, cls)
-            ref = Ref(inst.id, symbol, cls)
+            ask = asking.Ask(inst.id, symbol, cls, start, today)
         if not candidates:
             missing += 1
             continue
-        # Whether a source gave a close; whether every one asked said it doesn't know the
-        # symbol, or knew no close of it.
-        known, unknown = False, True
-        for src in candidates:
-            if src.id in later:
-                # Not asked: whether it knows the symbol is still unknown (S4.2.2).
-                unknown = False
-                continue
-            run = runs[src.id]
-            try:
-                if src.id not in built:
-                    built[src.id] = build(server, src, ctx)
-                closes = built[src.id].history(ref, start, end)
-            except Stopping:
-                raise
-            except Later as e:
-                later[src.id] = e.seconds
-                unknown = False
-                continue
-            except Exception as e:
-                run["used"] = True
-                # A bad answer fails that source for this instrument, never the refresh (S4.4).
-                if not isinstance(e, SourceError):
-                    log.warning("%s failed for %s: %r", src.name, inst.symbol, e)
-                run["error"] = (
-                    str(e) if isinstance(e, SourceError) else "an answer it could not read"
-                )
-                unknown = unknown and isinstance(e, NotListed)
-                continue
-            run["used"] = run["ok"] = True
-            known, unknown = bool(closes), unknown and not closes
-            if proxy:
-                closes = spot(server, proxy[2], closes)
-            # Closes have no access view: named or not, the reason changes nothing written.
-            with server.db.tx(unscoped="prices.refresh: refresh") as s:  # pragma: no mutate
-                stored += store(s, inst.id, closes, src.name)
-            break
-        # A symbol someone typed that no source knows (S4.2.2): an option's ticker and a metal's
-        # proxy are MoolaKata's own, and one with a close stored, then or before, is known.
-        if inst.instrumentClass == "option" or proxy or known or inst.id in last:
+        known[inst.id], unknown[inst.id] = False, True
+        items.append((ask, candidates))
+    stored = 0
+
+    def passed(ask: asking.Ask, src: PriceSource) -> None:
+        # Not asked: whether it knows the symbol is still unknown (S4.2.2).
+        unknown[ask.key] = False
+
+    def answered(ask: asking.Ask, src: PriceSource, got: asking.Got) -> bool:
+        nonlocal stored
+        run = runs[src.id]
+        run["used"] = True
+        if got.outcome in ("failed", "not-listed"):
+            # A bad answer fails that source for this instrument, never the refresh (S4.4).
+            listed = f"{SOURCES[src.name].label} does not list {ask.symbol}"
+            run["error"] = got.error or listed
+            unknown[ask.key] = unknown[ask.key] and got.outcome == "not-listed"
+            return False
+        run["ok"] = True
+        closes = got.closes
+        known[ask.key] = bool(closes)
+        unknown[ask.key] = unknown[ask.key] and not closes
+        if ask.key in proxies:
+            closes = spot(server, proxies[ask.key][2], closes)
+        # Closes have no access view: named or not, the reason changes nothing written.
+        with server.db.tx(unscoped="prices.refresh: refresh") as s:  # pragma: no mutate
+            stored += store(s, ask.key, closes, src.name)
+        return True
+
+    asking.ask_all(server, ctx, "closes", items, answered, passed, later)
+    # A symbol someone typed that no source knows (S4.2.2): an option's ticker and a metal's
+    # proxy are MoolaKata's own, and one with a close stored, then or before, is known.
+    # Instruments no source knows (S4.2.2), and those a failure leaves unknown either way.
+    misses: set[str] = set()
+    unsure: set[str] = set()
+    for a, _ in items:
+        if a.cls == "option" or a.key in proxies or known[a.key] or a.key in last:
             continue
-        (misses if unknown else unsure).add(inst.id)
+        (misses if unknown[a.key] else unsure).add(a.key)
     now = clock.now()
     with server.db.tx(unscoped="prices.refresh: refresh") as s:
         for src in s.scalars(

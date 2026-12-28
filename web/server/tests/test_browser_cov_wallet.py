@@ -99,15 +99,25 @@ def test_a_wallet_without_keys_cant_be_checked_and_its_addresses_list_by_chain(b
     check = card.get_by_role("button", name="Check Now")
     expect(check).to_have_attribute("aria-disabled", "true")
     expect(check).to_have_attribute("data-tip", "Give it a key or an address first")
-    expect(card.locator("p.small.dim")).to_have_text("0 addresses watched, 0 used: not checked yet")
+    # No Courier is paired here: no wallet is read, and the card says so (S19.10.3).
+    expect(card.locator("p.small.dim")).to_have_text(
+        "0 addresses watched, 0 used: waiting for Courier"
+    )
     saved(wallet(h.c, w["id"], f"{ZPUB}\n{ADDRESS}"))
+    page.reload()
+    wait(page, f"{CARD} details", problems)
+    expect(check).to_have_attribute(
+        "data-tip", "Waiting for Courier: an admin pairs it in Settings › Courier."
+    )
 
     def first_used(route):
         v = pass_on(route).json()
         v["addresses"][0]["used"] = True
+        v["waitsForCourier"] = False
         route.fulfill(json=v)
 
-    # The first address as the explorer found it used: no explorer is read here.
+    # The first address as the explorer found it used, through a Courier the test stands in
+    # for: nothing is read here.
     page.route("**/ui/api/accounts/*/wallet", first_used)
     page.reload()
     wait(page, f"{CARD} details", problems)
@@ -128,7 +138,14 @@ def test_check_now_says_what_it_recorded(browser, household):
     wallet's check says how many it left out as dated after it closed (S1.2)."""
     h = household
     w = a_wallet(h, "Cov checked", ZPUB)
-    page, problems = signed_in(browser, h, f"/ui/accounts/{w['id']}/settings", CARD)
+    page, problems = signed_in(browser, h, "/ui/", "main")
+
+    def read_through_courier(route):
+        route.fulfill(json=pass_on(route).json() | {"waitsForCourier": False})
+
+    page.route("**/ui/api/accounts/*/wallet", read_through_courier)
+    page.goto(h.base + f"/ui/accounts/{w['id']}/settings")
+    wait(page, CARD, problems)
     answers = [{"recorded": 1, "afterClosing": 0}, {"recorded": 3, "afterClosing": 0},
                {"recorded": 0, "afterClosing": 0}, {"recorded": 1, "afterClosing": 2},
                {"recorded": 0, "afterClosing": 1}]  # fmt: skip
@@ -140,6 +157,8 @@ def test_check_now_says_what_it_recorded(browser, household):
         check.click()
         expect(page.locator(f'.toast:has-text("{words}")')).to_be_visible()
     assert problems == []
+    # The wallet read through the stand-in may still be on its way: let it go first.
+    page.unroute_all(behavior="ignoreErrors")
     page.close()
 
 

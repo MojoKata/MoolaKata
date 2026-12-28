@@ -52,6 +52,8 @@ class WalletView(Model):
     used: int
     balanceSats: int
     checkedAt: dt.datetime | None
+    # No Courier is paired: no wallet is read, and its balance does not move (S19.10.3).
+    waitsForCourier: bool
     version: int  # its keys together
 
 
@@ -102,6 +104,8 @@ def _key_out(k: WalletKey, rows: list) -> WalletKeyOut:
 
 
 def _view(s, account_id: str) -> WalletView:
+    from ..bitcoin.sync import courier_ready
+
     keys = wallet.keys_of(s, account_id)
     rows = wallet.addresses_of(s, account_id)
     shown = []
@@ -131,6 +135,7 @@ def _view(s, account_id: str) -> WalletView:
         used=sum(1 for r in rows if r.used),
         balanceSats=_held_sats(s, account_id),
         checkedAt=max((r.checkedAt for r in rows if r.checkedAt), default=None),
+        waitsForCourier=not courier_ready(s),
     )
 
 
@@ -191,7 +196,7 @@ class SyncOut(Model):
 def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
     """Read the wallet from the explorer or node now (S1.6.2)."""
     from ..bitcoin import sync
-    from ..bitcoin.sources import SourceError
+    from ..bitcoin.sources import SourceError, WaitsForCourier
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
@@ -203,6 +208,8 @@ def sync_wallet(account_id: str, request: Request, c: Caller = Depends(caller)):
                 "No wallet is read until an admin saves Settings › Bitcoin.",
                 409,
             )
+        if not sync.courier_ready(s):
+            raise refuse(None, "courier-not-paired", str(WaitsForCourier()), 409)
     try:
         made = sync.sync_account(srv, a.id)
     except SourceError as e:

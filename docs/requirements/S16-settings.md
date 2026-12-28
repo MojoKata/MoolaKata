@@ -55,7 +55,8 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
 5. **Passwords**: the minimum length (12 by default, 8 to 128).
 6. **Prices** (S4.2.3): the enabled sources with their classes, keys, order, last run and
    error, every source fetched by MoolaKata Courier and each key sealed in the browser for it
-   (S19.6, S19.7.1); **Add source**; the time of the daily refresh (6:00 PM Eastern by default); and
+   (S19.6, S19.7.1), and Courier's state while none is confirmed (*no Courier*,
+   *unconfirmed*); **Add source**; the time of the daily refresh (6:00 PM Eastern by default); and
    **Watchlist quotes every**, how often the Watchlist's instruments are quoted through the
    day (S4.4.1): a duration (S12.13) from 15 minutes to a day, in steps of 15 minutes, 2 hours
    by default.
@@ -70,7 +71,12 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
    Changing the node's host clears its stored password, which is entered again for the new
    host. Every read and **Test** goes through MoolaKata Courier, which the server sends the
    wallets' addresses to and never their keys, and the node's password is sealed in the
-   browser for Courier (S19.6, S19.7.2).
+   browser for Courier (S19.6, S19.7.2) at **Save**, for the host that save names, and carried
+   in it, so the host and its password change together, all or nothing; its state is a pill
+   (*set*, *waiting*, *set elsewhere*, *refused*, *not set*). With no Courier
+   paired and confirmed, no wallet is read and the section says *Waiting for Courier* in
+   place of when the wallets were last read; each wallet says so too, its **Check Now** off
+   (S19.10.3).
 8. **Imports** (S1.3): the size accepted for statement import (25 MB by default, 1 to 100,
    as for a receipt, S16.10, so one file fits in the uploads a user may have in flight,
    S13.7.6; the file types accepted are in its guide), and whether statements are read on the server

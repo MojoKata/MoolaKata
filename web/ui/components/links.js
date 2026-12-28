@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
+import { send } from '../api/send.js';
 import { finished } from '../api/jobs.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { ago } from '../kit/format.js';
@@ -27,7 +28,7 @@ import { Icon } from '../kit/icon.js';
 import { toast } from '../kit/toast.js';
 import { DraftForm } from './draft-form.js';
 import { saveSetting, useSettingsDraft } from './settings-draft.js';
-import { Action, Empty, StatePill } from '../kit/state.js';
+import { Action, Attention, Empty, StatePill } from '../kit/state.js';
 import { choicesOf, ListGrid } from './listgrid.js';
 
 const KIND = /** @type {Record<string, string>} */ ({
@@ -245,32 +246,56 @@ function inboxFullWhy(l) {
 
 /**
  * The source's release, which draws its copy here (S11.7.3, S11.10): *ready*, or *can't show
- * yet* with why in its tooltip, Allow Downloads while downloads aren't allowed (S11.10.2), and
- * the notice asking the source to update a release more than 12 months old (S11.10.5).
- * @param {any} l @param {any} act
+ * yet* with why in its tooltip, Allow Downloads while downloads aren't allowed (S11.10.2.1),
+ * Upload Release… while it can't run here (S11.10.2.2), a **dev build** pill for one an admin
+ * uploaded (S11.10.2.3), and the notice asking the source to update a release more than 12
+ * months old (S11.10.5).
+ * @param {any} l @param {any} act @param {import('../kit/formats.js').Fmt} fmt
+ * @param {() => void} reload
  */
-function releaseLine(l, act) {
+function releaseLine(l, act, fmt, reload) {
   const c = l.linkedCopy;
   if (!c.release) return '';
   const ready = c.releaseState === 'ready';
   const why = ready
     ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
     : c.releaseState === 'no-consent'
-    ? `This server needs the release ${l.peerName} runs to show its copy. Allow downloads to fetch it from GitHub.`
+    ? `This server needs the release ${l.peerName} runs to show its copy: allow downloads to fetch it from GitHub through Courier, or upload it.`
     : `${c.releaseMissing[0].toUpperCase()}${
       c.releaseMissing.slice(1)
     }: the copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
+  const upload = () =>
+    openDialog(UploadRelease, { link: l }).then((/** @type {any} */ x) => x && reload());
   return html`<div class="small" style="margin-top:4px" data-help="its-release">MoolaKata ${c.release}${' '}
     <${StatePill} tone=${ready ? 'ok' : 'warn'} why=${why}>${
     ready ? 'ready' : 'cannot show yet'
   }</${StatePill}>${
-    c.releaseNotice ? html`<div data-help="old-release">${c.releaseNotice}</div>` : ''
-  }${
-    c.releaseState === 'no-consent'
-      ? html`<div><button class="btn sm mt" onClick=${() =>
-        act.run(l, 'downloads').catch(() => {})}>Allow Downloads</button></div>`
+    c.devBuild
+      ? html`
+        <span data-help="dev-build"><${StatePill} tone="warn" why=${devBuildWhy(
+          c.devBuild,
+          fmt,
+        )}>dev build</${StatePill}></span>
+      `
       : ''
+  }${c.releaseNotice ? html`<div data-help="old-release">${c.releaseNotice}</div>` : ''}${
+    ready ? '' : html`
+      <div class="toolbar mt"
+        style=${{ gap: '6px' }}>${c.releaseState === 'no-consent'
+          ? html`<button class="btn sm" onClick=${() =>
+            act.run(l, 'downloads').catch(() => {})}>Allow Downloads</button>`
+          : ''}<button class="btn sm" onClick=${upload}>Upload Release…</button></div>
+    `
   }</div>`;
+}
+
+/**
+ * A dev build's pill's tooltip (S11.10.2.3): who uploaded it and when, and that no published
+ * release's attestation stands behind it.
+ * @param {{ by: string, at: string }} d @param {import('../kit/formats.js').Fmt} fmt
+ */
+export function devBuildWhy(d, fmt) {
+  return `Uploaded by ${d.by} on ${fmt.day(d.at)}: not a published release`;
 }
 
 /**
@@ -293,7 +318,7 @@ const copyColumns = (fmt, act, reload) => [
             .linkedCopy.items === 1
           ? ''
           : 's'
-      } shared</div>${releaseLine(l, act)}</div>`,
+      } shared</div>${releaseLine(l, act, fmt, reload)}</div>`,
   },
   {
     id: 'copy',
@@ -855,5 +880,121 @@ function PauseDialog({ close, link }) {
         </${Field}>
         <${FormError} error=${go.error} shown=${['for']} />
         </${Dialog}>
+  `;
+}
+
+/**
+ * The manifest a bundle carries first (S17.10.2), read in the browser for the dev build's
+ * confirmation to name: its release and architecture; null when the file starts otherwise.
+ * The server reads it again, and refuses at the file what it does not take.
+ * @param {File} file
+ */
+export async function manifestOf(file) {
+  try {
+    const head = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+    const text = (/** @type {number} */ from, /** @type {number} */ to) =>
+      new TextDecoder().decode(head.slice(from, to)).replace(/\0[\s\S]*$/, '').trim();
+    const size = parseInt(text(124, 136), 8);
+    if (text(0, 100) !== 'manifest.json' || !(size > 0 && size < 1 << 20)) return null;
+    const m = JSON.parse(await file.slice(512, 512 + size).text());
+    return typeof m.version === 'string' && typeof m.arch === 'string' ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its Bundle and its
+ * Attestation, checked exactly as a download is; or, ticked, a dev build with no attestation,
+ * whose confirmation comes at Upload and then the password again (S11.10.2.3). A refusal shows
+ * at the file it is about.
+ * @param {{ close: (v?: any) => void, link: any }} p
+ */
+function UploadRelease({ close, link }) {
+  useDialogGuide('dialog-upload-release');
+  const [bundle, setBundle] = useState(/** @type {File | null} */ (null));
+  const [proof, setProof] = useState(/** @type {File | null} */ (null));
+  const [dev, setDev] = useState(link.linkedCopy.releaseState === 'unpublished');
+  const go = useSubmit(async () => {
+    if (dev) {
+      const manifest = bundle && (await manifestOf(bundle));
+      if (!(await openDialog(DevBuildConfirm, { link, manifest }))) return;
+    }
+    const attestation = !dev && proof ? await proof.text() : null;
+    const started = await withReauth(() =>
+      api.post(`/settings/links/${link.id}/release-uploads`, { dev, attestation })
+    );
+    const out = await send(
+      `/settings/links/${link.id}/release-uploads/${started.id}/bundle`,
+      /** @type {File} */ (bundle),
+    );
+    toast(
+      dev
+        ? `Uploaded: the copy from ${link.peerName} is drawn by its dev build`
+        : `Checked against its attestation and installed: the copy from ${link.peerName} is ready`,
+    );
+    close(out);
+  });
+  const file = (/** @type {(f: File | null) => void} */ set) => (/** @type {any} */ e) =>
+    set(e.currentTarget.files?.[0] || null);
+  const devError = errAt(go.error, 'dev');
+  return html`
+    <${Dialog} title="Upload Release" close=${close} onSubmit=${() => go.run().catch(() => {})}
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><${Action} type="submit"
+          class="btn primary" disabled=${go.busy}
+          why=${bundle && (dev || proof) ? null : CHOOSE_FILES}>${go.busy
+            ? 'Uploading…'
+            : 'Upload'}</${Action}>
+      `}>
+      <div class="list-item"
+        style=${{ marginBottom: '12px' }}><span class="grow dim">${link
+          .peerName} runs</span>MoolaKata ${link.linkedCopy.release}</div>
+      <${Field} label="Bundle" id="release-bundle" error=${errAt(go.error, 'bundle')}>
+        <input class="in" type="file" accept=".tar" onChange=${file(setBundle)} />
+        </${Field}>
+        ${dev ? null : html`
+          <${Field} label="Attestation" id="release-attestation"
+            error=${errAt(go.error, 'attestation')}>
+            <input class="in" type="file" accept=".json" onChange=${file(setProof)} />
+            </${Field}>
+        `}
+        <${Acknowledge} label="Dev build (no attestation)" id="dev-build" on=${dev}
+          onChange=${setDev} />
+        ${devError ? html`<div class="err" role="alert">${devError}</div>` : null}
+        <${FormError} error=${go.error} shown=${['bundle', 'attestation', 'dev']} />
+        </${Dialog}>
+  `;
+}
+
+/** Why Upload is off before its files are chosen (S12.15.8.4). */
+const CHOOSE_FILES = 'Choose the bundle, and its attestation unless it is a dev build';
+
+/**
+ * A dev build's confirmation (S11.10.2.3): nothing checks its code, and it runs as the copy's
+ * worker, with the copy's data; its manifest's release and architecture, when it reads.
+ * @param {{ close: (v?: any) => void, link: any, manifest: any }} p
+ */
+function DevBuildConfirm({ close, link, manifest }) {
+  useDialogGuide('dialog-dev-build');
+  return html`
+    <${Dialog} title="Upload a Dev Build?" close=${close} onSubmit=${() => close(true)}
+      footer=${html`
+        <button type="button" class="btn" data-cancel>Cancel</button><button
+          class="btn danger">Upload Dev Build</button>
+      `}>
+      <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>This build is not a
+        published release: nothing checks its code. It runs as ${link
+          .peerName}${/s$/.test(link.peerName)
+          ? "'"
+          : "'s"} copy's worker, with that copy's data.</${Attention}>
+      ${manifest
+        ? html`
+          <div
+            class="list-item"><span class="grow dim">Its manifest</span>MoolaKata ${manifest
+              .version} · ${manifest.arch}</div>
+        `
+        : null}
+    </${Dialog}>
   `;
 }

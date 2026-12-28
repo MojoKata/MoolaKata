@@ -139,6 +139,8 @@ questions:
                                     enum:
                                       - value: moolakata
                                         description: moolakata
+                                      - value: courier
+                                        description: courier
                                 - variable: config
                                   label: Container Network Configuration
                                   schema:
@@ -395,6 +397,98 @@ questions:
                         type: boolean
                         default: true
                         show_if: [["acl_enable", "=", false]]
+        - variable: courier
+          label: MoolaKata Courier Storage
+          description: |
+            The path MoolaKata Courier keeps its store and its pairing in: the credentials of
+            the services it reaches for MoolaKata, which open only with a key MoolaKata holds.</br>
+            MoolaKata never mounts it.
+          schema:
+            type: dict
+            attrs:
+              - variable: type
+                label: Type
+                description: |
+                  ixVolume: Is dataset created automatically by the system.</br>
+                  Host Path: Is a path that already exists on the system.
+                schema:
+                  type: string
+                  required: true
+                  default: "ix_volume"
+                  enum:
+                    - value: "host_path"
+                      description: Host Path (Path that already exists on the system)
+                    - value: "ix_volume"
+                      description: ixVolume (Dataset created automatically by the system)
+              - variable: ix_volume_config
+                label: ixVolume Configuration
+                description: The configuration for the ixVolume dataset.
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "ix_volume"]]
+                  $ref:
+                    - "normalize/ix_volume"
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: dataset_name
+                      label: Dataset Name
+                      description: The name of the dataset to use for storage.
+                      schema:
+                        type: string
+                        required: true
+                        hidden: true
+                        default: "courier"
+                    - variable: acl_entries
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+              - variable: host_path_config
+                label: Host Path Configuration
+                schema:
+                  type: dict
+                  show_if: [["type", "=", "host_path"]]
+                  attrs:
+                    - variable: acl_enable
+                      label: Enable ACL
+                      description: Enable ACL for the storage.
+                      schema:
+                        type: boolean
+                        default: false
+                    - variable: acl
+                      label: ACL Configuration
+                      schema:
+                        type: dict
+                        show_if: [["acl_enable", "=", true]]
+                        attrs: []
+                        $ref:
+                          - "normalize/acl"
+                    - variable: path
+                      label: Host Path
+                      description: The host path to use for storage.
+                      schema:
+                        type: hostpath
+                        show_if: [["acl_enable", "=", false]]
+                        required: true
+                    - variable: auto_permissions
+                      label: Automatic Permissions
+                      description: |
+                        Give the host path to the user MoolaKata Courier runs as (10003) when its
+                        top level directory belongs to anyone else.</br>
+                        A path that already holds files is left as it is.</br>
+                        The folders above it must let user 10003 pass through: a dataset made with
+                        the Generic preset does; to one made with the SMB preset, add user 10003
+                        with Traverse in Datasets, Edit Permissions.
+                      schema:
+                        type: boolean
+                        default: true
+                        show_if: [["acl_enable", "=", false]]
 
   - variable: labels
     label: ""
@@ -432,6 +526,8 @@ questions:
                         enum:
                           - value: moolakata
                             description: moolakata
+                          - value: courier
+                            description: courier
 
   - variable: resources
     label: ""

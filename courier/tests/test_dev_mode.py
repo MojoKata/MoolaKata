@@ -2,7 +2,7 @@
 confirmed at the server's start, unlocked again at the next start, and stopped with the
 server."""
 
-from moolakata.courier import manage
+from moolakata.courier import client, manage
 from moolakata.dev import courier as dev_courier
 
 
@@ -14,6 +14,16 @@ def test_dev_mode_runs_a_courier_paired_at_start_and_stops_it(server, admin_clie
         view = admin_client.get("/ui/api/settings/courier").json()
         assert view["state"] == "paired" and view["confirmedAt"] and view["locked"] is False
         first = view["fingerprint"]
+        # Its providers answer from the canned feeds, calling no source (S19.10.2).
+        with server.db.read(unscoped="test") as s:
+            peer = manage.peer(s, manage.paired(s))
+        body = {
+            "source": "tiingo",
+            "want": "latest",
+            "symbols": [{"symbol": "VTI", "class": "etf"}],
+        }
+        out, _ = client.call(server, peer, "prices", body)
+        assert out["answers"][0]["outcome"] == "ok"
         dev_courier.stop(server)
         assert proc.poll() is not None and server.courier_process is None
         # The next start finds it paired, and hands it its key.
