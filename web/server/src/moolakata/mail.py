@@ -427,7 +427,10 @@ class Mailer:
         from .courier import mail as courier_mail
         from .store.entities.core import QueuedEmail
 
-        with self.db().read(unscoped="mail: SMTP and Courier") as s:
+        db = self.db()
+        if db is None:  # locked: no outbox to read (S15.4.1)
+            return 0
+        with db.read(unscoped="mail: SMTP and Courier") as s:
             smtp = smtp_settings(s)
             where = courier_mail.peer(s)
         if smtp is None or where is None:
