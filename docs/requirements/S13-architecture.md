@@ -77,19 +77,25 @@
    them. The guard never allows loopback, link-local or cloud metadata addresses unless an
    admin allows one by name, and the only host allowed by name is Courier's, an address an
    admin types in Settings, for Courier's client alone: a link's address, which another server
-   supplies, never is, even when its host is one of theirs. Each call connects to the address
-   the guard checked, never to a second lookup, so a name cannot change its answer between the
-   check and the connection. The guard sees only the server's own clients, not a library's own
-   client or native code, so every dependency is audited for what it could reach on its own,
-   each time a dependency changes (S17.2.1), and any switch that turns such a call off is
-   thrown before the library is first used. Each call connects within 10 seconds and waits at
-   most 20 seconds for each read, and every answer is cut off past 20 MB, whether or not it
-   announces its length, counted in the bytes it decodes to: only gzip and deflate are asked
-   for, decoded by MoolaKata as they arrive, and an answer in any other content coding is
-   refused. A release's files streamed from Courier are cut off as Courier cuts them, past 1
-   GB for a bundle and 1 MB for its attestation (S19.7.4). Courier's own client keeps the same
-   rules for its own calls, the single lookup, the timeouts and the ceilings among them
-   (S19.3.4).
+   supplies, never is, even when its host is one of theirs. **MoolaKata does not support
+   IPv6**: the guard reaches IPv4 addresses alone, dropping a name's IPv6 answers, and refuses
+   a name with no IPv4 address and an address typed as IPv6; a host Settings names is refused
+   at Save when it is typed as an IPv6 address; and every network an install makes has IPv6
+   off (`enable_ipv6: false`, `docs/DEPLOY.md` §9), whatever the host's Docker turns on, so the
+   server's routes are IPv4 alone. Every address a name resolves to is checked, and each call
+   connects to an address the guard checked, never to a second lookup, so a name cannot change
+   its answer between the check and the connection; a name with several IPv4 addresses is
+   tried at each in turn until one connects. The guard sees only the server's own clients, not
+   a library's own client or native code, so every dependency is audited for what it could
+   reach on its own, each time a dependency changes (S17.2.1), and any switch that turns such a
+   call off is thrown before the library is first used. Each call connects to each address
+   within 10 seconds and waits at most 20 seconds for each read, and every answer is cut off
+   past 20 MB, whether or not it announces its length, counted in the bytes it decodes to: only
+   gzip and deflate are asked for, decoded by MoolaKata as they arrive, and an answer in any
+   other content coding is refused. A release's files streamed from Courier are cut off as
+   Courier cuts them, past 1 GB for a bundle and 1 MB for its attestation (S19.7.4). Courier's
+   own client keeps the same rules for its own calls, IPv4 alone, the single lookup, the
+   timeouts and the ceilings among them (S19.3.4), and so does the Connector's (S18.2.2).
 6. **Stopping**: on SIGTERM the server ends every event stream, lets requests in flight finish
    for up to 5 seconds, and stops; a second signal stops at once. It doesn't wait for
    background tasks: a run it cuts off is made again once the server is back, a backup's

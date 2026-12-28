@@ -101,8 +101,11 @@ volumes:
 # Fixed ranges, so that the addresses above are known: the server's on default is the one
 # DEPLOY.md §9.3's rule names. Docker hands out only the upper half of each range, so the fixed
 # addresses below it are never taken first.
+# IPv6 is off on each network, whatever the Docker daemon turns on for new ones (TrueNAS turns it
+# on for all): only IPv4 is reached (requirements S13.5), and DEPLOY.md §9.3's rule covers it.
 networks:
   default:
+    enable_ipv6: false
     ipam:
       config:
         - subnet: 172.30.37.0/24
@@ -110,8 +113,9 @@ networks:
   # MoolaKata and Courier alone, with no route out.
   courier:
     internal: true
+    enable_ipv6: false
     ipam:
       config:
         - subnet: 172.30.38.0/24
           ip_range: 172.30.38.128/25
-  courier-out: {}
+  courier-out: { enable_ipv6: false }

@@ -108,19 +108,23 @@ services:
     networks:
       courier: { ipv4_address: 172.30.38.3 }
       courier-out: {}
+# IPv6 is off on each network, whatever the Docker daemon turns on for new ones (TrueNAS turns it
+# on for all): only IPv4 is reached (requirements S13.5), and DEPLOY.md §9.3's rule covers it.
 networks:
   default:
+    enable_ipv6: false
     ipam:
       config:
         - subnet: 172.30.37.0/24
           ip_range: 172.30.37.128/25
   courier:
     internal: true
+    enable_ipv6: false
     ipam:
       config:
         - subnet: 172.30.38.0/24
           ip_range: 172.30.38.128/25
-  courier-out: {}
+  courier-out: { enable_ipv6: false }
 # A volume of the app's own, which the server and Courier alone mount; it takes its owner, the
 # server's account, from their images.
 volumes:
