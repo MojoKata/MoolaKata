@@ -155,6 +155,7 @@ def test_a_households_copy_shows_its_server_its_look_its_times_its_key_and_who_u
         "releaseMissing": None,
         "releaseNotice": None,
         "inboxFull": None,  # it takes data (S11.9.5.4)
+        "devBuild": None,  # drawn by no dev build uploaded here (S11.10.1.1)
     }
 
 

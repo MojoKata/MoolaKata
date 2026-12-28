@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
+import { send } from '../api/send.js';
 import { finished } from '../api/jobs.js';
 import { useApi, useSubmit } from '../app/hooks.js';
 import { ago } from '../kit/format.js';
@@ -923,7 +924,7 @@ function UploadRelease({ close, link }) {
     const started = await withReauth(() =>
       api.post(`/settings/links/${link.id}/release-uploads`, { dev, attestation })
     );
-    const out = await api.send(
+    const out = await send(
       `/settings/links/${link.id}/release-uploads/${started.id}/bundle`,
       /** @type {File} */ (bundle),
     );
