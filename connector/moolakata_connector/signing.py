@@ -1,4 +1,4 @@
-"""Signed calls to MoolaKata (docs/connector-protocol.md §3): `MK-Conn-*` headers, an Ed25519
+"""Signed calls to MoolaKata (docs/connector/protocol.md §3): `MK-Conn-*` headers, an Ed25519
 signature over the method, path, body hash, time, nonce and the server's fingerprint; and the
 server's answer checked against its link key, so a server pretending to be MoolaKata gets
 nothing past the connector."""

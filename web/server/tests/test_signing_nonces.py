@@ -1,4 +1,4 @@
-"""A signed call's nonce (requirements S11.1.3; link-protocol.md §3, connector-protocol.md §3):
+"""A signed call's nonce (requirements S11.1.3; link-protocol.md §3, connector/protocol.md §3):
 16 random bytes, base64url, and refused from the same key for two minutes after it was seen."""
 
 import pytest

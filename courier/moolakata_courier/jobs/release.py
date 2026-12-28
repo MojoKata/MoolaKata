@@ -2,7 +2,7 @@
 downloads, the server asks for a release by its version and its architecture. Courier asks
 GitHub for the release by its tag, then downloads the bundle's attestation and the bundle from
 the release's files (S17.10.2), and passes them to the server as they arrive, the attestation
-first, each with the length GitHub lists for it, keeping neither (courier-protocol.md §4.7.4).
+first, each with the length GitHub lists for it, keeping neither (courier/protocol.md §4.7.4).
 
 Courier is never trusted on whether a bundle is genuine: the server checks the bundle against
 its attestation, and the release's date against the transparency log, itself (S11.10.3). What

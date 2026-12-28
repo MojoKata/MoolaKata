@@ -1,4 +1,4 @@
-"""MoolaKata Courier's side on the server (requirements S19, docs/courier-protocol.md): the
+"""MoolaKata Courier's side on the server (requirements S19, docs/courier/protocol.md): the
 pairing, the signed calls to Courier, the store key handed over at every unlock, the minute's
 status check and the credentials sealed for Courier. The server calls Courier and never takes a
 call from it (S19.3.3)."""

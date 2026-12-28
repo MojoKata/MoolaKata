@@ -1,5 +1,5 @@
 """A signed call's checks on arrival (requirements S11.1.3; link-protocol.md §3.2,
-connector-protocol.md §3): its time within a minute of the receiver's clock, its signature,
+connector/protocol.md §3): its time within a minute of the receiver's clock, its signature,
 and its nonce; each refusal at its code and in its words, which the caller shows as the link's
 or the Connector's state (S12.11.1.1)."""
 

@@ -26,7 +26,7 @@ router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["connections"
 # A watched folder was weighed and turned down (rejected ideas, S18.9): a Connection made
 # before keeps the name `folder` in its row, as history, and is never made again.
 DRIVERS = ("ofx-direct", "schwab")
-# What each driver's settings hold (docs/connector-protocol.md §6), checked here so the
+# What each driver's settings hold (docs/connector/protocol.md §6), checked here so the
 # connector gets what it expects. Values are text the owner typed; none is a credential.
 SETTINGS = {
     "ofx-direct": {

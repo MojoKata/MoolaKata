@@ -1,5 +1,5 @@
 // Credentials sealed in the browser (requirements S18.7.1 for the MoolaKata Connector, S19.6.2
-// for MoolaKata Courier; docs/connector-protocol.md §4.3, docs/courier-protocol.md §5): an
+// for MoolaKata Courier; docs/connector/protocol.md §4.3, docs/courier/protocol.md §5): an
 // X25519 sealed box made here, with WebCrypto, that only the service's sealing key opens.
 // MoolaKata keeps the box as it is.
 //
@@ -163,7 +163,7 @@ async function deriveKey(shared, salt, label) {
 /**
  * When a box for Courier is sealed, in whole seconds of UTC (`2026-12-28T06:55:00+00:00`):
  * Courier files a box only when the moment sealed in it is the one the server hands it over
- * with, compared as moments, whatever form each writes it in (courier-protocol.md §5.2).
+ * with, compared as moments, whatever form each writes it in (courier/protocol.md §5.2).
  * @param {number} [now] milliseconds since the epoch
  */
 export function sealedAtNow(now = Date.now()) {

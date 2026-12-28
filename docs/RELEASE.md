@@ -160,7 +160,7 @@ an earlier one between releases.
    5. **The app's guides** (`web/ui/guides/`), which ship inside the image. Each screen the
       release changed must still read true. Their screenshots are main's CI's, taken into the
       image from main's check run of the tagged commit; nothing to retake.
-   6. **`docs/api.md`, `docs/connector-protocol.md` and `docs/link-protocol.md`**: every
+   6. **`docs/api.md`, `docs/connector/protocol.md` and `docs/link-protocol.md`**: every
       change to the API, the connector's protocol or the link protocol since the last
       release. The release notes say what each change means for a server and a connector,
       or for two linked servers, that are at different releases (§4).

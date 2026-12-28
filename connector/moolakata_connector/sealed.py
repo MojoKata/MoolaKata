@@ -1,4 +1,4 @@
-"""Opening a credential sealed in the owner's browser (docs/connector-protocol.md §4.3): the
+"""Opening a credential sealed in the owner's browser (docs/connector/protocol.md §4.3): the
 ephemeral X25519 key, a nonce and AES-256-GCM, under HKDF-SHA256 over the exchange with the
 sealing key, salted by the Connection's id. The sealing key comes from the vault, so this runs
 only while the connector is unlocked."""

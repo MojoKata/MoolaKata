@@ -218,14 +218,14 @@ def test_each_drivers_size_is_listed_with_its_color_and_nothing_imports_moolakat
     """S18.1.2: each driver's lines of code and color as the connector protocol's table of
     drivers lists them (§6), whatever the size; no limit on the core; no import from
     MoolaKata."""
-    doc = (PACKAGE.parents[1] / "docs" / "connector-protocol.md").read_text()
+    doc = (PACKAGE.parents[1] / "docs" / "connector" / "protocol.md").read_text()
     table = doc.split("## 6. Drivers", 1)[1].split("\n## ", 1)[0]
     listed = dict(re.findall(r"^\| `([a-z-]+)` \|.*\| (\S+ [\d,]+) \|$", table, re.M))
     drivers = registry()
     for name, driver in drivers.items():
         lines = _code_lines(Path(inspect.getfile(type(driver))))
         size = f"{_color(lines)} {lines:,}"
-        assert listed.get(name) == size, f"connector-protocol.md §6: {name}'s size is {size}"
+        assert listed.get(name) == size, f"connector/protocol.md §6: {name}'s size is {size}"
     assert set(listed) == set(drivers), "the table of drivers lists one that is not a driver"
     for p in PACKAGE.rglob("*.py"):
         assert not re.search(r"^\s*(from|import)\s+moolakata\b", p.read_text(), re.M), p
@@ -639,7 +639,7 @@ def test_a_box_older_than_the_credential_held_is_refused(tmp_path):
 
 
 def _seal(plain: bytes, public: bytes, connection_id: str) -> str:
-    """A sealed box as a browser makes one (docs/connector-protocol.md §4.3)."""
+    """A sealed box as a browser makes one (docs/connector/protocol.md §4.3)."""
     import os
 
     from cryptography.hazmat.primitives import hashes

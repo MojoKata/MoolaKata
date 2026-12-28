@@ -1,5 +1,5 @@
 """What a signed call's signature covers (requirements S11.1.3; link-protocol.md §3,
-connector-protocol.md §3): its lines, in the order the protocols name them, joined by `\n`.
+connector/protocol.md §3): its lines, in the order the protocols name them, joined by `\n`.
 A linked server or the Connector builds the same text on its own to check it."""
 
 import hashlib
@@ -38,7 +38,7 @@ def test_a_call_and_its_answer_are_signed_over_their_lines_joined_by_newlines(sc
     ("scheme", "who"), [(signing.LINK, "linked server"), (signing.CONN, "server")]
 )
 def test_an_answer_signed_by_another_key_is_refused_naming_who_should_have_signed(scheme, who):
-    """link-protocol.md §3.3, connector-protocol.md §3.3: the caller refuses an answer that
+    """link-protocol.md §3.3, connector/protocol.md §3.3: the caller refuses an answer that
     isn't signed by the key it expects; the refusal's words are what the link (S12.11.1.1)
     shows."""
     expected = signing.Ed25519PrivateKey.generate()

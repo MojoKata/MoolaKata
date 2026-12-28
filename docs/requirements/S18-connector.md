@@ -234,7 +234,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
       answer is signed by MoolaKata's link key, so the connector knows it reached the server
       it paired with. The path carries the protocol's version; a call also names it in a
       header, and one MoolaKata doesn't speak is refused naming the versions it does, as
-      links are (`docs/link-protocol.md` §5). `docs/connector-protocol.md` states the
+      links are (`docs/link-protocol.md` §5). `docs/connector/protocol.md` states the
       protocol in the link protocol's form. MoolaKata keeps only the public keys. One
       connector is paired with a server at a time: pairing another replaces it, as Unpair
       would (S18.4.4).
@@ -457,7 +457,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
        browsers use, separated by commas); or the certificate and key named by
        `MOOLAKATA_CONNECTOR_TLS_CERT` and `MOOLAKATA_CONNECTOR_TLS_KEY`. Its address, the
        first of those names with the port, goes in every report (`page`,
-       `docs/connector-protocol.md`), and Settings › Connector links to it.
+       `docs/connector/protocol.md`), and Settings › Connector links to it.
     2. **The welcome**: with no vault, the page says **Welcome to MoolaKata Connector** and
        offers **Show my words**: a new key on every visit, held in memory only (an hour each,
        20 at most), shown as its 12 words with the vault's fingerprint, kept as a secret shown

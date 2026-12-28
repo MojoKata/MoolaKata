@@ -1,5 +1,5 @@
 """Pairing, reports, credentials and file posts (requirements S18.4–S18.8,
-docs/connector-protocol.md). One connector is paired at a time; its reports keep each
+docs/connector/protocol.md). One connector is paired at a time; its reports keep each
 Connection's state, and its posts go through the same import as an upload."""
 
 import datetime as dt

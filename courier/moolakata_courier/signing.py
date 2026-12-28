@@ -1,4 +1,4 @@
-"""Signed calls from the server and Courier's signed answers (docs/courier-protocol.md §3):
+"""Signed calls from the server and Courier's signed answers (docs/courier/protocol.md §3):
 `MK-Courier-*` headers, an Ed25519 signature by the server's link key over the method, path,
 body hash, time, nonce and Courier's own fingerprint; each answer signed by the Courier key
 over its status and body, naming the call it answers, so the server knows it reached the
@@ -24,7 +24,7 @@ NONCE_LEAST, NONCE_MOST = 8, 64
 
 class Refused(Exception):
     """A call Courier does not take: its code and words, and the HTTP status it is answered
-    with (courier-protocol.md §7)."""
+    with (courier/protocol.md §7)."""
 
     def __init__(self, code: str, message: str, status: int = 403, **extra):
         super().__init__(message)

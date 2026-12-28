@@ -1,4 +1,4 @@
-"""The connector's loop (requirements S18.5, S18.7, S18.8, docs/connector-protocol.md): every
+"""The connector's loop (requirements S18.5, S18.7, S18.8, docs/connector/protocol.md): every
 5 minutes a signed report to MoolaKata, answered with what waits; sealed credentials collected
 into the vault, bound to the host they may be sent to; each Connection's driver run at its
 interval, never against a host its credentials aren't bound to; what it fetched posted for its

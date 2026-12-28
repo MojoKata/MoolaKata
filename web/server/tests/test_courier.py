@@ -199,7 +199,7 @@ def answering(monkeypatch):
 
 
 def answer(server, key, request, body: bytes, code_key: bytes | None = None):
-    """Courier's answer to `request`, signed by `key` (courier-protocol.md §3.3); at pairing,
+    """Courier's answer to `request`, signed by `key` (courier/protocol.md §3.3); at pairing,
     with the HMAC under the code's secret too."""
     from moolakata.links import signing
 

@@ -23,7 +23,7 @@ def unb64(s: str) -> bytes:
 
 
 def fingerprint(public: bytes) -> str:
-    """A key's fingerprint: the SHA-256 of its raw 32 bytes, in hex (courier-protocol.md §2)."""
+    """A key's fingerprint: the SHA-256 of its raw 32 bytes, in hex (courier/protocol.md §2)."""
     return hashlib.sha256(public).hexdigest()
 
 

@@ -232,7 +232,7 @@ STATUS = {"not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-inva
 
 def _problem(e: CourierError) -> Problem:
     """The server's own codes as they are; a refusal of Courier's own, which its protocol
-    names (courier-protocol.md §7), as `courier-refused` with Courier's words."""
+    names (courier/protocol.md §7), as `courier-refused` with Courier's words."""
     if e.code in CourierError.CODES or e.code == "not-found":
         return refuse(None, e.code, e.message, status=STATUS.get(e.code, 502))
     return refuse(None, "courier-refused", f"Not taken by Courier: {e.message}", status=502)

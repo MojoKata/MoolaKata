@@ -1,5 +1,5 @@
 """A job's files as the server reads them from Courier (requirements S19.7.4,
-courier-protocol.md §4.7.4): written as they arrive, each held to its limit, and taken only once
+courier/protocol.md §4.7.4): written as they arrive, each held to its limit, and taken only once
 the Courier key's signature over every byte checks. A Courier that answers falsely, or an answer
 cut off part-way, gives nothing: each is refused by its own code. Courier stands in here for
 the network: nothing is reached."""
