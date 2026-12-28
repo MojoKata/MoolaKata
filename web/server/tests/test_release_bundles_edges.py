@@ -277,6 +277,44 @@ def test_courier_saying_a_release_is_not_published_is_kept_a_day(server, tmp_pat
     assert catalog.known_date(server.config.data_dir, VERSION) == (None, True)
 
 
+def test_not_published_stands_a_day_and_a_published_date_never_reads_as_not_published(
+    server, monkeypatch
+):
+    """S11.10.4: Courier's "not published" is asked again after a day; a release whose date
+    is known is published."""
+    import datetime as dt
+
+    from moolakata import clock
+
+    data_dir = server.config.data_dir
+    catalog._keep_date(data_dir, VERSION, None)
+    assert catalog._not_published(data_dir, VERSION) is True
+    later = clock.now() + catalog.CHECK_AGAIN + dt.timedelta(seconds=1)
+    monkeypatch.setattr(clock, "now", lambda: later)
+    assert catalog._not_published(data_dir, VERSION) is False
+    catalog._keep_date(data_dir, VERSION, dt.datetime(2026, 11, 2, 10, tzinfo=dt.UTC))
+    assert catalog._not_published(data_dir, VERSION) is False
+    assert catalog._not_published(data_dir, "9.9.9") is False, "never asked"
+
+
+def test_a_links_dev_builds_go_all_but_the_one_its_source_runs(tmp_path, monkeypatch):
+    """S11.10.2.3: a dev build is the link's copy's alone, and goes once its source runs
+    another release, or with the link."""
+    monkeypatch.setattr(catalog, "this_arch", lambda: "amd64")
+    for version in ("1.6.0-dev", "1.7.0-dev"):
+        d = catalog.dev_folder(tmp_path, "Link_1", version, "amd64")
+        d.mkdir(parents=True)
+        (d / "installed.json").write_text(json.dumps({"devBuild": True, "uploadedBy": "User_x"}))
+    assert catalog.forget_dev(tmp_path, "Link_1", keep="1.7.0-dev") == ["1.6.0-dev"]
+    assert catalog.dev_build(tmp_path, "Link_1", "1.7.0-dev")["uploadedBy"] == "User_x"
+    assert catalog.dev_build(tmp_path, "Link_1", "1.6.0-dev") is None
+    assert catalog.dev_build(tmp_path, "Link_1", None) is None, "a source of no known release"
+    monkeypatch.setattr(catalog, "this_arch", lambda: None)
+    assert catalog.dev_build(tmp_path, "Link_1", "1.7.0-dev") is None, "no build for this machine"
+    assert catalog.forget_dev(tmp_path, "Link_1") == ["1.7.0-dev"]
+    assert catalog.forget_dev(tmp_path, "Link_2") == []
+
+
 def test_an_attestation_courier_carried_that_is_no_json_is_missing(server, tmp_path, monkeypatch):
     from moolakata.courier import client
 

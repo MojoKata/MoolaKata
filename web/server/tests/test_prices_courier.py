@@ -110,6 +110,7 @@ def test_what_was_not_asked_is_ignored_and_what_was_asked_and_not_answered_is_un
         (entry("limited", until="2026-10-14T21:00:00+00:00"), "limited", None, 0),
         (entry("limited", until="3026-10-14T22:00:00+00:00"), "limited", None, 86400),
         (entry("limited", until="2026-10-14T22:01:00"), "failed", via_courier.FAILS_CHECK, 0),
+        (entry("limited", until="in a minute"), "failed", via_courier.FAILS_CHECK, 0),
         (entry("limited"), "failed", via_courier.FAILS_CHECK, 0),
         (entry("everything"), "failed", via_courier.FAILS_CHECK, 0),
         (entry(prices=[]), "no-close", None, 0),
@@ -264,6 +265,17 @@ def run(items, built, ctx=None, later=None):
 
 def test_a_source_held_back_within_five_minutes_is_waited_for_and_asked_again(monkeypatch):
     a, b = src("a"), src("b")
+    ctx, waited = _ticking(monkeypatch)
+    built = {a.id: Scripted({"k1": asking.Got("limited", seconds=90)}, {}), b.id: Scripted()}
+    items = [(asking.Ask("k1", "X", "etf"), [a, b])]
+    seen, passed = run(items, built, ctx)
+    assert waited == [60, 30]  # woken each minute to see whether the server stops
+    assert seen == [("k1", "a", "ok")] and passed == [] and built[a.id].asked == [["k1"], ["k1"]]
+
+
+def _ticking(monkeypatch, stop_at_wait: bool = False):
+    """A task's context whose waits pass at once on a clock of the test's, each kept; with
+    `stop_at_wait`, the server stops during the first."""
     ticks = [100.0]
     monkeypatch.setattr(asking, "monotonic", lambda: ticks[0])
     waited = []
@@ -272,14 +284,31 @@ def test_a_source_held_back_within_five_minutes_is_waited_for_and_asked_again(mo
         def wait(self, timeout=None):
             waited.append(timeout)
             ticks[0] += timeout
-            return False
+            return stop_at_wait
 
-    ctx = TaskContext("prices", Stop(), ProviderLimits())
-    built = {a.id: Scripted({"k1": asking.Got("limited", seconds=90)}, {}), b.id: Scripted()}
-    items = [(asking.Ask("k1", "X", "etf"), [a, b])]
-    seen, passed = run(items, built, ctx)
-    assert waited == [60, 30]  # woken each minute to see whether the server stops
-    assert seen == [("k1", "a", "ok")] and passed == [] and built[a.id].asked == [["k1"], ["k1"]]
+    return TaskContext("prices", Stop(), ProviderLimits()), waited
+
+
+def test_a_source_held_back_holds_back_the_rest_of_its_batches_with_it(monkeypatch):
+    monkeypatch.setattr(asking, "BATCH", 2)
+    ctx, waited = _ticking(monkeypatch)
+    a = src("a")
+    held = {"k0": asking.Got("limited", seconds=30), "k1": asking.Got("limited", seconds=30)}
+    built = {a.id: Scripted(held)}
+    items = [(asking.Ask(f"k{n}", "X", "etf"), [a]) for n in range(3)]
+    seen, _ = run(items, built, ctx)
+    # Its third instrument is not asked while the first two wait: all three are, after it.
+    assert built[a.id].asked == [["k0", "k1"], ["k0", "k1"], ["k2"]]
+    assert waited == [30] and [k for k, _, _ in seen] == ["k0", "k1", "k2"]
+
+
+def test_the_server_stopping_while_a_source_waits_on_its_limits_ends_the_rounds(monkeypatch):
+    ctx, waited = _ticking(monkeypatch, stop_at_wait=True)
+    a = src("a")
+    built = {a.id: Scripted({"k1": asking.Got("limited", seconds=90)})}
+    with pytest.raises(Stopping):
+        run([(asking.Ask("k1", "X", "etf"), [a])], built, ctx)
+    assert waited == [60] and built[a.id].asked == [["k1"]]
 
 
 def test_a_source_held_back_longer_or_outside_a_task_is_set_aside_for_the_run():

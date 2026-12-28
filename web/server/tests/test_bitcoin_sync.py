@@ -124,6 +124,13 @@ def test_no_wallet_is_read_now_until_settings_bitcoin_is_saved(server, jane):
     assert str(e.value) == "no wallet is read until an admin saves Settings › Bitcoin"
 
 
+def test_no_wallet_is_read_now_until_courier_is_paired_and_confirmed(server, jane, monkeypatch):
+    w = _wallet(jane)
+    monkeypatch.setattr(sync, "courier_ready", lambda s: False)
+    with pytest.raises(sources.WaitsForCourier):
+        sync.sync_account(server, w)
+
+
 def test_a_bitcoin_node_is_sent_the_wallets_addresses_and_never_its_keys(server, jane, monkeypatch):
     """S1.6.2.3, S19.7.2: the account's own node wallet is named, and only addresses are
     sent: a key's derived ones and one typed alone, never the extended public key."""

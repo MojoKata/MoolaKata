@@ -1,11 +1,14 @@
 """The server's side of MoolaKata Courier without a Courier running (requirements S19.5, S19.8,
 S19.9, S19.3.3): Settings › Courier with none paired, its pairing code, the guard allowing
 Courier's host by name for its client alone, nothing answered from Courier's address, and the
-alerts' timings. Courier's own tests (courier/tests/) pair a real one with this server."""
+alerts' timings; and with Courier's answers stood in for, each answer that is not Courier's or
+not whole refused, at the pairing, the confirmation and the minute's check. Courier's own tests
+(courier/tests/) pair a real one with this server."""
 
 import datetime as dt
 import json
 
+import httpx
 import pytest
 
 from moolakata import clock, ids, middleware, settings
@@ -75,16 +78,15 @@ def test_the_guard_allows_couriers_host_by_name_for_its_client_alone(server):
 def row(server, **kw) -> str:
     now = clock.now()
     with server.db.tx(unscoped="test") as s:
-        r = Courier(
-            id=ids.new_id("Cour"),
-            state="paired",
-            courierKey=keys.b64(bytes(range(32))),
-            certificate="ab" * 32,
-            pairedAt=now,
-            pairedById=SYSTEM,
-            lastHeardAt=now,
-            **kw,
-        )
+        fields = {
+            "state": "paired",
+            "courierKey": keys.b64(bytes(range(32))),
+            "certificate": "ab" * 32,
+            "pairedAt": now,
+            "pairedById": SYSTEM,
+            "lastHeardAt": now,
+        }
+        r = Courier(id=ids.new_id("Cour"), **(fields | kw))
         s.add(r)
         return r.id
 
@@ -151,3 +153,377 @@ def test_the_minutes_check_with_courier_out_of_reach_keeps_its_last_error(server
     with pytest.raises(courier_client.CourierError) as e:
         courier_client.hello(server, courier_client.Peer("https://127.0.0.1:1", None, "ab" * 32))
     assert e.value.code == "unreachable"
+
+
+def test_a_courier_never_heard_from_nor_paired_at_a_time_is_not_silent():
+    assert manage.silent_for(Courier(id="Cour_x", state="paired", pairedById=SYSTEM)) is None
+
+
+def test_a_couriers_host_that_does_not_resolve_is_passed_over(server, monkeypatch):
+    import socket
+
+    from moolakata.ui import prices
+
+    def resolve(host, port, type=0):
+        if host == "gone.lan":
+            raise socket.gaierror(-2, "Name or service not known")
+        return [(2, 1, 6, "", ("172.30.37.3", 0))]
+
+    monkeypatch.setattr("socket.getaddrinfo", resolve)
+    assert prices.courier_addresses(server, ["gone.lan", "courier"]) == {"172.30.37.3"}
+
+
+# ---------- Courier's answers, stood in for (S19.5.2, S19.5.4)
+
+COUR = courier_client.COUR
+
+
+class Answering(httpx.Client):
+    """Courier's address, each request answered by the test, as `net.Client` reaches it."""
+
+    def get_bytes(self, url, **kw):
+        r = self.get(url, **kw)
+        return r, r.content
+
+
+@pytest.fixture
+def answering(monkeypatch):
+    def network(answer):
+        monkeypatch.setattr(
+            courier_client.net,
+            "Client",
+            lambda guard, **kw: Answering(transport=httpx.MockTransport(answer)),
+        )
+
+    return network
+
+
+def answer(server, key, request, body: bytes, code_key: bytes | None = None):
+    """Courier's answer to `request`, signed by `key` (courier-protocol.md §3.3); at pairing,
+    with the HMAC under the code's secret too."""
+    from moolakata.links import signing
+
+    asked = signing.Asked(
+        request.headers[COUR.h("Nonce")],
+        keys.own_public(server)[1],
+        signing.body_hash(request.content),
+    )
+    headers = signing.sign_answer(key, 200, body, asked, scheme=COUR)
+    if code_key is not None:
+        text = signing._answer_lines(COUR, 200, signing.body_hash(body), headers[COUR.h("Time")],
+                                     asked)  # fmt: skip
+        headers["MK-Courier-Code"] = courier_client.mac(code_key, text)
+    return httpx.Response(200, content=body, headers=headers)
+
+
+def test_an_answer_signed_but_no_json_object_or_not_under_the_codes_secret_is_refused(
+    server, answering
+):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    peer = courier_client.Peer("https://courier:37376", keys.raw_public(key.public_key()), "ab")
+    for body in (b"not json", b"[1]", b'"text"'):
+        answering(lambda r, b=body: answer(server, key, r, b))
+        with pytest.raises(courier_client.CourierError) as e:
+            courier_client.call(server, peer, "status", {})
+        assert (e.value.code, e.value.message) == (
+            "answer-invalid",
+            "Courier's answer is not a JSON object.",
+        )
+    # At pairing the answer is made with the code's secret as well, or it is not Courier's.
+    code_key = bytes(range(32))
+    answering(lambda r: answer(server, key, r, b"{}", code_key=bytes(32)))
+    with pytest.raises(courier_client.CourierError) as e:
+        courier_client.call(server, peer, "pair", {}, code_key)
+    assert (e.value.code, e.value.message) == (
+        "answer-unsigned",
+        "Courier's answer is not made with the pairing code's secret.",
+    )
+    answering(lambda r: answer(server, key, r, b'{"key": "k"}', code_key=code_key))
+    assert courier_client.call(server, peer, "pair", {}, code_key)[0] == {"key": "k"}
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        httpx.Response(200, text="<html>a router's sign-in page</html>"),
+        httpx.Response(200, json=["protocols"]),
+        httpx.Response(200, json={"state": "waiting"}),
+        httpx.Response(404, json={"protocols": [1]}),
+    ],
+)
+def test_a_service_at_couriers_address_that_does_not_say_hello_as_courier_is_not_it(
+    server, answering, said
+):
+    from moolakata import net
+
+    answering(lambda r: said)
+    with pytest.raises(courier_client.CourierError) as e:
+        courier_client.hello(
+            server, courier_client.Peer("https://courier:37376", None, net.ANY_KEY)
+        )
+    assert (e.value.code, e.value.message) == (
+        "not-moolakata-courier",
+        "The service at https://courier:37376 does not answer as Courier.",
+    )
+
+
+# ---------- pairing, confirming and the minute's check, Courier stood in for (S19.5, S19.8)
+
+PUBLIC = keys.b64(bytes(range(100, 132)))  # the key of the Courier that pairs
+
+
+def _pairing(admin_client) -> None:
+    assert admin_client.post("/ui/api/settings/courier/pairings").status_code == 201
+
+
+def _state(admin_client) -> str:
+    return admin_client.get("/ui/api/settings/courier").json()["state"]
+
+
+def test_a_pairing_goes_on_only_with_courier_waiting_and_naming_a_key(
+    server, admin_client, monkeypatch
+):
+    assert manage.poll_pairing(server) is False, "no code is out"
+    _pairing(admin_client)
+    said: dict = {}
+    monkeypatch.setattr(courier_client, "hello", lambda srv, peer: (said, None))
+    monkeypatch.setattr(courier_client, "call", lambda *a, **kw: pytest.fail("not asked to pair"))
+    # Paired already, or naming no key it could hold: it waits for the next poll.
+    for out in ({"state": "paired", "protocols": [1]}, {"state": "waiting", "key": 5}):
+        said.clear()
+        said.update(out)
+        assert manage.poll_pairing(server) is False
+    for key in ("a", keys.b64(bytes(31))):
+        said.update(state="waiting", key=key)
+        with pytest.raises(courier_client.CourierError) as e:
+            manage.poll_pairing(server)
+        assert (e.value.code, e.value.message) == (
+            "answer-invalid",
+            "Courier's key cannot be read.",
+        )
+    assert _state(admin_client) == "pairing"
+
+
+def _courier_answers_pair(monkeypatch, during=lambda: None) -> None:
+    monkeypatch.setattr(
+        courier_client, "hello", lambda srv, peer: ({"state": "waiting", "key": PUBLIC}, None)
+    )
+
+    def pair(srv, where, name, body, code_key=None):
+        assert (name, where.public, code_key is not None) == ("pair", keys.unb64(PUBLIC), True)
+        during()
+        out = {"key": PUBLIC, "certificate": "cd" * 32, "version": "1.7.0", "protocol": 1}
+        return out, "cd" * 32
+
+    monkeypatch.setattr(courier_client, "call", pair)
+
+
+def test_a_pairing_finished_replaces_the_courier_paired_before_it(
+    server, admin_client, monkeypatch
+):
+    old = row(server, confirmedAt=clock.now(), confirmedById=SYSTEM)
+    _pairing(admin_client)
+    _courier_answers_pair(monkeypatch)
+    assert manage.poll_pairing(server) is True
+    with server.db.read(unscoped="test") as s:
+        assert s.get(Courier, old).state == "ended"
+        now = manage.paired(s)
+        assert (now.courierKey, now.certificate, now.courierVersion, now.protocol) == (
+            PUBLIC, "cd" * 32, "1.7.0", 1,
+        )  # fmt: skip
+        assert now.locked is True and now.confirmedAt is None
+
+
+def test_a_code_that_expired_while_courier_answered_pairs_nothing(
+    server, admin_client, monkeypatch
+):
+    def expire():
+        with server.db.tx(unscoped="test") as s:
+            manage.code_out(s).codeExpiresAt = clock.now() - dt.timedelta(seconds=1)
+
+    _pairing(admin_client)
+    _courier_answers_pair(monkeypatch, during=expire)
+    assert manage.poll_pairing(server) is False
+    with server.db.read(unscoped="test") as s:
+        assert manage.paired(s) is None
+
+
+def test_while_a_code_waits_the_check_comes_again_in_15_seconds(server, admin_client, monkeypatch):
+    _pairing(admin_client)
+
+    def away(srv, peer):
+        raise courier_client.CourierError("unreachable", "Courier cannot be reached.")
+
+    monkeypatch.setattr(courier_client, "hello", away)
+
+    class Ctx:
+        def __init__(self) -> None:
+            self.asked: list[float] = []
+
+        def again(self, seconds):
+            self.asked.append(seconds)
+
+    ctx = Ctx()
+    manage.check(server, ctx)
+    assert ctx.asked == [manage.POLL_SECONDS] == [15]
+    assert _state(admin_client) == "pairing"
+
+
+def test_a_sealing_key_is_taken_only_signed_by_the_courier_key():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    public, sealing = keys.raw_public(key.public_key()), bytes(range(32))
+    sig = key.sign(manage.SEALING_LABEL + sealing)
+    assert manage.signed_by(public, manage.SEALING_LABEL, sealing, sig)
+    assert not manage.signed_by(public, manage.SEALING_LABEL, bytes(32), sig)  # another key
+    assert not manage.signed_by(public, manage.SEALING_LABEL, sealing, sig[:10])
+    assert not manage.signed_by(public[:31], manage.SEALING_LABEL, sealing, sig)  # no key
+
+
+def _signed_sealing(key, sealing: bytes) -> dict:
+    return {
+        "sealingKey": keys.b64(sealing),
+        "sealingSignature": keys.b64(key.sign(manage.SEALING_LABEL + sealing)),
+    }
+
+
+def test_confirm_takes_only_a_sealing_key_the_courier_key_signed_and_says_why_not(
+    server, admin_client, monkeypatch
+):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    row(server, courierKey=keys.b64(keys.raw_public(key.public_key())))
+    answers: list = []
+
+    def unlock(srv, where, name, body, code_key=None):
+        assert name == "unlock" and body["make"] is True
+        out = answers.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        return out, None
+
+    monkeypatch.setattr(courier_client, "call", unlock)
+    good = _signed_sealing(key, bytes(range(32, 64)))
+
+    def confirm(out):
+        answers.append(out)
+        r = admin_client.post("/ui/api/settings/courier/confirm")
+        return r.status_code, r.json()
+
+    for out in ({"sealingKey": "a", "sealingSignature": "a"},
+                {**good, "sealingSignature": keys.b64(bytes(64))}, {}):  # fmt: skip
+        status, got = confirm(out)
+        assert (status, got["code"], got["detail"]) == (
+            502, "answer-invalid", "Courier's sealing key is not signed by its key.",
+        )  # fmt: skip
+    # A refusal of Courier's own is said in its words; one the server makes, by its code.
+    why = "The store does not open with this key: pair Courier again."
+    status, got = confirm(courier_client.CourierError("wrong-key", why, 403))
+    assert (status, got["code"], got["detail"]) == (502, "courier-refused",
+                                                    f"Not taken by Courier: {why}")  # fmt: skip
+    status, got = confirm(courier_client.CourierError("unreachable", "Courier cannot be reached."))
+    assert (status, got["code"]) == (502, "unreachable")
+    status, got = confirm(good)
+    assert status == 200 and got["sealingKey"] == good["sealingKey"] and got["confirmedAt"]
+
+
+def test_a_courier_unlocked_again_with_another_sealing_key_is_not_taken(server, monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate()
+    kept = _signed_sealing(key, bytes(range(32, 64)))
+    rid = row(server, courierKey=keys.b64(keys.raw_public(key.public_key())),
+              confirmedAt=clock.now(), confirmedById=SYSTEM, locked=True, **kept)  # fmt: skip
+
+    def call(srv, where, name, body, code_key=None):
+        if name == "status":
+            return {"locked": True}, None
+        assert name == "unlock" and body["make"] is False
+        return _signed_sealing(key, bytes(range(64, 96))), None
+
+    monkeypatch.setattr(courier_client, "call", call)
+    manage.check(server)
+    with server.db.read(unscoped="test") as s:
+        r = s.get(Courier, rid)
+        assert (r.lastError, r.wrongKey, r.locked) == ("answer-invalid", False, True)
+        assert r.sealingKey == kept["sealingKey"] and r.keyHandedAt is not None
+
+
+def _confirmed_row(server) -> Courier:
+    rid = row(server, confirmedAt=clock.now(), confirmedById=SYSTEM, locked=False,
+              sealingKey=keys.b64(bytes(32)), sealingSignature=keys.b64(bytes(64)))  # fmt: skip
+    with server.db.read(unscoped="test") as s:
+        return s.get(Courier, rid)
+
+
+def test_a_credential_courier_could_not_be_told_to_forget_waits_for_the_next_check(
+    server, monkeypatch, caplog
+):
+    r = _confirmed_row(server)
+    asked = []
+
+    def call(srv, where, name, body, code_key=None):
+        asked.append(body)
+        raise courier_client.CourierError("unreachable", "Courier cannot be reached.")
+
+    monkeypatch.setattr(courier_client, "call", call)
+    with caplog.at_level("INFO", logger="moolakata.courier"):
+        manage.forget_unnamed(server, r, {"smtpPassword": "old.lan", "priceKey:tiingo": "x.lan"})
+    # The first, by its setting; the rest left for the next check, Courier being away.
+    assert asked == [{"setting": "priceKey:tiingo", "forget": True}]
+    assert "Courier did not forget a credential: unreachable" in caplog.text
+
+
+def test_a_box_courier_cannot_take_now_waits_and_one_it_did_not_file_is_said(server, monkeypatch):
+    from couriers import box
+
+    host = "smtp.home.lan"
+    r = _confirmed_row(server)
+    at = clock.now().replace(microsecond=0)
+
+    def keep(when):
+        with server.db.tx(unscoped="test") as s:
+            manage.keep_box(s, "smtpPassword", host, host, box(), when, SYSTEM)
+
+    def held():
+        with server.db.read(unscoped="test") as s:
+            c = manage.credential(s, "smtpPassword")
+            return c.sealedBox is not None, c.problem, c.setAt
+
+    answers: list = []
+
+    def call(srv, where, name, body, code_key=None):
+        out = answers[0](body)
+        if isinstance(out, Exception):
+            raise out
+        return out, None
+
+    monkeypatch.setattr(courier_client, "call", call)
+    keep(at)
+    # Locked, or out of reach: the box waits for the next check.
+    answers[:] = [lambda body: courier_client.CourierError("locked", "Courier is locked.", 423)]
+    assert manage.hand_credentials(server, r) == {"smtpPassword"}
+    assert held() == (True, None, None)
+
+    # Sealed again while the first was on its way: the new box waits for the next check.
+    def resealed(body):
+        keep(at + dt.timedelta(minutes=1))
+        return {"setting": "smtpPassword", "host": host, "sealedAt": body["sealedAt"],
+                "filed": True}  # fmt: skip
+
+    answers[:] = [resealed]
+    manage.hand_credentials(server, r)
+    assert held() == (True, None, None)
+    # Courier's answer names another box than the one sent, or says it did not file it.
+    for out in (
+        lambda body: {"setting": "smtpPassword", "filed": True, "sealedAt": "2000-01-01T00:00Z"},
+        lambda body: {"setting": "smtpPassword", "filed": False, "sealedAt": body["sealedAt"]},
+    ):
+        keep(at + dt.timedelta(minutes=2))
+        answers[:] = [out]
+        manage.hand_credentials(server, r)
+        assert held() == (False, "credential-invalid", None)
