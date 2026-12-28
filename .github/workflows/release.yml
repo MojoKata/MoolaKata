@@ -122,7 +122,9 @@ jobs:
         run: |
           version="$(cat web/VERSION)"
           own="$(docker run --rm --entrypoint cat "moolakata:$version-smoke" /opt/moolakata/web/BUILD)"
-          made="$(docker run --rm -v "$RUNNER_TEMP/bundle:/b:ro" --entrypoint python \
+          # Read as the runner, who owns the bundle buildx wrote, not as the image's own user.
+          made="$(docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/bundle:/b:ro" \
+            --entrypoint python \
             "moolakata:$version-smoke" -m moolakata.releases.bundle build \
             "/b/moolakata-$version-${{ matrix.arch }}.bundle.tar")"
           echo "image $own, bundle $made"
