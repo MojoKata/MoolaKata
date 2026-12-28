@@ -42,9 +42,11 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 
 1. **HTTPS on port 37376**, on the `courier` network Courier shares with the server alone
    (S19.3.2), at the address Settings › Courier names (`https://courier:37376` when empty).
-   Courier listens only once a pairing made its certificate, and stops when it is unpaired.
-2. **The certificate is Courier's own**: self-signed, an ECDSA P-256 key, made at `pair` and
-   good for 825 days, made again with the same key within 30 days of its end, so its pin holds.
+   Courier listens from its start, with the certificate made then; at every path but
+   `/courier/v1/` it serves its page (section 8).
+2. **The certificate is Courier's own**: self-signed, an ECDSA P-256 key, made at its first
+   start and kept across pairings, good for 825 days, made again with the same key within
+   30 days of its end, so its pin holds.
    The server pins it by the SHA-256 of its SubjectPublicKeyInfo, in hex: during pairing it
    takes the one it is shown and checks it against the `certificate` Courier's pairing answer
    names, under the code's HMAC (section 4.2); from then on it refuses any other
@@ -62,9 +64,10 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 ## 2. Keys and fingerprints
 
 1. Courier has three keys:
-   1. the **Courier key** (Ed25519), made at every `pair`, kept **beside** the store in
-      `pairing.json` (mode 0600), so a locked Courier still signs its answers;
-   2. its **certificate's key** (ECDSA P-256), made with it, in `tls/` (section 1.2);
+   1. the **Courier key** (Ed25519), made for every pairing code it takes, kept **beside**
+      the store in `pairing.json` (mode 0600), so a locked Courier still signs its answers;
+   2. its **certificate's key** (ECDSA P-256), made at its first start, in `tls/`
+      (section 1.2);
    3. the **sealing key** (X25519), made with the store at the first unlock, kept **in** the
       store, so a copy of the volume opens no box without the store key the server holds.
 
@@ -135,28 +138,43 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 
 | Path | Signed | While locked | What it does |
 |---|---|---|---|
-| `GET /courier/v1/hello` | no | answered | `{protocol, protocols, version, state, key}`: `state` is `unpaired`, `waiting` (a code waits for its server) or `paired`; `key` the Courier key's public half, once `pair` ran on the host; nothing of what it holds |
+| `GET /courier/v1/hello` | no | answered | `{protocol, protocols, version, state, key}`: `state` is `unpaired`, `waiting` (a code waits for its server) or `paired`; `key` the Courier key's public half, once it took a code; nothing of what it holds |
 | `POST /courier/v1/pair` | the server's link key, and the code's HMAC | answered | the server finishes the pairing (section 4.2) |
 | `POST /courier/v1/unlock` | yes | answered | `{key, make}`: the store key; `make` at the confirmation (section 4.3) |
 | `POST /courier/v1/status` | yes | answered | `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}`, and unlocked `limits` and `credentials` (section 4.4) |
 | `POST /courier/v1/credential` | yes | refused `locked` | a sealed box filed, or a credential forgotten (section 5) |
-| `POST /courier/v1/unpair` | yes | answered | `{unpaired: true}`, signed, then the store, the keys, the certificate and the pairing are deleted |
+| `POST /courier/v1/unpair` | yes | answered | `{unpaired: true}`, signed, then the store, the keys and the pairing are deleted |
 | `POST /courier/v1/<job>` | yes | refused `locked` | one of the jobs (section 4.6) |
 
 ### 4.1 The pairing code
 
-An admin's **Pair** (Settings › Courier, the password again) makes a code: `mkc1.` and unpadded
-base64url of `{"f": fingerprint, "c": secret}`, `f` the server's whole link-key fingerprint and
-`c` a random secret of 24 bytes in base64url. It works once, for 24 hours; a new code withdraws
-the one before. The server keeps only the secret's SHA-256 (hex), which is also the key of the
-pairing's HMACs: `HMAC-SHA256(key = SHA-256(secret), text)`, in hex.
+An admin's **Pair** (Settings › Courier, the password again) makes a code, and so does the
+server itself, once it is unlocked with no Courier ever paired and a folder shared with the
+Courier beside it (S19.5.2): `mkc1.` and unpadded base64url of `{"f": fingerprint, "c":
+secret}`, `f` the server's whole link-key fingerprint and `c` a random secret of 24 bytes in
+base64url. It works once, for 24 hours; a new code withdraws the one before. The server keeps
+only the secret's SHA-256 (hex), which is also the key of the pairing's HMACs:
+`HMAC-SHA256(key = SHA-256(secret), text)`, in hex.
+
+It reaches Courier one of two ways:
+
+1. **The shared folder**, beside the server: the server writes it, one line, to `code` in
+   the folder the two alone mount (`/var/lib/moolakata-pairing`, Courier's read only),
+   whole or not at all (a temporary file renamed over it), mode 0644, and never shows it.
+   Courier reads the folder every 2 seconds and takes a code whose SHA-256 is not the one it
+   was last paired from. The server deletes the file once the pairing is made, or the code
+   expires or is withdrawn; text there that is no code is passed over, said once in
+   Courier's log. A folder the server cannot write is taken as none.
+2. **Courier's page**, on its own: the server shows the code, and an admin pastes it into the
+   page's form (section 8).
 
 ### 4.2 Pairing
 
-1. On Courier's host, `moolakata-courier pair <code>` makes a new Courier key and certificate,
-   keeps them with the code's fingerprint and HMAC key in `pairing.json`, deletes any store and
-   pairing before it, as Unpair would, starts listening, and prints Courier's fingerprint.
-2. While the code waits, the server calls Courier's address every 15 seconds: `hello`, over TLS
+1. Courier, given a code, makes a new Courier key, keeps it with the code's fingerprint, its
+   HMAC key and the code's SHA-256 in `pairing.json`, and deletes any store and pairing before
+   it, as Unpair would; its page then shows Courier's fingerprint.
+2. While the code waits, the server calls Courier's address, every 15 seconds for a code an
+   admin made and every minute for one it made itself: `hello`, over TLS
    it takes as it is shown and remembers; when `hello` answers `waiting` with a `key`, `pair`,
    signed by the link key for that key's fingerprint, with the header `MK-Courier-Code`, the
    HMAC of the call's signed text (section 3.1). Courier refuses a link key that does not hash
@@ -171,9 +189,10 @@ pairing's HMACs: `HMAC-SHA256(key = SHA-256(secret), text)`, in hex.
    a new pairing at the same address is the Courier that was told already.
 4. Until the first unlock, Courier answers the same server's `pair` again, an answer it lost;
    another server's it refuses (`code-mismatch`). From the first unlock the code is gone.
-5. **The pairing is not trusted until an admin confirms it** (Settings › Courier › Confirm,
-   the password again, S19.5.2): until then the server calls nothing but `hello`, `pair` and
-   `status`, and hands over no key, no box and no job.
+5. **A pairing from the page is not trusted until an admin confirms it** (Settings › Courier ›
+   Confirm, the password again, S19.5.2): until then the server calls nothing but `hello`,
+   `pair` and `status`, and hands over no key, no box and no job. **A pairing from the shared
+   folder the server confirms itself**, at once: no one but the two can have read its code.
 
 ### 4.3 The store key and the unlock
 
@@ -212,10 +231,11 @@ last call only in this shape.
 ### 4.5 Unpair
 
 `unpair` is answered `{unpaired: true}`, signed by the Courier key, and then Courier deletes the
-store, its keys, its certificate and its pairing, and stops listening. The server ends the
-pairing whether or not Courier could be told, forgets Courier's keys and the store key, and
-deletes the boxes still waiting (S19.5.5). On its host, `moolakata-courier unpair` does the same
-on Courier's side.
+store, its keys and its pairing; its certificate stays, and it goes on listening, for its page.
+The server ends the pairing whether or not Courier could be told, forgets Courier's keys and
+the store key, deletes the boxes still waiting, and takes away a code it left in the shared
+folder (S19.5.5). Courier's page (section 8) and `moolakata-courier unpair` on its host do the
+same on Courier's side.
 
 ### 4.6 Jobs, and how one is added
 
@@ -528,7 +548,7 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `not-found` | (404) no such call, or a method other than the call's |
 | `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
 | `type-unsupported` | (415) the call's body is not `application/json` |
-| `failed` | (500) Courier failed on the call; its log says why, and its answer names only the kind of failure |
+| `failed` | (500) Courier could not answer the call; its log says why, and its answer names only the kind of failure |
 
 The server refuses on its own side, calling nothing further: `unreachable` (Courier did not
 answer at its address), `not-moolakata-courier` (the address does not answer `hello` as
@@ -536,3 +556,23 @@ Courier), `answer-unsigned` (an answer not signed by the Courier key, or at pair
 code's HMAC), `answer-invalid` (an answer that is not a JSON object, or a sealing key not signed
 by the Courier key) and `certificate-mismatch` (a certificate other than the one pinned, or at
 pairing one other than Courier's answer names).
+
+## 8. Its page
+
+A Courier installed on its own is paired on a page it serves on its listening address, at every
+path but `/courier/v1/` (S19.5.6), over the same TLS as the server's calls. It is HTML forms with
+no JavaScript; every answer carries `Cache-Control: no-store`, `X-Frame-Options: DENY` and a
+content policy that allows its own stylesheet and nothing else.
+
+| Request | What it does |
+|---|---|
+| `GET /` | its status: not paired, waiting or paired, locked or unlocked, Courier's fingerprint and its server's, its version and protocol; and, while its actions are open, their forms |
+| `GET /style.css` | its stylesheet |
+| `POST /pair` | `code`, a pairing code (section 4.1): taken as section 4.2.1 says, answered with Courier's fingerprint to compare; one that is no code is refused (422) |
+| `POST /unpair` | `confirm`, `UNPAIR` typed: Courier unpaired as section 4.5 says, answered with a redirect to `/`; any other text is refused (422) and nothing changes |
+
+A form is taken only from the page itself (`Sec-Fetch-Site: same-origin`, or an `Origin` of the
+address asked), else refused (403); at most 16 KB, else refused (413) before it is read; and only
+in the first 15 minutes after Courier starts, else refused (403), so pairing or unpairing it there
+takes a restart on its host. Five refused forms a minute from one address make it refuse that
+address's forms for a minute (429). Any other path or method is answered 404.

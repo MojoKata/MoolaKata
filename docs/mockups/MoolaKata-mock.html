@@ -3583,7 +3583,8 @@ SCREENS.settings = () => {
   // Settings › Courier (S19.9): its pairing, its state, and the hosts it reaches.
   else if (s === 'courier') body = `<div class="card"><h3>MoolaKata Courier<span class="spacer"></span><span data-help="courier-state">${courierPill()}</span></h3>
     <div class="list-item"><span class="grow dim">Courier</span><span class="mono small">7a3e 19d0 c4b2 66f1</span>&nbsp;<span class="small dim">· version 0.1.0 · protocol 1</span></div>
-    <div class="list-item"><span class="grow dim">Confirmed</span>Oct 12, 08:05 by Jane Doe</div>
+    <div class="list-item"><span class="grow dim">This server</span><span class="mono small">3f9a 21c0 9b7e d4e5</span></div>
+    ${state.courierApart ? '<div class="list-item"><span class="grow dim">Confirmed</span>Oct 12, 08:05 by Jane Doe</div>' : '<div class="list-item" data-help="paired-beside"><span class="grow dim">Paired</span>Oct 12, 08:05</div>'}
     <div class="list-item"><span class="grow dim">Last heard from</span>${state.courierSilent ? '9:40 PM, 22 minutes ago' : 'less than a minute ago'}${state.courierLocked ? ' <span class="small dim">· locked since 9:58 PM</span>' : ''}</div>
     ${field('The server reaches Courier at', inp('', 'the compose files’ address (https://courier:37376)'))}<div class="toolbar" style="margin-bottom:12px"><button class="btn sm" data-act="toast" data-v="Saved">Save</button></div>
     <div class="toolbar mt"><button class="btn" data-act="dlg" data-v="courierPair">Pair Replacement…</button><span class="spacer"></span><button class="btn danger" data-act="confirm" data-v="Unpair Courier?||Unpaired (after your password): Courier deletes its store, and every credential it kept is typed again for the next one">Unpair…</button></div></div>
@@ -3769,7 +3770,26 @@ SCREENS['connector-lock'] = () => connCard('Lock', '',
 SCREENS['connector-reset'] = () => connCard('Reset the Vault', '',
   `${wordsField('The vault’s words, now')}${field('Type RESET', inp('', '', 'text'))}
   ${attention('This deletes the vault: every sign-in in it, and the pairing with MoolaKata.', '', 'bad', 'alert')}<div class="row"><button class="btn" data-go="connector-status">Cancel</button><span class="spacer"></span><button class="btn danger" data-go="connector-words">Reset</button></div>`);
-const AUTH_SCREENS = ['connector-welcome', 'connector-words', 'connector-check', 'connector-locked', 'connector-status', 'connector-pair', 'connector-paired', 'connector-unpair', 'connector-lock', 'connector-reset', 'new-server', 'new-server-phrase', 'new-server-check', 'setup-prices', 'locked', 'restarting', 'locked-reencrypting', 'signin', 'two-step', 'signup', 'signup-confirm', 'signup-taken', 'setup', 'welcome', 'forgot', 'reset', 'confirm-email', 'disabled'];
+// Courier's own page (S19.5.6), for a Courier installed on its own: its status, and Pair and
+// Unpair, open only in the first 15 minutes after it starts.
+const courCard = (title, sub, body) => `<div class="auth"><div class="card"><div class="acct-row"><div class="logo">C</div><div><b style="font-size:17px">Courier</b><div class="small dim">0.1.0</div></div><span class="spacer"></span><span class="pill-mock" data-act="mock">MOCK</span></div>
+  <h2>${title}</h2>${sub ? `<p class="small dim" style="margin-top:0">${sub}</p>` : ''}${body}</div></div>`;
+const courStatus = (paired) => `<div class="list-item"><span class="grow dim">State</span>${paired ? '<span class="pill ok">paired · unlocked</span>' : '<span class="pill">not paired</span>'}</div>
+  ${paired ? `<div class="list-item"><span class="grow dim">This Courier</span><span class="mono small">7a3e 19d0 c4b2 66f1</span></div>
+  <div class="list-item"><span class="grow dim">Its server</span><span class="mono small">3f9a 21c0 9b7e d4e5</span></div>` : ''}
+  <div class="list-item"><span class="grow dim">Version</span>0.1.0 · protocol 1</div>`;
+const courPair = `<div class="mt">${field('Pairing code', inp('', 'ex: mkc1.…', 'text'))}</div><div class="row"><span class="spacer"></span><button class="btn primary" data-go="courier-page-taken">Pair</button></div>`;
+const courUnpair = `<div class="mt">${field('Type UNPAIR', inp('', '', 'text'))}</div><div class="row"><span class="spacer"></span><button class="btn danger" data-go="courier-page">Unpair</button></div>`;
+SCREENS['courier-page'] = () => courCard('Courier Is Not Paired', '',
+  `${courStatus(false)}${courPair}<p class="small dim">Open for 12 more minutes.</p>`);
+SCREENS['courier-page-taken'] = () => courCard('Paired', 'Compare this fingerprint with the one Settings › Courier shows.',
+  `<div class="mono" data-help="courier-fingerprint" style="font-size:22px;text-align:center;margin:10px 0 14px">7a3e 19d0 c4b2 66f1</div>
+  <button class="btn primary" style="width:100%;justify-content:center" data-go="courier-page-paired">Done</button>`);
+SCREENS['courier-page-paired'] = () => courCard('Courier', '',
+  `${courStatus(true)}${courPair}${courUnpair}<p class="small dim">Open for 11 more minutes.</p>`);
+SCREENS['courier-page-closed'] = () => courCard('Courier', '',
+  `${courStatus(true)}<div class="mt" data-help="closed">${attention('Closed: restart Courier on its host to pair or unpair it here', '', 'info', 'lock')}</div>`);
+const AUTH_SCREENS = ['courier-page', 'courier-page-taken', 'courier-page-paired', 'courier-page-closed', 'connector-welcome', 'connector-words', 'connector-check', 'connector-locked', 'connector-status', 'connector-pair', 'connector-paired', 'connector-unpair', 'connector-lock', 'connector-reset', 'new-server', 'new-server-phrase', 'new-server-check', 'setup-prices', 'locked', 'restarting', 'locked-reencrypting', 'signin', 'two-step', 'signup', 'signup-confirm', 'signup-taken', 'setup', 'welcome', 'forgot', 'reset', 'confirm-email', 'disabled'];
 SCREENS.locked = () => authCard('MoolaKata Is Locked', '',
   `${field('Recovery phrase', `<span class="pw"><input class="in veiled" type="text" data-secret data-1p-ignore="true" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="icon-btn" aria-label="Show the phrase" aria-pressed="false" data-act="reveal">${icon('eye')}</button></span>`)}<button class="btn primary" style="width:100%;justify-content:center" data-go="signin">Unlock</button>`);
 SCREENS.restarting = () => authCard('MoolaKata Is Restarting', '',
@@ -4108,10 +4128,13 @@ DIALOGS.connectionCreds = () => ({ title: 'Credit union: Credentials', body: `${
   <div class="row">${field('Username', inp('jane.doe'))}${field('Password', inp('', '', 'secret'))}</div>`, ok: 'Seal and Send', note: 'Sealed with the connector’s key c2f1 08aa 5e7d 91b3.' });
 DIALOGS.connectorPair = () => ({ title: 'Pair a Connector', body: `<pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--bg-3);padding:10px;border-radius:8px">mkp1.eyJhIjoiaHR0cHM6Ly9tb25leS5ncmlmZmluLmhvbWUiLCJmIjoiM2Y5YTIxYzA5YjdlZDRlNSIsInMiOiI3UTJLOUY0RFhXM004MVRaIn0</pre>
   <div class="list-item mt"><span class="grow dim">This server’s fingerprint</span><span class="mono small">3f9a 21c0 9b7e d4e5</span></div>`, ok: '' });
-// Pairing Courier (S19.5): the code, given to Courier on its host; the fingerprint compared.
-DIALOGS.courierPair = () => ({ title: 'Pair Courier', body: `<pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--bg-3);padding:10px;border-radius:8px">mkc1.eyJmIjoiM2Y5YTIxYzA5YjdlZDRlNSIsInMiOiJYNFQ4UjJLOVc3UDNNMUQ2In0</pre>
-  <div class="list-item mt"><span class="grow dim">On Courier’s host</span><code class="small">moolakata-courier pair &lt;code&gt;</code></div>
-  <div class="list-item"><span class="grow dim">Courier’s fingerprint</span><span class="small dim">shown once Courier answers</span></div>`, ok: '' });
+// Pairing Courier (S19.5.2): beside this server, the code left in the folder the two share,
+// never shown; for a Courier on its own (on=courier-apart), the code, given on its page.
+DIALOGS.courierPair = () => ({ title: 'Pair Courier', body: `${state.courierApart
+  ? `<div data-help="pairing-code"><pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--bg-3);padding:10px;border-radius:8px">mkc1.eyJmIjoiM2Y5YTIxYzA5YjdlZDRlNSIsInMiOiJYNFQ4UjJLOVc3UDNNMUQ2In0</pre></div>
+  <div class="list-item"><span class="grow dim">Courier’s fingerprint</span><span class="small dim">shown once Courier answers</span></div>`
+  : `<div data-help="paired-beside">${attention('Left for the Courier beside this server', '', 'info', 'info')}</div>`}
+  <div class="mt">${attention('Pairing replaces the Courier paired now: its credentials are typed again', '', 'warn', 'alert')}</div>`, ok: '', more: state.courierApart ? '<button class="btn" data-act="toast" data-v="Copied">Copy Code</button>' : '' });
 // Upload Release (S11.7.4, S11.10.2): a published release's bundle and attestation, checked as a
 // download is, or, ticked, a dev build with no attestation, which a confirmation follows.
 DIALOGS.uploadRelease = (d = {}) => {
@@ -4945,7 +4968,7 @@ function simulateUpload() {
 /* ---------- help guides (the app's are Markdown files in web/ui/guides/) ---------- */
 const hid = (l) => `id="h-${slug(l)}"`;
 // The screens outside the frame that share a guide, as the app groups them.
-const OUTSIDE_GUIDE = { 'two-step': 'signin', forgot: 'signin', disabled: 'signin', restarting: 'locked', 'locked-reencrypting': 'locked', 'new-server-phrase': 'new-server', 'new-server-check': 'new-server', ...Object.fromEntries(AUTH_SCREENS.filter((s) => s.startsWith('connector-')).map((s) => [s, 'connector-page'])) };
+const OUTSIDE_GUIDE = { 'two-step': 'signin', forgot: 'signin', disabled: 'signin', restarting: 'locked', 'locked-reencrypting': 'locked', 'new-server-phrase': 'new-server', 'new-server-check': 'new-server', ...Object.fromEntries(AUTH_SCREENS.filter((s) => s.startsWith('connector-')).map((s) => [s, 'connector-page'])), ...Object.fromEntries(AUTH_SCREENS.filter((s) => s.startsWith('courier-page')).map((s) => [s, 'courier-page'])) };
 // A list's columns and keys (S12.20.4, S12.20.14), for the guide of each screen holding one.
 const gridGuide = (o = {}) => `<h2>Columns</h2><p>A header’s click sorts by it: up, then down, then as it came. The ${icon('dots', 'inline')} at a header’s end opens its menu: it sorts, pins the column to the start or the end, moves or hides it, and shows a hidden one again. Drag a header’s right edge to widen its column, or the header to move it. How you arrange a list is kept in this browser.</p>
     <h2>Keys</h2><table class="keys"><tbody><tr><td>Arrows</td><td>Move from cell to cell; ↑ from the first row reaches the header</td></tr><tr><td>←, →</td><td>Also through a header’s ${icon('dots', 'inline')} and a row’s buttons on the way; Enter or Space presses one</td></tr><tr><td>Home, End</td><td>The row’s first or last cell</td></tr><tr><td>Ctrl+Home, Ctrl+End</td><td>The first or last row</td></tr><tr><td>Page Up, Page Down</td><td>A screenful up or down</td></tr><tr><td>Enter</td><td>On a header: sort by it${o.open ? '. On a row’s first cell: open or close it' : ''}</td></tr>${o.open ? '<tr><td>Escape</td><td>Leave the lots of a row opened</td></tr>' : ''}${o.tick ? '<tr><td>Space</td><td>Tick or untick the row; on the header, every row</td></tr>' : ''}<tr><td>Alt+↓</td><td>On a header: its menu</td></tr><tr><td>Ctrl+Shift+←, →</td><td>On a header: move its column</td></tr></tbody></table>`;
@@ -5003,6 +5026,13 @@ const GUIDES = {
     <h2>Change Password</h2><p>Every session of yours is signed out when it changes; sign in with the new password.</p>`,
   'confirm-email': `<h1>Email Address Confirmed</h1><p>The link sent to a new email address confirms it: the new address is in use once the link is opened. A confirmation link works once, for a day; when it has expired, ask for a new one in Profile.</p>
     <h2>Continue</h2><p>Goes on to MoolaKata.</p>`,
+  'courier-page': `<h1>Courier</h1><p>Courier’s own page, for a Courier installed on its own, on another host or added after the server: it is served on Courier’s address, port 37376, beside the server’s calls. A Courier installed with the server pairs by itself, and no browser reaches its page. Anyone who reaches it sees its state and fingerprints, never a credential, a host it reaches or a call.</p><div class="shot">screenshot · Courier’s page</div>
+    <h2 ${hid('Pairing code')}>Pairing code</h2><p>The code Settings › Courier › Pair shows, good for 24 hours, as it shows it. Pairing again replaces the server Courier is paired with, and its keys and passwords are typed again.</p>
+    <h2>Pair</h2><p>Takes the code, and shows Courier’s fingerprint.</p>
+    <h2 id="h-courier-fingerprint">Paired</h2><p>Compare the fingerprint shown with the one Settings › Courier shows, and <b>Confirm</b> there, with your password. Until then Courier is handed no key, no password and no call. If they differ, another service answered the code: <b>Unpair</b> there.</p>
+    <h2 ${hid('Type UNPAIR')}>Type UNPAIR</h2><p>In capitals, to confirm.</p>
+    <h2>Unpair</h2><p>For a Courier whose server is gone: deletes its store, its keys and the pairing. A server still running unpairs it from Settings › Courier.</p>
+    <h2 id="h-closed">Closed</h2><p>Pair and Unpair are open only in the first 15 minutes after Courier starts, so only someone who can restart it on its host pairs or unpairs it here. Restart it to open them again.</p>`,
   'connector-page': `<h1>MoolaKata Connector</h1><p>The connector’s own page, on its own host. Its vault keeps your household’s sign-ins at institutions, which the connector uses to fetch accounts for MoolaKata. MoolaKata never sees the vault’s words. Sign-ins at institutions are never typed here: their owners seal them in MoolaKata.</p><div class="shot">screenshot · connector page</div>
     <h2>Show My Words</h2><p>A new connector’s vault opens only with 12 words, which you keep in the household’s password manager. Nothing keeps them for you: the connector asks for them after every restart, and without them its sign-ins are entered again. This shows them, once.</p>
     <h2 id="h-words-kept">I have kept them</h2><p>Tick it once the 12 words are in your password manager, in order. <b>Continue</b> waits for this tick, and then asks for three of the words back.</p>
@@ -5535,7 +5565,9 @@ const GUIDES = {
     <h2>Courier</h2><p>MoolaKata Courier is a service beside this server that makes its calls to the internet: it fetches prices, reads bitcoin wallets from the explorer or node, sends email, and downloads a linked server’s release from GitHub. This server reaches nothing else but its linked servers, and takes back only plain answers it checks. Courier keeps the keys and passwords those calls need, sealed in your browser for it, in a store that opens only with a key this server hands it at each unlock, so there are no words to keep for it.</p>
     <h2 id="h-courier-state">Its state</h2><p><b>paired · unlocked</b>: it answers, and makes the calls the other sections set up. <b>locked</b>: its store did not open with the key this server holds, because its volume was replaced or its store damaged; unpair it and pair it again, then type its keys and passwords again. <b>silent</b>: it has not answered for 15 minutes; it is stopped, down, or out of this server’s reach. Admins are alerted to each, and what waits on Courier (prices, wallets, email, downloads) waits until it answers.</p>
     <h2 ${hid('The server reaches Courier at')}>The server reaches Courier at</h2><p>Courier’s address, on the network it shares with this server alone. Empty, it is the compose files’ <code>https://courier:37376</code>. This is the one address this server reaches besides its linked servers.</p>
-    <h2>Pair Courier</h2><p>Shows a one-time code, good for 24 hours. Give it to Courier on its host with <code>moolakata-courier pair &lt;code&gt;</code>, which prints Courier’s fingerprint; once this section shows a fingerprint too, compare them and <b>Confirm</b> (your password again). Until then Courier is handed nothing. Pairing another Courier replaces this one, and its keys and passwords are typed again. <b>Unpair</b> has Courier delete its store.</p>
+    <h2 id="h-paired-beside">Paired</h2><p>A Courier installed with this server pairs with it at the first start, with no one handling a code: the two share a folder only they can read, this server leaves a one-time code there once it is unlocked, and Courier takes it. As no one else can have seen the code, this server confirms the pairing itself and hands Courier the key of its store. Both fingerprints are shown for reference.</p>
+    <h2>Pair Courier</h2><p>A one-time code, good for 24 hours. With Courier installed beside this server, it is left in the folder the two share, never shown, and the pairing is confirmed here. After an <b>Unpair</b>, this is how the two pair again.</p>
+    <h2 id="h-pairing-code">Pairing code</h2><p>For a Courier installed on its own, on another host or added later: open Courier’s page, at its address on port 37376, within 15 minutes of its start (restart it on its host to open its page again), paste the code and <b>Pair</b>; the page shows Courier’s fingerprint. Once this section shows a fingerprint too, compare them and <b>Confirm</b> (your password again). Until then Courier is handed nothing. Pairing another Courier replaces this one, and its keys and passwords are typed again. <b>Unpair</b> has Courier delete its store.</p>
     <h2 id="h-hosts-it-reaches">Hosts It Reaches</h2><p>Every host Courier calls for this server, gathered from the sections that set them: each enabled price source, the bitcoin explorer or node, the SMTP server, and GitHub while a link allows downloads. Each shows its last call and how it went; the section that sets it is linked beside it.</p>
     <h2>Certificate</h2><p>An Electrum server’s certificate is trusted on first use: <b>Test</b> shows its fingerprint and you confirm it. If the server later presents another, MoolaKata stops reading through it and alerts admins until you trust the new one.</p>
     <h2 id="h-server-name">Server name</h2><p>Shown to linked servers.</p>
@@ -6381,6 +6413,10 @@ const MOCK_SCREENS= [
   ['connector-unpair', 'Connector page: unpair'],
   ['connector-lock', 'Connector page: lock'],
   ['connector-reset', 'Connector page: reset'],
+  ['courier-page', 'Courier page: not paired, its actions open'],
+  ['courier-page-taken', 'Courier page: a code taken (the fingerprint)'],
+  ['courier-page-paired', 'Courier page: paired, Pair and Unpair open'],
+  ['courier-page-closed', 'Courier page: its actions closed, 15 minutes after its start'],
   ['new-server', 'New server: welcome'],
   ['new-server-phrase', 'New server: the recovery phrase'],
   ['new-server-check', 'New server: three words back'],
@@ -6657,6 +6693,7 @@ const MOCK_STATES = [
   ['link-undrawn', 'A linked household’s window its release’s page could not draw', 'Linked Households', () => !!state.linkUndrawn, (v) => { state.linkUndrawn = v; }],
   ['connector-moved', 'The connector reports from a new address', 'Settings', () => !!state.connectorMoved, (v) => { state.connectorMoved = v; }],
   ['connector-code-out', 'A replacement pairing code out beside the paired connector', 'Settings', () => !!state.connectorCodeOut, (v) => { state.connectorCodeOut = v; }],
+  ['courier-apart', 'Courier installed on its own: paired on its page, its code shown (Settings › Courier, Pair Courier)', 'Settings', () => !!state.courierApart, (v) => { state.courierApart = v; }],
   ['courier-locked', 'Courier locked: its store did not open with its key (Settings › Courier)', 'Settings', () => !!state.courierLocked, (v) => { state.courierLocked = v; }],
   ['courier-silent', 'Courier not heard from for 15 minutes (Settings › Courier)', 'Settings', () => !!state.courierSilent, (v) => { state.courierSilent = v; }],
   ['courier-cap', 'Courier reached its daily send cap of 200 emails (Alerts, Settings › Email)', 'Settings', () => !!state.courierCap, (v) => { state.courierCap = v; }],

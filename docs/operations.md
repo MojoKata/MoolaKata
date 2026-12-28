@@ -445,12 +445,21 @@ there; Courier never calls MoolaKata. `docs/DEPLOY.md` §9 sets it up; its comma
 container (on TrueNAS, the `courier` container's **Shell**), each reaching the running Courier
 over its socket, `/run/moolakata-courier/sock`.
 
-1. **Pair it**: in MoolaKata, Settings › Courier › Pair (your password again) shows a code;
-   run `docker compose exec courier moolakata-courier pair <code>`, which prints Courier's
-   fingerprint. Within 15 seconds Settings › Courier shows a fingerprint too: if the two match,
-   **Confirm** (your password again), and MoolaKata makes the key of Courier's store and hands it
-   over. If they differ, another service answered at Courier's address: Unpair. Pairing again
+1. **Pairing beside MoolaKata is automatic**: the two share a volume of their own,
+   `courier-pairing`, at `/var/lib/moolakata-pairing` (MoolaKata's to write, Courier's read
+   only). Once MoolaKata is unlocked with no Courier ever paired, it leaves a one-time code
+   there, Courier takes it within seconds, and within a minute or two Settings › Courier shows
+   Courier paired and unlocked, with both fingerprints for reference: MoolaKata confirms that
+   pairing itself, as no one else can have read the code. After an Unpair, Settings ›
+   Courier › Pair (your password again) leaves a new code there the same way. Pairing again
    replaces the store, and every credential Courier kept is typed again.
+   **A Courier on its own** (another host, or one added later) is paired on its page: Settings ›
+   Courier › Pair shows a code; open `https://<its address>:37376/` within 15 minutes of
+   Courier's start (restart it to open its page again), paste the code and **Pair**, and the
+   page shows Courier's fingerprint. Within 15 seconds Settings › Courier shows a fingerprint
+   too: if the two match, **Confirm** (your password again), and MoolaKata makes the key of
+   Courier's store and hands it over. If they differ, another service answered at Courier's
+   address: Unpair.
 2. **Unlocking is MoolaKata's**: Courier starts locked after every restart, and MoolaKata, once
    it is itself unlocked, hands it the key of its store within a minute. There are no words to
    keep for Courier.
@@ -462,10 +471,12 @@ over its socket, `/run/moolakata-courier/sock`.
    MoolaKata unlocks it again at its next status call.
 5. **Unpair**: Settings › Courier › Unpair tells Courier to delete its store, its keys and the
    pairing; a Courier that cannot be reached keeps them until `docker compose exec courier
-   moolakata-courier unpair` deletes them. Unpair at once when Courier's volume or host is lost.
+   moolakata-courier unpair` deletes them, or, for one on its own, **Unpair** on its page
+   (UNPAIR typed, within 15 minutes of its start). Unpair at once when Courier's volume or host
+   is lost.
 6. **Reset**: a Courier that does not start (its volume damaged): stop it, run `docker compose
    run --rm courier reset`, which clears the volume as Unpair would and refuses while Courier
-   runs, start it again and pair it (step 1).
+   runs, start it again, then in Settings › Courier unpair it and pair it again (step 1).
 7. **Its logs** name each call, its time and its outcome, never what it carried (but each email's
    recipient) or a credential: `docker compose logs -f courier`.
 8. **The emails it sent**: each with its recipient, its `Message-ID` and its time, never its
@@ -474,6 +485,8 @@ over its socket, `/run/moolakata-courier/sock`.
    emails in a day; past that it holds the rest, and MoolaKata alerts admins (S19.8.3), which
    is the time to read this log for what was sent and to whom.
 9. **Where it keeps things**: `MOOLAKATA_COURIER_DATA` (the volume, `/var/lib/moolakata-courier`),
+   `MOOLAKATA_COURIER_PAIRING` (the folder it shares with MoolaKata, `/var/lib/moolakata-pairing`;
+   MoolaKata's own is `[paths] pairing`),
    `MOOLAKATA_COURIER_SOCKET` (`/run/moolakata-courier/sock`), `MOOLAKATA_COURIER_PORT` (37376)
    and `MOOLAKATA_COURIER_HOST` (the address it listens on, every one of its container's by
    default) move them. The compose files set `MOOLAKATA_COURIER_HOST` to Courier's fixed
