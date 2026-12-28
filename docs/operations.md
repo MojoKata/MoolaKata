@@ -427,3 +427,42 @@ is an app of its own (DEPLOY.md §8.2).
     after the sign-in was filed. The connector sends nothing to the new address until the owner
     enters the sign-in again under Profile › Connections, which seals it with the new address
     and binds it there.
+
+## 9. MoolaKata Courier
+
+Courier (S19) makes MoolaKata's calls to the internet and keeps the credentials they need in a
+store of its own. It is the `courier` service, from the `moolakata-courier` image of the same
+version, built from `courier/`, with a volume of its own, `courier-data`, mounted at
+`/var/lib/moolakata-courier`, that MoolaKata never mounts. It publishes no port: it listens on
+**37376** on the `courier` network, which only MoolaKata joins with it, and MoolaKata calls it
+there; Courier never calls MoolaKata. `docs/DEPLOY.md` §9 sets it up; its commands run in its
+container (on TrueNAS, the `courier` container's **Shell**), each reaching the running Courier
+over its socket, `/run/moolakata-courier/sock`.
+
+1. **Pair it**: in MoolaKata, Settings › Courier › Pair (your password again) shows a code;
+   run `docker compose exec courier moolakata-courier pair <code>`, which prints Courier's
+   fingerprint. Within 15 seconds Settings › Courier shows a fingerprint too: if the two match,
+   **Confirm** (your password again), and MoolaKata makes the key of Courier's store and hands it
+   over. If they differ, another service answered at Courier's address: Unpair. Pairing again
+   replaces the store, and every credential Courier kept is typed again.
+2. **Unlocking is MoolaKata's**: Courier starts locked after every restart, and MoolaKata, once
+   it is itself unlocked, hands it the key of its store within a minute. There are no words to
+   keep for Courier.
+3. **Status**: `docker compose exec courier moolakata-courier status` says whether it is paired
+   and locked, its fingerprint and the server's, and each job's last call and outcome; Settings
+   › Courier shows the same, and MoolaKata alerts admins when Courier is locked or has not been
+   heard from for 15 minutes.
+4. **Lock**: `docker compose exec courier moolakata-courier lock` shuts its store at once;
+   MoolaKata unlocks it again at its next status call.
+5. **Unpair**: Settings › Courier › Unpair tells Courier to delete its store, its keys and the
+   pairing; a Courier that cannot be reached keeps them until `docker compose exec courier
+   moolakata-courier unpair` deletes them. Unpair at once when Courier's volume or host is lost.
+6. **Reset**: a Courier that does not start (its volume damaged): stop it, run `docker compose
+   run --rm courier reset`, which clears the volume as Unpair would and refuses while Courier
+   runs, start it again and pair it (step 1).
+7. **Its logs** name each call, its time and its outcome, never what it carried or a
+   credential: `docker compose logs -f courier`.
+8. **Where it keeps things**: `MOOLAKATA_COURIER_DATA` (the volume, `/var/lib/moolakata-courier`),
+   `MOOLAKATA_COURIER_SOCKET` (`/run/moolakata-courier/sock`), `MOOLAKATA_COURIER_PORT` (37376)
+   and `MOOLAKATA_COURIER_HOST` (the address it listens on, every one of its container's by
+   default) move them.

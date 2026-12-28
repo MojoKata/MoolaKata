@@ -111,6 +111,22 @@ for amd64 and arm64 (S17.8.1). *Direct* means named in `pyproject.toml`.
 | cffi, pycparser | 2.1.1, 3.11 | cryptography's binding | come with it | none known | — |
 | python:3.14-slim-bookworm | by digest in `connector/Dockerfile` | the image's base | the same digest as the server's; moved with it (S17.8.5) | as the server's | with the server's |
 
+## Courier
+
+`courier/requirements.txt`, pinned with hashes for CPython 3.14 on amd64 and arm64, each the
+version the server's `uv.lock` pins; Python 3.14; the standard library and three dependencies
+(S19.1.2). No job has a dependency of its own yet. Courier parses the internet's answers, so a
+library here that turns hostile holds none of the household's data and reaches nothing of the
+server's (S19.2.5).
+
+| Library | Version | Purpose | Decision | Risks | Revisit |
+|---|---|---|---|---|---|
+| cryptography | 50.0.2 | the Courier key, the certificate it serves, opening sealed credentials | the one library with Ed25519, X25519, ECDSA certificates and AES-GCM | none known; with the server's copy | with the server's |
+| cffi, pycparser | 2.1.1, 3.11 | cryptography's binding | come with it | none known | — |
+| sqlcipher3 | 0.6.3 | the store, a SQLCipher database (S19.4.1) | the server's own store's library, with its SQLCipher built in | native code, reading only Courier's own store | with the server's |
+| httpx | 0.28.1 | the jobs' HTTP client, beneath the egress guard (S19.3.4) | the server's own client: the guard's checks and ceilings are the server's | **egress**: only through `egress.Client`, which checks each connection's address | with the server's |
+| httpcore, h11, anyio, idna, certifi, typing-extensions | 1.0.9, 0.16.0, 4.15.1, 3.20, 2026.7.22, 4.16.0 | httpx's transport, parser and names; certifi's roots unused, since TLS is verified against the system's | come with httpx | as the server's copies | with the server's |
+
 ## TrueNAS's catalog apps
 
 What the two apps in `publish/truenas/` (S17.8.3.1) run with that is TrueNAS's, on a NAS or
