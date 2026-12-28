@@ -15,7 +15,6 @@ from test_release_bundles import (  # noqa: F401 - the fixtures
     NAME,
     VERSION,
     Signer,
-    _srv,
     made,
     signer,
 )
@@ -182,27 +181,33 @@ def test_a_wheels_programs_keep_their_mode_and_its_other_data_stays_out(tmp_path
         bundle._wheel_into(bad.read_bytes(), tmp_path / "site")
 
 
-def test_no_release_is_fetched_for_an_architecture_none_is_built_for(tmp_path, monkeypatch):
+def test_no_release_is_fetched_for_an_architecture_none_is_built_for(server, monkeypatch):
     monkeypatch.setattr(catalog, "this_arch", lambda: None)
     with pytest.raises(catalog.FetchError, match="architecture"):
-        catalog.fetch(_srv(tmp_path), VERSION)
+        catalog.fetch(server, VERSION)
 
 
-def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(tmp_path, monkeypatch):
-    def broken(srv, version):
-        raise OSError("disk full")
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        (OSError("disk full"), "it could not be downloaded (OSError)"),
+        (catalog.Refused("release-attested", "Version 1.7.0 (attested) is here."), "Version "
+         "1.7.0 (attested) is here"),
+    ],
+)  # fmt: skip
+def test_a_background_fetch_says_an_unexpected_failure_by_its_kind(
+    server, monkeypatch, error, said
+):
+    def broken(srv, version, link_id=None):
+        raise error
 
     monkeypatch.setattr(catalog, "fetch", broken)
-    srv = _srv(tmp_path)
     done = threading.Event()
-    assert catalog.fetch_soon(srv, "1.7.0", done.set)
+    assert catalog.fetch_soon(server, "1.7.0", done.set)
     assert done.wait(30)
-    failed = catalog.fetches(srv.config.data_dir).failed["1.7.0"]
-    assert failed == "it could not be downloaded (OSError)"
-    d = catalog.folder(srv.config.data_dir, "1.7.0", ARCH)
-    d.mkdir(parents=True)
-    (d / "installed.json").write_text("{}")
-    assert catalog.fetch_soon(srv, "1.7.0") is False, "installed already"
+    assert catalog.fetches(server.config.data_dir).failed["1.7.0"] == said
+    monkeypatch.setattr(catalog, "has_attested", lambda srv, version: True)
+    assert catalog.fetch_soon(server, "1.7.0") is False, "an attested entry is here already"
 
 
 def _courier(server, confirmed: bool) -> None:
@@ -295,24 +300,6 @@ def test_not_published_stands_a_day_and_a_published_date_never_reads_as_not_publ
     catalog._keep_date(data_dir, VERSION, dt.datetime(2026, 11, 2, 10, tzinfo=dt.UTC))
     assert catalog._not_published(data_dir, VERSION) is False
     assert catalog._not_published(data_dir, "9.9.9") is False, "never asked"
-
-
-def test_a_links_dev_builds_go_all_but_the_one_its_source_runs(tmp_path, monkeypatch):
-    """S11.10.2.3: a dev build is the link's copy's alone, and goes once its source runs
-    another release, or with the link."""
-    monkeypatch.setattr(catalog, "this_arch", lambda: "amd64")
-    for version in ("1.6.0-dev", "1.7.0-dev"):
-        d = catalog.dev_folder(tmp_path, "Link_1", version, "amd64")
-        d.mkdir(parents=True)
-        (d / "installed.json").write_text(json.dumps({"devBuild": True, "uploadedBy": "User_x"}))
-    assert catalog.forget_dev(tmp_path, "Link_1", keep="1.7.0-dev") == ["1.6.0-dev"]
-    assert catalog.dev_build(tmp_path, "Link_1", "1.7.0-dev")["uploadedBy"] == "User_x"
-    assert catalog.dev_build(tmp_path, "Link_1", "1.6.0-dev") is None
-    assert catalog.dev_build(tmp_path, "Link_1", None) is None, "a source of no known release"
-    monkeypatch.setattr(catalog, "this_arch", lambda: None)
-    assert catalog.dev_build(tmp_path, "Link_1", "1.7.0-dev") is None, "no build for this machine"
-    assert catalog.forget_dev(tmp_path, "Link_1") == ["1.7.0-dev"]
-    assert catalog.forget_dev(tmp_path, "Link_2") == []
 
 
 def test_an_attestation_courier_carried_that_is_no_json_is_missing(server, tmp_path, monkeypatch):

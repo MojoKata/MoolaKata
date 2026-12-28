@@ -24,6 +24,7 @@ class Link(Record):
     lastError: str | None = None
     failingSince: dt.datetime | None = None
     peerVersion: str | None = None
+    peerBuild: str | None = None
     peerProtocol: int | None = None
     endedAt: dt.datetime | None = None
     pausedUntil: dt.datetime | None = None
@@ -109,3 +110,16 @@ class LinkColor(Record):
     userId: str
     linkId: str
     color: str
+
+
+@dataclass(kw_only=True, eq=False)
+class Release(Record):
+    id: str = field(default_factory=lambda: new_id("Rels"))
+    release: str
+    arch: str
+    build: str
+    attested: bool
+    publishedAt: dt.datetime | None = None
+    source: str
+    byId: str | None = None
+    linkId: str | None = None

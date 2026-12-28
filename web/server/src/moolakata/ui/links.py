@@ -17,7 +17,7 @@ from ..people import owners
 from ..store.entities.links import Link
 from ..store.entities.users import User
 from ..store.sortings import ordered
-from .conventions import ExactRoute, Model
+from .conventions import Deleted, ExactRoute, Gone, Model, if_match
 from .deps import Caller, admin, server
 from .imports import JobOut, accepted
 from .prices import apply_egress
@@ -33,21 +33,19 @@ class RemoteUser(Model):
 
 
 class DevBuildOut(Model):
-    """A dev build uploaded for a linked copy (S11.10.2.3): who uploaded it, and when."""
+    """The unattested build an admin uploaded that draws a linked copy (S11.10.2.3), shown
+    with its **dev** pill: who uploaded it, when, and whether its version is a published
+    version number (an unattested build of it) or a `-dev` build's."""
 
     by: str
     at: dt.datetime
+    published: bool = False
 
 
 def dev_build_out(s, dev: dict | None) -> DevBuildOut | None:
-    if dev is None:
+    if dev is None or dev.get("by") is None:
         return None
-    try:
-        at = dt.datetime.fromisoformat(dev["uploadedAt"])
-        by = owners.name(s, dev["uploadedBy"])
-    except KeyError, TypeError, ValueError:
-        return None
-    return DevBuildOut(by=by, at=at)
+    return DevBuildOut(by=owners.name(s, dev["by"]), at=dev["at"], published=dev["published"])
 
 
 class CopyOut(Model):
@@ -68,7 +66,8 @@ class CopyOut(Model):
     unlockedAt: dt.datetime | None
     locksInSeconds: int | None
     # The source's release, which draws the copy (S11.7.3, S11.10): whether it runs here
-    # (ready, no-consent, downloading, unpublished, failed), what's missing if not, whether
+    # (ready, no-consent, downloading, unpublished, other-build, failed), what's missing if
+    # not, whether
     # downloads are allowed for the link (S11.10.2), and, for a release more than 12 months
     # old, the notice asking its source to update (S11.10.5).
     release: str | None = None
@@ -76,7 +75,8 @@ class CopyOut(Model):
     releaseMissing: str | None = None
     releaseNotice: str | None = None
     downloadsAllowed: bool = False
-    # A dev build an admin uploaded for the copy (S11.10.2.3), shown with its pill: who, when.
+    # An unattested build an admin uploaded that draws the copy (S11.10.2.3), shown with its
+    # dev pill: who, when.
     devBuild: DevBuildOut | None = None
     # The inbox at its cap: no data until it is applied, and what that needs, as the sync
     # state says it (*inbox full:* and each step still missing, S11.9.5.4, S12.10.6); None
@@ -454,10 +454,10 @@ def allow_downloads(link_id: str, request: Request, c: Caller = Depends(admin)):
 
 
 class ReleaseUploadIn(Model):
-    """Upload Release… begun (S11.7.4): a dev build (with no attestation), or a published
-    release's attestation, the text of its `.sigstore.json` file."""
+    """Upload Release… begun (S11.7.4): a build with no attestation, of any version, or a
+    published release's attestation, the text of its `.sigstore.json` file."""
 
-    dev: bool = False
+    unattested: bool = False
     attestation: str | None = None
 
 
@@ -478,15 +478,15 @@ def start_release_upload(
     link_id: str, body: ReleaseUploadIn, request: Request, c: Caller = Depends(admin)
 ):
     """Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its attestation
-    checked for its shape and kept until its bundle arrives; for a dev build, after its
+    checked for its shape and kept until its bundle arrives; for an unattested build, after its
     confirmation, the password again (S11.10.2.3, S13.7.2)."""
     from ..releases import upload
     from .deps import recent_auth
 
-    if body.dev:
+    if body.unattested:
         recent_auth(c)
     try:
-        return upload.start(server(request), link_id, c.id, body.dev, body.attestation)
+        return upload.start(server(request), link_id, c.id, body.unattested, body.attestation)
     except upload.UploadError as e:
         raise _upload_problem(e) from None
 
@@ -506,7 +506,7 @@ async def upload_release_bundle(
 ):
     """The bundle of an upload begun, as the request's body, written to the link's own folder
     as it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download
-    is for a published release, for this link's copy alone for a dev build (S11.10.2.2,
+    is for an attested release, and stored as the release's entry either way (S11.10.2.2,
     S11.10.2.3)."""
     from starlette.concurrency import run_in_threadpool
 
@@ -542,6 +542,68 @@ def _after_upload(srv, link_id: str, user_id: str) -> LinkOut:
     apply_waiting(srv, link_id)
     with srv.db.read(user=user_id) as s:
         return _out(s, s.get(Link, link_id), srv)
+
+
+class ReleaseOut(Model):
+    """An entry of the repository of releases (S11.7.5, S11.10.2): its version, architecture
+    and build digest, whether it is attested (its date then, when its attestation entered the
+    transparency log), who uploaded it and when, or that it was downloaded, and the links whose
+    copy it draws, by the peer's name. Removable only while none uses it. `release` is its
+    version (1.6.0), `version` the row's, which Remove is made against (S13.8.6)."""
+
+    id: str
+    version: int
+    release: str
+    arch: str
+    build: str
+    attested: bool
+    publishedAt: dt.datetime | None
+    source: str  # upload or download
+    by: str | None  # who uploaded it
+    at: dt.datetime  # when it was uploaded or downloaded
+    links: list[str]
+
+
+@router.get("/settings/releases", response_model=list[ReleaseOut])
+def list_releases(request: Request, c: Caller = Depends(admin)):
+    """The Releases grid (S11.7.5): every entry, newest first, with the links using it."""
+    from ..releases import catalog
+
+    srv = server(request)
+    with srv.db.read(user=c.id) as s:
+        used = catalog.uses(srv, s)
+        return [
+            ReleaseOut(
+                id=e.id,
+                version=e.version,
+                release=e.release,
+                arch=e.arch,
+                build=e.build,
+                attested=e.attested,
+                publishedAt=e.publishedAt,
+                source=e.source,
+                by=owners.name(s, e.byId) if e.byId else None,
+                at=e.createdAt,
+                links=used.get(e.id, []),
+            )
+            for e in catalog.entries(s)
+        ]
+
+
+@router.delete("/settings/releases/{release_id}", response_model=Deleted)
+def remove_release(
+    release_id: str, request: Request, c: Caller = Depends(admin), version: int = Depends(if_match)
+):
+    """Remove (S11.7.5): the entry and its files, recorded in Activity; refused while a link
+    uses it, which its tooltip says beforehand. It belongs to nothing."""
+    from ..releases import catalog
+
+    try:
+        at = catalog.remove(server(request), release_id, c.id, version)
+    except catalog.Refused as e:
+        status = {"not-found": 404, "stale": 412}.get(e.code, 409)
+        raise Problem(status, e.code, e.message) from None
+    return Deleted(deleted=Gone(id=release_id, deletedAt=at, version=version))
 
 
 @router.post("/settings/links/{link_id}/copy-key", response_model=Words)

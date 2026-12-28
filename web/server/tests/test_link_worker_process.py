@@ -655,18 +655,23 @@ def test_a_worker_is_started_again_for_a_new_copy_and_stops_with_its_last(tmp_pa
     c.opened = {"Link_1"}
     monkeypatch.setattr(workers.Worker, "job", lambda self, op, **k: {"closed": True})
     pool.closed("Link_3")
-    assert srv.version in pool.by_release, "a copy it never opened"
+    own = workers.worker_key(srv.version)
+    assert own in pool.by_release, "a copy it never opened"
     pool.closed("Link_1")
-    assert srv.version not in pool.by_release and ("stop", c) in started
+    assert own not in pool.by_release and ("stop", c) in started
     d = pool.get(srv, srv.version, "Link_1")
     pool.forget("Link_9")
-    assert pool.by_release == {srv.version: d}, "a copy it does not reach"
+    assert pool.by_release == {own: d}, "a copy it does not reach"
     pool.forget("Link_1")
     assert pool.by_release == {} and ("stop", d) in started
     pool.get(srv, srv.version, "Link_1")
     pool.stop_all()
     assert pool.by_release == {}
-    assert pool.get(srv, "9.9.9", "Link_1") is None, "a release not here"
+    assert pool.get(srv, "9.9.9", "Link_1", "Rels_none") is None, "a release not here"
+    pool.by_release["Rels_x"] = e = workers.Worker(["true"], {})
+    pool.forget_release("Rels_x")
+    pool.forget_release("Rels_y")
+    assert "Rels_x" not in pool.by_release and ("stop", e) in started, "its entry gone"
 
 
 def test_the_server_learns_of_each_copy_locked(tmp_path):
@@ -715,25 +720,6 @@ def test_an_inbox_at_its_cap_by_size(tmp_path, monkeypatch):
     assert not workers.at_cap(tmp_path, "Link_1")
     (d / "0000000002.mkc").write_bytes(b"x")
     assert workers.at_cap(tmp_path, "Link_1")
-
-
-def test_a_date_that_isnt_one_is_none():
-    assert workers._when(None) is None and workers._when("x") is None
-
-
-@pytest.mark.skipif(workers.this_arch() is None, reason="no release is built for this machine")
-def test_an_installed_release_whose_record_doesnt_read_is_drawn_with_no_date(tmp_path):
-    """S11.10.4, S11.10.5: a release here runs whatever its install record says; one that
-    doesn't read gives no date, so no notice that it is old."""
-    from moolakata.releases import catalog
-
-    srv = _server(tmp_path)
-    d = catalog.folder(tmp_path, "1.6.0", workers.this_arch())
-    d.mkdir(parents=True)
-    (d / "installed.json").write_text("{not json")
-    link = SimpleNamespace(id="Link_1", peerVersion="1.6.0", downloadsAllowedAt=None)
-    got = workers.release_of(srv, link)
-    assert (got.state, got.published, got.notice("doe-parents")) == (workers.READY, None, None)
 
 
 def test_a_worker_that_starts_but_isnt_ready_is_stopped(tmp_path):

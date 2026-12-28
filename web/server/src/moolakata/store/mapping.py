@@ -222,6 +222,7 @@ def map_all() -> None:
     _counted(lk.LinkSent, links.LinkSent)
     _counted(lk.LinkFile, links.LinkFile)
     _versioned(lk.LinkColor, links.LinkColor)
+    _counted(lk.Release, links.Release)  # downloads through Courier, in the background
     _counted(Secret, core.Secret)
     _map(TaskRun, core.TaskRun)
     _counted(QueuedEmail, core.QueuedEmail)

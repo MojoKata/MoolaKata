@@ -68,7 +68,7 @@ answers keep the API's camelCase fields.
     `Import`, `ImportLeftOut`, `Instrument`, `Link`, `LinkFile`, `LinkSent`,
     `LinkedItem`, `Lot`, `OneTimeToken`, `OptionContract`, `Person`, `PersonShare`,
     `PortfolioShare`, `Price`, `PriceSource`, `ProjectionShare`, `QueuedEmail`, `Quote`,
-    `Receipt`, `ReceiptLine`, `ReceiptLink`, `RecoveryCode`, `Secret`, `Session`, `Setting`,
+    `Receipt`, `ReceiptLine`, `ReceiptLink`, `RecoveryCode`, `Release`, `Secret`, `Session`, `Setting`,
     `SignupRequest`, `TaxBookChange`, `TaxBookShare`, `Transaction`, `TransferMatch`,
     `User`, `WalletAddress`, `WashSale`. The version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
@@ -195,6 +195,7 @@ and each prefix is unique.
 | RcLnk  | ReceiptLink      | What a receipt is attached to: a transaction, an account, an item, a gift, a donation.                |
 | Rcpt   | Receipt          | An uploaded file, encrypted on disk, with a date, an amount and what it is attached to.               |
 | Recon  | Reconciliation   | A statement's closing date and balance, ticked off against the transactions.                          |
+| Rels   | Release          | A release a linked copy's worker runs: its version, architecture, build digest, whether attested, and its upload or download. |
 | Rltn   | Relationship     | A dated link between two people: spouse, couple, child, friend, colleague, family.                    |
 | Rmbrs  | Reimbursement    | A deposit paired with reimbursable spending: how much of it pays that spending back.                 |
 | RsPrd  | ResidencePeriod  | One person's span of a home as their main home, for each person's years lived in at its sale.         |
@@ -404,7 +405,7 @@ ever read for them.
    | share (its share kind) | each shareable kind's share table, `<Table>Share` (`AccountShare`, …), made from its root's declaration | generated: whoever holds `shareable` on its item reads and changes it; its grantee reads it, directly or through a group |
    | rule (its share kind, for a root) | `TaxBook`, `Person` (roots with rules of their own); `GiftPlan`, `Receipt`, `ReceiptLink`, `Tag`, `Gift`, `Donation`, `Organization`, `Reimbursement`, `TransferMatch`, `Relationship`, `WashSale`, `Alert`, `ImportMapping`, `StatementLayout`, `TaxBookFiler`, `Activity`, `User`, `Group`, `LinkedItem` | written by hand in `store/access_views.py`, one function each, citing its requirement |
    | per-user (its user column) | `AccessToken`, `AlertState`, `BudgetReviewViewer`, `CountedAccount`, `LinkColor`, `TypedPrice`, `WatchedInstrument`, `Rule`, `AssumptionSet`, `UserTimeZone`, `Connection` | generated: its user's alone, `writable` and `deletable`; `Connection` also `configurable` (its credentials) |
-   | admin | `Setting`, `PriceSource`, `Connector`, `Courier`, `CourierCredential`, `Link`, `LinkFile`, `LinkSent`, `QueuedEmail`, `SignupRequest` | generated: every admin holds everything; no one else reads it |
+   | admin | `Setting`, `PriceSource`, `Connector`, `Courier`, `CourierCredential`, `Link`, `LinkFile`, `LinkSent`, `QueuedEmail`, `Release`, `SignupRequest` | generated: every admin holds everything; no one else reads it |
    | relation | the many-to-many tables (§1.2) | none: a query asks for one side's records and joins that side's view, and the other side's when it returns both |
    | household | `Category`, `Instrument`, `ModelFigure`, `OptionContract`, `Price`, `Quote`, `TaxFigure` | none: every signed-in user reads it |
    | server | `Secret`, `TaskRun`, `DataVersion`, `Session`, `RecoveryCode`, `OneTimeToken` | none: only the server's own code reads it |
@@ -654,6 +655,7 @@ Each table's default, by the table's name:
 | RecoveryCode          | `createdAt`, `id`                           |
 | Reimbursement         | `createdAt`, `id`                           |
 | Relationship          | `relation`, `fromDate`, `id`                |
+| Release               | `-createdAt`, `-id`                         |
 | ResidencePeriod       | `fromDate`, `id`                            |
 | Rule                  | `position`, `createdAt`, `id`               |
 | RuleTags              | `createdAt`, `ruleId`, `tagId`              |

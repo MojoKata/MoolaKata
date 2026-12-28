@@ -64,11 +64,17 @@ def test_a_linked_server_answers_a_signed_call_and_signs_its_answer(pair):
     assert hi["fingerprint"] == keys.fingerprint(kb) and hi["protocol"] == 1
     # Unsigned, so it names no release (S13.6): the version rides on signed answers.
     assert set(hi) == {"protocol", "fingerprint", "key"}
-    out = client.call(a, url_b, kb, "/link/v1/ping")
+    a.build, b.build = "a" * 64, "b" * 64
+    try:
+        out = client.call(a, url_b, kb, "/link/v1/ping")
+    finally:
+        a.build = b.build = None
     assert out["state"] == "active"
+    assert out["build"] == "b" * 64, "its build beside its version (link-protocol.md §3.1)"
     with b.db.read(unscoped="test") as s:
         row = s.query(Link).one()
         assert row.lastOkAt is not None and row.peerVersion == a.version
+        assert row.peerBuild == "a" * 64, "the caller's, from MK-Link-Build"
         assert row.peerProtocol == 1, "the protocol its call spoke (link-protocol.md §5.4)"
 
 

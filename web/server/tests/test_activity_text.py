@@ -139,15 +139,23 @@ def test_an_unlock_names_the_master_keys_fingerprint():
 
 
 @pytest.mark.parametrize(
-    ("dev", "said"),
-    [(False, "MoolaKata 1.6.0"), (True, "a dev build of MoolaKata 1.6.0-dev")],
+    ("attested", "said"),
+    [(True, "version 1.6.0 (attested)"), (False, "version 1.6.0-dev (not attested)")],
 )
-def test_a_release_uploaded_names_it_and_whether_it_is_a_dev_build(dev, said):
-    """S11.8: each release uploaded for a copy, by whom and whether it is a dev build."""
-    version = "1.6.0-dev" if dev else "1.6.0"
+def test_a_release_uploaded_names_it_and_whether_it_is_attested(attested, said):
+    """S11.8: each release uploaded for a copy, by whom and whether it is attested, never by
+    the product's name."""
+    version = "1.6.0" if attested else "1.6.0-dev"
     got = _entry("link.release-uploaded", actor="usr_jane", kind_of="link", about="lnk_1",
-                 version=version, dev=dev)  # fmt: skip
+                 version=version, attested=attested)  # fmt: skip
     assert got == f"Jane uploaded {said} for the linked copy from Oak Street"
+
+
+def test_a_release_removed_names_it_and_its_architecture():
+    """S11.8: an admin's removal of a release from the repository."""
+    got = _entry("release.removed", actor="usr_jane", version="1.6.0", arch="arm64",
+                 attested=True)  # fmt: skip
+    assert got == "Jane removed version 1.6.0 (attested) for arm64 from the releases"
 
 
 def test_a_kind_without_words_reads_as_its_actor_and_kind():
@@ -162,7 +170,8 @@ RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "finger
             "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",
             "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],
             "note": "Bank fee refunded", "granteeKind": "user", "granteeId": "usr_jo",
-            "version": "1.6.0", "dev": False}  # fmt: skip
+            "version": "1.6.0", "attested": True,
+            "arch": "amd64"}  # fmt: skip
 
 
 @pytest.mark.parametrize("kind", sorted(TEXT))

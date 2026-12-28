@@ -2,11 +2,13 @@
 each link's copy, whether it can run here, the workers themselves, the changes they apply and
 the linked window reverse-proxied to them.
 
-1. **Its release** is the source's, as its exchanges name it (`Link.peerVersion`). This
-   server's own release needs nothing fetched: its worker runs this server's own code. Any
-   other runs from its bundle (`releases.catalog`), once the admin has allowed downloads for
-   the link (S11.10.2), however old, if it was published. One published more than 12 months
-   ago is still drawn, with a notice asking its source to update (S11.10.5).
+1. **Its release** is the source's, as its exchanges name it (`Link.peerVersion`, and its
+   build digest `Link.peerBuild`). This server's own release needs nothing fetched: its worker
+   runs this server's own code. Any other runs from the entry of the repository of releases
+   whose build is the source's (`releases.catalog`): uploaded by an admin, or downloaded once
+   the admin has allowed downloads for the link (S11.10.2), however old, if it was published.
+   One published more than 12 months ago is still drawn, with a notice asking its source to
+   update (S11.10.5).
 2. **Taking data**: a copy takes everything its pulls bring into its inbox, whether or not it
    is unlocked or a worker can run its release yet (S11.9.5, S11.10.4); the inbox is applied
    once both hold (`changes.apply`). Only an inbox at its cap takes no data: its exchanges
@@ -14,8 +16,8 @@ the linked window reverse-proxied to them.
    §4.4.6), and the first exchange after its inbox is applied carries on from the last change
    it took. `blocked` is what the exchange asks, and the sync state says what is needed:
    *inbox full:* and each step still missing (S11.9.5.4, S12.10.6).
-3. **A worker** serves every link whose source runs its release, sandboxed (`worker.py`),
-   even this server's own; it starts when one of those copies is viewed or has changes to
+3. **A worker** serves every link whose copy its entry draws, sandboxed (`worker.py`), even
+   this server's own release's; it starts when one of those copies is viewed or has changes to
    apply while unlocked, is handed the copy's database key and private key then, and stops
    once none of its copies is open (S11.10.1). The copy is its alone: this server opens none
    of its tables, changes or files.
@@ -63,6 +65,9 @@ NO_CONSENT = "no-consent"
 DOWNLOADING = "downloading"
 UNPUBLISHED = "unpublished"
 FAILED = "failed"
+# Its version is here, or could be fetched, but not the build its source runs: an unattested
+# build of a published version, or a source that reports no build (S11.10.2).
+OTHER_BUILD = "other-build"
 
 
 @dataclass(frozen=True)
@@ -74,16 +79,18 @@ class Release:
     why: str | None = None  # for a failed fetch, its reason
     # Its date, when its attestation entered the transparency log (S11.10.3), once known.
     published: dt.datetime | None = None
-    # A dev build an admin uploaded for this link's copy (S11.10.2.3): who, and when.
+    # Drawn by an unattested build an admin uploaded (S11.10.2.3): who, and when.
     dev: dict | None = None
+    # The repository's entry that draws it; None for this server's own release.
+    entry: str | None = None
 
     @property
     def ready(self) -> bool:
         return self.state == READY
 
     def missing(self) -> str | None:
-        """What the window says is missing (S12.10.6), after *… runs MoolaKata 1.6, which this
-        server can't show yet: *; None when it is ready. Upload is named as a way to supply
+        """What the window says is missing (S12.10.6), after *… runs version 1.6, which this
+        server cannot show yet: *; None when it is ready. Upload is named as a way to supply
         it wherever a download is not (S11.10.2.2)."""
         return {
             READY: None,
@@ -91,6 +98,8 @@ class Release:
             DOWNLOADING: "downloading it",
             UNPUBLISHED: "it is not a published release: upload its build in Settings › Linked "
             "Servers",
+            OTHER_BUILD: "it runs a build this server does not have: upload that build in "
+            "Settings › Linked Servers",
             FAILED: f"it could not be fetched: {self.why}"
             if self.why
             else "it could not be fetched",
@@ -98,11 +107,11 @@ class Release:
 
     def step(self) -> str | None:
         """What the sync line names as missing at the inbox's cap (S11.10.4), the release by
-        its version: *allow downloads or upload MoolaKata 1.6 in Settings › Linked Servers*."""
-        where = f"MoolaKata {self.version} in Settings › Linked Servers"
+        its version: *allow downloads or upload version 1.6 in Settings › Linked Servers*."""
+        where = f"version {self.version} in Settings › Linked Servers"
         if self.state == NO_CONSENT:
             return f"allow downloads or upload {where}"
-        if self.state == UNPUBLISHED:
+        if self.state in (UNPUBLISHED, OTHER_BUILD):
             return f"upload {where}"
         if self.state == FAILED:
             return f"{self.missing()}; upload {where}"
@@ -114,31 +123,47 @@ class Release:
         if self.published is None or not catalog.too_old(self.published, clock.today()):
             return None
         when = self.published.strftime("%B %Y")
-        return f"{peer_name or 'It'} runs MoolaKata {self.version} from {when}: ask them to update"
+        return f"{peer_name or 'It'} runs version {self.version} from {when}: ask them to update"
+
+
+def own_release(srv, version: str | None, build: str | None) -> bool:
+    """Whether a source on `version` and `build` runs this server's own release, which this
+    server's own code draws (S11.10.5): the same version, and the same build where both report
+    one. A server built outside the release workflow reports none, so two of them on one
+    version are taken as one release, as nothing tells their builds apart."""
+    if not version or version != srv.version:
+        return False
+    own = getattr(srv, "build", None)
+    return own is None or build is None or own == build
 
 
 def release_of(srv, link, version: str | None = None) -> Release:
     """The release drawing this link's copy (`version`, else the one its source last named),
-    and whether a worker can run it (S11.10.4)."""
+    and whether a worker can run it (S11.10.4): the repository's entry whose build is the
+    source's, else what is missing."""
     version = version or link.peerVersion
-    if not version or version == srv.version:
+    build = getattr(link, "peerBuild", None) if version == link.peerVersion else None
+    if not version or own_release(srv, version, build):
         # This server's own: its own code draws it, with nothing to fetch.
         return Release(version, READY)
     data_dir = srv.config.data_dir
-    dev = catalog.dev_build(data_dir, link.id, version)
-    if dev is not None:
-        # Uploaded knowingly for this link's copy alone (S11.10.2.3).
-        return Release(version, READY, dev=dev)
-    if not published_kind(version) or this_arch() is None:
+    if this_arch() is None:
         return Release(version, UNPUBLISHED)
-    if catalog.installed(data_dir, version):
-        # Its log time as it was installed, else as last known.
-        at = (
-            _when((_installed(data_dir, version) or {}).get("publishedAt"))
-            or (catalog.known_date(data_dir, version)[0])
-        )
-        return Release(version, READY, published=at)
+    with srv.db.read(unscoped="links.workers: release") as s:
+        there = catalog.entry_of(s, version)
+        if catalog.matches(there, build, link.id):
+            if there.attested:
+                return Release(version, READY, published=there.publishedAt, entry=there.id)
+            dev = {"by": there.byId, "at": there.createdAt, "published": published_kind(version)}
+            return Release(version, READY, dev=dev, entry=there.id)
+        held = there is not None and there.attested
+    if not published_kind(version):
+        return Release(version, UNPUBLISHED)
     at, asked = catalog.known_date(data_dir, version)
+    if held or build is None:
+        # The published build is here, or nothing tells which build it runs: only an upload
+        # of its own build draws it.
+        return Release(version, OTHER_BUILD, published=at)
     if asked and at is None:
         return Release(version, UNPUBLISHED)
     if link.downloadsAllowedAt is None:
@@ -151,22 +176,6 @@ def release_of(srv, link, version: str | None = None) -> Release:
 
 
 release = release_of
-
-
-def _when(text):
-    try:
-        return dt.datetime.fromisoformat(text)
-    except TypeError, ValueError:
-        return None
-
-
-def _installed(data_dir: Path, version: str) -> dict | None:
-    try:
-        return json.loads(
-            (catalog.folder(data_dir, version, this_arch()) / "installed.json").read_text()
-        )
-    except OSError, ValueError, TypeError:
-        return None
 
 
 def at_cap(data_dir: Path, link_id: str) -> bool:
@@ -202,14 +211,13 @@ def blocked(srv, link) -> str | None:
 def ahead(srv, link) -> bool:
     """Fetch the link's release now if it isn't here and may be fetched, so its worker is
     ready before the first change in its schema is applied (S11.10.3); once it is, what waits
-    in the copy's inbox is applied (S11.10.4). A dev build uploaded for the link goes once its
-    source runs another release (S11.10.2.3)."""
+    in the copy's inbox is applied (S11.10.4). Only a source that names its build is fetched
+    for: the published bundle draws no other."""
     version = link.peerVersion
-    if version and catalog.forget_dev(srv.config.data_dir, link.id, keep=version):
-        workers(srv).forget_dev(link.id)
     if (
         not version
-        or version == srv.version
+        or link.peerBuild is None
+        or own_release(srv, version, link.peerBuild)
         or link.downloadsAllowedAt is None
         or link.state not in ("active", "paused")
         or not published_kind(version)
@@ -223,52 +231,39 @@ def ahead(srv, link) -> bool:
 
         apply_waiting(srv, link_id)
 
-    return catalog.fetch_soon(srv, version, done)
+    return catalog.fetch_soon(srv, version, done, link_id)
 
 
-def _place(srv, version: str, dev_link: str | None) -> Path:
-    """Where a release is installed: the published one's folder, or the dev build uploaded for
-    `dev_link`'s copy (S11.10.2.3)."""
-    arch = this_arch() or ""
-    if dev_link is not None:
-        return catalog.dev_folder(srv.config.data_dir, dev_link, version, arch)
-    return catalog.folder(srv.config.data_dir, version, arch)
-
-
-def command(srv, version: str | None, dev_link: str | None = None) -> list[str] | None:
-    """How a worker for `version` is started: this server's own code for its own release; an
-    installed release's own packages alone on its path otherwise, a dev build's for the link
-    it was uploaded for; None when it isn't here."""
-    if not version or version == srv.version:
+def command(srv, version: str | None, entry: str | None = None) -> list[str] | None:
+    """How a worker for `version` is started: this server's own code for its own release; the
+    repository entry's own packages alone on its path otherwise; None when it isn't here."""
+    if entry is None:
         return [sys.executable, "-I", "-m", "moolakata.links.worker"]
-    site = _place(srv, version, dev_link) / "site"
-    if dev_link is not None:
-        if catalog.dev_build(srv.config.data_dir, dev_link, version) is None:
-            return None
-    elif not catalog.installed(srv.config.data_dir, version):
+    place = catalog.folder(srv.config.data_dir, entry)
+    if not (place / "installed.json").is_file():
         return None
     # -S: not this server's packages, only the release's own; the path is ours, not input's.
     boot = (
         "import sys, runpy; sys.path.insert(0, sys.argv[1]); "
         "runpy.run_module('moolakata.links.worker', run_name='__main__', alter_sys=True)"
     )
-    return [sys.executable, "-I", "-S", "-c", boot, str(site)]
+    return [sys.executable, "-I", "-S", "-c", boot, str(place / "site")]
 
 
-def pages_of(srv, version: str | None, dev_link: str | None = None) -> dict:
+def pages_of(srv, version: str | None, entry: str | None = None) -> dict:
     """Where a worker for `version` finds its release's pages, and that release: this server's
-    own for its own release, the bundle's `ui/` for an installed one (S11.10.1)."""
+    own for its own release, the entry's `ui/` for another (S11.10.1)."""
     from .. import paths
 
-    if not version or version == srv.version:
+    if entry is None:
         return {"ui": str(paths.UI), "version": srv.version}
-    return {"ui": str(_place(srv, version, dev_link) / "ui"), "version": version}
+    return {"ui": str(catalog.folder(srv.config.data_dir, entry) / "ui"), "version": version}
 
 
-def worker_key(version: str, dev_link: str | None = None) -> str:
-    """A worker's key among this server's: its release, or a dev build's own, one per link it
-    was uploaded for (S11.10.2.3)."""
-    return version if dev_link is None else f"{version} dev {dev_link}"
+def worker_key(version: str, entry: str | None = None) -> str:
+    """A worker's key among this server's: its entry in the repository of releases, one worker
+    for every copy it draws, or this server's own release's."""
+    return entry if entry is not None else f"own {version}"
 
 
 class Worker(_Pipe):
@@ -341,40 +336,38 @@ class Worker(_Pipe):
 
 
 class Workers:
-    """The workers this server runs, one for each release its copies' sources run."""
+    """The workers this server runs, one for each release its copies are drawn by."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.by_release: dict[str, Worker] = {}
 
-    def get(self, srv, version: str, link_id: str, dev: bool = False) -> Worker | None:
-        """The worker for `version`, made able to reach this link's copy: started again with
-        its copies' own and hand-off folders, and no more of them (S11.10.1), when the link is
-        new to it or its folders were made again, as its sandbox's folders are fixed at start.
-        A dev build's (`dev`) is the link's own, never shared (S11.10.2.3)."""
+    def get(self, srv, version: str, link_id: str, entry: str | None = None) -> Worker | None:
+        """The worker for `version` (the repository's `entry`, None for this server's own
+        release), made able to reach this link's copy: started again with its copies' own and
+        hand-off folders, and no more of them (S11.10.1), when the link is new to it or its
+        folders were made again, as its sandbox's folders are fixed at start."""
         wanted = copy_folders(srv.config.data_dir, link_id)
-        dev_link = link_id if dev else None
-        key = worker_key(version, dev_link)
+        key = worker_key(version, entry)
         with self.lock:
             w = self.by_release.get(key)
             if w is not None and w.folders.get(link_id) == wanted:
                 return w
-            argv = command(srv, version, dev_link)
+            argv = command(srv, version, entry)
             if argv is None:
                 return None
             folders = dict(w.folders) if w is not None else {}
             folders[link_id] = wanted
             if w is not None:
                 w.stop()
-            w = self.by_release[key] = Worker(argv, folders, pages_of(srv, version, dev_link))
+            w = self.by_release[key] = Worker(argv, folders, pages_of(srv, version, entry))
             return w
 
-    def forget_dev(self, link_id: str) -> None:
-        """The link's dev builds' workers stopped: a build removed (S11.10.2.3)."""
+    def forget_release(self, entry: str) -> None:
+        """An entry's worker stopped: the entry replaced or removed (S11.10.2)."""
         with self.lock:
-            gone = [k for k in self.by_release if k.endswith(f" dev {link_id}")]
-            stopped = [self.by_release.pop(k) for k in gone]
-        for w in stopped:
+            w = self.by_release.pop(entry, None)
+        if w is not None:
             w.stop()
 
     def forget(self, link_id: str) -> None:
@@ -456,7 +449,7 @@ def opened(srv, link) -> Worker:
     o = srv.copies.get(link.id, for_person=False)
     if o is None or o.db_key is None:
         raise WindowError(423, "copy-locked", "This household's copy is locked.")
-    w = workers(srv).get(srv, r.version or srv.version, link.id, dev=r.dev is not None)
+    w = workers(srv).get(srv, r.version or srv.version, link.id, r.entry)
     if w is None:
         raise WindowError(409, "cant-show", Release(r.version, DOWNLOADING).missing())
     if link.id not in w.opened:

@@ -40,6 +40,9 @@ Link = record(
     Column("lastError", Text),
     Column("failingSince", UtcTimestamp),
     Column("peerVersion", Text),
+    # The build the peer runs, beside its version: its bundle's manifest digest, none for a
+    # server built outside the release workflow (S11.10.2, link-protocol.md §3.1).
+    Column("peerBuild", Text),
     Column("peerProtocol", Integer),
     Column("endedAt", UtcTimestamp),
     # Paused for a duration: it resumes on its own then (S11.7.2).
@@ -223,3 +226,32 @@ LinkColor = record(
     sortings={"default": ("createdAt", "id")},
 )
 unique_live(LinkColor, "userId", "linkId")
+
+# The repository of releases linked copies' workers run (S11.10.2): one entry per release and
+# architecture, its build digest (the SHA-256 of its bundle's manifest, S17.10.2), whether its
+# attestation checked, and where it came from: an admin's upload (who) or a download through
+# Courier. Its files live under releases/<id>/. Kept until an admin removes it (S11.7.5).
+Release = record(
+    "Release",
+    "Rels",
+    Column("release", Text, nullable=False),  # its version: 1.6.0, 1.6.0-dev
+    Column("arch", Text, nullable=False),
+    Column("build", Text, nullable=False),
+    Column("attested", Boolean, nullable=False),
+    # When its attestation entered the transparency log (S11.10.3): an attested entry's alone.
+    Column("publishedAt", UtcTimestamp),
+    Column("source", Text, nullable=False),  # upload or download
+    Column("byId", Text, ForeignKey("User.id")),  # who uploaded it
+    # The link it was uploaded or downloaded for: the only one an entry serves whose source
+    # reports no build (S11.10.2.3).
+    Column("linkId", Text, ForeignKey("Link.id", ondelete="SET NULL")),
+    CheckConstraint("source IN ('upload', 'download')", name="source"),
+    CheckConstraint("(source = 'upload') = (\"byId\" IS NOT NULL)", name="uploaded_by"),
+    CheckConstraint('attested = ("publishedAt" IS NOT NULL)', name="attested_at"),
+    CheckConstraint("source = 'upload' OR attested", name="download_attested"),
+    CheckConstraint("length(build) = 64", name="build"),
+    seen=Seen.admin(),
+    not_figures="the releases linked copies are drawn by",
+    sortings={"default": ("-createdAt", "-id")},
+)
+unique_live(Release, "release", "arch")

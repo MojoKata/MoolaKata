@@ -8,6 +8,9 @@ wheels/<name>.whl      MoolaKata's own wheel and every dependency's, for that ar
 ui/…                   the release's pages, as its image serves them
 ```
 
+The SHA-256 of `manifest.json`'s bytes is the bundle's **build digest** (S11.10.2): what a link
+names a release's build by, and the image built with the bundle records as its own.
+
 `make` builds it (the release workflow, through `python -m moolakata.releases.bundle`); `install`
 puts a bundle already checked against its attestation (`attest.py`) in a folder of its own:
 each wheel unpacked into `site/`, the pages into `ui/`, nothing run on the way in. Every member
@@ -101,12 +104,28 @@ def _read_manifest(tar: tarfile.TarFile) -> dict:
 
 def manifest_of(path: Path) -> dict:
     """A bundle's manifest, read before anything is unpacked, so an upload is refused for the
-    release and architecture it names (S11.10.2.3). Raises BundleError."""
+    release and architecture it names (S11.10.2.3), with its build digest under `build`.
+    Raises BundleError."""
     try:
         with tarfile.open(path, "r:") as tar:
-            return _read_manifest(tar)
+            manifest = _read_manifest(tar)
+            manifest["build"] = _build(tar)
+            return manifest
     except tarfile.TarError:
         raise BundleError("it is not a MoolaKata release bundle") from None
+
+
+def _build(tar: tarfile.TarFile) -> str:
+    """The build digest: the SHA-256 of the manifest's bytes as the bundle holds them, which
+    name every wheel by its hash (S17.10.2). The bundle is made the same from the same inputs,
+    so the image built with it from one checkout records the same digest."""
+    f = tar.extractfile(MANIFEST)
+    return hashlib.sha256(f.read(1 << 20) if f else b"").hexdigest()
+
+
+def build_of(path: Path) -> str:
+    """A bundle's build digest. Raises BundleError."""
+    return manifest_of(path)["build"]
 
 
 def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
@@ -195,13 +214,18 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     """`python -m moolakata.releases.bundle make OUT VERSION ARCH WHEELS LOCK UI`, as the
-    release workflow builds each architecture's bundle."""
+    release workflow builds each architecture's bundle; `... build BUNDLE`, its build digest,
+    which the Dockerfile writes into the image built with it (S17.10.2)."""
     p = argparse.ArgumentParser(prog="python -m moolakata.releases.bundle")
     sub = p.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("make")
     for arg in ("out", "version", "arch", "wheels", "lock", "ui"):
         m.add_argument(arg)
+    sub.add_parser("build").add_argument("bundle")
     a = p.parse_args(argv)
+    if a.cmd == "build":
+        print(build_of(Path(a.bundle)))
+        return 0
     path = make(Path(a.out), a.version, a.arch, Path(a.wheels), Path(a.lock), Path(a.ui))
     print(path)
     return 0

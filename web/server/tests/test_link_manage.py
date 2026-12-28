@@ -948,6 +948,13 @@ def _directory(srv) -> dict:
 PEERS = {"household": {"serverName": "Lees", "name": "The Lees"}, "users": [KIM]}
 
 
+def _set_row(srv, link_id: str, **values) -> None:
+    with srv.db.tx(unscoped="test") as s:
+        row = s.get(Link, link_id)
+        for k, v in values.items():
+            setattr(row, k, v)
+
+
 def _answer(state: str = "active", **more) -> dict:
     if state == "paused":  # a peer paused there answers its removals alone (§4.3.6)
         return {"state": state, "have": 0, "wantFull": False, "registryOnly": True, **more}
@@ -1081,6 +1088,49 @@ def test_a_peers_version_is_the_one_its_last_answer_named(server, peer):
     assert _row(server, link_id).peerVersion == "1.0.0"
     manage.exchange(server, link_id)
     assert _row(server, link_id).peerVersion == "1.0.0"
+
+
+def test_a_peers_build_is_named_with_its_version_and_kept_only_beside_it(server, peer):
+    """S11.10.2, link-protocol.md §3.1: the build an answer names beside its version is the
+    peer's; a version named with none, or with no digest, is a build none is known of; an
+    answer naming no version keeps both."""
+    link_id = _link(server, peerVersion="0.9.0")
+    peer.answer = _exchanges(
+        _answer(version="1.0.0", build="a" * 64),
+        _answer(),
+        _answer(version="1.1.0", build="not a digest"),
+        _answer(version="1.2.0"),
+    )
+    manage.exchange(server, link_id)
+    assert (_row(server, link_id).peerVersion, _row(server, link_id).peerBuild) == (
+        "1.0.0",
+        "a" * 64,
+    )
+    manage.exchange(server, link_id)
+    assert _row(server, link_id).peerBuild == "a" * 64, "no version named: as before"
+    manage.exchange(server, link_id)
+    assert (_row(server, link_id).peerVersion, _row(server, link_id).peerBuild) == ("1.1.0", None)
+    _set_row(server, link_id, peerBuild="c" * 64)
+    manage.exchange(server, link_id)
+    assert (_row(server, link_id).peerVersion, _row(server, link_id).peerBuild) == ("1.2.0", None)
+
+
+def test_an_exchange_answered_here_names_this_servers_build_and_keeps_the_callers(server):
+    """link-protocol.md §3.1, §4.3.3: the answer names this server's build beside its version,
+    and the caller's, from its call, is kept beside the caller's version."""
+    link_id = _link(server, peerVersion="0.9.0")
+    server.build = "d" * 64
+    try:
+        out = manage.answer_exchange(server, _row(server, link_id), PEERS, "1.2.0", 1, "e" * 64)
+    finally:
+        server.build = None
+    assert (out["version"], out["build"]) == (server.version, "d" * 64)
+    assert (_row(server, link_id).peerVersion, _row(server, link_id).peerBuild) == (
+        "1.2.0",
+        "e" * 64,
+    )
+    assert "build" not in manage.answer_exchange(server, _row(server, link_id), PEERS, None, 1)
+    assert _row(server, link_id).peerBuild == "e" * 64, "no version named: as before"
 
 
 @pytest.mark.parametrize("unread", [None, "2", True, 2.0])
