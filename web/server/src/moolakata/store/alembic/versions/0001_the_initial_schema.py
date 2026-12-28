@@ -485,6 +485,131 @@ def upgrade() -> None:
         )
 
     op.create_table(
+        "Courier",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("state", sa.Text(), nullable=False),
+        sa.Column("codeHash", sa.Text(), nullable=True),
+        sa.Column("codeExpiresAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("courierKey", sa.Text(), nullable=True),
+        sa.Column("certificate", sa.Text(), nullable=True),
+        sa.Column("sealingKey", sa.Text(), nullable=True),
+        sa.Column("sealingSignature", sa.Text(), nullable=True),
+        sa.Column("pairedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("pairedById", sa.Text(), nullable=False),
+        sa.Column("confirmedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("confirmedById", sa.Text(), nullable=True),
+        sa.Column("endedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("endedById", sa.Text(), nullable=True),
+        sa.Column("lastHeardAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("locked", sa.Boolean(), server_default=sa.text("1"), nullable=False),
+        sa.Column("courierVersion", sa.Text(), nullable=True),
+        sa.Column("protocol", sa.Integer(), nullable=True),
+        sa.Column("jobs", sa.Text(), server_default=sa.text("'{}'"), nullable=False),
+        sa.Column("keyHandedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("wrongKey", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("lastError", sa.Text(), nullable=True),
+        sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
+        sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("deleted", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("deletedById", sa.Text(), nullable=True),
+        sa.CheckConstraint("id GLOB 'Cour_*' AND length(id) = 31", name=op.f("ck_Courier_id")),
+        sa.CheckConstraint(
+            "state IN ('pairing', 'paired', 'ended')", name=op.f("ck_Courier_state")
+        ),
+        sa.CheckConstraint(
+            '("confirmedAt" IS NULL) = ("confirmedById" IS NULL)',
+            name=op.f("ck_Courier_confirmed_by"),
+        ),
+        sa.CheckConstraint(
+            '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Courier_deleted_by")
+        ),
+        sa.CheckConstraint(
+            '("endedAt" IS NULL) = ("endedById" IS NULL)', name=op.f("ck_Courier_ended_by")
+        ),
+        sa.CheckConstraint(
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_Courier_deleted_at")
+        ),
+        sa.ForeignKeyConstraint(
+            ["confirmedById"], ["User.id"], name=op.f("fk_Courier_confirmedById_User")
+        ),
+        sa.ForeignKeyConstraint(
+            ["deletedById"], ["User.id"], name=op.f("fk_Courier_deletedById_User")
+        ),
+        sa.ForeignKeyConstraint(["endedById"], ["User.id"], name=op.f("fk_Courier_endedById_User")),
+        sa.ForeignKeyConstraint(
+            ["pairedById"], ["User.id"], name=op.f("fk_Courier_pairedById_User")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_Courier")),
+        sqlite_with_rowid=False,
+    )
+    with op.batch_alter_table("Courier", schema=None) as batch_op:
+        batch_op.create_index(
+            "ux_Courier_courierKey",
+            ["courierKey"],
+            unique=True,
+            sqlite_where=sa.text("NOT deleted"),
+        )
+
+    op.create_table(
+        "CourierCredential",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("courierId", sa.Text(), nullable=False),
+        sa.Column("setting", sa.Text(), nullable=False),
+        sa.Column("host", sa.Text(), nullable=False),
+        sa.Column("sealedBox", sa.Text(), nullable=True),
+        sa.Column("sealedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("sealedById", sa.Text(), nullable=False),
+        sa.Column("setAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("setById", sa.Text(), nullable=True),
+        sa.Column("problem", sa.Text(), nullable=True),
+        sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
+        sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("deleted", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("deletedById", sa.Text(), nullable=True),
+        sa.CheckConstraint(
+            "id GLOB 'CrCrd_*' AND length(id) = 32", name=op.f("ck_CourierCredential_id")
+        ),
+        sa.CheckConstraint(
+            '("setAt" IS NULL) = ("setById" IS NULL)', name=op.f("ck_CourierCredential_set_by")
+        ),
+        sa.CheckConstraint(
+            '("deletedAt" IS NULL) = ("deletedById" IS NULL)',
+            name=op.f("ck_CourierCredential_deleted_by"),
+        ),
+        sa.CheckConstraint(
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_CourierCredential_deleted_at")
+        ),
+        sa.ForeignKeyConstraint(
+            ["courierId"],
+            ["Courier.id"],
+            name=op.f("fk_CourierCredential_courierId_Courier"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["deletedById"], ["User.id"], name=op.f("fk_CourierCredential_deletedById_User")
+        ),
+        sa.ForeignKeyConstraint(
+            ["sealedById"], ["User.id"], name=op.f("fk_CourierCredential_sealedById_User")
+        ),
+        sa.ForeignKeyConstraint(
+            ["setById"], ["User.id"], name=op.f("fk_CourierCredential_setById_User")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_CourierCredential")),
+        sqlite_with_rowid=False,
+    )
+    with op.batch_alter_table("CourierCredential", schema=None) as batch_op:
+        batch_op.create_index(
+            "ux_CourierCredential_courierId_setting",
+            ["courierId", "setting"],
+            unique=True,
+            sqlite_where=sa.text("NOT deleted"),
+        )
+
+    op.create_table(
         "GiftPlan",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("occasion", sa.Text(), nullable=False),

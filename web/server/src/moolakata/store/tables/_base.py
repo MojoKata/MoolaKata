@@ -204,11 +204,16 @@ def record(
     seen: Seen,
     sortings: dict,
     counters: tuple[str, ...] = (),
+    not_figures: str | None = None,
 ) -> Table:
     """A table of records with a prefixed id (schema.md §2) and soft deletes (§4); `counters`
     are its counters besides `version`, each named for what it counts; `sortings` the orders
-    it is listed in, a `default` among them (§9)."""
+    it is listed in, a `default` among them (§9); `not_figures` why no figure is worked out
+    from it, so its writes leave the data version where it is (§8)."""
     length = len(prefix) + 1 + 26
+    info = {"prefix": prefix, "softDelete": True, "seen": seen, "sortings": declare(sortings)}
+    if not_figures:
+        info["notFigures"] = not_figures
     return Table(
         name,
         metadata,
@@ -218,7 +223,7 @@ def record(
         *soft_delete(),
         CheckConstraint(f"id GLOB '{prefix}_*' AND length(id) = {length}", name="id"),
         sqlite_with_rowid=False,
-        info={"prefix": prefix, "softDelete": True, "seen": seen, "sortings": declare(sortings)},
+        info=info,
     )
 
 
