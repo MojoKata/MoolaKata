@@ -116,6 +116,10 @@ def test_every_provider_is_registered_by_its_name_with_its_key_bound_to_its_firs
     assert PROVIDERS["cboe"] is Cboe and PROVIDERS["tiingo"] is Tiingo
     assert Tiingo.setting() == "priceKey:tiingo" and Tiingo.key_host() == "api.tiingo.com"
     assert Massive.key_host() == "api.polygon.io"
+    # Each reads its closes its own way: a source without would raise at its first read.
+    assert all(cls.closes is not Provider.closes for cls in PROVIDERS.values())
+    with pytest.raises(NotImplementedError):
+        Provider(Net((200, {})), None).closes(Ref("AAA", "equity"), d(2026, 10, 1), TUESDAY.date())
     try:
         assert register(Plain) is Plain and PROVIDERS["plain"] is Plain
     finally:

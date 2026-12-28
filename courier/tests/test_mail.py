@@ -26,7 +26,7 @@ class FakeSmtp(socketserver.StreamRequestHandler):
     def handle(self):
         srv = self.server
         say = lambda line: self.wfile.write(line.encode() + b"\r\n")  # noqa: E731
-        say("220 fake ESMTP")
+        say(srv.replies.get("GREETING", "220 fake ESMTP"))
         while line := self.rfile.readline():
             verb = line.decode().strip().split(" ")[0].upper()
             srv.verbs.append(verb)
@@ -37,7 +37,10 @@ class FakeSmtp(socketserver.StreamRequestHandler):
             elif verb == "RCPT":
                 say(srv.replies.get("RCPT", "250 2.1.5 ok"))
             elif verb == "DATA":
-                say("354 go on")
+                go = srv.replies.get("GO", "354 go on")
+                say(go)
+                if not go.startswith("354"):
+                    continue
                 body = b""
                 while not body.endswith(b"\r\n.\r\n"):
                     piece = self.rfile.readline()
@@ -179,6 +182,9 @@ def test_an_email_handed_again_after_a_lost_answer_is_answered_sent_and_not_sent
         ("MAIL", "553 5.7.1 sender not allowed", "refused", False),
         ("DATA", "452 4.3.1 no room", "try-again", False),
         ("DATA", "554 5.6.0 message refused", "refused", False),
+        # DATA itself answered, before the message: the client never sends it.
+        ("GO", "451 4.3.0 try later", "try-again", False),
+        ("GO", "554 5.5.1 no valid recipients", "refused", False),
     ],
 )
 def test_a_4xx_reply_is_try_again_and_a_5xx_refused_with_the_reply(
@@ -195,7 +201,9 @@ def test_a_4xx_reply_is_try_again_and_a_5xx_refused_with_the_reply(
     assert st["limits"]["mail"]["sent"] == 0 and not (c.data / mail.LOG).exists()
 
 
-def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(mailer, clock, smtp):
+def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(
+    mailer, clock, smtp, monkeypatch
+):
     c, server = mailer
     port = smtp.server_address[1]
     # Nothing listens there.
@@ -208,6 +216,16 @@ def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(maile
     assert out["why"] == "the SMTP server does not offer STARTTLS: try TLS or None"
     out = call(c, server, clock, port=port, security="tls")[1]
     assert out["result"] == "try-again" and out["why"].startswith("TLS failed")
+    # A server that greets with a refusal, and one that does not answer the connection.
+    smtp.replies["GREETING"] = "421 4.3.2 too busy"
+    out = call(c, server, clock, port=port)[1]
+    assert (out["result"], out["every"]) == ("try-again", True)
+    assert out["why"] == "the SMTP server answered 421 4.3.2 too busy"
+    del smtp.replies["GREETING"]
+    with monkeypatch.context() as m:
+        m.setattr(mail, "_connect", lambda guard, m: (_ for _ in ()).throw(TimeoutError()))
+        out = call(c, server, clock, port=port)[1]
+    assert out["why"] == "the SMTP server did not answer" and out["every"] is True
     # A host the guard refuses is not reached.
     c.guard.check = lambda host, hosts, typed=frozenset(): (_ for _ in ()).throw(
         egress.Refused(f"{host} resolves to a loopback address")
@@ -401,3 +419,13 @@ def test_status_names_the_credentials_held_by_setting_and_host_never_their_value
     c.lock()
     st = server.call(c, "status", t=clock.t)[1]
     assert "credentials" not in st and "limits" not in st
+
+
+def test_the_job_reaches_the_smtp_host_its_call_names_which_an_admin_typed():
+    # S19.3.4: the host typed in Settings › Email, which may be a private address.
+    from moolakata_courier.calls import CALLS
+
+    entry = CALLS["mail"]
+    assert entry.hosts({"host": "SMTP.Home.lan"}) == entry.typed({"host": "SMTP.Home.lan"})
+    assert entry.hosts({"host": "SMTP.Home.lan"}) == {"smtp.home.lan"}
+    assert entry.hosts({}) == entry.hosts({"host": 25}) == frozenset()

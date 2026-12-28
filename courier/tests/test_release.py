@@ -232,6 +232,19 @@ def _hostile(answer):
             ),
             "not the size its release lists",
         ),
+        (
+            lambda r: (_ for _ in ()).throw(httpx.ConnectTimeout("down")),
+            "GitHub could not be reached: ConnectTimeout.",
+        ),
+        # The attestation, sent without its length, ends before the length GitHub listed.
+        (
+            lambda r: (
+                httpx.Response(200, stream=httpx.ByteStream(ATTESTATION[:-1]))
+                if r.url.host.startswith("release-assets") and r.url.path.endswith(".json")
+                else None
+            ),
+            "The attestation could not be downloaded: GitHub's download ended before its length",
+        ),
     ],
 )
 def test_a_hostile_or_failing_github_is_refused_before_anything_is_passed_on(

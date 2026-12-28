@@ -140,6 +140,11 @@ def test_the_store_opens_only_with_its_key_and_a_wrong_one_is_said(courier):
         keys.unb64(out["sealingSignature"]), SEALING_LABEL + sealing
     )
     assert courier.status()["wrongKey"] is False
+    # The key handed again while open (the server's next status call): the store opens anew,
+    # its sealing key the same.
+    status, again, _ = server.call(courier, "unlock", {"key": b64(key)})
+    assert status == 200 and again["sealingKey"] == out["sealingKey"]
+    assert courier.store.credential("smtpPassword") is None  # the new connection reads
     # A volume whose store is gone opens nothing unless the call makes it.
     courier.store.delete()
     status, out, _ = server.call(courier, "unlock", {"key": b64(key)})
@@ -224,8 +229,16 @@ def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
     )[1]
     assert out["code"] == "credential-invalid"
     for bad in ({"setting": "x y"}, {"setting": "smtpPassword", "box": 3, "sealedAt": at},
-                {"setting": "smtpPassword", "box": "abc", "sealedAt": "then"}):  # fmt: skip
+                {"setting": "smtpPassword", "box": "abc", "sealedAt": "then"},
+                {"setting": "smtpPassword", "box": "abc", "sealedAt": 1766869200},
+                {"setting": "smtpPassword", "box": "abc"}):  # fmt: skip
         assert server.call(courier, "credential", bad)[1]["code"] == "credential-invalid"
+    # A box that opens but holds an empty value is no credential.
+    box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "", at)
+    out = server.call(
+        courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": at}
+    )[1]
+    assert out["code"] == "box-unopened"
     out = server.call(
         courier, "credential", {"setting": "smtpPassword", "box": "abcd", "sealedAt": at}
     )[1]
