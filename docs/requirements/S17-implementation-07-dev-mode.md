@@ -13,7 +13,8 @@
    the same for an address every time), which nothing outside answers. The stub is a source
    Settings › Bitcoin saves like any other, and a seeded server saves it; until then wallets
    wait, as an installed server's do (S16.7). A second dev server on another port with `--peer`
-   lets links be exercised on one machine. Emails are written to `web/.dev/mail/` and their
+   lets links be exercised on one machine. Emails are written to `web/.dev/mail/`, with an SMTP
+   host set by dev mode's Courier, which sends none (S19.10.2), and their
    links printed. A red **DEV** pill shows on every screen. For testing from another machine,
    `--listen` sets the address it listens on and each `--hostname` adds a name (or address) to
    its certificate, which is made again when it doesn't cover them all; `web/dev.md` describes

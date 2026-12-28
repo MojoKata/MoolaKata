@@ -7,17 +7,8 @@ the clear, and listed here for an admin to pass its link on.
 Emails go out in the background, so nothing waits on the mail server. Each waits in the
 **outbox**, in the database, which is encrypted, and MoolaKata Courier, the service beside this
 server that makes its calls to the internet, sends it through the mail server and says how it
-went. The outbox lists each email by who it is for, its subject and when it was queued, never what
-it says:
-
-- **waiting**: not sent yet, while Courier is away, or after a try that failed for a reason that
-  passes, with its tries and the next one in its tooltip. It is tried again every five minutes,
-  until its link expires, or for a day when it has no link.
-- **sent**: the mail server took it.
-- **failed**: the mail server refused it outright, or its time ran out, with the reason in its
-  tooltip. Only who it was for, its subject and the error are kept.
-
-Sent and failed emails stay listed for a week.
+went. Pair and confirm Courier in Settings › Courier first: until then emails wait for it, and
+the password cannot be typed.
 
 ![Settings: Email](shots/settings-email.png)
 
@@ -61,6 +52,22 @@ the username.
 
 Sends one to your own address now, through Courier and the saved settings, and says what failed
 if it could not.
+
+## Outbox {#outbox}
+
+Each email this server sends, by who it is for, its subject and when it was queued, never what it
+says:
+
+- **waiting**: not sent yet, with its tries and the next one in its tooltip after a try that failed
+  for a reason that passes (the mail server put it off, or did not answer). It is tried again
+  every five minutes, until its link expires, or for a day when it has no link. Its tooltip says
+  **Waiting for Courier** while Courier is locked, out of reach or not paired: no try is counted.
+- **sent**: the mail server took it, with its reply in the tooltip.
+- **failed**: the mail server refused it outright, or its time ran out, with the reason in its
+  tooltip. Only who it was for, its subject and the error are kept.
+
+Sent and failed emails stay listed for a week. Courier sends at most 200 emails in a day: past
+that the rest wait until the day's count allows, and admins are alerted.
 
 ## Written to the mail folder {#written-emails}
 

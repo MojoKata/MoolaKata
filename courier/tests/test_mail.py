@@ -279,6 +279,18 @@ def file_password(c, server, clock, host):
     assert out[0] == 200, out
 
 
+def test_a_box_a_browser_sealed_is_filed_its_time_written_either_way(mailer, clock):
+    """S19.6.2: a browser writes the time it sealed a box as `…Z`, the server hands it over as
+    `…+00:00`: the same instant, so the box is filed; another instant is refused."""
+    c, server = mailer
+    key = c.store.sealing().public_key().public_bytes_raw()
+    box = seal(key, mail.SETTING, HOST, "app password", "2026-12-28T07:28:00.123Z")
+    body = {"setting": mail.SETTING, "box": box, "sealedAt": "2026-12-28T07:28:00.123000+00:00"}
+    assert server.call(c, "credential", body, t=clock.t)[0] == 200
+    later = {**body, "sealedAt": "2026-12-28T07:28:01+00:00"}
+    assert server.call(c, "credential", later, t=clock.t)[1]["code"] == "credential-invalid"
+
+
 def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
     mailer, clock, monkeypatch
 ):

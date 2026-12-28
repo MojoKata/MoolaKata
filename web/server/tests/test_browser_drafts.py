@@ -1629,20 +1629,71 @@ def test_making_a_savings_target_active_asks_about_one_on_the_same_account(brows
                         confirm=True))  # fmt: skip
 
 
-def test_a_settings_section_saves_its_keys_and_a_password_with_them(browser, household):
+def test_a_settings_section_saves_its_keys_and_a_password_sealed_for_courier(browser, household):
+    """S16.2, S19.6.2: the password typed is sealed in the browser for Courier's sealing key,
+    once its signature by the confirmed Courier key checks, for the host the save names: the
+    save carries the box, which opens with Courier's key to the setting, the host, the value and
+    when it was sealed, and never the password. The household has no Courier: Settings ›
+    Courier is the test's own, and the save goes on without the box."""
+    import json
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    from moolakata.links import keys
+
     h = household
-    page, problems = signed_in(
-        browser, h, "/ui/settings/email", 'form.card:has-text("From address")'
-    )
-    page.fill("#f-smtp-host", "smtp.home.lan")
+    sealing, signer = X25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    public = sealing.public_key().public_bytes_raw()
+    courier = {
+        **h.c.get("/ui/api/settings/courier").json(),
+        "courierKey": keys.b64(signer.public_key().public_bytes_raw()),
+        "sealingKey": keys.b64(public),
+        "sealingSignature": keys.b64(signer.sign(b"moolakata courier sealing key\x00" + public)),
+    }
+    email = {**h.c.get("/ui/api/settings/email").json(), "sealable": True}
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/courier", lambda route: route.fulfill(json=courier))
+    page.route("**/ui/api/settings/email", lambda route: route.fulfill(json=email))
+    carried = []
+
+    def save(route):
+        body = json.loads(route.request.post_data)
+        ops = []
+        for op in body["ops"]:
+            fields = op.get("fields", {})
+            if fields.get("key") == "smtpPassword" or isinstance(fields.get("value"), dict):
+                carried.append(fields["value"])
+                continue
+            ops.append(op)
+        route.continue_(post_data=json.dumps({**body, "ops": ops}))
+
+    page.route("**/ui/api/save", save)
+    page.goto(h.base + "/ui/settings/email")
+    wait(page, 'form.card:has-text("From address")', problems)
+    page.fill("#f-smtp-host", "SMTP.Home.lan")
     page.fill("#f-smtp-password", "app password")
     page.click('form.card:has-text("From address") button.primary')
     wait(page, '.toast:has-text("Saved")', problems)
+    [v] = carried
+    assert v["host"] == "smtp.home.lan" and set(v) == {"box", "host", "sealedAt"}
+    raw = keys.unb64(v["box"])
+    shared = sealing.exchange(X25519PublicKey.from_public_bytes(raw[:32]))
+    key = HKDF(hashes.SHA256(), 32, b"smtpPassword", b"moolakata courier credential").derive(shared)
+    plain = json.loads(AESGCM(key).decrypt(raw[32:44], raw[44:], None))
+    assert plain == {
+        "setting": "smtpPassword",
+        "host": "smtp.home.lan",
+        "value": "app password",
+        "sealedAt": v["sealedAt"],
+    }
     values = h.c.get("/ui/api/settings").json()["values"]
     assert values["smtpHost"] == "smtp.home.lan" and "smtpPassword" not in values
-    assert h.c.get("/ui/api/settings/email").json()["password"]["setBy"]
     # Put back as it was, so other tests' emails are written to the folder.
-    r = save_settings(h.c, {"smtpHost": None, "smtpPassword": None})
+    r = save_settings(h.c, {"smtpHost": None})
     assert r.status_code == 200, r.text
     assert problems == []
     page.close()

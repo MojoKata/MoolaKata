@@ -1384,10 +1384,10 @@ def test_a_dev_server_offers_its_dev_only_sources_to_add(server, monkeypatch):
 def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its_client_alone(
     server, monkeypatch
 ):
-    """S13.5, S11.2: the enabled sources' hosts (a dev-only one's on a dev server alone), the
-    SMTP server, linked servers, this server's own link and connector addresses, and Courier
-    while one is paired or a code waits, may be reached. The SMTP host, named by an admin, is
-    exempt for the mail client, and Courier's for its own; a linked server's address came from
+    """S13.5, S11.2: the enabled sources' hosts (a dev-only one's on a dev server alone),
+    linked servers, this server's own link and connector addresses, and Courier while one is
+    paired or a code waits, may be reached, never the SMTP host, which only Courier reaches
+    (S19.7.3). Courier's host is exempt for its own client; a linked server's address came from
     the other server, so it is exempt only between dev servers."""
     from moolakata import settings
     from moolakata.store.entities.links import Link
@@ -1402,17 +1402,17 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
         settings.put(s, "smtpHost", "smtp.home.lan", SYSTEM)
         settings.put(s, "linkAddress", "https://link.test", SYSTEM)
         settings.put(s, "connectorAddress", "https://money.lan:37373", SYSTEM)
-    reached = {"keyed.test", "smtp.home.lan", "peer.test", "link.test", "money.lan"}
+    reached = {"keyed.test", "peer.test", "link.test", "money.lan"}
     apply_egress(server)
     assert server.guard.snapshot() == (
         reached,
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": set(), "courier": set()},
+        {"bitcoin": set(), "link": set(), "courier": set()},
     )
     monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=True))
     apply_egress(server)
     assert server.guard.snapshot() == (
         reached | {"dev.test"},
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"}, "courier": set()},
+        {"bitcoin": set(), "link": {"peer.test"}, "courier": set()},
     )
     # S13.5, S19.5: Courier's host, once a pairing code waits for it (or one is paired), named
     # for Courier's client alone.
@@ -1421,9 +1421,8 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
     manage.pair_code(server, SYSTEM)
     assert server.guard.snapshot() == (
         reached | {"dev.test", "courier"},
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"},
-         "courier": {"courier"}},
-    )  # fmt: skip
+        {"bitcoin": set(), "link": {"peer.test"}, "courier": {"courier"}},
+    )
 
 
 def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_later_run(

@@ -37,6 +37,7 @@ import { LinksSection } from '../components/links.js';
 import { ConnectorSection } from '../components/connector.js';
 import { CourierSection } from '../components/courier.js';
 import { withReauth } from '../components/reauth.js';
+import { sealForCourier } from '../app/courier-sealed.js';
 import { StorageSection } from '../components/storage.js';
 import { SrcRec } from '../components/price-sources.js';
 import { DraftDialog, DraftForm, saveNow, useDraft } from '../components/draft-form.js';
@@ -1008,18 +1009,21 @@ function ReadingQueue() {
   `;
 }
 
-/** Email (S16.2): the SMTP server, its password as a secret, a test, and the queue. */
+/** Email (S16.2): the SMTP server, its password sealed for Courier, a test, and the outbox. */
 const EMAIL_KEYS = ['smtpHost', 'smtpPort', 'smtpSecurity', 'smtpUsername', 'smtpFrom'];
 
 function EmailSection() {
   const fmt = useFormats();
   const res = useApi('/settings/email', {}, ['task']);
   const s = useApi('/settings');
+  const courier = useApi('/settings/courier', {}, ['task']);
   const v = /** @type {any} */ (res.data);
   const values = /** @type {any} */ (s.data)?.values;
-  // The password is a key of the draft too, written and never read back (S14.4).
+  // The password is a key of the draft too: sealed for Courier as the save goes, the box it
+  // makes the value saved, never the password (S19.6.2).
   const fd = useSettingsDraft(s.data, [...EMAIL_KEYS, 'smtpPassword']);
   const rec = fd.rec;
+  const [typed, setTyped] = useState('');
   const test = useSubmit(async () => {
     const r = await api.post('/settings/email/test');
     toast(`Test email sent to ${r.to}`);
@@ -1030,15 +1034,24 @@ function EmailSection() {
   // An empty box is no value, as the key was read.
   const set = (/** @type {string} */ k, num = false) => (/** @type {string} */ x) =>
     rec.set(k, num ? (x === '' ? '' : Number(x)) : x || null);
-  const password = rec.get('smtpPassword') || '';
-  const setPassword = (/** @type {string} */ x) =>
-    x ? rec.set('smtpPassword', x) : rec.revert('smtpPassword');
+  const setPassword = (/** @type {string} */ x) => {
+    setTyped(x);
+    // Marks the draft changed; `seal` puts the box in its place as the save goes.
+    x ? rec.set('smtpPassword', { box: '', host: '', sealedAt: '' }) : rec.revert('smtpPassword');
+  };
+  const seal = async () => {
+    if (!typed) return;
+    const host = String(rec.get('smtpHost') || '');
+    rec.set('smtpPassword', await sealForCourier(courier.data || {}, 'smtpPassword', host, typed));
+  };
   const e = {
     errors: rec.errors.map((x) => (x.field === 'smtpPassword' ? { ...x, field: 'password' } : x)),
   };
+  const sealable = v.sealable && courier.data;
   return html`
     <${DraftForm} f=${fd} class="card content-narrow" where="Settings › Email (SMTP)"
-      what="These settings" saved=${() => {
+      what="These settings" before=${seal} saved=${() => {
+        setTyped('');
         toast('Saved');
         res.reload();
         s.reload();
@@ -1074,26 +1087,108 @@ function EmailSection() {
                   )} autocomplete="off" />
                   </${Field}>
                   <${Field} label="Password" id="smtp-password" error=${errAt(e, 'password')}
-                    hint=${v.password
-                      ? `Set ${fmt.day(v.password.setAt)} by ${v.password.setBy}.`
-                      : 'Not set.'}>
-                    <${Input} type="password" value=${password} onInput=${setPassword}
-                      autocomplete="new-password" placeholder=${v.password ? '••••••••' : ''} />
+                    hint=${passwordHint(v.password, String(values.smtpHost || ''), fmt)}>
+                    <${Input} type="password" value=${typed} onInput=${setPassword}
+                      autocomplete="new-password" disabled=${!sealable}
+                      data-tip=${sealable
+                        ? undefined
+                        : 'Pair and confirm Courier first (Settings › Courier): it keeps the password.'}
+                      placeholder=${v.password ? '••••••••' : ''} />
                     </${Field}>
                     </div>
                     <${Field} label="From address" id="smtp-from" error=${errAt(e, 'smtpFrom')}>
         <${Input} value=${f.smtpFrom} onInput=${set('smtpFrom')} />
       </${Field}>
-      ${v.waiting || v.setAside || v.lastError
-        ? html`<${Attention} tone=${v.lastError ? 'bad' : 'info'}>${v.waiting} waiting to be${' '}
-          sent${v.setAside ? `, ${v.setAside} set aside (refused by the SMTP server)` : ''}${
-          v.lastError ? ` · last try ${ago(v.lastRun)}: ${v.lastError}` : ''
-        }</${Attention}>`
-        : null}
       <${FormError} error=${test.error} />
       ${values.smtpHost ? null : html`<${WrittenEmails} />`}
     </${DraftForm}>
+    ${values.smtpHost || v.outbox.length
+      ? html`
+        <div class="card content-narrow mt">
+          <h3 data-help="outbox">Outbox</h3>
+          <${ListGrid} label="Outbox" name="outbox" rows=${v.outbox}
+            rowKey=${(/** @type {any} */ m) => m.id} empty="Nothing in the outbox"
+            columns=${outboxColumns(fmt, v.courier)} />
+        </div>
+      `
+      : null}
   `;
+}
+
+/**
+ * The password's line under its field (S16.2, S19.6.3): set, by whom and for which host;
+ * waiting for Courier; set for another host; refused by Courier; or not set.
+ * @param {any} p @param {string} host @param {any} fmt
+ */
+function passwordHint(p, host, fmt) {
+  if (!p) return 'Not set.';
+  if (host && p.host !== host.toLowerCase()) {
+    return `Set for ${p.host}: enter it again for ${host}.`;
+  }
+  if (p.problem) return `Not taken by Courier (${p.problem}): enter it again.`;
+  if (p.waiting) return `Sealed for ${p.host} only · waiting for Courier.`;
+  return `Set ${fmt.day(p.setAt)} by ${p.setBy} · sealed for ${p.host} only.`;
+}
+
+/**
+ * The outbox's columns (S16.2): each email by its subject and recipient, when it was queued,
+ * and its state, whose tooltip says its tries and next, when it was sent, or why it failed.
+ * @param {any} fmt @param {string | null} away why emails wait for Courier now
+ */
+function outboxColumns(fmt, away) {
+  const state = (/** @type {any} */ m) => {
+    if (m.state === 'sent') {
+      return html`<${StatePill} tone="ok" why=${`The SMTP server took it ${fmt.moment(m.sentAt)}${
+        m.reply ? `: ${m.reply}` : ''
+      }.`}>sent</${StatePill}>`;
+    }
+    if (m.state === 'failed') {
+      return html`<${StatePill} tone="bad" why=${`${m.error || 'Failed'}.`}>failed</${StatePill}>`;
+    }
+    if (away) {
+      // *waiting for Courier* (S16.2): the pill says waiting, its tooltip for whom and why.
+      return html`<${StatePill} tone="warn" why=${`Waiting for Courier: ${away}. It is sent once Courier answers, tried every five minutes until its time runs out.`}>waiting</${StatePill}>`;
+    }
+    const why = m.tries
+      ? `Tried ${m.tries} ${m.tries === 1 ? 'time' : 'times'} · next at ${
+        fmt.moment(m.nextAt)
+      }: ${m.error}.`
+      : 'Not sent yet: Courier sends it within a few minutes.';
+    return html`<${StatePill} tone=${m.tries ? 'warn' : 'info'} why=${why}>waiting</${StatePill}>`;
+  };
+  return [
+    {
+      id: 'email',
+      header: 'Email',
+      width: 260,
+      grow: true,
+      sortable: true,
+      value: (/** @type {any} */ m) => m.subject,
+      filter: { kind: 'text', value: (/** @type {any} */ m) => `${m.subject} ${m.recipient}` },
+      cell: (/** @type {any} */ m) =>
+        html`<div>${m.subject}<div class="small dim">to ${m.recipient}</div></div>`,
+    },
+    {
+      id: 'queued',
+      header: 'Queued',
+      width: 150,
+      sortable: true,
+      value: (/** @type {any} */ m) => m.queuedAt,
+      cell: (/** @type {any} */ m) =>
+        html`<span class="small dim">${fmt.moment(m.queuedAt)}</span>`,
+    },
+    {
+      id: 'state',
+      header: 'State',
+      width: 170,
+      filter: {
+        kind: 'choice',
+        choices: () => ['waiting', 'sent', 'failed'].map((x) => ({ value: x, label: x })),
+        value: (/** @type {any} */ m) => m.state,
+      },
+      cell: state,
+    },
+  ];
 }
 
 const MEMPOOL = 'https://mempool.space/api';

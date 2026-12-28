@@ -77,7 +77,7 @@ export function useDraft(load, deps = [], o = {}) {
  * Saving a draft: what the last save came to, kept with the changes it was for, so a question
  * is confirmed only for the changes it was asked about (S12.15.4).
  * @param {Draft | null} draft
- * @param {{ before?: () => boolean | void, saved: (o: any) => void }} o
+ * @param {{ before?: () => boolean | void | Promise<boolean | void>, saved: (o: any) => void }} o
  */
 function useSave(draft, o) {
   const [last, setLast] = useState(/** @type {{ outcome: any, at: string } | null} */ (null));
@@ -94,7 +94,8 @@ function useSave(draft, o) {
     : null;
   const save = useSubmit(async () => {
     if (!draft) return;
-    if (latest.current.before?.() === false) return;
+    // It may wait: a credential is sealed for Courier just before the save carries it (S19.6.2).
+    if ((await latest.current.before?.()) === false) return;
     setRuns((n) => n + 1);
     const confirmAsks = last?.outcome.status === 'asks' && last.at === at();
     const r = await draft.save({ confirmAsks });
@@ -249,7 +250,7 @@ function SaveButton({ outcome, busy, ready, label, confirm, reload, disabled }) 
  * nothing in it and those its row shows (`row`, opened from one).
  * @param {{ f: ReturnType<typeof useDraft>, title: string, close: (v?: any) => void,
  *   what: string, done?: Done, label?: string, confirm?: string, wide?: boolean, note?: any,
- *   before?: () => boolean | void, changed?: () => boolean, disabled?: boolean,
+ *   before?: () => boolean | void | Promise<boolean | void>, changed?: () => boolean, disabled?: boolean,
  *   saved?: (o: any) => void, saveWhy?: string | null, read?: boolean | string,
  *   row?: string[], discard?: boolean,
  *   extra?: (s: { save: any, outcome: any }) => any, children: any }} p
@@ -445,7 +446,7 @@ function useStuck(edge) {
  * of its own, a projection's Run; S12.15.9).
  * @param {{ f: ReturnType<typeof useDraft>, where: string, what: string,
  *   read?: boolean | string, hold?: boolean,
- *   label?: string, confirm?: string, before?: () => boolean | void,
+ *   label?: string, confirm?: string, before?: () => boolean | void | Promise<boolean | void>,
  *   saved: (o: any) => void, extra?: (s: { save: any, outcome: any }) => any,
  *   changed?: () => boolean, discard?: () => void, class?: string, children: any }} p
  */

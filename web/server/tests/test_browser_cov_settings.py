@@ -273,30 +273,6 @@ def test_receipts_are_queued_to_be_read_again(browser, household):
     page.close()
 
 
-def test_emails_waiting_and_set_aside_are_said_and_a_test_needs_a_host(browser, household):
-    # The queue is the test's own: only an SMTP server that answers fills it.
-    h = household
-    email = {"password": {"setAt": "2026-01-02T10:00:00Z", "setBy": "Admin"}, "waiting": 2,
-             "setAside": 1, "lastRun": "2026-01-02T10:05:00Z",
-             "lastError": "connection refused"}  # fmt: skip
-    page, problems = signed_in(browser, h, "/ui/", "main")
-    page.route("**/ui/api/settings/email", lambda route: route.fulfill(json=email))
-    page.goto(h.base + "/ui/settings/email")
-    wait(page, "#f-smtp-host", problems)
-    said = re.sub(r"\s+", " ", page.locator("main .notice.bad").first.inner_text())
-    assert said.startswith("2 waiting to be sent, 1 set aside (refused by the SMTP server) · ")
-    assert said.endswith(": connection refused")
-    hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
-    assert hint.startswith("Set ") and hint.endswith(" by Admin.")
-    expect(page.get_by_role("button", name="Send Test Email")).to_be_disabled()
-    # A password typed and cleared changes nothing.
-    page.fill("#f-smtp-password", "secret")
-    page.fill("#f-smtp-password", "")
-    page.fill("#f-smtp-port", "")
-    assert problems == []
-    page.close()
-
-
 def test_a_backup_is_made_its_copies_and_time_changed(browser, household):
     h = household
     was = h.c.get("/ui/api/settings/backups").json()
@@ -319,6 +295,78 @@ def test_a_backup_is_made_its_copies_and_time_changed(browser, household):
         put_back(h, {"backupTime": was["time"]})
         r = h.c.post("/ui/api/settings/backups/copies", json={"copies": was["copies"]})
         assert r.status_code == 200, r.text
+    assert problems == []
+    page.close()
+
+
+def test_the_outbox_says_each_state_and_why_and_a_password_waits_for_courier(browser, household):
+    """S16.2, S19.6.2: the outbox lists each email by its subject and recipient, waiting (for
+    Courier while it is away, else with its tries and next), sent or failed, each with why in
+    its tooltip; the password shows where it is sealed for; with no Courier confirmed it cannot
+    be typed, and a test needs a host. The outbox and Courier are the test's own."""
+    h = household
+    outbox = [
+        {"id": "Email_1", "recipient": "jane@doe.example", "subject": "Your alerts",
+         "queuedAt": "2026-12-27T21:30:00Z", "state": "waiting", "tries": 3,
+         "triedAt": "2026-12-27T21:40:00Z", "nextAt": "2026-12-27T21:45:00Z", "sentAt": None,
+         "failedAt": None, "reply": None, "error": "the SMTP server did not answer"},
+        {"id": "Email_2", "recipient": "dave@ortiz.example", "subject": "You are invited",
+         "queuedAt": "2026-12-27T20:02:00Z", "state": "sent", "tries": 0, "triedAt": None,
+         "nextAt": None, "sentAt": "2026-12-27T20:02:05Z", "failedAt": None,
+         "reply": "250 2.0.0 queued", "error": None},
+        {"id": "Email_3", "recipient": "bart@doe.example", "subject": "Choose a new password",
+         "queuedAt": "2026-12-26T07:15:00Z", "state": "failed", "tries": 0, "triedAt": None,
+         "nextAt": None, "sentAt": None, "failedAt": "2026-12-26T07:15:04Z",
+         "reply": "550 5.1.1 mailbox unavailable",
+         "error": "the SMTP server refused it: 550 5.1.1 mailbox unavailable"},
+    ]  # fmt: skip
+    email = {
+        "password": {"host": "smtp.fastmail.com", "waiting": False,
+                     "sealedAt": "2026-01-02T10:00:00Z", "setAt": "2026-01-02T10:00:00Z",
+                     "setBy": "Admin", "problem": None},
+        "sealable": False,
+        "courier": "Courier is locked",
+        "outbox": outbox,
+    }  # fmt: skip
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/email", lambda route: route.fulfill(json=email))
+    page.goto(h.base + "/ui/settings/email")
+    wait(page, "main h3:text-is('Outbox')", problems)
+    hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
+    assert hint.startswith("Set ") and hint.endswith(
+        " by Admin · sealed for smtp.fastmail.com only."
+    )
+    expect(page.locator("#f-smtp-password")).to_be_disabled()
+    tip = page.locator("#f-smtp-password").get_attribute("data-tip")
+    assert tip.startswith("Pair and confirm Courier first")
+    expect(page.get_by_role("button", name="Send Test Email")).to_be_disabled()
+    pill = page.locator(".pill", has_text=re.compile("^waiting$"))
+    expect(pill).to_have_count(1)
+    assert pill.get_attribute("data-tip").startswith(
+        "Waiting for Courier: Courier is locked. It is sent once Courier answers"
+    )
+    sent = page.locator(".pill", has_text=re.compile("^sent$"))
+    assert sent.get_attribute("data-tip").endswith(": 250 2.0.0 queued.")
+    failed = page.locator(".pill", has_text="failed")
+    assert failed.get_attribute("data-tip") == (
+        "the SMTP server refused it: 550 5.1.1 mailbox unavailable."
+    )
+    assert page.get_by_text("to bart@doe.example").count() == 1
+    # Courier back: a waiting email says its tries and its next.
+    email.update(courier=None, sealable=True)
+    email["password"] = {**email["password"], "waiting": True}
+    page.reload()
+    wait(page, "main h3:text-is('Outbox')", problems)
+    waiting = page.locator(".pill", has_text=re.compile("^waiting$"))
+    assert waiting.get_attribute("data-tip").startswith("Tried 3 times · next at ")
+    assert waiting.get_attribute("data-tip").endswith(": the SMTP server did not answer.")
+    hint = page.locator(".field:has(#f-smtp-password) .hint").inner_text()
+    assert hint == "Sealed for smtp.fastmail.com only · waiting for Courier."
+    expect(page.locator("#f-smtp-password")).to_be_enabled()
+    # A password typed and cleared changes nothing.
+    page.fill("#f-smtp-password", "secret")
+    page.fill("#f-smtp-password", "")
+    page.fill("#f-smtp-port", "")
     assert problems == []
     page.close()
 

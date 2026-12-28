@@ -486,7 +486,7 @@ def reader_sandbox(s: Session, server) -> Iterable[Cause]:
 
 @check
 def email(s: Session, server) -> Iterable[Cause]:
-    """Email that can't be sent for longer than the source threshold (admins): its tries failing,
+    """Email that cannot be sent for longer than the source threshold (admins): its tries failing,
     or Courier, which sends it, out of reach or locked (S12.11.1, S19.8)."""
     from .courier import mail as courier_mail
 

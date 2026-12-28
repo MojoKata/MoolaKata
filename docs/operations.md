@@ -465,9 +465,14 @@ over its socket, `/run/moolakata-courier/sock`.
 6. **Reset**: a Courier that does not start (its volume damaged): stop it, run `docker compose
    run --rm courier reset`, which clears the volume as Unpair would and refuses while Courier
    runs, start it again and pair it (step 1).
-7. **Its logs** name each call, its time and its outcome, never what it carried or a
-   credential: `docker compose logs -f courier`.
-8. **Where it keeps things**: `MOOLAKATA_COURIER_DATA` (the volume, `/var/lib/moolakata-courier`),
+7. **Its logs** name each call, its time and its outcome, never what it carried (but each email's
+   recipient) or a credential: `docker compose logs -f courier`.
+8. **The emails it sent**: each with its recipient, its `Message-ID` and its time, never its
+   subject or body, for 30 days, in `mail-sent.log` in its volume, one JSON line each: `docker
+   compose exec courier cat /var/lib/moolakata-courier/mail-sent.log`. It sends at most 200
+   emails in a day; past that it holds the rest, and MoolaKata alerts admins (S19.8.3), which
+   is the time to read this log for what was sent and to whom.
+9. **Where it keeps things**: `MOOLAKATA_COURIER_DATA` (the volume, `/var/lib/moolakata-courier`),
    `MOOLAKATA_COURIER_SOCKET` (`/run/moolakata-courier/sock`), `MOOLAKATA_COURIER_PORT` (37376)
    and `MOOLAKATA_COURIER_HOST` (the address it listens on, every one of its container's by
    default) move them.
