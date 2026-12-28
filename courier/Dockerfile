@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1
+# MoolaKata Courier's image (requirements S19.1, S19.10.1), published as
+# ghcr.io/mojokata/moolakata-courier (S17.8.2). To build it yourself, from the repository's root:
+#   docker buildx build -f courier/Dockerfile -t ghcr.io/mojokata/moolakata-courier:$(cat web/VERSION) --load courier
+# Another architecture: add --platform linux/arm64 (or amd64), which runs under QEMU.
+
+ARG PYTHON=python:3.14-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83
+
+FROM ${PYTHON} AS build
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /opt/courier
+COPY requirements.txt ./
+# Only the pinned, hashed wheels (S19.1.2); the package itself is copied as it is, with no
+# build step, so nothing unpinned is fetched.
+RUN python -m venv venv && venv/bin/pip install --no-cache-dir --require-hashes -r requirements.txt
+COPY moolakata_courier moolakata_courier
+RUN printf '#!/bin/sh\nexec /opt/courier/venv/bin/python -m moolakata_courier.main "$@"\n' \
+      > venv/bin/moolakata-courier && chmod 0755 venv/bin/moolakata-courier
+
+FROM ${PYTHON}
+RUN groupadd --gid 10003 courier \
+    && useradd --uid 10003 --gid 10003 --no-create-home --home-dir /nonexistent \
+       --shell /usr/sbin/nologin courier \
+    && install -d -o 10003 -g 10003 -m 0700 /var/lib/moolakata-courier /run/moolakata-courier
+COPY --from=build /opt/courier /opt/courier
+ENV PATH=/opt/courier/venv/bin:$PATH \
+    PYTHONPATH=/opt/courier \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+LABEL org.opencontainers.image.source="https://github.com/MojoKata/MoolaKata" \
+      org.opencontainers.image.description="MoolaKata Courier: makes MoolaKata's calls to the internet"
+USER 10003:10003
+VOLUME ["/var/lib/moolakata-courier"]
+# The server's calls (S19.3.2), its one listening port, on the courier network only: no
+# compose file publishes it.
+EXPOSE 37376
+# Alive, locked or not: a locked Courier waits for the server's next call, it is not failing.
+HEALTHCHECK --interval=60s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["moolakata-courier", "status"]
+ENTRYPOINT ["moolakata-courier"]
+CMD ["serve"]

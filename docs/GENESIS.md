@@ -138,17 +138,24 @@ only while no repository takes it, so `MojoKata/MoneyKata` is never used again.
 ## 4. The images on ghcr.io
 
 1. **The packages.** `ghcr.io/mojokata/moolakata` and `ghcr.io/mojokata/moolakata-connector`
-   were created by `release.yml`'s first push, 0.1.0's run, and started private. The
-   Dockerfiles' `org.opencontainers.image.source` label links each package to the repository
+   were created by `release.yml`'s first push, 0.1.0's run, and started private.
+   `ghcr.io/mojokata/moolakata-courier`, Courier's (requirements S19.10), is created the same
+   way by the first release whose run builds it, and starts private too. The Dockerfiles'
+   `org.opencontainers.image.source` label links each package to the repository
    ([connecting a repository](https://docs.github.com/en/packages/learn-github-packages/connecting-a-repository-to-a-package)).
+
+   **As set up:** the server's and the connector's packages. Courier's is not created yet.
 2. **Made public, once.** Allow public packages first (§2 step 1). Then, on each package's
    page, go to **Package settings › Danger Zone › Change visibility** and choose **Public**
    ([package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization)).
    A public package can't be made private again. Every later version inherits the setting,
-   but a third image would need it again (RELEASE.md §12).
+   but each new image needs it once (RELEASE.md §12): Courier's, after the first release
+   whose run pushes it and before that release's check (RELEASE.md §7), which fails while the
+   package is private.
 
-   **As set up:** both packages are public. Anyone can pull them without signing in, which
-   0.1.0's check confirmed for both architectures, along with the attestations.
+   **As set up:** the server's and the connector's packages are public. Anyone can pull them
+   without signing in, which 0.1.0's check confirmed for both architectures, along with the
+   attestations. Courier's is to be made public once its first release creates it.
 3. **No attestation tags.** The attestations are kept in GitHub's attestation store, not as
    tags beside the images (`push-to-registry: false` in `release.yml`, RELEASE.md §7).
    0.1.0 was built while they were still pushed, so each package had a `sha256-<digest>`
@@ -176,17 +183,24 @@ These are what `release.yml` needs to publish to Docker Hub:
 
    **As set up:** a personal account, `mojokata`, with two-factor authentication on and its
    password and recovery codes in the password manager.
-2. **The two repositories.** Create `mojokata/moolakata` and `mojokata/moolakata-connector`,
-   both **Public** ([create a repository](https://docs.docker.com/docker-hub/repos/create/)).
-   Give each a short description, and a **Repository overview** (Docker's name for the full
-   description) that links to this repository and `docs/DEPLOY.md` and shows the pull
-   command with a version's tag. Without a tag, Docker asks for `latest`, which these
-   repositories don't have (RELEASE.md §2). Each release moves both overviews' pull command
-   to its own tag (RELEASE.md §8). See Docker's
+2. **The three repositories.** Create `mojokata/moolakata`, `mojokata/moolakata-connector`
+   and `mojokata/moolakata-courier`, each **Public**
+   ([create a repository](https://docs.docker.com/docker-hub/repos/create/)). Give each a
+   short description, and a **Repository overview** (Docker's name for the full description)
+   that links to this repository and `docs/DEPLOY.md` and shows the pull command with a
+   version's tag. Without a tag, Docker asks for `latest`, which these repositories do not have
+   (RELEASE.md §2). Each release moves every overview's pull command to its own tag
+   (RELEASE.md §8). See Docker's
    [repository information](https://docs.docker.com/docker-hub/repos/manage/information/).
+   `release.yml`'s copy never makes a repository: one that is not there yet is left out of
+   the copy with a warning on the run (RELEASE.md §6), and `web/release.sh copy` copies it
+   once it is made.
 
-   **As set up:** both are public. Their short descriptions are *Kata for the moola* and
-   *Connector for moolakata*. Their overviews, as written at 0.1.0:
+   **As set up:** `mojokata/moolakata` and `mojokata/moolakata-connector` are public.
+   `mojokata/moolakata-courier` is not created yet: it is made before the first release with
+   Courier, with the short description *Courier for moolakata* and the overview below. The
+   other two's short descriptions are *Kata for the moola* and *Connector for moolakata*.
+   Their overviews, as written at 0.1.0:
 
    ```text
    Server for local management of financial information (the moola). No connection to
@@ -216,11 +230,26 @@ These are what `release.yml` needs to publish to Docker Hub:
    ```
 
    The connector's description says how it keeps credentials: encrypted, in a SQLCipher
-   database whose key its words derive (requirements S18.3.1).
+   database whose key its words derive (requirements S18.3.1). Courier's overview, its pull
+   command naming the release it first comes with:
+
+   ```text
+   Courier for moolakata server. It makes the server's calls to the internet (prices, bitcoin
+   wallets, email, a linked server's release) and keeps the credentials they need encrypted,
+   in a store that opens only with a key the server hands it. It runs beside the server, in
+   the same compose project, and publishes no port.
+
+   https://github.com/MojoKata/MoolaKata
+   See docs/DEPLOY.md
+
+   docker pull mojokata/moolakata-courier:<version>
+   Status: alpha
+   ```
 3. **The workflow's token.** Sign in to [Docker Home](https://app.docker.com/) and go to your
    avatar › **Account settings › Personal access tokens › Generate new token**. Describe it as
    *MoolaKata releases* and give it the repository permission **Repo Read & Write**, never
-   Delete. Its permission covers every repository the account has, which is only these two.
+   Delete. Its permission covers every repository the account has, which is only these three,
+   so a repository made later needs no new token.
    Set an expiry date at most a year away, with a reminder to renew the token before then. The
    token is shown only once. See Docker's
    [personal access tokens](https://docs.docker.com/security/access-tokens/personal-access-tokens/)
@@ -306,7 +335,7 @@ release after it:
    whose `check` passed;
 4. the `docker-hub` environment's tag rule, its secret (and the secret's age) and its
    variable;
-5. that both images are public on both registries.
+5. that each image is public on both registries.
 
 Some of these only an admin can read, so run it signed in to `gh` as a maintainer, before
 each release and after any change here (RELEASE.md §12).

@@ -53,10 +53,11 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
 ## 2. Installing
 
 1. **Get the image.** Each release is published as `ghcr.io/mojokata/moolakata:<version>`
-   (and `ghcr.io/mojokata/moolakata-connector`), one tag for amd64 and arm64 (S17.8.2), which
-   the compose files name: Docker pulls it the first time a command needs it. The same
-   images, with the same digests, are on Docker Hub as `mojokata/moolakata` and
-   `mojokata/moolakata-connector`, and either registry works in the `image:` lines.
+   (and `ghcr.io/mojokata/moolakata-connector` and `ghcr.io/mojokata/moolakata-courier`), one
+   tag for amd64 and arm64 (S17.8.2), which the compose files name: Docker pulls it the first
+   time a command needs it. The same images, with the same digests, are on Docker Hub as
+   `mojokata/moolakata`, `mojokata/moolakata-connector` and `mojokata/moolakata-courier`, and
+   either registry works in the `image:` lines.
    `gh attestation verify` checks that the image is the one the release workflow built from
    the release's tag ([`DEPLOY.md`](DEPLOY.md) §2 has the command). To build it yourself
    instead, from a checkout of the release's tag, or to carry it to a host with no internet
@@ -69,10 +70,10 @@ The app itself (`/ui`) stays reachable only on the household's own network or ov
    docker load < moolakata-0.1.0.tar.gz                                           # on the server
    ```
 
-   `web/install/smoke.sh [linux/arm64]` builds both images for a platform and runs them
+   `web/install/smoke.sh [linux/arm64]` builds the three images for a platform and runs them
    once, as a release's gate does (S17.8.1): a refused start, the welcome's key and first
-   admin, a locked restart and its unlock, health, a sign-in, a receipt read, the connector's
-   vault and unlock, and clean stops. Another
+   admin, a locked restart and its unlock, health, a sign-in, a receipt read, Courier's
+   pairing and the server's unlocks of it, the connector's vault and unlock, and clean stops. Another
    platform than the machine's own runs under QEMU (`docker run --privileged --rm
    tonistiigi/binfmt --install arm64`, once).
 2. **Make the folders**, owned by the container's user:
@@ -470,4 +471,6 @@ over its socket, `/run/moolakata-courier/sock`.
 8. **Where it keeps things**: `MOOLAKATA_COURIER_DATA` (the volume, `/var/lib/moolakata-courier`),
    `MOOLAKATA_COURIER_SOCKET` (`/run/moolakata-courier/sock`), `MOOLAKATA_COURIER_PORT` (37376)
    and `MOOLAKATA_COURIER_HOST` (the address it listens on, every one of its container's by
-   default) move them.
+   default) move them. The compose files set `MOOLAKATA_COURIER_HOST` to Courier's fixed
+   address on the `courier` network, `172.30.38.3`, so it never listens on `courier-out`
+   (`docs/DEPLOY.md` §9.1).
