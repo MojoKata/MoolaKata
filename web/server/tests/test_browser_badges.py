@@ -76,6 +76,10 @@ def test_a_receipt_uploaded_counts_in_the_inbox_and_its_line_opens_the_inbox(bro
             timeout=60,
             what="the uploaded receipt read",
         )
+        # Off the inbox before it goes: its read gives it a thumbnail, which the inbox's line
+        # would fetch after the delete, and be answered 404.
+        page.goto(f"{h.base}/ui/")
+        page.wait_for_selector(".side .nav-item")
         assert drop(h.c, "Rcpt", path, confirm=True).status_code == 200
     _shows(page, "Receipts", was)
     assert problems == []

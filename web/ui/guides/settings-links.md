@@ -119,21 +119,6 @@ has checked its code: a dev build, never published, or a build of a published ve
 tooltip says which, and who uploaded it and when. It draws every copy whose source runs that
 very build, and stays in **Releases** until an admin removes it.
 
-## Releases {#releases}
-
-The releases this server keeps for its linked copies, one row for each version and architecture:
-uploaded by an admin or downloaded through Courier. **Attested** says whether its attestation
-checked (its tooltip gives the day it entered the transparency log), or **dev** for one uploaded
-without. **Links** counts the copies it draws, their servers in its tooltip. A copy is drawn by
-the release whose build is the very one its server runs, which each server names beside its
-version; a server built outside the release workflow names none, and is drawn only by a build
-uploaded for its own link. A release with its attestation takes the place of one without; one
-without never takes the place of one with.
-
-**Remove** deletes the release and its files, recorded in Activity. It is off while a copy is
-drawn by it, its tooltip naming which. A release that no copy is drawn by raises an
-alert to admins, so they remove it, or keep it by dismissing the alert.
-
 ## An old release {#old-release}
 
 A linked server on a MoolaKata release published more than 12 months ago is still shown, with a
@@ -153,6 +138,21 @@ How long an unlocked copy's key stays in memory with nobody viewing it: a durati
 `1h` or `4h`, largest unit first, `5m` to `1d`, `1h` by default (**min**, **default** and
 **max** under the field fill those in). It is saved when you leave the field or press Enter.
 Background work, such as a pull, does not count as viewing. A restart locks every copy.
+
+## Releases {#releases}
+
+The releases this server keeps for its linked copies, one row for each version and architecture:
+uploaded by an admin or downloaded through Courier. **Attested** says whether its attestation
+checked (its tooltip gives the day it entered the transparency log), or **dev** for one uploaded
+without. **Links** counts the copies it draws, their servers in its tooltip. A copy is drawn by
+the release whose build is the very one its server runs, which each server names beside its
+version; a server built outside the release workflow names none, and is drawn only by a build
+uploaded for its own link. A release with its attestation takes the place of one without; one
+without never takes the place of one with.
+
+**Remove** deletes the release and its files, recorded in Activity. It is off while a copy is
+drawn by it, its tooltip naming which. A release that no copy is drawn by raises an
+alert to admins, so they remove it, or keep it by dismissing the alert.
 
 ## Shared from here {#outgoing}
 

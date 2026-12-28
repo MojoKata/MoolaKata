@@ -818,9 +818,17 @@ function Releases({ fmt, links }) {
     toast(`Removed version ${r.release}`);
     res.reload();
   });
-  // A link's upload or download changes what it draws: read again with the links.
-  const seen = links.map((/** @type {any} */ l) => l.linkedCopy?.release || '').join(' ');
-  useEffect(() => res.reload(), [seen]);
+  // A link's upload or download changes what it draws: read again once the links say so,
+  // not at the first draw, which has just read it.
+  const seen = links.map((/** @type {any} */ l) =>
+    `${l.linkedCopy?.release}:${l.linkedCopy?.releaseState}:${!!l.linkedCopy?.devBuild}`
+  ).join(' ');
+  const shown = useRef(seen);
+  useEffect(() => {
+    if (shown.current === seen) return;
+    shown.current = seen;
+    res.reload();
+  }, [seen]);
   if (res.error) return html`<${Failed} error=${res.error} />`;
   const rows = /** @type {any} */ (res.data)?.items;
   if (!rows) return html`<${Loading} />`;
