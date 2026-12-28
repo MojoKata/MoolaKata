@@ -242,10 +242,15 @@ def test_a_source_needing_no_key_is_switched_off_and_on(browser, household):
             return next(s for s in h.c.get("/ui/api/price-sources").json()["sources"]
                         if s["name"] == src["name"])["enabled"]  # fmt: skip
 
-        page.locator(row).get_by_role("switch").click()
+        switch = page.locator(row).get_by_role("switch")
+        switch.click()
         eventually(lambda: not enabled(), what="the source switched off")
-        page.locator(row).get_by_role("switch").click()
+        # The switch shows what the page read back after its save: until it shows off, the page
+        # holds the version before, and a second save from it is refused as out of date.
+        expect(switch).to_have_attribute("aria-checked", "false")
+        switch.click()
         eventually(enabled, what="the source switched on")
+        expect(switch).to_have_attribute("aria-checked", "true")
     finally:
         remove(h.c, "Src", {**made, "version": next(
             s for s in h.c.get("/ui/api/price-sources").json()["sources"]

@@ -25,8 +25,9 @@ ANSWER_SECONDS = 60.0
 SKEW = dt.timedelta(seconds=60)
 # A quote through the day older than this is no quote of now.
 OLDEST_QUOTE = dt.timedelta(days=31)
-# Up to a quadrillion dollars, to the column's places.
-PRICE = re.compile(rf"\d{{1,15}}(\.\d{{1,{QUANTITY_PLACES}}})?")
+# Up to a quadrillion dollars, in plain decimal digits; its places are counted on their own
+# against the column's (S14.3), so the pattern is the code's alone.
+PRICE = re.compile(r"(\d{1,15})(?:\.(\d+))?")
 LONGEST_HOLD = 86400.0  # a hold past a day is a day: the next daily run asks again
 FAILS_CHECK = "an answer that fails the server's checks"
 OUTCOMES = ("ok", "not-listed", "no-close", "limited", "unasked", "failed")
@@ -90,7 +91,8 @@ for _cls in SOURCES.values():
 
 
 def _price(v) -> Decimal | None:
-    if not isinstance(v, str) or not PRICE.fullmatch(v):
+    m = PRICE.fullmatch(v) if isinstance(v, str) else None
+    if m is None or len(m.group(2) or "") > QUANTITY_PLACES:
         return None
     d = Decimal(v)
     return d if d > 0 else None

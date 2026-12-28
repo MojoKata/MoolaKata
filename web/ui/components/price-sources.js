@@ -62,16 +62,14 @@ export function KeyCell({ src, courier, fmt, setKey }) {
       data-tip=${off} onClick=${setKey}>Set Key</button></span>`;
   }
   const state = credentialState(src.key, src.keyHost, (/** @type {any} */ t) => fmt.moment(t));
-  return html`
-    <span
-      class="small"><${StatePill} tone=${state.tone} why=${state.why}>${state.tone === 'ok'
-        ? html`
-          <${Icon} name="lock" />
-        `
-        : null}${state
-        .pill}</${StatePill}> <button type="button" class="linklike small" disabled=${!ready}
-        data-tip=${off} onClick=${setKey}>change</button></span>
+  const lock = state.tone === 'ok' ? html`<${Icon} name="lock" />${' '}` : null;
+  const pill =
+    html`<${StatePill} tone=${state.tone} why=${state.why}>${lock}${state.pill}</${StatePill}>`;
+  const change = html`
+    <button type="button" class="linklike small" disabled=${!ready}
+      data-tip=${off} onClick=${setKey}>change</button>
   `;
+  return html`<span class="small">${pill} ${change}</span>`;
 }
 
 /** The key as a source gives it (R3.11): what a paste carries around it is trimmed. */
