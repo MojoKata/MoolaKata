@@ -13,14 +13,6 @@ The card shows whether a Courier is paired, its fingerprint and this server's, t
 runs and the protocol it speaks, how the pairing was made and when, and when it was last heard
 from. This server asks Courier for its status every minute.
 
-## Paired {#paired-beside}
-
-A Courier installed with this server pairs with it at the first start, with no one handling a
-code: the two share a folder only they can read, this server leaves a one-time code there once
-it is unlocked, and Courier takes it. As no one else can have seen the code, this server
-confirms the pairing itself and hands Courier the key of its store. The two fingerprints are
-shown for reference.
-
 ## Its state {#courier-state}
 
 **paired · unlocked**: it answers, and makes the calls the other sections set up. **locked**:
@@ -30,6 +22,14 @@ pair it again, then type its keys and passwords again. **silent**: it has not an
 for 15 minutes; it is stopped, down, or out of this server's reach. Admins are alerted to a
 store that does not open, to a Courier still locked five minutes after this server handed it its
 key, and to one not heard from, and what waits on Courier waits until it answers.
+
+## Paired {#paired-beside}
+
+A Courier installed with this server pairs with it at the first start, with no one handling a
+code: the two share a folder only they can read, this server leaves a one-time code there once
+it is unlocked, and Courier takes it. As no one else can have seen the code, this server
+confirms the pairing itself and hands Courier the key of its store. The two fingerprints are
+shown for reference.
 
 ## The server reaches Courier at {#courier-address}
 
