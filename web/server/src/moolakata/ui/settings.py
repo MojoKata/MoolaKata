@@ -64,16 +64,18 @@ REAUTH = {"smtpHost", "publicUrl"}
 
 
 def _secrets():
-    from ..bitcoin.sync import PASSWORD
     from ..mail import SMTP_SECRET
 
-    return {"smtpPassword": SMTP_SECRET, "bitcoinPassword": PASSWORD}
+    return {"smtpPassword": SMTP_SECRET}
 
 
 # The passwords a section saves with its keys: written, never read back (S14.4), each bound to
-# the host its section names, which clears it when it changes (S16.2, S16.7).
-SECRETS = {"smtpPassword": "smtpHost", "bitcoinPassword": "bitcoinNodeHost"}
-# The settings that name a host the egress guard allows (S13.5), with every bitcoin one.
+# the host its section names, which clears it when it changes (S16.2).
+SECRETS = {"smtpPassword": "smtpHost"}
+# The credentials sealed for Courier, each with the setting naming its host: a new host clears
+# it, so it is typed again for that host (S19.6.3, S16.7).
+SEALED = {"bitcoinPassword": "bitcoinNodeHost"}
+# The settings that name a host the egress guard allows (S13.5).
 EGRESS = {"smtpHost", "linkAddress", "publicUrl", "courierAddress"}
 
 
@@ -266,6 +268,14 @@ def _settings_after(ctx) -> None:
         if moved and secret_repo.info(s, *where) is not None:
             secret_repo.remove(s, *where)
             cleared.append(secret)
+    sealed = [k for k, host in SEALED.items() if host in notes["changed"]]
+    if sealed:
+        from ..courier import manage as courier
+
+        for setting in sealed:
+            if courier.clear(s, setting, c.id):
+                cleared.append(setting)
+        ctx.after("courier-forget", lambda: [courier.forget(srv, k) for k in sealed])
     # Clearing the username clears the password: nothing signs in with it (S16.2).
     unnamed = "smtpUsername" in notes["changed"] and not settings.get(s, "smtpUsername")
     if unnamed and "smtpPassword" not in notes["secrets"]:
@@ -279,7 +289,7 @@ def _settings_after(ctx) -> None:
     if changed:
         activity.record(s, "settings.changed", actor=c.id, for_admins=True,
                         detail={"fields": sorted(set(changed + cleared))})  # fmt: skip
-    if any(k in EGRESS or k.startswith("bitcoin") for k in changed):
+    if any(k in EGRESS for k in changed):
         from .prices import apply_egress
 
         ctx.after("egress", lambda: apply_egress(srv))
@@ -453,7 +463,9 @@ def written_email(name: str, request: Request, c: Caller = Depends(admin)):
 
 
 class BitcoinView(Model):
-    password: SecretSet | None  # the Bitcoin node's RPC password
+    # Whether a Courier is paired and confirmed: every read goes through it, and with none no
+    # wallet is read (S19.10.3). The node's password is Courier's, shown in its credentials.
+    courier: bool
     wallets: int
     lastRun: dt.datetime | None
     lastError: str | None
@@ -468,16 +480,13 @@ class BitcoinTest(Model):
 def _bitcoin_view(s) -> BitcoinView:
     from sqlalchemy import false, func, select
 
-    from ..bitcoin.sync import PASSWORD
+    from ..bitcoin.sync import courier_ready
     from ..store.entities.accounts import Account
     from ..store.entities.core import TaskRun
-    from ..store.repos import secrets as secret_repo
 
-    info = secret_repo.info(s, *PASSWORD)
-    by = owners.name(s, info.setById) if info else None
     run = s.get(TaskRun, "bitcoin")
     return BitcoinView(
-        password=SecretSet(setAt=info.setAt, setBy=by) if info else None,
+        courier=courier_ready(s),
         # How many wallets the household's settings read: counted as the server (S16.7).
         wallets=s.scalar(
             scoping.unscoped(
@@ -492,6 +501,44 @@ def _bitcoin_view(s) -> BitcoinView:
         certificate=settings.get(s, "bitcoinNodeCert"),
         certificateOffered=settings.get(s, "bitcoinNodeCertOffered"),
     )
+
+
+def _node_host(s) -> str | None:
+    """The host the node's password is sealed for: the node's, while a node is the source."""
+    if settings.get(s, "bitcoinSource") != "bitcoinNode":
+        return None
+    return settings.get(s, "bitcoinNodeHost")
+
+
+def _bitcoin_hosts(s, srv) -> list:
+    """Settings › Courier's hosts: the explorer or node, once Settings › Bitcoin is saved."""
+    from ..bitcoin import sync
+    from .courier import CourierHost, last_call
+
+    hosts, _ = sync.hosts(s)
+    at, outcome = last_call(s, "bitcoin")
+    return [
+        CourierHost(
+            host=h,
+            what="Bitcoin explorer or node",
+            section="/ui/settings/bitcoin",
+            lastAt=at,
+            outcome=outcome,
+        )
+        for h in hosts
+    ]
+
+
+def _register_bitcoin() -> None:
+    from ..courier import manage as courier
+    from . import courier as courier_ui
+
+    courier.CREDENTIALS["bitcoinPassword"] = _node_host
+    if _bitcoin_hosts not in courier_ui.HOSTS:
+        courier_ui.HOSTS.append(_bitcoin_hosts)
+
+
+_register_bitcoin()
 
 
 @router.get("/settings/bitcoin", response_model=BitcoinView)
@@ -533,28 +580,20 @@ def bitcoin_certificate(body: TrustCertificate, request: Request, c: Caller = De
 
 @router.post("/settings/bitcoin/test", response_model=BitcoinTest)
 def bitcoin_test(request: Request, c: Caller = Depends(admin)):
-    """Ask the saved explorer or node for the chain's height, and say what failed."""
+    """Ask the saved explorer or node, through Courier, for the chain's height, and say what
+    failed (S1.6.2.5, S19.7.2)."""
     from ..bitcoin import sync
-    from ..bitcoin.sources import SourceError
+    from ..bitcoin.sources import SourceError, WaitsForCourier
 
     srv = server(request)
     with srv.db.read(user=c.id) as s:
-        cfg = sync.config(s, srv.keys.secrets)
+        if not sync.courier_ready(s):
+            raise Problem(409, "courier-not-paired", str(WaitsForCourier()))
         src = sync.source(srv, s)
-    hosts, named = cfg.hosts()
-    if hosts and not srv.config.stubs:
-        # The host is allowed for this test even before a wallet needs it.
-        current_hosts, current_named = srv.guard.snapshot()
-        current_named["bitcoin"] = current_named.get("bitcoin", set()) | set(named)
-        srv.guard.allow(current_hosts | set(hosts), current_named)
-    from .prices import apply_egress
-
     try:
         return BitcoinTest(answer=src.test())
     except SourceError as e:
         raise Problem(502, "source-failed", str(e)) from None
-    finally:
-        apply_egress(srv)
 
 
 @router.post("/settings/email/test", response_model=TestEmail)

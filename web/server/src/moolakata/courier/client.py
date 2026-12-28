@@ -28,11 +28,15 @@ class CourierError(Exception):
              "not-moolakata-courier", "not-confirmed", "host-changed", "box-invalid",
              "courier-refused")  # fmt: skip
 
-    def __init__(self, code: str, message: str, status: int | None = None) -> None:
+    def __init__(self, code: str, message: str, status: int | None = None,
+                 detail: dict | None = None) -> None:  # fmt: skip
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
+        # A refusal's other fields, as Courier signed them (an Electrum server's certificate,
+        # S19.7.2): read by the job that asked, each checked there.
+        self.detail = detail or {}
 
 
 def address(s) -> str:
@@ -136,7 +140,7 @@ def call(
         raise CourierError("answer-invalid", "Courier's answer is not a JSON object.")
     if r.status_code != 200:
         raise CourierError(
-            str(out.get("code") or "refused"), str(out.get("message") or ""), r.status_code
+            str(out.get("code") or "refused"), str(out.get("message") or ""), r.status_code, out
         )
     if code_key is not None:
         text = signing._lines(

@@ -464,6 +464,42 @@ def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str
     srv.tasks.run_now("courier")
 
 
+def clear(s, setting: str, by: str) -> bool:
+    """A credential's host changed in its section (S19.6.3): the server's record of it, and any
+    box waiting, gone, so the section asks for it again for the new host. False when none was
+    set. Courier is told after the save (`forget`)."""
+    row = paired(s)
+    if row is None:
+        return False
+    c = s.scalars(
+        select(CourierCredential).where(
+            CourierCredential.courierId == row.id,
+            CourierCredential.setting == setting,
+            CourierCredential.deleted == false(),
+        )
+    ).first()
+    if c is None:
+        return False
+    c.sealedBox = None
+    c.mark_deleted(by)
+    return True
+
+
+def forget(srv, setting: str) -> None:
+    """Courier told to delete the credential it holds for a setting whose host changed. Best
+    effort: one Courier still holds is bound to the old host, so it is sent nowhere new
+    (S19.6.3)."""
+    with srv.db.read(unscoped="courier.manage: forget") as s:
+        row = paired(s)
+        if row is None or row.confirmedAt is None:
+            return
+        where = peer(s, row)
+    try:
+        client.call(srv, where, "credential", {"setting": setting, "forget": True})
+    except CourierError as e:
+        log.info("Courier was not told to forget %s: %s", setting, e.code)
+
+
 def silent_for(row: Courier, now: dt.datetime | None = None) -> dt.timedelta | None:
     """How long since Courier was last heard from, once that is 15 minutes (S19.8.2)."""
     if row.state != "paired":

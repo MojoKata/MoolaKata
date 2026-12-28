@@ -485,3 +485,54 @@ def stale(srv) -> None:
     with srv.db.tx(unscoped="test") as s:
         for row in s.scalars(select(Session)):
             row.authAt -= dt.timedelta(minutes=11)
+
+
+@pytest.fixture
+def courier_ready(monkeypatch):
+    """A Courier paired and confirmed, as far as reading wallets asks (S19.7.2): for tests that
+    stand in for the source itself."""
+    from moolakata.bitcoin import sync
+
+    monkeypatch.setattr(sync, "courier_ready", lambda s: True)
+
+
+@pytest.fixture
+def courier_job(courier_ready, monkeypatch, tmp_path):
+    """Courier's bitcoin job run in-process for each call the server makes, as Courier runs it
+    (courier/moolakata_courier/jobs/bitcoin.py), with a guard that reaches nothing: dev mode's
+    canned chain answers, and any other source is refused as unreachable. Its refusals reach
+    the server as a refusal of Courier's does. Yields the calls made."""
+    import sys
+
+    root = str(Path(__file__).resolve().parents[3] / "courier")
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from moolakata_courier import egress
+    from moolakata_courier.jobs import bitcoin as job
+    from moolakata_courier.signing import Refused
+
+    from moolakata.bitcoin import sources
+    from moolakata.courier.client import CourierError
+
+    class Nowhere(egress.Guard):
+        def check(self, host, hosts, typed=frozenset()):
+            raise egress.Refused(f"{host} is not reached in a test")
+
+    class Stand:
+        guard = Nowhere(own=())
+        store = None
+
+    calls: list[dict] = []
+
+    def call(self, body: dict) -> dict:
+        calls.append(body)
+        try:
+            out = job.run(Stand(), json.loads(json.dumps(body)))
+        except Refused as e:
+            raise sources._refused(
+                CourierError(e.code, e.message, 403, {"code": e.code, **e.extra})
+            ) from None
+        return json.loads(json.dumps(out))
+
+    monkeypatch.setattr(sources.CourierSource, "_call", call)
+    yield calls

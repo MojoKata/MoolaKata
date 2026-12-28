@@ -99,6 +99,14 @@ class CourierCredentialIn(Model):
 HOSTS: list = []
 
 
+def last_call(s, job: str) -> tuple[str | None, str | None]:
+    """A job's last call and its outcome, as Courier's status said them, for its hosts'
+    rows (S19.9)."""
+    row = manage.paired(s)
+    said = json.loads(row.jobs or "{}").get(job) if row is not None else None
+    return (said["at"], said["outcome"]) if said else (None, None)
+
+
 def _jobs(row) -> list[CourierJob]:
     said = json.loads(row.jobs or "{}")
     return [

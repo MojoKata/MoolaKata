@@ -227,6 +227,8 @@ class Answer:
         self.txs: dict[str, dict] = {}
 
     def add(self, address: str, txid: str, tx: dict) -> None:
+        if not _touches(tx, address):
+            return  # listed for it, but paying it nothing and spending nothing of it
         if txid not in self.txs:
             if len(self.txs) >= MAX_TRANSACTIONS:
                 raise Failed("too many transactions for one batch")
@@ -325,17 +327,22 @@ def _esplora_tx(t) -> tuple[str, dict]:
     st = t.get("status")
     if not isinstance(st, dict):
         raise ValueError("a transaction has no status")
+    # A block it does not name, or its time, is not known: the server waits for a read that
+    # says it (S1.6.2.6), and dates nothing in its place.
     confirmed = st.get("confirmed") is True
-    height = _int(st["block_height"], 0, 10**8) if confirmed else None
-    when = _time(st["block_time"]) if confirmed else None
+    h, when = st.get("block_height"), st.get("block_time")
+    height = _int(h, 0, 10**8) if confirmed and h is not None else None
+    when = _time(when) if confirmed and when is not None else None
     inputs = []
-    for i in t["vin"]:
+    for i in t.get("vin") or []:
         if i.get("is_coinbase"):
             inputs.append((None, None))
             continue
         p = i["prevout"]
         inputs.append((_address(p.get("scriptpubkey_address")), _sats(p["value"])))
-    outputs = [(_address(o.get("scriptpubkey_address")), _sats(o["value"])) for o in t["vout"]]
+    outputs = [
+        (_address(o.get("scriptpubkey_address")), _sats(o["value"])) for o in t.get("vout") or []
+    ]
     fee = t.get("fee")
     fee = _sats(fee) if fee is not None else _fee(inputs, outputs)
     return txid, _tx(height, when, inputs, outputs, fee)

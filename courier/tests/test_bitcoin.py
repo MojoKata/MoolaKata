@@ -57,14 +57,25 @@ def esplora(port: int) -> dict:
 
 def electrum(mocks, certificate: str | None = None, tls: bool = True) -> dict:
     port = mocks.ports()["electrum"]
-    return {"kind": "electrum", "host": "node.lan", "port": port, "tls": tls,
-            "certificate": certificate}  # fmt: skip
+    return {
+        "kind": "electrum",
+        "host": "node.lan",
+        "port": port,
+        "tls": tls,
+        "certificate": certificate,
+    }
 
 
 def node(mocks, wallet: str | None = "moolakata-0123456789abcdef", host="node.lan") -> dict:
     port = mocks.ports()["bitcoinNode"]
-    return {"kind": "bitcoinNode", "host": host, "port": port, "tls": False, "user": "mk",
-            "wallet": wallet}  # fmt: skip
+    return {
+        "kind": "bitcoinNode",
+        "host": host,
+        "port": port,
+        "tls": False,
+        "user": "mk",
+        "wallet": wallet,
+    }
 
 
 def read(server, courier, src: dict, addresses: list[str]):
@@ -126,30 +137,55 @@ ADDRESS = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"  # the mock wallet's firs
         {"source": {"kind": "electrum", "host": "node.lan", "port": 0, "tls": True}},
         {"source": {"kind": "electrum", "host": "node.lan", "port": True, "tls": True}},
         {"source": {"kind": "electrum", "host": "node.lan", "port": 50002, "tls": "yes"}},
-        {"source": {"kind": "electrum", "host": "node.lan", "port": 1, "tls": True,
-                    "certificate": "AB"}},  # fmt: skip
-        {"source": {"kind": "bitcoinNode", "host": "node.lan", "port": 1, "tls": False,
-                    "user": ""}},  # fmt: skip
-        {"source": {"kind": "bitcoinNode", "host": "node.lan", "port": 1, "tls": False,
-                    "wallet": "../other"}},  # fmt: skip
+        {
+            "source": {
+                "kind": "electrum",
+                "host": "node.lan",
+                "port": 1,
+                "tls": True,
+                "certificate": "AB",
+            }
+        },
+        {
+            "source": {
+                "kind": "bitcoinNode",
+                "host": "node.lan",
+                "port": 1,
+                "tls": False,
+                "user": "",
+            }
+        },
+        {
+            "source": {
+                "kind": "bitcoinNode",
+                "host": "node.lan",
+                "port": 1,
+                "tls": False,
+                "wallet": "../other",
+            }
+        },
         {"source": {"kind": "stub"}},
         {"source": {"kind": "stub", "at": "2026-10-12T16:00:00"}},
         {"source": {"kind": "stub", "at": "then"}},
         {"source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"}, "addresses": "x"},
         {"source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"}, "addresses": [3]},
         # A testnet address, and more than one call holds.
-        {"source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"},
-         "addresses": ["tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"]},  # fmt: skip
-        {"source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"},
-         "addresses": [ADDRESS] * (bitcoin.MAX_ADDRESSES + 1)},  # fmt: skip
+        {
+            "source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"},
+            "addresses": ["tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"],
+        },
+        {
+            "source": {"kind": "stub", "at": "2026-10-12T16:00:00+00:00"},
+            "addresses": [ADDRESS] * (bitcoin.MAX_ADDRESSES + 1),
+        },
         # A node's read names the account's wallet.
-        {"source": {"kind": "bitcoinNode", "host": "node.lan", "port": 1, "tls": False},
-         "addresses": [ADDRESS]},  # fmt: skip
+        {
+            "source": {"kind": "bitcoinNode", "host": "node.lan", "port": 1, "tls": False},
+            "addresses": [ADDRESS],
+        },
     ],
 )
-def test_a_call_that_does_not_name_its_source_and_addresses_whole_is_refused(
-    server, courier, body
-):
+def test_a_call_that_does_not_name_its_source_and_addresses_whole_is_refused(server, courier, body):
     status, out, _ = server.call(courier, "bitcoin", body)
     assert (status, out["code"]) == (403, "bitcoin-invalid"), out
     assert courier.guard.asked == []
@@ -210,9 +246,7 @@ def test_an_electrum_server_is_read_only_under_the_certificate_an_admin_confirme
     assert fund["fee"] == 50 * 100_000_000 - 50_000_000
 
 
-def test_an_electrum_server_without_tls_and_one_that_answers_another_transaction(
-    server, courier
-):
+def test_an_electrum_server_without_tls_and_one_that_answers_another_transaction(server, courier):
     m = Mocks(None, 0, None, tls=False).start()
     try:
         c, t = m.chain, ids(m)
@@ -244,8 +278,11 @@ def test_a_node_is_sent_its_password_only_at_the_host_it_is_bound_to(server, cou
     c = mocks.chain
     status, out = read(server, courier, node(mocks), [c.first])
     assert (status, out["code"], out["host"], out["bound"]) == (
-        403, "needs-credential", "node.lan", None,
-    )  # fmt: skip
+        403,
+        "needs-credential",
+        "node.lan",
+        None,
+    )
     file_password(server, courier, "old.lan")
     status, out = read(server, courier, node(mocks), [c.first])
     assert (out["code"], out["bound"]) == ("needs-credential", "old.lan")
@@ -343,8 +380,11 @@ def explorer(tip="919402", page=None, status=200):
         explorer(page=[tx(vout=[{"scriptpubkey_address": ADDRESS, "value": 21 * 10**14 + 1}])]),
         explorer(page=[tx(vout=[{"scriptpubkey_address": ADDRESS, "value": 1.5}])]),
         explorer(page=[tx(vout=[{"scriptpubkey_address": "<script>", "value": 1}])]),
-        explorer(page=[tx(status={"confirmed": True, "block_height": 919_403,
-                                  "block_time": 1_700_000_000})]),  # fmt: skip
+        explorer(
+            page=[
+                tx(status={"confirmed": True, "block_height": 919_403, "block_time": 1_700_000_000})
+            ]
+        ),
         explorer(page=[tx(status={"confirmed": True, "block_height": 1, "block_time": 5})]),
         explorer(page=[tx(status="confirmed")]),
         explorer(page=[tx(vin=[{}])]),
@@ -377,7 +417,9 @@ def test_a_well_formed_explorer_answer_reads_and_pages_through_confirmed_transac
         asked.append(r.url.path)
         if r.url.path.endswith("/blocks/tip/height"):
             return httpx.Response(200, text="919402")
-        page = [tx(txid="b" * 64, status={"confirmed": False})] if "/chain/" in r.url.path else first
+        page = (
+            [tx(txid="b" * 64, status={"confirmed": False})] if "/chain/" in r.url.path else first
+        )
         return httpx.Response(200, json=page)
 
     answered(answer)
@@ -390,6 +432,27 @@ def test_a_well_formed_explorer_answer_reads_and_pages_through_confirmed_transac
     assert out["transactions"]["b" * 64]["height"] is None
     assert out["transactions"]["b" * 64]["time"] is None
     assert server.call(courier, "status")[1]["jobs"]["bitcoin"]["outcome"] == "ok"
+
+
+def test_an_explorers_transaction_that_touches_nothing_or_names_no_block_is_read_as_such(
+    server, courier, answered
+):
+    """A transaction listed with no inputs or outputs pays the address nothing, and is left
+    out; one confirmed in a block it does not name, or at no time, has neither, so the server
+    waits for a read that says them (S1.6.2.6). A fee of 0 is the explorer's, not made up."""
+    page = [
+        {"txid": "a" * 64, "status": {"confirmed": False}},
+        tx(txid="b" * 64, status={"confirmed": True}, fee=0),
+        tx(txid="c" * 64, status={"confirmed": True, "block_height": 900_000}),
+    ]
+    answered(explorer(page=page))
+    src = {"kind": "esplora", "url": "https://mempool.space/api/"}
+    status, out = read(server, courier, src, [ADDRESS])
+    assert status == 200, out
+    assert out["addresses"] == {ADDRESS: ["b" * 64, "c" * 64]}
+    b, c = out["transactions"]["b" * 64], out["transactions"]["c" * 64]
+    assert (b["height"], b["time"], b["fee"]) == (None, None, 0)
+    assert (c["height"], c["time"]) == (900_000, None)
 
 
 def rpc(results: dict, status: int = 200):
@@ -459,15 +522,27 @@ def decoded(**over) -> dict:
         ({"listtransactions": [{"txid": "zz", "confirmations": 1}]}, 200),
         ({"gettransaction": RuntimeError("not the wallet's")}, 200),
         # A fraction of a sat, and an amount that is no number.
-        ({"gettransaction": decoded(vout=[{"value": 0.000000001, "n": 0,
-                                           "scriptPubKey": {"address": ADDRESS}}])}, 200),
-        ({"gettransaction": decoded(vout=[{"value": "1", "n": 0,
-                                           "scriptPubKey": {"address": ADDRESS}}])}, 200),
+        (
+            {
+                "gettransaction": decoded(
+                    vout=[{"value": 0.000000001, "n": 0, "scriptPubKey": {"address": ADDRESS}}]
+                )
+            },
+            200,
+        ),
+        (
+            {
+                "gettransaction": decoded(
+                    vout=[{"value": "1", "n": 0, "scriptPubKey": {"address": ADDRESS}}]
+                )
+            },
+            200,
+        ),
         # Another transaction than the one asked for.
         ({"gettransaction": decoded(txid="d" * 64)}, 200),
         ({"gettransaction": {**WALLET_TX, "fee": "x"}}, 200),
     ],
-)  # fmt: skip
+)
 def test_a_malformed_or_hostile_node_answer_is_the_sources_failure(
     server, courier, answered, over, status
 ):
@@ -483,3 +558,163 @@ def test_a_locked_courier_reads_nothing(server, courier):
     at = "2026-10-12T16:00:00+00:00"
     status, out = read(server, courier, {"kind": "stub", "at": at}, [ADDRESS])
     assert (status, out["code"]) == (423, "locked")
+
+
+# ---------- an Electrum server's wire, line by line
+
+
+CHANGE = "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el"  # the mock wallet's change 0
+
+
+def _raw(ins, outs) -> bytes:
+    b = (2).to_bytes(4, "little") + b"\x00\x01" + bytes([len(ins)])
+    for txid, idx in ins:
+        b += bytes.fromhex(txid)[::-1] + idx.to_bytes(4, "little") + b"\x00" + b"\xff" * 4
+    b += bytes([len(outs)])
+    for script, value in outs:
+        b += value.to_bytes(8, "little") + bytes([len(script)]) + script
+    return b + b"\x00" * len(ins) + b"\x00" * 4
+
+
+def _electrum_answers():
+    """An Electrum server's answers for a wallet with 0.5 BTC in at its first address, then 0.2
+    sent from it, the change at its change address."""
+    import hashlib
+
+    first, change = bitcoin_script.script_of(ADDRESS), bitcoin_script.script_of(CHANGE)
+    other = bitcoin_script.script_of(OTHER)
+    before = _raw([("22" * 32, 0)], [(other, 60_000_000)])
+    fund = _raw([(bitcoin_script.txid_of(before), 0)], [(first, 50_000_000)])
+    spend = _raw([(bitcoin_script.txid_of(fund), 0)], [(other, 20_000_000), (change, 29_999_000)])
+    raws = {bitcoin_script.txid_of(r): r for r in (before, fund, spend)}
+    fund_id, spend_id = bitcoin_script.txid_of(fund), bitcoin_script.txid_of(spend)
+    header = bytes(68) + (1_780_000_000).to_bytes(4, "little") + bytes(8)
+    hist = {
+        first: [{"tx_hash": fund_id, "height": 900_000}, {"tx_hash": spend_id, "height": 900_100}],
+        change: [{"tx_hash": spend_id, "height": 900_100}],
+    }
+    by_hash = {hashlib.sha256(s).digest()[::-1].hex(): v for s, v in hist.items()}
+
+    def answer(method, *params):
+        if method == "server.version":
+            return ["Fulcrum 1.11", "1.4"]
+        if method == "blockchain.scripthash.get_history":
+            return by_hash.get(params[0], [])
+        if method == "blockchain.block.header":
+            return header.hex()
+        if method == "blockchain.headers.subscribe":
+            return {"height": 900_105, "hex": header.hex()}
+        if method == "blockchain.transaction.get":
+            return raws[params[0]].hex()
+        raise AssertionError(method)
+
+    answer.ids = (fund_id, spend_id)
+    return answer
+
+
+class Wire:
+    """An Electrum server's end of the connection: each request answered by `answer`, by its
+    id, as one line; `before(request)` gives lines sent ahead of the answer, such as a header
+    notice, and `reply(request, out)` the answer's own line."""
+
+    def __init__(self, answer, before=None, reply=None, chunk=65536):
+        self.answer, self.before, self.reply, self.chunk = answer, before, reply, chunk
+        self.out = b""
+        self.closed = False
+
+    def sendall(self, data: bytes):
+        if self.closed:
+            raise OSError(9, "Bad file descriptor")
+        req = json.loads(data)
+        for line in (self.before or (lambda r: []))(req):
+            self.out += json.dumps(line).encode() + b"\n"
+        res = {
+            "jsonrpc": "2.0",
+            "id": req["id"],
+            "result": self.answer(req["method"], *req["params"]),
+        }
+        if self.reply:
+            res = self.reply(req, res)
+        self.out += (res if isinstance(res, bytes) else json.dumps(res).encode()) + b"\n"
+
+    def recv(self, n: int) -> bytes:
+        got, self.out = self.out[: self.chunk], self.out[self.chunk :]
+        return got
+
+    def close(self):
+        self.closed = True
+
+
+def _electrum(wire) -> bitcoin.Electrum:
+    src = bitcoin.Source("electrum", host="node.lan", port=50001, tls=False)
+    e = bitcoin.Electrum(src, Loopback())
+    e.sock = wire
+    return e
+
+
+NOTICE = {"jsonrpc": "2.0", "method": "blockchain.headers.subscribe", "params": [{"height": 1}]}
+
+
+def test_a_header_notice_mid_read_is_never_taken_for_an_answer():
+    """S1.6.2.3: a new block found while a wallet is read is noticed, not read as an answer."""
+    pushed = []
+
+    def before(req):
+        # The tip subscribed, a block is found before the next transaction's answer.
+        if req["method"] == "blockchain.transaction.get" and not pushed:
+            pushed.append(req["id"])
+            return [NOTICE, NOTICE]
+        return []
+
+    answer = _electrum_answers()
+    wire = Wire(answer, before, chunk=40)
+    out = _electrum(wire).read([ADDRESS, CHANGE])
+    fund, spend = answer.ids
+    assert out["addresses"] == {ADDRESS: [fund, spend], CHANGE: [spend]}
+    assert out["transactions"][spend]["fee"] == 1_000 and out["height"] == 900_105
+    assert out["transactions"][fund]["inputs"] == [{"address": OTHER, "sats": 60_000_000}]
+    assert pushed and wire.closed
+
+
+@pytest.mark.parametrize(
+    "reply, words",
+    [
+        (lambda req, res: res | {"id": req["id"] + 7}, "answered another request"),
+        (lambda req, res: res | {"id": None}, "answered another request"),
+        # Only a line without an id is a notice: one with an id answers a request, naming a
+        # method or not.
+        (
+            lambda req, res: res | {"id": req["id"] + 7, "method": "blockchain.headers.subscribe"},
+            "answered another request",
+        ),
+        (lambda req, res: [res], "could not be read"),
+        (lambda req, res: b"{not json", "could not be read"),
+        (lambda req, res: res | {"result": None}, "is not what was asked"),
+        (lambda req, res: res | {"result": {"height": 1}}, "is not what was asked"),
+        (lambda req, res: res | {"error": {"message": "no"}}, "refused"),
+    ],
+)
+def test_an_electrum_answer_not_to_the_request_is_refused(reply, words):
+    def only_the_transactions(req, res):
+        return reply(req, res) if req["method"] == "blockchain.transaction.get" else res
+
+    e = _electrum(Wire(_electrum_answers(), reply=only_the_transactions))
+    with pytest.raises(bitcoin.Failed, match=words) as got:
+        e.read([ADDRESS, CHANGE])
+    assert ADDRESS not in str(got.value)
+
+
+def test_an_electrum_server_that_closes_or_floods_the_line_fails_the_read(monkeypatch):
+    wire = Wire(_electrum_answers())
+    wire.recv = lambda n: b""
+    with pytest.raises(bitcoin.Failed, match="closed the connection"):
+        _electrum(wire).read([ADDRESS])
+    monkeypatch.setattr(egress, "MAX_ANSWER", 10)
+    wire = Wire(_electrum_answers())
+    wire.recv = lambda n: b"x" * 11
+    with pytest.raises(bitcoin.Failed, match="larger than allowed"):
+        _electrum(wire).read([ADDRESS])
+    wire = Wire(_electrum_answers())
+    wire.close()
+    with pytest.raises(bitcoin.Failed, match="stopped answering"):
+        _electrum(wire).read([ADDRESS])
