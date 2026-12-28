@@ -1,6 +1,7 @@
 """`moolakata-courier` (requirements S19.3.1, S19.4.2, S19.5): `serve` runs Courier; the rest talk
-to the running Courier over its socket: `pair <code>`, `status`, `lock` and `unpair`; `reset`
-clears the volume of a Courier that is not running. docs/operations.md lists them."""
+to the running Courier over its socket: `status`, `lock` and `unpair`; `reset` clears the volume
+of a Courier that is not running. It is paired from the folder it shares with the server beside
+it, or on its page (S19.5.2), never by a command. docs/operations.md lists them."""
 
 import argparse
 import logging
@@ -8,15 +9,24 @@ import os
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 
 from . import VERSION, sock, tlscert
 
 RENEW_SECONDS = 86400  # the certificate is looked at daily (S19.3.1)
+LOOK_SECONDS = 2  # the folder shared with the server is looked at this often (S19.5.2)
 
 
 def data_dir() -> Path:
     return Path(os.environ.get("MOOLAKATA_COURIER_DATA", "/var/lib/moolakata-courier"))
+
+
+def pairing_dir() -> Path | None:
+    """The folder it shares with the server beside it, read only, where the server leaves a
+    pairing code (S19.5.2): None when it is not there, as for a Courier installed on its own."""
+    folder = Path(os.environ.get("MOOLAKATA_COURIER_PAIRING", "/var/lib/moolakata-pairing"))
+    return folder if folder.is_dir() else None
 
 
 def socket_path() -> Path:
@@ -60,12 +70,22 @@ def cmd_serve(args) -> int:
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
+    folder = pairing_dir()
     logging.getLogger("moolakata.courier").info(
-        "MoolaKata Courier %s: %s, locked until the server unlocks it", VERSION, courier.state()
+        "Courier %s: %s, locked until the server unlocks it; %s",
+        VERSION,
+        courier.state(),
+        "it shares a folder with the server beside it" if folder else "paired on its page",
     )
-    while not stop.wait(RENEW_SECONDS):
-        if tlscert.renew(courier.tls):
-            listener.reload()
+    renewed = time.monotonic()
+    while True:
+        courier.look(pairing_dir())
+        if time.monotonic() - renewed >= RENEW_SECONDS:
+            renewed = time.monotonic()
+            if tlscert.renew(courier.tls):
+                listener.reload()
+        if stop.wait(LOOK_SECONDS):
+            break
     unix.close()
     listener.stop()
     courier.lock()
@@ -79,22 +99,13 @@ def _say(answer: dict) -> int:
     return 0
 
 
-def cmd_pair(args) -> int:
-    answer = sock.ask(socket_path(), {"command": "pair", "code": args.code})
-    if _say(answer):
-        return 1
-    print(f"Courier's fingerprint: {answer['fingerprint']}")
-    print("Compare it with the one Settings › Courier shows, then confirm it there.")
-    return 0
-
-
 def cmd_status(args) -> int:
     answer = sock.ask(socket_path(), {"command": "status"})
     if _say(answer):
         return 1
     state = answer["state"]
     lock = "locked" if answer["locked"] else "unlocked"
-    print(f"MoolaKata Courier {answer['version']} (protocol {answer['protocol']}): {state}, {lock}")
+    print(f"Courier {answer['version']} (protocol {answer['protocol']}): {state}, {lock}")
     if answer.get("fingerprint"):
         print(f"  fingerprint: {answer['fingerprint']}")
     if answer.get("server"):
@@ -132,18 +143,15 @@ def cmd_reset(args) -> int:
     for name in ("store.db", "store.db-wal", "store.db-shm", "store.db-journal", "pairing.json"):
         (data / name).unlink(missing_ok=True)
     tlscert.forget(data / "tls")
-    print(f"Cleared {data}: start Courier, then pair it from Settings › Courier.")
+    print(f"Cleared {data}: start Courier, then in Settings › Courier unpair it and pair it again.")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="moolakata-courier", description="MoolaKata Courier")
+    ap = argparse.ArgumentParser(prog="moolakata-courier", description="Courier")
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("serve", help="run Courier").set_defaults(run=cmd_serve)
-    p = sub.add_parser("pair", help="pair with the code Settings › Courier shows")
-    p.add_argument("code")
-    p.set_defaults(run=cmd_pair)
     sub.add_parser("status", help="its state, and each job's last call").set_defaults(
         run=cmd_status
     )

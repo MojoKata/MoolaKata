@@ -115,6 +115,7 @@ class Source:
     refusal's words to where they are written."""
 
     def __init__(self, root: Path):
+        self.root = root
         self.texts = {f: f.read_text() for f in sorted(root.rglob("*.py"))}
         self.trees = {f: ast.parse(t) for f, t in self.texts.items()}
         self.consts: dict[str, list[tuple[Path, ast.expr]]] = {}
@@ -271,7 +272,7 @@ class Source:
                         if id(leaf) in seen or CODE.fullmatch(words):
                             continue
                         seen.add(id(leaf))
-                        yield g.relative_to(SERVER), leaf.lineno, words
+                        yield g.relative_to(self.root), leaf.lineno, words
 
 
 CODE = re.compile(r"[a-z0-9-]+|invalid-…")  # a refusal's code, not its words
@@ -333,6 +334,33 @@ def test_the_server_refusals_are_gathered(server_refusals):
 def test_every_server_refusal_names_the_problem(server_refusals):
     wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in server_refusals if (why := fault(w))]
     assert not wrong, "refusals to reword (R3.11):\n" + "\n".join(wrong)
+
+
+# ---------- Courier's ----------
+
+# Courier's own words reach Settings › Courier (`courier-refused`, with Courier's message) and
+# its page (S19.5.6): held to the same rule (S19.9).
+COURIER = paths.ROOT / "courier" / "moolakata_courier"
+
+
+@pytest.fixture(scope="module")
+def courier_refusals():
+    return list(Source(COURIER).refusals())
+
+
+def test_couriers_refusals_are_gathered(courier_refusals):
+    got = {(str(f), w) for f, _, w in courier_refusals}
+    assert len(got) > 40
+    for f, w in [
+        ("signing.py", "A call to Courier must be signed."),  # at the call
+        ("core.py", "No pairing code waits here: give Courier a new one."),
+    ]:
+        assert (f, w) in got, (f, w)
+
+
+def test_every_courier_refusal_names_the_problem(courier_refusals):
+    wrong = [f"{f}:{n} {w!r}: {why}" for f, n, w in courier_refusals if (why := fault(w))]
+    assert not wrong, "Courier's refusals to reword (R3.11):\n" + "\n".join(wrong)
 
 
 def test_every_refusal_of_a_new_password_names_the_problem():

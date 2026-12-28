@@ -1,5 +1,5 @@
-"""The admin's way in on Courier's host (requirements S19.3.1, S19.5.2): a Unix socket inside the
-container, mode 0600 on a tmpfs, where `moolakata-courier pair`, `status`, `lock` and `unpair`
+"""The admin's way in on Courier's host (requirements S19.3.1, S19.4.2, S19.5.5): a Unix socket
+inside the container, mode 0600 on a tmpfs, where `moolakata-courier status`, `lock` and `unpair`
 reach the running Courier. It listens on no network port."""
 
 import json
@@ -59,11 +59,6 @@ def handle(courier: Courier, request: dict) -> dict:
     what = request.get("command")
     if what == "status":
         return courier.status()
-    if what == "pair":
-        try:
-            return {"ok": True, "fingerprint": courier.pair(str(request.get("code") or ""))}
-        except ValueError as e:
-            return {"error": str(e)}
     if what == "lock":
         courier.lock()
         return {"ok": True, "locked": True}

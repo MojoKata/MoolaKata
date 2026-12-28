@@ -1018,6 +1018,7 @@
 /**
  * @typedef {Object} CourierOut
  * @property {string} state
+ * @property {(string | null)} via
  * @property {string} address
  * @property {(string | null)} fingerprint
  * @property {string} serverFingerprint
@@ -1044,9 +1045,9 @@
 
 /**
  * @typedef {Object} CourierPairingOut
- * @property {string} code
+ * @property {(string | null)} code
  * @property {string} expiresAt
- * @property {string} command
+ * @property {string} via
  */
 
 /**

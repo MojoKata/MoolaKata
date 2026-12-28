@@ -50,7 +50,8 @@
          the proxy's own addresses.
       3. `[paths] data` and `[paths] backups`: absolute paths, set, the backups outside the
          data; `[paths] socket`, where host commands reach the running server (S13.6),
-         `/run/moolakata/sock` by default.
+         `/run/moolakata/sock` by default; `[paths] pairing`, the folder it shares with the
+         Courier installed beside it (S19.5.2), `/var/lib/moolakata-pairing` by default.
       4. `[tls] cert` and `[tls] key`, both or neither: a certificate and its key for `tls`
          mode; `[tls] names`, the names and addresses the self-signed certificate carries.
 4. **Background tasks** in the server process: price refresh and the Watchlist's quotes (S4.4), bitcoin wallet reads

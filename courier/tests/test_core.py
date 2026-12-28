@@ -58,8 +58,43 @@ def test_a_pairing_code_must_be_whole():
     assert keys.decode_code(" ".join([good[:10], good[10:]])) is not None
 
 
+def test_a_code_the_server_left_in_the_shared_folder_is_taken_once(courier, tmp_path, caplog):
+    """S19.5.2: the server beside it leaves a code in the folder they share; Courier takes it
+    as its page would, once, and a new one replaces the pairing; one already taken, or text
+    that is no code, is passed over, said once."""
+    shared = tmp_path / "shared"
+    assert courier.look(None) is False and courier.look(shared) is False
+    shared.mkdir()
+    assert courier.look(shared) is False  # nothing left there
+    server = Server()
+    (shared / "code").write_text(server.code + "\n")
+    assert courier.look(shared) is True and courier.state() == "waiting"
+    assert courier.look(shared) is False, "taken once"
+    assert server.call(courier, "pair", {}, with_code=True)[0] == 200
+    server.call(courier, "unlock", {"key": b64(os.urandom(32)), "make": True})
+    # The first unlock drops the code; the same one in the folder is still passed over.
+    assert courier.pairing.code is None and courier.look(shared) is False
+    assert courier.state() == "paired"
+    # Restarted, it reads its pairing back, and still knows the code it took.
+    again = Courier(courier.data, guard=courier.guard)
+    assert again.look(shared) is False and again.state() == "paired"
+    # A new code there replaces the pairing, as the server's Pair asks.
+    other = Server()
+    (shared / "code").write_text(other.code)
+    assert courier.look(shared) is True and courier.state() == "waiting"
+    assert not courier.store.path.exists()
+    (shared / "code").write_text("not a code")
+    with caplog.at_level("WARNING"):
+        assert courier.look(shared) is False and courier.look(shared) is False
+    assert caplog.text.count("holds no pairing code") == 1
+    (shared / "code").write_bytes(b"\xff\xfe")
+    assert courier.look(shared) is False
+    (shared / "code").write_text("  \n")
+    assert courier.look(shared) is False
+
+
 def test_pair_refuses_text_that_is_no_code(courier):
-    with pytest.raises(ValueError, match="not a pairing code"):
+    with pytest.raises(ValueError, match="Must be a pairing code"):
         courier.pair("hello")
 
 
@@ -294,7 +329,8 @@ def test_unpair_answers_then_deletes_the_store_keys_and_pairing(courier):
     status, out, headers = server.call(courier, "unpair")
     assert status == 200 and out == {"unpaired": True} and "MK-Courier-Signature" in headers
     assert courier.state() == "unpaired" and not courier.store.path.exists()
-    assert not (courier.tls / "cert.pem").exists() and not (courier.data / "pairing.json").exists()
+    # The certificate its page is served with stays (S19.5.5).
+    assert (courier.tls / "cert.pem").exists() and not (courier.data / "pairing.json").exists()
     assert courier.unpair() is False
     # The pairing call with nothing waiting.
     courier.pair(server.code)

@@ -10,6 +10,7 @@ class Courier(Record):
     state: str
     codeHash: str | None = None
     codeExpiresAt: dt.datetime | None = None
+    via: str = "page"
     courierKey: str | None = None
     certificate: str | None = None
     sealingKey: str | None = None

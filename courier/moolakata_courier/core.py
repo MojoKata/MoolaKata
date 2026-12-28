@@ -34,6 +34,8 @@ from .store import Missing, Store, WrongKey
 log = logging.getLogger("moolakata.courier")
 
 PREFIX = "/courier/v"
+# The file in the folder Courier shares with the server beside it where a code waits (S19.5.2).
+CODE_FILE = "code"
 # What the Courier key signs of the sealing key, so a browser seals only to the key of the
 # Courier an admin confirmed (S19.6.2).
 SEALING_LABEL = b"moolakata courier sealing key\x00"
@@ -83,8 +85,8 @@ class Courier:
         # Dev mode's Courier answers from canned feeds and calls nothing out (S19.10.2).
         self.canned = False
         self._lock = threading.RLock()
-        # Told when the certificate is made or forgotten, so the listener starts or stops.
-        self.changed: Callable[[], None] = lambda: None
+        # The digest of a file in the shared folder that held no code, so it is said once.
+        self._passed: str | None = None
 
     # ---------- on the host: the socket's commands ----------
 
@@ -109,22 +111,49 @@ class Courier:
         }
 
     def pair(self, code_text: str) -> str:
-        """`moolakata-courier pair <code>` (S19.5.2): a new Courier key and certificate, the
-        code kept for the server's `pair`; a pairing before it, and its store, are replaced, as
-        Unpair would. Answers Courier's fingerprint, for the admin to compare."""
+        """A pairing code, from its page or from the folder it shares with the server beside it
+        (S19.5.2): a new Courier key, the code kept for the server's `pair`; a pairing before it,
+        and its store, are replaced, as Unpair would. Answers Courier's fingerprint, for the
+        admin to compare. Raises ValueError for text that is no code."""
         code = keys.decode_code(code_text)
         if code is None:
-            raise ValueError("not a pairing code: copy it whole from Settings › Courier")
+            raise ValueError("Must be a pairing code: copy it whole from Settings › Courier.")
         with self._lock:
             self._forget()
             self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
-            cert = tlscert.make(self.tls)
-            self.pairing = keys.Pairing(Ed25519PrivateKey.generate(), cert, code)
+            cert = tlscert.ensure(self.tls)
+            self.pairing = keys.Pairing(
+                Ed25519PrivateKey.generate(), cert, code, taken=keys.code_digest(code_text)
+            )
             keys.save(self.data / "pairing.json", self.pairing)
             fp = self.pairing.fingerprint
-        log.info("paired with a code; Courier's fingerprint is %s", keys.short(fp))
-        self.changed()
+        log.info("took a pairing code; Courier's fingerprint is %s", keys.short(fp))
         return keys.short(fp)
+
+    def look(self, folder: Path | None) -> bool:
+        """The folder it shares with the server beside it (S19.5.2): a code the server left
+        there is taken, once, as its page takes one; True when one was. The server alone writes
+        there, and confirms a pairing made from it itself, the code never shown to anyone."""
+        if folder is None:
+            return False
+        try:
+            text = "".join((folder / CODE_FILE).read_text()[:4096].split())
+        except OSError, UnicodeDecodeError:
+            return False
+        if not text:
+            return False
+        digest = keys.code_digest(text)
+        p = self.pairing
+        if (p is not None and p.taken == digest) or self._passed == digest:
+            return False
+        try:
+            self.pair(text)
+        except ValueError:
+            self._passed = digest  # said once, not at every look
+            log.warning("the folder shared with the server holds no pairing code")
+            return False
+        log.info("took the pairing code the server beside it left")
+        return True
 
     def lock(self) -> None:
         """`moolakata-courier lock` (S19.4.2): the store shut and its key dropped, until the
@@ -132,17 +161,16 @@ class Courier:
         self.store.lock()
 
     def unpair(self) -> bool:
-        """Unpair, from the server or on the host (S19.5.5): the store, the keys and the
-        pairing deleted. False when there was none."""
+        """Unpair, from the server, its page or its host (S19.5.5): the store, the keys and the
+        pairing deleted; the certificate its page is served with stays. False when there was
+        none."""
         with self._lock:
             had = self.pairing is not None or self.store.path.exists()
             self._forget()
-        self.changed()
         return had
 
     def _forget(self) -> None:
         self.store.delete()
-        tlscert.forget(self.tls)
         (self.data / "pairing.json").unlink(missing_ok=True)
         self.pairing = None
         self.wrong_key = False
@@ -177,16 +205,21 @@ class Courier:
             if version not in {str(v) for v in SUPPORTED} or spoken != version:
                 raise Refused(
                     "protocol-unsupported",
-                    f"Courier speaks protocol {', '.join(map(str, SUPPORTED))}.",
+                    "Unsupported protocol: Courier speaks protocol "
+                    f"{', '.join(map(str, SUPPORTED))}.",
                     426,
                     protocols=list(SUPPORTED),
                 )
             if method != "POST":
                 raise Refused("not-found", "No such call.", 404)
             if headers.get("content-type", "").split(";")[0].strip() != "application/json":
-                raise Refused("type-unsupported", "A call is application/json.", 415)
+                raise Refused(
+                    "type-unsupported", "Unsupported type: a call must be application/json.", 415
+                )
             if p is None:
-                raise Refused("not-paired", "Courier is not paired: pair it on its host.")
+                raise Refused(
+                    "not-paired", "Courier is not paired: pair it from Settings › Courier."
+                )
             public, nonce = verify_call(
                 headers, method, path, body, p.fingerprint, self.nonces, self.clock()
             )
@@ -194,9 +227,9 @@ class Courier:
             try:
                 call = json.loads(body or b"{}")
             except ValueError:
-                raise Refused("call-invalid", "A call's body is a JSON object.") from None
+                raise Refused("call-invalid", "A call's body must be a JSON object.") from None
             if not isinstance(call, dict):
-                raise Refused("call-invalid", "A call's body is a JSON object.")
+                raise Refused("call-invalid", "A call's body must be a JSON object.")
             if name == "pair":
                 return self._pair(p, public, nonce, headers, method, path, body)
             if p.server is None or public != p.server:
@@ -277,7 +310,7 @@ class Courier:
             log.exception("the call %s failed", entry.name)
             if entry.job:
                 self.last[entry.name] = {"at": at, "outcome": "failed"}
-            why = f"Courier failed on the call: {type(e).__name__}."
+            why = f"Courier could not answer the call: {type(e).__name__}."
             raise Refused("failed", why, 500) from None
         if isinstance(out, Streamed):
             return out, None
@@ -294,7 +327,7 @@ class Courier:
         Courier key, carries an HMAC too, so the server knows this Courier holds the code. A
         server asking again before the first unlock is answered again: an answer it lost."""
         if p.code is None:
-            raise Refused("code-used", "No pairing code waits here: run pair on Courier's host.")
+            raise Refused("code-used", "No pairing code waits here: give Courier a new one.")
         if keys.fingerprint(public) != p.code.server_fp or (
             p.server is not None and p.server != public
         ):
@@ -391,12 +424,14 @@ def _credential(c: Courier, call: dict) -> dict:
     deleted (its host changed, S19.6.3). Answers which box it took, by its time."""
     setting = call.get("setting")
     if not isinstance(setting, str) or not SETTING.fullmatch(setting):
-        raise Refused("credential-invalid", "A credential names its setting.")
+        raise Refused("credential-invalid", "A credential must name its setting.")
     if call.get("forget") is True:
         return {"setting": setting, "forgotten": c.store.forget(setting)}
     box, sealed_at = call.get("box"), call.get("sealedAt")
     if not isinstance(box, str) or _when(sealed_at) is None:
-        raise Refused("credential-invalid", "A credential is a sealed box and when it was sealed.")
+        raise Refused(
+            "credential-invalid", "A credential must be a sealed box and when it was sealed."
+        )
     try:
         plain = open_box(box, c.store.sealing(), setting)
     except ValueError:
@@ -414,7 +449,9 @@ def _credential(c: Courier, call: dict) -> dict:
     if held is not None and (_when(held.sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)) > (
         _when(sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)
     ):
-        raise Refused("credential-older", "Courier holds a newer credential for this setting.")
+        raise Refused(
+            "credential-older", "Courier already holds a newer credential for this setting."
+        )
     by = call.get("by") if isinstance(call.get("by"), str) else None
     c.store.file(setting, host, plain["value"], sealed_at, by)
     log.info("filed the credential %s, bound to %s", setting, host)
