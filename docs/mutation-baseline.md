@@ -145,11 +145,9 @@ removes or weakens a test.
 again before anyone works from its survivors, and the round's closing run settles it. Between
 rounds, a fix's run takes only the lines it changed (`plan --changed`).
 
-**A deleted module** leaves the records in the change that deletes it: its name, content and
-counts in each of its area's records (the totals less its own), its survivors and its catchers,
-since no run can mutate it again and a record names modules of the server as it is. Its tests'
-cases move with the code they tested, and the area's other outcomes stand. The bitcoin stub
-(`bitcoin/stub.py`) left this way when dev mode's canned chain moved into MoolaKata Courier.
+**Code that leaves** follows the mutation skill's *Staleness*: the bitcoin stub
+(`bitcoin/stub.py`) left the records when dev mode's canned chain moved into MoolaKata Courier,
+and `mail.py`'s SMTP functions, gone to Courier too, stay in core's records until its next run.
 
 **Part of it again on CI**, an area or two whose code changed a lot before their round:
 
