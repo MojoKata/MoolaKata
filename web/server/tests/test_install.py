@@ -80,12 +80,13 @@ def test_the_image_makes_the_directories_the_example_config_names():
 
 def test_the_version_is_a_release_or_the_next_ones_dev():
     """S17.10.2.2: a release's three numbers on its commit, the next release's with -dev between
-    releases; the connector carries the server's."""
+    releases; the connector and Courier carry the server's."""
     assert re.fullmatch(r"\d+\.\d+\.\d+(-dev)?", VERSION), VERSION
-    connector = paths.ROOT / "connector"
-    project = tomllib.loads((connector / "pyproject.toml").read_text())["project"]
-    package = (connector / "moolakata_connector" / "__init__.py").read_text()
-    assert project["version"] == VERSION and f'VERSION = "{VERSION}"' in package
+    for name in ("connector", "courier"):
+        root = paths.ROOT / name
+        project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
+        package = (root / f"moolakata_{name}" / "__init__.py").read_text()
+        assert project["version"] == VERSION and f'VERSION = "{VERSION}"' in package, name
 
 
 def test_every_compose_service_runs_an_image_of_the_installed_release():

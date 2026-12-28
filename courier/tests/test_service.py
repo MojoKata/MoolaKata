@@ -2,6 +2,7 @@
 there only while a pairing made its certificate, which is renewed with its own key; the socket
 an admin's commands reach; the commands themselves; and the store's schema taken step by step."""
 
+import contextlib
 import datetime as dt
 import json
 import os
@@ -38,20 +39,18 @@ def test_the_listener_serves_only_while_a_certificate_is_there(courier, listenin
 
     plain = ssl.create_default_context()
     plain.check_hostname, plain.verify_mode = False, ssl.CERT_NONE
-    with socket.create_connection(("127.0.0.1", port)) as raw:
-        with plain.wrap_socket(raw) as s:
-            s.sendall(
-                b"POST /courier/v1/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
-                b"\r\nContent-Length: 3145728\r\n\r\n"
-            )
-            assert s.recv(100).startswith(b"HTTP/1.1 413")
+    with socket.create_connection(("127.0.0.1", port)) as raw, plain.wrap_socket(raw) as s:
+        s.sendall(
+            b"POST /courier/v1/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
+            b"\r\nContent-Length: 3145728\r\n\r\n"
+        )
+        assert s.recv(100).startswith(b"HTTP/1.1 413")
     # A plain connection, no TLS: the handshake fails and the listener carries on.
     with socket.create_connection(("127.0.0.1", port)) as s:
         s.sendall(b"GET / HTTP/1.0\r\n\r\n")
-        try:
+        # Closed, with what was sent unread or read and dropped.
+        with contextlib.suppress(ConnectionResetError):
             assert s.recv(100) == b""
-        except ConnectionResetError:
-            pass  # closed with what was sent unread
     with httpx.Client(verify=False) as c:  # noqa: S501 - as above
         assert c.get(f"https://127.0.0.1:{port}/courier/v1/hello").status_code == 200
     listening.reload()
@@ -197,5 +196,5 @@ def test_the_version_is_the_servers():
     assert tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"] == version
     from moolakata_courier import VERSION
 
-    assert VERSION == version
+    assert version == VERSION
     assert json.loads(json.dumps({"v": VERSION}))["v"] == version

@@ -320,10 +320,13 @@ cmd_next() {
     die "$version does not come after $current"
   dev="$version-dev"
   echo "$dev" >"$WEB/VERSION"
-  sed -i "s/^version = \"${current//./\\.}\"$/version = \"$dev\"/" "$ROOT/connector/pyproject.toml"
-  sed -i "s/^VERSION = \"${current//./\\.}\"$/VERSION = \"$dev\"/" "$ROOT/connector/moolakata_connector/__init__.py"
-  for file in connector/pyproject.toml connector/moolakata_connector/__init__.py; do
-    grep -qF "\"$dev\"" "$ROOT/$file" || die "$file did not say $current: set $dev there by hand"
+  # The connector and Courier carry the server's version (S18.1, S19.1).
+  for name in connector courier; do
+    sed -i "s/^version = \"${current//./\\.}\"$/version = \"$dev\"/" "$ROOT/$name/pyproject.toml"
+    sed -i "s/^VERSION = \"${current//./\\.}\"$/VERSION = \"$dev\"/" "$ROOT/$name/moolakata_$name/__init__.py"
+    for file in "$name/pyproject.toml" "$name/moolakata_$name/__init__.py"; do
+      grep -qF "\"$dev\"" "$ROOT/$file" || die "$file did not say $current: set $dev there by hand"
+    done
   done
   (cd "$WEB/server" && uv run --frozen python -m moolakata.contract write)
   git -C "$ROOT" diff --stat

@@ -41,7 +41,11 @@ CONTRACTION = re.compile(
 OUTSIDE: dict[str, str] = {}
 
 # Where the words are, from the repository's root.
-PYTHON = ("web/server/src/moolakata/", "connector/moolakata_connector/")
+PYTHON = (
+    "web/server/src/moolakata/",
+    "connector/moolakata_connector/",
+    "courier/moolakata_courier/",
+)
 BROWSER = "web/ui/"
 # Not the browser's words: its vendored libraries, the API's types generated from the routes, and
 # its tests.

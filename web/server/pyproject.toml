@@ -89,7 +89,7 @@ filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecate
 # Coverage, measured by `web/dev.sh coverage` and in CI (requirements S17.5.8): the server, the
 # servers the browser tests start, and the connector.
 [tool.coverage.run]
-source_pkgs = ["moolakata", "moolakata_connector"]
+source_pkgs = ["moolakata", "moolakata_connector", "moolakata_courier"]
 branch = true
 parallel = true
 patch = ["subprocess"]

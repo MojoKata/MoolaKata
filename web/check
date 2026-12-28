@@ -66,8 +66,8 @@ step "every dependency has amd64 and arm64 wheels" py python -m moolakata.dev.wh
 step "the dependency register is audited (S17.2.1)" py python -m moolakata.dev.audit check
 step "the base image's register row (S17.8.5), and its age (a warning)" py python -m moolakata.dev.base check
 step "vendored browser libraries" python3 "$WEB/ui/vendor/vendor.py" extract
-step "ruff" py ruff check src tests ../ui/mockup ../ui/kit ../../docs/mockups ../../connector
-step "ruff format" py ruff format --check --quiet src tests ../ui/mockup ../ui/kit ../../docs/mockups ../../connector
+step "ruff" py ruff check src tests ../ui/mockup ../ui/kit ../../docs/mockups ../../connector ../../courier
+step "ruff format" py ruff format --check --quiet src tests ../ui/mockup ../ui/kit ../../docs/mockups ../../connector ../../courier
 step "the requirements' ids, tables and sizes" py python -m moolakata.dev.doccheck --quiet
 js_dirs=()
 for d in kit app api store screens components charts account-types mockup tests; do
@@ -123,6 +123,9 @@ want browser &&
 if want connector; then
   timing=connector
   step "pytest (the connector)" py coverage run -m pytest "$ROOT/connector/tests"
+  # MoolaKata Courier's own tests (S19) run in the connector's part: two small services, each
+  # tested against an in-process MoolaKata.
+  step "pytest (Courier)" py coverage run -m pytest "$ROOT/courier/tests"
   timing=""
 fi
 want coverage &&

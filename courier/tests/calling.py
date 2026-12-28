@@ -18,7 +18,10 @@ def b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
 
-def code_for(server: "Server", secret: str = "s3cret-s3cret-s3cret-x") -> str:
+SECRET = "s3cret-s3cret-s3cret-x"  # noqa: S105 - a test code's, made up
+
+
+def code_for(server: Server, secret: str = SECRET) -> str:
     raw = json.dumps({"f": server.fp, "c": secret}, separators=(",", ":")).encode()
     return "mkc1." + b64(raw)
 
@@ -28,7 +31,10 @@ def seal(sealing_public: bytes, setting: str, host: str, value: str, sealed_at: 
     once = X25519PrivateKey.generate()
     shared = once.exchange(X25519PublicKey.from_public_bytes(sealing_public))
     key = HKDF(
-        algorithm=hashes.SHA256(), length=32, salt=setting.encode(), info=b"moolakata courier credential"
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=setting.encode(),
+        info=b"moolakata courier credential",
     ).derive(shared)
     nonce = os.urandom(12)
     plain = json.dumps({"setting": setting, "host": host, "value": value, "sealedAt": sealed_at})
@@ -37,7 +43,7 @@ def seal(sealing_public: bytes, setting: str, host: str, value: str, sealed_at: 
 
 
 class Server:
-    def __init__(self, secret: str = "s3cret-s3cret-s3cret-x") -> None:
+    def __init__(self, secret: str = SECRET) -> None:
         self.key = Ed25519PrivateKey.generate()
         self.public = self.key.public_key().public_bytes_raw()
         self.fp = keys.fingerprint(self.public)
@@ -79,9 +85,7 @@ class Server:
                 signing.body_hash(out),
                 out_headers["MK-Courier-Time"],
                 headers["mk-courier-nonce"],
-                keys.fingerprint(
-                    keys.unb64(headers["mk-courier-key"])
-                ),
+                keys.fingerprint(keys.unb64(headers["mk-courier-key"])),
                 signing.body_hash(body),
             )
             Ed25519PublicKey.from_public_bytes(signer).verify(

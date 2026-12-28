@@ -92,11 +92,12 @@ def _start(server) -> None:
         "MOOLAKATA_COURIER_HOST": "127.0.0.1",
     }
     sock.unlink(missing_ok=True)
-    server.courier_process = subprocess.Popen(  # noqa: S603 - this interpreter, its own module
+    # This interpreter, Courier's own module; its death signal set before anything runs.
+    server.courier_process = subprocess.Popen(
         [sys.executable, "-m", "moolakata_courier.main", "serve"],
         env=env,
         cwd=str(COURIER),
-        preexec_fn=_dies_with_its_parent,  # noqa: PLW1509 - set before anything runs
+        preexec_fn=_dies_with_its_parent,
     )
     if not _until(sock.exists):
         raise RuntimeError("Courier's socket did not appear")

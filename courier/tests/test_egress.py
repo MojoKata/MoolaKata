@@ -156,29 +156,27 @@ def test_an_answer_past_the_ceiling_is_cut_off_in_the_bytes_it_decodes_to(canned
         ("deflate", zlib.compress(big)[2:-4]),  # raw deflate, as some servers send it
     ):
         canned(answer({"content-encoding": coding}, body))
-        with egress.Client(guard(), ["prices.example"], max_bytes=1000) as c:
-            with pytest.raises(egress.TooLarge):
-                c.get("https://prices.example/")
+        client = egress.Client(guard(), ["prices.example"], max_bytes=1000)
+        with client as c, pytest.raises(egress.TooLarge):
+            c.get("https://prices.example/")
         with egress.Client(guard(), ["prices.example"], max_bytes=5000) as c:
             assert c.get("https://prices.example/").content == big, coding
     canned(answer({"content-length": "9000"}, b"x" * 9000))
-    with egress.Client(guard(), ["prices.example"], max_bytes=1000) as c:
-        with pytest.raises(egress.TooLarge):
-            c.get("https://prices.example/")
+    client = egress.Client(guard(), ["prices.example"], max_bytes=1000)
+    with client as c, pytest.raises(egress.TooLarge):
+        c.get("https://prices.example/")
     canned(answer({"content-encoding": "br"}, b"x"))
-    with egress.Client(guard(), ["prices.example"]) as c:
-        with pytest.raises(egress.EncodingRefused):
-            c.get("https://prices.example/")
+    with egress.Client(guard(), ["prices.example"]) as c, pytest.raises(egress.EncodingRefused):
+        c.get("https://prices.example/")
     canned(answer({"content-encoding": "gzip"}, b"nope"))
-    with egress.Client(guard(), ["prices.example"]) as c:
-        with pytest.raises(httpx.DecodingError):
-            c.get("https://prices.example/")
+    with egress.Client(guard(), ["prices.example"]) as c, pytest.raises(httpx.DecodingError):
+        c.get("https://prices.example/")
     flushed = zlib.compressobj()
     tail = flushed.compress(big) + flushed.flush()
     canned(answer({"content-encoding": "deflate"}, tail))
-    with egress.Client(guard(), ["prices.example"], max_bytes=1999) as c:
-        with pytest.raises(egress.TooLarge):
-            c.get("https://prices.example/")
+    client = egress.Client(guard(), ["prices.example"], max_bytes=1999)
+    with client as c, pytest.raises(egress.TooLarge):
+        c.get("https://prices.example/")
 
 
 def test_the_sockets_connect_to_the_address_the_guard_checked_and_verify_tls():
@@ -212,9 +210,8 @@ def test_the_sockets_connect_to_the_address_the_guard_checked_and_verify_tls():
 
         t = threading.Thread(target=serve, daemon=True)
         t.start()
-        with egress.Client(g, ["prices.example"]) as c:
-            with pytest.raises(httpx.ConnectError):
-                c.get(f"https://prices.example:{port}/")
+        with egress.Client(g, ["prices.example"]) as c, pytest.raises(httpx.ConnectError):
+            c.get(f"https://prices.example:{port}/")
         t.join(5)
     listener.close()
     assert asked == ["prices.example"]

@@ -45,13 +45,18 @@ ANNOTATIONS = 9  # GitHub shows 10 notices a step: the headline and the nine lar
 # The lines or branches an area's measure may move by between runs: a count, not points, since
 # one branch is a point of a one-file area. The server's and the connector's tests measure the
 # same each run; the browser's move 10 or more lines and branches with their timing.
-SLACK = {"server": 3, "connector": 3, "browser": 40, "kit": 40}
+SLACK = {"server": 3, "connector": 3, "courier": 3, "browser": 40, "kit": 40}
 BAR = 10  # the job summary's bars, in characters
 # How well an area is tested, whatever its floor (S17.5.8): a star from 95%, green from 80%, red
 # under 60%; each band has one mark in the job summary and its own look on the site.
 BANDS = ((95.0, "top", "⭐"), (80.0, "good", "🟢"), (60.0, "fair", "🟡"), (0.0, "low", "🔴"))
 # Where each side's files sit, for the shorter names the site shows.
-ROOTS = ("web/server/src/moolakata/", "connector/moolakata_connector/", "web/ui/")
+ROOTS = (
+    "web/server/src/moolakata/",
+    "connector/moolakata_connector/",
+    "courier/moolakata_courier/",
+    "web/ui/",
+)
 # A route module of ui/ counts in the area it serves: the package of its own name, or the one
 # named here. The routes that serve no package (accounts' lists, settings, sharing, …) stay in
 # server/ui.
@@ -104,6 +109,8 @@ def area_of(rel: str) -> str | None:
         return f"server/{inner[0]}"
     if rel.startswith("connector/moolakata_connector/"):
         return "connector"
+    if rel.startswith("courier/moolakata_courier/"):
+        return "courier"
     if rel.startswith("web/ui/") and len(parts) > 3 and parts[2] in BROWSER_DIRS:
         if rel.removeprefix("web/ui/").startswith(NOT_CODE_DIRS):
             return None
@@ -340,7 +347,9 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 def changed_lines(base: str) -> dict[str, set[int]]:
     """The lines added or changed since `base`, in the working tree, by repository path."""
-    r = git("diff", "-U0", "--no-color", base, "--", "web/server/src", "web/ui", "connector")
+    r = git(
+        "diff", "-U0", "--no-color", base, "--", "web/server/src", "web/ui", "connector", "courier"
+    )
     if r.returncode != 0:
         return {}
     out: dict[str, set[int]] = {}

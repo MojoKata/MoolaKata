@@ -7,7 +7,7 @@ import os
 
 import pytest
 from calling import Server, b64, seal
-from moolakata_courier import PROTOCOL, keys, signing
+from moolakata_courier import PROTOCOL, keys
 from moolakata_courier.calls import CALLS, Call, register
 from moolakata_courier.core import SEALING_LABEL, Courier
 
@@ -20,7 +20,10 @@ def test_hello_says_only_what_signing_the_pairing_needs(courier):
     server = Server()
     shown = courier.pair(server.code)
     hello = json.loads(courier.handle("GET", "/courier/v1/hello", {}, b"", "")[2])
-    assert hello["state"] == "waiting" and keys.short(keys.fingerprint(keys.unb64(hello["key"]))) == shown
+    assert (
+        hello["state"] == "waiting"
+        and keys.short(keys.fingerprint(keys.unb64(hello["key"]))) == shown
+    )
     assert set(hello) == {"protocol", "protocols", "version", "state", "key"}
 
 
@@ -95,7 +98,10 @@ def test_every_check_of_a_signed_call(courier):
     assert answer(h, b=b'{"x":1}') == (403, "bad-signature")
     assert answer(h)[0] == 200
     assert answer(h) == (403, "replayed")
-    assert answer(server.headers(courier, path, body, protocol="2")) == (426, "protocol-unsupported")
+    assert answer(server.headers(courier, path, body, protocol="2")) == (
+        426,
+        "protocol-unsupported",
+    )
     v2 = "/courier/v2/status"
     assert answer(server.headers(courier, v2, body), p=v2) == (426, "protocol-unsupported")
     plain = {**server.headers(courier, path, body), "content-type": "text/plain"}
@@ -108,7 +114,7 @@ def test_every_check_of_a_signed_call(courier):
     assert answer(server.headers(courier, path, arr), b=arr) == (403, "call-invalid")
     bad = b"{"
     assert answer(server.headers(courier, path, bad), b=bad) == (403, "call-invalid")
-    status, out, _ = server.call(courier, "status", protocol=None)
+    status, _out, _ = server.call(courier, "status", protocol=None)
     assert status == 200
 
 
@@ -154,7 +160,9 @@ def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
     at = "2026-12-27T21:00:00+00:00"
     box = seal(sealing, "smtpPassword", "SMTP.fastmail.com", "hunter22", at)
     status, out, _ = server.call(
-        courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": at, "by": "User_x"}
+        courier,
+        "credential",
+        {"setting": "smtpPassword", "box": box, "sealedAt": at, "by": "User_x"},
     )
     assert status == 200 and out == {
         "setting": "smtpPassword", "host": "smtp.fastmail.com", "sealedAt": at, "filed": True,
@@ -164,23 +172,33 @@ def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
     assert "hunter22" not in json.dumps(server.call(courier, "status")[1])
     older = "2026-12-26T21:00:00+00:00"
     box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "old", older)
-    out = server.call(courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": older})[1]
+    out = server.call(
+        courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": older}
+    )[1]
     assert out["code"] == "credential-older"
     # Sealed for another setting, another Courier, or not holding what it is sent as.
     box = seal(sealing, "bitcoinPassword", "node.lan", "pw", at)
-    out = server.call(courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": at})[1]
+    out = server.call(
+        courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": at}
+    )[1]
     assert out["code"] == "box-unopened"
     other = seal(os.urandom(32), "smtpPassword", "smtp.fastmail.com", "pw", at)
-    out = server.call(courier, "credential", {"setting": "smtpPassword", "box": other, "sealedAt": at})[1]
+    out = server.call(
+        courier, "credential", {"setting": "smtpPassword", "box": other, "sealedAt": at}
+    )[1]
     assert out["code"] == "box-unopened"
     later = "2026-12-28T21:00:00+00:00"
     box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "pw", later)
-    out = server.call(courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": at})[1]
+    out = server.call(
+        courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": at}
+    )[1]
     assert out["code"] == "credential-invalid"
     for bad in ({"setting": "x y"}, {"setting": "smtpPassword", "box": 3, "sealedAt": at},
                 {"setting": "smtpPassword", "box": "abc", "sealedAt": "then"}):  # fmt: skip
         assert server.call(courier, "credential", bad)[1]["code"] == "credential-invalid"
-    out = server.call(courier, "credential", {"setting": "smtpPassword", "box": "abcd", "sealedAt": at})[1]
+    out = server.call(
+        courier, "credential", {"setting": "smtpPassword", "box": "abcd", "sealedAt": at}
+    )[1]
     assert out["code"] == "box-unopened"
     # A host changed in Settings clears the credential (S19.6.3).
     out = server.call(courier, "credential", {"setting": "smtpPassword", "forget": True})[1]
