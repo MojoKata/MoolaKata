@@ -110,6 +110,43 @@ def test_an_esplora_answers_each_address_in_one_plain_shape(server, courier, moc
     assert t["later"] not in out["transactions"]
 
 
+@pytest.mark.parametrize("kind", ["esplora", "electrum", "bitcoinNode"])
+def test_each_mock_source_reads_the_same_chain_to_the_same_effect_on_the_wallet(
+    server, courier, mocks, kind
+):
+    """docs/test-plan.md's mocks, one small chain behind all three: each source read by the
+    job, its answer taken by the server, gives the wallet the same transactions, nets, fees
+    and depths, and leaves out an address no transaction touched."""
+    from moolakata.bitcoin import sources
+
+    c, t = mocks.chain, ids(mocks)
+    unused = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g"  # the wallet's receive 1
+    wanted = [c.first, c.change, c.far, unused]
+    sha = mocks.electrum.cert_sha256
+    src = {
+        "esplora": esplora(mocks.ports()["esplora"]),
+        "electrum": electrum(mocks, sha),
+        "bitcoinNode": node(mocks),
+    }[kind]
+    if kind == "bitcoinNode":
+        file_password(server, courier, "node.lan")
+    status, out = read(server, courier, src, wanted)
+    assert status == 200, out
+    assert unused not in out["addresses"]
+    height, txs, used = sources.check(out, wanted)
+    assert used == {c.first, c.change, c.far}
+    got = {
+        x.txid: (x.net, x.fee, x.confirmations) for x in sources.effects(txs, height, set(wanted))
+    }
+    assert got == {
+        t["fund"]: (50_000_000, 0, TIP - 900_000 + 1),
+        t["spend"]: (-20_001_000, 1_000, TIP - 900_100 + 1),
+        t["later"]: (10_000_000, 0, TIP - 919_390 + 1),
+    }
+    status, tested, _ = server.call(courier, "bitcoin", {"source": src, "test": True})
+    assert status == 200 and tested["height"] == TIP
+
+
 def test_a_public_explorer_is_reached_over_https_only_and_is_not_typed():
     src = bitcoin.source({"source": {"kind": "esplora", "url": "https://mempool.space/api"}})
     assert src.hosts() == (frozenset({"mempool.space"}), frozenset())

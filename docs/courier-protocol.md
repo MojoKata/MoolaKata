@@ -266,7 +266,8 @@ bitcoin.py` reads the explorer or node; the server's side is `bitcoin/sources.py
                                 "fee": 1000}, …}}
    ```
 
-   `height` is the chain's; a transaction's `height` and `time` (Unix seconds) are its block's,
+   `height` is the chain's (0 from an Electrum server for a batch no transaction touches,
+   whose tip it is not asked for); a transaction's `height` and `time` (Unix seconds) are its block's,
    both null while it is unconfirmed or where the source names no block. Each input and output
    is `{address, sats}`: `address` null for a script that pays none (`OP_RETURN`, bare
    multisig) or an input the source cannot say (a coinbase, or someone else's coins a node's

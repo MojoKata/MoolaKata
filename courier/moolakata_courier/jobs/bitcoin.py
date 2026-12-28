@@ -485,7 +485,11 @@ class Electrum:
             sh = hashlib.sha256(bs.script_of(a)).digest()[::-1].hex()
             got = self.call("blockchain.scripthash.get_history", sh, want=list)
             history[a] = [(_txid(h["tx_hash"]), _int(h["height"], -1, 10**8)) for h in got]
-        out = Answer(self.call("blockchain.headers.subscribe", want=dict)["height"])
+        # The tip only gives a transaction its depth: a batch with none asks for its histories
+        # alone, and answers the chain's height as 0, which no depth is counted from.
+        any_tx = any(history.values())
+        tip = self.call("blockchain.headers.subscribe", want=dict)["height"] if any_tx else 0
+        out = Answer(tip)
         times: dict[int, int] = {}
         made: dict[str, dict] = {}
         for a, entries in history.items():
