@@ -149,6 +149,36 @@ def test_the_store_opens_only_with_its_key_and_a_wrong_one_is_said(courier):
     assert again.status()["locked"] is True and again.state() == "paired"
 
 
+@pytest.mark.parametrize(
+    "sealed, sent, filed",
+    [
+        ("2026-12-27T21:00:00Z", "2026-12-27T21:00:00+00:00", True),
+        ("2026-12-27T15:00:00-06:00", "2026-12-27T21:00:00+00:00", True),
+        ("2026-12-27T21:00:00.000+00:00", "2026-12-27T21:00:00+00:00", True),
+        ("2026-12-27T21:00:00", "2026-12-27T21:00:00+00:00", True),  # no offset: UTC
+        ("2026-12-27T21:00:01Z", "2026-12-27T21:00:00+00:00", False),
+        ("then", "2026-12-27T21:00:00+00:00", False),
+    ],
+)
+def test_a_boxs_time_is_the_calls_as_a_moment_whatever_form_each_writes(
+    courier, sealed, sent, filed
+):
+    """S19.6.2: the browser seals the time as it writes it and the server sends it back as it
+    keeps it; the same moment in two forms is the same box, another moment is not."""
+    server = Server()
+    server.paired(courier)
+    sealing = courier.store.sealing().public_key().public_bytes_raw()
+    box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "pw", sealed)
+    status, out, _ = server.call(
+        courier, "credential", {"setting": "smtpPassword", "box": box, "sealedAt": sent}
+    )
+    if filed:
+        assert status == 200 and out["sealedAt"] == sent, out
+        assert courier.store.credential("smtpPassword").sealed_at == sent
+    else:
+        assert out["code"] == "credential-invalid"
+
+
 def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
     """S19.6.2, S19.6.3: a box opened with the sealing key, filed with its host; one older than
     the credential held is refused, one sealed for another Courier does not open."""

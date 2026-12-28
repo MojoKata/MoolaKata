@@ -99,6 +99,14 @@ class CourierCredentialIn(Model):
 HOSTS: list = []
 
 
+def last_call(s, job: str) -> tuple[str | None, str | None]:
+    """A job's last call and its outcome, as Courier's status said them, for its hosts'
+    rows (S19.9)."""
+    row = manage.paired(s)
+    said = json.loads(row.jobs or "{}").get(job) if row is not None else None
+    return (said["at"], said["outcome"]) if said else (None, None)
+
+
 def _releases(s, srv) -> list[CourierHost]:
     """GitHub's, while any link allows downloads (S11.10.2.1)."""
     from ..links.workers import courier_hosts

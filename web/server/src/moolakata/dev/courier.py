@@ -111,6 +111,7 @@ def _start(server) -> None:
     if state.get("state") == "paired" and confirmed:
         manage.check(server)
         log.info("dev: MoolaKata Courier on port %s, unlocked", port)
+        _ready(server)
         return
     if row is not None:
         manage.unpair(server, ids.SYSTEM)
@@ -130,6 +131,13 @@ def _start(server) -> None:
     manage.confirm(server, ids.SYSTEM)
     apply_egress(server)
     log.info("dev: MoolaKata Courier on port %s, paired %s", port, answer["fingerprint"])
+    _ready(server)
+
+
+def _ready(server) -> None:
+    """The jobs that waited for Courier run once it answers: the wallets are read at once, as
+    a server started with one reads them (S1.6.2.5), not an hour later."""
+    server.tasks.run_now("bitcoin")
 
 
 def stop(server) -> None:

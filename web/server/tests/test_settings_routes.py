@@ -200,21 +200,20 @@ def test_a_settings_change_is_recorded_for_admins_with_every_field_it_changed(se
     ]
 
 
-def test_the_hosts_the_server_may_reach_follow_a_saved_host_or_bitcoin_setting(
+def test_the_hosts_the_server_may_reach_follow_a_saved_host_never_a_bitcoin_one(
     server, admin_client
 ):
-    """S13.5: the egress guard allows what Settings name, from the save that names it: the
-    mail server, and, once a wallet exists, the bitcoin explorer an admin chose."""
+    """S13.5, S19.7.2: the egress guard allows what Settings name, from the save that names it:
+    the mail server; never the bitcoin explorer an admin chose, which is Courier's to reach."""
     from test_accounts import new_account
 
     assert save_settings(admin_client, {"smtpHost": "smtp.home.lan"}).status_code == 200
     assert "smtp.home.lan" in server.guard.snapshot()[0]
     new_account(admin_client, name="Cold storage", type="crypto-wallet")
-    assert "esplora.home.lan" not in server.guard.snapshot()[0]
-    url = {"bitcoinEsploraUrl": "https://esplora.home.lan/api"}
+    url = {"bitcoinSource": "esplora", "bitcoinEsploraUrl": "https://esplora.home.lan/api"}
     assert save_settings(admin_client, url).status_code == 200
     hosts, named = server.guard.snapshot()
-    assert "esplora.home.lan" in hosts and named["bitcoin"] == {"esplora.home.lan"}
+    assert "esplora.home.lan" not in hosts and "bitcoin" not in named
 
 
 def test_reading_jobs_changed_while_reading_is_off_resize_the_reader_and_queue_nothing(
@@ -258,12 +257,11 @@ def test_an_email_not_written_isnt_found(admin_client):
     assert r.status_code == 404 and r.json()["detail"] == "No such email."
 
 
-def test_the_bitcoin_test_allows_its_host_for_the_test_and_says_what_failed(
-    server, admin_client, monkeypatch
+def test_the_bitcoin_test_asks_courier_and_says_what_failed(
+    server, admin_client, monkeypatch, courier_ready
 ):
-    """S1.6, S13.5: Test reaches the saved node, allowed by the egress guard for the test even
-    before a wallet needs it, and a failure is answered with its words; the guard is back to
-    what Settings allow after."""
+    """S1.6.2.5, S19.7.2: Test asks the saved node through Courier, and a failure is answered
+    with its words; the server's own guard never lets the node's host through."""
     from types import SimpleNamespace
 
     from moolakata.bitcoin import sources, sync
@@ -272,17 +270,14 @@ def test_the_bitcoin_test_allows_its_host_for_the_test_and_says_what_failed(
 
     def failing():
         seen.append(server.guard.snapshot()[1].get("bitcoin"))
-        raise sources.SourceError("the node refused the RPC user")
+        raise sources.SourceError("The Bitcoin node refused the RPC user or password.")
 
-    cfg = SimpleNamespace(hosts=lambda: ({"node.home.lan"}, ["node.home.lan"]))
-    monkeypatch.setattr(sync, "config", lambda s, key: cfg)
-    monkeypatch.setattr(sync, "source", lambda srv, s: SimpleNamespace(test=failing))
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: SimpleNamespace(test=failing))
     assert not server.config.stubs
     r = admin_client.post("/ui/api/settings/bitcoin/test")
     assert r.status_code == 502 and r.json()["code"] == "source-failed"
-    assert r.json()["detail"] == "the node refused the RPC user"
-    assert seen == [{"node.home.lan"}], "allowed while it ran"
-    assert "node.home.lan" not in (server.guard.snapshot()[1].get("bitcoin") or set())
+    assert r.json()["detail"] == "The Bitcoin node refused the RPC user or password."
+    assert seen == [None], "nothing of the node's let through the server's guard"
 
 
 def test_key_storage_answers_what_isnt_there(server, admin_client, master_key, monkeypatch):
@@ -643,12 +638,12 @@ def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates
 ):
     """S16.7, S1.6.2.4: Settings › Bitcoin shows the bitcoin task's last run and its error,
     never another task's; counts the household's wallets not deleted, no other account; and
-    shows the trusted certificate beside another one offered since. A password the server
-    set shows set by System (S10.1.10)."""
+    shows the trusted certificate beside another one offered since, and whether a Courier
+    reads the wallets."""
     from test_accounts import new_account
 
     from moolakata import settings
-    from moolakata.bitcoin.sync import PASSWORD
+    from moolakata.mail import SMTP_SECRET
 
     make_user(server, "jane")
     c = sign_in(server, "jane")
@@ -660,12 +655,13 @@ def test_bitcoin_shows_its_tasks_last_run_the_live_wallets_and_both_certificates
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "bitcoinNodeCert", "a" * 64, SYSTEM)
         settings.put(s, "bitcoinNodeCertOffered", "b" * 64, SYSTEM)
-    at = _task_runs_and_a_password_the_server_set(server, PASSWORD)
+    at = _task_runs_and_a_password_the_server_set(server, SMTP_SECRET)
     v = admin_client.get("/ui/api/settings/bitcoin").json()
     assert v["wallets"] == 1
     assert (_when(v["lastRun"]), v["lastError"]) == (at["bitcoin"], "bitcoin failed")
     assert (v["certificate"], v["certificateOffered"]) == ("a" * 64, "b" * 64)
-    assert v["password"]["setBy"] == "System" and v["password"]["setAt"]
+    # Its node's password is Courier's, and no Courier is paired: no wallet is read (S19.10.3).
+    assert "password" not in v and v["courier"] is False
 
 
 def test_the_reading_queue_counts_every_users_live_receipts_by_state_and_the_last_read(
@@ -821,13 +817,14 @@ def _stored(server, where) -> bool:
 
 
 def test_a_password_saved_as_none_is_removed(server, admin_client):
-    """S14.4, S16.7: a password setting saved as none removes the password kept for it."""
-    from moolakata.bitcoin.sync import PASSWORD
+    """S14.4, S16.2: a password setting saved as none removes the password kept for it."""
+    from moolakata.mail import SMTP_SECRET
 
-    assert save_settings(admin_client, {"bitcoinPassword": "node password"}).status_code == 200
-    assert _stored(server, PASSWORD)
-    assert save_settings(admin_client, {"bitcoinPassword": None}).status_code == 200
-    assert not _stored(server, PASSWORD)
+    r = save_settings(admin_client, {"smtpHost": "smtp.home.lan", "smtpPassword": "relay"})
+    assert r.status_code == 200, r.text
+    assert _stored(server, SMTP_SECRET)
+    assert save_settings(admin_client, {"smtpPassword": None}).status_code == 200
+    assert not _stored(server, SMTP_SECRET)
 
 
 def test_a_password_kept_without_a_username_stays_when_other_settings_are_saved(

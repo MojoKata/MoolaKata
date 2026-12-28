@@ -190,7 +190,9 @@ export function WalletCard({ a, rec }) {
       <h3>Keys and Addresses</h3>
       <${WalletFields} rec=${rec} />
       <p class="small dim" data-help="watched">${v.watched} addresses watched, ${v.used} used${v
-          .checkedAt
+          .waitsForCourier
+        ? ': waiting for Courier'
+        : v.checkedAt
         ? `, last checked ${ago(v.checkedAt)}`
         : ': not checked yet'}</p>
       ${v.keys.map((/** @type {any} */ k) =>
@@ -214,10 +216,11 @@ export function WalletCard({ a, rec }) {
         `
         : null}
       <${FormError} error=${check.error} />
-      <div class="toolbar mt"><${Action} disabled=${check.busy} why=${v.keys.length
-        ? null
-        : 'Give it a key or an address first'} onClick=${() =>
-        check.run().catch(() => {})}>Check Now</${Action}></div>
+      <div class="toolbar mt"><${Action} disabled=${check.busy} why=${!v.keys.length
+        ? 'Give it a key or an address first'
+        : v.waitsForCourier
+        ? 'Waiting for Courier: an admin pairs it in Settings › Courier.'
+        : null} onClick=${() => check.run().catch(() => {})}>Check Now</${Action}></div>
     </div>
   `;
 }

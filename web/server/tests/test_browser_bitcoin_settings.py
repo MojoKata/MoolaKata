@@ -61,7 +61,8 @@ def test_the_first_save_writes_the_source_and_a_saved_section_saves_nothing(tmp_
         after = settings()
         assert set(after["records"]) - set(before["records"]) == {"bitcoinSource"}
         assert after["values"] == before["values"], "written at the value it stood at"
-        wait(page, f'{FORM} .notice.attention:has-text("wallet")', problems)
+        # Saved, with no Courier paired: no wallet is read, and the section says so (S19.10.3).
+        wait(page, f'{FORM} .notice.attention:has-text("Waiting for Courier")', problems)
         assert page.locator(UNSAVED).count() == 0
 
         # Saved, then saved untouched again: nothing changes.

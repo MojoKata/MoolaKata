@@ -30,11 +30,15 @@ class CourierError(Exception):
              "not-moolakata-courier", "not-confirmed", "host-changed", "box-invalid",
              "courier-refused")  # fmt: skip
 
-    def __init__(self, code: str, message: str, status: int | None = None) -> None:
+    def __init__(self, code: str, message: str, status: int | None = None,
+                 detail: dict | None = None) -> None:  # fmt: skip
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
+        # A refusal's other fields, as Courier signed them (an Electrum server's certificate,
+        # S19.7.2): read by the job that asked, each checked there.
+        self.detail = detail or {}
 
 
 def address(s) -> str:
@@ -256,10 +260,17 @@ class _Reader:
 
 
 def call(
-    srv, peer: Peer, name: str, body: dict, code_key: bytes | None = None
+    srv,
+    peer: Peer,
+    name: str,
+    body: dict,
+    code_key: bytes | None = None,
+    read_seconds: float | None = None,
 ) -> tuple[dict, str | None]:
     """One signed call and Courier's checked answer, with the certificate key it came over.
-    `code_key`, at pairing: the HMAC both ways under the code's secret (S19.5.2)."""
+    `code_key`, at pairing: the HMAC both ways under the code's secret (S19.5.2).
+    `read_seconds`: a longer wait for the answer than the client's 20 seconds, for a job whose
+    source Courier waits on longer (a node's rescan, S19.7.2)."""
     path, raw, headers, signed, server_fp = _request(srv, peer, name, body)
     courier_fp = keys.fingerprint(peer.public)
     t = signed.headers[COUR.h("Time")]
@@ -270,7 +281,12 @@ def call(
         headers["MK-Courier-Code"] = mac(code_key, text)
     try:
         with _client(srv, peer) as c:
-            r = c.post(f"{peer.address}{path}", content=raw, headers=headers)
+            wait = (
+                net.TIMEOUT
+                if read_seconds is None
+                else httpx.Timeout(read_seconds, connect=net.TIMEOUT.connect)
+            )
+            r = c.post(f"{peer.address}{path}", content=raw, headers=headers, timeout=wait)
             answer, shown = r.content, net.presented(r)
     except httpx.HTTPError as e:
         raise _unreachable(peer, e) from None
@@ -287,7 +303,7 @@ def call(
         raise CourierError("answer-invalid", "Courier's answer is not a JSON object.")
     if r.status_code != 200:
         raise CourierError(
-            str(out.get("code") or "refused"), str(out.get("message") or ""), r.status_code
+            str(out.get("code") or "refused"), str(out.get("message") or ""), r.status_code, out
         )
     if code_key is not None:
         text = signing._lines(
