@@ -602,7 +602,7 @@ def test_a_nodes_password_is_sealed_in_the_browser_at_save_for_the_host_it_names
 
     def saved_node(route):
         # The section as saved with a node at node.lan.
-        got = route.fetch().json()
+        got = pass_on(route).json()
         got["values"] |= {"bitcoinSource": "bitcoinNode", "bitcoinNodeHost": "node.lan"}
         route.fulfill(json=got)
 
