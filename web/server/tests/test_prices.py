@@ -972,7 +972,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
     import threading
 
     from moolakata.projections import taxtables
-    from moolakata.tasks import ProviderLimits, TaskContext
+    from moolakata.tasks import TaskContext
 
     server.events = Published()
     with server.db.tx(unscoped="test") as s:
@@ -1013,7 +1013,7 @@ def test_a_refresh_asks_each_source_for_what_is_missing_and_stores_it(server, mo
         "SLV": [(_d(10, 9), D("27.50"))],
         "SPY": [(_d(10, 9), D(580))],
     })  # fmt: skip
-    ctx = TaskContext("prices", threading.Event(), ProviderLimits())
+    ctx = TaskContext("prices", threading.Event())
     assert pricing.refresh(server, ctx) == {"stored": 6, "unpriced": 2, "unknown": 2}
     week = dt.timedelta(days=7)
     backfill = D0 - dt.timedelta(days=pricing.BACKFILL_DAYS)
@@ -1129,7 +1129,7 @@ def test_a_symbol_is_unknown_only_once_every_source_serving_it_was_asked_and_kne
     import threading
 
     from moolakata.store.entities.accounts import Instrument
-    from moolakata.tasks import ProviderLimits, TaskContext
+    from moolakata.tasks import TaskContext
 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
@@ -1146,7 +1146,7 @@ def test_a_symbol_is_unknown_only_once_every_source_serving_it_was_asked_and_kne
     # The keyed source's window already full: set aside at the first ETF, not asked for the
     # second; the recorder alone serves the share.
     LEFT["keyed-test"] = 0
-    ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=lambda _: None)
+    ctx = TaskContext("prices", threading.Event(), again=lambda _: None)
     assert pricing.refresh(server, ctx) == {"stored": 0, "unpriced": 0, "unknown": 1}
     assert missed() == {"EQ"}
     with server.db.tx(unscoped="test") as s:
@@ -1331,7 +1331,7 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
     before any call has not run."""
     import threading
 
-    from moolakata.tasks import ProviderLimits, TaskContext
+    from moolakata.tasks import TaskContext
 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
@@ -1343,7 +1343,7 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
     ANSWERS.update({f"E{k}": [(D0, D(10 + k))] for k in range(5)})  # up to date once asked
     asked = []
     LEFT["keyed-test"] = 2  # two calls an hour
-    ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=asked.append)
+    ctx = TaskContext("prices", threading.Event(), again=asked.append)
     assert pricing.refresh(server, ctx) == {"stored": 2, "unpriced": 0, "unknown": 0}
     assert len(CALLS) == 2 and asked == [pytest.approx(3600, abs=5)]
     with server.db.read(unscoped="test") as s:
@@ -1354,7 +1354,7 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
         )
     CALLS.clear()
     LEFT["keyed-test"] = 2  # the hour past
-    ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=asked.append)
+    ctx = TaskContext("prices", threading.Event(), again=asked.append)
     assert pricing.refresh(server, ctx) == {"stored": 1, "unpriced": 0, "unknown": 0}
     [(_, left, _, _)] = CALLS
     assert left.symbol in {"E0", "E1", "E2"} and len(asked) == 1
@@ -1372,7 +1372,7 @@ def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_l
         s.get(PriceSource, keyed.id).lastRunAt = None
     CALLS.clear()
     LEFT["keyed-test"] = 0
-    ctx = TaskContext("prices", threading.Event(), ProviderLimits(), again=asked.append)
+    ctx = TaskContext("prices", threading.Event(), again=asked.append)
     assert pricing.refresh(server, ctx) == {"stored": 2, "unpriced": 0, "unknown": 0}
     assert sorted(CALLS, key=repr) == sorted(
         [("recorder-test", Ref(e.id, e.symbol, "etf"), _d(9, 24), D0) for e in late], key=repr
@@ -1390,7 +1390,7 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
     task stopping stops the refresh."""
     import threading
 
-    from moolakata.tasks import ProviderLimits, Stopping, TaskContext
+    from moolakata.tasks import Stopping, TaskContext
 
     with server.db.tx(unscoped="test") as s:
         r = Rows(s)
@@ -1414,7 +1414,7 @@ def test_a_source_that_fails_for_one_instrument_is_still_ok(server, monday, capl
     ANSWERS["VTX"] = Stopping()
     with pytest.raises(Stopping):
         pricing.refresh(server)
-    ctx = TaskContext("prices", threading.Event(), ProviderLimits())
+    ctx = TaskContext("prices", threading.Event())
     ctx.stop.set()
     with pytest.raises(Stopping):
         pricing.refresh(server, ctx)

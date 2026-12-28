@@ -42,6 +42,11 @@ SEALING_LABEL = b"moolakata courier sealing key\x00"
 MAX_CALL = 2 * 1024 * 1024  # a call's body: a message of 1 MB, encoded (S19.7.3)
 HOST = re.compile(r"[a-z0-9.:\[\]-]{1,253}")
 SETTING = re.compile(r"[A-Za-z][A-Za-z0-9.:_-]{0,99}")
+# A price source's key as the source gives it, the browser's own rule (S4.2.3): 8 to 200
+# characters, none of them a space. Checked again here, where the box is opened (S19.6.2).
+PRICE_KEY = "priceKey:"
+KEY_SHAPE = re.compile(r"\S{8,200}")
+KEY_INVALID = "Must be the key as the source gives it: 8 to 200 characters, with no spaces."
 
 # A call's answer: its status, headers and body, whole, or a job's files as they arrive.
 Answer = tuple[int, dict[str, str], bytes | Iterator[bytes]]
@@ -445,6 +450,8 @@ def _credential(c: Courier, call: dict) -> dict:
     same_time = _when(plain["sealedAt"]) == _when(sealed_at)
     if plain["setting"] != setting or not same_time or not HOST.fullmatch(host):
         raise Refused("credential-invalid", "The box does not hold the credential it is sent as.")
+    if setting.startswith(PRICE_KEY) and not KEY_SHAPE.fullmatch(plain["value"]):
+        raise Refused("key-invalid", KEY_INVALID)
     held = c.store.credential(setting)
     if held is not None and (_when(held.sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)) > (
         _when(sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)

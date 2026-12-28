@@ -44315,7 +44315,7 @@
     },
     "/ui/api/settings/courier/credentials/{setting}": {
       "post": {
-        "description": "A credential typed in its section, sealed in the browser for Courier (S19.6.2): stored\nas a box the server cannot open, handed to Courier at its next check. The password again\n(S13.7.2). An action, as sealing a Connection's credential is (S18.7.1): no draft is saved\nagainst a credential, and a newer box wins by when it was sealed, not by a version.",
+        "description": "A credential typed in its section, sealed in the browser for Courier (S19.6.2): stored\nas a box the server cannot open, handed to an unlocked Courier at once (else at its next\ncheck), so a key Courier refuses is refused here, at its field. The password again\n(S13.7.2). An action, as sealing a Connection's credential is (S18.7.1): no draft is saved\nagainst a credential, and a newer box wins by when it was sealed, not by a version.",
         "operationId": "seal_credential_ui_api_settings_courier_credentials__setting__post",
         "parameters": [
           {

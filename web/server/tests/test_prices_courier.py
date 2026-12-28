@@ -21,7 +21,7 @@ from moolakata.prices.cboe import Cboe
 from moolakata.prices.coinbase import Coinbase
 from moolakata.prices.tiingo import Tiingo
 from moolakata.store.entities.prices import PriceSource
-from moolakata.tasks import ProviderLimits, Stopping, TaskContext
+from moolakata.tasks import Stopping, TaskContext
 
 NOW = dt.datetime(2026, 10, 14, 22, tzinfo=dt.UTC)
 d = dt.date
@@ -286,7 +286,7 @@ def _ticking(monkeypatch, stop_at_wait: bool = False):
             ticks[0] += timeout
             return stop_at_wait
 
-    return TaskContext("prices", Stop(), ProviderLimits()), waited
+    return TaskContext("prices", Stop()), waited
 
 
 def test_a_source_held_back_holds_back_the_rest_of_its_batches_with_it(monkeypatch):
@@ -314,7 +314,7 @@ def test_the_server_stopping_while_a_source_waits_on_its_limits_ends_the_rounds(
 def test_a_source_held_back_longer_or_outside_a_task_is_set_aside_for_the_run():
     a, b = src("a"), src("b")
     for ctx, seconds in (
-        (TaskContext("prices", threading.Event(), ProviderLimits()), 301),
+        (TaskContext("prices", threading.Event()), 301),
         (None, 5),
     ):
         built = {
@@ -384,7 +384,7 @@ def test_a_stop_ends_the_rounds():
     a = src("a")
     stop = threading.Event()
     stop.set()
-    ctx = TaskContext("prices", stop, ProviderLimits())
+    ctx = TaskContext("prices", stop)
     with pytest.raises(Stopping):
         run([(asking.Ask("k1", "X", "etf"), [a])], {a.id: Scripted()}, ctx)
     with pytest.raises(Stopping):

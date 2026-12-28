@@ -250,7 +250,7 @@ def test_the_daily_task_renews_the_certificate_into_the_running_listener(server)
     from cryptography.hazmat.primitives.serialization import Encoding
 
     from moolakata import clock, listener, runtime
-    from moolakata.tasks import ProviderLimits, TaskContext
+    from moolakata.tasks import TaskContext
 
     server.config = dataclasses.replace(server.config, mode="tls", host="127.0.0.1")
     ctx = listener.hypercorn_config(server.config).create_ssl_context()
@@ -258,7 +258,7 @@ def test_the_daily_task_renews_the_certificate_into_the_running_listener(server)
     assert _served(ctx) == cert.public_bytes(Encoding.DER)
     runtime.register_tasks(server)
     task = server.tasks._tasks["certificate"]
-    run = lambda: task.run(TaskContext(task.name, threading.Event(), ProviderLimits()))  # noqa: E731
+    run = lambda: task.run(TaskContext(task.name, threading.Event()))  # noqa: E731
     try:
         clock.fix(cert.not_valid_after_utc - dt.timedelta(days=31))
         run()

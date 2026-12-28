@@ -31,8 +31,9 @@ STORE_KEY = "storeKey"  # the store key's secret, on the Courier's row (S14.4)
 # What the Courier key signs of the sealing key (S19.6.2), as Courier signs it.
 SEALING_LABEL = b"moolakata courier sealing key\x00"
 # The refusals of a box that end it: one sealed for another Courier, one older than the
-# credential Courier holds, one that holds another credential than it is sent as (S19.6.2).
-BOX_ENDED = ("box-unopened", "credential-older", "credential-invalid")
+# credential Courier holds, one that holds another credential than it is sent as (S19.6.2),
+# and a price source's key not in the shape a source gives one (S4.2.3).
+BOX_ENDED = ("box-unopened", "credential-older", "credential-invalid", "key-invalid")
 # The store does not open with the key (S19.4.3).
 NO_STORE = ("wrong-key", "store-missing")
 
@@ -562,16 +563,28 @@ def hand_credentials(srv, row: Courier) -> frozenset[str]:
     return frozenset(handed)
 
 
-def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str) -> None:
+def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str) -> str | None:
     """A credential bound to a host its section does not change (a price source's key), typed
-    there and sealed in the browser for Courier (S19.6.2): kept as a box the server cannot open
-    until Courier takes it at its next check."""
+    there and sealed in the browser for Courier (S19.6.2): kept as a box the server cannot open,
+    and handed to an unlocked Courier at once, so what Courier refuses of it is said by the
+    dialog that set it (a key not in a key's shape, S4.2.3); a Courier locked or away takes it
+    at its next check. Answers the code Courier refused this box with, or None."""
     with srv.db.tx(unscoped="courier.manage: seal") as s:
         _confirmed(s)
         if setting not in CREDENTIALS:
             raise CourierError("not-found", f"Courier keeps no credential {setting}.")
         keep_box(s, setting, CREDENTIALS[setting](s), host, box, sealed_at, by)
-    srv.tasks.run_now("courier")
+    with srv.db.read(unscoped="courier.manage: seal") as s:
+        row = paired(s)
+    if row is None or row.locked:
+        srv.tasks.run_now("courier")
+        return None
+    hand_credentials(srv, row)
+    with srv.db.read(unscoped="courier.manage: sealed") as s:
+        c = credential(s, setting)
+        if c is None or c.sealedBox is not None or c.sealedAt != sealed_at:
+            return None
+        return c.problem
 
 
 def _confirmed(s) -> Courier:
