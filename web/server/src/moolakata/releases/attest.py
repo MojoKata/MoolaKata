@@ -206,6 +206,14 @@ def verify(bundle: dict | None, data_sha256: str, name: str, version: str, trust
     """Check `bundle`, a Sigstore bundle, as the attestation of the file `name` whose SHA-256
     is `data_sha256`, made by MoolaKata's release workflow for `version`; returns its
     statement. Raises AttestError, its words saying why not."""
+    return verify_logged(bundle, data_sha256, name, version, trust)[0]
+
+
+def verify_logged(
+    bundle: dict | None, data_sha256: str, name: str, version: str, trust: Trust
+) -> tuple[dict, dt.datetime]:
+    """`verify`, and when the transparency log took the attestation, which its signed promise
+    proves: the release's date (S11.10.3), never a date anyone else gives."""
     if not isinstance(bundle, dict):
         raise AttestError("its attestation is missing")
     if not str(bundle.get("mediaType", "")).startswith("application/vnd.dev.sigstore.bundle"):
@@ -259,4 +267,4 @@ def verify(bundle: dict | None, data_sha256: str, name: str, version: str, trust
     for oid, want in identity(version).items():
         if _extension(cert, oid) != want:
             raise AttestError(f"it was not built by MoolaKata's release workflow for v{version}")
-    return statement
+    return statement, at

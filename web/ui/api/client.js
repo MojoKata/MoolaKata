@@ -58,9 +58,9 @@ export const CONFIRM_HEADER = 'X-MoolaKata-Confirm';
  * @param {string} method
  * @param {string} path
  * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
- *   form?: FormData, confirmed?: boolean }} [opts]
+ *   form?: FormData | Blob, confirmed?: boolean }} [opts]
  */
-async function call(method, path, opts = {}) {
+export async function call(method, path, opts = {}) {
   // A placeholder base: only the path and query are sent, so this works without an origin.
   const url = new URL('/ui/api' + path, 'https://moolakata.invalid');
   for (const [k, v] of Object.entries(opts.params || {})) {

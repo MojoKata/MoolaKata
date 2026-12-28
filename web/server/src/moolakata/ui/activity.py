@@ -149,6 +149,7 @@ TEXT = {
     "link.pull-asked": "{actor} asked {subject} for its changes now",
     "link.copy-key-made": "{actor} created the access key of the linked copy from {subject}",
     "link.downloads-allowed": "{actor} allowed downloads of the releases {subject} runs",
+    "link.release-uploaded": "{actor} uploaded {release} for the linked copy from {subject}",
     "link.copy-unlocked": "{actor} unlocked the linked copy from {subject}",
     "link.viewed": "{actor} viewed what {subject} shares",
     "link.copy-unlock-failed": "{actor} gave wrong words for the linked copy from {subject}",
@@ -293,6 +294,11 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "name": lambda: detail["name"],
         "tool": lambda: detail["tool"].replace("_", " "),
         "why": lambda: detail["why"],
+        "release": lambda: (
+            f"a dev build of MoolaKata {detail['version']}"
+            if detail.get("dev")
+            else f"MoolaKata {detail['version']}"
+        ),
         "note": lambda: detail["note"],
         "files": lambda: f"{detail['files']:,}",
         "key": lambda: detail["key"],

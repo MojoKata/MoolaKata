@@ -25,7 +25,7 @@ import { Dec, dec, num } from '../kit/dec.js';
 import { Record as Rec } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveOne } from '../components/draft-form.js';
-import { Attention } from '../kit/state.js';
+import { Attention, StatePill } from '../kit/state.js';
 import { Answer, Projected, Tracking, Unready } from './projections.js';
 import { accountCell, NOT_SHARED, unsharedRows } from './portfolio.js';
 import { monthOptions, recurringPayee, ShownMonth } from './budgets.js';
@@ -79,6 +79,7 @@ export default function LinkedWindow() {
  * @param {{ id: string, st: any, reload: () => void, sub: string, subId: string, tab: string }} p
  */
 function Frame({ id, st, reload, sub, subId, tab }) {
+  const fmt = useFormats();
   const h = st.household;
   const me = session.value.user;
   // While no worker can run its source's release, nothing of the copy is read (S12.10.6).
@@ -178,7 +179,12 @@ function Frame({ id, st, reload, sub, subId, tab }) {
       : html`
         <div class="peer-strip" data-help="strip"><${Icon} name="link" /><b>${h
           .serverName}</b> <span
-          >read only</span><span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
+          >read only</span>${st.devBuild
+            ? html`<span><${StatePill} tone="warn" why=${`Uploaded by ${st.devBuild.by} on ${
+              fmt.day(st.devBuild.at)
+            }: not a published release`}
+              >dev build</${StatePill}></span>`
+            : null}<span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
           >unlocked by ${st.unlockedBy} · locks after ${Math.round(
             (st.locksInSeconds || 0) / 60,
           )} min unused</span><span class="spacer"></span><button type="button" class="btn sm"

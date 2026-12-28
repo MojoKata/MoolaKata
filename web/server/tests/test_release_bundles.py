@@ -1,7 +1,7 @@
 """A release's bundle for linked copies' workers (requirements S11.10, S17.10.2): made, checked
 against its attestation (good, tampered, for another architecture, missing, not the release
 workflow's), installed whole or not at all, the 12-month floor counted back from today, and
-fetching from GitHub, which these tests stand in for: nothing here reaches it."""
+fetching through Courier, which these tests stand in for: nothing here reaches it."""
 
 import base64
 import datetime as dt
@@ -13,7 +13,6 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
-import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -23,7 +22,6 @@ from cryptography.x509.oid import NameOID
 from moolakata import clock
 from moolakata.releases import (
     attest,
-    attestation_name,
     bundle,
     bundle_name,
     catalog,
@@ -458,37 +456,29 @@ def test_only_a_released_versions_shape_can_be_published(version, ok):
     assert published_kind(version) is ok
 
 
-# --- fetching from GitHub, stood in for --------------------------------------------------------
+# --- fetching through Courier, stood in for ----------------------------------------------------
 
 
-class GitHub:
-    """GitHub's answers for one release: its date, then its bundle and attestation, each
-    download sent on to the file's own host as GitHub does."""
+class Courier:
+    """What Courier passes on for one release (S19.7.4): its bundle and the attestation the
+    release workflow made, written where the server reads them; or a refusal."""
 
-    def __init__(self, signer, data: bytes, *, published="2026-11-02T10:00:00Z", proof=True):
-        self.signer, self.data, self.published, self.proof = signer, data, published, proof
+    def __init__(self, signer, data: bytes, *, proof=True):
+        self.signer, self.data, self.proof = signer, data, proof
         self.attested = data  # what the release workflow attested
-        self.asked: list[str] = []
+        self.refused: str | None = None
+        self.asked: list[tuple[str, str]] = []
 
-    def handler(self, request: httpx.Request) -> httpx.Response:
-        url = str(request.url)
-        self.asked.append(url)
-        if url.startswith("https://api.github.com/"):
-            if self.published is None:
-                return httpx.Response(404, json={"message": "Not Found"})
-            return httpx.Response(200, json={"published_at": self.published, "draft": False})
-        if url.startswith("https://github.com/"):
-            name = url.rsplit("/", 1)[1]
-            return httpx.Response(
-                302, headers={"location": f"https://release-assets.githubusercontent.com/{name}"}
-            )
-        name = url.rsplit("/", 1)[1]
-        if name == NAME:
-            return httpx.Response(200, content=self.data)
-        if name == attestation_name(VERSION, ARCH) and self.proof:
-            digest = hashlib.sha256(self.attested).hexdigest()
-            return httpx.Response(200, json=self.signer.attest(NAME, digest))
-        return httpx.Response(404)
+    def ask(self, srv, version, arch, work: Path):
+        self.asked.append((version, arch))
+        if self.refused is not None:
+            if self.refused == "it is not a published release":
+                catalog._keep_date(srv.config.data_dir, version, None)
+            raise catalog.FetchError(self.refused)
+        (work / "bundle").write_bytes(self.data)
+        digest = hashlib.sha256(self.attested).hexdigest()
+        proof = self.signer.attest(NAME, digest) if self.proof else None
+        return work / "bundle", proof
 
 
 @pytest.fixture
@@ -498,13 +488,11 @@ def made(tmp_path):
 
 
 @pytest.fixture
-def github(monkeypatch, signer, made):
-    gh = GitHub(signer, made)
-    monkeypatch.setattr(
-        catalog, "http", lambda srv: httpx.Client(transport=httpx.MockTransport(gh.handler))
-    )
+def courier(monkeypatch, signer, made):
+    c = Courier(signer, made)
+    monkeypatch.setattr(catalog, "ask_courier", c.ask)
     clock.fix(dt.datetime(2026, 12, 23, 9, 0, tzinfo=dt.UTC))
-    yield gh
+    yield c
     clock.fix(None)
 
 
@@ -512,34 +500,30 @@ def _srv(tmp_path):
     return SimpleNamespace(config=SimpleNamespace(data_dir=tmp_path / "data"))
 
 
-def test_a_release_is_fetched_checked_and_installed(tmp_path, github, signer):
+def test_a_release_is_fetched_checked_dated_by_its_log_and_installed(tmp_path, courier, signer):
     srv = _srv(tmp_path)
     dest = catalog.fetch(srv, VERSION, signer.trust)
     assert catalog.installed(srv.config.data_dir, VERSION)
-    assert json.loads((dest / "installed.json").read_text())["publishedAt"].startswith("2026-11-02")
-    assert [u.split("/")[2] for u in github.asked] == [
-        "api.github.com",
-        "github.com",
-        "release-assets.githubusercontent.com",
-        "github.com",
-        "release-assets.githubusercontent.com",
-    ]
-    assert catalog.known_date(srv.config.data_dir, VERSION)[1]
-    github.asked.clear()
+    record = json.loads((dest / "installed.json").read_text())
+    assert record["publishedAt"] == LOGGED.isoformat(), "the transparency log's time"
+    assert catalog.known_date(srv.config.data_dir, VERSION) == (LOGGED, True)
+    assert courier.asked == [(VERSION, ARCH)]
     catalog.fetch(srv, VERSION, signer.trust)
-    assert github.asked == [], "installed once"
+    assert courier.asked == [(VERSION, ARCH)], "installed once"
 
 
 @pytest.mark.parametrize(
     "setup,why",
     [
-        (lambda gh: setattr(gh, "published", None), "is not a published release"),
-        (lambda gh: setattr(gh, "proof", False), "missing"),
-        (lambda gh: setattr(gh, "data", gh.data + b"tampered"), "another file"),
+        (lambda c: setattr(c, "refused", "it is not a published release"), "not a published"),
+        (lambda c: setattr(c, "proof", False), "missing"),
+        (lambda c: setattr(c, "data", c.data + b"tampered"), "another file"),
     ],
 )
-def test_a_release_that_cant_be_trusted_or_run_isnt_installed(tmp_path, github, signer, setup, why):
-    setup(github)
+def test_a_release_that_cant_be_trusted_or_run_isnt_installed(
+    tmp_path, courier, signer, setup, why
+):
+    setup(courier)
     srv = _srv(tmp_path)
     with pytest.raises((catalog.FetchError, attest.AttestError, bundle.BundleError), match=why):
         catalog.fetch(srv, VERSION, signer.trust)
@@ -547,36 +531,35 @@ def test_a_release_that_cant_be_trusted_or_run_isnt_installed(tmp_path, github, 
     assert not list(catalog.root(srv.config.data_dir).glob(".fetch-*")), "nothing left behind"
 
 
-def test_a_release_however_old_is_fetched_and_installed(tmp_path, github, signer):
-    github.published = "2023-02-01T10:00:00Z"
+def test_a_release_however_old_is_fetched_and_installed(tmp_path, courier):
+    old = Signer(at=dt.datetime(2023, 2, 1, 10, 0, tzinfo=dt.UTC))
+    courier.signer = old
     srv = _srv(tmp_path)
-    catalog.fetch(srv, VERSION, signer.trust)
+    dest = catalog.fetch(srv, VERSION, old.trust)
     assert catalog.installed(srv.config.data_dir, VERSION), "no floor: drawn with its notice"
+    assert json.loads((dest / "installed.json").read_text())["publishedAt"].startswith("2023-02-01")
 
 
-def test_a_download_sent_anywhere_but_githubs_hosts_is_refused(tmp_path, github, signer):
-    github.handler = lambda r: httpx.Response(302, headers={"location": "https://evil.example/x"})
+def test_a_version_courier_says_is_not_published_is_asked_again_a_day_later(tmp_path, courier):
+    courier.refused = "it is not a published release"
     srv = _srv(tmp_path)
-    with pytest.raises(catalog.FetchError, match="somewhere else"):
-        catalog.fetch(srv, VERSION, signer.trust)
-
-
-def test_githubs_date_is_kept_a_day_before_asking_again(tmp_path, github):
-    srv = _srv(tmp_path)
-    assert catalog.published(srv, VERSION).date() == dt.date(2026, 11, 2)
-    assert catalog.published(srv, VERSION).date() == dt.date(2026, 11, 2)
-    assert len(github.asked) == 1
+    for _ in range(2):
+        with pytest.raises(catalog.FetchError, match="not a published release"):
+            catalog.fetch(srv, VERSION)
+    assert len(courier.asked) == 1, "a day before asking again"
     clock.fix(dt.datetime(2026, 12, 24, 10, 0, tzinfo=dt.UTC))
-    catalog.published(srv, VERSION)
-    assert len(github.asked) == 2
-    assert catalog.published(srv, "0.2.0-dev") is None, "a dev build is never asked about"
-    assert len(github.asked) == 2
+    with pytest.raises(catalog.FetchError):
+        catalog.fetch(srv, VERSION)
+    assert len(courier.asked) == 2
+    with pytest.raises(catalog.FetchError, match="not a published release"):
+        catalog.fetch(srv, "0.2.0-dev")
+    assert len(courier.asked) == 2, "a dev build is never asked for"
 
 
-def test_a_background_fetch_runs_once_and_keeps_why_it_failed(tmp_path, github, signer):
+def test_a_background_fetch_runs_once_and_keeps_why_it_failed(tmp_path, courier):
     import threading
 
-    github.published = None
+    courier.refused = "it is not a published release"
     srv = _srv(tmp_path)
     done = threading.Event()
     assert catalog.fetch_soon(srv, VERSION, done.set)

@@ -1,7 +1,8 @@
 """Courier's one listening port (requirements S19.3.2): HTTPS on 37376, with the certificate made
 at pairing, for the server's calls at `/courier/v1/`. It listens only once a pairing made its
 certificate, and stops when Unpair forgets it. Each call is read whole, at most 2 MB, and
-answered whole; the log names each call and its outcome, never what it carried (S19.7)."""
+answered whole, but a job's files, passed on in chunks as they arrive (S19.7.4); the log
+names each call and its outcome, never what it carried (S19.7)."""
 
 import http.server
 import logging
@@ -47,16 +48,36 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         log.debug(format, *args)
 
-    def _answer(self, status: int, headers: dict, body: bytes) -> None:
+    def _answer(self, status: int, headers: dict, body) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
+        if isinstance(body, bytes):
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+        else:
+            self.send_header("Transfer-Encoding", "chunked")
         self.send_header("Connection", "close")
         for k, v in headers.items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
         self.close_connection = True
+        if isinstance(body, bytes):
+            self.wfile.write(body)
+            return
+        self._chunks(body)
+
+    def _chunks(self, parts) -> None:
+        """A job's files as they arrive (S19.7.4), in chunks: one cut off part-way ends with no
+        last chunk, so the server sees the answer was not whole."""
+        try:
+            for part in parts:
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(part), part))
+            self.wfile.write(b"0\r\n\r\n")
+        except Exception as e:  # GitHub, the network, the server gone: logged by kind
+            log.info("a streamed answer was cut off: %s", type(e).__name__)
+        finally:
+            close = getattr(parts, "close", None)
+            if close is not None:
+                close()
 
     def _call(self, method: str) -> None:
         headers = {k.lower(): v for k, v in self.headers.items()}

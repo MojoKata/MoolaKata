@@ -7,7 +7,9 @@ anything in it is read, a refusal's too (S19.5.4)."""
 import hashlib
 import hmac
 import json
+import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 
@@ -95,11 +97,8 @@ def mac(code_key: bytes, text: bytes) -> str:
     return hmac.new(code_key, text, hashlib.sha256).hexdigest()
 
 
-def call(
-    srv, peer: Peer, name: str, body: dict, code_key: bytes | None = None
-) -> tuple[dict, str | None]:
-    """One signed call and Courier's checked answer, with the certificate key it came over.
-    `code_key`, at pairing: the HMAC both ways under the code's secret (S19.5.2)."""
+def _request(srv, peer: Peer, name: str, body: dict):
+    """A call's path, body and headers, signed by this server's link key for that Courier."""
     assert peer.public is not None
     raw = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
     path = f"/courier/v{PROTOCOL}/{name}"
@@ -111,6 +110,158 @@ def call(
         "MK-Courier-Protocol": str(PROTOCOL),
         "Content-Type": "application/json",
     }
+    return path, raw, headers, signed, server_fp
+
+
+def _refusal(peer: Peer, status: int, answer: bytes, asked, headers) -> CourierError:
+    """An answer other than a job's files: Courier's refusal, its signature checked first."""
+    try:
+        signing.verify_answer(peer.public, status, answer, asked, headers, scheme=COUR)
+    except signing.Refused as e:
+        return CourierError("answer-unsigned", e.message, status)
+    try:
+        out = json.loads(answer)
+    except ValueError:
+        out = None
+    if not isinstance(out, dict) or status == 200:
+        return CourierError("answer-invalid", "Courier's answer is not one this call takes.")
+    return CourierError(str(out.get("code") or "refused"), str(out.get("message") or ""), status)
+
+
+# A job's files as Courier passes them on (courier-protocol.md §4.7.4): their type, the length
+# before each frame, and the most a head or the signature's frame may hold.
+STREAM_TYPE = "application/vnd.moolakata.courier-files"
+FRAME = 8
+MAX_FRAME = 64 * 1024
+
+
+def files(
+    srv, peer: Peer, name: str, body: dict, folder, limits: dict[str, int]
+) -> tuple[dict, dict[str, str]]:
+    """A job whose answer is files (S19.7.4): each one written to `folder` under its name as
+    it arrives, and held to its limit in `limits`, which names every file the answer may carry;
+    then the Courier key's signature over every byte checked, so nothing of an answer that was
+    cut off or changed is taken. Returns the answer's head and each file's SHA-256; raises
+    CourierError, a refusal's checked as `call`'s is."""
+
+    path, raw, headers, signed, server_fp = _request(srv, peer, name, body)
+    asked = signing.Asked(signed.nonce, server_fp, signed.body_hash)
+    ceiling = sum(limits.values()) + 2 * (FRAME + MAX_FRAME)
+    pins = peer.certificate if isinstance(peer.certificate, frozenset) else {peer.certificate}
+    invalid = CourierError("answer-invalid", "Courier's answer is not the files it was asked for.")
+    c = net.Client(srv.guard, max_bytes=ceiling, pins=pins, use="courier")
+    try:
+        req = c.build_request("POST", f"{peer.address}{path}", content=raw, headers=headers)
+        r = c.send(req, stream=True)
+    except httpx.HTTPError as e:
+        c.close()
+        raise _unreachable(peer, e) from None
+    try:
+        if r.status_code != 200 or r.headers.get("content-type") != STREAM_TYPE:
+            raise _refusal(peer, r.status_code, r.read(), asked, r.headers)
+        t = r.headers.get(COUR.h("Time"), "")
+        if not t.isdigit() or abs(time.time() - int(t)) > signing.SKEW:
+            raise CourierError("answer-unsigned", "Courier's answer is not signed.")
+        got = _Reader(r.iter_bytes())
+        whole = hashlib.sha256()
+        head_raw = got.frame(MAX_FRAME, whole)
+        try:
+            head = json.loads(head_raw)
+            listed = [(f["name"], f["length"]) for f in head["files"]]
+            names = sorted(str(n) for n, _ in listed)
+            ok = names == sorted(limits) and all(
+                type(n) is int and 0 <= n <= limits[k] for k, n in listed
+            )
+        except ValueError, TypeError, KeyError:
+            raise invalid from None
+        if not ok:
+            raise invalid
+        sums = {k: got.into(Path(folder) / k, n, whole) for k, n in listed}
+        trailer_raw = got.frame(MAX_FRAME, None)
+        if not got.done():
+            raise invalid
+    except httpx.HTTPError as e:
+        raise CourierError(
+            "unreachable", f"Courier's answer was cut off ({type(e).__name__}): try again."
+        ) from None
+    finally:
+        r.close()
+        c.close()
+    try:
+        sig = json.loads(trailer_raw)["signature"]
+        signing.verify_answer(
+            peer.public,
+            200,
+            b"",
+            asked,
+            {COUR.h("Time"): t, COUR.h("Signature"): sig},
+            now=int(t),
+            digest=whole.hexdigest(),
+            scheme=COUR,
+        )
+    except ValueError, TypeError, KeyError, signing.Refused:
+        raise CourierError("answer-unsigned", "Courier's files are not signed by it.") from None
+    return head, sums
+
+
+class _Reader:
+    """An answer's bytes read in exact pieces as they arrive: a frame and its length, or a file
+    of a given length written as it comes (courier-protocol.md §4.7.4)."""
+
+    def __init__(self, chunks) -> None:
+        self._chunks, self._buf = iter(chunks), b""
+
+    def _more(self) -> bool:
+        for chunk in self._chunks:
+            if chunk:
+                self._buf += chunk
+                return True
+        return False
+
+    def _take(self, n: int, cut: CourierError) -> bytes:
+        while len(self._buf) < n:
+            if not self._more():
+                raise cut
+        out, self._buf = self._buf[:n], self._buf[n:]
+        return out
+
+    def frame(self, most: int, whole) -> bytes:
+        cut = CourierError("unreachable", "Courier's answer was cut off: try again.")
+        size = self._take(FRAME, cut)
+        n = int.from_bytes(size, "big")
+        if n > most:
+            raise CourierError("answer-invalid", "Courier's answer is not one this call takes.")
+        data = self._take(n, cut)
+        if whole is not None:
+            whole.update(size + data)
+        return data
+
+    def into(self, path, n: int, whole) -> str:
+        cut = CourierError("unreachable", "Courier's answer was cut off: try again.")
+        h = hashlib.sha256()
+        with open(path, "wb") as f:
+            left = n
+            while left:
+                if not self._buf and not self._more():
+                    raise cut
+                piece, self._buf = self._buf[:left], self._buf[left:]
+                left -= len(piece)
+                h.update(piece)
+                whole.update(piece)
+                f.write(piece)
+        return h.hexdigest()
+
+    def done(self) -> bool:
+        return not self._buf and not self._more()
+
+
+def call(
+    srv, peer: Peer, name: str, body: dict, code_key: bytes | None = None
+) -> tuple[dict, str | None]:
+    """One signed call and Courier's checked answer, with the certificate key it came over.
+    `code_key`, at pairing: the HMAC both ways under the code's secret (S19.5.2)."""
+    path, raw, headers, signed, server_fp = _request(srv, peer, name, body)
+    courier_fp = keys.fingerprint(peer.public)
     t = signed.headers[COUR.h("Time")]
     if code_key is not None:
         text = signing._lines(

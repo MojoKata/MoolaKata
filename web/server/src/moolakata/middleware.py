@@ -37,6 +37,9 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 JSON_LIMIT = 1024 * 1024
 # A linked server's change (S11.4) may carry an item's transactions: the ceiling of an answer.
 LINK_LIMIT = 20 * 1024 * 1024
+# Upload Release…'s bundle (S11.10.2.2, S13.7.6), as large as a release's can be (S19.3.4).
+RELEASE_BUNDLE = re.compile(r"/ui/api/settings/links/[^/]+/release-uploads/[^/]+/bundle")
+RELEASE_BUNDLE_LIMIT = 1024 * 1024 * 1024
 
 
 def _send_problem(status: int, code: str, detail: str, headers=()):
@@ -272,6 +275,10 @@ class BodyLimit:
         whether it is an upload, counted in flight: told by the same, never by the limit's
         size, which Settings may make any number (S13.7.6)."""
         to_link = path.startswith("/link/")
+        if RELEASE_BUNDLE.fullmatch(path) and ctype.startswith("application/octet-stream"):
+            # A release's bundle an admin uploads (S11.10.2.2): written to disk as it arrives,
+            # never held in memory, so not counted in flight; up to a bundle's 1 GB.
+            return RELEASE_BUNDLE_LIMIT, False
         if to_link and ctype.startswith("application/octet-stream"):
             # A receipt a linked server delivers, sealed (link-protocol.md §1.4, §4.3): up to
             # the largest receipt Settings allows, whatever this server's own setting.

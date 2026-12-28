@@ -85,8 +85,9 @@ pulled again from the other server, where nothing was lost.
 
 A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until
 they are applied, which needs the copy unlocked and its release running here: the pill's
-tooltip names each step still missing, an unlock and what its release needs (such as allowing
-downloads), each gone once it is done, or says that its worker could not apply them, which each
+tooltip names each step still missing, an unlock and what its release needs (allowing
+downloads, or uploading it; after a download that failed, why it failed and uploading it), each
+gone once it is done, or says that its worker could not apply them, which each
 exchange tries again. What is shared and removed still arrives, and the next pull after they are
 applied carries on from the last change it took, so nothing is lost or sent twice.
 
@@ -109,6 +110,13 @@ as the release's page on GitHub holds them, checked exactly as a download is. Fo
 that runs a build never published, **Dev build (no attestation)** takes its bundle alone, after you
 confirm that nothing checks its code and that it runs as the copy's worker with that copy's data,
 and your password again. Activity records who uploaded it, and the copy is marked **dev build**.
+
+## Dev build {#dev-build}
+
+This copy is drawn by a build an admin of this server uploaded with no attestation: not a
+published release, so nothing has checked its code. Its tooltip says who uploaded it and when.
+It serves this link's copy alone, and is removed once the other household runs another release
+or the link ends.
 
 ## An old release {#old-release}
 

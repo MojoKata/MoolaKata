@@ -950,6 +950,7 @@
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
  * @property {(string | null)} [inboxFull]
+ * @property {(DevBuildOut | null)} [devBuild]
  */
 
 /**
@@ -1121,6 +1122,13 @@
  * @property {boolean} [student]
  * @property {Array<string>} [accountIds]
  * @property {string} bookId
+ */
+
+/**
+ * A dev build uploaded for a linked copy (S11.10.2.3): who uploaded it, and when.
+ * @typedef {Object} DevBuildOut
+ * @property {string} by
+ * @property {string} at
  */
 
 /**
@@ -3780,6 +3788,9 @@
  *   | "answer-invalid"
  *   | "answer-unsigned"
  *   | "assumption-invalid"
+ *   | "attestation-invalid"
+ *   | "attestation-missing"
+ *   | "attestation-refused"
  *   | "avatar-invalid"
  *   | "bad-credentials"
  *   | "bad-signature"
@@ -3800,6 +3811,11 @@
  *   | "budget-twice"
  *   | "budget-unknown"
  *   | "built-on-invalid"
+ *   | "bundle-arch"
+ *   | "bundle-invalid"
+ *   | "bundle-release"
+ *   | "bundle-too-large"
+ *   | "bundle-unusable"
  *   | "busy"
  *   | "cadence-invalid"
  *   | "cannot-join"
@@ -4057,6 +4073,7 @@
  *   | "name-taken"
  *   | "name-too-long"
  *   | "no-address"
+ *   | "no-arch"
  *   | "no-beneficiary"
  *   | "no-certificate"
  *   | "no-connector"
@@ -4116,6 +4133,7 @@
  *   | "overspend-invalid"
  *   | "owed-by-too-long"
  *   | "own-profile"
+ *   | "own-release"
  *   | "owner-counts"
  *   | "owner-only"
  *   | "owner-only-sharing"
@@ -4224,6 +4242,10 @@
  *   | "reimbursable-twice"
  *   | "relation-invalid"
  *   | "relationship-exists"
+ *   | "release-moved"
+ *   | "release-not-published"
+ *   | "release-published"
+ *   | "release-unknown"
  *   | "replayed"
  *   | "reserve-unknown"
  *   | "result-invalid"
@@ -4352,6 +4374,7 @@
  *   | "until-invalid"
  *   | "until-too-late"
  *   | "upload-gone"
+ *   | "upload-under-way"
  *   | "uploads-busy"
  *   | "uploads-in-flight"
  *   | "user-delete"
@@ -4420,6 +4443,9 @@
  *       | "answer-invalid"
  *       | "answer-unsigned"
  *       | "assumption-invalid"
+ *       | "attestation-invalid"
+ *       | "attestation-missing"
+ *       | "attestation-refused"
  *       | "avatar-invalid"
  *       | "bad-credentials"
  *       | "bad-signature"
@@ -4440,6 +4466,11 @@
  *       | "budget-twice"
  *       | "budget-unknown"
  *       | "built-on-invalid"
+ *       | "bundle-arch"
+ *       | "bundle-invalid"
+ *       | "bundle-release"
+ *       | "bundle-too-large"
+ *       | "bundle-unusable"
  *       | "busy"
  *       | "cadence-invalid"
  *       | "cannot-join"
@@ -4697,6 +4728,7 @@
  *       | "name-taken"
  *       | "name-too-long"
  *       | "no-address"
+ *       | "no-arch"
  *       | "no-beneficiary"
  *       | "no-certificate"
  *       | "no-connector"
@@ -4756,6 +4788,7 @@
  *       | "overspend-invalid"
  *       | "owed-by-too-long"
  *       | "own-profile"
+ *       | "own-release"
  *       | "owner-counts"
  *       | "owner-only"
  *       | "owner-only-sharing"
@@ -4864,6 +4897,10 @@
  *       | "reimbursable-twice"
  *       | "relation-invalid"
  *       | "relationship-exists"
+ *       | "release-moved"
+ *       | "release-not-published"
+ *       | "release-published"
+ *       | "release-unknown"
  *       | "replayed"
  *       | "reserve-unknown"
  *       | "result-invalid"
@@ -4992,6 +5029,7 @@
  *       | "until-invalid"
  *       | "until-too-late"
  *       | "upload-gone"
+ *       | "upload-under-way"
  *       | "uploads-busy"
  *       | "uploads-in-flight"
  *       | "user-delete"
@@ -5486,6 +5524,21 @@
  * @property {(string | null)} [label]
  * @property {(string | null)} [fromDate]
  * @property {(string | null)} [toDate]
+ */
+
+/**
+ * Upload Release… begun (S11.7.4): a dev build (with no attestation), or a published
+ * release's attestation, the text of its `.sigstore.json` file.
+ * @typedef {Object} ReleaseUploadIn
+ * @property {boolean} [dev]
+ * @property {(string | null)} [attestation]
+ */
+
+/**
+ * @typedef {Object} ReleaseUploadOut
+ * @property {string} id
+ * @property {string} version
+ * @property {string} expiresAt
  */
 
 /**
@@ -6912,6 +6965,7 @@
  * @property {(string | null)} [releaseMissing]
  * @property {(string | null)} [releaseNotice]
  * @property {boolean} [downloadsAllowed]
+ * @property {(DevBuildOut | null)} [devBuild]
  * @property {(string | null)} [inboxFull]
  */
 

@@ -88,7 +88,7 @@ def _safe(name: str) -> bool:
     return bool(name) and not name.startswith("/") and ".." not in parts and "" not in parts
 
 
-def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
+def _read_manifest(tar: tarfile.TarFile) -> dict:
     try:
         f = tar.extractfile(MANIFEST)
         manifest = json.loads(f.read(1 << 20)) if f else None
@@ -96,6 +96,21 @@ def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
         manifest = None
     if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
         raise BundleError("it is not a MoolaKata release bundle")
+    return manifest
+
+
+def manifest_of(path: Path) -> dict:
+    """A bundle's manifest, read before anything is unpacked, so an upload is refused for the
+    release and architecture it names (S11.10.2.3). Raises BundleError."""
+    try:
+        with tarfile.open(path, "r:") as tar:
+            return _read_manifest(tar)
+    except tarfile.TarError:
+        raise BundleError("it is not a MoolaKata release bundle") from None
+
+
+def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
+    manifest = _read_manifest(tar)
     if manifest.get("version") != version:
         raise BundleError(f"it is the bundle of another release, not {version}")
     if manifest.get("arch") != arch:

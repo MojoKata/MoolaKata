@@ -32,6 +32,24 @@ class RemoteUser(Model):
     email: str | None
 
 
+class DevBuildOut(Model):
+    """A dev build uploaded for a linked copy (S11.10.2.3): who uploaded it, and when."""
+
+    by: str
+    at: dt.datetime
+
+
+def dev_build_out(s, dev: dict | None) -> DevBuildOut | None:
+    if dev is None:
+        return None
+    try:
+        at = dt.datetime.fromisoformat(dev["uploadedAt"])
+        by = owners.name(s, dev["uploadedBy"])
+    except KeyError, TypeError, ValueError:
+        return None
+    return DevBuildOut(by=by, at=at)
+
+
 class CopyOut(Model):
     """The link's copy (S11.7): its access key, size, and whether it is unlocked."""
 
@@ -58,6 +76,8 @@ class CopyOut(Model):
     releaseMissing: str | None = None
     releaseNotice: str | None = None
     downloadsAllowed: bool = False
+    # A dev build an admin uploaded for the copy (S11.10.2.3), shown with its pill: who, when.
+    devBuild: DevBuildOut | None = None
     # The inbox at its cap: no data until it is applied, and what that needs, as the sync
     # state says it (*inbox full:* and each step still missing, S11.9.5.4, S12.10.6); None
     # while it takes data.
@@ -171,6 +191,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         releaseMissing=r.missing(),
         releaseNotice=r.notice(link.peerName),
         downloadsAllowed=link.downloadsAllowedAt is not None,
+        devBuild=dev_build_out(s, r.dev),
         inboxFull=workers.blocked(srv, link),
     )
 
@@ -411,9 +432,9 @@ def _copy_problem(e) -> Problem:
 
 @router.post("/settings/links/{link_id}/downloads", response_model=LinkOut)
 def allow_downloads(link_id: str, request: Request, c: Caller = Depends(admin)):
-    """Allow Downloads (S11.10.2): this server may fetch the peer's releases from GitHub for
-    its copy's worker, once for the link, covering its later releases until the link ends; the
-    one it runs now is fetched at once (S11.10.3)."""
+    """Allow Downloads (S11.10.2.1): Courier may fetch the peer's releases from GitHub for its
+    copy's worker, once for the link, covering its later releases until the link ends; the one
+    it runs now is fetched at once (S11.10.3)."""
     from ..links import workers
 
     srv = server(request)
@@ -426,12 +447,101 @@ def allow_downloads(link_id: str, request: Request, c: Caller = Depends(admin)):
         if link.downloadsAllowedAt is None:
             link.downloadsAllowedAt, link.downloadsAllowedById = clock.now(), c.id
             activity.record(s, "link.downloads-allowed", actor=c.id, **activity.about_link(link_id))
-    # GitHub joins the hosts this server may reach (S13.5) before the fetch.
-    apply_egress(srv)
     with srv.db.read(user=c.id) as s:
         link = s.get(Link, link_id)
         workers.ahead(srv, link)
         return _out(s, link, srv)
+
+
+class ReleaseUploadIn(Model):
+    """Upload Release… begun (S11.7.4): a dev build (with no attestation), or a published
+    release's attestation, the text of its `.sigstore.json` file."""
+
+    dev: bool = False
+    attestation: str | None = None
+
+
+class ReleaseUploadOut(Model):
+    id: str  # names the upload its bundle is sent to
+    version: str  # the release it is for: the one the source runs
+    expiresAt: dt.datetime
+
+
+def _upload_problem(e) -> Problem:
+    return Problem(e.status, e.code, e.errors[0].message, list(e.errors))
+
+
+@router.post(
+    "/settings/links/{link_id}/release-uploads", response_model=ReleaseUploadOut, status_code=201
+)
+def start_release_upload(
+    link_id: str, body: ReleaseUploadIn, request: Request, c: Caller = Depends(admin)
+):
+    """Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its attestation
+    checked for its shape and kept until its bundle arrives; for a dev build, after its
+    confirmation, the password again (S11.10.2.3, S13.7.2)."""
+    from ..releases import upload
+    from .deps import recent_auth
+
+    if body.dev:
+        recent_auth(c)
+    try:
+        return upload.start(server(request), link_id, c.id, body.dev, body.attestation)
+    except upload.UploadError as e:
+        raise _upload_problem(e) from None
+
+
+@router.post(
+    "/settings/links/{link_id}/release-uploads/{upload_id}/bundle",
+    response_model=LinkOut,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/octet-stream": {"schema": {"type": "string"}}},
+        }
+    },
+)
+async def upload_release_bundle(
+    link_id: str, upload_id: str, request: Request, c: Caller = Depends(admin)
+):
+    """The bundle of an upload begun, as the request's body, written to the link's own folder
+    as it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download
+    is for a published release, for this link's copy alone for a dev build (S11.10.2.2,
+    S11.10.2.3)."""
+    from starlette.concurrency import run_in_threadpool
+
+    from ..releases import upload
+
+    srv = server(request)
+    try:
+        record = upload.waiting(srv, link_id, upload_id, c.id)
+    except upload.UploadError as e:
+        raise _upload_problem(e) from None
+    try:
+        path, n = upload.bundle_path(srv, link_id), 0
+        with open(path, "wb") as f:
+            async for chunk in request.stream():
+                n += len(chunk)
+                if n > upload.catalog.MAX_BUNDLE:
+                    raise _upload_problem(upload.too_large())
+                await run_in_threadpool(f.write, chunk)
+        try:
+            await run_in_threadpool(upload.finish, srv, link_id, record)
+        except upload.UploadError as e:
+            raise _upload_problem(e) from None
+    finally:
+        upload.done(srv, link_id)
+    return await run_in_threadpool(_after_upload, srv, link_id, c.id)
+
+
+def _after_upload(srv, link_id: str, user_id: str) -> LinkOut:
+    """The release installed: what waits in the copy's inbox applied (S11.10.4), and the link
+    as Settings shows it."""
+    from ..links.changes import apply_waiting
+
+    apply_waiting(srv, link_id)
+    with srv.db.read(user=user_id) as s:
+        return _out(s, s.get(Link, link_id), srv)
 
 
 @router.post("/settings/links/{link_id}/copy-key", response_model=Words)
