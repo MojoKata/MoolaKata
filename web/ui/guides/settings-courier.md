@@ -18,7 +18,7 @@ server asks Courier for its status every minute.
 **paired · unlocked**: it answers, and makes the calls the other sections set up. **locked**:
 it restarted, and this server hands it its key within a minute; or its store did not open with
 the key this server holds, because its volume was replaced or its store damaged: unpair it and
-pair it again, then type its keys and passwords again. **not heard from**: it has not answered
+pair it again, then type its keys and passwords again. **silent**: it has not answered
 for 15 minutes; it is stopped, down, or out of this server's reach. Admins are alerted to a
 store that does not open, to a Courier still locked five minutes after this server handed it its
 key, and to one not heard from, and what waits on Courier waits until it answers.

@@ -26,8 +26,9 @@ function statePill(v, moment) {
   const lock = html`<${Icon} name="lock" />`;
   if (v.silentForSeconds) {
     return html`
-      <${StatePill} tone="warn" why="It is stopped, down, or out of this server's reach."
-      >not heard from since ${moment(v.lastHeardAt)}</${StatePill}>
+      <${StatePill} tone="warn" why=${`Not heard from since ${
+        moment(v.lastHeardAt)
+      }: it is stopped, down, or out of this server's reach.`}>silent</${StatePill}>
     `;
   }
   if (v.lockedAlert) {
@@ -40,8 +41,8 @@ function statePill(v, moment) {
   if (!v.confirmedAt) {
     return html`
       <${StatePill} tone="info"
-        why="Compare the fingerprints, then confirm: until then Courier is handed nothing."
-      >paired · not confirmed</${StatePill}>
+        why="Paired, not confirmed: compare the fingerprints, then confirm. Until then Courier is handed nothing."
+      >not confirmed</${StatePill}>
     `;
   }
   return v.locked
@@ -240,8 +241,6 @@ function CourierPairDialog({ close, paired }) {
               wordBreak: 'break-all',
             }}>${made.code}</code></div>
           <p class="small dim">On Courier's host: <code class="mono">${made.command}</code></p>
-          <p class="small dim">Courier's fingerprint shows in Settings › Courier once Courier
-            answers, within 15 seconds.</p>
         `
         : html`<${Loading} lines=${2} />`}
       ${paired

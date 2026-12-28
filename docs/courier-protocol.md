@@ -242,7 +242,7 @@ None yet: prices, bitcoin, mail and a release's files each add theirs (S19.7.1 t
    box: an ephemeral X25519 key, HKDF-SHA256 over the exchange with the label `moolakata courier
    credential` and the setting's name as salt, AES-256-GCM with a random 96-bit nonce; the box is
    the ephemeral public key, the nonce and the ciphertext, base64url. It sends the box, the host
-   and `sealedAt` to `PUT /ui/api/settings/courier/credentials/{setting}`, which refuses a host
+   and `sealedAt` to `POST /ui/api/settings/courier/credentials/{setting}`, which refuses a host
    other than the one the section names now (`host-changed`). The server stores the box, which
    it cannot open.
 2. At its next check of an unlocked, confirmed Courier, the server calls `credential` with

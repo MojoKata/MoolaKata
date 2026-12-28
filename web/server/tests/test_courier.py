@@ -26,7 +26,7 @@ def test_settings_courier_with_none_paired(server, admin_client):
     assert sign_in(server, "jo").get("/ui/api/settings/courier").status_code == 403
     for path in ("confirm", "unpair"):
         assert admin_client.post(f"/ui/api/settings/courier/{path}").status_code == 404
-    r = admin_client.put(
+    r = admin_client.post(
         "/ui/api/settings/courier/credentials/smtpPassword",
         json={"box": "x", "host": "h", "sealedAt": "2026-12-27T21:00:00Z"},
     )
@@ -62,6 +62,10 @@ def test_the_guard_allows_couriers_host_by_name_for_its_client_alone(server):
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "courierAddress", "https://127.0.0.1:37376", SYSTEM)
     apply_egress(server)
+    # No Courier paired and no code waiting: nothing to reach.
+    with pytest.raises(net.EgressRefused, match="not a host"):
+        server.guard.check("127.0.0.1", 37376, "courier")
+    manage.pair_code(server, SYSTEM)
     assert server.guard.check("127.0.0.1", 37376, "courier") == "127.0.0.1"
     with pytest.raises(net.EgressRefused, match="loopback"):
         server.guard.check("127.0.0.1", 37376, "link")
@@ -139,8 +143,8 @@ def test_the_minutes_check_with_courier_out_of_reach_keeps_its_last_error(server
 
     with server.db.tx(unscoped="test") as s:
         settings.put(s, "courierAddress", "https://127.0.0.1:1", SYSTEM)
-    apply_egress(server)
     rid = row(server)
+    apply_egress(server)
     manage.check(server)
     with server.db.read(unscoped="test") as s:
         assert s.get(Courier, rid).lastError == "unreachable"

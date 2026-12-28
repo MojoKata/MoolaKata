@@ -47,14 +47,15 @@ def remember_phrase(config: Config, key: bytes) -> None:
 
 
 def after_start(server, seed: bool) -> None:
-    # A Courier beside it, paired and confirmed (S19.10.2).
-    from . import courier
-
-    courier.start(server)
     if seed:
         from .seed import seed as run_seed
 
         run_seed(server)
+    # A Courier beside it, paired and confirmed (S19.10.2): after the seed, which fixes this
+    # server's link key, so Courier is paired with the key the server signs with from then on.
+    from . import courier
+
+    courier.start(server)
 
 
 def enable_stub_prices(server) -> None:

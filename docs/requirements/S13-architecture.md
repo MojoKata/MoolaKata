@@ -68,7 +68,8 @@
    kinds of host and no other: **linked servers** (and this server's own link address, read
    behind a proxy for the certificate it presents, S11.1.3, which counts as public only when
    the system's roots verify it, never when it cannot be read), and **MoolaKata Courier**, at
-   the address Settings › Courier names (S19.9). Every other call out (a price source, the
+   the address Settings › Courier names (S19.9), while one is paired or a pairing code waits
+   for one. Every other call out (a price source, the
    bitcoin explorer or node, the SMTP server, GitHub for a linked server's release) is
    Courier's, made at the server's request (S19.7), so the server holds no client for any of
    them. The guard never allows loopback, link-local or cloud metadata addresses unless an

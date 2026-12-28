@@ -197,7 +197,7 @@ def _problem(e: CourierError) -> Problem:
     names (courier-protocol.md §7), as `courier-refused` with Courier's words."""
     if e.code in CourierError.CODES or e.code == "not-found":
         return refuse(None, e.code, e.message, status=STATUS.get(e.code, 502))
-    return refuse(None, "courier-refused", f"Courier refused it: {e.message}", status=502)
+    return refuse(None, "courier-refused", f"Not taken by Courier: {e.message}", status=502)
 
 
 @router.get("/settings/courier", response_model=CourierOut)
@@ -254,13 +254,14 @@ def unpair(request: Request, c: Caller = Depends(admin)):
         return view(s, srv)
 
 
-@router.put("/settings/courier/credentials/{setting}", response_model=CourierOut)
+@router.post("/settings/courier/credentials/{setting}", response_model=CourierOut)
 def seal_credential(
     setting: str, body: CourierCredentialIn, request: Request, c: Caller = Depends(admin)
 ):
     """A credential typed in its section, sealed in the browser for Courier (S19.6.2): stored
     as a box the server cannot open, handed to Courier at its next check. The password again
-    (S13.7.2)."""
+    (S13.7.2). An action, as sealing a Connection's credential is (S18.7.1): no draft is saved
+    against a credential, and a newer box wins by when it was sealed, not by a version."""
     recent_auth(c)
     srv = server(request)
     try:

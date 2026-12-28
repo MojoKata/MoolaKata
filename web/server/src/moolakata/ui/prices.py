@@ -172,6 +172,7 @@ def apply_egress(srv) -> None:
     from ..connector.manage import own_address as connector_address
     from ..courier.client import address as courier_address
     from ..courier.client import host_of
+    from ..courier.manage import code_out as courier_code_out
     from ..courier.manage import paired as paired_courier
     from ..links.manage import own_address
     from ..links.peers import hosts as link_hosts
@@ -189,9 +190,11 @@ def apply_egress(srv) -> None:
             h for a in (own_address(s), connector_address(s)) if (h := urlsplit(a or "").hostname)
         ]
         # Courier, at the address Settings › Courier names: the one host an admin allows by
-        # name, for Courier's client alone (S13.5, S19.9).
-        courier = [h] if (h := host_of(courier_address(s))) else []
+        # name, for Courier's client alone (S13.5, S19.9), while one is paired or a code waits
+        # for one; with neither, the server has no Courier to reach.
         courier_paired = paired_courier(s) is not None
+        wanted = courier_paired or courier_code_out(s) is not None
+        courier = [h] if wanted and (h := host_of(courier_address(s))) else []
         srv.guard.allow(
             pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own + github + courier,
             # A linked server's address came from the other server: never exempt, except

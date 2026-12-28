@@ -95,13 +95,13 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
     box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "hunter22", iso)
     url = "/ui/api/settings/courier/credentials/smtpPassword"
     body = {"box": box, "host": "smtp.fastmail.com", "sealedAt": iso}
-    r = admin_client.put(url, json={**body, "host": "smtp.old.example"})
+    r = admin_client.post(url, json={**body, "host": "smtp.old.example"})
     assert r.status_code == 422 and r.json()["code"] == "host-changed"
-    r = admin_client.put(url, json={**body, "box": "short"})
+    r = admin_client.post(url, json={**body, "box": "short"})
     assert r.json()["code"] == "box-invalid"
-    r = admin_client.put("/ui/api/settings/courier/credentials/nothing", json=body)
+    r = admin_client.post("/ui/api/settings/courier/credentials/nothing", json=body)
     assert r.status_code == 404
-    r = admin_client.put(url, json=body)
+    r = admin_client.post(url, json=body)
     assert r.status_code == 200, r.text
     assert r.json()["credentials"][0]["waiting"] is True
     assert "hunter22" not in r.text
@@ -115,7 +115,7 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
 
     elsewhere = X25519PrivateKey.generate().public_key().public_bytes_raw()
     other = seal(elsewhere, "smtpPassword", "smtp.fastmail.com", "x", iso)
-    admin_client.put(url, json={**body, "box": other})
+    admin_client.post(url, json={**body, "box": other})
     manage.check(server)
     cred = admin_client.get("/ui/api/settings/courier").json()["credentials"][0]
     assert cred["problem"] == "box-unopened" and cred["waiting"] is False

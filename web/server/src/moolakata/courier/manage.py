@@ -103,7 +103,11 @@ def pair_code(srv, by: str) -> tuple[Courier, str]:
         s.add(row)
         activity.record(s, "courier.pairing", actor=by, for_admins=True)
         s.flush()
-        return row, encode_code(fp, secret)
+    # Courier's address may be reached from now on, while the code waits (S13.5).
+    from ..ui.prices import apply_egress
+
+    apply_egress(srv)
+    return row, encode_code(fp, secret)
 
 
 def _end(s, row: Courier, by: str, reason: str) -> None:
@@ -416,7 +420,8 @@ def seal(srv, setting: str, host: str, box: str, sealed_at: dt.datetime, by: str
         row = paired(s)
         if row is None or row.confirmedAt is None or row.sealingKey is None:
             raise CourierError(
-                "not-confirmed", "Pair Courier and confirm it first (Settings › Courier)."
+                "not-confirmed",
+                "Not confirmed yet: pair Courier and confirm it (Settings › Courier).",
             )
         if setting not in CREDENTIALS:
             raise CourierError("not-found", f"Courier keeps no credential {setting}.")

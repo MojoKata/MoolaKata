@@ -310,8 +310,8 @@ takes back only a plain answer it checks.
    reaches Courier at**; **Pair**, whose code shows while it can be used, and beside a Courier
    paired now until it pairs another; Courier's fingerprint, its version and the protocol it
    speaks; **Confirm** once the fingerprints were compared, who confirmed and when;
-   **Unpair**), its state (*paired · unlocked*, *locked*, *not heard from since 9:40 PM*),
-   when it was last heard from, and **the hosts it reaches**, gathered from each source's
+   **Unpair**), its state (*paired · unlocked*, *locked*, *silent*, when it was last heard from
+   in its tooltip), when it was last heard from, and **the hosts it reaches**, gathered from each source's
    settings, each with the section that sets it, its last call and its outcome: each enabled
    price source's hosts (Settings › Prices), the explorer or node (Settings › Bitcoin), the
    SMTP host (Settings › Email), and GitHub's, while any link allows downloads (Settings ›
