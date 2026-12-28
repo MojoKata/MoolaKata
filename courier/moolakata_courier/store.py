@@ -41,6 +41,17 @@ STEPS: list[str] = [
     CREATE TABLE mail_sent (id TEXT PRIMARY KEY, sentAt TEXT NOT NULL, reply TEXT);
     CREATE INDEX mail_sent_sentAt ON mail_sent (sentAt);
     """,
+    # Mail (S19.7.3, S19.3.5.1): the server's address its emails' links must be at, held from
+    # the first call that names it until Courier is paired again, and the most emails a day the
+    # server last asked for, under Courier's own cap.
+    """
+    CREATE TABLE mailServer (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        address TEXT,
+        addressAt TEXT,
+        most INTEGER NOT NULL
+    );
+    """,
 ]
 
 
