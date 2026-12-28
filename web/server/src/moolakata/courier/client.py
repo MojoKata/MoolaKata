@@ -1,4 +1,4 @@
-"""Calls to Courier (docs/courier-protocol.md §3): each one a POST to `/courier/v1/<name>` at the
+"""Calls to Courier (docs/courier/protocol.md §3): each one a POST to `/courier/v1/<name>` at the
 address Settings › Courier names, signed by this server's link key, over TLS pinned to the
 certificate Courier gave at pairing, through the egress guard, which allows Courier's host by
 name for this client alone (S13.5). Every answer is checked against the Courier key before
@@ -22,7 +22,7 @@ COUR = signing.Scheme("Courier", "MK-COURIER-1")
 
 class CourierError(Exception):
     """A call that did not get Courier's answer, or got its refusal: the code, Courier's own
-    for a refusal (courier-protocol.md §7), and its words."""
+    for a refusal (courier/protocol.md §7), and its words."""
 
     # Every code the server makes itself: the routes answer them, so the OpenAPI document
     # lists them (S13.8.3).
@@ -79,7 +79,7 @@ def _unreachable(peer: Peer, e: Exception) -> CourierError:
 
 
 def hello(srv, peer: Peer) -> tuple[dict, str | None]:
-    """The unsigned `hello` (courier-protocol.md §4.1), and the certificate key it came over."""
+    """The unsigned `hello` (courier/protocol.md §4.1), and the certificate key it came over."""
     try:
         with _client(srv, peer) as c:
             r, raw = c.get_bytes(f"{peer.address}/courier/v{PROTOCOL}/hello")
@@ -132,7 +132,7 @@ def _refusal(peer: Peer, status: int, answer: bytes, asked, headers) -> CourierE
     return CourierError(str(out.get("code") or "refused"), str(out.get("message") or ""), status)
 
 
-# A job's files as Courier passes them on (courier-protocol.md §4.7.4): their type, the length
+# A job's files as Courier passes them on (courier/protocol.md §4.7.4): their type, the length
 # before each frame, and the most a head or the signature's frame may hold.
 STREAM_TYPE = "application/vnd.moolakata.courier-files"
 FRAME = 8
@@ -210,7 +210,7 @@ def files(
 
 class _Reader:
     """An answer's bytes read in exact pieces as they arrive: a frame and its length, or a file
-    of a given length written as it comes (courier-protocol.md §4.7.4)."""
+    of a given length written as it comes (courier/protocol.md §4.7.4)."""
 
     def __init__(self, chunks) -> None:
         self._chunks, self._buf = iter(chunks), b""

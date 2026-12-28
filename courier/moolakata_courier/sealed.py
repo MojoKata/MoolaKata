@@ -1,5 +1,5 @@
 """Opening a credential sealed in an admin's browser (requirements S19.6.2,
-docs/courier-protocol.md §5): an X25519 sealed box made with WebCrypto, as for the Connector,
+docs/courier/protocol.md §5): an X25519 sealed box made with WebCrypto, as for the Connector,
 salted by the setting it is for, so a box handed over for another setting does not open. The
 sealing key comes from the store, so this runs only while Courier is unlocked.
 

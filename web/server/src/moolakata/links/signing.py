@@ -19,7 +19,7 @@ caller's fingerprint and body hash), so the caller knows who answered, and an an
 handed on to another caller or another request.
 
 The MoolaKata Connector signs its calls the same way under its own scheme (`MK-Conn-*`
-headers, `MK-CONN-1` labels; docs/connector-protocol.md §3): the `scheme` argument picks
+headers, `MK-CONN-1` labels; docs/connector/protocol.md §3): the `scheme` argument picks
 which."""
 
 import hashlib

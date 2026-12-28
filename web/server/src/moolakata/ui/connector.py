@@ -77,7 +77,7 @@ class ConnectorOut(Model):
     page: str | None  # the connector's own page, from its reports (S18.11.1)
     silentForSeconds: int | None  # from 15 minutes unheard on (S18.5.2)
     connectorVersion: str | None
-    # The connector protocol it last spoke (connector-protocol.md §5).
+    # The connector protocol it last spoke (connector/protocol.md §5).
     connectorProtocol: int | None = None
     # While a pairing code is out: the one waiting, or a replacement beside the paired one.
     codeExpiresAt: dt.datetime | None

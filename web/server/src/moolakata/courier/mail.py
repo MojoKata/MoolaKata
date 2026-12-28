@@ -81,7 +81,7 @@ def _plain(msg: EmailMessage, kind: str) -> str | None:
 
 
 def body(email_id: str, smtp, msg: EmailMessage) -> dict:
-    """The `mail` call (courier-protocol.md §4.7): the SMTP server as Settings › Email has it,
+    """The `mail` call (courier/protocol.md §4.7): the SMTP server as Settings › Email has it,
     and the message in its plain fields, its From the section's."""
     return {
         "id": email_id,

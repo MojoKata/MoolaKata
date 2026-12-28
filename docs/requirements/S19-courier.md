@@ -203,7 +203,7 @@ takes back only a plain answer it checks.
       it paired with and that nothing was changed on the way. The path carries the protocol's
       version; a call also names it in a header, and one Courier does not speak is refused
       naming the versions it does, as links are (`docs/link-protocol.md` §5).
-      `docs/courier-protocol.md` states the protocol in the link protocol's form. One
+      `docs/courier/protocol.md` states the protocol in the link protocol's form. One
       Courier is paired with a server at a time: pairing another replaces it, as Unpair would.
    5. **Unpair** (Settings › Courier, the password again) tells Courier (`unpair`), which
       deletes its store, its keys and the pairing, and the server forgets Courier's keys and

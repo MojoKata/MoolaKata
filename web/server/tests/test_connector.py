@@ -1,5 +1,5 @@
 """The MoolaKata Connector's side on the server (requirements S18.4–S18.8,
-docs/connector-protocol.md): pairing from a one-time code, signed calls and signed answers,
+docs/connector/protocol.md): pairing from a one-time code, signed calls and signed answers,
 reports and what they are answered with, sealed credentials, file posts through the import,
 Settings › Connector, the address ranges of Settings › Network, and the alerts."""
 
@@ -466,7 +466,7 @@ def test_a_pairing_codes_pin_is_read_at_the_connector_address_it_carries(
 ):
     """S18.4.1: the connector connects to the address the code carries, never the link
     address, so the certificate it pins is the one read there; a report's answer announces
-    that one too (connector-protocol.md §1.2). The guard lets both addresses be read (S13.5)."""
+    that one too (connector/protocol.md §1.2). The guard lets both addresses be read (S13.5)."""
     from moolakata import certs
     from moolakata.ui.prices import apply_egress
 
@@ -508,7 +508,7 @@ def test_a_pairing_code_needs_the_address_and_expires(server, admin_client, admi
 
 
 def test_a_pairing_code_is_compact_json_carrying_t_only_for_its_own_certificate():
-    """S18.4.1, connector-protocol.md §4.1: a pairing code is `mkp1.` and unpadded base64url
+    """S18.4.1, connector/protocol.md §4.1: a pairing code is `mkp1.` and unpadded base64url
     of the address, fingerprint and secret as JSON without spaces, as a link code is, so it is
     as short to carry as it can be; `t`, the certificate key's fingerprint, only when the
     certificate is MoolaKata's own."""
@@ -720,7 +720,7 @@ def test_a_new_pairing_code_withdraws_the_one_out_and_no_other_connector(
 
 
 def test_the_first_pairing_code_makes_the_link_key_set_by_its_admin(server, admin):
-    """connector-protocol.md §2.2: a server without a link yet makes its link key at the first
+    """connector/protocol.md §2.2: a server without a link yet makes its link key at the first
     pairing; the sealed key records the admin who set it (S14.4)."""
     from moolakata.store.entities.core import Secret
 
@@ -735,7 +735,7 @@ def test_the_first_pairing_code_makes_the_link_key_set_by_its_admin(server, admi
 
 def test_the_hello_is_limited_by_address(server):
     # S13.7.5.4: `/connector` follows `/link`'s rules, the hello 60 a minute per address, past
-    # them refused `limit`, unsigned (connector-protocol.md §7).
+    # them refused `limit`, unsigned (connector/protocol.md §7).
     with new_client(server) as c:
         answers = [c.get("/connector/v1/hello") for _ in range(61)]
     assert [r.status_code for r in answers[:60]] == [200] * 60
@@ -2226,7 +2226,7 @@ def test_a_file_post_is_refused_at_its_parts_in_their_words(server, paired):
     mp, end = "multipart/form-data; boundary=b", b"--b--\r\n"
     not_both = "A file post carries a file part and a meta part."
     # A post that isn't multipart is refused by the gate before its body is read
-    # (connector-protocol.md §1.4).
+    # (connector/protocol.md §1.4).
     for ctype in ("application/x-ofx", ""):
         r = post(OFX, ctype)
         assert (r.status_code, r.json()["code"]) == (415, "type-unsupported"), ctype

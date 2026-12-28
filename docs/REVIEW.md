@@ -185,7 +185,7 @@ Three sessions, one after another, each reading one block whole:
 |---|---|
 | `docs-1-money` | the requirements' README (R1–R3) and S1–S9, with `questions.md` and the `future` and `gap` issues |
 | `docs-2-platform` | the README (R1–R3) and S10–S18, with `rejected-ideas.md` and the `no` issues |
-| `docs-3-protocols` | `schema.md`, `link-protocol.md`, `connector-protocol.md`, `operations.md`, `api.md`, `DEPLOY.md`, `RELEASE.md`, `test-plan.md`, `dependencies.md` |
+| `docs-3-protocols` | `schema.md`, `link-protocol.md`, `connector/protocol.md`, `courier/protocol.md`, `operations.md`, `api.md`, `DEPLOY.md`, `RELEASE.md`, `test-plan.md`, `dependencies.md` |
 
 Each looks for: contradictions within its block; terms used other than R2 defines them;
 behavior named and never specified (a candidate gap); the same thing specified twice,

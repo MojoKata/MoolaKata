@@ -77,7 +77,7 @@ def _courier_view():
 
 
 def _opened(box: str, sealing, setting: str) -> dict:
-    """A box opened as Courier opens it (courier-protocol.md §5.1)."""
+    """A box opened as Courier opens it (courier/protocol.md §5.1)."""
     import base64
     import json
 

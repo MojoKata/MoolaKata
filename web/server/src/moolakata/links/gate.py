@@ -1,5 +1,5 @@
 """The one gate for every signed call (requirements S13.7.5.4, S13.7.6; link-protocol.md §3,
-connector-protocol.md §3): a linked server's on `/link`, the MoolaKata Connector's on
+connector/protocol.md §3): a linked server's on `/link`, the MoolaKata Connector's on
 `/connector`. Each route is a plain function of the `Call` it is given, and the gate runs the
 same order for all of them:
 
@@ -44,7 +44,7 @@ STATUS = {
 }
 
 
-# A call's body by its type (link-protocol.md §1.4, connector-protocol.md §1.4): JSON, but
+# A call's body by its type (link-protocol.md §1.4, connector/protocol.md §1.4): JSON, but
 # where a route takes a receipt's sealed bytes or a file post.
 JSON = "application/json"
 SEALED = "application/octet-stream"

@@ -8,8 +8,8 @@
    .github/workflows/    check.yml (web/check on every pull request), release.yml (S17.10)
    docs/                 requirements/ (README.md and its sections), schema.md,
                          schema-review.md (what a review of the schema looks at), api.md,
-                         link-protocol.md, connector-protocol.md, courier-protocol.md
-                         (S19.5.4), draft-record.md (the
+                         link-protocol.md, connector/ and courier/ (each one's own
+                         documents: protocol.md, S19.5.4), draft-record.md (the
                          drafts and their one save), operations.md, DEPLOY.md (a test
                          server on Proxmox or TrueNAS, its screenshots in deploy/),
                          dependencies.md (the register, S17.2.1), test-plan.md (the manual

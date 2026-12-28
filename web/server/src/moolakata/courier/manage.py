@@ -1,5 +1,5 @@
 """Pairing, the store key, the minute's status check and the credentials sealed for Courier
-(requirements S19.4, S19.5, S19.6, S19.8; docs/courier-protocol.md). One Courier is paired at a
+(requirements S19.4, S19.5, S19.6, S19.8; docs/courier/protocol.md). One Courier is paired at a
 time. The server calls Courier, and Courier answers; nothing here takes a call from it."""
 
 import datetime as dt

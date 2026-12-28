@@ -1,4 +1,4 @@
-"""Credentials sealed for the connector (requirements S18.7.1, docs/connector-protocol.md
+"""Credentials sealed for the connector (requirements S18.7.1, docs/connector/protocol.md
 §4.3): an X25519 sealed box the browser makes with WebCrypto (`web/ui/app/sealed.js`) and only
 the connector's sealing key opens. MoolaKata keeps the box as it is and never has the key; this
 module is the same construction in Python, for the connector's side and the tests.

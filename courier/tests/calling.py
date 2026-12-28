@@ -1,5 +1,5 @@
 """A stand-in for the server in Courier's own tests: its link key, and calls signed with it as
-docs/courier-protocol.md §3 says, made straight to `Courier.handle`."""
+docs/courier/protocol.md §3 says, made straight to `Courier.handle`."""
 
 import base64
 import json

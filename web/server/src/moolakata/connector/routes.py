@@ -1,4 +1,4 @@
-"""The /connector/v1 listener (requirements S18.4.3, docs/connector-protocol.md): what the
+"""The /connector/v1 listener (requirements S18.4.3, docs/connector/protocol.md): what the
 paired MoolaKata Connector calls. Everything but `hello` is signed by one of the connector's
 keys: its action key, or, for a report that it is locked and `unpaired` only, its status key
 (S18.4.2), checked by the gate before a byte of the body is read; every answer is signed back

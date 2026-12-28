@@ -1,4 +1,4 @@
-"""Courier's core (requirements S19.4, S19.5, S19.6, S19.8; docs/courier-protocol.md): its
+"""Courier's core (requirements S19.4, S19.5, S19.6, S19.8; docs/courier/protocol.md): its
 pairing from a code and the server's HMAC, the signed calls' checks, the store opened only with
 the server's key, credentials filed bound to their host, each job's last call, and Unpair."""
 

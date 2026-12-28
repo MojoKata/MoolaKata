@@ -196,7 +196,7 @@
       against. The connector's and a linked
       server's uploads are counted as they are read, never by the length a call declares: a
       signed call's body is read only once its signature, over the hash the call names,
-      checks out (`docs/connector-protocol.md` §3.2, `docs/link-protocol.md` §3.2), so the key
+      checks out (`docs/connector/protocol.md` §3.2, `docs/link-protocol.md` §3.2), so the key
       a call names is never charged for a body its holder didn't sign. A link's `join` and the
       connector's `pair` take a body of 16 KB and 64 KB at most. Each upload's
       type is checked from its content, never its name (S9.1), and an upload is held in memory,

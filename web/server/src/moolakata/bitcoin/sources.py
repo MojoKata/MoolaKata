@@ -4,7 +4,7 @@ server or Bitcoin node), read by MoolaKata Courier. The server reaches none of t
 (S13.5).
 
 The server derives each wallet's addresses (S1.6.1) and sends them to Courier in batches, as
-the `bitcoin` call (docs/courier-protocol.md §4.7); the descriptors, the extended public keys
+the `bitcoin` call (docs/courier/protocol.md §4.7); the descriptors, the extended public keys
 and the derivation never leave the server. Courier answers each address's transactions in one
 plain shape, which is checked here before anything in it is used: only the addresses asked for,
 each transaction listed under an address it touches, txids of 64 hex digits, whole sats of at
@@ -105,7 +105,7 @@ class Config:
         return ([self.host], [self.host]) if self.host else ([], [])
 
     def body(self, wallet: str | None = None) -> dict:
-        """The source as Courier's `bitcoin` call names it (courier-protocol.md §4.7)."""
+        """The source as Courier's `bitcoin` call names it (courier/protocol.md §4.7)."""
         if self.kind == "esplora":
             return {"kind": "esplora", "url": self.esploraUrl}
         if self.kind == "stub":

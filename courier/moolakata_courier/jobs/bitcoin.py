@@ -19,7 +19,7 @@ addresses: {address: [txid, …]}, transactions: {txid: {height, time, inputs, o
 each input and output an `{address, sats}`, an address null where its script pays none, an
 input's sats null where the source does not say. Every answer of the source's is read here and
 checked as it is read; what does not read is the source's failure, answered `source-failed` in
-words that never name an address or an amount (docs/courier-protocol.md §4.7)."""
+words that never name an address or an amount (docs/courier/protocol.md §4.7)."""
 
 import base64
 import datetime as dt

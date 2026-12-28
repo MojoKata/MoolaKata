@@ -1,4 +1,4 @@
-"""The prices job (requirements S19.7.1, S4.4; docs/courier-protocol.md §4.7): the server asks one
+"""The prices job (requirements S19.7.1, S4.4; docs/courier/protocol.md §4.7): the server asks one
 source at a time for what it wants of some symbols (closes over a range of dates, the latest
 close, or a quote through the day), and Courier asks the source's provider, reads its answers and
 answers each symbol in one plain shape: its price as exact decimal text and its time, or that

@@ -1,5 +1,5 @@
 """The gate every signed call passes (links/gate.py; requirements S13.7.5.4, S13.7.6;
-link-protocol.md §3, connector-protocol.md §3), on its axes: each way a call can fail its checks
+link-protocol.md §3, connector/protocol.md §3), on its axes: each way a call can fail its checks
 × each protocol × each kind of body. A refused call is refused before a byte of its body is
 read and leaves no trace: nothing counted against the key it names, no upload held, no file
 written, no row added. A body that takes longer than the clocks allow is still taken: its time
@@ -532,7 +532,7 @@ def test_a_call_naming_no_body_hash_is_refused_signed_as_one_with_an_empty_body(
 
 
 def test_a_gate_signs_an_answer_streamed_later_in_its_own_protocols_words(server):
-    # link-protocol.md §3.3, connector-protocol.md §3.3: an answer is signed in the protocol
+    # link-protocol.md §3.3, connector/protocol.md §3.3: an answer is signed in the protocol
     # of the gate it passes, its headers and signed lines both: a gate made for the
     # connector's calls signs a body streamed after it as the connector checks it.
     from moolakata.links.gate import Gate
@@ -550,7 +550,7 @@ def test_a_gate_signs_an_answer_streamed_later_in_its_own_protocols_words(server
     ("wait", "retry"), [(0.2, "1"), (1.0, "1"), (3.0, "3"), (59.01, "60"), (None, None)]
 )
 def test_a_refusal_only_for_now_says_when_to_ask_again_in_whole_seconds(wait, retry):
-    # link-protocol.md §7, connector-protocol.md §7: `limit` and `busy` carry `Retry-After`,
+    # link-protocol.md §7, connector/protocol.md §7: `limit` and `busy` carry `Retry-After`,
     # in whole seconds (RFC 9110 §10.2.3), rounded up so the caller never asks before the wait
     # is over, and never 0; a refusal that isn't only for now carries none.
     from moolakata.links.gate import Unsigned
@@ -586,7 +586,7 @@ def test_a_call_that_fails_its_checks_or_is_a_strangers_counts_against_its_addre
 
 def test_a_connectors_calls_record_the_protocol_they_spoke(connector_side):
     # The pairing and each report keep on the connector's row the protocol its call spoke, as
-    # the gate read it from `MK-Conn-Protocol` (connector-protocol.md §5.1).
+    # the gate read it from `MK-Conn-Protocol` (connector/protocol.md §5.1).
     from sqlalchemy import select
 
     from moolakata.store.entities.connector import Connector
@@ -614,7 +614,7 @@ def test_a_delivery_not_sent_as_sealed_bytes_is_read_as_a_change_never_kept_as_a
 
 @pytest.mark.parametrize(("side", "kind"), KINDS, indirect=["side"])
 def test_a_call_is_taken_only_as_a_type_its_route_takes_named_in_any_case(side, kind):
-    # link-protocol.md §1.4, connector-protocol.md §1.4 (the owner's walk, #839): a call is
+    # link-protocol.md §1.4, connector/protocol.md §1.4 (the owner's walk, #839): a call is
     # application/json, but a receipt's sealed bytes (deliver) and a file post (multipart);
     # one naming no type, or another, is refused `type-unsupported` (415), signed. A media
     # type is the same in any case and with its parameters (RFC 9110 §8.3.1).
@@ -800,7 +800,7 @@ def test_a_route_through_the_gate_answers_its_refusals_and_its_faults_signed(lin
 
 @pytest.mark.parametrize("side", ["link", "connector"], indirect=True)
 def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(side):
-    # link-protocol.md §3.2, connector-protocol.md §3.2: a call without its headers is refused,
+    # link-protocol.md §3.2, connector/protocol.md §3.2: a call without its headers is refused,
     # the protocol it speaks among them; one naming a protocol this server doesn't speak is
     # refused naming those it does.
     path, body = side.path("json"), side.body("json")
@@ -821,7 +821,7 @@ def test_a_call_naming_no_protocol_is_refused_never_read_as_this_servers_own(sid
 
 @pytest.mark.parametrize("side", ["link", "connector"], indirect=True)
 def test_a_call_naming_no_protocol_is_told_the_header_that_names_it(side):
-    # link-protocol.md §3.2, connector-protocol.md §3.2: the refusal of a call without its
+    # link-protocol.md §3.2, connector/protocol.md §3.2: the refusal of a call without its
     # protocol says which header names it, in the call's own protocol's words.
     path, body = side.path("json"), side.body("json")
     h = side.headers(path, body)
@@ -842,7 +842,7 @@ TAKES = {
 
 @pytest.mark.parametrize(("side", "kind"), KINDS, indirect=["side"])
 def test_a_call_of_a_type_its_route_doesnt_take_is_told_every_type_it_takes(side, kind):
-    # link-protocol.md §1.4, connector-protocol.md §1.4: a refusal of the body's type names
+    # link-protocol.md §1.4, connector/protocol.md §1.4: a refusal of the body's type names
     # each type the route takes: JSON, or JSON or a receipt's sealed bytes (deliver), or a
     # file post (multipart).
     path, body = side.path(kind), side.body(kind)

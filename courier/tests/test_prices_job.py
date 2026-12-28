@@ -1,4 +1,4 @@
-"""The prices job (requirements S19.7.1, S4.4; docs/courier-protocol.md §4.7): a signed call for
+"""The prices job (requirements S19.7.1, S4.4; docs/courier/protocol.md §4.7): a signed call for
 one source, answered per symbol in the plain shape; the source's key sent only to the host it is
 bound to; its limits kept in the store across a restart, never waited on; the job's time
 answered as not asked; a call or an answer that is not what it should be refused or failed,
