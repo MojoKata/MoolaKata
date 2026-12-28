@@ -1,8 +1,8 @@
 """Courier's store (requirements S19.4): `store.db`, a SQLCipher database whose key is the 256-bit
 raw key the server made at the confirmation and hands over at every unlock, never written to
 Courier's volume. It holds the sealing key's private half and each credential with the host it
-is bound to, who set it and when (S19.6); the jobs' PRs add their own tables (a provider's use
-of its limits, the emails sent in the last day) as further steps of `STEPS`."""
+is bound to, who set it and when (S19.6); and each price provider's use of its limits
+(S19.7.1). A job that keeps more adds its own tables as further steps of `STEPS`."""
 
 import datetime as dt
 import threading
@@ -27,6 +27,12 @@ STEPS: list[str] = [
         setBy TEXT,
         filedAt TEXT NOT NULL
     );
+    """,
+    # Each provider's use of its rate limits (S19.4.1, S19.7.1): a call's moment, kept for its
+    # longest window, so a restart keeps to them.
+    """
+    CREATE TABLE providerCall (provider TEXT NOT NULL, at REAL NOT NULL);
+    CREATE INDEX providerCallAt ON providerCall (provider, at);
     """,
 ]
 
@@ -148,6 +154,35 @@ class Store:
             return list(
                 self._c().execute("SELECT setting, host, sealedAt FROM credential ORDER BY setting")
             )
+
+    def take(
+        self, provider: str, limits: tuple[tuple[int, float], ...], now: float
+    ) -> float | None:
+        """One more call of a provider's, if its limits allow it (as calls per window of so many
+        seconds), recorded; else when they allow one, and nothing recorded (S19.7.1)."""
+        if not limits:
+            return None
+        longest = max(seconds for _, seconds in limits)
+        with self._lock:
+            c = self._c()
+            c.execute(
+                "DELETE FROM providerCall WHERE provider = ? AND at <= ?", (provider, now - longest)
+            )
+            until = None
+            for calls, seconds in limits:
+                rows = c.execute(
+                    "SELECT at FROM providerCall WHERE provider = ? AND at > ? ORDER BY at DESC "
+                    "LIMIT ?",
+                    (provider, now - seconds, calls),
+                ).fetchall()
+                if len(rows) >= calls:
+                    # The call that leaves the window first makes room: the calls-th latest.
+                    free = rows[-1][0] + seconds
+                    until = free if until is None else max(until, free)
+            if until is not None:
+                return until
+            c.execute("INSERT INTO providerCall (provider, at) VALUES (?, ?)", (provider, now))
+        return None
 
     def delete(self) -> None:
         """Unpair (S19.5.5): the store and its journal gone."""

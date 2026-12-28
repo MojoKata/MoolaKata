@@ -96,10 +96,12 @@ def mac(code_key: bytes, text: bytes) -> str:
 
 
 def call(
-    srv, peer: Peer, name: str, body: dict, code_key: bytes | None = None
-) -> tuple[dict, str | None]:
+    srv, peer: Peer, name: str, body: dict, code_key: bytes | None = None,
+    wait: float | None = None,
+) -> tuple[dict, str | None]:  # fmt: skip
     """One signed call and Courier's checked answer, with the certificate key it came over.
-    `code_key`, at pairing: the HMAC both ways under the code's secret (S19.5.2)."""
+    `code_key`, at pairing: the HMAC both ways under the code's secret (S19.5.2). `wait`: how
+    long a job's answer may take, past the usual 20 seconds (S19.7.1)."""
     assert peer.public is not None
     raw = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
     path = f"/courier/v{PROTOCOL}/{name}"
@@ -119,7 +121,8 @@ def call(
         headers["MK-Courier-Code"] = mac(code_key, text)
     try:
         with _client(srv, peer) as c:
-            r = c.post(f"{peer.address}{path}", content=raw, headers=headers)
+            timeout = httpx.Timeout(wait, connect=10.0) if wait else httpx.USE_CLIENT_DEFAULT
+            r = c.post(f"{peer.address}{path}", content=raw, headers=headers, timeout=timeout)
             answer, shown = r.content, net.presented(r)
     except httpx.HTTPError as e:
         raise _unreachable(peer, e) from None

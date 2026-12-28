@@ -1,5 +1,7 @@
 """Prices (requirements S4, S16.6): the header's refresh status, Refresh prices, Settings ›
-Prices for admins, typed prices and an instrument's stored closes."""
+Prices for admins, typed prices and an instrument's stored closes. A source's key is sealed in
+the browser for MoolaKata Courier, which fetches every source that calls out (S19.6, S19.7.1):
+the server keeps only the box, through Settings › Courier's credential route."""
 
 import datetime as dt
 import json
@@ -9,18 +11,20 @@ from pydantic import Field
 from sqlalchemy import false, select
 
 from .. import access, activity, clock, exactjson, settings
+from ..courier import manage as courier_manage
 from ..errors import FieldError, Problem, refuse
 from ..people import owners
 from ..prices import SOURCES
+from ..prices import courier as via_courier
 from ..prices import refresh as pricing
 from ..store.entities.accounts import Instrument, Transaction
 from ..store.entities.prices import Price, PriceSource
 from ..store.entities.prices import TypedPrice as Typed
-from ..store.repos import secrets as secret_repo
 from ..store.sortings import ordered
+from . import courier as courier_ui
 from . import save
 from .conventions import ExactRoute, IdOf, Model, Quantity
-from .deps import Caller, admin, caller, recent_auth, server
+from .deps import Caller, admin, caller, server
 from .imports import JobOut, accepted
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["prices"])
@@ -39,22 +43,35 @@ class SourceKind(Model):
     classes: list[str]
     needsKey: bool
     keyUrl: str | None
+    # The host its key is sealed for, and bound to (S19.6.3); none for a source with no key.
+    keyHost: str | None
+    # Its key is a credential of Courier's, by this setting (S19.6.1).
+    keySetting: str | None
     terms: str
     termsChecked: dt.date | None
     fetches: bool
     hosts: list[str]  # what it calls, shown where it is turned on (S12.14.1, R3.1)
 
 
-class SecretSet(Model):
-    setAt: dt.datetime
-    setBy: str
+class SourceKey(Model):
+    """A source's key, sealed for Courier (S19.6.2): the host it is for, whether its box waits
+    for Courier, when and by whom it was sealed and set, and Courier's refusal of the last box,
+    by its code. Never its value."""
+
+    host: str
+    waiting: bool
+    sealedAt: dt.datetime
+    sealedBy: str
+    setAt: dt.datetime | None
+    setBy: str | None
+    problem: str | None
 
 
 class SourceRow(SourceKind):
     id: str
     enabled: bool
     preference: dict[str, int]
-    key: SecretSet | None
+    key: SourceKey | None
     lastRunAt: dt.datetime | None
     lastOkAt: dt.datetime | None
     lastError: str | None
@@ -78,6 +95,10 @@ class SourcesView(Model):
     unknownElsewhere: int
     refreshTime: str
     refreshZone: str
+    # MoolaKata Courier, which fetches every source that calls out (S19.7.1): none paired,
+    # paired and not confirmed yet, or ready. Until it is, those sources are not asked and no
+    # key can be sealed.
+    courier: str
 
 
 class Close(Model):
@@ -96,6 +117,8 @@ def _kind(cls) -> SourceKind:
         classes=sorted(cls.classes),
         needsKey=cls.needs_key,
         keyUrl=cls.key_url,
+        keyHost=cls.key_host(),
+        keySetting=cls.setting() if cls.needs_key else None,
         terms=cls.terms,
         termsChecked=cls.terms_checked,
         fetches=cls.fetches,
@@ -107,18 +130,29 @@ def _shipped(dev: bool) -> list:
     return [c for c in SOURCES.values() if dev or not c.dev_only]
 
 
+def _key(s, cls) -> SourceKey | None:
+    c = via_courier.credential(s, cls)
+    if c is None:
+        return None
+    return SourceKey(
+        host=c.host,
+        waiting=c.sealedBox is not None,
+        sealedAt=c.sealedAt,
+        sealedBy=owners.name(s, c.sealedById),
+        setAt=c.setAt,
+        setBy=owners.name(s, c.setById) if c.setById else None,
+        problem=c.problem,
+    )
+
+
 def _row(s, src: PriceSource) -> SourceRow:
     cls = SOURCES[src.name]
-    info = secret_repo.info(s, "PriceSource", src.id, "apiKey")
-    key = None
-    if info:
-        key = SecretSet(setAt=info.setAt, setBy=owners.name(s, info.setById))
     return SourceRow(
         **_kind(cls).model_dump(),
         id=src.id,
         enabled=src.enabled,
         preference=json.loads(src.preference),
-        key=key,
+        key=_key(s, cls) if cls.needs_key else None,
         lastRunAt=src.lastRunAt,
         lastOkAt=src.lastOkAt,
         lastError=src.lastError,
@@ -126,9 +160,14 @@ def _row(s, src: PriceSource) -> SourceRow:
     )
 
 
-def _view(s, dev: bool, viewer: str) -> SourcesView:
-    from .. import settings
+def courier_state(s) -> str:
+    row = courier_manage.paired(s)
+    if row is None:
+        return "none"
+    return "ready" if row.confirmedAt is not None else "unconfirmed"
 
+
+def _view(s, dev: bool, viewer: str) -> SourcesView:
     rows = s.scalars(
         ordered(select(PriceSource).where(PriceSource.deleted == false()), "default")
     ).all()
@@ -159,13 +198,42 @@ def _view(s, dev: bool, viewer: str) -> SourcesView:
         unknownElsewhere=sum(i.id not in seen for i in missed),
         refreshTime=settings.get(s, "priceRefreshTime"),
         refreshZone=settings.get(s, "priceRefreshZone"),
+        courier=courier_state(s),
     )
 
 
+def _courier_hosts(s, srv) -> list:
+    """Each enabled source Courier fetches, by its hosts, for Settings › Courier (S19.9): its
+    last run and how it went."""
+    out = []
+    for r in pricing.enabled(s, srv.config.dev):
+        cls = SOURCES[r.name]
+        if not cls.courier:
+            continue
+        outcome = None
+        if r.lastRunAt is not None:
+            outcome = "ok" if r.lastOkAt == r.lastRunAt else (r.lastError or "failed")
+        for h in cls.hosts:
+            out.append(
+                courier_ui.CourierHost(
+                    host=h,
+                    what=cls.label,
+                    section="prices",
+                    lastAt=r.lastRunAt.isoformat() if r.lastRunAt else None,
+                    outcome=outcome,
+                )
+            )
+    return out
+
+
+courier_ui.HOSTS.append(_courier_hosts)
+
+
 def apply_egress(srv) -> None:
-    """Only the hosts of enabled sources, the SMTP server, the bitcoin explorer or node and
-    linked servers may be reached (S13.5). The SMTP host and a node are ones an admin named, so
-    they may be on this machine: each for its own client only, never for a link (S11.2)."""
+    """Only the SMTP server, the bitcoin explorer or node, linked servers and Courier may be
+    reached (S13.5); a price source is Courier's to reach, never the server's (S19.7.1). The
+    SMTP host and a node are ones an admin named, so they may be on this machine: each for its
+    own client only, never for a link (S11.2)."""
     from urllib.parse import urlsplit
 
     from ..bitcoin import sync as bitcoin
@@ -196,7 +264,7 @@ def apply_egress(srv) -> None:
         wanted = courier_paired or courier_code_out(s) is not None
         courier = [h] if wanted and (h := host_of(courier_address(s))) else []
         srv.guard.allow(
-            pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own + github + courier,
+            smtp + btc + peers + own + github + courier,
             # A linked server's address came from the other server: never exempt, except
             # between two dev servers on one machine.
             allowed_by_name={
@@ -285,13 +353,13 @@ def _add(s, srv, c: Caller, name: str, source_id: str) -> PriceSource:
 
 
 class SourceRecord(Model):
-    """A price source as a draft saves it (S4.2): added by name; on or off, its place for
-    each class it serves, and its key, a secret written and never read back (S14.4)."""
+    """A price source as a draft saves it (S4.2): added by name; on or off, and its place for
+    each class it serves. Its key is not here: it is sealed in the browser for Courier and sent
+    on its own (S19.6.2)."""
 
     name: str
     enabled: bool = False
     preference: dict[str, int] = Field(default_factory=dict)
-    apiKey: str | None = Field(None, description="the source's key, written, never read back")
 
 
 def _source_admin(ctx) -> Caller:
@@ -303,11 +371,7 @@ def _source_admin(ctx) -> Caller:
 def _source_create(ctx, record_id: str, body: SourceRecord) -> None:
     c = _source_admin(ctx)
     srv = server(ctx.request)
-    src = _add(ctx.s, srv, c, body.name, record_id)
-    ctx.s.flush()
-    if body.apiKey is not None:
-        _source_update(ctx, src, body)
-    ctx.after("egress", lambda: apply_egress(srv))
+    _add(ctx.s, srv, c, body.name, record_id)
 
 
 def _source_editable(ctx, record_id: str) -> PriceSource:
@@ -319,34 +383,19 @@ def _source_editable(ctx, record_id: str) -> PriceSource:
 
 
 def _source_current(ctx, src: PriceSource) -> dict:
-    return {"name": src.name, "enabled": src.enabled, "apiKey": None,
-            "preference": json.loads(src.preference)}  # fmt: skip
+    return {"name": src.name, "enabled": src.enabled, "preference": json.loads(src.preference)}
 
 
 def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
     s, c = ctx.s, _source_admin(ctx)
-    srv = server(ctx.request)
     cls = SOURCES[src.name]
     if body.name != src.name:
         raise refuse("name", "source-fixed", "Cannot change a source's name: add another.")
     fields = []
-    if body.apiKey is not None:
-        recent_auth(c)  # a secret set: the password again (S13.7.2)
-        if not cls.needs_key:
-            raise refuse("apiKey", "no-key", f"{cls.label} needs no key.")
-        key = body.apiKey.strip()
-        if not 8 <= len(key) <= 200 or any(ch.isspace() for ch in key):
-            raise refuse("apiKey", "key-invalid", "Invalid key: paste it as the source gives it.")
-        secret_repo.put(s, srv.keys.secrets, "PriceSource", src.id, "apiKey", key, c.id)
-        fields.append("apiKey")
     if body.enabled != src.enabled:
-        if (
-            body.enabled
-            and cls.needs_key
-            and not secret_repo.info(s, "PriceSource", src.id, "apiKey")
-        ):
+        if body.enabled and cls.needs_key and not via_courier.has_key(s, cls):
             raise refuse(
-                "enabled", "key-needed", f"Cannot enable {cls.label} without its key: add it first."
+                "enabled", "key-needed", f"Cannot enable {cls.label} without its key: set it first."
             )
         src.enabled = body.enabled
         fields.append("enabled")
@@ -361,21 +410,22 @@ def _source_update(ctx, src: PriceSource, body: SourceRecord) -> None:
         src.preference = exactjson.dumps({k: int(v) for k, v in body.preference.items()})
         fields.append("preference")
     if fields:
-        # A key alone changes a secret's row, not the source's: its version moves with it.
         src.updatedAt = clock.now()
         activity.record(s, "prices.source-changed", actor=c.id, for_admins=True,
                         detail={"source": src.name, "fields": fields})  # fmt: skip
-        ctx.after("egress", lambda: apply_egress(srv))
 
 
 def _source_delete(ctx, src: PriceSource) -> None:
     c = _source_admin(ctx)
-    srv = server(ctx.request)
-    secret_repo.remove(ctx.s, "PriceSource", src.id, "apiKey")
+    # Its key's box and its record go with it; Courier's copy is replaced by the next key
+    # sealed for the source, and is never sent while the source is not added.
+    key = via_courier.credential(ctx.s, SOURCES[src.name])
+    if key is not None:
+        key.sealedBox = None
+        key.mark_deleted(c.id)
     src.mark_deleted(c.id)
     activity.record(ctx.s, "prices.source-removed", actor=c.id, for_admins=True,
                     detail={"source": src.name})  # fmt: skip
-    ctx.after("egress", lambda: apply_egress(srv))
 
 
 save.register(
