@@ -1,8 +1,19 @@
 /// <reference lib="deno.ns" />
-// Credentials sealed for the connector (requirements S18.7.1): a box opens with the sealing
-// key for its Connection alone; the sealing key counts only when the paired action key signed
-// it; a browser without X25519 can't seal.
-import { b64, canSeal, open, seal, sealingKeyIsSigned, unb64 } from '../app/sealed.js';
+// Credentials sealed in the browser (requirements S18.7.1, S19.6.2): a box opens with the
+// sealing key for its Connection, or its setting, alone; the sealing key counts only when the
+// paired service's key signed it; a browser without X25519 cannot seal. Courier's boxes are
+// held to the same bytes as Courier's own code by a shared vector.
+import {
+  b64,
+  canSeal,
+  COURIER,
+  open,
+  seal,
+  sealedAtNow,
+  sealForCourier,
+  sealingKeyIsSigned,
+  unb64,
+} from '../app/sealed.js';
 import { equal } from '../kit/tests/assert.js';
 
 const SIGNED = new TextEncoder().encode('moolakata connector sealing key\0');
@@ -67,4 +78,112 @@ Deno.test('a browser without X25519 cannot seal', async () => {
   } finally {
     /** @type {any} */ (subtle).generateKey = was;
   }
+});
+
+/** A Courier: its Ed25519 key, and its sealing key signed by it as Courier signs it. */
+async function courier(signedAs = COURIER.signed) {
+  const { pair, pub } = await sealing();
+  const key = /** @type {CryptoKeyPair} */ (await crypto.subtle.generateKey(
+    { name: 'Ed25519' },
+    true,
+    ['sign', 'verify'],
+  ));
+  const label = new TextEncoder().encode(signedAs);
+  const raw = unb64(pub);
+  const message = new Uint8Array(label.length + raw.length);
+  message.set(label, 0);
+  message.set(raw, label.length);
+  const signature = new Uint8Array(await crypto.subtle.sign('Ed25519', key.privateKey, message));
+  return {
+    pair,
+    view: {
+      courierKey: b64(new Uint8Array(await crypto.subtle.exportKey('raw', key.publicKey))),
+      sealingKey: pub,
+      sealingSignature: b64(signature),
+    },
+  };
+}
+
+Deno.test('a credential sealed for Courier holds its setting, host, value and time', async () => {
+  const { pair, view } = await courier();
+  const out = await sealForCourier(view, 'priceKey:tiingo', 'api.tiingo.com', 'k-123');
+  equal(out.host, 'api.tiingo.com');
+  equal(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/.test(out.sealedAt), true);
+  const plain = JSON.parse(await open(out.box, pair.privateKey, 'priceKey:tiingo', COURIER));
+  equal(plain, {
+    setting: 'priceKey:tiingo',
+    host: 'api.tiingo.com',
+    value: 'k-123',
+    sealedAt: out.sealedAt,
+  });
+  // Salted by its setting: it opens for no other, nor as a connector's box.
+  for (const [salt, service] of [['priceKey:massive', COURIER], ['priceKey:tiingo', undefined]]) {
+    let refused = false;
+    try {
+      await open(
+        out.box,
+        pair.privateKey,
+        /** @type {string} */ (salt),
+        /** @type {any} */ (service),
+      );
+    } catch {
+      refused = true;
+    }
+    equal(refused, true);
+  }
+});
+
+Deno.test('nothing is sealed for a Courier whose sealing key its own key did not sign', async () => {
+  const { view } = await courier('moolakata connector sealing key\0');
+  const { view: other } = await courier();
+  for (
+    const v of [
+      view,
+      { ...other, courierKey: view.courierKey },
+      { ...other, sealingKey: null },
+      { courierKey: null, sealingKey: null, sealingSignature: null },
+    ]
+  ) {
+    let refused = '';
+    try {
+      await sealForCourier(v, 'priceKey:tiingo', 'api.tiingo.com', 'k-123');
+    } catch (e) {
+      refused = /** @type {Error} */ (e).message;
+    }
+    equal(refused.startsWith("Courier's sealing key is not signed"), true);
+  }
+});
+
+Deno.test('a box is sealed at a whole second in UTC, as the server names it to Courier', () => {
+  equal(sealedAtNow(Date.UTC(2026, 11, 28, 6, 55, 0, 999)), '2026-12-28T06:55:00+00:00');
+  equal(sealedAtNow(Date.UTC(2026, 0, 1, 0, 0, 1)), '2026-01-01T00:00:01+00:00');
+  equal(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/.test(sealedAtNow()), true);
+});
+
+// The shared test vector (courier/tests/test_prices_job.py): a fixed sealing key, and a box
+// Courier's side sealed to it, which the browser's code opens as Courier's code does.
+const VECTOR = {
+  d: 'AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA',
+  x: 'B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw',
+  box:
+    'IbDDSi2lNIULftTVvi9ww_tZlph0Zqc4ehB3Wfc-pEOQ8NDJAqpcFImGczkzdnvVa97ajs8eyxFRvPHqZCTUZJQmQJ_' +
+    'jmogVywbhg5Y72sXn8XADMvv1UYND-P0SYVEPs4KbQflf6RLTqaCmAiqeFN3F5teVWAvaVx0ImSpBb3p3bK0VXLBOxp' +
+    'P6RJdf_6zKiJLLa6HI7Ij-1T3BtkeUUADDtb6tCtj1WVzcok3jy8yXfsaCMZ0T',
+};
+
+Deno.test('a box Courier seals opens here as it opens in Courier', async () => {
+  const sealingPrivate = await crypto.subtle.importKey(
+    'jwk',
+    { kty: 'OKP', crv: 'X25519', d: VECTOR.d, x: VECTOR.x },
+    { name: 'X25519' },
+    false,
+    ['deriveBits'],
+  );
+  const plain = JSON.parse(await open(VECTOR.box, sealingPrivate, 'priceKey:tiingo', COURIER));
+  equal(plain, {
+    setting: 'priceKey:tiingo',
+    host: 'api.tiingo.com',
+    value: 'k-from-python',
+    sealedAt: '2026-12-28T06:55:00+00:00',
+  });
 });

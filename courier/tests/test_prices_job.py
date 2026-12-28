@@ -449,3 +449,32 @@ def test_the_servers_declarations_are_couriers_providers():
             p.needs_key,
             p.quote_delay,
         ), name
+        if p.needs_key:
+            assert (cls.setting(), cls.key_host()) == (p.setting(), p.key_host())
+
+
+# The browser's and Courier's shared test vector (S19.6.2): a fixed sealing key, and a box the
+# browser's own sealing code (web/ui/app/sealed.js) sealed to it; web/ui/tests/sealed.test.js
+# opens one Courier's side sealed, so the two are held to the same box.
+VECTOR_PRIVATE = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+BROWSER_BOX = (
+    "T44fR_q0I3x6vBRxqisLWJc_OwMjo1ndNQByPVd5s1ypO8CO_cNS7Cj-H-oQhTXqN1JXzyxWP071kN2VN8sr3R7a2Y"
+    "xDcoL2TJa98rvkJ_rEOSiYaRnw8aOcuhL6OOdEg66STOt-HmYEhkfGo5li-zgp-pZXmzcr4Q5H8JV5bioztVpdaOz"
+    "Nsxo_mBZy-aGwuopIfYZ5lYj_VArXhmvwwPeu90vgkeeRuQK4p1teKc5Kephjhg"
+)
+
+
+def test_a_box_the_browser_sealed_opens_in_courier_for_its_setting_alone():
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from moolakata_courier import keys
+    from moolakata_courier.sealed import open_box
+
+    sealing = X25519PrivateKey.from_private_bytes(keys.unb64(VECTOR_PRIVATE))
+    assert open_box(BROWSER_BOX, sealing, "priceKey:tiingo") == {
+        "setting": "priceKey:tiingo",
+        "host": "api.tiingo.com",
+        "value": "k-from-the-browser",
+        "sealedAt": "2026-12-28T06:55:00+00:00",
+    }
+    with pytest.raises(ValueError):
+        open_box(BROWSER_BOX, sealing, "priceKey:massive")

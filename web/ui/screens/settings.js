@@ -38,8 +38,8 @@ import { ConnectorSection } from '../components/connector.js';
 import { CourierSection } from '../components/courier.js';
 import { withReauth } from '../components/reauth.js';
 import { StorageSection } from '../components/storage.js';
-import { SrcRec } from '../components/price-sources.js';
-import { DraftDialog, DraftForm, saveNow, useDraft } from '../components/draft-form.js';
+import { CourierState, KeyCell, SetKey, SrcRec } from '../components/price-sources.js';
+import { DraftForm, saveNow, useDraft } from '../components/draft-form.js';
 import { FIELDS } from '../api/fields.js';
 import { KeyedRecord } from '../app/draft.js';
 import { useSettingsDraft } from '../components/settings-draft.js';
@@ -478,7 +478,8 @@ function Prices() {
       toast(/** @type {any} */ (e).message);
     }
   };
-  return html`<div class="card"><h3>Price Sources<span class="spacer"></span><button type="button" class="btn sm"
+  return html`<div class="card"><h3>Price Sources <${CourierState} courier=${v.courier} /><span
+    class="spacer"></span><button type="button" class="btn sm"
     onClick=${() =>
     openDialog(AddSource, { sources: v }).then((x) =>
       x && res.reload()
@@ -488,7 +489,7 @@ function Prices() {
       ? html`
         <${ListGrid} label="Price sources" name="price-sources" rows=${v.sources}
           rowKey=${(/** @type {any} */ src) => src.name} empty="No sources yet"
-          columns=${sourceColumns(v.sources, fmt, change, remove, res.reload)} />
+          columns=${sourceColumns(v.sources, fmt, change, remove, res.reload, v.courier)} />
       `
       : html`<${Empty}>No sources yet</${Empty}>`
   }${
@@ -535,9 +536,9 @@ function Prices() {
  * (S12.15).
  * @param {any[]} rows @param {import('../kit/formats.js').Fmt} fmt
  * @param {(src: any, body: any) => void} change @param {(src: any) => void} remove
- * @param {() => void} reload
+ * @param {() => void} reload @param {string} courier Courier's state, for the keys (S19.6.2)
  */
-const sourceColumns = (rows, fmt, change, remove, reload) => [
+const sourceColumns = (rows, fmt, change, remove, reload, courier) => [
   {
     id: 'source',
     header: 'Source',
@@ -566,19 +567,8 @@ const sourceColumns = (rows, fmt, change, remove, reload) => [
     header: 'Key',
     width: 170,
     cell: (/** @type {any} */ src) =>
-      html`<span class="small">${
-        !src.needsKey ? html`<span class="dim">none needed</span>` : src.key
-          ? html`
-            <span class="pill ok" data-tip=${`set ${
-              fmt.moment(src.key.setAt)
-            } by ${src.key.setBy}`}><${Icon}
-              name="lock" /> set</span>
-            <button type="button" class="linklike small" onClick=${() =>
-              openDialog(SetKey, { src }).then((x) => x && reload())}>change</button>
-          `
-          : html`<button type="button" class="btn sm" onClick=${() =>
-            openDialog(SetKey, { src }).then((x) => x && reload())}>Set Key</button>`
-      }</span>`,
+      html`<${KeyCell} src=${src} courier=${courier} fmt=${fmt} setKey=${() =>
+        openDialog(SetKey, { src }).then((x) => x && reload())} />`,
   },
   {
     id: 'lastRun',
@@ -750,40 +740,6 @@ function VerifyKey({ close }) {
         </${Field}>
         <${FormError} error=${check.error} shown=${['phrase']} />
         </${Dialog}>
-  `;
-}
-
-/** @param {{ close: (v?: any) => void, src: any }} p */
-function SetKey({ close, src }) {
-  useDialogGuide('dialog-source-key');
-  const f = useDraft((draft) => {
-    draft.load(SrcRec, src);
-  }, [src.id]);
-  const rec = f.draft?.records[0];
-  return html`
-    <${DraftDialog} f=${f} title=${`${src.label}'s Key`} close=${close} what="This source"
-      done=${`${src.label}'s key is set and the source is on`}>
-      ${rec
-        ? html`
-          <${Field} label="API key" error=${rec.error('apiKey')}>
-            <${Input} type="secret" value=${rec.get('apiKey') || ''} autocomplete="off"
-              onInput=${(/** @type {string} */ x) => {
-                // A key turns the source on with it.
-                if (x) {
-                  rec.set('apiKey', x);
-                  rec.set('enabled', true);
-                } else rec.revertAll();
-              }} />
-          </${Field}>
-          ${src.keyUrl
-            ? html`
-              <p class="small"><a href=${src.keyUrl} target="_blank" rel="noopener noreferrer"
-                >Get a free key</a></p>
-            `
-            : null}
-        `
-        : null}
-    </${DraftDialog}>
   `;
 }
 

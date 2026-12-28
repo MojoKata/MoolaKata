@@ -1,12 +1,22 @@
-// Credentials sealed for the MoolaKata Connector (requirements S18.7.1,
-// docs/connector-protocol.md §4.3): an X25519 sealed box made here, in the browser, with
-// WebCrypto, that only the connector's sealing key opens. MoolaKata keeps the box as it is.
+// Credentials sealed in the browser (requirements S18.7.1 for the MoolaKata Connector, S19.6.2
+// for MoolaKata Courier; docs/connector-protocol.md §4.3, docs/courier-protocol.md §5): an
+// X25519 sealed box made here, with WebCrypto, that only the service's sealing key opens.
+// MoolaKata keeps the box as it is.
 //
 //   box = ephemeral public key (32) ‖ nonce (12) ‖ AES-256-GCM ciphertext, base64url
-//   key = HKDF-SHA256(X25519(ephemeral, sealing key), salt = the Connection's id,
-//                     info = "moolakata connector credential")
+//   key = HKDF-SHA256(X25519(ephemeral, sealing key), salt, info = the service's label)
+//
+// The connector's salt is the Connection's id; Courier's, the setting the credential is for.
 
-const LABEL = 'moolakata connector credential';
+/** Each service's labels: what its key signs of its sealing key, and the HKDF info. */
+export const CONNECTOR = {
+  signed: 'moolakata connector sealing key\0',
+  label: 'moolakata connector credential',
+};
+export const COURIER = {
+  signed: 'moolakata courier sealing key\0',
+  label: 'moolakata courier credential',
+};
 
 /** @param {string} s */
 export function unb64(s) {
@@ -32,30 +42,30 @@ export async function canSeal() {
   }
 }
 
-const SIGNED = new TextEncoder().encode('moolakata connector sealing key\0');
-
 /**
- * Whether the sealing key is the paired connector's own: signed by the action key whose
- * fingerprint an admin confirmed (S18.4.5). Nothing is sealed to a key that isn't.
+ * Whether the sealing key is the paired service's own: signed by the key whose fingerprint an
+ * admin confirmed (S18.4.5, S19.5.2). Nothing is sealed to a key that is not.
  * @param {string} sealingKey base64url
- * @param {string} actionKey base64url, Ed25519
+ * @param {string} signerKey base64url, Ed25519: the connector's action key, Courier's key
  * @param {string} signature base64url
+ * @param {{ signed: string }} [service] CONNECTOR by default
  */
-export async function sealingKeyIsSigned(sealingKey, actionKey, signature) {
+export async function sealingKeyIsSigned(sealingKey, signerKey, signature, service = CONNECTOR) {
   try {
     const key = await crypto.subtle.importKey(
       'raw',
-      unb64(actionKey),
+      unb64(signerKey),
       { name: 'Ed25519' },
       false,
       [
         'verify',
       ],
     );
+    const signed = new TextEncoder().encode(service.signed);
     const sealing = unb64(sealingKey);
-    const message = new Uint8Array(SIGNED.length + sealing.length);
-    message.set(SIGNED, 0);
-    message.set(sealing, SIGNED.length);
+    const message = new Uint8Array(signed.length + sealing.length);
+    message.set(signed, 0);
+    message.set(sealing, signed.length);
     return await crypto.subtle.verify({ name: 'Ed25519' }, key, unb64(signature), message);
   } catch {
     return false;
@@ -63,13 +73,14 @@ export async function sealingKeyIsSigned(sealingKey, actionKey, signature) {
 }
 
 /**
- * Seal `plaintext` to the connector's sealing key for one Connection.
+ * Seal `plaintext` to a service's sealing key.
  * @param {string} plaintext
- * @param {string} sealingKey the connector's X25519 public key, base64url
- * @param {string} connectionId
+ * @param {string} sealingKey the service's X25519 public key, base64url
+ * @param {string} salt the Connection's id, or the setting it is for
+ * @param {{ label: string }} [service] CONNECTOR by default
  * @returns {Promise<string>} the box, base64url
  */
-export async function seal(plaintext, sealingKey, connectionId) {
+export async function seal(plaintext, sealingKey, salt, service = CONNECTOR) {
   const recipient = await crypto.subtle.importKey(
     'raw',
     unb64(sealingKey),
@@ -87,7 +98,7 @@ export async function seal(plaintext, sealingKey, connectionId) {
     once.privateKey,
     256,
   );
-  const key = await deriveKey(shared, connectionId);
+  const key = await deriveKey(shared, salt, service.label);
   const nonce = crypto.getRandomValues(new Uint8Array(12));
   const sealed = new Uint8Array(
     await crypto.subtle.encrypt(
@@ -105,12 +116,13 @@ export async function seal(plaintext, sealingKey, connectionId) {
 }
 
 /**
- * Open a box with the sealing private key: the connector's job, here for the tests.
+ * Open a box with the sealing private key: the service's job, here for the tests.
  * @param {string} box
  * @param {CryptoKey} sealingPrivate
- * @param {string} connectionId
+ * @param {string} salt
+ * @param {{ label: string }} [service] CONNECTOR by default
  */
-export async function open(box, sealingPrivate, connectionId) {
+export async function open(box, sealingPrivate, salt, service = CONNECTOR) {
   const raw = unb64(box);
   const pub = await crypto.subtle.importKey('raw', raw.slice(0, 32), { name: 'X25519' }, false, []);
   const shared = await crypto.subtle.deriveBits(
@@ -118,7 +130,7 @@ export async function open(box, sealingPrivate, connectionId) {
     sealingPrivate,
     256,
   );
-  const key = await deriveKey(shared, connectionId);
+  const key = await deriveKey(shared, salt, service.label);
   const plain = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: raw.slice(32, 44) },
     key,
@@ -129,20 +141,58 @@ export async function open(box, sealingPrivate, connectionId) {
 
 /**
  * @param {ArrayBuffer} shared
- * @param {string} connectionId
+ * @param {string} salt
+ * @param {string} label
  */
-async function deriveKey(shared, connectionId) {
+async function deriveKey(shared, salt, label) {
   const base = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     {
       name: 'HKDF',
       hash: 'SHA-256',
-      salt: new TextEncoder().encode(connectionId),
-      info: new TextEncoder().encode(LABEL),
+      salt: new TextEncoder().encode(salt),
+      info: new TextEncoder().encode(label),
     },
     base,
     { name: 'AES-GCM', length: 256 },
     false,
     ['encrypt', 'decrypt'],
   );
+}
+
+/**
+ * The moment a box for Courier is sealed, as the server names it back to Courier when it hands
+ * the box over: whole seconds, in UTC, `2026-12-28T06:55:00+00:00`. Courier files a box only
+ * when the time sealed in it is the one it is handed with (courier-protocol.md §5.2).
+ * @param {number} [now] milliseconds
+ */
+export function sealedAtNow(now = Date.now()) {
+  return new Date(Math.floor(now / 1000) * 1000).toISOString().replace('.000Z', '+00:00');
+}
+
+/**
+ * A credential sealed for Courier (S19.6.2), once its sealing key is checked against the
+ * Courier key an admin confirmed, with the setting it is for, the host it may be sent to and
+ * the time; the box and what names it, to send to the setting's route. The one way every
+ * section that sets a credential of Courier's seals it: Settings › Prices, Email, Bitcoin.
+ * @param {{ courierKey: string | null, sealingKey: string | null,
+ *   sealingSignature: string | null }} courier Settings › Courier's view
+ * @param {string} setting
+ * @param {string} host
+ * @param {string} value
+ * @returns {Promise<{ box: string, host: string, sealedAt: string }>}
+ */
+export async function sealForCourier(courier, setting, host, value) {
+  const { courierKey, sealingKey, sealingSignature } = courier;
+  if (
+    !courierKey || !sealingKey || !sealingSignature ||
+    !(await sealingKeyIsSigned(sealingKey, courierKey, sealingSignature, COURIER))
+  ) {
+    throw new Error(
+      "Courier's sealing key is not signed by the Courier key an admin confirmed: nothing was sent. Pair Courier again.",
+    );
+  }
+  const sealedAt = sealedAtNow();
+  const plain = JSON.stringify({ setting, host, value, sealedAt });
+  return { box: await seal(plain, sealingKey, setting, COURIER), host, sealedAt };
 }

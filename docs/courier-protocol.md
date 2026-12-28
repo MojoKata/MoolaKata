@@ -231,7 +231,56 @@ anything (S19.7). To add one:
 
 ### 4.7 The jobs
 
-None yet: prices, bitcoin, mail and a release's files each add theirs (S19.7.1 to S19.7.4).
+Bitcoin, mail and a release's files each add theirs (S19.7.2 to S19.7.4).
+
+#### 4.7.1 Prices
+
+`POST /courier/v1/prices` (S19.7.1, S4.4): one source, what is wanted, and up to 200 symbols.
+
+```json
+{"source": "tiingo", "want": "closes",
+ "symbols": [{"symbol": "VTI", "class": "etf", "from": "2026-10-12", "to": "2026-10-14"}]}
+```
+
+1. `source` is a provider's name (`tiingo`, `massive`, `cboe`, `coinbase`); `want` is `closes`
+   (each symbol's daily closes from its `from` to its `to`, both ISO dates), `latest` (its
+   latest close, from the last ten days) or `quote` (its price through the day, for a source
+   that quotes, S4.4.1). Each symbol names its class (S2.1); an option is named by its OCC
+   ticker in the source's own form (`O:MSFT261120P00480000`). A call that names them otherwise
+   is refused `call-invalid`, and one for a source Courier has no provider of
+   `source-unknown`.
+2. The job reaches the provider's hosts alone (the call's `hosts`), with its key, when it needs
+   one, from the credential `priceKey:<source>`, sent only to the host it is bound to; one not
+   held, or bound to another host, is refused `needs-credential`, naming `host` and, for one
+   bound elsewhere, `boundTo` (section 5.4).
+3. Each call the provider makes is counted against its rate limits in the store before it is
+   made (S19.4.1). Courier never waits on a limit, and starts no call 25 seconds into the job,
+   so it answers within a minute.
+4. The answer has one entry a symbol, in the order asked:
+
+   ```json
+   {"source": "tiingo", "want": "closes", "answers": [
+     {"symbol": "VTI", "class": "etf", "outcome": "ok",
+      "prices": [{"price": "250.5", "time": "2026-10-13"}, {"price": "251.25", "time": "2026-10-14"}]},
+     {"symbol": "VTIX", "class": "etf", "outcome": "not-listed"}]}
+   ```
+
+   | `outcome` | What it says |
+   |---|---|
+   | `ok` | `prices`: each `price` exact decimal text, each `time` a close's market day (an ISO date) or, for a quote, the moment it traded (ISO, UTC), with the source's `delay` in minutes |
+   | `not-listed` | the source does not list the symbol, or does not serve its class (S4.2.2) |
+   | `no-close` | the source lists it and has no close of it in the days asked, or no quote now |
+   | `failed` | the source failed for it: `error`, worded for Settings (never a key) |
+   | `limited` | the source's limits held it back: `until`, the moment they allow more (ISO, UTC); every symbol after it is answered the same |
+   | `unasked` | the job's time ran out before it: asked again in another call |
+
+5. The server checks each entry before it uses anything (S19.7.1): an entry for a symbol and
+   class it did not ask for is ignored, and one asked for and not answered is not asked; a
+   price is plain decimal text above zero, of at most 15 digits before the point and 18 after
+   (S14.3); a close's day is inside what was asked and not after today, once each; a quote is
+   one price at a moment no later than a minute past the server's clock and no older than 31
+   days, with the delay the source declares. A value that fails fails its symbol's answer,
+   named so as the source's last error; an answer of another shape fails the call.
 
 ## 5. Credentials
 
@@ -289,14 +338,15 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `not-paired` | Courier is not paired, or the key is not the paired server's |
 | `code-used` | a `pair` with no code waiting |
 | `code-mismatch` | a `pair` from a key the code does not name, or without the code's HMAC |
-| `call-invalid` | the body is not a JSON object |
+| `call-invalid` | the body is not a JSON object, or a job's call does not name what it asks as its section says |
 | `locked` | (423) the call needs the store, which is shut until the server's next unlock |
 | `wrong-key` | the store does not open with the key |
 | `store-missing` | there is no store, and the unlock does not make it |
 | `credential-invalid` | a credential call that names no setting, no box or no time, or a box holding another setting or time |
 | `box-unopened` | the box does not open with the sealing key |
 | `credential-older` | Courier holds a newer credential for the setting |
-| `needs-credential` | a job names a host its setting's credential is not bound to |
+| `needs-credential` | a job needs a credential Courier does not hold, or names a host its setting's credential is not bound to: `host`, and `boundTo` for one bound elsewhere |
+| `source-unknown` | a `prices` call names a source Courier has no provider for (section 4.7.1) |
 | `not-found` | (404) no such call, or a method other than the call's |
 | `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
 | `type-unsupported` | (415) the call's body is not `application/json` |
