@@ -12,7 +12,8 @@ takes back only a plain answer it checks.
 
 | Term | What it is |
 |---|---|
-| **the store** | Courier's SQLCipher database, in its volume: every credential with the host it is bound to, the sealing key's private half, each provider's use of its limits, and the emails it sent in the last day (S19.4). |
+| **the store** | Courier's SQLCipher database, in its volume: every credential with the host it is bound to, the sealing key's private half, each provider's use of its limits, the emails it sent in the last day, and the server's address its emails' links are held to (S19.4). |
+| **template** | one of Courier's own emails: its subject and every sentence, filled in from the values the server names, each of a kind and length the template fixes (S19.7.3). |
 | **the store key** | the random 256-bit key the store opens with, made by the server at pairing and kept by the server as a secret (S14.4), never in Courier's volume (S19.4.1). |
 | **locked / unlocked** | whether the server has handed Courier the store key since Courier last started. Locked, Courier answers that it is locked and does nothing else. |
 | **Courier key** | an Ed25519 key pair made at pairing, kept **beside** the store, whose private half signs every answer Courier gives, so the server knows it reached the Courier it paired with. Its fingerprint is Courier's, the one an admin confirms (S19.5.2). |
@@ -130,12 +131,18 @@ takes back only a plain answer it checks.
          change the settings each job reads: which symbols are priced, which addresses are
          read, which hosts the explorer, node and SMTP server are. A credential is bound to
          its host (S19.6.3), so a changed host sends it nowhere. It can send out only what a
-         job carries, and mail is the widest of them: it can email what it holds, through the
-         SMTP server named, as any server that sends mail can (S19.7.3). Courier holds that way
-         out to a **daily send cap**, 200 messages in a day, past which it answers
-         **try again** and admins are alerted (S19.8.3); and it logs each message's recipient
-         on its own host, out of the server's reach, so what was sent and to whom can be read
-         after a breach.
+         job carries, and mail is the widest of them, which Courier narrows: an email is only
+         one of **Courier's own templates** (S19.7.3), so the server sends no words of its own
+         but values of a fixed kind and length (a name, an alert's title and about line), never
+         markup; **every link must be at the server's address Courier holds**, the first one a
+         mail call named, kept in the store until Courier is paired again (S19.5.5), so a
+         compromised server cannot point a reset or an invitation elsewhere. What it can still
+         send is those values to any recipient, through the SMTP server named, as any server
+         that sends mail can. Courier holds that way out to a **daily send cap**, 200 messages
+         in a day or the fewer Settings › Email's **Most emails a day** sets (S16.2), past
+         which it answers **try again** and admins are alerted (S19.8.3); and it logs each
+         message's recipient on its own host, out of the server's reach, so what was sent and
+         to whom can be read after a breach.
       2. **A compromised Courier**, running and unlocked, holds the credentials it was given,
          and learns what its jobs carry: the symbols held or watched, the wallets' addresses,
          and every email, the links in them included, as the SMTP server does. It can answer
@@ -158,7 +165,9 @@ takes back only a plain answer it checks.
       key the 256-bit raw key the server made at pairing and keeps as a secret (S14.4), and
       never in Courier's volume. It holds each credential with its bound host, who set it and
       when (S19.6); the sealing key's private half; each provider's use of its rate limits, so
-      a restart keeps to them; and the ids of the emails sent in the last day (S19.7.3).
+      a restart keeps to them; the ids of the emails sent in the last day; and the server's
+      address its emails' links are held to, with the most emails a day it last asked for
+      (S19.7.3).
    2. **Locked at every start**: Courier starts locked and answers only `hello` and `status`,
       signed by its Courier key, saying so. The server, unlocked and paired with a Courier
       it has confirmed, asks for its status every minute (S19.8), and answers a locked one at
@@ -277,16 +286,47 @@ takes back only a plain answer it checks.
       (S1.6.2.4). **Test** in Settings › Bitcoin asks Courier for the chain's height and, for
       an Electrum server, its certificate's fingerprint.
    3. **Mail** (S16.2): the **outbox** is a table in the server's database (`QueuedEmail`,
-      `schema.md`), where every email waits. The server hands each one to Courier on its own:
-      `mail` with the SMTP host, port, security and username from Settings › Email, and the
-      message whole (from, to, subject, its text and HTML parts, its `Message-ID` and date), of
-      at most 1 MB. Courier sends it through the SMTP server with the password bound to that
-      host, and answers with the result: **sent**, with the server's reply; **try again**,
+      `schema.md`), where every email waits as the name of one of Courier's templates and its
+      values. The server hands each one to Courier on its own: `mail` with the SMTP host, port,
+      security and username from Settings › Email, the server's address (its public URL,
+      S16.1) and its most emails a day, and the email: from, to, the template and its values,
+      its `Message-ID` and date.
+      1. **Courier's templates**: one for each email the server sends (an alert; the daily
+         summary of alerts; two-step sign-in turned on, turned off, or turned off by an admin;
+         an access token made; an invitation; a password reset; a password changed; a new
+         email address to confirm; an email address changed, told to the old one; an account
+         active again; a sign-up's address to confirm; a sign-up approved; a sign-up declined;
+         a sign-in with a recovery code; a sign-in from a new address; and the test email),
+         each with the values it takes: which keys, each one's kind (text of a length, a link,
+         a whole number in a range, a day, a list of entries) and its limit. **Values are text,
+         never HTML**: Courier escapes them into the HTML part, which is its own markup, styled
+         freely. Every subject starts with *MoolaKata ·* (*MoolaKata · Reset your password*),
+         so the household's mail from it filters and reads at a glance; no text or HTML part
+         names the product, and a household's name, a person's and the server's address come
+         only as values. Courier fills the template in and writes the message itself, so a call
+         carries one email to one recipient and no header of the server's choosing.
+      2. **Links**: every link value must be at the server's address Courier holds, the first
+         one a call named (S19.3.5.1); a call naming another is refused, and only a new pairing,
+         whose store is new, holds another. After the public URL changes, an admin pairs Courier
+         again for emails with links to go.
+      3. **Refused for good**: a call naming a template Courier does not have, a missing or
+         extra value, a value of another kind or past its limit, a link not at the address held,
+         or another address than the one held, is refused, each with its own code
+         (`docs/courier/protocol.md` §7), and the email fails without another try.
+      4. The server checks each email's values against Courier's templates as it makes the
+         email, reading Courier's own module (in the image as in a checkout), so an email it
+         makes is one Courier takes; it keeps no copy of the words, and writes the emails of
+         its mail folder (no SMTP host, S16.2) and lists each email's subject from the same
+         module.
+
+      Courier sends it through the SMTP server with the password bound to that host, and
+      answers with the result: **sent**, with the server's reply; **try again**,
       for a refusal the SMTP server marks as passing (a 4xx reply), a connection that failed
       or a wait that ran out; or **refused**, for a refusal it marks as lasting (a 5xx reply),
       with that reply. Courier keeps each email's id for a day, so one handed again after an
       answer that was lost is answered **sent** and not sent twice. Courier sends at most
-      200 messages in a day (a rolling 24 hours, kept in its store): past the cap it answers
+      200 messages in a day (a rolling 24 hours, kept in its store), or the fewer the call's
+      most emails a day asks for (S16.2), never more: past the cap it answers
       **try again** and sends nothing more until the day's count allows, and its status names
       the cap reached, which alerts admins (S19.8). It logs each message it sent with its
       recipient, its `Message-ID` and its time on its own host, never its subject or body,
@@ -314,7 +354,8 @@ takes back only a plain answer it checks.
    2. **Courier has not been heard from for 15 minutes**: it is stopped, down, or out of the
       server's reach;
    3. **Courier reached its daily send cap** (S19.7.3): once each day it is reached, the
-      emails past it waiting in the outbox.
+      emails past it waiting in the outbox, naming the cap in force (Settings › Email's most
+      emails a day, at most Courier's 200).
 
    A job's own failures raise their source's alerts as they do without Courier: a price
    source, the explorer or node, email that cannot be sent, a release that could not be
@@ -342,7 +383,8 @@ takes back only a plain answer it checks.
     2. **Dev mode** (S17.7): `moolakata dev` runs a Courier from the checkout beside the
        server, paired and confirmed at its start, whose providers answer from the canned
        price feeds and whose bitcoin job answers the stub source from a canned chain, dated
-       from the server's clock (S17.7); its mail goes to the mail folder, as dev mode's does.
+       from the server's clock (S17.7); its mail goes to the mail folder, written from its
+       templates, as dev mode's does.
        The wallets are read as soon as it answers.
     3. **No Courier**: a server with no Courier paired calls nothing but its linked servers.
        Prices are typed (S4.10), wallets are not read and say they wait for Courier, emails

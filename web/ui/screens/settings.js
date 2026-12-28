@@ -967,7 +967,14 @@ function ReadingQueue() {
 }
 
 /** Email (S16.2): the SMTP server, its password sealed for Courier, a test, and the outbox. */
-const EMAIL_KEYS = ['smtpHost', 'smtpPort', 'smtpSecurity', 'smtpUsername', 'smtpFrom'];
+const EMAIL_KEYS = [
+  'smtpHost',
+  'smtpPort',
+  'smtpSecurity',
+  'smtpUsername',
+  'smtpFrom',
+  'mailDailyMost',
+];
 
 function EmailSection() {
   const fmt = useFormats();
@@ -1074,6 +1081,15 @@ function EmailSection() {
                     </div>
                     <${Field} label="From address" id="smtp-from" error=${errAt(e, 'smtpFrom')}>
         <${Input} value=${f.smtpFrom} onInput=${set('smtpFrom')} />
+      </${Field}>
+      <${Field} label="Most emails a day" id="mail-daily-most" error=${errAt(
+        e,
+        'mailDailyMost',
+      )}>
+        <${SpinInput} min=${1} max=${200} value=${f.mailDailyMost} onInput=${set(
+          'mailDailyMost',
+          true,
+        )} />
       </${Field}>
       <${FormError} error=${test.error} />
       ${values.smtpHost ? null : html`<${WrittenEmails} />`}

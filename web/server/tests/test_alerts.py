@@ -983,9 +983,7 @@ def test_an_opened_alert_is_emailed_to_each_who_chose_each_alert_and_has_an_addr
         s.get(User, made["dee"].id).alertEmails = "each"
         s.add(TaskRun(name="backups", startedAt=T0, finishedAt=T0, error="disk full"))
     alerts.evaluate(server)
-    sent = sorted(
-        (w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting()
-    )
+    sent = sorted((w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting())
 
     def body(name):
         return (
@@ -1264,9 +1262,7 @@ def test_a_daily_summary_lists_each_users_alerts_opened_in_one_email(server, fro
             AlertState(alertId=dismissed.id, userId=jane.id, dismissedAt=T0),
         ])  # fmt: skip
     assert alerts.daily_summaries(server) == 2
-    sent = sorted(
-        (w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting()
-    )
+    sent = sorted((w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting())
 
     def body(name: str, *lines: str) -> str:
         listed = "".join(f"- {line}\n" for line in lines)

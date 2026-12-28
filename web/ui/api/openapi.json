@@ -44427,7 +44427,7 @@
     },
     "/ui/api/settings/email/test": {
       "post": {
-        "description": "Send a test email to the admin now, through Courier and the saved settings, and say what\nfailed (S16.2). It goes straight to Courier, not through the outbox.",
+        "description": "Send a test email to the admin now, through Courier and the saved settings, and say what\nfailed (S16.2). It goes straight to Courier, not through the outbox, as Courier's `test`\ntemplate (S19.7.3).",
         "operationId": "email_test_ui_api_settings_email_test_post",
         "responses": {
           "200": {

@@ -149,7 +149,7 @@ and each prefix is unique.
 | CrCrd  | CourierCredential | A credential for Courier: its setting, bound host, and its sealed box until Courier takes it (S19.6). |
 | Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
-| Email  | QueuedEmail      | An email in the outbox (S16.2): waiting, with its tries, until Courier sends it (sent) or it is refused or its link expires, or, with no link, a day passes (failed); sent and failed ones are kept a week, without their message. |
+| Email  | QueuedEmail      | An email in the outbox (S16.2), as Courier's template and its values (S19.7.3): waiting, with its tries, until Courier sends it (sent) or it is refused or its link expires, or, with no link, a day passes (failed); sent and failed ones are kept a week, without their values. |
 | EstPy  | EstimatedPayment | A filing's estimated tax payment for a quarter, matched to its transaction.                           |
 | Filng  | Filing           | One return in a tax book (federal, state or local), with its progress and result.                     |
 | GfBdg  | GiftBudget       | A gift plan's budget, or one receiver's within it, from a year until a later one.                     |

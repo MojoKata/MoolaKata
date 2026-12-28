@@ -7,7 +7,9 @@ the clear, and listed here for an admin to pass its link on.
 Emails go out in the background, so nothing waits on the mail server. Each waits in the
 **outbox**, in the database, which is encrypted, and MoolaKata Courier, the service beside this
 server that makes its calls to the internet, sends it through the mail server and says how it
-went. Pair and confirm Courier in Settings › Courier first: until then emails wait for it, and
+went. Courier writes every email from its own fixed wording, its subject starting with
+*MoolaKata ·*, and sends links only to this server's public URL as it first mailed it: after
+the public URL changes, pair Courier again (Settings › Courier) for emails with links to go. Pair and confirm Courier in Settings › Courier first: until then emails wait for it, and
 the password cannot be typed.
 
 ![Settings: Email](shots/settings-email.png)
@@ -52,6 +54,12 @@ ago.
 The sender emails show, such as `MoolaKata <money@example.com>`. Your provider may insist it matches
 the username.
 
+## Most emails a day {#mail-daily-most}
+
+How many emails Courier sends in any 24 hours: a whole number from 1 to 200, 200 by default.
+Courier never sends more than 200 in a day, whatever is set here, so this can only lower it. Past
+it the rest wait in the outbox until the day's count allows, and admins are alerted.
+
 ## Send Test Email
 
 Sends one to your own address now, through Courier and the saved settings, and says what failed
@@ -70,8 +78,8 @@ says:
 - **failed**: the mail server refused it outright, or its time ran out, with the reason in its
   tooltip. Only who it was for, its subject and the error are kept.
 
-Sent and failed emails stay listed for a week. Courier sends at most 200 emails in a day: past
-that the rest wait until the day's count allows, and admins are alerted.
+Sent and failed emails stay listed for a week. Courier sends at most the **Most emails a day**:
+past that the rest wait until the day's count allows, and admins are alerted.
 
 ## Written to the mail folder {#written-emails}
 
