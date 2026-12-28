@@ -3,18 +3,19 @@ the signed protocol's checks, and the core's own calls. It answers; it never cal
 (S19.3.3). docs/courier-protocol.md states every call and refusal."""
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from . import PROTOCOL, SUPPORTED, VERSION, egress, keys, tlscert
-from .calls import CALLS, Call, register
+from .calls import CALLS, Call, Streamed, register
 from .sealed import open_box
 from .signing import (
     Nonces,
@@ -40,7 +41,11 @@ MAX_CALL = 2 * 1024 * 1024  # a call's body: a message of 1 MB, encoded (S19.7.3
 HOST = re.compile(r"[a-z0-9.:\[\]-]{1,253}")
 SETTING = re.compile(r"[A-Za-z][A-Za-z0-9.:_-]{0,99}")
 
-Answer = tuple[int, dict[str, str], bytes]
+# A call's answer: its status, headers and body, whole, or a job's files as they arrive.
+Answer = tuple[int, dict[str, str], bytes | Iterator[bytes]]
+# A streamed answer's type (courier-protocol.md §4.7.1), and a frame's length before it.
+STREAM_TYPE = "application/vnd.moolakata.courier-files"
+FRAME = 8
 
 
 def _json(obj: dict) -> bytes:
@@ -203,6 +208,8 @@ class Courier:
             log.info("refused %s: %s", path, e.code)
             out = _json({"code": e.code, "message": e.message, **e.extra})
             return e.status, self._signed(e.status, out, nonce, caller_fp, body), out
+        if isinstance(answer, Streamed):
+            return self._streamed(entry, answer, nonce, caller_fp, body)
         out = _json(answer)
         signed = self._signed(200, out, nonce, caller_fp, body)
         if after is not None:
@@ -217,8 +224,43 @@ class Courier:
             return {}
         return sign_answer(p.courier, status, out, nonce, caller_fp, body_hash(body), self.clock())
 
-    def _run(self, entry: Call, call: dict) -> tuple[dict, Callable[[], None] | None]:
-        """A call through the registry, a job's outcome kept for `status`."""
+    def _streamed(self, entry: Call, answer: Streamed, nonce: str, caller_fp: str,
+                  body: bytes) -> Answer:  # fmt: skip
+        """A job's files as they arrive (courier-protocol.md §4.7.1): its head, then each file's
+        bytes, then a frame holding the Courier key's signature over every byte before it, as
+        an answer's is (§3.3), its time in the headers. Its outcome is kept once it has ended:
+        one cut off part-way is `failed`, and the server, with no signature, takes nothing."""
+        t = str(int(self.clock()))
+        courier_key = self.pairing.courier
+
+        def frames() -> Iterator[bytes]:
+            digest = hashlib.sha256()
+            ok = False
+            try:
+                head = _json(answer.head)
+                first = len(head).to_bytes(FRAME, "big") + head
+                digest.update(first)
+                yield first
+                for part in answer.parts:
+                    if part:
+                        digest.update(part)
+                        yield part
+                text = answer_text(200, digest.hexdigest(), t, nonce, caller_fp, body_hash(body))
+                sig = _json({"signature": keys.b64(courier_key.sign(text))})
+                yield len(sig).to_bytes(FRAME, "big") + sig
+                ok = True
+            finally:
+                answer.close()
+                at = dt.datetime.fromtimestamp(self.clock(), dt.UTC).isoformat()
+                self.last[entry.name] = {"at": at, "outcome": "ok" if ok else "failed"}
+                if not ok:
+                    log.info("the call %s's files were cut off", entry.name)
+
+        return 200, {"Content-Type": STREAM_TYPE, "MK-Courier-Time": t}, frames()
+
+    def _run(self, entry: Call, call: dict) -> tuple[dict | Streamed, Callable[[], None] | None]:
+        """A call through the registry, a job's outcome kept for `status`, a streamed one's
+        once its files have gone (`_streamed`)."""
         at = dt.datetime.fromtimestamp(self.clock(), dt.UTC).isoformat()
         try:
             out = entry.run(self, call)
@@ -232,6 +274,8 @@ class Courier:
                 self.last[entry.name] = {"at": at, "outcome": "failed"}
             why = f"Courier failed on the call: {type(e).__name__}."
             raise Refused("failed", why, 500) from None
+        if isinstance(out, Streamed):
+            return out, None
         if entry.job:
             self.last[entry.name] = {"at": at, "outcome": "ok"}
         after = out.pop("_after", None) if isinstance(out, dict) else None

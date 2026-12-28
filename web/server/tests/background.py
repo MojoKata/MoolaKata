@@ -123,6 +123,7 @@ OTHER = {
     "mcp: call",
     "re-encryption: the secrets",
     "receipts: every one read again, for an admin",
+    "releases.upload: recorded",
     "runtime: build",
     "runtime: check restored",
     "runtime: record reencryption",

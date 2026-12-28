@@ -5,11 +5,24 @@ of `jobs/` that `jobs/__init__.py` imports, naming the hosts it reaches, so the 
 reach those and no other (S19.1.2, S19.3.4).
 
 A job's `run` takes the Courier and the call's JSON object and answers a JSON object, or raises
-`Refused` with the job's own code. Its last call and outcome are kept in memory and shown in
-`status` (S19.8); nothing it carried is kept or logged (S19.7)."""
+`Refused` with the job's own code; a job that carries files answers `Streamed` instead, its
+files passed on as they arrive and never kept (S19.7.4, courier-protocol.md §4.7.1). Its last
+call and outcome are kept in memory and shown in `status` (S19.8); nothing it carried is kept
+or logged (S19.7)."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Streamed:
+    """A job's answer of files (courier-protocol.md §4.7.1): `head`, a JSON object naming each
+    file and its length in `files`, then `parts`, every file's bytes in that order as they
+    arrive. `close` is called once the answer ends, whole or not, to let go of what it reads."""
+
+    head: dict
+    parts: Iterable[bytes]
+    close: Callable[[], None] = field(default=lambda: None)
 
 
 @dataclass(frozen=True)

@@ -99,6 +99,16 @@ class CourierCredentialIn(Model):
 HOSTS: list = []
 
 
+def _releases(s, srv) -> list[CourierHost]:
+    """GitHub's, while any link allows downloads (S11.10.2.1)."""
+    from ..links.workers import courier_hosts
+
+    return courier_hosts(s, srv)
+
+
+HOSTS.append(_releases)
+
+
 def _jobs(row) -> list[CourierJob]:
     said = json.loads(row.jobs or "{}")
     return [

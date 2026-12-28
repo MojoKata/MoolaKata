@@ -20,6 +20,7 @@ from ..store.sortings import ordered
 from . import save
 from .conventions import ExactRoute, IdOf, Model
 from .deps import Caller, caller, caller_of_files, server
+from .links import DevBuildOut, dev_build_out
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["linked"])
 
@@ -55,6 +56,10 @@ class CopyState(Model):
     # missing, an unlock and what its release needs (S11.9.5.5, S12.10.6); None while it
     # takes data.
     inboxFull: str | None = None
+    # A dev build an admin uploaded here draws the copy: who, and when (S11.10.1.1,
+    # S11.10.2.3), for the strip's pill. A field the release's own pages read, kept from
+    # release to release.
+    devBuild: DevBuildOut | None = None
 
 
 class Unlock(Model):
@@ -171,6 +176,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
         release=r.version,
         releaseMissing=r.missing(),
         releaseNotice=r.notice(link.peerName),
+        devBuild=dev_build_out(s, r.dev),
         inboxFull=workers.blocked(srv, link),
         household=_household(
             srv,

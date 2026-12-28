@@ -72,7 +72,10 @@ class Release:
     version: str | None
     state: str
     why: str | None = None  # for a failed fetch, its reason
-    published: dt.datetime | None = None  # GitHub's date for it, when this server knows it
+    # Its date, when its attestation entered the transparency log (S11.10.3), once known.
+    published: dt.datetime | None = None
+    # A dev build an admin uploaded for this link's copy (S11.10.2.3): who, and when.
+    dev: dict | None = None
 
     @property
     def ready(self) -> bool:
@@ -80,16 +83,28 @@ class Release:
 
     def missing(self) -> str | None:
         """What the window says is missing (S12.10.6), after *… runs MoolaKata 1.6, which this
-        server can't show yet: *; None when it is ready."""
+        server can't show yet: *; None when it is ready. Upload is named as a way to supply
+        it wherever a download is not (S11.10.2.2)."""
         return {
             READY: None,
-            NO_CONSENT: "allow downloads in Settings › Linked Servers",
+            NO_CONSENT: "allow downloads or upload it in Settings › Linked Servers",
             DOWNLOADING: "downloading it",
-            UNPUBLISHED: "it is not a published release",
+            UNPUBLISHED: "it is not a published release: upload its build in Settings › Linked "
+            "Servers",
             FAILED: f"it could not be fetched: {self.why}"
             if self.why
             else "it could not be fetched",
         }[self.state]
+
+    def step(self) -> str | None:
+        """What the sync line names as missing at the inbox's cap (S11.10.4), the release by
+        its version: *allow downloads or upload MoolaKata 1.6 in Settings › Linked Servers*."""
+        where = f"MoolaKata {self.version} in Settings › Linked Servers"
+        if self.state == NO_CONSENT:
+            return f"allow downloads or upload {where}"
+        if self.state == UNPUBLISHED:
+            return f"upload {where}"
+        return self.missing()
 
     def notice(self, peer_name: str | None) -> str | None:
         """A source on a release published more than 12 months ago, counted back from today:
@@ -108,12 +123,17 @@ def release_of(srv, link, version: str | None = None) -> Release:
         # This server's own: its own code draws it, with nothing to fetch.
         return Release(version, READY)
     data_dir = srv.config.data_dir
+    dev = catalog.dev_build(data_dir, link.id, version)
+    if dev is not None:
+        # Uploaded knowingly for this link's copy alone (S11.10.2.3).
+        return Release(version, READY, dev=dev)
     if not published_kind(version) or this_arch() is None:
         return Release(version, UNPUBLISHED)
     if catalog.installed(data_dir, version):
-        # GitHub's date as last asked, else the one it was installed with.
-        at = catalog.known_date(data_dir, version)[0] or _when(
-            (_installed(data_dir, version) or {}).get("publishedAt")
+        # Its log time as it was installed, else as last known.
+        at = (
+            _when((_installed(data_dir, version) or {}).get("publishedAt"))
+            or (catalog.known_date(data_dir, version)[0])
         )
         return Release(version, READY, published=at)
     at, asked = catalog.known_date(data_dir, version)
@@ -171,7 +191,7 @@ def blocked(srv, link) -> str | None:
         steps.append("waiting for an unlock")
     r = release_of(srv, link)
     if not r.ready:
-        steps.append(r.missing())
+        steps.append(r.step())
     if steps:
         return "inbox full: " + ", and ".join(steps)
     return "inbox full: its worker could not apply it"
@@ -180,8 +200,11 @@ def blocked(srv, link) -> str | None:
 def ahead(srv, link) -> bool:
     """Fetch the link's release now if it isn't here and may be fetched, so its worker is
     ready before the first change in its schema is applied (S11.10.3); once it is, what waits
-    in the copy's inbox is applied (S11.10.4)."""
+    in the copy's inbox is applied (S11.10.4). A dev build uploaded for the link goes once its
+    source runs another release (S11.10.2.3)."""
     version = link.peerVersion
+    if version and catalog.forget_dev(srv.config.data_dir, link.id, keep=version):
+        workers(srv).forget_dev(link.id)
     if (
         not version
         or version == srv.version
@@ -201,13 +224,26 @@ def ahead(srv, link) -> bool:
     return catalog.fetch_soon(srv, version, done)
 
 
-def command(srv, version: str | None) -> list[str] | None:
+def _place(srv, version: str, dev_link: str | None) -> Path:
+    """Where a release is installed: the published one's folder, or the dev build uploaded for
+    `dev_link`'s copy (S11.10.2.3)."""
+    arch = this_arch() or ""
+    if dev_link is not None:
+        return catalog.dev_folder(srv.config.data_dir, dev_link, version, arch)
+    return catalog.folder(srv.config.data_dir, version, arch)
+
+
+def command(srv, version: str | None, dev_link: str | None = None) -> list[str] | None:
     """How a worker for `version` is started: this server's own code for its own release; an
-    installed release's own packages alone on its path otherwise; None when it isn't here."""
+    installed release's own packages alone on its path otherwise, a dev build's for the link
+    it was uploaded for; None when it isn't here."""
     if not version or version == srv.version:
         return [sys.executable, "-I", "-m", "moolakata.links.worker"]
-    site = catalog.folder(srv.config.data_dir, version, this_arch() or "") / "site"
-    if not catalog.installed(srv.config.data_dir, version):
+    site = _place(srv, version, dev_link) / "site"
+    if dev_link is not None:
+        if catalog.dev_build(srv.config.data_dir, dev_link, version) is None:
+            return None
+    elif not catalog.installed(srv.config.data_dir, version):
         return None
     # -S: not this server's packages, only the release's own; the path is ours, not input's.
     boot = (
@@ -217,15 +253,20 @@ def command(srv, version: str | None) -> list[str] | None:
     return [sys.executable, "-I", "-S", "-c", boot, str(site)]
 
 
-def pages_of(srv, version: str | None) -> dict:
+def pages_of(srv, version: str | None, dev_link: str | None = None) -> dict:
     """Where a worker for `version` finds its release's pages, and that release: this server's
     own for its own release, the bundle's `ui/` for an installed one (S11.10.1)."""
     from .. import paths
 
     if not version or version == srv.version:
         return {"ui": str(paths.UI), "version": srv.version}
-    ui = catalog.folder(srv.config.data_dir, version, this_arch() or "") / "ui"
-    return {"ui": str(ui), "version": version}
+    return {"ui": str(_place(srv, version, dev_link) / "ui"), "version": version}
+
+
+def worker_key(version: str, dev_link: str | None = None) -> str:
+    """A worker's key among this server's: its release, or a dev build's own, one per link it
+    was uploaded for (S11.10.2.3)."""
+    return version if dev_link is None else f"{version} dev {dev_link}"
 
 
 class Worker(_Pipe):
@@ -304,24 +345,35 @@ class Workers:
         self.lock = threading.Lock()
         self.by_release: dict[str, Worker] = {}
 
-    def get(self, srv, version: str, link_id: str) -> Worker | None:
+    def get(self, srv, version: str, link_id: str, dev: bool = False) -> Worker | None:
         """The worker for `version`, made able to reach this link's copy: started again with
         its copies' own and hand-off folders, and no more of them (S11.10.1), when the link is
-        new to it or its folders were made again, as its sandbox's folders are fixed at start."""
+        new to it or its folders were made again, as its sandbox's folders are fixed at start.
+        A dev build's (`dev`) is the link's own, never shared (S11.10.2.3)."""
         wanted = copy_folders(srv.config.data_dir, link_id)
+        dev_link = link_id if dev else None
+        key = worker_key(version, dev_link)
         with self.lock:
-            w = self.by_release.get(version)
+            w = self.by_release.get(key)
             if w is not None and w.folders.get(link_id) == wanted:
                 return w
-            argv = command(srv, version)
+            argv = command(srv, version, dev_link)
             if argv is None:
                 return None
             folders = dict(w.folders) if w is not None else {}
             folders[link_id] = wanted
             if w is not None:
                 w.stop()
-            w = self.by_release[version] = Worker(argv, folders, pages_of(srv, version))
+            w = self.by_release[key] = Worker(argv, folders, pages_of(srv, version, dev_link))
             return w
+
+    def forget_dev(self, link_id: str) -> None:
+        """The link's dev builds' workers stopped: a build removed (S11.10.2.3)."""
+        with self.lock:
+            gone = [k for k in self.by_release if k.endswith(f" dev {link_id}")]
+            stopped = [self.by_release.pop(k) for k in gone]
+        for w in stopped:
+            w.stop()
 
     def forget(self, link_id: str) -> None:
         """A copy whose folders go (a reset, the link's end, a start over): the worker that
@@ -402,7 +454,7 @@ def opened(srv, link) -> Worker:
     o = srv.copies.get(link.id, for_person=False)
     if o is None or o.db_key is None:
         raise WindowError(423, "copy-locked", "This household's copy is locked.")
-    w = workers(srv).get(srv, r.version or srv.version, link.id)
+    w = workers(srv).get(srv, r.version or srv.version, link.id, dev=r.dev is not None)
     if w is None:
         raise WindowError(409, "cant-show", Release(r.version, DOWNLOADING).missing())
     if link.id not in w.opened:
@@ -590,9 +642,9 @@ def body_of(pieces) -> bytes:
     return b"".join(pieces)
 
 
-def hosts(s) -> list[str]:
-    """GitHub's hosts, for fetching releases, while a live link has downloads allowed: the one
-    call out this server makes for its copies (S11.10.2, S13.5)."""
+def downloads_allowed(s) -> bool:
+    """Whether a live link has downloads allowed: Courier then reaches GitHub for its copies'
+    releases (S11.10.2.1, S19.9). This server reaches none of GitHub's hosts itself (S13.5)."""
     from sqlalchemy import false, func, select
 
     from ..store.entities.links import Link
@@ -606,4 +658,35 @@ def hosts(s) -> list[str]:
             Link.state.in_(("active", "paused")),
         )
     )
-    return list(catalog.HOSTS) if allowed else []
+    return bool(allowed)
+
+
+# GitHub's hosts, as Courier reaches them for a release (S19.7.4), for Settings › Courier's list.
+GITHUB_HOSTS = (
+    "api.github.com",
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+)
+
+
+def courier_hosts(s, srv) -> list:
+    """Settings › Courier's hosts for releases (S19.9): GitHub's, while any link allows
+    downloads, each with the release job's last call and outcome as Courier said them."""
+    from ..courier import manage
+    from ..ui.courier import CourierHost
+
+    if not downloads_allowed(s):
+        return []
+    row = manage.paired(s)
+    last = json.loads(row.jobs or "{}").get("release", {}) if row is not None else {}
+    return [
+        CourierHost(
+            host=h,
+            what="Linked servers' releases",
+            section="links",
+            lastAt=last.get("at"),
+            outcome=last.get("outcome"),
+        )
+        for h in GITHUB_HOSTS
+    ]
