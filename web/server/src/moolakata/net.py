@@ -3,8 +3,10 @@ of enabled price sources, the bitcoin explorer or node, and links are reached; n
 link-local or cloud metadata addresses unless an admin allows that host by name; with
 timeouts and a ceiling on the size of a response, whether or not it announces its length.
 
-Each connection goes to the address the guard checked, never to a second lookup, so a name
-can't change its answer in between. TLS is verified before anything is sent: a public
+Only IPv4 is reached (S13.5): a name's IPv6 answers are dropped, and a name with no IPv4 address
+is refused. Each connection goes to an address the guard checked, never to a second lookup, so a
+name can't change its answer in between; a name with several is tried at each in turn until one
+connects. TLS is verified before anything is sent: a public
 certificate against the system's roots and the name, or, for a server whose certificate is its
 own (S11.1.3, S18.4), its key against the fingerprints pinned for it."""
 
@@ -24,9 +26,9 @@ from cryptography.hazmat.primitives import serialization
 
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 MAX_RESPONSE = 20 * 1024 * 1024
+# Cloud metadata services' IPv4 addresses: an IPv6 one is never reached (S13.5).
 METADATA = {
     ipaddress.ip_address("169.254.169.254"),
-    ipaddress.ip_address("fd00:ec2::254"),
     ipaddress.ip_address("100.100.100.200"),
 }
 
@@ -57,9 +59,7 @@ def key_fingerprint(der: bytes) -> str:
     return hashlib.sha256(spki).hexdigest()
 
 
-def _forbidden(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str | None:
-    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
-        addr = addr.ipv4_mapped
+def _forbidden(addr: ipaddress.IPv4Address) -> str | None:
     if addr in METADATA:
         return "a cloud metadata address"
     if addr.is_loopback:
@@ -104,34 +104,46 @@ class Guard:
         with self._lock:
             return set(self._hosts), {use: set(h) for use, h in self._named.items()}
 
-    def check(self, host: str, port: int, use: str | None = None) -> str:
-        """The address to connect to for this host, once it is allowed: every address the name
-        resolves to is checked, and the first is the one connected to. A host named for one
-        client is exempt for that client alone: a link to Courier's host is judged as
-        any link is (S11.2)."""
+    def check(self, host: str, port: int, use: str | None = None) -> list[str]:
+        """The addresses to connect to for this host, in the order to try them, once it is
+        allowed: its IPv4 addresses alone (S13.5), each checked. A host named for one client
+        is exempt for that client alone: a link to Courier's host is judged as any link is
+        (S11.2)."""
         host = host.lower().rstrip(".")
         with self._lock:
             allowed, named = host in self._hosts, host in self._named.get(use or "", ())
         if not allowed:
-            raise EgressRefused(f"{host} is not a host MoolaKata is set up to reach")
+            raise EgressRefused(f"{host} is not a host this server is set up to reach")
         try:
-            addrs = [ipaddress.ip_address(host.strip("[]"))]
-            answers = [str(addrs[0])]
+            literal = ipaddress.ip_address(host.strip("[]").split("%")[0])
         except ValueError:
             try:
                 answers = self._resolver(host)
             except OSError as e:
                 raise httpx.ConnectError(f"cannot resolve {host}: {e}") from None
-            # Each address is checked without its IPv6 scope (`%eth0`), which the connect
-            # keeps: a link-local node is reached through its interface.
-            addrs = [ipaddress.ip_address(a.split("%")[0]) for a in answers]
-        if not addrs:
+        else:
+            if literal.version != 4:
+                raise EgressRefused(f"{host} is an IPv6 address: only IPv4 addresses are reached")
+            answers = [str(literal)]
+        if not answers:
             raise httpx.ConnectError(f"cannot resolve {host}")
+        # An IPv6 answer is dropped, scoped (`fe80::1%eth0`) or not: an IPv4 address written
+        # as IPv6 (`::ffff:…`) is none of ours to read as IPv4 either.
+        addrs = []
+        for a in dict.fromkeys(answers):
+            try:
+                addr = ipaddress.ip_address(a)
+            except ValueError:
+                continue
+            if addr.version == 4:
+                addrs.append(addr)
+        if not addrs:
+            raise EgressRefused(f"{host} has no IPv4 address: only IPv4 addresses are reached")
         for a in addrs if not named else ():
             why = _forbidden(a)
             if why:
                 raise EgressRefused(f"{host} resolves to {why}; an admin can allow it by name")
-        return answers[0]
+        return [str(a) for a in addrs]
 
     def using(self, use: str | None) -> Using:
         """This guard as one client asks it: each check made for that use."""
@@ -144,7 +156,7 @@ class Using:
     def __init__(self, guard: Guard, use: str | None) -> None:
         self._guard, self._use = guard, use
 
-    def check(self, host: str, port: int) -> str:
+    def check(self, host: str, port: int) -> list[str]:
         return self._guard.check(host, port, self._use)
 
 
@@ -203,9 +215,18 @@ class _Backend(httpcore.SyncBackend):
         self._pins = pins
 
     def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
-        address = self._guard.check(host, port)
-        stream = super().connect_tcp(address, port, timeout, local_address, socket_options)
-        return _Stream(stream, self._pins)
+        """Each address the guard checked, in turn, until one connects, each within the
+        connect time limit (S13.5); the last one's failure when none does."""
+        failed: Exception | None = None
+        for address in self._guard.check(host, port):
+            try:
+                stream = super().connect_tcp(address, port, timeout, local_address, socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as e:
+                failed = e
+                continue
+            return _Stream(stream, self._pins)
+        assert failed is not None  # the guard answers at least one address, or refuses
+        raise failed
 
 
 class EncodingRefused(httpx.TransportError):

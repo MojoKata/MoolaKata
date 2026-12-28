@@ -151,7 +151,7 @@ def test_a_host_named_by_an_admin_is_exempt_only_for_its_own_client():
     source or the bitcoin client asking for the same host is refused, whoever named it."""
     guard = net.Guard()
     guard.allow(["127.0.0.1"], allowed_by_name={"smtp": ["127.0.0.1"]})
-    assert guard.check("127.0.0.1", 25, "smtp") == "127.0.0.1"
+    assert guard.check("127.0.0.1", 25, "smtp") == ["127.0.0.1"]
     for use in ("link", "bitcoin", None):
         with pytest.raises(net.EgressRefused, match="loopback"):
             guard.check("127.0.0.1", 2019, use)

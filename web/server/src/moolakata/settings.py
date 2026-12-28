@@ -106,11 +106,18 @@ def _zone(v: Any) -> str:
     return v
 
 
+# Only IPv4 is reached (S13.5): a host typed as an IPv6 address is refused at Save, never left
+# to fail at its first call.
+NO_IPV6 = "Must be a host name or an IPv4 address: IPv6 is not supported."
+
+
 def _url(v: Any) -> str | None:
     if v in (None, ""):
         return None
     if not isinstance(v, str) or not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", v):
         raise Invalid("an address such as https://money.example.lan")
+    if re.match(r"https?://(?:[^/@]*@)?\[", v):
+        raise Invalid("an address with a host name or an IPv4 address", NO_IPV6)
     return v.rstrip("/")
 
 
@@ -162,6 +169,8 @@ def _host(v: Any) -> str | None:
         return None
     if not isinstance(v, str) or not re.fullmatch(r"[A-Za-z0-9.:\[\]-]{1,253}", v.strip()):
         raise Invalid("a host name or address, such as smtp.example.com")
+    if ":" in v or "[" in v or "]" in v:
+        raise Invalid("a host name or an IPv4 address", NO_IPV6)
     return v.strip().lower()
 
 

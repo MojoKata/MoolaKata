@@ -133,24 +133,59 @@ def test_only_the_codings_decoded_are_asked_for(monkeypatch):
 @pytest.mark.parametrize(
     ("address", "why"),
     [
-        ("::ffff:127.0.0.1", "a loopback address"),  # an IPv4 address written as IPv6
-        ("::ffff:169.254.169.254", "a cloud metadata address"),
+        ("127.0.0.1", "a loopback address"),
+        ("169.254.169.254", "a cloud metadata address"),
+        ("100.100.100.200", "a cloud metadata address"),
         ("169.254.10.1", "a link-local address"),
-        ("fe80::1", "a link-local address"),
         ("0.0.0.0", "not a host address"),
         ("224.0.0.1", "not a host address"),
         ("240.0.0.1", "not a host address"),
-        ("::", "not a host address"),
     ],
 )
 def test_an_address_that_is_no_host_to_reach_is_refused_saying_why(address, why):
-    """S13.5: every address a name resolves to is checked; one that isn't a host on the
-    network is refused, the words naming what it is."""
-    guard = net.Guard(resolver=lambda host: [address])
-    guard.allow(["peer.lan"])
+    """S13.5: every IPv4 address a name resolves to is checked, a public one beside it or
+    not; one that isn't a host on the network is refused, the words naming what it is."""
+    for answers in ([address], ["192.0.2.10", address], ["2606:4700::1111", address]):
+        guard = net.Guard(resolver=lambda host, answers=answers: answers)
+        guard.allow(["peer.lan"])
+        with pytest.raises(net.EgressRefused) as e:
+            guard.check("peer.lan", 443)
+        assert str(e.value) == f"peer.lan resolves to {why}; an admin can allow it by name"
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        ["2606:4700::1111"],
+        ["::ffff:192.0.2.10"],  # an IPv4 address written as IPv6 is IPv6 too
+        ["fe80::1%lo", "::1"],
+        ["fd00:ec2::254"],
+        ["not an address"],
+    ],
+)
+@pytest.mark.parametrize("named", [False, True])
+def test_a_name_with_no_ipv4_address_is_refused_as_is_an_ipv6_literal(answers, named):
+    """S13.5: only IPv4 is reached. A name answering IPv6 alone is refused, saying so, even for
+    the client an admin allowed it for by name; an IPv6 literal is refused without a lookup."""
+    guard = net.Guard(resolver=lambda host: answers)
+    guard.allow(["peer.lan", "[2606:4700::1111]"], {"courier": ["peer.lan"]} if named else {})
+    use = "courier" if named else None
     with pytest.raises(net.EgressRefused) as e:
-        guard.check("peer.lan", 443)
-    assert str(e.value) == f"peer.lan resolves to {why}; an admin can allow it by name"
+        guard.check("peer.lan", 443, use)
+    assert str(e.value) == "peer.lan has no IPv4 address: only IPv4 addresses are reached"
+    with pytest.raises(net.EgressRefused) as e:
+        guard.check("[2606:4700::1111]", 443, use)
+    assert str(e.value) == "[2606:4700::1111] is an IPv6 address: only IPv4 addresses are reached"
+
+
+def test_a_name_answering_ipv6_first_is_reached_at_its_ipv4_addresses_in_their_order():
+    """S13.5, as Docker's IPv6 networks answer a service's name: its IPv6 address first, then
+    its IPv4 ones. The IPv6 answers are dropped, each IPv4 one kept once, in the order given."""
+    answers = ["fdd0:0:0:1::3", "172.30.38.3", "fdd0:0:0:1::4", "172.30.38.4", "172.30.38.3"]
+    guard = net.Guard(resolver=lambda host: answers)
+    guard.allow(["courier"], {"courier": ["courier"]})
+    assert guard.check("courier", 37376, "courier") == ["172.30.38.3", "172.30.38.4"]
+    assert guard.check("courier", 37376) == ["172.30.38.3", "172.30.38.4"]  # private is a host
 
 
 def test_a_name_that_resolves_to_nothing_is_not_reached():
@@ -219,22 +254,22 @@ def test_a_host_is_the_same_in_capitals_or_written_with_its_root_dot():
     guard = net.Guard(resolver=lambda host: ["127.0.0.1"] if "node" in host else ["192.0.2.10"])
     guard.allow(["Peer.LAN.", "node.lan"], {"bitcoin": ["Node.LAN."]})
     assert guard.snapshot() == ({"peer.lan", "node.lan"}, {"bitcoin": {"node.lan"}})
-    assert guard.check("peer.lan.", 443) == "192.0.2.10"
-    assert guard.check("PEER.lan", 443) == "192.0.2.10"
+    assert guard.check("peer.lan.", 443) == ["192.0.2.10"]
+    assert guard.check("PEER.lan", 443) == ["192.0.2.10"]
     # Allowed by name for the bitcoin client: its loopback node is reached by it alone.
-    assert guard.check("Node.LAN.", 8332, "bitcoin") == "127.0.0.1"
+    assert guard.check("Node.LAN.", 8332, "bitcoin") == ["127.0.0.1"]
     with pytest.raises(net.EgressRefused, match=r"node\.lan resolves to a loopback address"):
         guard.check("node.lan", 8332, "link")
 
 
-def test_a_link_local_node_allowed_by_name_is_reached_through_its_interface():
-    """S13.5: a node allowed by name that resolves to a link-local IPv6 address is connected
-    to with the interface the answer names (`%lo`), which the address alone can't reach; the
-    checks read the address, so a scoped metadata or loopback address is still refused."""
-    guard = net.Guard(resolver=lambda host: {"node.lan": ["fe80::1%lo"]}.get(
-        host, ["fd00:ec2::254%eth0", "192.0.2.10"]))  # fmt: skip
+def test_a_link_local_node_allowed_by_name_is_reached_and_others_refused():
+    """S13.5: a node allowed by name for its client is reached at its link-local address; any
+    other client asking for it is refused, as it is for the IPv4 addresses beside a scoped
+    IPv6 answer that are not hosts."""
+    guard = net.Guard(resolver=lambda host: {"node.lan": ["fe80::1%lo", "169.254.0.7"]}.get(
+        host, ["fd00:ec2::254%eth0", "169.254.169.254"]))  # fmt: skip
     guard.allow(["node.lan", "peer.lan"], {"bitcoin": ["node.lan"]})
-    assert guard.check("node.lan", 8332, "bitcoin") == "fe80::1%lo"
+    assert guard.check("node.lan", 8332, "bitcoin") == ["169.254.0.7"]
     with pytest.raises(net.EgressRefused, match=r"node\.lan resolves to a link-local address"):
         guard.check("node.lan", 8332, "link")
     with pytest.raises(net.EgressRefused, match=r"peer\.lan resolves to a cloud metadata"):
@@ -242,13 +277,18 @@ def test_a_link_local_node_allowed_by_name_is_reached_through_its_interface():
 
 
 def test_an_address_literal_is_checked_as_itself_never_looked_up():
-    """An IPv6 literal, bracketed as a URL writes it, is the address checked: a resolver that
-    would answer otherwise is never asked."""
-    guard = net.Guard(resolver=lambda host: ["192.0.2.10"])
-    guard.allow(["[2606:4700::1111]", "[::1]"])
-    assert guard.check("[2606:4700::1111]", 443) == "2606:4700::1111"
+    """An IPv4 literal is the address checked, and an IPv6 one, bracketed as a URL writes it,
+    is refused (S13.5): a resolver that would answer otherwise is never asked."""
+    asked = []
+    guard = net.Guard(resolver=lambda host: asked.append(host) or ["192.0.2.10"])
+    guard.allow(["203.0.113.7", "127.0.0.1", "[2606:4700::1111]", "[::1]", "fe80::1%lo"])
+    assert guard.check("203.0.113.7", 443) == ["203.0.113.7"]
     with pytest.raises(net.EgressRefused, match=r"resolves to a loopback address"):
-        guard.check("[::1]", 443)
+        guard.check("127.0.0.1", 443)
+    for literal in ("[2606:4700::1111]", "[::1]", "fe80::1%lo"):
+        with pytest.raises(net.EgressRefused, match=r"is an IPv6 address: only IPv4"):
+            guard.check(literal, 443)
+    assert asked == []
 
 
 def test_an_answer_over_no_network_stream_names_no_pinned_key():
@@ -364,6 +404,45 @@ def test_a_connection_is_opened_to_the_address_the_guard_checked_as_asked(monkey
     stream = backend.connect_tcp("peer.lan", 8443, 4.0, "192.0.2.1", options)
     assert isinstance(stream, net._Stream)
     assert opened == [("192.0.2.10", 8443, 4.0, "192.0.2.1", options)]
+
+
+def test_each_address_checked_is_tried_in_turn_until_one_connects(monkeypatch):
+    """S13.5: a name answering IPv6 first and two IPv4 addresses, the first refusing (Courier
+    beside the server on Docker's IPv6 networks), is reached at the second IPv4 address, never
+    an IPv6 one; each attempt has the whole connect time limit. When none connects, the last
+    failure is the call's; a failure that is no connection's is the call's at once."""
+    opened, refusing = [], {"172.30.38.3"}
+
+    def opener(self, host, port, timeout=None, local_address=None, socket_options=None):
+        opened.append((host, timeout))
+        if host in refusing:
+            raise net.httpcore.ConnectError(f"refused at {host}")
+        if host == "172.30.38.9":
+            raise net.httpcore.ConnectTimeout(f"no answer at {host}")
+        if host == "172.30.38.5":
+            raise RuntimeError("not a connection's failure")
+        return "socket"
+
+    monkeypatch.setattr(net.httpcore.SyncBackend, "connect_tcp", opener)
+    answers = {
+        "courier": ["fdd0:0:0:1::3", "172.30.38.3", "172.30.38.4"],
+        "down": ["172.30.38.3", "172.30.38.9"],
+        "odd": ["172.30.38.5", "172.30.38.4"],
+    }
+    guard = net.Guard(resolver=lambda host: answers[host])
+    guard.allow(["courier", "down", "odd"])
+    backend = net._Backend(guard.using("courier"), None)
+    stream = backend.connect_tcp("courier", 37376, 10.0)
+    assert isinstance(stream, net._Stream)
+    assert opened == [("172.30.38.3", 10.0), ("172.30.38.4", 10.0)]
+    opened.clear()
+    with pytest.raises(net.httpcore.ConnectTimeout, match=r"no answer at 172\.30\.38\.9"):
+        backend.connect_tcp("down", 37376, 10.0)
+    assert opened == [("172.30.38.3", 10.0), ("172.30.38.9", 10.0)]
+    opened.clear()
+    with pytest.raises(RuntimeError):
+        backend.connect_tcp("odd", 37376, 10.0)
+    assert opened == [("172.30.38.5", 10.0)]
 
 
 def _ends_apart(coding: str, raw: bytes) -> list[bytes]:

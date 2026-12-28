@@ -70,7 +70,7 @@ def test_the_guard_allows_couriers_host_by_name_for_its_client_alone(server):
     with pytest.raises(net.EgressRefused, match="not a host"):
         server.guard.check("127.0.0.1", 37376, "courier")
     manage.pair_code(server, SYSTEM)
-    assert server.guard.check("127.0.0.1", 37376, "courier") == "127.0.0.1"
+    assert server.guard.check("127.0.0.1", 37376, "courier") == ["127.0.0.1"]
     with pytest.raises(net.EgressRefused, match="loopback"):
         server.guard.check("127.0.0.1", 37376, "link")
     assert courier_client.host_of("https://Courier:37376/") == "courier"

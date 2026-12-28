@@ -71,6 +71,15 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         ),
         ("smtpHost", "smtp example.com", "a host name or address, such as smtp.example.com"),
         ("bitcoinNodeHost", 7, "a host name or address, such as smtp.example.com"),
+        # S13.5: only IPv4 is reached, so a host typed as an IPv6 address is refused at Save.
+        ("smtpHost", "2001:db8::25", "a host name or an IPv4 address"),
+        ("bitcoinNodeHost", "[fe80::1]", "a host name or an IPv4 address"),
+        (
+            "courierAddress",
+            "https://[fd00::3]:37376",
+            "an address with a host name or an IPv4 address",
+        ),
+        ("publicUrl", "https://u@[::1]/", "an address with a host name or an IPv4 address"),
         ("smtpSecurity", "ssl", "one of starttls, tls, none"),
         ("smtpSecurity", None, "one of starttls, tls, none"),
         (
@@ -140,6 +149,8 @@ def test_a_value_out_of_its_setting_is_refused_at_its_key(key, value, words):
         "'10.0.0.0/33' is not an address or a range such as 192.168.1.0/24": (
             "Must be addresses or ranges such as 192.168.1.0/24: '10.0.0.0/33' is not one."
         ),
+        "a host name or an IPv4 address": settings.NO_IPV6,
+        "an address with a host name or an IPv4 address": settings.NO_IPV6,
     }.get(words, f"Must be {words}.")
     assert (error.field, error.code, error.message) == (key, code, said)
 
