@@ -357,6 +357,7 @@ const WHY = 'Its latest valuation is over a year old now.';"""
 # AROUND_VALUES keep are kept here too.
 KEPT = {
     ("components/categories.js", "No budget you can see"): "the merge's consequence: none",
+    ("components/courier-credential.js", "Sealed for … only"): "the one host and key it goes to",
     ("components/items.js", "… fine oz × spot"): "a value worked out, or why it is not yet",
     ("components/loan.js", "… · on or after the start"): "a row's state: it fits the start now",
     ("components/loan.js", "can be dropped on request"): "PMI's state, with its date",

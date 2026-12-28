@@ -220,7 +220,8 @@ anything (S19.7). To add one:
    registers `Call(name, run, job=True, hosts=…, typed=…)`. `hosts` names, from the call's body,
    the hosts the job may reach, and `typed` those of them an admin typed (the SMTP server, the
    explorer or node), which may be private addresses. `run(courier, body)` makes the call through
-   `egress.Client(courier.guard, hosts, typed)`, or `egress.connect` for a plain socket, and
+   `egress.Client(courier.guard, hosts, typed)` (with `plain=`, the typed hosts an admin chose
+   plain HTTP for, the only ones reached without TLS), or `egress.connect` for a plain socket, and
    answers a JSON object, or raises `Refused(code, message)` with the job's own code. A test
    holds each job's module to the hosts it declares.
 2. This document: the job's call and answer in section 4.7, its codes in section 7.
@@ -231,7 +232,76 @@ anything (S19.7). To add one:
 
 ### 4.7 The jobs
 
-None yet: prices, bitcoin, mail and a release's files each add theirs (S19.7.1 to S19.7.4).
+Prices, mail and a release's files each add theirs (S19.7.1, S19.7.3, S19.7.4).
+
+#### 4.7.2 `bitcoin` (S19.7.2, S1.6.2)
+
+The server derives each wallet's addresses and sends them a batch at a time, never a
+descriptor, an extended public key or a derivation path. `courier/moolakata_courier/jobs/
+bitcoin.py` reads the explorer or node; the server's side is `bitcoin/sources.py`.
+
+1. **The call**: `{source, addresses}`, or `{source, test: true}` for Settings › Bitcoin's
+   **Test**. `addresses` holds at most 1,000 mainnet addresses (the server sends 100 at a time);
+   a bech32 one is answered in lower case. `source` is one of:
+
+   | `kind` | Its other fields | Hosts it reaches |
+   |---|---|---|
+   | `esplora` | `url`: the API's address, `https`, or `http` for an own instance | the URL's host; typed unless it is `mempool.space` or `blockstream.info` or under them |
+   | `electrum` | `host`, `port`, `tls`, `certificate`: the SHA-256 (hex) of the certificate an admin confirmed, or null | `host`, typed |
+   | `bitcoinNode` | `host`, `port`, `tls`, `user`: the RPC user, `wallet`: the account's *Bitcoin node wallet*, needed for a read | `host`, typed |
+   | `stub` | `at`: the server's moment, ISO 8601 with its offset | none: dev mode's canned chain (S17.7) |
+
+   A typed host may be a private address (S19.3.4), and is reached over plain HTTP when its
+   source says so (an Esplora `http` address, a node with `tls` false); every other call is
+   HTTPS. A node's password is the credential `bitcoinPassword`, sent only to the host it is
+   bound to (section 5.4).
+2. **A read's answer**:
+
+   ```
+   {"height": 919402,
+    "addresses": {"bc1q…": ["<txid>", …], …},
+    "transactions": {"<txid>": {"height": 900100, "time": 1760070000,
+                                "inputs":  [{"address": "bc1q…", "sats": 50000000}],
+                                "outputs": [{"address": "3J98…", "sats": 20000000}, …],
+                                "fee": 1000}, …}}
+   ```
+
+   `height` is the chain's; a transaction's `height` and `time` (Unix seconds) are its block's,
+   both null while it is unconfirmed or where the source names no block. Each input and output
+   is `{address, sats}`: `address` null for a script that pays none (`OP_RETURN`, bare
+   multisig) or an input the source cannot say (a coinbase, or someone else's coins a node's
+   wallet does not hold), and an input's `sats` null with it; `fee` is the source's, or what
+   the inputs less the outputs come to when every input is known, else null. An address asked
+   that no transaction touches is absent. Courier lists a transaction under an address only
+   when one of its inputs or outputs names it.
+3. **How each is read**: Esplora, `/blocks/tip/height`, then `/address/<a>/txs` and its
+   confirmed pages 25 at a time (`/txs/chain/<last txid>`). An Electrum server,
+   `server.version`, `blockchain.scripthash.get_history` for each address's script,
+   `blockchain.headers.subscribe` for the tip, `blockchain.block.header` for a block's time and
+   `blockchain.transaction.get` for each transaction and every input's previous one, each raw
+   transaction parsed and its id checked against the one asked for. A Bitcoin node,
+   `listwallets`, then `loadwallet` or `createwallet` (watch-only, blank, descriptors), the
+   batch's addresses not yet held imported with `importdescriptors` as `addr(<a>)#<checksum>`
+   rescanned from timestamp 0, `getblockchaininfo` (mainnet only), `listtransactions "*"` 500 at
+   a time with watch-only entries, and `gettransaction` (verbose) for each transaction and each
+   input's previous one the wallet holds.
+4. **Test's answer**: `{height, server, certificate}`: the chain's height; an Electrum
+   server's name from `server.version`, printable text of at most 100 characters, else null;
+   and over TLS the SHA-256 of the certificate it presented, whether or not one is confirmed.
+5. **The server's checks** (S19.7.2), before anything is used: `height` a whole number to
+   10^8; each txid 64 lower-case hex digits; each transaction's height at most the chain's and
+   its time from the first block's (1231006505) to two hours past now; every amount and fee
+   whole sats of at most 21 million bitcoin, an output's always given and an input's whenever it
+   names its address; only addresses asked for, each listed with transactions that touch it,
+   and no transaction listed under none. A transaction read in two batches must agree in both:
+   one may know an input's address and amount the other did not, and its place in the chain is
+   the later read's. Anything else fails the whole answer, and the wallet's read with it.
+
+The job's codes: `bitcoin-invalid` (the call's source or addresses are not whole),
+`source-failed` (the explorer or node did not answer, refused, or answered what does not read:
+its words name the source and the kind of failure, never an address or an amount),
+`certificate-changed` (with `certificate`, the one presented) and `needs-credential` (with
+`host`, the node's, and `bound`, the host the password is set for, or null).
 
 ## 5. Credentials
 
@@ -296,7 +366,10 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `credential-invalid` | a credential call that names no setting, no box or no time, or a box holding another setting or time |
 | `box-unopened` | the box does not open with the sealing key |
 | `credential-older` | Courier holds a newer credential for the setting |
-| `needs-credential` | a job names a host its setting's credential is not bound to |
+| `needs-credential` | a job names a host its setting's credential is not bound to, or none is set |
+| `bitcoin-invalid` | a `bitcoin` call whose source or addresses are not whole (section 4.7.2) |
+| `source-failed` | the explorer or node did not answer, refused, or answered what does not read |
+| `certificate-changed` | an Electrum server presented a certificate other than the one confirmed; `certificate` names it |
 | `not-found` | (404) no such call, or a method other than the call's |
 | `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
 | `type-unsupported` | (415) the call's body is not `application/json` |

@@ -10,9 +10,10 @@
    of seeded transactions across every account type, open and closed option positions with an
    assignment and a wash sale, budgets, two projections, receipts, a **stub price source**
    (deterministic random walks, `--stubs`), and a **stub wallet source** (a made-up history,
-   the same for an address every time), which nothing outside answers. The stub is a source
-   Settings › Bitcoin saves like any other, and a seeded server saves it; until then wallets
-   wait, as an installed server's do (S16.7). A second dev server on another port with `--peer`
+   the same for an address every time, dated from the server's clock), which nothing outside
+   answers: dev mode's Courier answers it, read as any source is (S19.10.2). The stub is a
+   source Settings › Bitcoin saves like any other, and a seeded server saves it; until then
+   wallets wait, as an installed server's do (S16.7). A second dev server on another port with `--peer`
    lets links be exercised on one machine. Emails are written to `web/.dev/mail/` and their
    links printed. A red **DEV** pill shows on every screen. For testing from another machine,
    `--listen` sets the address it listens on and each `--hostname` adds a name (or address) to

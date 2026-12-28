@@ -363,11 +363,12 @@ def test_an_electrum_servers_certificate_is_offered_and_trusted(browser, househo
     )
     page.goto(h.base + "/ui/settings/bitcoin")
     wait(page, "#f-explorer-or-node", problems)
-    # A node's password typed and cleared changes nothing.
+    # A node's password is Courier's: with none paired, its row says so and Set is off.
     choose(page, "#f-explorer-or-node", "bitcoinNode")
-    wait(page, "#f-node-password", problems)
-    page.fill("#f-node-password", "pw")
-    page.fill("#f-node-password", "")
+    wait(page, "[data-help=node-password]", problems)
+    row = page.locator("[data-help=node-password]")
+    assert "not set" in row.inner_text()
+    assert row.get_by_role("button", name="Set Password…").get_attribute("aria-disabled") == "true"
     choose(page, "#f-explorer-or-node", "electrum")
     tls = page.get_by_role("switch", name="TLS")
     if tls.get_attribute("aria-checked") != "true":
@@ -379,6 +380,93 @@ def test_an_electrum_servers_certificate_is_offered_and_trusted(browser, househo
     page.get_by_role("button", name="Trust This Certificate").click()
     wait(page, f'{SAVED_TOAST}:has-text("Certificate trusted")', problems)
     assert trusted == [{"sha256": sha}]
+    assert problems == []
+    page.close()
+
+
+def _b64(b: bytes) -> str:
+    import base64
+
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def test_a_nodes_password_is_sealed_in_the_browser_for_courier_and_its_host(browser, household):
+    """S19.6.2: Set Password… seals the password in the browser to the sealing key the confirmed
+    Courier key signed, with the node's saved host and the time; the server is sent the box,
+    which opens only with Courier's sealing key. Courier's answers are the test's own."""
+    import json
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    h = household
+    signer, sealing = Ed25519PrivateKey.generate(), X25519PrivateKey.generate()
+    public = sealing.public_key().public_bytes_raw()
+    courier = {
+        "state": "paired",
+        "confirmedAt": "2026-12-27T21:00:00+00:00",
+        "fingerprint": "7a3e 19d0 c4b2 66f1",
+        "courierKey": _b64(signer.public_key().public_bytes_raw()),
+        "sealingKey": _b64(public),
+        "sealingSignature": _b64(signer.sign(b"moolakata courier sealing key\x00" + public)),
+        "credentials": [],
+    }
+    sent = []
+
+    def courier_view(route):
+        if route.request.method == "POST":
+            sent.append(route.request.post_data_json)
+            waiting = {"setting": "bitcoinPassword", "host": "node.lan", "waiting": True,
+                       "sealedAt": sent[-1]["sealedAt"], "sealedBy": "Admin", "setAt": None,
+                       "setBy": None, "problem": None}  # fmt: skip
+            courier["credentials"] = [waiting]
+        route.fulfill(json=courier)
+
+    def saved_node(route):
+        # The section as saved with a node at node.lan, so the password is sealed for it.
+        got = route.fetch().json()
+        got["values"] |= {"bitcoinSource": "bitcoinNode", "bitcoinNodeHost": "node.lan"}
+        route.fulfill(json=got)
+
+    page, problems = signed_in(browser, h, "/ui/", "main")
+    page.route("**/ui/api/settings/courier", courier_view)
+    page.route("**/ui/api/settings/courier/credentials/bitcoinPassword", courier_view)
+    page.route("**/ui/api/settings", saved_node)
+    page.goto(h.base + "/ui/settings/bitcoin")
+    wait(page, "[data-help=node-password]", problems)
+    row = page.locator("[data-help=node-password]")
+    row.get_by_role("button", name="Set Password…").click()
+    wait(page, f"{DIALOG} #f-credential-value", problems)
+    # Sent empty, it is refused at its field; typed, it is sealed and sent.
+    page.locator(DIALOG).get_by_role("button", name="Seal and Send").click()
+    wait(page, f'{DIALOG} :text("This field is required.")', problems)
+    page.fill(f"{DIALOG} #f-credential-value", "rpc-pass")
+    page.locator(DIALOG).get_by_role("button", name="Seal and Send").click()
+    wait(page, f'{SAVED_TOAST}:has-text("sealed for Courier")', problems)
+    wait(page, '[data-help=node-password] .pill:text-is("waiting")', problems)
+    (body,) = sent
+    assert body["host"] == "node.lan" and body["sealedAt"].endswith("+00:00")
+    raw = __import__("base64").urlsafe_b64decode(body["box"] + "=" * (-len(body["box"]) % 4))
+    shared = sealing.exchange(X25519PublicKey.from_public_bytes(raw[:32]))
+    key = HKDF(hashes.SHA256(), 32, b"bitcoinPassword", b"moolakata courier credential").derive(
+        shared
+    )
+    plain = json.loads(AESGCM(key).decrypt(raw[32:44], raw[44:], None))
+    assert plain == {"setting": "bitcoinPassword", "host": "node.lan", "value": "rpc-pass",
+                     "sealedAt": body["sealedAt"]}  # fmt: skip
+    assert "rpc-pass" not in json.dumps(body)
+    # A sealing key the confirmed key did not sign: nothing is sent.
+    courier["sealingSignature"] = _b64(signer.sign(b"something else"))
+    page.reload()
+    wait(page, "[data-help=node-password]", problems)
+    page.locator("[data-help=node-password]").get_by_role("button", name="Set Password…").click()
+    page.fill(f"{DIALOG} #f-credential-value", "rpc-pass")
+    page.locator(DIALOG).get_by_role("button", name="Seal and Send").click()
+    wait(page, f'{DIALOG} .notice.bad:has-text("not signed by the key an admin confirmed")', problems)
+    assert len(sent) == 1
     assert problems == []
     page.close()
 

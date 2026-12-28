@@ -31,7 +31,6 @@ export const SETTING_LABELS = {
   bitcoinNodePort: 'Node port',
   bitcoinNodeTls: 'TLS',
   bitcoinRpcUser: 'RPC user',
-  bitcoinPassword: 'Node password',
   linkAddress: "This server's link address",
   linkReleaseMinutes: 'Release linked keys after',
   connectorAddress: 'The connector reaches MoolaKata at',

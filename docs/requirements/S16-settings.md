@@ -70,7 +70,11 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
    Changing the node's host clears its stored password, which is entered again for the new
    host. Every read and **Test** goes through MoolaKata Courier, which the server sends the
    wallets' addresses to and never their keys, and the node's password is sealed in the
-   browser for Courier (S19.6, S19.7.2).
+   browser for Courier (S19.6, S19.7.2): **Set Password…**, for the node's saved host, its
+   state a pill (*set*, *waiting*, *set elsewhere*, *refused*, *not set*). With no Courier
+   paired and confirmed, no wallet is read and the section says *Waiting for Courier* in
+   place of when the wallets were last read; each wallet says so too, its **Check Now** off
+   (S19.10.3).
 8. **Imports** (S1.3): the size accepted for statement import (25 MB by default, 1 to 100,
    as for a receipt, S16.10, so one file fits in the uploads a user may have in flight,
    S13.7.6; the file types accepted are in its guide), and whether statements are read on the server
