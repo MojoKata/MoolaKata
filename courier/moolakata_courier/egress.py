@@ -5,7 +5,8 @@ and so are the server's own addresses and Courier's, and any private address but
 admin typed in Settings (the SMTP server, the explorer or node) for that job alone. A call
 connects within 10 seconds, waits at most 20 seconds for each read, follows no redirect, and
 reads at most 20 MB of an answer, counted in the bytes it decodes to, only gzip and deflate
-asked for. TLS is verified against the system's roots.
+asked for. TLS is verified against the system's roots; plain HTTP reaches only a host an admin
+typed with TLS off (a node's RPC, an own Esplora on the household's network).
 
 `Client` is the HTTP client a job uses; `connect` opens a plain socket the same way, for SMTP
 and an Electrum server."""
@@ -211,12 +212,16 @@ network: Callable[[Guard, frozenset[str], frozenset[str]], httpx.BaseTransport] 
 
 
 class _Transport(httpx.BaseTransport):
-    def __init__(self, inner: httpx.BaseTransport, max_bytes: int) -> None:
-        self._inner, self._max = inner, max_bytes
+    def __init__(self, inner: httpx.BaseTransport, max_bytes: int,
+                 plain: frozenset[str] = frozenset()) -> None:  # fmt: skip
+        self._inner, self._max, self._plain = inner, max_bytes, plain
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         url = request.url
-        if url.scheme != "https":
+        # Plain HTTP only to a host an admin typed and chose it for: a node's RPC or an own
+        # Esplora on the household's network (S19.3.4).
+        plain_ok = url.scheme == "http" and url.host.lower().rstrip(".") in self._plain
+        if url.scheme != "https" and not plain_ok:
             raise Refused(f"{url.scheme} is not allowed: Courier calls over https only")
         response = self._inner.handle_request(request)
         coding = response.headers.get("content-encoding", "identity").strip().lower() or "identity"
@@ -241,18 +246,22 @@ class Client(httpx.Client):
     """httpx.Client for one job's call: its hosts, the guard, the timeouts and the ceiling."""
 
     def __init__(self, guard: Guard, hosts: Iterable[str], typed: Iterable[str] = (),
-                 max_bytes: int = MAX_ANSWER, **kw) -> None:  # fmt: skip
+                 max_bytes: int = MAX_ANSWER, plain: Iterable[str] = (),
+                 **kw) -> None:  # fmt: skip
+        """`plain`: the typed hosts the admin chose plain HTTP for, the only ones reached
+        without TLS."""
         if "verify" in kw:
             raise TypeError("TLS is always verified against the system's roots")
         allowed = frozenset(x.lower().rstrip(".") for x in hosts)
         named = frozenset(x.lower().rstrip(".") for x in typed)
+        plain_hosts = frozenset(x.lower().rstrip(".") for x in plain) & named
         headers = {
             "User-Agent": "MoolaKata Courier",
             "Accept-Encoding": "gzip, deflate",
             **(kw.pop("headers", None) or {}),
         }
         super().__init__(
-            transport=_Transport(network(guard, allowed, named), max_bytes),
+            transport=_Transport(network(guard, allowed, named), max_bytes, plain_hosts),
             follow_redirects=False,
             headers=headers,
             **kw,
