@@ -84,7 +84,6 @@ BACKGROUND = {
     # The mail task (S16.2): the outbox handed to Courier, its answers kept, and its expiry.
     "mail: an email handed to Courier",
     "mail: the outbox expired",
-    "mail: the outbox adopted",
     "prices.quotes: refresh",
     "prices.refresh: refresh",
     "receipts.reading: read one",
