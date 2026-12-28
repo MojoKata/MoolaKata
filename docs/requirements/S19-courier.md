@@ -219,8 +219,11 @@ takes back only a plain answer it checks.
       browser's own WebCrypto, as for the Connector, S18.7.1), having checked the sealing key's
       signature by the Courier key the admin confirmed, and seals with it the host it is for
       (the price source's, the SMTP host or the node's, as the section shows it: *Sealed for
-      smtp.fastmail.com only*), which setting it is and the time. The server stores the box,
-      which it cannot open, and hands it to Courier at its next call (`credential`). Courier
+      smtp.fastmail.com only*), which setting it is and the time. A credential whose host is a
+      field of the same section (the node's password beside the node's address) is sealed at
+      that section's **Save**, for the host the save names, and carried in it, so the host and
+      the credential change together or not at all; one bound to a fixed host (a price source's
+      key) is sent on its own. The server stores the box, which it cannot open, and hands it to Courier at its next call (`credential`). Courier
       opens it, refuses one older than the credential it holds for that setting, files it in
       the store bound to its host, and answers which box it took (by its time); the server
       then deletes the box, and the section shows the credential *set*, with when, by whom and

@@ -357,7 +357,6 @@ const WHY = 'Its latest valuation is over a year old now.';"""
 # AROUND_VALUES keep are kept here too.
 KEPT = {
     ("components/categories.js", "No budget you can see"): "the merge's consequence: none",
-    ("components/courier-credential.js", "Sealed for … only"): "the one host and key it goes to",
     ("components/items.js", "… fine oz × spot"): "a value worked out, or why it is not yet",
     ("components/loan.js", "… · on or after the start"): "a row's state: it fits the start now",
     ("components/loan.js", "can be dropped on request"): "PMI's state, with its date",
@@ -527,10 +526,12 @@ def test_every_setting_the_server_can_refuse_has_its_screen_label():
     Settings section shows: every setting a save takes (its secrets too, never one the server
     keeps itself) has one, and each label is one the screens show."""
     from moolakata import settings
-    from moolakata.ui.settings import SECRETS
+    from moolakata.ui.settings import SEALED, SECRETS
 
     labels = _setting_labels()
-    saved = {k for k, d in settings.DEFINITIONS.items() if not d.internal} | set(SECRETS)
+    saved = (
+        {k for k, d in settings.DEFINITIONS.items() if not d.internal} | set(SECRETS) | set(SEALED)
+    )
     assert set(labels) == saved, (saved - set(labels), set(labels) - saved)
     shown = "\n".join(
         p.read_text()

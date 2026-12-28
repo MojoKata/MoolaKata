@@ -97,35 +97,50 @@ def test_a_wallet_is_read_from_an_esplora_in_batches_until_the_gap_limit(
     assert row["section"] == "/ui/settings/bitcoin" and row["outcome"] == "ok"
 
 
-def _seal_password(server, admin_client, courier, host: str, value="rpc-pass"):
+def _sealed(admin_client, host: str, value="rpc-pass", minute=0) -> dict:
+    """The node's password as Settings › Bitcoin's save carries it: sealed in the browser for
+    Courier and `host` (S19.6.2)."""
     view = admin_client.get("/ui/api/settings/courier").json()
     sealing = courier_keys.unb64(view["sealingKey"])
-    sealed_at = dt.datetime(2026, 12, 27, 21, 0, tzinfo=dt.UTC).isoformat()
+    sealed_at = dt.datetime(2026, 12, 27, 21, minute, tzinfo=dt.UTC).isoformat()
     box = seal(sealing, "bitcoinPassword", host, value, sealed_at)
-    url = "/ui/api/settings/courier/credentials/bitcoinPassword"
-    return admin_client.post(url, json={"box": box, "host": host, "sealedAt": sealed_at})
+    return {"box": box, "host": host, "sealedAt": sealed_at}
 
 
 def test_a_wallet_is_read_from_a_node_with_its_password_sealed_for_courier(
     server, admin_client, jane, courier, mocks, reads
 ):
-    assert save_settings(admin_client, {
+    node = {
         "bitcoinSource": "bitcoinNode",
         "bitcoinNodeHost": "node.lan",
         "bitcoinNodePort": mocks.ports()["bitcoinNode"],
         "bitcoinNodeTls": False,
         "bitcoinRpcUser": "mk",
-    }).status_code == 200  # fmt: skip
+    }
+    assert save_settings(admin_client, node).status_code == 200
     wid = _wallet(jane)
     # Without its password, the node is not asked, and the wallet's read says what to do.
     r = jane.post(f"/ui/api/accounts/{wid}/wallet/sync")
     assert (r.status_code, r.json()["code"]) == (502, "source-failed")
     assert "password is not set" in r.json()["detail"]
-    # Sealed for another host than the section names: refused.
-    r = _seal_password(server, admin_client, courier, "other.lan")
-    assert (r.status_code, r.json()["code"]) == (422, "host-changed")
-    r = _seal_password(server, admin_client, courier, "node.lan")
+    # Sealed for another host than the save names: the whole save refused, at the password.
+    r = save_settings(admin_client, {"bitcoinRpcUser": "other", "bitcoinPassword":
+                                     _sealed(admin_client, "other.lan")})  # fmt: skip
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("bitcoinPassword", "host-changed")
+    ]
+    with server.db.read(unscoped="test") as s:
+        assert settings.get(s, "bitcoinRpcUser") == "mk", "all or nothing"
+    for bad in ("rpc-pass", {"box": "x"}, {"box": "x", "host": "node.lan", "sealedAt": "then"}):
+        r = save_settings(admin_client, {"bitcoinPassword": bad})
+        assert r.json()["errors"][0]["code"] == "box-invalid", bad
+    # The route for a credential bound to a fixed host takes none whose host is a field.
+    url = "/ui/api/settings/courier/credentials/bitcoinPassword"
+    assert admin_client.post(url, json=_sealed(admin_client, "node.lan")).status_code == 404
+    r = save_settings(admin_client, {"bitcoinPassword": _sealed(admin_client, "node.lan")})
     assert r.status_code == 200, r.text
+    assert "rpc-pass" not in r.text and "box" not in r.text
     manage.check(server)
     assert courier.store.credential("bitcoinPassword").host == "node.lan"
     assert jane.post(f"/ui/api/accounts/{wid}/wallet/sync").json()["recorded"] == 3
@@ -137,10 +152,27 @@ def test_a_wallet_is_read_from_a_node_with_its_password_sealed_for_courier(
         name = s.get(Account, wid).bitcoinNodeWallet
     watched = mocks.node.RequestHandlerClass.wallets[name]
     assert len(watched) == 61 and all(d["desc"].startswith("addr(") for d in watched)
-    # A new host clears the password, here and in Courier, so it is typed again for it.
-    assert save_settings(admin_client, {"bitcoinNodeHost": "node2.lan"}).status_code == 200
+    # A new host and its password in one save: both taken, the password bound to the new host.
+    r = save_settings(admin_client, {"bitcoinNodeHost": "node2.lan",
+                                     "bitcoinPassword": _sealed(admin_client, "node2.lan",
+                                                                "pw-2", 1)})  # fmt: skip
+    assert r.status_code == 200, r.text
+    manage.check(server)
+    held = courier.store.credential("bitcoinPassword")
+    assert (held.host, held.value) == ("node2.lan", "pw-2")
+    # A new host alone clears the password, here and in Courier, so it is typed again for it.
+    assert save_settings(admin_client, {"bitcoinNodeHost": "node3.lan"}).status_code == 200
     creds = admin_client.get("/ui/api/settings/courier").json()["credentials"]
     assert [c for c in creds if c["setting"] == "bitcoinPassword"] == []
+    assert courier.store.credential("bitcoinPassword") is None
+    # Saved as none, it is cleared too.
+    r = save_settings(admin_client, {"bitcoinNodeHost": "node.lan",
+                                     "bitcoinPassword": _sealed(admin_client, "node.lan",
+                                                                "pw-3", 2)})  # fmt: skip
+    assert r.status_code == 200
+    manage.check(server)
+    assert courier.store.credential("bitcoinPassword").value == "pw-3"
+    assert save_settings(admin_client, {"bitcoinPassword": None}).status_code == 200
     assert courier.store.credential("bitcoinPassword") is None
 
 

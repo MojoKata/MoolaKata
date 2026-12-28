@@ -601,8 +601,9 @@ def test_a_named_node_is_reachable_and_a_public_explorer_is_not_named():
 def test_settings_bitcoin_saves_the_node_and_leaves_its_password_to_courier(
     server, admin_client, courier_job
 ):
-    """S16.7, S19.6: the node's settings are saved as any; its password is no setting the
-    server keeps, sealed for Courier instead; Test asks Courier for the chain's height."""
+    """S16.7, S19.6: the node's settings are saved as any; its password is no value the server
+    keeps, only a box sealed for Courier (a typed one is refused); Test asks Courier for the
+    chain's height."""
     c = admin_client
     r = save_settings(
         c,
@@ -614,7 +615,7 @@ def test_settings_bitcoin_saves_the_node_and_leaves_its_password_to_courier(
     )
     assert r.status_code == 200, r.text
     r = save_settings(c, {"bitcoinPassword": "rpc-pass-1"})
-    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "setting-unknown"), r.text
+    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "box-invalid"), r.text
     v = c.get("/ui/api/settings/bitcoin").json()
     assert "password" not in v and v["courier"] is True
     with server.db.read(unscoped="test") as s:

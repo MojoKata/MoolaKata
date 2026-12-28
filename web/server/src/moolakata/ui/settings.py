@@ -72,8 +72,10 @@ def _secrets():
 # The passwords a section saves with its keys: written, never read back (S14.4), each bound to
 # the host its section names, which clears it when it changes (S16.2).
 SECRETS = {"smtpPassword": "smtpHost"}
-# The credentials sealed for Courier, each with the setting naming its host: a new host clears
-# it, so it is typed again for that host (S19.6.3, S16.7).
+# The credentials sealed for Courier whose host is a field of the same section, each with the
+# setting naming it: sealed in the browser at Save, for the host that save names, and carried in
+# it as the setting's value, so a host and its credential change together, all or nothing; a
+# new host without one clears it, so it is typed again for that host (S19.6.2, S19.6.3, S16.7).
 SEALED = {"bitcoinPassword": "bitcoinNodeHost"}
 # The settings that name a host the egress guard allows (S13.5).
 EGRESS = {"smtpHost", "linkAddress", "publicUrl", "courierAddress"}
@@ -143,7 +145,7 @@ def _refuse_internal(key: str) -> None:
 
 def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
     _setting_admin(ctx)
-    if body.key not in settings.DEFINITIONS and body.key not in SECRETS:
+    if body.key not in settings.DEFINITIONS and body.key not in SECRETS and body.key not in SEALED:
         raise refuse("key", "setting-unknown", "Not a setting.")
     _refuse_internal(body.key)
     if settings.row_of(ctx.s, body.key) is not None:
@@ -162,7 +164,8 @@ def _setting_editable(ctx, record_id: str) -> Setting:
 
 
 def _setting_current(ctx, row: Setting) -> dict:
-    return {"key": row.key, "value": None if row.key in SECRETS else json.loads(row.value)}
+    kept = row.key in SECRETS or row.key in SEALED  # written, never read back (S14.4)
+    return {"key": row.key, "value": None if kept else json.loads(row.value)}
 
 
 def _setting_update(ctx, row: Setting, body: SettingRecord) -> None:
@@ -176,9 +179,23 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
     _refuse_internal(body.key)
     s, c = ctx.s, ctx.caller
     srv = server(ctx.request)
-    notes = ctx.notes.setdefault("settings", {"changed": [], "secrets": set(), "ids": {}})
+    notes = ctx.notes.setdefault(
+        "settings", {"changed": [], "secrets": set(), "sealed": {}, "ids": {}}
+    )
     notes["ids"][body.key] = row.id
-    if body.key in SECRETS:
+    if body.key in SEALED:
+        # A box sealed in the browser for Courier, never the credential (S19.6.2); none clears
+        # it. Kept once every setting of the save is in, for the host the save names.
+        v = body.value
+        if v is not None and _box(v) is None:
+            raise refuse(body.key, "box-invalid", "Must be a credential sealed for Courier.")
+        from .deps import recent_auth
+
+        recent_auth(c)  # a credential: the password again (S13.7.2)
+        row.updatedById = c.id
+        notes["sealed"][body.key] = _box(v) if v is not None else None
+        notes["changed"].append(body.key)
+    elif body.key in SECRETS:
         v = body.value
         if v is not None and (not isinstance(v, str) or not v or len(v) > 500):
             raise refuse(body.key, "password-invalid", "Must be a password, or none.")
@@ -268,14 +285,7 @@ def _settings_after(ctx) -> None:
         if moved and secret_repo.info(s, *where) is not None:
             secret_repo.remove(s, *where)
             cleared.append(secret)
-    sealed = [k for k, host in SEALED.items() if host in notes["changed"]]
-    if sealed:
-        from ..courier import manage as courier
-
-        for setting in sealed:
-            if courier.clear(s, setting, c.id):
-                cleared.append(setting)
-        ctx.after("courier-forget", lambda: [courier.forget(srv, k) for k in sealed])
+    cleared += _sealed_after(ctx, notes)
     # Clearing the username clears the password: nothing signs in with it (S16.2).
     unnamed = "smtpUsername" in notes["changed"] and not settings.get(s, "smtpUsername")
     if unnamed and "smtpPassword" not in notes["secrets"]:
@@ -293,6 +303,57 @@ def _settings_after(ctx) -> None:
         from .prices import apply_egress
 
         ctx.after("egress", lambda: apply_egress(srv))
+
+
+def _box(v) -> tuple[str, str, dt.datetime] | None:
+    """A sealed credential as a save carries it: its box, the host it was sealed for and when."""
+    if not isinstance(v, dict) or set(v) != {"box", "host", "sealedAt"}:
+        return None
+    box, host, at = v["box"], v["host"], v["sealedAt"]
+    if not isinstance(box, str) or not isinstance(host, str) or not 0 < len(host) <= 253:
+        return None
+    try:
+        when = dt.datetime.fromisoformat(at) if isinstance(at, str) else None
+    except ValueError:
+        return None
+    if when is None or when.tzinfo is None:
+        return None
+    return box, host, when.astimezone(dt.UTC)
+
+
+def _sealed_after(ctx, notes: dict) -> list[str]:
+    """The credentials sealed for Courier in this save, kept for the host it names, and those a
+    new host leaves without one cleared, here and in Courier after the save (S19.6.3). Any that
+    cannot be kept refuses the save, at its field. Answers the ones cleared."""
+    from ..courier import manage as courier
+    from ..courier.client import CourierError
+
+    s, c = ctx.s, ctx.caller
+    srv = server(ctx.request)
+    cleared, forget, problems = [], [], []
+    for setting, host_key in SEALED.items():
+        if setting in notes["sealed"]:
+            box = notes["sealed"][setting]
+            if box is None:
+                if courier.clear(s, setting, c.id):
+                    cleared.append(setting)
+                forget.append(setting)
+                continue
+            try:
+                sealed, host, when = box
+                courier.keep_box(s, setting, SEALED_HOST[setting](s), host, sealed, when, c.id)
+            except CourierError as e:
+                problems.append(FieldError(setting, e.code, e.message, notes["ids"][setting]))
+        elif host_key in notes["changed"]:
+            if courier.clear(s, setting, c.id):
+                cleared.append(setting)
+            forget.append(setting)
+    refuse_all(problems)
+    if forget:
+        ctx.after("courier-forget", lambda: [courier.forget(srv, k) for k in forget])
+    if any(v is not None for v in notes["sealed"].values()):
+        ctx.after("courier-credentials", lambda: srv.tasks.run_now("courier"))
+    return cleared
 
 
 def _sign_in_needs_tls(s, notes: dict) -> list[FieldError]:
@@ -529,11 +590,13 @@ def _bitcoin_hosts(s, srv) -> list:
     ]
 
 
+# Each sealed setting's host, as its section names it now (SEALED).
+SEALED_HOST = {"bitcoinPassword": _node_host}
+
+
 def _register_bitcoin() -> None:
-    from ..courier import manage as courier
     from . import courier as courier_ui
 
-    courier.CREDENTIALS["bitcoinPassword"] = _node_host
     if _bitcoin_hosts not in courier_ui.HOSTS:
         courier_ui.HOSTS.append(_bitcoin_hosts)
 

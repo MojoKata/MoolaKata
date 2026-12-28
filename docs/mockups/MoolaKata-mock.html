@@ -3647,7 +3647,7 @@ SCREENS.settings = () => {
     // it, its state a pill (S19.6.2); with no Courier, no wallet is read (S19.10.3).
     const node = !!state.btcNode;
     const where = node
-      ? `<div class="row">${field('Node address', inp('192.168.1.21'))}${field('Node port', inp('8332'))}</div><div class="list-item"><span class="grow">TLS</span>${sw(false)}</div>${field('RPC user', inp('moolakata'))}<div class="list-item" data-help="node-password"><span class="grow">Node password</span>${statePill('set', 'Set Oct 12 by Jane Doe. Sealed for 192.168.1.21 only.', 'ok')}<button class="btn sm" ${state.noCourier ? 'aria-disabled="true" data-tip="Pair Courier and confirm it first (Settings › Courier)."' : 'data-act="dlg" data-v="courierCredential"'}>Set Password…</button></div>`
+      ? `<div class="row">${field('Node address', inp('192.168.1.21'))}${field('Node port', inp('8332'))}</div><div class="list-item"><span class="grow">TLS</span>${sw(false)}</div>${field('RPC user', inp('moolakata'))}${field('Node password', `<div class="row" style="align-items:center"><input class="in" type="password" autocomplete="new-password" ${state.noCourier ? 'disabled data-tip="Pair Courier and confirm it first (Settings › Courier)."' : ''}><span style="flex:none">${statePill('set', 'Set Oct 12 by Jane Doe. Sealed for 192.168.1.21 only.', 'ok')}</span></div>`)}`
       : `<div class="row">${field('Node address', inp('192.168.1.20'))}${field('Node port', inp('50002'))}</div><div class="list-item"><span class="grow">TLS</span>${sw(true)}</div><div class="list-item"><span class="grow">Certificate<div class="small dim mono">SHA-256 3F:A1:07:5C:…:D2:9C · trusted Oct 12 by Jane Doe</div></span><a data-act="dlg" data-v="nodeCert">If it changes</a></div>`;
     const read = state.btcUnsaved
       ? attention('Not saved yet: no wallet is read until you save this section.', '', 'warn', 'alert')
@@ -4101,9 +4101,6 @@ DIALOGS.connectorPair = () => ({ title: 'Pair a Connector', body: `<pre class="m
 DIALOGS.courierPair = () => ({ title: 'Pair Courier', body: `<pre class="mono small" style="white-space:pre-wrap;word-break:break-all;background:var(--bg-3);padding:10px;border-radius:8px">mkc1.eyJmIjoiM2Y5YTIxYzA5YjdlZDRlNSIsInMiOiJYNFQ4UjJLOVc3UDNNMUQ2In0</pre>
   <div class="list-item mt"><span class="grow dim">On Courier’s host</span><code class="small">moolakata-courier pair &lt;code&gt;</code></div>
   <div class="list-item"><span class="grow dim">Courier’s fingerprint</span><span class="small dim">shown once Courier answers</span></div>`, ok: '' });
-// A credential sealed in the browser for Courier (S19.6.2): typed, sealed to Courier's sealing
-// key with the one host it may go to, and sent as a box the server cannot open.
-DIALOGS.courierCredential = () => ({ title: 'Set Password', note: 'Sealed for 192.168.1.21 only, with Courier’s key 7a3e 19d0 c4b2 66f1.', body: `${field('Node password', '<input class="in" type="password" autocomplete="new-password">')}`, ok: 'Seal and Send', cancel: 'Discard' });
 // Upload Release (S11.7.4, S11.10.2): a published release's bundle and attestation, checked as a
 // download is, or, ticked, a dev build with no attestation, which a confirmation follows.
 DIALOGS.uploadRelease = (d = {}) => {
@@ -5574,7 +5571,7 @@ const GUIDES = {
     <h2 id="h-node-address">Node address</h2><p>Your node’s host name or address on the LAN. Naming it here lets MoolaKata Courier, which reads the wallets, reach it there; Courier is sent only the wallets’ addresses, never their keys. Changing it clears the node’s password, so it is never sent to the new host.</p>
     <h2 ${hid('Node port')}>Node port</h2><p>50002 for an Electrum server with TLS, 50001 without; 8332 for a Bitcoin node.</p>
     <h2 ${hid('TLS')}>TLS</h2><p>An Electrum server’s TLS, usually on. Its certificate, usually one it made itself, is trusted on first use: Test shows its SHA-256 fingerprint, you confirm it, and any other is refused until you confirm the new one.</p>
-    <h2 id="h-node-password">Node password</h2><p>The Bitcoin node’s RPC password, with its <b>RPC user</b>, kept by MoolaKata Courier, never by this server. <b>Set Password…</b> seals it in your browser for Courier and the node’s saved address alone, so save a new address first. Its pill says where it stands: <i>set</i> (when, by whom, for which host), <i>waiting</i> for Courier’s next check, <i>set elsewhere</i> for an address the node no longer has, <i>refused</i>, or <i>not set</i>. It is never shown again.</p><h2>Set Password</h2><p><b>Seal and Send</b> encrypts it in this browser to Courier’s sealing key, checked against the Courier fingerprint an admin confirmed, with the one host it may go to; this server keeps only the sealed box, which it cannot open. Your password again if it was given over 10 minutes ago.</p><h2>Waiting for Courier</h2><p>No MoolaKata Courier is paired and confirmed. Every read goes through Courier, so until one is, no wallet is read and balances do not move. Pair one in Settings › Courier.</p><h2>Test</h2><p>Asks the saved explorer or node, through Courier, for the chain’s height. Wallets are read every hour; a wallet’s <b>Check Now</b> reads it at once.</p>
+    <h2 id="h-node-password">Node password</h2><p>The Bitcoin node’s RPC password, with its <b>RPC user</b>, kept by MoolaKata Courier, never by this server. Type it and <b>Save</b>: your browser seals it for Courier and the node address this save names, checked first against the Courier fingerprint an admin confirmed, so a new address and its password are saved together, or neither is; this server keeps only the sealed box, which it cannot open. Its pill says where it stands: <i>set</i> (when, by whom, for which host), <i>waiting</i> for Courier’s next check, <i>set elsewhere</i> for an address the node no longer has, <i>refused</i>, or <i>not set</i>. It is never shown again.</p><h2>Waiting for Courier</h2><p>No MoolaKata Courier is paired and confirmed. Every read goes through Courier, so until one is, no wallet is read and balances do not move. Pair one in Settings › Courier.</p><h2>Test</h2><p>Asks the saved explorer or node, through Courier, for the chain’s height. Wallets are read every hour; a wallet’s <b>Check Now</b> reads it at once.</p>
     <h2 id="h-household-name">Household name</h2><p>Shown with the avatar at the top of the sidebar, and on linked servers.</p>
     <h2>Reset Copy</h2><p>If the words are lost. Deletes the copy, makes new words, and once they are saved pulls everything again. Each person enters the new words once. Nothing is lost: the other server keeps the data.</p>
     <h2 id="h-tax-tables">Tax Tables</h2><p>Contribution limits and thresholds by year, shipped with MoolaKata and updated with it. Correct a figure here if the IRS changes it before an update.</p>
@@ -5746,7 +5743,6 @@ const HELP_ALIAS = {
   connectionCreds: 'profile',
   connectorPair: 'settings',
   courierPair: 'settings',
-  courierCredential: 'settings',
   uploadRelease: 'settings',
   uploadReleaseDev: 'settings',
   uploadDevBuild: 'settings',
@@ -6408,7 +6404,6 @@ const MOCK_DIALOGS= [
   ['connectionCreds', 'Change credentials (an OFX connection)'],
   ['connectorPair', 'Pair the connector'],
   ['courierPair', 'Pair Courier'],
-  ['courierCredential', 'Set a credential for Courier (the Bitcoin node’s password)'],
   ['uploadRelease', 'Upload Release: a published release and its attestation'],
   ['uploadReleaseDev', 'Upload Release: a dev build, with no attestation'],
   ['uploadDevBuild', 'Upload a dev build: the confirmation'],

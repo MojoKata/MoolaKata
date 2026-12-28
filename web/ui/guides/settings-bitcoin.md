@@ -53,12 +53,13 @@ Bitcoin Core's `rpcuser`, or the user of an `rpcauth` line.
 
 ## Node password {#node-password}
 
-Its password, kept by Courier, never by this server. **Set Password…** seals it in your browser
-for Courier and the node's saved address alone, so save a new address first. The pill says where
-it stands: *set*, its tooltip saying when, by whom and for which host; *waiting*, until Courier
-takes it at its next check, within a minute; *set elsewhere*, for an address the node no longer
-has, to enter again; *refused*, when Courier could not take it; *not set*. It is never shown
-again, and a new one replaces it. Courier must be paired and confirmed first.
+Its password, kept by Courier, never by this server. Type it and **Save**: your browser seals it
+for Courier and the node address this save names, so a new address and its password are saved
+together, or neither is; only the sealed box is sent, which this server cannot open. The pill
+says where it stands: *set*, its tooltip saying when, by whom and for which host; *waiting*,
+until Courier takes it at its next check, within a minute; *set elsewhere*, for an address the
+node no longer has, to enter again; *refused*, when Courier could not take it; *not set*. It is
+never shown again, and a new one replaces it. Courier must be paired and confirmed first.
 
 ## Last checked {#checked}
 

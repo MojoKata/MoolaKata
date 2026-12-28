@@ -157,6 +157,8 @@ def test_check_now_says_what_it_recorded(browser, household):
         check.click()
         expect(page.locator(f'.toast:has-text("{words}")')).to_be_visible()
     assert problems == []
+    # The wallet read through the stand-in may still be on its way: let it go first.
+    page.unroute_all(behavior="ignoreErrors")
     page.close()
 
 

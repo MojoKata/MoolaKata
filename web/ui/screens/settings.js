@@ -36,7 +36,8 @@ import { disconnect } from '../app/stream.js';
 import { LinksSection } from '../components/links.js';
 import { ConnectorSection } from '../components/connector.js';
 import { CourierSection } from '../components/courier.js';
-import { CourierCredential } from '../components/courier-credential.js';
+import { credentialState } from '../components/courier-credential.js';
+import { courierSealingKeyIsSigned, sealedAtNow, sealForCourier } from '../app/courier-seal.js';
 import { withReauth } from '../components/reauth.js';
 import { StorageSection } from '../components/storage.js';
 import { SrcRec } from '../components/price-sources.js';
@@ -1125,12 +1126,17 @@ const BITCOIN_KEYS = [
 function BitcoinSection() {
   const res = useApi('/settings/bitcoin', {}, ['task']);
   const s = useApi('/settings');
-  // The node's password is Courier's: sealed here for it, shown by what Courier's view says.
+  // The node's password is Courier's: sealed here for it at Save, shown as Courier's view
+  // says (S19.6.2).
   const courier = useApi('/settings/courier', {}, ['task']);
   const v = /** @type {any} */ (res.data);
+  const fmt = useFormats();
   // The source is written by the first Save even at the suggested default: saving the section
-  // is what turns wallet reading on (S16.7).
-  const fd = useSettingsDraft(s.data, BITCOIN_KEYS, { required: ['bitcoinSource'] });
+  // is what turns wallet reading on (S16.7). The password is a key of the draft too: typed,
+  // then sealed for the host the same save names, so the two change together, all or nothing.
+  const fd = useSettingsDraft(s.data, [...BITCOIN_KEYS, 'bitcoinPassword'], {
+    required: ['bitcoinSource'],
+  });
   const rec = fd.rec;
   const [shown, setShown] = useState(/** @type {string | null} */ (null));
   // An own Esplora picked before its address is typed: the address alone can't say so, since
@@ -1187,9 +1193,44 @@ function BitcoinSection() {
     rec.set('bitcoinNodeTls', next.tls);
     rec.set('bitcoinRpcUser', next.rpcUser || null);
   };
-  // The node's host as saved: its password is sealed for that host alone (S19.6.3).
-  const values = /** @type {any} */ (s.data).values;
-  const savedHost = values.bitcoinSource === 'bitcoinNode' ? values.bitcoinNodeHost : null;
+  // The password as typed: a box once sealed, which the field no longer shows.
+  const typed = rec.get('bitcoinPassword');
+  const password = typeof typed === 'string' ? typed : '';
+  const setPassword = (/** @type {string} */ x) =>
+    x ? rec.set('bitcoinPassword', x) : rec.revert('bitcoinPassword');
+  const cv = /** @type {any} */ (courier.data);
+  const confirmed = cv?.state === 'paired' && !!cv?.confirmedAt && !!cv?.sealingKey;
+  const cred = (cv?.credentials || []).find((/** @type {any} */ c) =>
+    c.setting === 'bitcoinPassword'
+  );
+  const pw = credentialState(cred, f.host || null, (/** @type {any} */ t) => fmt.day(t));
+  // Sealed in this browser just before the save, for the host the save names (S19.6.2): only
+  // the box is sent, which the server cannot open.
+  const seal = async () => {
+    if (f.node !== 'bitcoinNode' || !password) return true;
+    if (!confirmed) {
+      rec.refuse(
+        'bitcoinPassword',
+        'Not confirmed yet: pair Courier and confirm it (Settings › Courier).',
+      );
+      return false;
+    }
+    if (!(await courierSealingKeyIsSigned(cv.sealingKey, cv.courierKey, cv.sealingSignature))) {
+      rec.refuse(
+        'bitcoinPassword',
+        "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again.",
+      );
+      return false;
+    }
+    const host = f.host.trim().toLowerCase();
+    const sealedAt = sealedAtNow();
+    const box = await sealForCourier(
+      { setting: 'bitcoinPassword', host, value: password, sealedAt },
+      cv.sealingKey,
+    );
+    rec.set('bitcoinPassword', { box, host, sealedAt });
+    return true;
+  };
   const set = (/** @type {string} */ k, num = false) => (/** @type {any} */ x) =>
     setF({ ...f, [k]: num ? (x === '' ? '' : Number(x)) : x });
   const pick = (/** @type {string} */ node) =>
@@ -1206,13 +1247,14 @@ function BitcoinSection() {
       what="These settings" before=${() => {
         // An own Esplora's address has no default: left blank it would be read as the public
         // one's, so Save refuses it there.
-        if (f.node !== 'esplora' || f.url.trim()) return true;
+        if (f.node !== 'esplora' || f.url.trim()) return seal();
         rec.refuse('bitcoinEsploraUrl', 'This field is required.');
         return false;
       }} saved=${() => {
         toast('Saved');
         res.reload();
         s.reload();
+        courier.reload();
       }} extra=${() =>
         html`<button type="button" class="btn" disabled=${test.busy} onClick=${() =>
           test.run().catch(() => {})}>Test</button>`}>
@@ -1249,10 +1291,19 @@ function BitcoinSection() {
           <${Field} label="RPC user" id="rpc-user" error=${errAt(e, 'bitcoinRpcUser')}>
             <${Input} value=${f.rpcUser} onInput=${set('rpcUser')} autocomplete="off" />
             </${Field}>
-            <${CourierCredential} setting="bitcoinPassword" label="Node password"
-              noun="Password" help="node-password" courier=${courier.data} host=${savedHost}
-              saved=${!!savedHost && savedHost === (f.host || null)} reload=${() =>
-                courier.reload()} />
+            <div class="row" data-help="node-password" style=${{ alignItems: 'center' }}>
+              <${Field} label="Node password" id="node-password" error=${errAt(
+                e,
+                'bitcoinPassword',
+              )}>
+                <${Input} type="password" value=${password} onInput=${setPassword}
+                  autocomplete="new-password" disabled=${!confirmed} data-tip=${confirmed
+                    ? null
+                    : 'Pair Courier and confirm it first (Settings › Courier).'} />
+                </${Field}>
+                <span style=${{ flex: 'none' }}><${StatePill} tone=${pw.tone} why=${pw.why}>${pw
+                  .pill}</${StatePill}></span>
+            </div>
         `
         : null}
       ${f.node === 'electrum' && f.tls

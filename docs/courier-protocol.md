@@ -363,8 +363,11 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
    credential` and the setting's name as salt, AES-256-GCM with a random 96-bit nonce; the box is
    the ephemeral public key, the nonce and the ciphertext, base64url. It sends the box, the host
    and `sealedAt` to `POST /ui/api/settings/courier/credentials/{setting}`, which refuses a host
-   other than the one the section names now (`host-changed`). The server stores the box, which
-   it cannot open.
+   other than the one the section names now (`host-changed`); a credential whose host is a field
+   of the same section (`bitcoinPassword`, beside `bitcoinNodeHost`) is sealed at that section's
+   Save instead, for the host the save names, and carried in it as the setting's value `{box,
+   host, sealedAt}`, refused with the save when it cannot be kept. The server stores the box,
+   which it cannot open.
 2. At its next check of an unlocked, confirmed Courier, the server calls `credential` with
    `{setting, box, sealedAt, by}`, `by` the admin who sealed it. Courier opens the box with the
    sealing key, refuses one that does not open (`box-unopened`: sealed for another Courier or

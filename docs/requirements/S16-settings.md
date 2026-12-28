@@ -70,8 +70,9 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
    Changing the node's host clears its stored password, which is entered again for the new
    host. Every read and **Test** goes through MoolaKata Courier, which the server sends the
    wallets' addresses to and never their keys, and the node's password is sealed in the
-   browser for Courier (S19.6, S19.7.2): **Set Password…**, for the node's saved host, its
-   state a pill (*set*, *waiting*, *set elsewhere*, *refused*, *not set*). With no Courier
+   browser for Courier (S19.6, S19.7.2) at **Save**, for the host that save names, and carried
+   in it, so the host and its password change together, all or nothing; its state is a pill
+   (*set*, *waiting*, *set elsewhere*, *refused*, *not set*). With no Courier
    paired and confirmed, no wallet is read and the section says *Waiting for Courier* in
    place of when the wallets were last read; each wallet says so too, its **Check Now** off
    (S19.10.3).
