@@ -287,18 +287,17 @@ def test_a_wallets_keys_changed_are_an_activity_entry_naming_who_and_which_walle
     assert got == [(me, "account", w["id"], me, False)]
 
 
-def test_a_wallets_first_keys_open_the_egress_guard_to_its_explorer(server, jane):
-    """S13.5: the save that gives a wallet its keys lets the explorer that reads them through
-    the egress guard, as it commits."""
+def test_a_wallets_keys_never_open_the_servers_guard_to_its_explorer(server, jane):
+    """S13.5, S19.7.2: the explorer that reads a wallet is Courier's to reach; the server's own
+    guard never lets it through, keys or none."""
     from urllib.parse import urlsplit
 
     from moolakata.bitcoin import sources
 
     host = urlsplit(sources.DEFAULT_ESPLORA).hostname
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
-    assert host not in server.guard.snapshot()[0]
     saved(wallet(jane, w["id"], ZPUB))
-    assert host in server.guard.snapshot()[0]
+    assert host not in server.guard.snapshot()[0]
 
 
 # ---------- reading wallets from an explorer or node (S1.6.2)
@@ -310,6 +309,9 @@ from decimal import Decimal as D  # noqa: E402
 from test_bitcoin_sync import deep  # noqa: E402
 
 from moolakata.bitcoin import sources, sync  # noqa: E402
+
+# Every read goes through a paired Courier (S19.7.2); the tests here stand in for its answers.
+pytestmark = pytest.mark.usefixtures("courier_ready")
 
 FIRST = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"  # receive 0
 SECOND = "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g"  # receive 1
@@ -351,7 +353,7 @@ def test_a_sync_records_each_transaction_once_and_extends_the_gap(server, jane, 
     saved(wallet(jane, w["id"], ZPUB))
     far = keys.extended(ZPUB).address(0, 19)
     fake = Fake(far)
-    monkeypatch.setattr(sync, "source", lambda srv, s: fake)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: fake)
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
     assert r.status_code == 200, r.text
     out = r.json()
@@ -384,7 +386,9 @@ def test_a_closed_wallets_check_leaves_out_what_came_after_it_closed_and_says_so
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
     saved(edit(jane, "Acct", f"/ui/api/accounts/{w['id']}", closedOn="2026-03-02"))
-    monkeypatch.setattr(sync, "source", lambda srv, s: Fake(keys.extended(ZPUB).address(0, 19)))
+    monkeypatch.setattr(
+        sync, "source", lambda srv, s, a=None: Fake(keys.extended(ZPUB).address(0, 19))
+    )
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
     assert r.status_code == 200, r.text
     assert (r.json()["recorded"], r.json()["afterClosing"]) == (1, 2), "March's; June's two"
@@ -415,7 +419,7 @@ def test_a_failing_source_says_what_to_fix_without_naming_an_address(server, jan
         def history(self, addresses):
             raise sources.SourceError("https://mempool.space/api did not answer (ConnectTimeout).")
 
-    monkeypatch.setattr(sync, "source", lambda srv, s: Down())
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Down())
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
     assert r.status_code == 502 and r.json()["code"] == "source-failed"
     assert FIRST not in r.text
@@ -423,7 +427,7 @@ def test_a_failing_source_says_what_to_fix_without_naming_an_address(server, jan
         sync.sync_all(server)
 
 
-def test_the_stub_source_gives_dev_wallets_a_history(server, jane, admin_client):
+def test_the_stub_source_gives_dev_wallets_a_history(server, jane, admin_client, courier_job):
     from moolakata import settings
 
     server.config = dataclasses.replace(server.config, stubs=True)
@@ -455,189 +459,44 @@ def sync_count(server, account_id):
         )
 
 
-def test_esplora_transactions_are_netted_over_the_wallets_addresses():
-    t = sources._esplora_tx(
-        {
-            "txid": "e" * 64,
-            "fee": 1_000,
-            "status": {"confirmed": True, "block_time": 1_780_000_000},
-            "vin": [{"prevout": {"scriptpubkey_address": FIRST, "value": 50_000_000}}],
-            "vout": [
-                {"scriptpubkey_address": "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", "value": 20_000_000},
-                {"scriptpubkey_address": CHANGE, "value": 29_999_000},
-            ],
-        },
-        {FIRST, CHANGE},
-        900_009,
-    )
-    assert (t.net, t.fee, t.addresses) == (-20_001_000, 1_000, {FIRST, CHANGE})
-    assert t.confirmedAt == dt.datetime.fromtimestamp(1_780_000_000, dt.UTC)
-
-
-def _raw(ins, outs, segwit=False) -> bytes:
-    b = (2).to_bytes(4, "little") + (b"\x00\x01" if segwit else b"")
-    b += bytes([len(ins)])
-    for txid, idx in ins:
-        b += bytes.fromhex(txid)[::-1] + idx.to_bytes(4, "little") + b"\x00" + b"\xff" * 4
-    b += bytes([len(outs)])
-    for script, value in outs:
-        b += value.to_bytes(8, "little") + bytes([len(script)]) + script
-    if segwit:
-        b += b"\x00" * len(ins)
-    return b + b"\x00" * 4
-
-
-def _electrum_answers():
-    """An Electrum server's answers for a wallet with 0.5 BTC in at receive 0, then 0.2 sent
-    from it, the change at change 0."""
-    import hashlib
-
-    first, change = keys.script_of(FIRST), keys.script_of(CHANGE)
-    other = keys.script_of("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy")
-    fund = _raw([("11" * 32, 0)], [(first, 50_000_000)], segwit=True)
-    spend = _raw([("ab" * 32, 0)], [(other, 20_000_000), (change, 29_999_000)], segwit=True)
-    header = bytes(68) + (1_780_000_000).to_bytes(4, "little") + bytes(8)
-    hist = {
-        first: [
-            {"tx_hash": "ab" * 32, "height": 900_000},
-            {"tx_hash": "cd" * 32, "height": 900_100},
-        ],
-        change: [{"tx_hash": "cd" * 32, "height": 900_100}],
-    }
-    by_hash = {hashlib.sha256(s).digest()[::-1].hex(): v for s, v in hist.items()}
-    raws = {"ab" * 32: fund, "cd" * 32: spend, "11" * 32: _raw([("22" * 32, 0)], [(other, 1)])}
-
-    def answer(method, *params):
-        if method == "server.version":
-            return ["Fulcrum 1.11", "1.4"]
-        if method == "blockchain.scripthash.get_history":
-            return by_hash.get(params[0], [])
-        if method == "blockchain.block.header":
-            return header.hex()
-        if method == "blockchain.headers.subscribe":
-            return {"height": 900_105, "hex": header.hex()}
-        if method == "blockchain.transaction.get":
-            return raws[params[0]].hex()
-        raise AssertionError(method)
-
-    return answer
-
-
-ELECTRUM_GOT = {"ab" * 32: (50_000_000, 0, 106), "cd" * 32: (-20_001_000, 1_000, 6)}
-
-
-def _got(txs):
-    return {t.txid: (t.net, t.fee, t.confirmations) for t in txs}
-
-
-def test_an_electrum_servers_history_is_read_from_raw_transactions(monkeypatch):
-    answer = _electrum_answers()
-    monkeypatch.setattr(sources.Electrum, "call", lambda self, m, *p, **kw: answer(m, *p))
-    e = sources.Electrum(sources.Config(kind="electrum", host="node.lan"), guard=None)
-    assert _got(e.history([FIRST, SECOND, CHANGE])) == ELECTRUM_GOT
-
-
-class Wire:
-    """An Electrum server's end of the connection: each request answered by `answer`, by its
-    id, as one line; `before(request)` gives lines sent ahead of the answer, such as a header
-    notice, and `reply(request, out)` the answer's own line."""
-
-    def __init__(self, answer, before=None, reply=None, chunk=65536):
-        self.answer, self.before, self.reply, self.chunk = answer, before, reply, chunk
-        self.out = b""
-        self.asked: list[str] = []
-        self.closed = False
-
-    def sendall(self, data: bytes):
-        import json
-
-        if self.closed:
-            raise OSError(9, "Bad file descriptor")
-        req = json.loads(data)
-        self.asked.append(req["method"])
-        for line in (self.before or (lambda r: []))(req):
-            self.out += json.dumps(line).encode() + b"\n"
-        res = {
-            "jsonrpc": "2.0",
-            "id": req["id"],
-            "result": self.answer(req["method"], *req["params"]),
-        }
-        if self.reply:
-            res = self.reply(req, res)
-        self.out += (res if isinstance(res, bytes) else json.dumps(res).encode()) + b"\n"
-
-    def recv(self, n: int) -> bytes:
-        got, self.out = self.out[: self.chunk], self.out[self.chunk :]
-        return got
-
-    def close(self):
-        self.closed = True
-
-
-def _electrum(wire) -> sources.Electrum:
-    e = sources.Electrum(sources.Config(kind="electrum", host="node.lan", tls=False), guard=None)
-    e.sock = wire
-    return e
-
-
-NOTICE = {"jsonrpc": "2.0", "method": "blockchain.headers.subscribe", "params": [{"height": 1}]}
-
-
-def test_a_header_notice_mid_read_is_never_taken_for_an_answer():
-    """S1.6.2.3: a new block found while a wallet is read is noticed, not read as an answer."""
-    pushed = []
-
-    def before(req):
-        # The tip subscribed, a block is found before the next transaction's answer.
-        if req["method"] == "blockchain.transaction.get" and not pushed:
-            pushed.append(req["id"])
-            return [NOTICE, NOTICE]
-        return []
-
-    wire = Wire(_electrum_answers(), before, chunk=40)
-    assert _got(_electrum(wire).history([FIRST, SECOND, CHANGE])) == ELECTRUM_GOT
-    assert pushed and wire.closed
-
-
-@pytest.mark.parametrize(
-    "reply, words",
-    [
-        (lambda req, res: res | {"id": req["id"] + 7}, "answered another request"),
-        (lambda req, res: res | {"id": None}, "answered another request"),
-        # Only a line without an id is a notice: one with an id answers a request, naming a
-        # method or not.
-        (
-            lambda req, res: res | {"id": req["id"] + 7, "method": "blockchain.headers.subscribe"},
-            "answered another request",
+def test_a_transaction_is_netted_over_the_wallets_addresses_and_its_fee_kept_when_sent():
+    """S1.6.2.6: Courier's plain shape read as the wallet's effect: what reached its addresses
+    less what left them, the fee kept only when the wallet's net is below 0."""
+    txs = {
+        "e" * 64: sources.Read(
+            900_000,
+            1_780_000_000,
+            [(FIRST, 50_000_000)],
+            [("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", 20_000_000), (CHANGE, 29_999_000)],
+            None,
         ),
-        (lambda req, res: [res], "could not be read"),
-        (lambda req, res: b"{not json", "could not be read"),
-        (lambda req, res: res | {"result": None}, "is not what was asked"),
-        (lambda req, res: res | {"result": {"height": 1}}, "is not what was asked"),
-    ],
-)
-def test_an_electrum_answer_not_to_the_request_is_refused(reply, words):
-    def only_the_transactions(req, res):
-        return reply(req, res) if req["method"] == "blockchain.transaction.get" else res
-
-    e = _electrum(Wire(_electrum_answers(), reply=only_the_transactions))
-    with pytest.raises(sources.SourceError, match=words) as got:
-        e.history([FIRST, SECOND, CHANGE])
-    assert FIRST not in str(got.value)
+        "f" * 64: sources.Read(None, None, [(None, None)], [(SECOND, 5_000)], None),
+    }
+    got = {t.txid: t for t in sources.effects(txs, 900_009, {FIRST, SECOND, CHANGE})}
+    sent = got["e" * 64]
+    assert (sent.net, sent.fee, sent.addresses) == (-20_001_000, 1_000, {FIRST, CHANGE})
+    assert sent.confirmedAt == dt.datetime.fromtimestamp(1_780_000_000, dt.UTC)
+    assert sent.confirmations == 10
+    got_in = got["f" * 64]
+    assert (got_in.net, got_in.fee, got_in.confirmations, got_in.confirmedAt) == (
+        5_000, 0, None, None,
+    )  # fmt: skip
+    # A wallet the transaction does not touch sees none of it.
+    assert sources.effects(txs, 900_009, {"1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"}) == []
 
 
 def test_an_answer_a_read_cant_use_is_the_wallets_reported_failure(server, jane, monkeypatch):
-    """S1.6.2.5: a source's answer that can't be read fails that wallet's read as its own
+    """S1.6.2.5: a source's answer Courier could not read fails that wallet's read as its own
     failure: Check now says so, and the hourly read reports it, never a server error."""
-    answer = _electrum_answers()
+    from moolakata.courier.client import CourierError
 
-    def short(method, *params):
-        out = answer(method, *params)
-        return "02000000" if method == "blockchain.transaction.get" else out
+    def unread(self, body, read_seconds=None):
+        message = "The Electrum server's answer could not be read (ValueError)."
+        raise sources._refused(CourierError("source-failed", message, 403))
 
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
-    monkeypatch.setattr(sync, "source", lambda srv, s: _electrum(Wire(short)))
+    monkeypatch.setattr(sources.CourierSource, "_call", unread)
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
     assert r.status_code == 502 and r.json()["code"] == "source-failed", r.text
     assert "could not be read" in r.json()["detail"] and FIRST not in r.text
@@ -645,17 +504,14 @@ def test_an_answer_a_read_cant_use_is_the_wallets_reported_failure(server, jane,
         sync.sync_all(server)
 
 
-class Node(sources.BitcoinNode):
-    """A Bitcoin node as its wallets keep it: each named wallet's descriptors, made once."""
+def _node(monkeypatch, wallets: dict[str, list]) -> None:
+    """A Bitcoin node through Courier: each named wallet's addresses, as they were sent."""
 
-    def __init__(self, wallets: dict[str, list]):
-        self.wallets = wallets
+    def call(self, body, read_seconds=None):
+        wallets.setdefault(body["source"]["wallet"], []).extend(body["addresses"])
+        return {"height": 919_402, "addresses": {}, "transactions": {}}
 
-    def wallet(self, name, wanted):
-        self.wallets.setdefault(name, []).extend(d for d, _ in wanted)
-
-    def history_of(self, name):
-        return [], set()
+    monkeypatch.setattr(sources.CourierSource, "_call", call)
 
 
 def test_each_wallets_bitcoin_node_wallet_has_a_random_name_kept_with_it(
@@ -666,15 +522,18 @@ def test_each_wallets_bitcoin_node_wallet_has_a_random_name_kept_with_it(
     restart."""
     import re
 
+    from test_bitcoin_sync import _node_settings
+
     from moolakata.app import Server
     from moolakata.store.maintenance import open_store
 
+    _node_settings(server)
     one = new_account(jane, name="One", type="crypto-wallet")
     two = new_account(jane, name="Two", type="crypto-wallet")
     saved(wallet(jane, one["id"], ZPUB))
     saved(wallet(jane, two["id"], FIRST))
     node: dict[str, list] = {}
-    monkeypatch.setattr(sync, "source", lambda srv, s: Node(node))
+    _node(monkeypatch, node)
     sync.sync_account(server, one["id"])
     sync.sync_account(server, two["id"])
     names = list(node)
@@ -688,7 +547,8 @@ def test_each_wallets_bitcoin_node_wallet_has_a_random_name_kept_with_it(
     sync.sync_account(again, one["id"])
     sync.sync_account(again, two["id"])
     assert list(node) == names
-    assert len(node[names[0]]) == 2 + 2 + 2, "the zpub's two chains twice, then the xpub's"
+    assert len(node[names[0]]) == 40 + 40 + 40, "the zpub's two chains twice, then the xpub's"
+    assert node[names[1]] == [FIRST, FIRST]
     again.db.dispose()
 
 
@@ -721,23 +581,13 @@ def test_no_two_accounts_share_a_bitcoin_node_wallet(server, jane):
 
 
 def test_a_wallet_with_no_keys_ever_has_no_bitcoin_node_wallet(server, jane, monkeypatch):
+    from test_bitcoin_sync import _node_settings
+
+    _node_settings(server)
     w = new_account(jane, name="Empty", type="crypto-wallet")
     node: dict[str, list] = {}
-    monkeypatch.setattr(sync, "source", lambda srv, s: Node(node))
+    _node(monkeypatch, node)
     assert sync.sync_account(server, w["id"]).made == 0 and node == {}
-
-
-def test_a_bitcoin_node_gets_the_keys_as_watch_only_descriptors():
-    from moolakata.store.entities.accounts import WalletKey
-
-    k = WalletKey(id="WKey_x", accountId="a", kind="xpub", value=ZPUB, script="p2wpkh")
-    (recv, top), (chg, _) = sources.descriptors(k, 24)
-    assert recv.startswith("wpkh(xpub6") and recv.endswith("/0/*)") and top == 24
-    assert chg.endswith("/1/*)")
-    y = WalletKey(id="WKey_y", accountId="a", kind="xpub", value=YPUB, script="p2sh-p2wpkh")
-    assert sources.descriptors(y, 3)[0][0].startswith("sh(wpkh(xpub")
-    a = WalletKey(id="WKey_z", accountId="a", kind="address", value=FIRST, script="p2wpkh")
-    assert sources.descriptors(a, None) == [(f"addr({FIRST})", None)]
 
 
 def test_a_named_node_is_reachable_and_a_public_explorer_is_not_named():
@@ -748,7 +598,12 @@ def test_a_named_node_is_reachable_and_a_public_explorer_is_not_named():
     assert node.hosts() == (["umbrel.local"], ["umbrel.local"])
 
 
-def test_settings_bitcoin_keeps_the_password_secret_and_tests_the_source(server, admin_client):
+def test_settings_bitcoin_saves_the_node_and_leaves_its_password_to_courier(
+    server, admin_client, courier_job
+):
+    """S16.7, S19.6: the node's settings are saved as any; its password is no value the server
+    keeps, only a box sealed for Courier (a typed one is refused); Test asks Courier for the
+    chain's height."""
     c = admin_client
     r = save_settings(
         c,
@@ -760,28 +615,27 @@ def test_settings_bitcoin_keeps_the_password_secret_and_tests_the_source(server,
     )
     assert r.status_code == 200, r.text
     r = save_settings(c, {"bitcoinPassword": "rpc-pass-1"})
-    assert r.status_code == 200 and "rpc-pass-1" not in r.text
+    assert (r.status_code, r.json()["errors"][0]["code"]) == (422, "box-invalid"), r.text
     v = c.get("/ui/api/settings/bitcoin").json()
-    assert v["password"]["setBy"] and "rpc-pass-1" not in str(v)
+    assert "password" not in v and v["courier"] is True
     with server.db.read(unscoped="test") as s:
-        cfg = sync.config(s, server.keys.secrets)
-    assert (cfg.kind, cfg.host, cfg.port, cfg.password) == (
-        "bitcoinNode",
-        "192.168.1.20",
-        8332,
-        "rpc-pass-1",
-    )
+        cfg = sync.config(s)
+    assert (cfg.kind, cfg.host, cfg.port) == ("bitcoinNode", "192.168.1.20", 8332)
     bad = save_settings(c, {"bitcoinSource": "infura"})
     assert bad.status_code == 422
     stub = save_settings(c, {"bitcoinSource": "stub"})
     assert stub.status_code == 422, "the stub is dev mode's"
     server.config = dataclasses.replace(server.config, stubs=True)
+    assert save_settings(c, {"bitcoinSource": "stub"}).status_code == 200
     r = c.post("/ui/api/settings/bitcoin/test")
     assert r.status_code == 200, r.text
     assert r.json()["answer"] == "The stub source answered: block 919,402"
-    # A new host clears the password, so it is never sent there (S16.7).
-    assert save_settings(c, {"bitcoinNodeHost": "192.168.1.30"}).status_code == 200
-    assert c.get("/ui/api/settings/bitcoin").json()["password"] is None
+    assert courier_job[-1] == {"source": courier_job[-1]["source"], "test": True}
+    # A node out of Courier's reach: Test says what failed, in Courier's words.
+    assert save_settings(c, {"bitcoinSource": "electrum"}).status_code == 200
+    r = c.post("/ui/api/settings/bitcoin/test")
+    assert (r.status_code, r.json()["code"]) == (502, "source-failed"), r.text
+    assert "192.168.1.20" in r.json()["detail"]
 
 
 # ---------- the rest (S1.6.2.4, S1.6.2.7, S1.7.1)
@@ -867,14 +721,14 @@ def test_a_transaction_that_leaves_the_chain_is_marked_and_kept_or_deleted(
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
     fake = Fake(keys.extended(ZPUB).address(0, 19))
-    monkeypatch.setattr(sync, "source", lambda srv, s: fake)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: fake)
     jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
 
     class Reorged(Fake):
         def history(self, addresses):
             return [t for t in super().history(addresses) if t.txid != "a" * 64]
 
-    monkeypatch.setattr(sync, "source", lambda srv, s: Reorged(fake.far))
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Reorged(fake.far))
 
     def gone():
         jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
@@ -925,7 +779,7 @@ def test_a_used_address_another_key_holds_counts_for_the_keys_gap(server, jane, 
 
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], f"{FIRST}\n{ZPUB}"))
-    monkeypatch.setattr(sync, "source", lambda srv, s: Used())
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Used())
     v = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync").json()["wallet"]
     assert v["used"] == 1
     assert v["watched"] == 41, "receive 0 used: receive 1 to 20 past it, change 0 to 19"
@@ -1085,7 +939,7 @@ def test_taking_a_key_out_never_marks_its_transactions_off_the_chain(server, jan
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
     fake = Fake(keys.extended(ZPUB).address(0, 19))
-    monkeypatch.setattr(sync, "source", lambda srv, s: fake)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: fake)
     assert sync.sync_account(server, w["id"]).made == 3
     saved(wallet(jane, w["id"], YPUB))
     sync.sync_account(server, w["id"])
@@ -1098,7 +952,7 @@ def test_taking_a_key_out_never_marks_its_transactions_off_the_chain(server, jan
         def history(self, addresses):
             return [t for t in super().history(addresses) if t.txid != "a" * 64]
 
-    monkeypatch.setattr(sync, "source", lambda srv, s: Reorged(fake.far))
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Reorged(fake.far))
     sync.sync_account(server, w["id"])  # a miss while unread is no miss
     saved(wallet(jane, w["id"], ZPUB))
     sync.sync_account(server, w["id"])
@@ -1144,7 +998,7 @@ def test_no_transaction_still_on_the_chain_is_ever_marked_whatever_keys_come_and
         deep("3" * 64, T1, 3_000, 0, {TYPED}),
         deep("4" * 64, T2, 4_000, 0, {r0, TYPED}),
     ])  # fmt: skip
-    monkeypatch.setattr(sync, "source", lambda srv, s: chain)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: chain)
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     live = [ZPUB, TYPED]
     saved(wallet(jane, w["id"], "\n".join(live)))
@@ -1207,7 +1061,7 @@ def test_a_transfer_between_two_wallets_is_linked_to_each_ones_own_keys(server, 
     to its own wallet's keys only, so taking a key out of one never judges the other's."""
     r0 = keys.extended(ZPUB).address(0, 0)
     chain = Chain([deep("5" * 64, T1, 1_000, 0, {r0, TYPED})])
-    monkeypatch.setattr(sync, "source", lambda srv, s: chain)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: chain)
     hot = new_account(jane, name="Hot wallet", type="crypto-wallet")
     cold = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, hot["id"], ZPUB))
@@ -1229,7 +1083,7 @@ def test_a_deleted_link_brings_a_transaction_no_key(server, jane, monkeypatch):
 
     r0 = keys.extended(ZPUB).address(0, 0)
     chain = Chain([deep("6" * 64, T1, 1_000, 0, {r0})])
-    monkeypatch.setattr(sync, "source", lambda srv, s: chain)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: chain)
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
     sync.sync_account(server, w["id"])
@@ -1253,7 +1107,7 @@ def test_a_read_judges_only_its_own_wallets_live_transactions(server, jane, monk
     r0 = keys.extended(ZPUB).address(0, 0)
     chain = Chain([deep("7" * 64, T1, 1_000, 0, {TYPED}),
                    deep("8" * 64, T1, 2_000, 0, {r0})])  # fmt: skip
-    monkeypatch.setattr(sync, "source", lambda srv, s: chain)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: chain)
     hot = new_account(jane, name="Hot wallet", type="crypto-wallet")
     cold = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, hot["id"], ZPUB))
@@ -1287,7 +1141,7 @@ def test_a_kept_transaction_leaves_the_others_judged(server, jane, monkeypatch):
     r0 = keys.extended(ZPUB).address(0, 0)
     chain = Chain([deep("1" * 64, T1, 1_000, 0, {r0}),
                    deep("2" * 64, T2, 2_000, 0, {r0})])  # fmt: skip
-    monkeypatch.setattr(sync, "source", lambda srv, s: chain)
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: chain)
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
     sync.sync_account(server, w["id"])
@@ -1349,7 +1203,7 @@ def test_an_address_used_in_another_wallet_never_moves_this_ones_gap(server, jan
 
     hot = new_account(jane, name="Hot", type="crypto-wallet")
     saved(wallet(jane, hot["id"], far))
-    monkeypatch.setattr(sync, "source", lambda srv, s: Used())
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Used())
     assert jane.post(f"/ui/api/accounts/{hot['id']}/wallet/sync").json()["wallet"]["used"] == 1
     cold = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, cold["id"], ZPUB))
@@ -1487,7 +1341,7 @@ class Paid:
 def _synced(jane, monkeypatch, text: str) -> tuple[str, dict]:
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], text))
-    monkeypatch.setattr(sync, "source", lambda srv, s: Paid())
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Paid())
     r = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync")
     assert r.status_code == 200, r.text
     return w["id"], r.json()["wallet"]
@@ -1506,7 +1360,7 @@ def test_a_wallet_holds_its_bitcoin_in_whole_sats_never_another_coin_or_a_share_
     w = new_account(jane, name="Cold storage", type="crypto-wallet")
     saved(wallet(jane, w["id"], ZPUB))
     assert jane.get(f"/ui/api/accounts/{w['id']}/wallet").json()["balanceSats"] == 0
-    monkeypatch.setattr(sync, "source", lambda srv, s: Paid())
+    monkeypatch.setattr(sync, "source", lambda srv, s, a=None: Paid())
     v = jane.post(f"/ui/api/accounts/{w['id']}/wallet/sync").json()["wallet"]
     assert v["balanceSats"] == 250_000_000, "2.5 BTC"
 

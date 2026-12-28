@@ -244,10 +244,10 @@ def test_a_copy_whose_release_cant_run_says_whats_missing(server, setup):  # noq
     r = jane.get(f"/ui/api/linked/{link_id}/items")
     assert r.status_code == 409, r.text
     assert r.json()["code"] == "cant-show"
-    assert "allow downloads in Settings › Linked Servers" in r.text
+    assert "allow downloads or upload it in Settings › Linked Servers" in r.text
     st = jane.get(f"/ui/api/linked/{link_id}").json()
     assert st["release"] == "1.6.0"
-    assert st["releaseMissing"] == "allow downloads in Settings › Linked Servers"
+    assert st["releaseMissing"] == "allow downloads or upload it in Settings › Linked Servers"
 
 
 def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # noqa: F811
@@ -307,7 +307,7 @@ def test_opening_the_copy_in_its_worker_waits_for_a_release_and_an_unlock(server
         workers.opened(server, _link(server, link_id))
     assert (e.value.code, e.value.message) == (
         "cant-show",
-        "allow downloads in Settings › Linked Servers",
+        "allow downloads or upload it in Settings › Linked Servers",
     )
 
 
@@ -335,7 +335,7 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     assert look().state == workers.UNPUBLISHED
     _set(server, link_id, peerVersion="1.6.0")
     assert look().state == workers.NO_CONSENT
-    assert look().missing() == "allow downloads in Settings › Linked Servers"
+    assert look().missing() == "allow downloads or upload it in Settings › Linked Servers"
     _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
     assert look().state == workers.DOWNLOADING
     catalog.fetches(dated).failed["1.6.0"] = "its attestation is missing"
@@ -466,7 +466,10 @@ def test_allow_downloads_is_given_once_per_link_and_fetches_at_once(server, setu
     assert _link(server, link_id).downloadsAllowedAt == first, "given once"
     feed = [x["text"] for x in admin.get("/ui/api/activity").json()["items"]]
     assert feed.count("Ada Admin allowed downloads of the releases doe-parents runs") == 1, feed
-    assert "github.com" in server.guard.snapshot()[0], "GitHub may be reached now"
+    assert "github.com" not in server.guard.snapshot()[0], "Courier reaches GitHub, not the server"
+    hosts = admin.get("/ui/api/settings/courier").json()["hosts"]
+    assert {h["host"] for h in hosts} >= {"api.github.com", "github.com"}, "listed as Courier's"
+    assert {h["section"] for h in hosts} == {"links"}
     assert admin.post("/ui/api/settings/links/Link_nope/downloads").status_code == 404
 
 

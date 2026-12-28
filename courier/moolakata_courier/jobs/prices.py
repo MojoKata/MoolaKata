@@ -88,13 +88,14 @@ def _key(c, provider: type[Provider]) -> str | None:
             "needs-credential",
             f"{provider.label} needs its API key: set it in Settings › Prices.",
             host=host,
+            bound=None,
         )
     if held.host != host:
         raise Refused(
             "needs-credential",
             f"{provider.label}'s key is set for {held.host}: enter it again for {host}.",
             host=host,
-            boundTo=held.host,
+            bound=held.host,
         )
     return held.value
 

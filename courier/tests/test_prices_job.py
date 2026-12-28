@@ -190,7 +190,7 @@ def test_a_key_is_sent_only_to_the_host_it_is_bound_to(courier, ready, monkeypat
     assert out["message"] == (
         "Tiingo's key is set for api.tiingo.example: enter it again for api.tiingo.com."
     )
-    assert out["boundTo"] == "api.tiingo.example" and o.asked == []
+    assert out["bound"] == "api.tiingo.example" and o.asked == []
     assert courier.last["prices"]["outcome"] == "needs-credential"
 
 

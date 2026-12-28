@@ -170,8 +170,8 @@ def test_the_call_names_the_source_what_is_wanted_and_each_symbol_with_its_days(
 ):
     calls = []
 
-    def call(srv, peer, name, body, wait=None):
-        calls.append((name, body, wait, peer.address))
+    def call(srv, peer, name, body, read_seconds=None):
+        calls.append((name, body, read_seconds, peer.address))
         return answer(entry(prices=closes(("2026-10-13", "250")))), None
 
     monkeypatch.setattr(via_courier.client, "call", call)
@@ -187,7 +187,7 @@ def test_the_call_names_the_source_what_is_wanted_and_each_symbol_with_its_days(
     calls.clear()
     monkeypatch.setattr(
         via_courier.client, "call",
-        lambda srv, peer, name, body, wait=None: calls.append(body) or (
+        lambda srv, peer, name, body, read_seconds=None: calls.append(body) or (
             answer(entry(symbol="BTC", cls="crypto", outcome="no-close"), source="coinbase",
                    want="quote"), None),
     )  # fmt: skip

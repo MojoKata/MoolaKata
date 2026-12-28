@@ -13,6 +13,7 @@ import { Dialog } from '../kit/dialog.js';
 import { errAt, Field, FormError, Input } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { Attention, StatePill } from '../kit/state.js';
+import { credentialState } from './courier-credential.js';
 import { toast } from '../kit/toast.js';
 import { saveNow } from './draft-form.js';
 import { useDialogGuide } from './help.js';
@@ -43,50 +44,34 @@ export function CourierState({ courier }) {
   `;
 }
 
-/** Why Courier did not take the last key sealed, by its code (courier-protocol.md §7). */
-const REFUSED = {
-  'box-unopened': 'Courier could not open it: it was sealed for another Courier. Set it again.',
-  'credential-older': 'Courier holds a key sealed after this one.',
-  'credential-invalid': 'Courier did not take it: set it again.',
-};
-
 /**
- * A source's key in Settings › Prices (S4.2.3, S19.6.2): none needed; set, with when, by whom
- * and the one host it is sealed for, in its tooltip; waiting for Courier to take it; refused by
- * Courier; or not set. Set Key is off, with why, until a Courier is confirmed.
+ * A source's key in Settings › Prices (S4.2.3, S19.6.2), in the state every credential of
+ * Courier's shows (`credentialState`): set, with when, by whom and the one host it is sealed
+ * for, in its tooltip; waiting for Courier to take it; refused by Courier; or, none set, Set
+ * Key. Set Key is off, with why, until a Courier is confirmed; none is needed for a source with
+ * no key.
  * @param {{ src: any, courier: string, fmt: import('../kit/formats.js').Fmt,
  *   setKey: () => void }} p
  */
 export function KeyCell({ src, courier, fmt, setKey }) {
   if (!src.needsKey) return html`<span class="small dim">none needed</span>`;
-  const k = src.key;
   const ready = courier === 'ready';
   const off = ready ? undefined : 'Pair and confirm Courier first: Settings › Courier.';
-  const change = html`
-    <button type="button" class="linklike small" disabled=${!ready}
-      data-tip=${off} onClick=${setKey}>change</button>
-  `;
-  if (!k) {
+  if (!src.key) {
     return html`<span class="small"><button type="button" class="btn sm" disabled=${!ready}
       data-tip=${off} onClick=${setKey}>Set Key</button></span>`;
   }
-  const by = `${fmt.moment(k.sealedAt)} by ${k.sealedBy}`;
-  if (k.waiting) {
-    return html`<span class="small"><${StatePill} tone="info" why=${`Sealed ${by} for ${k.host} only: waiting for Courier to take it.`}>waiting</${StatePill}>
-      ${change}</span>`;
-  }
-  const set = k.setAt
-    ? `set ${fmt.moment(k.setAt)} by ${k.setBy || k.sealedBy} · sealed for ${k.host} only`
-    : '';
-  if (k.problem) {
-    const why = /** @type {{ [code: string]: string }} */ (REFUSED)[k.problem] ||
-      REFUSED['credential-invalid'];
-    return html`<span class="small"><${StatePill} tone="bad" why=${
-      set ? `${why} The key ${set} is still used.` : why
-    }>refused</${StatePill}> ${change}</span>`;
-  }
-  return html`<span class="small"><span class="pill ok" tabindex="0" data-tip=${set}><${Icon}
-    name="lock" /> set</span> ${change}</span>`;
+  const state = credentialState(src.key, src.keyHost, (/** @type {any} */ t) => fmt.moment(t));
+  return html`
+    <span
+      class="small"><${StatePill} tone=${state.tone} why=${state.why}>${state.tone === 'ok'
+        ? html`
+          <${Icon} name="lock" />
+        `
+        : null}${state
+        .pill}</${StatePill}> <button type="button" class="linklike small" disabled=${!ready}
+        data-tip=${off} onClick=${setKey}>change</button></span>
+  `;
 }
 
 /** The key as a source gives it (R3.11): what a paste carries around it is trimmed. */

@@ -2166,6 +2166,10 @@
             ],
             "title": "Certificateoffered"
           },
+          "courier": {
+            "title": "Courier",
+            "type": "boolean"
+          },
           "lastError": {
             "anyOf": [
               {
@@ -2189,23 +2193,13 @@
             ],
             "title": "Lastrun"
           },
-          "password": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SecretSet"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "wallets": {
             "title": "Wallets",
             "type": "integer"
           }
         },
         "required": [
-          "password",
+          "courier",
           "wallets",
           "lastRun",
           "lastError",
@@ -5404,6 +5398,16 @@
       "CopyState": {
         "additionalProperties": false,
         "properties": {
+          "devBuild": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevBuildOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hasKey": {
             "title": "Haskey",
             "type": "boolean"
@@ -6473,6 +6477,27 @@
           "via": "bookId"
         },
         "x-entity": "TxDep"
+      },
+      "DevBuildOut": {
+        "additionalProperties": false,
+        "description": "A dev build uploaded for a linked copy (S11.10.2.3): who uploaded it, and when.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "at"
+        ],
+        "title": "DevBuildOut",
+        "type": "object"
       },
       "DocumentOut": {
         "additionalProperties": false,
@@ -21880,6 +21905,9 @@
               "answer-invalid",
               "answer-unsigned",
               "assumption-invalid",
+              "attestation-invalid",
+              "attestation-missing",
+              "attestation-refused",
               "avatar-invalid",
               "bad-credentials",
               "bad-signature",
@@ -21900,6 +21928,11 @@
               "budget-twice",
               "budget-unknown",
               "built-on-invalid",
+              "bundle-arch",
+              "bundle-invalid",
+              "bundle-release",
+              "bundle-too-large",
+              "bundle-unusable",
               "busy",
               "cadence-invalid",
               "cannot-join",
@@ -21952,6 +21985,7 @@
               "counted-fixed",
               "counted-set",
               "counting-invalid",
+              "courier-not-paired",
               "courier-refused",
               "coverage-invalid",
               "cursor-invalid",
@@ -22157,6 +22191,7 @@
               "name-taken",
               "name-too-long",
               "no-address",
+              "no-arch",
               "no-beneficiary",
               "no-certificate",
               "no-connector",
@@ -22216,6 +22251,7 @@
               "overspend-invalid",
               "owed-by-too-long",
               "own-profile",
+              "own-release",
               "owner-counts",
               "owner-only",
               "owner-only-sharing",
@@ -22324,6 +22360,10 @@
               "reimbursable-twice",
               "relation-invalid",
               "relationship-exists",
+              "release-moved",
+              "release-not-published",
+              "release-published",
+              "release-unknown",
               "replayed",
               "reserve-unknown",
               "result-invalid",
@@ -22452,6 +22492,7 @@
               "until-invalid",
               "until-too-late",
               "upload-gone",
+              "upload-under-way",
               "uploads-busy",
               "uploads-in-flight",
               "user-delete",
@@ -22559,6 +22600,9 @@
                   "answer-invalid",
                   "answer-unsigned",
                   "assumption-invalid",
+                  "attestation-invalid",
+                  "attestation-missing",
+                  "attestation-refused",
                   "avatar-invalid",
                   "bad-credentials",
                   "bad-signature",
@@ -22579,6 +22623,11 @@
                   "budget-twice",
                   "budget-unknown",
                   "built-on-invalid",
+                  "bundle-arch",
+                  "bundle-invalid",
+                  "bundle-release",
+                  "bundle-too-large",
+                  "bundle-unusable",
                   "busy",
                   "cadence-invalid",
                   "cannot-join",
@@ -22631,6 +22680,7 @@
                   "counted-fixed",
                   "counted-set",
                   "counting-invalid",
+                  "courier-not-paired",
                   "courier-refused",
                   "coverage-invalid",
                   "cursor-invalid",
@@ -22836,6 +22886,7 @@
                   "name-taken",
                   "name-too-long",
                   "no-address",
+                  "no-arch",
                   "no-beneficiary",
                   "no-certificate",
                   "no-connector",
@@ -22895,6 +22946,7 @@
                   "overspend-invalid",
                   "owed-by-too-long",
                   "own-profile",
+                  "own-release",
                   "owner-counts",
                   "owner-only",
                   "owner-only-sharing",
@@ -23003,6 +23055,10 @@
                   "reimbursable-twice",
                   "relation-invalid",
                   "relationship-exists",
+                  "release-moved",
+                  "release-not-published",
+                  "release-published",
+                  "release-unknown",
                   "replayed",
                   "reserve-unknown",
                   "result-invalid",
@@ -23131,6 +23187,7 @@
                   "until-invalid",
                   "until-too-late",
                   "upload-gone",
+                  "upload-under-way",
                   "uploads-busy",
                   "uploads-in-flight",
                   "user-delete",
@@ -25852,6 +25909,55 @@
           "who": "code"
         },
         "x-entity": "Rltn"
+      },
+      "ReleaseUploadIn": {
+        "additionalProperties": false,
+        "description": "Upload Release… begun (S11.7.4): a dev build (with no attestation), or a published\nrelease's attestation, the text of its `.sigstore.json` file.",
+        "properties": {
+          "attestation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attestation"
+          },
+          "dev": {
+            "default": false,
+            "title": "Dev",
+            "type": "boolean"
+          }
+        },
+        "title": "ReleaseUploadIn",
+        "type": "object"
+      },
+      "ReleaseUploadOut": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "expiresAt"
+        ],
+        "title": "ReleaseUploadOut",
+        "type": "object"
       },
       "Replaced": {
         "additionalProperties": false,
@@ -32449,6 +32555,10 @@
             "title": "Version",
             "type": "integer"
           },
+          "waitsForCourier": {
+            "title": "Waitsforcourier",
+            "type": "boolean"
+          },
           "watched": {
             "title": "Watched",
             "type": "integer"
@@ -32461,6 +32571,7 @@
           "used",
           "balanceSats",
           "checkedAt",
+          "waitsForCourier",
           "version"
         ],
         "title": "WalletView",
@@ -33521,6 +33632,16 @@
         "additionalProperties": false,
         "description": "The link's copy (S11.7): its access key, size, and whether it is unlocked.",
         "properties": {
+          "devBuild": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevBuildOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "downloadsAllowed": {
             "default": false,
             "title": "Downloadsallowed",
@@ -43820,7 +43941,7 @@
     },
     "/ui/api/settings/bitcoin/test": {
       "post": {
-        "description": "Ask the saved explorer or node for the chain's height, and say what failed.",
+        "description": "Ask the saved explorer or node, through Courier, for the chain's height, and say what\nfailed (S1.6.2.5, S19.7.2).",
         "operationId": "bitcoin_test_ui_api_settings_bitcoin_test_post",
         "responses": {
           "200": {
@@ -44851,7 +44972,7 @@
     },
     "/ui/api/settings/links/{link_id}/downloads": {
       "post": {
-        "description": "Allow Downloads (S11.10.2): this server may fetch the peer's releases from GitHub for\nits copy's worker, once for the link, covering its later releases until the link ends; the\none it runs now is fetched at once (S11.10.3).",
+        "description": "Allow Downloads (S11.10.2.1): Courier may fetch the peer's releases from GitHub for its\ncopy's worker, once for the link, covering its later releases until the link ends; the one\nit runs now is fetched at once (S11.10.3).",
         "operationId": "allow_downloads_ui_api_settings_links__link_id__downloads_post",
         "parameters": [
           {
@@ -45055,6 +45176,121 @@
           }
         },
         "summary": "Pull Now",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/ui/api/settings/links/{link_id}/release-uploads": {
+      "post": {
+        "description": "Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its attestation\nchecked for its shape and kept until its bundle arrives; for a dev build, after its\nconfirmation, the password again (S11.10.2.3, S13.7.2).",
+        "operationId": "start_release_upload_ui_api_settings_links__link_id__release_uploads_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "title": "Link Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseUploadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseUploadOut"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Location": {
+                "description": "Where what was made is read: its own path, or the list or record that holds it. Left out when nothing reads it.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Start Release Upload",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/ui/api/settings/links/{link_id}/release-uploads/{upload_id}/bundle": {
+      "post": {
+        "description": "The bundle of an upload begun, as the request's body, written to the link's own folder\nas it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download\nis for a published release, for this link's copy alone for a dev build (S11.10.2.2,\nS11.10.2.3).",
+        "operationId": "upload_release_bundle_ui_api_settings_links__link_id__release_uploads__upload_id__bundle_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "title": "Link Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/moolakata__ui__links__LinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Upload Release Bundle",
         "tags": [
           "links"
         ]

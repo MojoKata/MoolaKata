@@ -1,15 +1,17 @@
 """Mocks of the bitcoin backends (docs/test-plan.md): a fake Esplora, Electrum server and
-Bitcoin node (Bitcoin Core's RPC) speaking the subset MoolaKata uses (bitcoin/sources.py),
-over real sockets, so the code that talks to a node can be tried without one, and the manual
-test plan's T1–T4 have a rehearsal. One small chain stands behind all three: the dev seed's
-wallet (the public BIP84 test key) funded at its first address, part of it spent with change,
-and a later receive past the first gap.
+Bitcoin node (Bitcoin Core's RPC) speaking the subset MoolaKata Courier's bitcoin job uses
+(courier/moolakata_courier/jobs/bitcoin.py), over real sockets, so the code that talks to a node
+can be tried without one, and the manual test plan's T1–T4 have a rehearsal. One small chain
+stands behind all three: the dev seed's wallet (the public BIP84 test key) funded at its first
+address, part of it spent with change, and a later receive past the first gap.
 
     python -m moolakata.dev.mocks [--esplora PORT] [--electrum PORT] [--bitcoin-node PORT] [--tls]
+        [--listen ADDRESS]
 
-Point Settings › Bitcoin at them: Esplora at `http://<host>:PORT/api`, an Electrum server at
-`<host>:PORT` (its certificate's fingerprint is printed), a Bitcoin node at `<host>:PORT`
-with any RPC user and password.
+Courier reads them, and never on the loopback (S19.3.4): run them with `--listen` and an address
+of this machine's on its network, and point Settings › Bitcoin at that: Esplora at
+`http://<host>:PORT/api`, an Electrum server at `<host>:PORT` (its certificate's fingerprint is
+printed), a Bitcoin node at `<host>:PORT` with any RPC user and password.
 """
 
 import argparse
@@ -45,7 +47,10 @@ def _raw(ins, outs) -> bytes:
 
 
 def _txid(raw: bytes) -> str:
-    return hashlib.sha256(hashlib.sha256(raw).digest()).digest()[::-1].hex()
+    """Its id, as bitcoin makes it: the hash of the transaction without its segwit marker,
+    flag and witness (one empty witness for each input, `_raw`)."""
+    stripped = raw[:4] + raw[6 : len(raw) - 4 - raw[6]] + raw[-4:]
+    return hashlib.sha256(hashlib.sha256(stripped).digest()).digest()[::-1].hex()
 
 
 class Chain:
@@ -107,39 +112,89 @@ class Chain:
     def header(self, height: int) -> bytes:
         return bytes(68) + self.time.get(height, 1_700_000_000).to_bytes(4, "little") + bytes(8)
 
-    def node_entries(self) -> list[dict]:
+    def _touches(self, txid: str, watched: set[str]) -> tuple[bool, bool]:
+        """Whether a transaction pays one of the watched addresses or spends from one, and
+        whether every input it spends is one of theirs."""
+        ins, outs = _parse(self.raw[txid])
+        paid = any(keys.address_of_script(s) in watched for s, _ in outs)
+        spends = [
+            keys.address_of_script(_parse(self.raw[p])[1][i][0]) in watched
+            for p, i in ins
+            if p != "00" * 32
+        ]
+        return paid or any(spends), bool(spends) and all(spends)
+
+    def node_entries(self, watched: set[str]) -> list[dict]:
+        """listtransactions for a wallet watching these addresses: an entry per transaction
+        of theirs, as Bitcoin Core lists one (a receive or a send)."""
         out = []
-        for a, txids in self.by_address.items():
-            for txid in txids:
-                ins, outs = _parse(self.raw[txid])
-                mine_out = sum(v for s, v in outs if keys.address_of_script(s) == a)
-                spent = sum(
-                    _parse(self.raw[p])[1][i][1]
-                    for p, i in ins
-                    if p != "00" * 32 and keys.address_of_script(_parse(self.raw[p])[1][i][0]) == a
-                )
-                h = self.height[txid]
-                base = {
+        for txid in self.raw:
+            touched, _ = self._touches(txid, watched)
+            if not touched:
+                continue
+            h = self.height[txid]
+            out.append(
+                {
                     "txid": txid,
-                    "address": a,
+                    "category": "receive",
+                    "blockheight": h,
                     "blocktime": self.time[h],
                     "confirmations": TIP - h + 1,
                 }
-                if mine_out:
-                    out.append({**base, "category": "receive", "amount": mine_out / SAT})
-                if spent:
-                    fee = spent - sum(v for _, v in outs)
-                    sent = sum(v for s, v in outs if keys.address_of_script(s) != a)
-                    out.append(
-                        {**base, "category": "send", "amount": -sent / SAT, "fee": -fee / SAT}
-                    )
+            )
+        return out
+
+    def node_transaction(self, txid: str, watched: set[str]) -> dict | None:
+        """gettransaction, verbose: a wallet transaction decoded, its fee when every input was
+        the wallet's; None for one the wallet does not hold."""
+        if txid not in self.raw or not self._touches(txid, watched)[0]:
+            return None
+        ins, outs = _parse(self.raw[txid])
+        vin = [{"coinbase": "00"} if p == "00" * 32 else {"txid": p, "vout": i} for p, i in ins]
+        vout = [
+            {"value": v / SAT, "n": n, "scriptPubKey": {"address": keys.address_of_script(s)}}
+            for n, (s, v) in enumerate(outs)
+        ]
+        h = self.height[txid]
+        out = {
+            "txid": txid,
+            "blockheight": h,
+            "blocktime": self.time[h],
+            "confirmations": TIP - h + 1,
+            "decoded": {"txid": txid, "vin": vin, "vout": vout},
+        }
+        if self._touches(txid, watched)[1]:
+            spent = sum(_parse(self.raw[p])[1][i][1] for p, i in ins)
+            out["fee"] = -(spent - sum(v for _, v in outs)) / SAT
         return out
 
 
-def _parse(raw: bytes):
-    from ..bitcoin.sources import parse_tx
+def _varint(f) -> int:
+    n = f.read(1)[0]
+    if n < 0xFD:
+        return n
+    return int.from_bytes(f.read({0xFD: 2, 0xFE: 4, 0xFF: 8}[n]), "little")
 
-    return parse_tx(raw)
+
+def _parse(raw: bytes) -> tuple[list[tuple[str, int]], list[tuple[bytes, int]]]:
+    """A raw transaction of the mock chain's own: its inputs (txid, index) and outputs (script,
+    sats). The mock reads only what it made."""
+    import io
+
+    f = io.BytesIO(raw)
+    f.read(6)  # the version, and the segwit marker and flag every one of them has
+    ins = []
+    for _ in range(_varint(f)):
+        txid = f.read(32)[::-1].hex()
+        idx = int.from_bytes(f.read(4), "little")
+        f.read(_varint(f))
+        f.read(4)
+        ins.append((txid, idx))
+    outs = []
+    for _ in range(_varint(f)):
+        value = int.from_bytes(f.read(8), "little")
+        outs.append((f.read(_varint(f)), value))
+    return ins, outs
 
 
 # ---------- Esplora (HTTP)
@@ -283,6 +338,15 @@ class BitcoinNodeHandler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def _watched(self, wallet: str | None) -> set[str]:
+        """The addresses a wallet's `addr()` descriptors name (S1.6.2.3)."""
+        out = set()
+        for d in self.wallets.get(wallet, []):
+            desc = d["desc"].split("#")[0]
+            if desc.startswith("addr(") and desc.endswith(")"):
+                out.add(desc[5:-1])
+        return out
+
     def do_POST(self):
         if not self.headers.get("Authorization", "").startswith("Basic "):
             self.send_response(401)
@@ -305,19 +369,19 @@ class BitcoinNodeHandler(BaseHTTPRequestHandler):
         elif method == "createwallet":
             self.wallets[params[0]] = []
             result = {"name": params[0]}
-        elif method == "getdescriptorinfo":
-            result = {"descriptor": f"{params[0]}#mockchk", "checksum": "mockchk"}
         elif method == "listdescriptors":
             result = {"descriptors": self.wallets.get(wallet, [])}
         elif method == "importdescriptors":
             self.wallets.setdefault(wallet, []).extend(params[0])
             result = [{"success": True} for _ in params[0]]
         elif method == "listtransactions":
-            entries = c.node_entries()
+            entries = c.node_entries(self._watched(wallet))
             skip = int(params[2]) if len(params) > 2 else 0
             result = entries[skip : skip + int(params[1] if len(params) > 1 else 10)]
-        elif method == "listreceivedbyaddress":
-            result = [{"address": a, "amount": 0} for a in c.by_address]
+        elif method == "gettransaction":
+            result = c.node_transaction(params[0], self._watched(wallet))
+            if result is None:
+                error = {"code": -5, "message": "Invalid or non-wallet transaction id"}
         else:
             error = {"code": -32601, "message": f"unknown method {method}"}
         data = json.dumps({"result": result, "error": error, "id": req.get("id")}).encode()
@@ -331,17 +395,18 @@ class BitcoinNodeHandler(BaseHTTPRequestHandler):
 class Mocks:
     """The three servers on the ports asked for (0 for any free one), in threads."""
 
-    def __init__(self, esplora: int | None, electrum: int | None, node: int | None, tls=False):
+    def __init__(self, esplora: int | None, electrum: int | None, node: int | None, tls=False,
+                 listen: str = "127.0.0.1"):  # fmt: skip
         self.chain = Chain()
         self.esplora = self.electrum = self.node = None
         if esplora is not None:
             h = type("E", (EsploraHandler,), {"chain": self.chain})
-            self.esplora = ThreadingHTTPServer(("127.0.0.1", esplora), h)
+            self.esplora = ThreadingHTTPServer((listen, esplora), h)
         if electrum is not None:
-            self.electrum = ElectrumServer(("127.0.0.1", electrum), self.chain, tls)
+            self.electrum = ElectrumServer((listen, electrum), self.chain, tls)
         if node is not None:
             h = type("N", (BitcoinNodeHandler,), {"chain": self.chain, "wallets": {}})
-            self.node = ThreadingHTTPServer(("127.0.0.1", node), h)
+            self.node = ThreadingHTTPServer((listen, node), h)
         self.threads = [
             threading.Thread(target=s.serve_forever, daemon=True)
             for s in (self.esplora, self.electrum, self.node)
@@ -377,14 +442,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--electrum", type=int, default=50002)
     p.add_argument("--bitcoin-node", type=int, default=8332)
     p.add_argument("--tls", action="store_true", help="the Electrum server with TLS")
+    # Courier refuses the loopback whatever an admin types (S19.3.4): a dev Courier reaches
+    # the mocks at an address of this machine's on its network.
+    p.add_argument("--listen", default="127.0.0.1", help="the address to listen on")
     args = p.parse_args(argv)
-    m = Mocks(args.esplora, args.electrum, args.bitcoin_node, args.tls).start()
+    m = Mocks(args.esplora, args.electrum, args.bitcoin_node, args.tls, args.listen).start()
     ports = m.ports()
-    print(f"Esplora:      http://127.0.0.1:{ports['esplora']}/api")
-    print(f"Electrum:     127.0.0.1:{ports['electrum']}" + (" (TLS)" if args.tls else " (no TLS)"))
+    print(f"Esplora:      http://{args.listen}:{ports['esplora']}/api")
+    print(
+        f"Electrum:     {args.listen}:{ports['electrum']}" + (" (TLS)" if args.tls else " (no TLS)")
+    )
     if m.electrum.cert_sha256:
         print(f"  certificate SHA-256 {m.electrum.cert_sha256}")
-    print(f"Bitcoin node: 127.0.0.1:{ports['bitcoinNode']} (any RPC user and password)")
+    print(f"Bitcoin node: {args.listen}:{ports['bitcoinNode']} (any RPC user and password)")
     print(f"The wallet: {TEST_ZPUB}")
     try:
         threading.Event().wait()

@@ -161,22 +161,25 @@ async function deriveKey(shared, salt, label) {
 }
 
 /**
- * The moment a box for Courier is sealed, as the server names it back to Courier when it hands
- * the box over: whole seconds, in UTC, `2026-12-28T06:55:00+00:00`. Courier files a box only
- * when the time sealed in it is the one it is handed with (courier-protocol.md §5.2).
- * @param {number} [now] milliseconds
+ * When a box for Courier is sealed, in whole seconds of UTC (`2026-12-28T06:55:00+00:00`):
+ * Courier files a box only when the moment sealed in it is the one the server hands it over
+ * with, compared as moments, whatever form each writes it in (courier-protocol.md §5.2).
+ * @param {number} [now] milliseconds since the epoch
  */
 export function sealedAtNow(now = Date.now()) {
   return new Date(Math.floor(now / 1000) * 1000).toISOString().replace('.000Z', '+00:00');
 }
 
+/** A Courier whose sealing key is not signed by the Courier key an admin confirmed. */
+export class CourierKeyUnsigned extends Error {}
+
 /**
  * A credential sealed for Courier (S19.6.2), once its sealing key is checked against the
- * Courier key an admin confirmed, with the setting it is for, the host it may be sent to and
- * the time; the box and what names it, to send to the setting's route. The one way every
- * section that sets a credential of Courier's seals it: Settings › Prices, Email, Bitcoin.
- * @param {{ courierKey: string | null, sealingKey: string | null,
- *   sealingSignature: string | null }} courier Settings › Courier's view
+ * Courier key an admin confirmed, with the setting it is for, the one host it may be sent to
+ * and the time; the box and what names it, to send to the setting's route. The one way every
+ * section that sets a credential of Courier's seals it: Settings › Prices, Bitcoin, Email.
+ * @param {{ courierKey?: string | null, sealingKey?: string | null,
+ *   sealingSignature?: string | null }} courier Settings › Courier's view
  * @param {string} setting
  * @param {string} host
  * @param {string} value
@@ -188,8 +191,8 @@ export async function sealForCourier(courier, setting, host, value) {
     !courierKey || !sealingKey || !sealingSignature ||
     !(await sealingKeyIsSigned(sealingKey, courierKey, sealingSignature, COURIER))
   ) {
-    throw new Error(
-      "Courier's sealing key is not signed by the Courier key an admin confirmed: nothing was sent. Pair Courier again.",
+    throw new CourierKeyUnsigned(
+      "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again.",
     );
   }
   const sealedAt = sealedAtNow();

@@ -1,7 +1,7 @@
-"""The base image's digest (requirements S17.8.5): both Dockerfiles pin
+"""The base image's digest (requirements S17.8.5): the three Dockerfiles pin
 `python:3.14-slim-bookworm` by digest, which moves with each release and on a Debian or
-Python fix. `update` fetches the tag's current digest from Docker Hub, writes it into both
-Dockerfiles, records the move in web/audit.json and writes it into the register's row
+Python fix. `update` fetches the tag's current digest from Docker Hub, writes it into every
+Dockerfile, records the move in web/audit.json and writes it into the register's row
 (docs/dependencies.md: the date and what the move picked up). `check` fails when the row and
 the record disagree, and warns, without failing, when the recorded move is older than 90 days.
 
@@ -21,14 +21,18 @@ import urllib.request
 from .. import paths
 from .audit import AUDIT, record
 
-DOCKERFILES = (paths.WEB / "install" / "Dockerfile", paths.ROOT / "connector" / "Dockerfile")
+DOCKERFILES = (
+    paths.WEB / "install" / "Dockerfile",
+    paths.ROOT / "connector" / "Dockerfile",
+    paths.ROOT / "courier" / "Dockerfile",
+)
 ARG = re.compile(r"^ARG PYTHON=(?P<image>[\w.-]+:[\w.-]+)@(?P<digest>sha256:[0-9a-f]{64})$", re.M)
 WARN_DAYS = 90
 REGISTER = paths.ROOT / "docs" / "dependencies.md"
 # The register's rows naming the base image: the server's, whose last cell ends with the
-# move, and the connector's, which follows it.
+# move, and the connector's and Courier's, which follow it.
 ROWS = re.compile(
-    r"^\| (?P<image>[\w.-]+:[\w.-]+) \| by digest in (the |`connector/)Dockerfile", re.M
+    r"^\| (?P<image>[\w.-]+:[\w.-]+) \| by digest in (the |`(connector|courier)/)Dockerfile", re.M
 )
 MOVED = re.compile(
     r"^(?P<head>\| (?P<image>[\w.-]+:[\w.-]+) \| by digest in the Dockerfile \|.*)"

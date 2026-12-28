@@ -6,13 +6,17 @@
 # with `keys unlock`, answers /healthz and a sign-in, reads an uploaded receipt as a running
 # server does (its worker, in that worker's sandbox), and stops cleanly; the
 # connector starts with no vault, its page's welcome makes one, it stops cleanly, starts again
-# locked, is unlocked with its words, and stops cleanly.
+# locked, is unlocked with its words, and stops cleanly; Courier starts locked and unpaired,
+# listening on the one address it is given, pairs with the running server from Settings ›
+# Courier's code, is unlocked by the server at the confirmation and again after a restart, and
+# reports its status, stopping cleanly each time (S19.4.2, S19.5).
 #
 #   web/install/smoke.sh                 the host's own platform
 #   web/install/smoke.sh linux/arm64     under QEMU: docker run --privileged --rm \
 #                                            tonistiigi/binfmt --install arm64   (once)
 #
-# Images are tagged moolakata:<version>-smoke and moolakata-connector:<version>-smoke.
+# Images are tagged moolakata:<version>-smoke, moolakata-connector:<version>-smoke and
+# moolakata-courier:<version>-smoke.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -23,8 +27,9 @@ PF=()
 [[ -n "$PLATFORM" ]] && PF=(--platform "$PLATFORM")
 WORK="$(mktemp -d)"
 cleanup() {
-  docker rm -f mk-smoke mkc-smoke >/dev/null 2>&1 || true
-  docker volume rm -f mkc-smoke >/dev/null 2>&1 || true
+  docker rm -f mk-smoke mkc-smoke mkcr-smoke >/dev/null 2>&1 || true
+  docker volume rm -f mkc-smoke mkcr-smoke >/dev/null 2>&1 || true
+  docker network rm mk-smoke >/dev/null 2>&1 || true
   # The server's files belong to uid 10001: removed as root, inside a container.
   docker run --rm --user 0:0 -v "$WORK:/w" --entrypoint sh "moolakata:$TAG" -c 'rm -rf /w/*' >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -34,6 +39,13 @@ trap cleanup EXIT
 echo "== building for ${PLATFORM:-this host}"
 docker buildx build "${PF[@]}" -q -f "$ROOT/web/install/Dockerfile" -t "moolakata:$TAG" --load "$ROOT" >/dev/null
 docker buildx build "${PF[@]}" -q -f "$ROOT/connector/Dockerfile" -t "moolakata-connector:$TAG" --load "$ROOT/connector" >/dev/null
+docker buildx build "${PF[@]}" -q -f "$ROOT/courier/Dockerfile" -t "moolakata-courier:$TAG" --load "$ROOT/courier" >/dev/null
+
+# The server and Courier share a network, as the compose files' courier network has them, with
+# a fixed range so that Courier can be given its one address (S19.3.2).
+COURIER_IP=172.30.99.3
+docker network rm mk-smoke >/dev/null 2>&1 || true
+docker network create --subnet 172.30.99.0/24 --ip-range 172.30.99.128/25 mk-smoke >/dev/null
 
 mkdir -p "$WORK/data" "$WORK/backups"
 chmod 777 "$WORK/data" "$WORK/backups"
@@ -67,7 +79,7 @@ set -e
 rm -f "$WORK/data/keyring"
 echo "== the server: new, uninitialized; the welcome makes its key and its first admin"
 docker run -d --name mk-smoke "${PF[@]}" "${LOCKED[@]}" "${SOCK[@]}" "${MOUNTS[@]}" \
-  -p 127.0.0.1:37399:37373 "moolakata:$TAG" >/dev/null
+  --network mk-smoke -p 127.0.0.1:37399:37373 "moolakata:$TAG" >/dev/null
 wait_for uninitialized 240
 echo "   uninitialized after ${i}s"
 docker exec mk-smoke moolakata health >/dev/null || { echo "FAILED: not alive while uninitialized"; exit 1; }
@@ -94,11 +106,15 @@ echo "$PHRASE" | docker exec -i mk-smoke moolakata keys unlock >/dev/null
 wait_for ok 60
 echo "   unlocked and healthy"
 # The session cookie is Secure: taken from the answer and sent by hand over this plain HTTP.
-code="$(curl -s -o /dev/null -D "$WORK/signin" -w '%{http_code}' -X POST "${JSON[@]}" \
-  -d '{"login":"admin","password":"a long smoke passphrase"}' "$URL/ui/api/session")"
-[[ "$code" == 200 ]] || { echo "FAILED: sign-in answered $code"; exit 1; }
-SESSION="$(grep -io 'mk_session=[^;]*' "$WORK/signin" | head -1)"
-[[ -n "$SESSION" ]] || { echo "FAILED: sign-in set no session"; exit 1; }
+signin() {
+  local code
+  code="$(curl -s -o /dev/null -D "$WORK/signin" -w '%{http_code}' -X POST "${JSON[@]}" \
+    -d '{"login":"admin","password":"a long smoke passphrase"}' "$URL/ui/api/session")"
+  [[ "$code" == 200 ]] || { echo "FAILED: sign-in answered $code"; exit 1; }
+  SESSION="$(grep -io 'mk_session=[^;]*' "$WORK/signin" | head -1)"
+  [[ -n "$SESSION" ]] || { echo "FAILED: sign-in set no session"; exit 1; }
+}
+signin
 get() { curl -sf -H "Cookie: $SESSION" "$URL$1"; }
 echo "   signed in"
 echo "== the server: a receipt uploaded and read, as the server reads one (S9.8.4)"
@@ -148,6 +164,90 @@ finally:
 [[ "$SANDBOX" != False ]] || docker exec mk-smoke python -I -c '
 from moolakata.sandbox import landlock_abi; assert landlock_abi() < 1' \
   || { echo "FAILED: Landlock is offered but the server says its reader is not kept out"; exit 1; }
+
+echo "== Courier: locked and unpaired at its start; paired from Settings › Courier, unlocked by the server"
+docker volume create mkcr-smoke >/dev/null
+# As the compose files run it (S19.3.1, S19.3.2): its own volume, its socket on a tmpfs of its
+# account, and its one address, by the name Settings › Courier calls it at by default.
+CR=(-v mkcr-smoke:/var/lib/moolakata-courier --tmpfs /run/moolakata-courier:uid=10003,gid=10003,mode=0700
+    --network mk-smoke --network-alias courier --ip "$COURIER_IP" -e "MOOLAKATA_COURIER_HOST=$COURIER_IP")
+courier_up() {
+  docker run -d --name mkcr-smoke "${PF[@]}" "${LOCKED[@]}" "${CR[@]}" "moolakata-courier:$TAG" >/dev/null
+  for i in $(seq 1 60); do docker exec mkcr-smoke moolakata-courier status >/dev/null 2>&1 && return; sleep 1; done
+  echo "FAILED: Courier did not answer"; docker logs mkcr-smoke; exit 1
+}
+courier_stop() {
+  docker stop -t 10 mkcr-smoke >/dev/null
+  [[ "$(docker inspect mkcr-smoke --format '{{.State.ExitCode}}')" == 0 ]] || { echo "FAILED: unclean stop"; exit 1; }
+  docker rm mkcr-smoke >/dev/null
+  echo "   stopped cleanly"
+}
+# Its state as its own status command says it: unpaired, waiting or paired; locked or unlocked.
+# Read whole before it is looked at: under pipefail a reader that stops early (head, grep -q)
+# fails the pipe when the writer still has lines to give it.
+courier_state() { docker exec mkcr-smoke moolakata-courier status | sed -n '1s/.*: //p'; }
+# Whether Courier's log, or its status, holds this text.
+courier_logged() { local log; log="$(docker logs mkcr-smoke 2>&1)"; [[ "$log" == *"$1"* ]]; }
+courier_says() { local said; said="$(docker exec mkcr-smoke moolakata-courier status)"; [[ "$said" == *"$1"* ]]; }
+# Courier's state as Settings › Courier shows it.
+courier_view() {
+  get /ui/api/settings/courier | python3 -c 'import json, sys
+v = json.load(sys.stdin)
+print(v["state"], "locked" if v["locked"] else "unlocked", v["fingerprint"] or "-", v["courierVersion"] or "-")'
+}
+apost() { curl -s -o "$WORK/answer" -w '%{http_code}' -X POST -H "Cookie: $SESSION" "${JSON[@]}" "$URL$1"; }
+courier_up
+[[ "$(courier_state)" == "unpaired, locked" ]] || { echo "FAILED: Courier started $(courier_state)"; exit 1; }
+echo "   started unpaired and locked"
+# Pair and Confirm ask for the password given within ten minutes (S13.7.2): signed in again.
+signin
+code="$(apost /ui/api/settings/courier/pairings)"
+[[ "$code" == 201 ]] || { echo "FAILED: Pair answered $code: $(cat "$WORK/answer")"; exit 1; }
+CODE="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["code"])' "$WORK/answer")"
+SHOWN="$(docker exec mkcr-smoke moolakata-courier pair "$CODE" | sed -n 's/^Courier.s fingerprint: //p')"
+[[ -n "$SHOWN" ]] || { echo "FAILED: pair printed no fingerprint"; exit 1; }
+# The server calls Courier's address every 15 seconds while its code waits (S19.5.2).
+for i in $(seq 1 90); do
+  VIEW="$(courier_view)"
+  [[ "$VIEW" == "paired locked $SHOWN "* ]] && break
+  sleep 1
+done
+[[ "$VIEW" == "paired locked $SHOWN "* ]] || {
+  echo "FAILED: Settings › Courier shows $VIEW, not $SHOWN"; docker logs mk-smoke 2>&1 | tail -20; exit 1; }
+echo "   paired after ${i}s, fingerprint $SHOWN on both sides"
+courier_logged "listening on $COURIER_IP:37376" \
+  || { echo "FAILED: Courier does not listen on its one address"; docker logs mkcr-smoke; exit 1; }
+code="$(apost /ui/api/settings/courier/confirm)"
+[[ "$code" == 200 ]] || { echo "FAILED: Confirm answered $code: $(cat "$WORK/answer")"; exit 1; }
+[[ "$(courier_state)" == "paired, unlocked" ]] || { echo "FAILED: confirmed, Courier is $(courier_state)"; exit 1; }
+[[ "$(courier_view)" == "paired unlocked $SHOWN "* ]] || { echo "FAILED: Settings › Courier shows $(courier_view)"; exit 1; }
+echo "   confirmed: its store made and unlocked"
+courier_stop
+echo "== Courier: locked after a restart, unlocked by the server's next status call"
+courier_up
+# Its own word at its start, since the server may unlock it at any moment from then on.
+courier_logged ": paired, locked until the server unlocks it" \
+  || { echo "FAILED: restarted, Courier did not start locked"; docker logs mkcr-smoke; exit 1; }
+# The server asks for its status every minute and unlocks a locked Courier at once (S19.4.2).
+for i in $(seq 1 150); do
+  [[ "$(courier_state)" == "paired, unlocked" ]] && break
+  sleep 1
+done
+[[ "$(courier_state)" == "paired, unlocked" ]] || {
+  echo "FAILED: the server did not unlock Courier"; docker logs mkcr-smoke 2>&1 | tail -20; exit 1; }
+echo "   unlocked by the server after ${i}s"
+courier_says "  server: " \
+  || { echo "FAILED: its status names no server"; exit 1; }
+# Its status as the server read it, the version among it (S19.8), once the server has written
+# down the unlock it made.
+for i in $(seq 1 20); do
+  VIEW="$(courier_view)"
+  [[ "$VIEW" == "paired unlocked $SHOWN $VERSION" ]] && break
+  sleep 1
+done
+[[ "$VIEW" == "paired unlocked $SHOWN $VERSION" ]] || { echo "FAILED: Settings › Courier shows $VIEW"; exit 1; }
+echo "   its status read by the server: version $VERSION"
+courier_stop
 docker stop -t 10 mk-smoke >/dev/null
 [[ "$(docker inspect mk-smoke --format '{{.State.ExitCode}}')" == 0 ]] || { echo "FAILED: unclean stop"; exit 1; }
 echo "   stopped cleanly"
@@ -204,4 +304,4 @@ echo "$WORDS" | docker exec -i mkc-smoke moolakata-connector unlock >/dev/null 2
 docker exec mkc-smoke moolakata-connector status | grep -q "locked: False" || { echo "FAILED: not unlocked"; exit 1; }
 echo "   unlocked"
 connector_stop
-echo "smoke passed for ${PLATFORM:-this host}: moolakata:$TAG, moolakata-connector:$TAG"
+echo "smoke passed for ${PLATFORM:-this host}: moolakata:$TAG, moolakata-connector:$TAG, moolakata-courier:$TAG"

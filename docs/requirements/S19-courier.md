@@ -112,12 +112,16 @@ takes back only a plain answer it checks.
       the server's own addresses, and a private address but for a host an admin typed in
       Settings › Email or Settings › Bitcoin, for that job alone. It follows no redirect but
       GitHub's from a release's file to the host that serves it, at most three, each checked
-      as the first. A call connects within 10 seconds, waits at most 20 seconds for each read,
+      as the first. A call connects within 10 seconds, waits at most 20 seconds for each read
+      (but a Bitcoin node's import of new addresses, which it answers once it has rescanned the
+      chain: 10 minutes, the server waiting 11 for that read),
       and reads at most 20 MB of an answer, counted in the bytes it decodes to, only gzip and
       deflate asked for; a release's bundle at most 1 GB and its attestation 1 MB (S19.7.4).
       SMTP waits 20 seconds. Every TLS certificate is verified against the system's roots,
       but an Electrum server's, which is checked against the fingerprint an admin confirmed
-      (S1.6.2.4), and Courier's own, which the server pins (S19.5.3).
+      (S1.6.2.4), and Courier's own, which the server pins (S19.5.3). A call goes over HTTPS
+      but to a host an admin typed with TLS off (a Bitcoin node's RPC, an own Esplora at an
+      `http` address), which is reached over plain HTTP.
    5. **What a compromise costs**, stated for each thing that can be taken:
       1. **A compromised server** gets no credential: the boxes it holds open only in the
          store, and it can open the store only with Courier's volume as well. It can serve
@@ -215,8 +219,11 @@ takes back only a plain answer it checks.
       browser's own WebCrypto, as for the Connector, S18.7.1), having checked the sealing key's
       signature by the Courier key the admin confirmed, and seals with it the host it is for
       (the price source's, the SMTP host or the node's, as the section shows it: *Sealed for
-      smtp.fastmail.com only*), which setting it is and the time. The server stores the box,
-      which it cannot open, and hands it to Courier at its next call (`credential`). Courier
+      smtp.fastmail.com only*), which setting it is and the time. A credential whose host is a
+      field of the same section (the node's password beside the node's address) is sealed at
+      that section's **Save**, for the host the save names, and carried in it, so the host and
+      the credential change together or not at all; one bound to a fixed host (a price source's
+      key) is sent on its own. The server stores the box, which it cannot open, and hands it to Courier at its next call (`credential`). Courier
       opens it, refuses one older than the credential it holds for that setting, files it in
       the store bound to its host, and answers which box it took (by its time); the server
       then deletes the box, and the section shows the credential *set*, with when, by whom and
@@ -253,16 +260,18 @@ takes back only a plain answer it checks.
       and sends them in batches: `bitcoin` with the explorer or node from Settings › Bitcoin
       (its kind, host, port and TLS, an Electrum server's confirmed fingerprint, and for a
       Bitcoin node the wallet's *Bitcoin node wallet* name) and the addresses, then the next
-      batch, until each chain's gap limit is reached (S1.6.1.2). Courier asks the explorer or
+      batch, until each chain's gap limit is reached (S1.6.1.2). Each address is sent once in a
+      read: a round the gap limit adds sends only the addresses it derived. Courier asks the explorer or
       node and answers, for each address, its transactions: each **txid**, the block
       **height** (none while unconfirmed), the block's **time**, every input's and output's
       address and amount in sats, and the fee; and the chain's height. For a Bitcoin node
       over RPC, Courier imports the addresses into the named wallet as `addr()` descriptors,
       so the node watches them. **The descriptor, the extended public keys and the
       derivation never leave the server**: only addresses do. The server takes a txid of 64
-      hex digits, whole sats of at most 21 million bitcoin, and heights no greater than the
-      chain's, and works out each transaction's effect on the wallet and its confirmations
-      itself (S1.6.2.6). An Electrum server that presents a certificate other than the one
+      hex digits, whole sats of at most 21 million bitcoin, heights no greater than the
+      chain's, only the addresses it asked for, each with transactions that touch it, and a
+      transaction read in two batches that agrees with itself; it works out each transaction's
+      effect on the wallet and its confirmations itself (S1.6.2.6). An Electrum server that presents a certificate other than the one
       confirmed is answered `certificate-changed`, with the new fingerprint, and never read
       (S1.6.2.4). **Test** in Settings › Bitcoin asks Courier for the chain's height and, for
       an Electrum server, its certificate's fingerprint.
@@ -331,7 +340,9 @@ takes back only a plain answer it checks.
        out.
     2. **Dev mode** (S17.7): `moolakata dev` runs a Courier from the checkout beside the
        server, paired and confirmed at its start, whose providers answer from the canned
-       price feeds; its mail goes to the mail folder, as dev mode's does.
+       price feeds and whose bitcoin job answers the stub source from a canned chain, dated
+       from the server's clock (S17.7); its mail goes to the mail folder, as dev mode's does.
+       The wallets are read as soon as it answers.
     3. **No Courier**: a server with no Courier paired calls nothing but its linked servers.
        Prices are typed (S4.10), wallets are not read and say they wait for Courier, emails
        wait in the outbox (S16.2), and a linked server's release is uploaded rather than

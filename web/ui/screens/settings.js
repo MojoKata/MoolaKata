@@ -36,6 +36,8 @@ import { disconnect } from '../app/stream.js';
 import { LinksSection } from '../components/links.js';
 import { ConnectorSection } from '../components/connector.js';
 import { CourierSection } from '../components/courier.js';
+import { credentialState } from '../components/courier-credential.js';
+import { CourierKeyUnsigned, sealForCourier } from '../app/sealed.js';
 import { withReauth } from '../components/reauth.js';
 import { StorageSection } from '../components/storage.js';
 import { CourierState, KeyCell, SetKey, SrcRec } from '../components/price-sources.js';
@@ -1075,15 +1077,19 @@ const BITCOIN_KEYS = [
   'bitcoinRpcUser',
 ];
 
-/** Settings › Bitcoin (S16.7, S1.6.2): where self-custody wallets are read. */
+/** Settings › Bitcoin (S16.7, S1.6.2): where self-custody wallets are read, through Courier
+ * (S19.7.2). */
 function BitcoinSection() {
-  const fmt = useFormats();
   const res = useApi('/settings/bitcoin', {}, ['task']);
   const s = useApi('/settings');
+  // The node's password is Courier's: sealed here for it at Save, shown as Courier's view
+  // says (S19.6.2).
+  const courier = useApi('/settings/courier', {}, ['task']);
   const v = /** @type {any} */ (res.data);
-  // The password is a key of the draft too, written and never read back (S14.4).
+  const fmt = useFormats();
   // The source is written by the first Save even at the suggested default: saving the section
-  // is what turns wallet reading on (S16.7).
+  // is what turns wallet reading on (S16.7). The password is a key of the draft too: typed,
+  // then sealed for the host the same save names, so the two change together, all or nothing.
   const fd = useSettingsDraft(s.data, [...BITCOIN_KEYS, 'bitcoinPassword'], {
     required: ['bitcoinSource'],
   });
@@ -1143,9 +1149,41 @@ function BitcoinSection() {
     rec.set('bitcoinNodeTls', next.tls);
     rec.set('bitcoinRpcUser', next.rpcUser || null);
   };
-  const password = rec.get('bitcoinPassword') || '';
+  // The password as typed: a box once sealed, which the field no longer shows.
+  const typed = rec.get('bitcoinPassword');
+  const password = typeof typed === 'string' ? typed : '';
   const setPassword = (/** @type {string} */ x) =>
     x ? rec.set('bitcoinPassword', x) : rec.revert('bitcoinPassword');
+  const cv = /** @type {any} */ (courier.data);
+  const confirmed = cv?.state === 'paired' && !!cv?.confirmedAt && !!cv?.sealingKey;
+  const cred = (cv?.credentials || []).find((/** @type {any} */ c) =>
+    c.setting === 'bitcoinPassword'
+  );
+  const pw = credentialState(cred, f.host || null, (/** @type {any} */ t) => fmt.day(t));
+  // Sealed in this browser just before the save, for the host the save names (S19.6.2): only
+  // the box is sent, which the server cannot open.
+  const seal = async () => {
+    if (f.node !== 'bitcoinNode' || !password) return true;
+    if (!confirmed) {
+      rec.refuse(
+        'bitcoinPassword',
+        'Not confirmed yet: pair Courier and confirm it (Settings › Courier).',
+      );
+      return false;
+    }
+    const host = f.host.trim().toLowerCase();
+    try {
+      rec.set('bitcoinPassword', await sealForCourier(cv, 'bitcoinPassword', host, password));
+    } catch (e) {
+      if (!(e instanceof CourierKeyUnsigned)) throw e;
+      rec.refuse(
+        'bitcoinPassword',
+        "Courier's sealing key is not signed by the key an admin confirmed: pair Courier again.",
+      );
+      return false;
+    }
+    return true;
+  };
   const set = (/** @type {string} */ k, num = false) => (/** @type {any} */ x) =>
     setF({ ...f, [k]: num ? (x === '' ? '' : Number(x)) : x });
   const pick = (/** @type {string} */ node) =>
@@ -1155,24 +1193,21 @@ function BitcoinSection() {
       port: node === 'bitcoinNode' ? 8332 : node === 'electrum' ? 50002 : f.port,
       tls: node === 'bitcoinNode' ? false : node === 'electrum' ? true : f.tls,
     });
-  const e = {
-    errors: rec.errors.map((
-      x,
-    ) => (x.field === 'bitcoinPassword' ? { ...x, field: 'password' } : x)),
-  };
+  const e = { errors: rec.errors };
   const own = ['electrum', 'bitcoinNode'].includes(f.node);
   return html`
     <${DraftForm} f=${fd} class="card content-narrow" where="Settings › Bitcoin"
       what="These settings" before=${() => {
         // An own Esplora's address has no default: left blank it would be read as the public
         // one's, so Save refuses it there.
-        if (f.node !== 'esplora' || f.url.trim()) return true;
+        if (f.node !== 'esplora' || f.url.trim()) return seal();
         rec.refuse('bitcoinEsploraUrl', 'This field is required.');
         return false;
       }} saved=${() => {
         toast('Saved');
         res.reload();
         s.reload();
+        courier.reload();
       }} extra=${() =>
         html`<button type="button" class="btn" disabled=${test.busy} onClick=${() =>
           test.run().catch(() => {})}>Test</button>`}>
@@ -1206,18 +1241,22 @@ function BitcoinSection() {
         : null}
       ${f.node === 'bitcoinNode'
         ? html`
-          <div class="row">
-            <${Field} label="RPC user" id="rpc-user" error=${errAt(e, 'bitcoinRpcUser')}>
-              <${Input} value=${f.rpcUser} onInput=${set('rpcUser')} autocomplete="off" />
-              </${Field}>
-              <${Field} label="Node password" id="node-password" error=${errAt(e, 'password')}
-                hint=${v.password
-                  ? `Set ${fmt.day(v.password.setAt)} by ${v.password.setBy}.`
-                  : 'Not set.'}>
+          <${Field} label="RPC user" id="rpc-user" error=${errAt(e, 'bitcoinRpcUser')}>
+            <${Input} value=${f.rpcUser} onInput=${set('rpcUser')} autocomplete="off" />
+            </${Field}>
+            <div class="row" data-help="node-password" style=${{ alignItems: 'center' }}>
+              <${Field} label="Node password" id="node-password" error=${errAt(
+                e,
+                'bitcoinPassword',
+              )}>
                 <${Input} type="password" value=${password} onInput=${setPassword}
-                  autocomplete="new-password" placeholder=${v.password ? '••••••••' : ''} />
+                  autocomplete="new-password" disabled=${!confirmed} data-tip=${confirmed
+                    ? null
+                    : 'Pair Courier and confirm it first (Settings › Courier).'} />
                 </${Field}>
-                </div>
+                <span style=${{ flex: 'none' }}><${StatePill} tone=${pw.tone} why=${pw.why}>${pw
+                  .pill}</${StatePill}></span>
+            </div>
         `
         : null}
       ${f.node === 'electrum' && f.tls
@@ -1245,7 +1284,14 @@ function BitcoinSection() {
             : null
         }`
         : null}
-      ${s.data.records.bitcoinSource
+      ${s.data.records.bitcoinSource && !v.courier
+        ? html`
+          <div data-help="waiting-for-courier">
+            <${Attention} icon=${html`<${Icon} name="alert" />`} actions=${html`
+              <a class="txt" href="/ui/settings/courier">Settings › Courier</a>
+            `}>Waiting for Courier</${Attention}></div>
+        `
+        : s.data.records.bitcoinSource
         ? html`
           <div data-help="checked">
             <${Attention} tone=${v.lastError ? 'bad' : 'info'}

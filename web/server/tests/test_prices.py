@@ -1303,13 +1303,13 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
     apply_egress(server)
     assert server.guard.snapshot() == (
         reached,
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": set(), "courier": set()},
+        {"smtp": {"smtp.home.lan"}, "link": set(), "courier": set()},
     )
     monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=True))
     apply_egress(server)
     assert server.guard.snapshot() == (
         reached,
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"}, "courier": set()},
+        {"smtp": {"smtp.home.lan"}, "link": {"peer.test"}, "courier": set()},
     )
     # S13.5, S19.5: Courier's host, once a pairing code waits for it (or one is paired), named
     # for Courier's client alone.
@@ -1318,7 +1318,7 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
     manage.pair_code(server, SYSTEM)
     assert server.guard.snapshot() == (
         reached | {"courier"},
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"},
+        {"smtp": {"smtp.home.lan"}, "link": {"peer.test"},
          "courier": {"courier"}},
     )  # fmt: skip
 

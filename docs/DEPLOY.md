@@ -47,9 +47,9 @@ gh attestation verify oci://ghcr.io/mojokata/moolakata:0.1.0 -R MojoKata/MoolaKa
 It passes only for an image that MoolaKata's own release workflow built from the release's
 tag, on GitHub's runners.
 
-The same images, with the same digests, are on Docker Hub as `mojokata/moolakata` and
-`mojokata/moolakata-connector`. To pull from there instead, change `ghcr.io/mojokata/` to
-`mojokata/` in the compose file's `image:` lines. The check above works for them too, with
+The same images, with the same digests, are on Docker Hub as `mojokata/moolakata`,
+`mojokata/moolakata-connector` and `mojokata/moolakata-courier`. To pull from there instead,
+change `ghcr.io/mojokata/` to `mojokata/` in the compose file's `image:` lines. The check above works for them too, with
 `oci://docker.io/mojokata/moolakata:0.1.0`. Docker Hub limits how often anyone not signed in
 can pull. ghcr.io sets no such limit, which is why this guide uses it.
 
@@ -178,9 +178,10 @@ UI show the VM's address on its **Summary**; it starts by itself at every boot a
    EOF
    ```
 
-3. **Start it**: `docker compose up -d moolakata`, which first pulls the image (§2): a minute
-   or two the first time. Name the service: the compose file's other one is the connector,
-   which needs a setup of its own before it starts (§8).
+3. **Start it**: `docker compose up -d moolakata courier`, which first pulls the images (§2):
+   a minute or two the first time. Name the services: the compose file's third is the
+   connector, which needs a setup of its own before it starts (§8). Courier waits, locked,
+   until it is paired once the server is open (§9.2).
 4. **Open it** in a browser: the welcome makes its master key and your account (§5).
 
 ### 3.4 After a reboot
@@ -207,9 +208,9 @@ The steps below use a pool named `tank` and the NAS's address `192.168.1.20`.
 2. **Apps**: open **Apps**. Until it has a pool it says *Apps Service Not Configured*:
    **Configuration › Choose Pool**, pick `tank`, **Choose**.
 3. **Datasets**: **Datasets**, select `tank`, **Add Dataset**: name it `moolakata`, preset
-   **Generic**, **Save**. Select `tank/moolakata` and add two datasets inside it the same
-   way: `data` and `backups`. Separate datasets let snapshots and replication treat them
-   apart (operations.md §2.3).
+   **Generic**, **Save**. Select `tank/moolakata` and add three datasets inside it the same
+   way: `data`, `backups` and `courier`, Courier's (§9). Separate datasets let snapshots and
+   replication treat them apart (operations.md §2.3).
 
 ![The datasets](deploy/truenas-datasets.png)
 
@@ -274,14 +275,66 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
+    networks:
+      default: { ipv4_address: 172.30.37.2 }
+      courier: { ipv4_address: 172.30.38.2 }
+  courier-permissions:
+    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    user: "0:0"
+    entrypoint: ["chown", "10003:10003", "/var/lib/moolakata-courier"]
+    volumes:
+      - /mnt/tank/moolakata/courier:/var/lib/moolakata-courier
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+  courier:
+    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    restart: unless-stopped
+    depends_on:
+      courier-permissions:
+        condition: service_completed_successfully
+    environment:
+      MOOLAKATA_COURIER_HOST: 172.30.38.3
+    volumes:
+      - /mnt/tank/moolakata/courier:/var/lib/moolakata-courier
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/moolakata-courier:uid=10003,gid=10003,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    networks:
+      courier: { ipv4_address: 172.30.38.3 }
+      courier-out: {}
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.37.0/24
+          ip_range: 172.30.37.128/25
+  courier:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.38.0/24
+          ip_range: 172.30.38.128/25
+  courier-out: {}
 ```
 
 ![Install via YAML](deploy/truenas-install-yaml.png)
 
 Nothing is typed in a shell. The first service, `permissions`, gives the two datasets to the
-server's account (uid 10001) and ends; MoolaKata starts once it has. `MOOLAKATA_CONFIG` is the
-server's configuration, the same TOML as `moolakata.toml` on the VM (§3.3), given here so there
-is no file to write.
+server's account (uid 10001) and ends; MoolaKata starts once it has. `courier-permissions` does
+the same for Courier's dataset and its account (uid 10003), and Courier starts after it, locked
+until it is paired (§9). `MOOLAKATA_CONFIG` is the server's configuration, the same TOML as
+`moolakata.toml` on the VM (§3.3), given here so there is no file to write.
 
 The install pulls the image (§2), a minute or two the first time, and the app shows
 **Running** within seconds of that, before anyone has opened it: Running means it answers, not
@@ -351,11 +404,13 @@ whenever you make a new copy; the yearly alert opens it.
 
 ## 6. A new release
 
-1. Change the image's tag to the new version: in `compose.yaml` on the VM, then
-   `docker compose up -d moolakata`, which pulls it; on TrueNAS, **Edit** under **Application
-   Info** opens **Edit App YAML**, the YAML as TrueNAS keeps it (its comments gone and its keys
-   in alphabetical order, `moolakata` before `permissions`): change the tag on both `image:`
-   lines, and **Save** pulls it and makes the containers again.
+1. Change the images' tags to the new version, the server's and Courier's together: in
+   `compose.yaml` on the VM, then `docker compose up -d moolakata courier`, which pulls them;
+   on TrueNAS, **Edit** under **Application Info** opens **Edit App YAML**, the YAML as TrueNAS
+   keeps it (its comments gone and its keys in alphabetical order, `courier` first and
+   `permissions` last): change the tag on all four `image:` lines, and **Save** pulls them and
+   makes the containers again. Courier comes back locked, and the server unlocks it once it is
+   unlocked itself.
 2. Unlock it (§5). At the unlock the server copies the database aside and migrates it;
    operations.md §3 says how to go back.
 3. The connector (§8), when you run it, takes the same version: its tag in the same
@@ -510,8 +565,8 @@ bitcoin wallets from the explorer or node, sends email, and downloads a linked s
 release from GitHub. The server reaches nothing else but its linked servers. Courier keeps the
 credentials those calls need (a price source's key, the SMTP password, the node's password) in
 a store of its own, which opens only with a key the server hands it at each unlock, so there
-are no words to keep for it. The compose files of 0.1.0 above do not carry it yet; this section
-describes how the release that does lays it out.
+are no words to keep for it. The images of 0.1.0 have no Courier: with 0.1.0, leave the
+`courier` service out of the compose file (on TrueNAS, `courier-permissions` and `courier`).
 
 ### 9.1 What the compose files carry
 
@@ -524,14 +579,20 @@ one server alone:
   changed with it at every upgrade (§6).
 - **Its own account**, uid 10003, read only, with every capability dropped, as the server's
   and the connector's are.
-- **Its own volume**: `courier-data` on the VM, a `courier` dataset inside `tank/moolakata` on
-  TrueNAS (a third one, made as in §4.1, which the app's `permissions` service gives to uid
-  10003 with the others). It holds Courier's store and its pairing; the server never mounts
-  it, and Courier mounts nothing of the server's.
-- **Its own networks**: `courier`, an internal network (`internal: true`) that only the server
-  and Courier join, on which Courier listens on port 37376, and `courier-out`, Courier's own
-  route to the internet, which the server does not join. Courier publishes no port: nothing
-  but the server reaches it.
+- **Its own volume**: `courier-data` on the VM, the `courier` dataset inside `tank/moolakata`
+  on TrueNAS (§4.1), which the app's `courier-permissions` service gives to uid 10003. It
+  holds Courier's store and its pairing; the server never mounts it, and Courier mounts
+  nothing of the server's.
+- **Its own networks**: `courier`, an internal network (`internal: true`, `172.30.38.0/24`)
+  that only the server and Courier join, on which Courier listens on port 37376 at its fixed
+  address there, `172.30.38.3` (`MOOLAKATA_COURIER_HOST`), and `courier-out`, Courier's own
+  route to the internet, which the server does not join and on which Courier does not listen.
+  Courier publishes no port: nothing but the server reaches it. The server keeps its own
+  network, `default` (`172.30.37.0/24`, the server at `172.30.37.2`), for the browsers and its
+  linked servers, which its own guard limits it to.
+- **In TrueNAS's catalog app** the same holds with TrueNAS's own networks: Courier and the
+  server share a network of the app's own that nothing else joins, and with **Host Network**
+  ticked Courier listens on the NAS's loopback alone.
 
 ```
    browsers ──> moolakata:37373 ─────── courier network (internal) ───────> courier:37376
@@ -591,7 +652,8 @@ but through Courier's jobs (S19.2.1). Linking a server later needs the route bac
   Init/Shutdown Scripts**, so it is in place after every restart of the NAS. The rule names
   the server alone: the connector keeps its route to its institutions, and Courier, on
   `courier-out`, keeps its own; the server still reaches Courier on the `courier` network,
-  where it has another address.
+  where it has another address (`172.30.38.2`). TrueNAS's catalog app gives the server no
+  fixed address, so the rule needs the app installed from YAML (§4.2).
 
 Either way, check it: `docker compose exec moolakata python -c "import socket;
 socket.create_connection(('1.1.1.1', 443), 5)"` fails with a timeout once the route is cut,

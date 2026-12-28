@@ -26,6 +26,7 @@ NO_RELEASE = {
     "releaseMissing": None,
     "releaseNotice": None,
     "downloadsAllowed": False,
+    "devBuild": None,
     "inboxFull": None,
     "workerBytes": 0,
     "workerLarge": False,
@@ -392,7 +393,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 "unlockedAt": None, "locksInSeconds": None,
                 # On a release not here and not allowed to be fetched (S11.10.4).
                 **NO_RELEASE, "release": "0.4.1", "releaseState": "no-consent",
-                "releaseMissing": "allow downloads in Settings › Linked Servers",
+                "releaseMissing": "allow downloads or upload it in Settings › Linked Servers",
             },
             "incoming": [], "outgoing": [],
         },

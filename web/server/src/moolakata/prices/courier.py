@@ -219,7 +219,7 @@ class CourierAsk:
             symbols.append(item)
         body = {"source": cls.name, "want": want, "symbols": symbols}
         try:
-            out, _ = client.call(srv, peer, "prices", body, wait=ANSWER_SECONDS)
+            out, _ = client.call(srv, peer, "prices", body, read_seconds=ANSWER_SECONDS)
         except CourierError as e:
             if e.code == "needs-credential":
                 raise SourceError(
