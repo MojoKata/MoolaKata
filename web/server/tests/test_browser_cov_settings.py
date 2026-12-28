@@ -9,7 +9,7 @@ keys, a re-encryption's report, a restore's); the rotation reminder; each sectio
 import re
 
 import pytest
-from browser import GRID_ROWS, SAVED_TOAST, choose, picked, signed_in, wait
+from browser import GRID_ROWS, SAVED_TOAST, choose, pass_on, picked, signed_in, wait
 from edits import save_settings
 from playwright.sync_api import expect
 
@@ -421,7 +421,7 @@ def test_a_nodes_password_is_sealed_in_the_browser_at_save_for_the_host_it_names
 
     def saved_node(route):
         # The section as saved with a node at node.lan.
-        got = route.fetch().json()
+        got = pass_on(route).json()
         got["values"] |= {"bitcoinSource": "bitcoinNode", "bitcoinNodeHost": "node.lan"}
         route.fulfill(json=got)
 
