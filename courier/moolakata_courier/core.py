@@ -347,7 +347,11 @@ def _credential(c: Courier, call: dict) -> dict:
             "box-unopened", "The box does not open: it was sealed for another Courier."
         ) from None
     host = plain["host"].strip().lower()
-    if plain["setting"] != setting or plain["sealedAt"] != sealed_at or not HOST.fullmatch(host):
+    # The same moment, however each side wrote it (`Z` or `+00:00`, another offset, its
+    # fractions of a second): the browser seals the time and the server sends it back as it
+    # keeps it (S19.6.2).
+    same_time = _when(plain["sealedAt"]) == _when(sealed_at)
+    if plain["setting"] != setting or not same_time or not HOST.fullmatch(host):
         raise Refused("credential-invalid", "The box does not hold the credential it is sent as.")
     held = c.store.credential(setting)
     if held is not None and (_when(held.sealed_at) or dt.datetime.min.replace(tzinfo=dt.UTC)) > (

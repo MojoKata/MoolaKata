@@ -318,8 +318,10 @@ its words name the source and the kind of failure, never an address or an amount
 2. At its next check of an unlocked, confirmed Courier, the server calls `credential` with
    `{setting, box, sealedAt, by}`, `by` the admin who sealed it. Courier opens the box with the
    sealing key, refuses one that does not open (`box-unopened`: sealed for another Courier or
-   another setting), one whose setting or time is not the call's (`credential-invalid`) and one
-   older than the credential it holds for that setting (`credential-older`), and files the value
+   another setting), one whose setting is not the call's or whose time is another moment than
+   the call's (`credential-invalid`; the same moment written another way, `Z` for `+00:00` or
+   another offset, is the same) and one older than the credential it holds for that setting
+   (`credential-older`), and files the value
    in the store **bound to the host sealed with it**, with who set it and when. It answers
    `{setting, host, sealedAt, filed: true}`. The server deletes that box, and only that one (a
    newer one sealed meanwhile waits for the next check), and records the credential as set, by

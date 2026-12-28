@@ -1,8 +1,8 @@
 /// <reference lib="deno.ns" />
 // Credentials sealed for MoolaKata Courier (requirements S19.6.2): a box opens with the sealing
 // key for its setting alone and holds the host and time it was sealed with; the sealing key
-// counts only when the confirmed Courier key signed it; the time is written as the server
-// writes it back to Courier.
+// counts only when the confirmed Courier key signed it; the time is written in whole seconds
+// of UTC.
 import {
   courierSealingKeyIsSigned,
   openForCourier,
@@ -71,6 +71,6 @@ Deno.test("the sealing key counts only signed by the Courier key, under Courier'
   equal(await courierSealingKeyIsSigned(pub, courierPub, wrong), false);
 });
 
-Deno.test('a box is timed in whole seconds of UTC, as the server writes it back', () => {
+Deno.test('a box is timed in whole seconds of UTC', () => {
   equal(sealedAtNow(Date.UTC(2026, 11, 27, 21, 0, 5, 731)), '2026-12-27T21:00:05+00:00');
 });

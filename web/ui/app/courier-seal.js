@@ -42,8 +42,8 @@ export async function courierSealingKeyIsSigned(sealingKey, courierKey, signatur
 }
 
 /**
- * When a box is sealed, as the server writes it back to Courier (whole seconds, UTC, `+00:00`),
- * so Courier finds the box's own time and the one it is sent with the same (protocol §5.2).
+ * When a box is sealed, in whole seconds of UTC: Courier takes it as the moment the server
+ * sends back with the box, in whatever form each writes it (protocol §5.2).
  * @param {number} [now] milliseconds since the epoch
  */
 export function sealedAtNow(now = Date.now()) {
