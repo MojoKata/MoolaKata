@@ -20,7 +20,7 @@ from moolakata.dev.waits import eventually
 WORKFLOW = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "release.yml").read_text())
 GHCR = "ghcr.io/mojokata"
 HUB = "docker.io/mojokata"
-IMAGES = ("moolakata", "moolakata-connector")
+IMAGES = ("moolakata", "moolakata-connector", "moolakata-courier")
 GUARD = paths.WEB / "tag-guard.sh"
 
 # A registry and a Docker CLI in one: each tag's digest in a JSON file, every call logged with
@@ -109,6 +109,23 @@ print("fake gh: no rule for " + line, file=sys.stderr)
 sys.exit(99)
 """
 
+# `curl` asking Docker Hub's API whether a repository exists, as the copy does: 404 for one the
+# fake registry's state names missing, 200 for the rest; every call logged.
+FAKE_CURL = r"""
+import json, os, sys
+
+path = os.environ["FAKE_DOCKER"]
+state = json.loads(open(path).read())
+url = sys.argv[-1]
+state.setdefault("curl", []).append(url)
+open(path, "w").write(json.dumps(state))
+prefix = "https://hub.docker.com/v2/repositories/"
+if not url.startswith(prefix):
+    print("fake curl: " + url, file=sys.stderr)
+    sys.exit(99)
+print("404" if url[len(prefix):].strip("/") in state.get("missing", []) else "200", end="")
+"""
+
 # `gpg` that never runs: release.sh only needs it on PATH, and a real one would start
 # keyboxd and gpg-agent in the test's home, which outlive the test. A call is logged, and
 # refused.
@@ -163,7 +180,8 @@ class Fakes:
         self.docker_state.write_text(json.dumps({"refs": {}, "log": []}))
         self.gh_state.write_text(json.dumps({"rules": [], "log": []}))
         self.gpg_log = tmp / "gpg.log"
-        for name, source in (("docker", FAKE_DOCKER), ("gh", FAKE_GH), ("gpg", FAKE_GPG)):
+        fakes = (("docker", FAKE_DOCKER), ("gh", FAKE_GH), ("gpg", FAKE_GPG), ("curl", FAKE_CURL))
+        for name, source in fakes:
             tool = self.bin / name
             tool.write_text(f"#!{sys.executable}\n{source}")
             tool.chmod(0o755)
@@ -207,6 +225,15 @@ class Fakes:
 
     def docker_calls(self) -> list[dict]:
         return json.loads(self.docker_state.read_text())["log"]
+
+    def missing_on_hub(self, *repositories: str):
+        """Docker Hub's API answers 404 for these `owner/name` repositories."""
+        state = json.loads(self.docker_state.read_text())
+        state["missing"] = list(repositories)
+        self.docker_state.write_text(json.dumps(state))
+
+    def hub_asked(self) -> list[str]:
+        return json.loads(self.docker_state.read_text()).get("curl", [])
 
     def gh(self, *rules: dict):
         state = json.loads(self.gh_state.read_text())
@@ -269,7 +296,7 @@ def _join(fakes):
 
 
 def _copy(fakes):
-    return _run_step(fakes, "docker-hub", "copy both images")
+    return _run_step(fakes, "docker-hub", "copy the three images")
 
 
 def _per_arch(build: str) -> dict[str, str]:
@@ -309,6 +336,7 @@ def test_the_join_writes_the_version_once_and_a_rerun_only_writes_it_again(fakes
     output = (fakes.tmp / "output").read_text()
     assert f"moolakata={joined['moolakata']}" in output
     assert f"moolakata_connector={joined['moolakata-connector']}" in output
+    assert f"moolakata_courier={joined['moolakata-courier']}" in output
     again = _join(fakes)
     assert again.returncode == 0, again.stdout + again.stderr
     assert {image: fakes.refs[f"{GHCR}/{image}:0.2.0"] for image in IMAGES} == joined
@@ -332,9 +360,51 @@ def test_the_docker_hub_copy_never_replaces_another_digest(fakes):
     assert fakes.refs[f"{HUB}/moolakata-connector:0.2.0"] == _sha("another")
 
 
+def test_a_repository_not_on_docker_hub_is_skipped_with_a_warning(fakes):
+    """A repository the owner has not made yet on Docker Hub (GENESIS.md §5) is left out, with
+    a warning, and the others are copied; the copy never makes one."""
+    fakes.refs = {f"{GHCR}/{image}:0.2.0": _sha(image) for image in IMAGES}
+    fakes.missing_on_hub("mojokata/moolakata-courier")
+    done = _copy(fakes)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (
+        "::warning::docker.io/mojokata/moolakata-courier is not on Docker Hub "
+        "(docs/GENESIS.md §5): not copied"
+    ) in done.stdout
+    assert f"{HUB}/moolakata-courier:0.2.0" not in fakes.refs
+    assert all(fakes.refs[f"{HUB}/{i}:0.2.0"] == _sha(i) for i in IMAGES if "courier" not in i)
+    assert fakes.hub_asked() == [
+        f"https://hub.docker.com/v2/repositories/mojokata/{image}/" for image in IMAGES
+    ]
+    touched = [c for c in fakes.docker_calls() if "moolakata-courier" in " ".join(c["args"])]
+    assert touched == [], "nothing read or written for the repository left out"
+
+
+def test_each_joined_image_is_attested_by_its_digest():
+    """S17.8.2: every image the join writes has an attestation step of its own, naming it and
+    the digest the join gave it."""
+    steps = WORKFLOW["jobs"]["publish"]["steps"]
+    subjects = {
+        s["with"]["subject-name"]: s["with"]["subject-digest"]
+        for s in steps
+        if "attest-build-provenance" in s.get("uses", "") and "subject-name" in s["with"]
+    }
+    assert subjects == {
+        f"${{{{ steps.join.outputs.registry }}}}/{image}": (
+            f"${{{{ steps.join.outputs.{image.replace('-', '_')} }}}}"
+        )
+        for image in IMAGES
+    }
+    for job, name in (("build", "push the smoke-tested images"), ("publish", "join the"),
+                      ("docker-hub", "copy the three images")):  # fmt: skip
+        assert f"for image in {' '.join(IMAGES)}; do" in _step(job, name), job
+
+
 def test_an_unset_docker_hub_copies_nothing(fakes):
-    done = fakes.run(["bash", "-eo", "pipefail", "-c", _step("docker-hub", "copy both images")],
-                     cwd=fakes.tmp, HUB_USER="", HUB_TOKEN="")  # fmt: skip
+    step = _step("docker-hub", "copy the three images")
+    done = fakes.run(
+        ["bash", "-eo", "pipefail", "-c", step], cwd=fakes.tmp, HUB_USER="", HUB_TOKEN=""
+    )
     assert done.returncode == 0 and "Docker Hub is not set up" in done.stdout
     assert fakes.docker_calls() == []
 
@@ -414,9 +484,12 @@ def test_a_pull_request_that_changes_what_goes_into_the_images_builds_them():
 
     server = _copied(paths.WEB / "install" / "Dockerfile", "")
     connector = _copied(paths.ROOT / "connector" / "Dockerfile", "connector/")
+    courier = _copied(paths.ROOT / "courier" / "Dockerfile", "courier/")
     assert {"web/server/src", "web/ui", "connector/moolakata_connector"} <= server | connector
+    assert {"courier/requirements.txt", "courier/moolakata_courier"} == courier
     workflow = ".github/workflows/release.yml"
-    for path in [*sorted(server | connector), "web/install/smoke.sh", "connector/Dockerfile"]:
+    images = sorted(server | connector | courier)
+    for path in [*images, "web/install/smoke.sh", "connector/Dockerfile", "courier/Dockerfile"]:
         assert covered(path) or covered(path + "/x"), f"a change to {path} isn't smoke-run"
     assert covered("web/install/Dockerfile") and covered(workflow)
 

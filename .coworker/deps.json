@@ -192,7 +192,7 @@
   "container_images": [
     {
       "image": "python:3.14-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83",
-      "why": "the base of both images (web/install/Dockerfile, connector/Dockerfile; web/dev.sh base-update moves it)"
+      "why": "the base of the three images (web/install/Dockerfile, connector/Dockerfile, courier/Dockerfile; web/dev.sh base-update moves it)"
     },
     {
       "image": "moolakata",
@@ -209,6 +209,14 @@
         "python:3.14-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83"
       ],
       "why": "the connector's image, built and run by the smoke test before a release"
+    },
+    {
+      "image": "moolakata-courier",
+      "built": "web/install/smoke.sh",
+      "from": [
+        "python:3.14-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83"
+      ],
+      "why": "Courier's image, built and run by the smoke test before a release"
     }
   ]
 }
