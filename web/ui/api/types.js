@@ -1126,10 +1126,13 @@
  */
 
 /**
- * A dev build uploaded for a linked copy (S11.10.2.3): who uploaded it, and when.
+ * The unattested build an admin uploaded that draws a linked copy (S11.10.2.3), shown
+ * with its **dev** pill: who uploaded it, when, and whether its version is a published
+ * version number (an unattested build of it) or a `-dev` build's.
  * @typedef {Object} DevBuildOut
  * @property {string} by
  * @property {string} at
+ * @property {boolean} [published]
  */
 
 /**
@@ -3202,6 +3205,15 @@
  */
 
 /**
+ * @typedef {Object} Page_ReleaseOut_
+ * @property {Array<ReleaseOut>} items
+ * @property {number} total
+ * @property {number} offset
+ * @property {number} limit
+ * @property {(string | null)} [cursorToken]
+ */
+
+/**
  * @typedef {Object} Page_Replaced_
  * @property {Array<Replaced>} items
  * @property {number} total
@@ -3831,6 +3843,7 @@
  *   | "budget-unknown"
  *   | "built-on-invalid"
  *   | "bundle-arch"
+ *   | "bundle-build"
  *   | "bundle-invalid"
  *   | "bundle-release"
  *   | "bundle-too-large"
@@ -4262,9 +4275,9 @@
  *   | "reimbursable-twice"
  *   | "relation-invalid"
  *   | "relationship-exists"
+ *   | "release-attested"
  *   | "release-moved"
  *   | "release-not-published"
- *   | "release-published"
  *   | "release-unknown"
  *   | "replayed"
  *   | "reserve-unknown"
@@ -4487,6 +4500,7 @@
  *       | "budget-unknown"
  *       | "built-on-invalid"
  *       | "bundle-arch"
+ *       | "bundle-build"
  *       | "bundle-invalid"
  *       | "bundle-release"
  *       | "bundle-too-large"
@@ -4918,9 +4932,9 @@
  *       | "reimbursable-twice"
  *       | "relation-invalid"
  *       | "relationship-exists"
+ *       | "release-attested"
  *       | "release-moved"
  *       | "release-not-published"
- *       | "release-published"
  *       | "release-unknown"
  *       | "replayed"
  *       | "reserve-unknown"
@@ -5548,10 +5562,30 @@
  */
 
 /**
- * Upload Release… begun (S11.7.4): a dev build (with no attestation), or a published
- * release's attestation, the text of its `.sigstore.json` file.
+ * An entry of the repository of releases (S11.7.5, S11.10.2): its version, architecture
+ * and build digest, whether it is attested (its date then, when its attestation entered the
+ * transparency log), who uploaded it and when, or that it was downloaded, and the links whose
+ * copy it draws, by the peer's name. Removable only while none uses it. `release` is its
+ * version (1.6.0), `version` the row's, which Remove is made against (S13.8.6).
+ * @typedef {Object} ReleaseOut
+ * @property {string} id
+ * @property {number} version
+ * @property {string} release
+ * @property {string} arch
+ * @property {string} build
+ * @property {boolean} attested
+ * @property {(string | null)} publishedAt
+ * @property {string} source
+ * @property {(string | null)} by
+ * @property {string} at
+ * @property {Array<string>} links
+ */
+
+/**
+ * Upload Release… begun (S11.7.4): a build with no attestation, of any version, or a
+ * published release's attestation, the text of its `.sigstore.json` file.
  * @typedef {Object} ReleaseUploadIn
- * @property {boolean} [dev]
+ * @property {boolean} [unattested]
  * @property {(string | null)} [attestation]
  */
 

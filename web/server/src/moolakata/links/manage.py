@@ -19,6 +19,7 @@ from sqlalchemy import false, or_, select
 
 from .. import activity, clock, ids, people, settings
 from ..checkpoints import checkpoint
+from ..releases import build_named, own_build
 from ..store.entities.education import Person
 from ..store.entities.links import Link
 from ..store.entities.users import User
@@ -311,6 +312,7 @@ def join(srv, code: str, by: str) -> Link:
             peerKey=keys.b64(peer),
             peerCert=theirs,
             peerVersion=answer.get("version"),
+            peerBuild=build_named(answer.get("build")),
             peerProtocol=hi.get("protocol"),
             createdById=by,
             lastOkAt=clock.now(),
@@ -720,7 +722,9 @@ def _exchange(srv, link_id: str) -> None:
         link.lastOkAt, link.failingSince = clock.now(), None
         link.lastError = PEER_PAUSED if out.get("state") == "paused" else None
         unrefused(link)  # until something it sends now is refused
-        link.peerVersion = out.get("version") or link.peerVersion
+        if out.get("version"):
+            # The version and the build it names together (S11.10.2).
+            link.peerVersion, link.peerBuild = out["version"], build_named(out.get("build"))
         released(link)
         link.peerProtocol = _spoken(out.get("protocol")) or link.peerProtocol
         link.peerCopyKey = _copy_key(out.get("copyKey"))
@@ -982,7 +986,12 @@ def _served(srv, link_id: str, change: dict) -> None:
 
 
 def answer_exchange(
-    srv, link: Link, body: dict, version: str | None, protocol: int | None = None
+    srv,
+    link: Link,
+    body: dict,
+    version: str | None,
+    protocol: int | None = None,
+    build: str | None = None,
 ) -> dict:
     """The peer's exchange (link-protocol.md §4.3): its directory and copy key kept, and its
     MoolaKata version and the protocol it spoke; answered with this side's, and its change."""
@@ -1013,7 +1022,8 @@ def answer_exchange(
         row.lastOkAt, row.failingSince = clock.now(), None
         row.lastError = PEER_PAUSED if asked else None
         unrefused(row)  # until something it sends now is refused
-        row.peerVersion = version or row.peerVersion
+        if version:
+            row.peerVersion, row.peerBuild = version, build
         released(row)
         row.peerProtocol = protocol or row.peerProtocol
         row.peerCopyKey = _copy_key(body.get("copyKey"))
@@ -1023,6 +1033,7 @@ def answer_exchange(
             **({} if removals else directory(s)),
             "state": row.state,
             "version": srv.version,
+            **own_build(srv),
             "protocol": protocol or PROTOCOL,
             "have": row.gotUpTo,
             "wantFull": row.needsFull,

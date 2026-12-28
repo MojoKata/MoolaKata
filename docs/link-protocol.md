@@ -52,6 +52,7 @@ document is the protocol's statement; the code that speaks it is `web/server/src
    | `MK-Link-Body-SHA256` | the SHA-256 of the body, hex: the hash the signature covers, named so the receiver checks the signature before it reads the body |
    | `MK-Link-Protocol` | the protocol version the call speaks (section 5) |
    | `MK-Link-Version` | the caller's MoolaKata version, for Settings to show |
+   | `MK-Link-Build` | the caller's build digest, 64 lowercase hex digits: the SHA-256 of the manifest of the bundle built with it (S11.10.2, S17.10.2); absent from a server built outside the release workflow, which reports none |
 
    The signed text is these lines, joined by `\n`:
 
@@ -99,7 +100,7 @@ document is the protocol's statement; the code that speaks it is `web/server/src
 | Path | Signed | Link states | What it does |
 |---|---|---|---|
 | `GET /link/v1/hello` | no | any | `{protocol, fingerprint, key}`, `key` being the link key's public half, whose SHA-256 is the fingerprint: lets a joining server check the fingerprint in a link code before it sends anything; unsigned, it names no MoolaKata release |
-| `POST /link/v1/ping` | yes | pending, requested, active, paused | `{protocol, version, state}`: the link's state on the answering side |
+| `POST /link/v1/ping` | yes | pending, requested, active, paused | `{protocol, version, build, state}`: the link's state on the answering side |
 | `POST /link/v1/join` | yes, by the caller's own key | an invitation | answers a link code (section 4.1); no directory crosses |
 | `POST /link/v1/exchange` | yes | active; paused, for removals and narrowings alone (section 4.3.6); pending on the joining side | the directories both ways, and the answering side's change for the caller (section 4.3) |
 | `POST /link/v1/next` | yes | active | the next part of a large change the caller is pulling (section 4.4) |
@@ -121,7 +122,7 @@ document is the protocol's statement; the code that speaks it is `web/server/src
    with that key yet, so the signature only proves the caller holds the key it sends, and the
    secret proves it was given the code.
 3. The inviting side turns the invitation into a request from that key and answers with its
-   `version` and no directory; its admin approves or rejects it. Directories cross from the first exchange after
+   `version`, its `build` beside it, and no directory; its admin approves or rejects it. Directories cross from the first exchange after
    the approval. The joining side's link waits as **pending** until the first `exchange` from
    the inviting side, which only an approved link makes, or until its own `exchange` is
    answered as active. **Approving calls `exchange` at once**: the inviting side makes it as
@@ -188,7 +189,7 @@ S10.10.1), used only for gifts.
    part taken, so the change carries on from it rather than starting again (section 4.4.3).
    Before the caller's copy has an access key, `copyKey` is absent and the answer carries only
    the change's registry (section 4.4).
-3. The answer carries `{…directory, state, version, protocol, have, wantFull, registryOnly,
+3. The answer carries `{…directory, state, version, build, protocol, have, wantFull, registryOnly,
    copyKey, cursor}` for the other direction, `protocol` being the one it answers in, and
    `change`, the first part of the answering side's change for the caller, when there is one,
    or the part the caller's `cursor` names, when it starts from the caller's `have`, with
@@ -271,7 +272,7 @@ the receiving server keeps in its main database while the copy is locked (S11.9.
 |---|---|---|
 | `from` | registry | the `have` it starts from: the `upTo` of the change before it, or none for everything |
 | `upTo` | registry | the sender's data version when its first part was read (schema.md §8): the change holds what was written up to it |
-| `release` | registry | the sender's MoolaKata release and schema revision, which draw and migrate the receiver's copy (section 5.5) |
+| `release` | registry | the sender's MoolaKata release: its `version`, its `build` digest (as `MK-Link-Build` names it, absent when it reports none) and its schema `revision`, which draw and migrate the receiver's copy (section 5.5) |
 | `asOf` | registry | when it was read |
 | `full` | registry | it replaces everything the receiver has from this link |
 | `items` | registry | items added or changed: `id`, `kind` (section 6), `ownerName`, `sharedAt`, `viewers` (the receiver's user ids it names), `includeReceipts`, `version` |
@@ -424,12 +425,16 @@ the two servers have, and the join is refused `already-linked`. The new link pul
 4. Each server shows the peer's MoolaKata version (from `MK-Link-Version`, and the `version`
    of the peer's signed answers) in Settings › Linked servers, and beside it the protocol the
    peer last spoke (from its `hello` when this side joins, its calls' `MK-Link-Protocol`, and
-   the `protocol` its `exchange` answers name).
+   the `protocol` its `exchange` answers name). The peer's build is kept with its version,
+   from the same call or answer (`MK-Link-Build`, `build`): a version named without a build is
+   one whose build is not known, and one naming no version keeps both as they were.
 5. **The copy follows the sender's release** (S11.10). Each change names the sender's release
    and schema revision (`release`, section 4.4). The receiver draws the copy, applies its
    changes and migrates it with a worker running that release, its window's pages the
-   release's own (S11.10.1.1), installed from the release's bundle on GitHub (S17.10.2),
-   checked against its attestation, once its admin has allowed downloads for the link. When
+   release's own (S11.10.1.1), from the entry of its repository of releases whose build
+   digest is the sender's (S11.10.2): one an admin uploaded, or the release's bundle on GitHub
+   (S17.10.2), checked against its attestation, once its admin has allowed downloads for the
+   link. A sender that reports no build is drawn only by a build uploaded for its own link. When
    an exchange shows the peer on a release the receiver doesn't have, it fetches it at once. A
    change from a later revision than the copy's is applied after that release's worker
    migrates the copy; one from an earlier revision asks for everything. A release's bundle is

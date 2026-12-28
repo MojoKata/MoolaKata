@@ -1,26 +1,31 @@
-"""The releases this server keeps for linked copies' workers (requirements S11.10): which are
-installed, when each was dated, fetching one through MoolaKata Courier, and an admin's upload.
+"""The repository of releases this server keeps for linked copies' workers (requirements
+S11.10.2): its entries, which one draws each link's copy, when each was dated, fetching one
+through MoolaKata Courier, and an admin's upload.
 
-1. **Its date** is when the release's attestation entered Sigstore's transparency log, which
-   the attestation itself proves (S11.10.3): never Courier's word, nor GitHub's. A version with
-   no published release (a development build, or one never released) has none, and no worker
-   runs it but a dev build an admin uploaded for its link (S11.10.2.3, S11.10.4).
-2. **Its age**: any published, attested release is installed and run, however old. One dated
+1. **An entry** is a release's version, an architecture and a **build digest** (the SHA-256 of
+   its bundle's manifest, `bundle.py`), attested or not, one per version and architecture.
+   Entries come from uploads, the attestation optional for any version, and from downloads
+   through Courier, always attested. An attested entry replaces an unattested one of the same
+   version and architecture; an unattested upload never replaces an attested one.
+2. **Which entry draws a copy**: the one whose build digest is its source's (`matching`). A
+   source that reports no build (one built outside the release workflow) is matched only by an
+   unattested entry uploaded for its own link: nothing else says which build it runs.
+3. **Its date** is when the release's attestation entered Sigstore's transparency log, which
+   the attestation itself proves (S11.10.3): never Courier's word, nor GitHub's. An unattested
+   entry has none.
+4. **Its age**: any published, attested release is installed and run, however old. One dated
    more than 12 months before the day this server checks, whatever release this server runs
    itself, is drawn with a notice asking its source to update (S11.10.5).
-3. **Fetching** is Courier's: the server asks it for the release's bundle for this
+5. **Fetching** is Courier's: the server asks it for the release's bundle for this
    architecture and the bundle's attestation, only for a link whose admin allowed downloads
    (S11.10.2.1, S19.7.4), writes them to a folder of its own as they arrive, and checks them
    (`attest.py`) before anything is unpacked (`bundle.py`). Courier is never trusted on whether
    a bundle is genuine: one that does not check is refused, whatever it said.
-4. **An upload** of a published release is checked exactly as a download is (S11.10.2.2); a
-   dev build's, which has no attestation, is installed for the one link it was uploaded for
-   and removed once that link's source runs another release (S11.10.2.3).
+6. **Kept** until an admin removes it, which is refused while a link uses it (S11.7.5).
 
-Each published release lives in `releases/<version>-<arch>/` under the data directory, with
-what it was installed from (`installed.json`); a dev build in `releases/dev/<link>/<version>-
-<arch>/`; `releases/published.json` keeps each release's date, and the versions Courier said
-GitHub has not published, asked again a day later."""
+Each entry's files live in `releases/<id>/`, with what it was installed from
+(`installed.json`); `releases/published.json` keeps each release's date, and the versions
+Courier said GitHub has not published, asked again a day later."""
 
 import datetime as dt
 import json
@@ -30,7 +35,10 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import clock
+from sqlalchemy import false, select
+
+from .. import activity, clock, ids
+from ..store.sortings import ordered
 from . import attest, bundle, bundle_name, published_kind, this_arch
 
 log = logging.getLogger(__name__)
@@ -44,6 +52,14 @@ CHECK_AGAIN = dt.timedelta(days=1)  # how long "not published" stands before ask
 
 class FetchError(Exception):
     """Why a release could not be fetched, in words safe to show an admin."""
+
+
+class Refused(Exception):
+    """An entry this repository will not take or give up, in words safe to show an admin."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code, self.message = code, message
 
 
 def floor(today: dt.date) -> dt.date:
@@ -63,48 +79,188 @@ def root(data_dir: Path) -> Path:
     return data_dir / "releases"
 
 
-def folder(data_dir: Path, version: str, arch: str) -> Path:
-    return root(data_dir) / f"{version}-{arch}"
+def folder(data_dir: Path, entry_id: str) -> Path:
+    """An entry's own folder: its installed packages and pages."""
+    return root(data_dir) / entry_id
 
 
-def installed(data_dir: Path, version: str, arch: str | None = None) -> bool:
+def named(version: str, attested: bool) -> str:
+    """An entry as a sentence names it: *version 1.6.0 (attested)*."""
+    return f"version {version} ({'attested' if attested else 'not attested'})"
+
+
+# ---------- the entries ----------
+
+
+def _entity():
+    from ..store.entities.links import Release
+
+    return Release
+
+
+def entries(s) -> list:
+    """Every live entry, newest first."""
+    Release = _entity()
+    return list(s.scalars(ordered(select(Release).where(Release.deleted == false()), "default")))
+
+
+def entry_of(s, version: str, arch: str | None = None):
+    """The live entry of `version` for `arch` (this machine's by default), or None."""
+    Release = _entity()
     arch = arch or this_arch()
-    return arch is not None and (folder(data_dir, version, arch) / "installed.json").is_file()
-
-
-def dev_folder(data_dir: Path, link_id: str, version: str, arch: str) -> Path:
-    """A dev build's own folder: one link's alone, as another server's build of the same
-    version may differ (S11.10.2.3)."""
-    return root(data_dir) / "dev" / link_id / f"{version}-{arch}"
-
-
-def dev_build(data_dir: Path, link_id: str, version: str | None) -> dict | None:
-    """The dev build uploaded for this link's copy of `version`: its record (who uploaded it,
-    and when), or None."""
-    arch = this_arch()
-    if not version or arch is None:
+    if arch is None:
         return None
-    try:
-        got = json.loads(
-            (dev_folder(data_dir, link_id, version, arch) / "installed.json").read_text()
+    return s.scalars(
+        select(Release).where(
+            Release.deleted == false(), Release.release == version, Release.arch == arch
         )
-    except OSError, ValueError:
-        return None
-    return got if isinstance(got, dict) and got.get("devBuild") is True else None
+    ).first()
 
 
-def forget_dev(data_dir: Path, link_id: str, keep: str | None = None) -> list[str]:
-    """The link's dev builds removed, but `keep`'s: once its source runs another release, or the
-    link's copy goes (S11.10.2.3). Returns the versions removed."""
-    base = root(data_dir) / "dev" / link_id
-    gone = []
-    for d in sorted(base.glob("*")) if base.is_dir() else []:
-        version = d.name.rsplit("-", 1)[0]
-        if keep is not None and version == keep:
+def matches(entry, build: str | None, link_id: str | None) -> bool:
+    """Whether `entry` draws a copy whose source runs `build` (S11.10.2): the same digest; for
+    a source that reports none, an unattested entry uploaded for its own link."""
+    if entry is None:
+        return False
+    if build is not None:
+        return entry.build == build
+    return not entry.attested and link_id is not None and entry.linkId == link_id
+
+
+def matching(s, version: str, build: str | None, link_id: str | None):
+    """The entry that draws a copy of `version` whose source runs `build`, or None."""
+    entry = entry_of(s, version)
+    return entry if matches(entry, build, link_id) else None
+
+
+def has_attested(srv, version: str) -> bool:
+    """Whether an attested entry of `version` is here for this architecture: a download of it
+    would bring nothing new."""
+    with srv.db.read(unscoped="releases.catalog: attested") as s:
+        e = entry_of(s, version)
+        return e is not None and e.attested
+
+
+def uses(srv, s) -> dict[str, list[str]]:
+    """Each entry's links: those whose copy it draws now, by the peer's name (S11.7.5). A link
+    on this server's own release uses none."""
+    from ..links import workers
+    from ..store.entities.links import Link
+
+    out: dict[str, list[str]] = {}
+    links = s.scalars(
+        ordered(
+            select(Link).where(Link.deleted == false(), Link.state.in_(("active", "paused"))),
+            "default",
+        )
+    )
+    for link in links:
+        version = link.peerVersion
+        if not version or workers.own_release(srv, version, link.peerBuild):
             continue
-        shutil.rmtree(d, ignore_errors=True)
-        gone.append(version)
-    return gone
+        entry = matching(s, version, link.peerBuild, link.id)
+        if entry is not None:
+            out.setdefault(entry.id, []).append(link.peerName or "a linked server")
+    return out
+
+
+def store(
+    srv,
+    path: Path,
+    version: str,
+    arch: str,
+    *,
+    published: dt.datetime | None,
+    by: str | None,
+    link_id: str | None,
+):
+    """The bundle at `path`, already checked (an attested one against its attestation, dated
+    `published`), installed as the entry of `version` for `arch`, replacing the one there: an
+    attested entry replaces any, an unattested one only another unattested one. Its workers
+    are stopped. Raises Refused, or BundleError for a bundle that cannot be installed."""
+    from ..links import workers
+    from ..store.entities.links import Release
+
+    attested = published is not None
+    build = bundle.build_of(path)
+    with srv.db.read(unscoped="releases.catalog: store") as s:
+        there = entry_of(s, version, arch)
+        if there is not None and there.attested and not attested:
+            raise Refused("release-attested", f"Version {version} (attested) is already uploaded.")
+    entry_id = ids.new_id("Rels")
+    dest = bundle.install(path, folder(srv.config.data_dir, entry_id), version, arch)
+    try:
+        with srv.db.tx(unscoped="releases.catalog: store") as s:
+            there = entry_of(s, version, arch)
+            if there is not None and there.attested and not attested:
+                raise Refused(
+                    "release-attested", f"Version {version} (attested) is already uploaded."
+                )
+            gone = there.id if there is not None else None
+            if there is not None:
+                there.deletedAt, there.deletedById = clock.now(), by or ids.SYSTEM
+                s.flush()
+            s.add(
+                Release(
+                    id=entry_id,
+                    release=version,
+                    arch=arch,
+                    build=build,
+                    attested=attested,
+                    publishedAt=published,
+                    source="upload" if by is not None else "download",
+                    byId=by,
+                    linkId=link_id,
+                )
+            )
+    except BaseException:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+    if gone is not None:
+        workers.workers(srv).forget_release(gone)
+        shutil.rmtree(folder(srv.config.data_dir, gone), ignore_errors=True)
+    return entry_id
+
+
+def remove(srv, entry_id: str, by: str, version: int | None = None) -> dt.datetime:
+    """An entry removed by an admin (S11.7.5): refused while a link uses it; its files go and
+    Activity records it (S11.8)."""
+    from ..links import workers
+    from ..store.entities.links import Release
+
+    with srv.db.tx(user=by) as s:
+        entry = s.get(Release, entry_id)
+        if entry is None or entry.deleted:
+            raise Refused("not-found", "No such release.")
+        if version is not None and entry.version != version:
+            raise Refused("stale", "This release changed since you read it: reload and try again.")
+        users = uses(srv, s).get(entry_id)
+        if users:
+            raise Refused("release-in-use", in_use(users))
+        at = entry.deletedAt = clock.now()
+        entry.deletedById = by
+        activity.record(
+            s,
+            "release.removed",
+            actor=by,
+            for_admins=True,
+            detail={"version": entry.release, "arch": entry.arch, "attested": entry.attested},
+        )
+    workers.workers(srv).forget_release(entry_id)
+    shutil.rmtree(folder(srv.config.data_dir, entry_id), ignore_errors=True)
+    return at
+
+
+def in_use(names: list[str]) -> str:
+    """Why an entry cannot be removed, its links named: *Must be unused: the copy from
+    doe-parents is drawn by it.*"""
+    if len(names) == 1:
+        return f"Must be unused: the copy from {names[0]} is drawn by it."
+    listed = ", ".join(names[:-1]) + f" and {names[-1]}"
+    return f"Must be unused: the copies from {listed} are drawn by it."
+
+
+# ---------- dates ----------
 
 
 def _dates_file(data_dir: Path) -> Path:
@@ -151,6 +307,8 @@ def _not_published(data_dir: Path, version: str) -> bool:
         return False
 
 
+# ---------- fetching and checking ----------
+
 # Courier's refusals of a release, as an admin reads why it could not be fetched (S11.10.4).
 WHY = {
     "not-published": "it is not a published release",
@@ -190,46 +348,31 @@ def ask_courier(srv, version: str, arch: str, work: Path) -> tuple[Path, dict | 
     return work / "bundle", proof
 
 
-def install_attested(
+def checked(
     srv, version: str, arch: str, path: Path, proof, trust: attest.Trust | None = None
-) -> Path:
-    """A published release's bundle at `path`, checked against its attestation `proof` and
-    installed for every link whose source runs it: a download's and an upload's alike
-    (S11.10.2.2, S11.10.3). Its date is when the attestation entered the transparency log.
-    Raises AttestError or BundleError, each saying why not."""
+) -> dt.datetime:
+    """A published release's bundle at `path` checked against its attestation `proof`, a
+    download's and an upload's alike (S11.10.2.2, S11.10.3): its date, when the attestation
+    entered the transparency log, also kept as the release's known date. Raises AttestError."""
     name = bundle_name(version, arch)
     _, at = attest.verify_logged(
         proof, bundle.sha256_of(path), name, version, trust or attest.sigstore()
     )
-    data_dir = srv.config.data_dir
-    dest = bundle.install(path, folder(data_dir, version, arch), version, arch)
-    record = json.loads((dest / "installed.json").read_text())
-    record["publishedAt"] = at.isoformat()
-    (dest / "installed.json").write_text(json.dumps(record, sort_keys=True))
-    _keep_date(data_dir, version, at)
-    return dest
+    _keep_date(srv.config.data_dir, version, at)
+    return at
 
 
-def install_dev(srv, link_id: str, version: str, arch: str, path: Path, by: str) -> Path:
-    """A dev build an admin uploaded knowingly (S11.10.2.3), with no attestation: installed for
-    this link's copy alone, with who uploaded it and when. Raises BundleError."""
-    dest = bundle.install(
-        path, dev_folder(srv.config.data_dir, link_id, version, arch), version, arch
-    )
-    record = json.loads((dest / "installed.json").read_text())
-    record.update(devBuild=True, uploadedBy=by, uploadedAt=clock.now().isoformat())
-    (dest / "installed.json").write_text(json.dumps(record, sort_keys=True))
-    return dest
-
-
-def fetch(srv, version: str, trust: attest.Trust | None = None) -> Path:
-    """Fetch, check and install the release `version` for this architecture through Courier;
-    returns its folder. Raises FetchError, AttestError or BundleError, each saying why not."""
+def fetch(srv, version: str, trust: attest.Trust | None = None, link_id: str | None = None):
+    """Fetch, check and install the release `version` for this architecture through Courier,
+    for `link_id`; returns its entry's id. Raises FetchError, AttestError, BundleError or
+    Refused, each saying why not."""
     data_dir, arch = srv.config.data_dir, this_arch()
     if arch is None:
         raise FetchError("no release is built for this server's architecture")
-    if installed(data_dir, version, arch):
-        return folder(data_dir, version, arch)
+    with srv.db.read(unscoped="releases.catalog: fetch") as s:
+        there = entry_of(s, version, arch)
+        if there is not None and there.attested:
+            return there.id
     if not published_kind(version) or _not_published(data_dir, version):
         raise FetchError("it is not a published release")
     work = root(data_dir) / f".fetch-{version}-{arch}"
@@ -237,7 +380,8 @@ def fetch(srv, version: str, trust: attest.Trust | None = None) -> Path:
     work.mkdir(parents=True)
     try:
         path, proof = ask_courier(srv, version, arch, work)
-        return install_attested(srv, version, arch, path, proof, trust)
+        at = checked(srv, version, arch, path, proof, trust)
+        return store(srv, path, version, arch, published=at, by=None, link_id=link_id)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -258,22 +402,24 @@ def fetches(data_dir: Path) -> Fetches:
     return _FETCHES.setdefault(Path(data_dir), Fetches())
 
 
-def fetch_soon(srv, version: str, done=None) -> bool:
-    """Fetch `version` in the background, unless it is installed or already on its way:
-    fetched at once, so its worker is ready before the first change in its schema
-    (S11.10.3). Returns whether a fetch started."""
+def fetch_soon(srv, version: str, done=None, link_id: str | None = None) -> bool:
+    """Fetch `version` in the background, unless an attested entry of it is here or it is
+    already on its way: fetched at once, so its worker is ready before the first change in its
+    schema (S11.10.3). Returns whether a fetch started."""
     state = fetches(srv.config.data_dir)
     with state.lock:
-        if version in state.running or installed(srv.config.data_dir, version):
+        if version in state.running or has_attested(srv, version):
             return False
         state.running.add(version)
         state.failed.pop(version, None)
 
     def run():
         try:
-            fetch(srv, version)
+            fetch(srv, version, link_id=link_id)
         except (FetchError, attest.AttestError, bundle.BundleError) as e:
             state.failed[version] = str(e)
+        except Refused as e:
+            state.failed[version] = e.message.rstrip(".")
         except Exception as e:  # the network, the disk: said by kind, logged here
             log.warning("fetching release %s failed: %s", version, e)
             state.failed[version] = f"it could not be downloaded ({type(e).__name__})"

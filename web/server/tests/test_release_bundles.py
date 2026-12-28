@@ -11,7 +11,6 @@ import json
 import tarfile
 import zipfile
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from cryptography import x509
@@ -496,19 +495,31 @@ def courier(monkeypatch, signer, made):
     clock.fix(None)
 
 
-def _srv(tmp_path):
-    return SimpleNamespace(config=SimpleNamespace(data_dir=tmp_path / "data"))
+def _entry(srv):
+    with srv.db.read(unscoped="test") as s:
+        return catalog.entry_of(s, VERSION, ARCH)
 
 
-def test_a_release_is_fetched_checked_dated_by_its_log_and_installed(tmp_path, courier, signer):
-    srv = _srv(tmp_path)
-    dest = catalog.fetch(srv, VERSION, signer.trust)
-    assert catalog.installed(srv.config.data_dir, VERSION)
-    record = json.loads((dest / "installed.json").read_text())
-    assert record["publishedAt"] == LOGGED.isoformat(), "the transparency log's time"
-    assert catalog.known_date(srv.config.data_dir, VERSION) == (LOGGED, True)
+def test_a_release_is_fetched_checked_dated_by_its_log_and_installed(
+    server, courier, signer, tmp_path
+):
+    """S11.10.2.1, S11.10.3: a download is an attested entry, dated by its log, its build its
+    bundle's manifest digest."""
+    entry_id = catalog.fetch(server, VERSION, signer.trust)
+    entry = _entry(server)
+    assert (entry.id, entry.attested, entry.source, entry.byId) == (
+        entry_id,
+        True,
+        "download",
+        None,
+    )
+    assert entry.publishedAt == LOGGED, "the transparency log's time"
+    (tmp_path / "got.tar").write_bytes(courier.data)
+    assert entry.build == bundle.build_of(tmp_path / "got.tar")
+    assert (catalog.folder(server.config.data_dir, entry_id) / "installed.json").is_file()
+    assert catalog.known_date(server.config.data_dir, VERSION) == (LOGGED, True)
     assert courier.asked == [(VERSION, ARCH)]
-    catalog.fetch(srv, VERSION, signer.trust)
+    assert catalog.fetch(server, VERSION, signer.trust) == entry_id
     assert courier.asked == [(VERSION, ARCH)], "installed once"
 
 
@@ -520,48 +531,58 @@ def test_a_release_is_fetched_checked_dated_by_its_log_and_installed(tmp_path, c
         (lambda c: setattr(c, "data", c.data + b"tampered"), "another file"),
     ],
 )
-def test_a_release_that_cant_be_trusted_or_run_isnt_installed(
-    tmp_path, courier, signer, setup, why
-):
+def test_a_release_that_cant_be_trusted_or_run_isnt_installed(server, courier, signer, setup, why):
     setup(courier)
-    srv = _srv(tmp_path)
     with pytest.raises((catalog.FetchError, attest.AttestError, bundle.BundleError), match=why):
-        catalog.fetch(srv, VERSION, signer.trust)
-    assert not catalog.installed(srv.config.data_dir, VERSION)
-    assert not list(catalog.root(srv.config.data_dir).glob(".fetch-*")), "nothing left behind"
+        catalog.fetch(server, VERSION, signer.trust)
+    assert _entry(server) is None
+    assert not list(catalog.root(server.config.data_dir).glob(".fetch-*")), "nothing left behind"
 
 
-def test_a_release_however_old_is_fetched_and_installed(tmp_path, courier):
+def test_a_release_however_old_is_fetched_and_installed(server, courier):
     old = Signer(at=dt.datetime(2023, 2, 1, 10, 0, tzinfo=dt.UTC))
     courier.signer = old
-    srv = _srv(tmp_path)
-    dest = catalog.fetch(srv, VERSION, old.trust)
-    assert catalog.installed(srv.config.data_dir, VERSION), "no floor: drawn with its notice"
-    assert json.loads((dest / "installed.json").read_text())["publishedAt"].startswith("2023-02-01")
+    catalog.fetch(server, VERSION, old.trust)
+    entry = _entry(server)
+    assert entry is not None, "no floor: drawn with its notice"
+    assert entry.publishedAt.date() == dt.date(2023, 2, 1)
 
 
-def test_a_version_courier_says_is_not_published_is_asked_again_a_day_later(tmp_path, courier):
+def test_a_version_courier_says_is_not_published_is_asked_again_a_day_later(server, courier):
     courier.refused = "it is not a published release"
-    srv = _srv(tmp_path)
     for _ in range(2):
         with pytest.raises(catalog.FetchError, match="not a published release"):
-            catalog.fetch(srv, VERSION)
+            catalog.fetch(server, VERSION)
     assert len(courier.asked) == 1, "a day before asking again"
     clock.fix(dt.datetime(2026, 12, 24, 10, 0, tzinfo=dt.UTC))
     with pytest.raises(catalog.FetchError):
-        catalog.fetch(srv, VERSION)
+        catalog.fetch(server, VERSION)
     assert len(courier.asked) == 2
     with pytest.raises(catalog.FetchError, match="not a published release"):
-        catalog.fetch(srv, "0.2.0-dev")
+        catalog.fetch(server, "0.2.0-dev")
     assert len(courier.asked) == 2, "a dev build is never asked for"
 
 
-def test_a_background_fetch_runs_once_and_keeps_why_it_failed(tmp_path, courier):
+def test_a_background_fetch_runs_once_and_keeps_why_it_failed(server, courier):
     import threading
 
     courier.refused = "it is not a published release"
-    srv = _srv(tmp_path)
     done = threading.Event()
-    assert catalog.fetch_soon(srv, VERSION, done.set)
+    assert catalog.fetch_soon(server, VERSION, done.set)
     assert done.wait(30)
-    assert "published" in catalog.fetches(srv.config.data_dir).failed[VERSION]
+    assert "published" in catalog.fetches(server.config.data_dir).failed[VERSION]
+
+
+def test_the_image_records_the_build_digest_its_bundle_has(tmp_path, capsys):
+    """S17.10.2: the build digest is the SHA-256 of the bundle's manifest, as it holds it; the
+    same inputs make the same bundle, so the image built with it records the same digest."""
+    wheels, lock, ui = _inputs(tmp_path)
+    one = bundle.make(tmp_path / "a", VERSION, ARCH, wheels, lock, ui)
+    two = bundle.make(tmp_path / "b", VERSION, ARCH, wheels, lock, ui)
+    with tarfile.open(one) as tar:
+        manifest = tar.extractfile(bundle.MANIFEST).read()
+    assert bundle.build_of(one) == bundle.build_of(two) == hashlib.sha256(manifest).hexdigest()
+    assert bundle.main(["build", str(one)]) == 0
+    assert capsys.readouterr().out.strip() == bundle.build_of(one)
+    other = bundle.make(tmp_path / "c", "1.6.1", ARCH, wheels, lock, ui)
+    assert bundle.build_of(other) != bundle.build_of(one), "another release, another build"

@@ -437,8 +437,8 @@ def _drawn(request: Request, link_id: str, c: Caller):
         _open(srv, s, c, link_id)
         link = s.get(Link, link_id)
     r = workers.release(srv, link)
-    if not r.ready or r.version in (None, srv.version):
-        return None
+    if not r.ready or r.entry is None:
+        return None  # this server's own release: its own page draws it
     return link, r.version
 
 

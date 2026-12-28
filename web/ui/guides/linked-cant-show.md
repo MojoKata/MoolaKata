@@ -16,4 +16,7 @@ what is shared and removed arrives until then, and the next pull carries on from
 - **It could not be fetched**: the download failed or did not check against its signatures; the
   reason follows, such as Courier not being paired. It is tried again at the next exchange.
 - **It is not a published release**: the other household runs a build that was not released. An
-  admin here may upload that build as a **dev build**, which nothing checks.
+  admin here may upload that build without attestation, which nothing checks.
+- **It runs a build this server does not have**: the other household runs its own build of a
+  version, not the one here or published. An admin here may upload that build without
+  attestation.

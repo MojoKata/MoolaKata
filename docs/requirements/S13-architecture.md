@@ -142,7 +142,7 @@
       resetting another user's two-step (S10.1.6.4), making an access token, creating a linked
       copy's access key, resetting a linked copy, sharing with a linked server, pairing,
       confirming or unpairing the connector or accepting its new address (S18.2.4.4), pairing,
-      confirming or unpairing Courier (S19.5), uploading a dev build of a release (S11.10.2.3),
+      confirming or unpairing Courier (S19.5), uploading a release without its attestation (S11.10.2.3),
       sealing a Connection's credentials or changing its server's address, sealing a
       credential for Courier in Settings (the SMTP password, the node's password, a price
       source's key, S19.6.2), changing the

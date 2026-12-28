@@ -88,6 +88,8 @@ BACKGROUND = {
     "prices.quotes: refresh",
     "prices.refresh: refresh",
     "receipts.reading: read one",
+    # A release downloaded through Courier, or uploaded by an admin, stored as its entry (S11.10.2).
+    "releases.catalog: store",
     "runtime: expire options",
     "runtime: prune",
     "runtime: record",

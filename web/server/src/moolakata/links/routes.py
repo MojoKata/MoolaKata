@@ -13,6 +13,7 @@ from sqlalchemy import false, select
 
 from .. import clock, ratelimit
 from ..checkpoints import checkpoint
+from ..releases import build_named, own_build
 from ..store.entities.links import Link
 from . import PROTOCOL, SUPPORTED, keys, lifecycle, sealed, signing
 from .gate import Call, Gate, Kind, Unsigned
@@ -113,8 +114,9 @@ def ping(call: Call):
         row = s.get(Link, link.id)
         row.lastOkAt = clock.now()
         row.peerVersion = call.header("mk-link-version")
+        row.peerBuild = build_named(call.header("mk-link-build"))
         row.peerProtocol = call.protocol
-    return {"protocol": PROTOCOL, "version": srv.version, "state": link.state}
+    return {"protocol": PROTOCOL, "version": srv.version, **own_build(srv), "state": link.state}
 
 
 @router.post("/join")
@@ -126,7 +128,7 @@ def join(call: Call):
     out = answer_join(call.srv, call.caller.public, call.json(), call.protocol)
     if "error" in out:
         raise signing.Refused(*out["error"])
-    return {**out, "state": "requested", "version": call.srv.version}
+    return {**out, "state": "requested", "version": call.srv.version, **own_build(call.srv)}
 
 
 @router.post("/exchange")
@@ -137,7 +139,12 @@ def exchange(call: Call):
 
     with answering(call.found.id):
         return answer_exchange(
-            call.srv, call.found, call.json(), call.header("mk-link-version"), call.protocol
+            call.srv,
+            call.found,
+            call.json(),
+            call.header("mk-link-version"),
+            call.protocol,
+            build_named(call.header("mk-link-build")),
         )
 
 

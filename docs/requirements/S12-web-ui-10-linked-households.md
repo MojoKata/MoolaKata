@@ -27,11 +27,12 @@
           households has; once all are taken, the next in turn in that order. The name, avatar and a header strip always show as well,
           so color is never the only sign;
        3. a **header strip**: *doe-parents · read only · synced 41 min ago · unlocked by
-          Jane at 14:05 · Lock now*, with a **dev build** pill while the copy is drawn by a dev
-          build an admin uploaded (S11.10.2.3), its tooltip naming who and when (*Uploaded by
-          Jane on Dec 27: not a published release*). The strip is drawn by the release's own
-          pages, from this server's answer about the copy (S11.10.1.1), which names the
-          upload;
+          Jane at 14:05 · Lock now*, with a **dev** pill while the copy is drawn by an
+          unattested build an admin uploaded (S11.10.2.3), its tooltip saying what it is and
+          naming who and when (*A dev build, not a published release: uploaded by Jane on Dec
+          27*, or *Not attested, though 1.6.0 is a published version: uploaded by Jane on Dec
+          27*). The strip is drawn by the release's own pages, from this server's answer about
+          the copy (S11.10.1.1), which names the upload;
        4. the screens for the kinds shared with you, **every screen and tab of each**, as its
           owner sees them but read only: Dashboard (only what is shared with you), Accounts,
           Portfolios, Positions (an account's holdings), Transactions, Projections (with their
@@ -60,9 +61,10 @@
        of the link, which name kinds, owners and counts, never an item's name.
     6. **Can't show yet**: while no worker can run the source's release (S11.10.4), the
        window shows only the household's name and avatar, its sync line (at the inbox's cap,
-       *synced 2 days ago · inbox full: allow downloads or upload MoolaKata 1.6 in Settings ›
+       *synced 2 days ago · inbox full: allow downloads or upload version 1.6 in Settings ›
        Linked Servers*, S11.9.5.5) and what is missing:
-       *doe-parents runs MoolaKata 1.6, which this server cannot show yet: allow downloads or
-       upload it in Settings › Linked Servers*. A source on a release more than 12 months old is shown, with
-       a notice under the header strip: *doe-parents runs MoolaKata 1.2 from March 2025: ask
-       them to update* (S11.10.5).
+       *doe-parents runs version 1.6, which this server cannot show yet: allow downloads or
+       upload it in Settings › Linked Servers*, or another of S11.10.4's (*…: it runs a build
+       this server does not have: upload that build in Settings › Linked Servers*). A source
+       on a release more than 12 months old is shown, with a notice under the header strip:
+       *doe-parents runs version 1.2 from March 2025: ask them to update* (S11.10.5).

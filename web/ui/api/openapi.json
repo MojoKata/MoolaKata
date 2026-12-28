@@ -6499,7 +6499,7 @@
       },
       "DevBuildOut": {
         "additionalProperties": false,
-        "description": "A dev build uploaded for a linked copy (S11.10.2.3): who uploaded it, and when.",
+        "description": "The unattested build an admin uploaded that draws a linked copy (S11.10.2.3), shown\nwith its **dev** pill: who uploaded it, when, and whether its version is a published\nversion number (an unattested build of it) or a `-dev` build's.",
         "properties": {
           "at": {
             "format": "date-time",
@@ -6509,6 +6509,11 @@
           "by": {
             "title": "By",
             "type": "string"
+          },
+          "published": {
+            "default": false,
+            "title": "Published",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18910,6 +18915,48 @@
         "title": "Page[RelationshipOut]",
         "type": "object"
       },
+      "Page_ReleaseOut_": {
+        "properties": {
+          "cursorToken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursortoken"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page[ReleaseOut]",
+        "type": "object"
+      },
       "Page_Replaced_": {
         "properties": {
           "cursorToken": {
@@ -22055,6 +22102,7 @@
               "budget-unknown",
               "built-on-invalid",
               "bundle-arch",
+              "bundle-build",
               "bundle-invalid",
               "bundle-release",
               "bundle-too-large",
@@ -22486,9 +22534,9 @@
               "reimbursable-twice",
               "relation-invalid",
               "relationship-exists",
+              "release-attested",
               "release-moved",
               "release-not-published",
-              "release-published",
               "release-unknown",
               "replayed",
               "reserve-unknown",
@@ -22750,6 +22798,7 @@
                   "budget-unknown",
                   "built-on-invalid",
                   "bundle-arch",
+                  "bundle-build",
                   "bundle-invalid",
                   "bundle-release",
                   "bundle-too-large",
@@ -23181,9 +23230,9 @@
                   "reimbursable-twice",
                   "relation-invalid",
                   "relationship-exists",
+                  "release-attested",
                   "release-moved",
                   "release-not-published",
-                  "release-published",
                   "release-unknown",
                   "replayed",
                   "reserve-unknown",
@@ -26036,9 +26085,93 @@
         },
         "x-entity": "Rltn"
       },
+      "ReleaseOut": {
+        "additionalProperties": false,
+        "description": "An entry of the repository of releases (S11.7.5, S11.10.2): its version, architecture\nand build digest, whether it is attested (its date then, when its attestation entered the\ntransparency log), who uploaded it and when, or that it was downloaded, and the links whose\ncopy it draws, by the peer's name. Removable only while none uses it. `release` is its\nversion (1.6.0), `version` the row's, which Remove is made against (S13.8.6).",
+        "properties": {
+          "arch": {
+            "title": "Arch",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attested": {
+            "title": "Attested",
+            "type": "boolean"
+          },
+          "build": {
+            "title": "Build",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "release": {
+            "title": "Release",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "release",
+          "arch",
+          "build",
+          "attested",
+          "publishedAt",
+          "source",
+          "by",
+          "at",
+          "links"
+        ],
+        "title": "ReleaseOut",
+        "type": "object"
+      },
       "ReleaseUploadIn": {
         "additionalProperties": false,
-        "description": "Upload Release… begun (S11.7.4): a dev build (with no attestation), or a published\nrelease's attestation, the text of its `.sigstore.json` file.",
+        "description": "Upload Release… begun (S11.7.4): a build with no attestation, of any version, or a\npublished release's attestation, the text of its `.sigstore.json` file.",
         "properties": {
           "attestation": {
             "anyOf": [
@@ -26051,9 +26184,9 @@
             ],
             "title": "Attestation"
           },
-          "dev": {
+          "unattested": {
             "default": false,
-            "title": "Dev",
+            "title": "Unattested",
             "type": "boolean"
           }
         },
@@ -45351,7 +45484,7 @@
     },
     "/ui/api/settings/links/{link_id}/release-uploads": {
       "post": {
-        "description": "Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its attestation\nchecked for its shape and kept until its bundle arrives; for a dev build, after its\nconfirmation, the password again (S11.10.2.3, S13.7.2).",
+        "description": "Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its attestation\nchecked for its shape and kept until its bundle arrives; for an unattested build, after its\nconfirmation, the password again (S11.10.2.3, S13.7.2).",
         "operationId": "start_release_upload_ui_api_settings_links__link_id__release_uploads_post",
         "parameters": [
           {
@@ -45408,7 +45541,7 @@
     },
     "/ui/api/settings/links/{link_id}/release-uploads/{upload_id}/bundle": {
       "post": {
-        "description": "The bundle of an upload begun, as the request's body, written to the link's own folder\nas it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download\nis for a published release, for this link's copy alone for a dev build (S11.10.2.2,\nS11.10.2.3).",
+        "description": "The bundle of an upload begun, as the request's body, written to the link's own folder\nas it arrives, at most 1 GB (S13.7.6), then checked and installed: exactly as a download\nis for an attested release, and stored as the release's entry either way (S11.10.2.2,\nS11.10.2.3).",
         "operationId": "upload_release_bundle_ui_api_settings_links__link_id__release_uploads__upload_id__bundle_post",
         "parameters": [
           {
@@ -45611,6 +45744,117 @@
         "summary": "Reread All",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/ui/api/settings/releases": {
+      "get": {
+        "description": "The Releases grid (S11.7.5): every entry, newest first, with the links using it.",
+        "operationId": "list_releases_ui_api_settings_releases_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+            "in": "query",
+            "name": "cursorToken",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the cursorToken a result's first block gave: its later blocks hold the rows that read found",
+              "title": "Cursortoken"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReleaseOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "List Releases",
+        "tags": [
+          "links"
+        ]
+      }
+    },
+    "/ui/api/settings/releases/{release_id}": {
+      "delete": {
+        "description": "Remove (S11.7.5): the entry and its files, recorded in Activity; refused while a link\nuses it, which its tooltip says beforehand. It belongs to nothing.",
+        "operationId": "remove_release_ui_api_settings_releases__release_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "release_id",
+            "required": true,
+            "schema": {
+              "title": "Release Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Remove Release",
+        "tags": [
+          "links"
         ]
       }
     },

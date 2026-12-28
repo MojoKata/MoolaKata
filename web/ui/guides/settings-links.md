@@ -95,8 +95,8 @@ applied carries on from the last change it took, so nothing is lost or sent twic
 
 A linked household's copy is shown by their own MoolaKata release, which this server runs apart,
 with no network, so the two servers need not run the same one. **ready**: it runs here. **cannot
-show yet**: downloads are not allowed, it is being downloaded, it could not be fetched, or it is not a
-published release; the copy still takes everything the other server sends, waiting to be applied,
+show yet**: downloads are not allowed, it is being downloaded, it could not be fetched, it is not a
+published release, or it is a build this server does not have; the copy still takes everything the other server sends, waiting to be applied,
 and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note
 asking the other household to update.
 
@@ -105,18 +105,19 @@ for this server, which checks it against its signatures before it shows the copy
 carries the files. Given once for each link, it covers that server's later releases until the
 link ends.
 
-**Upload Release…** installs the release from its files instead: its bundle and its attestation,
+**Upload Release…** adds the release from its files instead: its bundle and its attestation,
 as the release's page on GitHub holds them, checked exactly as a download is. For a linked server
-that runs a build never published, **Dev build (no attestation)** takes its bundle alone, after you
-confirm that nothing checks its code and that it runs as the copy's worker with that copy's data,
-and your password again. Activity records who uploaded it, and the copy is marked **dev build**.
+that runs a build of its own, **Without attestation** takes its bundle alone, after you confirm
+that nothing checks its code and that it runs as the worker of every copy whose source runs that
+build, with that copy's data, and your password again. Activity records who uploaded it, and the
+copy is marked **dev**.
 
-## Dev build {#dev-build}
+## Dev {#dev-build}
 
-This copy is drawn by a build an admin of this server uploaded with no attestation: not a
-published release, so nothing has checked its code. Its tooltip says who uploaded it and when.
-It serves this link's copy alone, and is removed once the other household runs another release
-or the link ends.
+This copy is drawn by a build an admin of this server uploaded with no attestation, so nothing
+has checked its code: a dev build, never published, or a build of a published version. Its
+tooltip says which, and who uploaded it and when. It draws every copy whose source runs that
+very build, and stays in **Releases** until an admin removes it.
 
 ## An old release {#old-release}
 
@@ -137,6 +138,21 @@ How long an unlocked copy's key stays in memory with nobody viewing it: a durati
 `1h` or `4h`, largest unit first, `5m` to `1d`, `1h` by default (**min**, **default** and
 **max** under the field fill those in). It is saved when you leave the field or press Enter.
 Background work, such as a pull, does not count as viewing. A restart locks every copy.
+
+## Releases {#releases}
+
+The releases this server keeps for its linked copies, one row for each version and architecture:
+uploaded by an admin or downloaded through Courier. **Attested** says whether its attestation
+checked (its tooltip gives the day it entered the transparency log), or **dev** for one uploaded
+without. **Links** counts the copies it draws, their servers in its tooltip. A copy is drawn by
+the release whose build is the very one its server runs, which each server names beside its
+version; a server built outside the release workflow names none, and is drawn only by a build
+uploaded for its own link. A release with its attestation takes the place of one without; one
+without never takes the place of one with.
+
+**Remove** deletes the release and its files, recorded in Activity. It is off while a copy is
+drawn by it, its tooltip naming which. A release that no copy is drawn by raises an
+alert to admins, so they remove it, or keep it by dismissing the alert.
 
 ## Shared from here {#outgoing}
 

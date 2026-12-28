@@ -7,6 +7,7 @@ import datetime as dt
 import json
 
 import pytest
+from conftest import BUILD, put_release
 from copyview import copy_engine
 from sqlalchemy import insert
 from test_copies import setup  # noqa: F401 - the fixture
@@ -179,7 +180,7 @@ def test_the_window_is_drawn_by_the_worker_for_the_person_it_names(server, setup
     assert doc.status_code == 200 and doc.text == '{"n": 1.10}', "the path and query as sent"
     assert jane.get(f"/ui/api/linked/{link_id}/doc", params={"path": "/x"}).status_code == 404
     assert jane.get(f"/ui/api/linked/{link_id}/files").json()["items"] == []
-    w = workers.workers(server).by_release[server.version]
+    w = workers.workers(server).by_release[workers.worker_key(server.version)]
     assert link_id in w.opened and w.proc.poll() is None, "its worker, running"
     assert john.get(f"/ui/api/linked/{link_id}/items").status_code == 404, "named people only"
 
@@ -230,17 +231,17 @@ def test_a_shared_budgets_screens_are_worked_out_in_the_worker(server, setup):  
 def test_locking_the_copy_closes_it_in_its_worker_and_stops_the_worker(server, setup):  # noqa: F811
     link_id, _, jane, _ = _unlocked(server, setup)
     assert jane.get(f"/ui/api/linked/{link_id}/items").status_code == 200
-    w = workers.workers(server).by_release[server.version]
+    w = workers.workers(server).by_release[workers.worker_key(server.version)]
     proc = w.proc
     jane.post(f"/ui/api/linked/{link_id}/lock")
-    assert server.version not in workers.workers(server).by_release
+    assert workers.worker_key(server.version) not in workers.workers(server).by_release
     assert proc.wait(10) is not None, "it stops once none of its copies is open"
     assert jane.get(f"/ui/api/linked/{link_id}/items").status_code == 423
 
 
 def test_a_copy_whose_release_cant_run_says_whats_missing(server, setup):  # noqa: F811
     link_id, _, jane, _ = _unlocked(server, setup)
-    _set(server, link_id, peerVersion="1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     r = jane.get(f"/ui/api/linked/{link_id}/items")
     assert r.status_code == 409, r.text
     assert r.json()["code"] == "cant-show"
@@ -302,7 +303,7 @@ def test_opening_the_copy_in_its_worker_waits_for_a_release_and_an_unlock(server
     with pytest.raises(workers.WindowError) as e:
         workers.opened(server, _link(server, link_id))
     assert (e.value.status, e.value.code) == (423, "copy-locked")
-    _set(server, link_id, peerVersion="1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     with pytest.raises(workers.WindowError) as e:
         workers.opened(server, _link(server, link_id))
     assert (e.value.code, e.value.message) == (
@@ -333,7 +334,7 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     assert look().state == workers.READY, "this server's own"
     _set(server, link_id, peerVersion="0.1.5-dev")
     assert look().state == workers.UNPUBLISHED
-    _set(server, link_id, peerVersion="1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     assert look().state == workers.NO_CONSENT
     assert look().missing() == "allow downloads or upload it in Settings › Linked Servers"
     _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
@@ -346,7 +347,7 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     _date(dated, "1.6.0", dt.datetime(2025, 3, 1, tzinfo=dt.UTC))
     assert look().state == workers.DOWNLOADING, "however old, a published release is fetched"
     assert look().notice("doe-parents") == (
-        "doe-parents runs MoolaKata 1.6.0 from March 2025: ask them to update"
+        "doe-parents runs version 1.6.0 from March 2025: ask them to update"
     )
     _date(dated, "1.6.0", dt.datetime(2025, 12, 23, tzinfo=dt.UTC))
     assert look().notice("doe-parents") is None, "twelve months to the day"
@@ -361,32 +362,32 @@ def _admin(server) -> str:
         return s.scalars(select(User.id).where(User.username == "admin")).first()
 
 
-def _install(data_dir, version, published: str) -> None:
-    d = catalog.folder(data_dir, version, this_arch() or "amd64")
-    d.mkdir(parents=True)
-    (d / "installed.json").write_text(json.dumps({"version": version, "publishedAt": published}))
+def _install(server, version, published: str) -> str:
+    return put_release(server, version, published=dt.datetime.fromisoformat(published))
 
 
 def test_an_old_release_is_still_drawn_with_its_notice(server, setup, dated):  # noqa: F811
     link_id, *_ = setup
-    _set(server, link_id, peerVersion="1.6.0")
-    _install(dated, "1.6.0", "2026-01-10T00:00:00+00:00")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
+    entry = _install(server, "1.6.0", "2026-01-10T00:00:00+00:00")
     look = lambda: workers.release(server, _link(server, link_id))  # noqa: E731
     assert look().state == workers.READY, "no consent needed for what is here"
     assert look().notice("doe-parents") is None
-    assert workers.command(server, "1.6.0")[1:3] == ["-I", "-S"], "its own packages alone"
+    assert workers.command(server, "1.6.0", entry)[1:3] == ["-I", "-S"], "its own alone"
     clock.fix(dt.datetime(2027, 1, 11, 9, 0, tzinfo=dt.UTC))
     assert look().state == workers.READY, "counted back from today, and still drawn"
-    notice = "doe-parents runs MoolaKata 1.6.0 from January 2026: ask them to update"
+    notice = "doe-parents runs version 1.6.0 from January 2026: ask them to update"
     assert look().notice("doe-parents") == notice
-    assert workers.command(server, "1.7.0") is None
+    assert workers.command(server, "1.7.0", "Rels_none") is None
+    _set(server, link_id, peerBuild="c" * 64)
+    assert look().state == workers.OTHER_BUILD, "another build of it: only an upload draws it"
 
 
 def test_an_old_releases_notice_shows_in_settings_and_its_window(server, setup):  # noqa: F811
     link_id, admin, jane, _ = setup
-    _set(server, link_id, peerVersion="1.6.0")
-    _install(server.config.data_dir, "1.6.0", "2024-03-10T00:00:00+00:00")
-    notice = "doe-parents runs MoolaKata 1.6.0 from March 2024: ask them to update"
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
+    _install(server, "1.6.0", "2024-03-10T00:00:00+00:00")
+    notice = "doe-parents runs version 1.6.0 from March 2024: ask them to update"
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
     assert (copy["releaseState"], copy["releaseNotice"]) == ("ready", notice)
     st = jane.get(f"/ui/api/linked/{link_id}").json()
@@ -398,7 +399,7 @@ def test_a_copy_that_cant_take_data_pulls_the_registry_alone(server, setup):  # 
     # taking everything until then; at the cap the sync state says what applying it needs.
     link_id, admin, jane, _ = setup
     link = lambda: _link(server, link_id)  # noqa: E731
-    _set(server, link_id, peerVersion="1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     assert workers.blocked(server, link()) is None, "no copy yet: the registry alone anyway"
     r = admin.post(f"/ui/api/settings/links/{link_id}/copy-key")
     assert r.status_code == 200, r.text
@@ -426,7 +427,7 @@ def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everythi
 
     link_id, admin, _, _ = setup
     _words(admin, link_id)
-    _set(server, link_id, peerVersion="1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     sent = {}
 
     def call(srv, lid, path, body, **kw):
@@ -453,8 +454,10 @@ def test_a_full_inbox_asks_for_the_registry_alone_and_no_worker_yet_for_everythi
 def test_allow_downloads_is_given_once_per_link_and_fetches_at_once(server, setup, monkeypatch):  # noqa: F811
     link_id, admin, jane, _ = setup
     asked = []
-    monkeypatch.setattr(catalog, "fetch_soon", lambda srv, v, done=None: asked.append(v) or True)
-    _set(server, link_id, peerVersion="1.6.0")
+    monkeypatch.setattr(
+        catalog, "fetch_soon", lambda srv, v, done=None, link_id=None: asked.append(v) or True
+    )
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     assert jane.post(f"/ui/api/settings/links/{link_id}/downloads").status_code == 403
     r = admin.post(f"/ui/api/settings/links/{link_id}/downloads")
     assert r.status_code == 200, r.text
@@ -482,14 +485,16 @@ def test_allow_downloads_is_for_a_live_link(server, setup):  # noqa: F811
 def test_a_release_is_fetched_ahead_only_when_it_may_be(server, setup, monkeypatch):  # noqa: F811
     link_id, *_ = setup
     asked = []
-    monkeypatch.setattr(catalog, "fetch_soon", lambda srv, v, done=None: asked.append(v) or True)
+    monkeypatch.setattr(
+        catalog, "fetch_soon", lambda srv, v, done=None, link_id=None: asked.append(v) or True
+    )
     ahead = lambda: workers.ahead(server, _link(server, link_id))  # noqa: E731
-    _set(server, link_id, peerVersion="1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     assert ahead() is False, "not allowed"
     _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=_admin(server))
     assert ahead() is True and asked == ["1.6.0"]
     for version in (server.version, "0.3.0-dev", None):
         _set(server, link_id, peerVersion=version)
         assert ahead() is False
-    _set(server, link_id, peerVersion="1.6.0", state="ended")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD, state="ended")
     assert ahead() is False

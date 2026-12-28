@@ -330,6 +330,7 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 id=ids.new_id("Link"), state="active", role="inviter", peerName="doe-parents",
                 householdName="Jeremy & Candace", householdAvatar=json.dumps({"emoji": "🏡"}),
                 address="https://parents.test", peerKey=keys.b64(key), peerVersion="0.4.1",
+                peerBuild="b" * 64,
                 peerProtocol=1, codeExpiresAt=T0 - 29 * day,  # its code's, joined since
                 lastOkAt=T0 - 2 * hour, lastError="parents.test did not answer",
                 failingSince=T0 - hour, refusal="a change from the future",

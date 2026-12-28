@@ -44,7 +44,10 @@ RUN cd web/server \
        -r /bundle/requirements.txt -d /bundle/wheels \
     && cd /opt/moolakata \
     && /opt/moolakata/venv/bin/python -m moolakata.releases.bundle make /out "$(cat web/VERSION)" \
-       "$TARGETARCH" /bundle/wheels /bundle/requirements.txt web/ui
+       "$TARGETARCH" /bundle/wheels /bundle/requirements.txt web/ui \
+    && mkdir /build \
+    && /opt/moolakata/venv/bin/python -m moolakata.releases.bundle build \
+       "/out/moolakata-$(cat web/VERSION)-$TARGETARCH.bundle.tar" > /build/BUILD
 
 FROM scratch AS bundle
 COPY --from=bundle-build /out/ /
@@ -59,6 +62,9 @@ RUN groupadd --gid 10001 moolakata \
     && install -d -o 10001 -g 10001 -m 0755 /var/lib/moolakata-pairing \
     && install -d -o 0 -g 0 -m 0755 /etc/moolakata
 COPY --from=build /opt/moolakata /opt/moolakata
+# Its own build digest, of the bundle built with it from this checkout (S11.10.2, S17.10.2):
+# what a linked server matches the release that draws this server's copies by.
+COPY --from=bundle-build /build/BUILD /opt/moolakata/web/BUILD
 ENV PATH=/opt/moolakata/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

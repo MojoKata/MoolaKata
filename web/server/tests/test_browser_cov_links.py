@@ -334,7 +334,7 @@ def test_each_links_state_reads_as_its_pill_with_its_reason(page):
         "Compare the fingerprint with them before approving.",
     )
     expect(row(page, "asking-one")).to_contain_text("Smiths")
-    expect(row(page, "asking-one")).to_contain_text("aaaa bbbb · MoolaKata 0.2.0")
+    expect(row(page, "asking-one")).to_contain_text("aaaa bbbb · version 0.2.0")
     expect(row(page, "asking-one")).not_to_contain_text("Compare the fingerprint")  # its tip
     expect(row(page, "moved-one")).to_contain_text("certificate 1111 2222")
     expect(row(page, "moved-one")).to_contain_text("changed to cccc dddd eeee ffff.")

@@ -12,6 +12,7 @@ from sqlalchemy import and_, exists, false, func, or_, select
 from sqlalchemy.sql.elements import ColumnElement
 
 from .. import ids, user_zones
+from ..releases.catalog import named
 from ..store import access_views, scoping
 from ..store.entities.accounts import Account
 from ..store.entities.core import Activity
@@ -150,6 +151,7 @@ TEXT = {
     "link.copy-key-made": "{actor} created the access key of the linked copy from {subject}",
     "link.downloads-allowed": "{actor} allowed downloads of the releases {subject} runs",
     "link.release-uploaded": "{actor} uploaded {release} for the linked copy from {subject}",
+    "release.removed": "{actor} removed {release} for {arch} from the releases",
     "link.copy-unlocked": "{actor} unlocked the linked copy from {subject}",
     "link.viewed": "{actor} viewed what {subject} shares",
     "link.copy-unlock-failed": "{actor} gave wrong words for the linked copy from {subject}",
@@ -294,11 +296,9 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "name": lambda: detail["name"],
         "tool": lambda: detail["tool"].replace("_", " "),
         "why": lambda: detail["why"],
-        "release": lambda: (
-            f"a dev build of MoolaKata {detail['version']}"
-            if detail.get("dev")
-            else f"MoolaKata {detail['version']}"
-        ),
+        # Attested or not (S11.8), never by the product's name: *version 1.6.0 (attested)*.
+        "release": lambda: named(detail["version"], bool(detail.get("attested"))),
+        "arch": lambda: detail["arch"],
         "note": lambda: detail["note"],
         "files": lambda: f"{detail['files']:,}",
         "key": lambda: detail["key"],

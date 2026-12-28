@@ -845,6 +845,7 @@ def upgrade() -> None:
         sa.Column("lastError", sa.Text(), nullable=True),
         sa.Column("failingSince", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("peerVersion", sa.Text(), nullable=True),
+        sa.Column("peerBuild", sa.Text(), nullable=True),
         sa.Column("peerProtocol", sa.Integer(), nullable=True),
         sa.Column("endedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("pausedUntil", moolakata.store.types.UtcTimestamp(), nullable=True),
@@ -2112,6 +2113,59 @@ def upgrade() -> None:
         batch_op.create_index(
             "ux_LinkColor_userId_linkId",
             ["userId", "linkId"],
+            unique=True,
+            sqlite_where=sa.text("NOT deleted"),
+        )
+
+    op.create_table(
+        "Release",
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("release", sa.Text(), nullable=False),
+        sa.Column("arch", sa.Text(), nullable=False),
+        sa.Column("build", sa.Text(), nullable=False),
+        sa.Column("attested", sa.Boolean(), nullable=False),
+        sa.Column("publishedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("source", sa.Text(), nullable=False),
+        sa.Column("byId", sa.Text(), nullable=True),
+        sa.Column("linkId", sa.Text(), nullable=True),
+        sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
+        sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("deleted", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("deletedById", sa.Text(), nullable=True),
+        sa.CheckConstraint("source IN ('upload', 'download')", name=op.f("ck_Release_source")),
+        sa.CheckConstraint(
+            "(source = 'upload') = (\"byId\" IS NOT NULL)", name=op.f("ck_Release_uploaded_by")
+        ),
+        sa.CheckConstraint(
+            'attested = ("publishedAt" IS NOT NULL)', name=op.f("ck_Release_attested_at")
+        ),
+        sa.CheckConstraint(
+            "source = 'upload' OR attested", name=op.f("ck_Release_download_attested")
+        ),
+        sa.CheckConstraint("length(build) = 64", name=op.f("ck_Release_build")),
+        sa.CheckConstraint("id GLOB 'Rels_*' AND length(id) = 31", name=op.f("ck_Release_id")),
+        sa.CheckConstraint(
+            '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Release_deleted_by")
+        ),
+        sa.CheckConstraint(
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_Release_deleted_at")
+        ),
+        sa.ForeignKeyConstraint(["byId"], ["User.id"], name=op.f("fk_Release_byId_User")),
+        sa.ForeignKeyConstraint(
+            ["deletedById"], ["User.id"], name=op.f("fk_Release_deletedById_User")
+        ),
+        sa.ForeignKeyConstraint(
+            ["linkId"], ["Link.id"], name=op.f("fk_Release_linkId_Link"), ondelete="SET NULL"
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_Release")),
+        sqlite_with_rowid=False,
+    )
+    with op.batch_alter_table("Release", schema=None) as batch_op:
+        batch_op.create_index(
+            "ux_Release_release_arch",
+            ["release", "arch"],
             unique=True,
             sqlite_where=sa.text("NOT deleted"),
         )

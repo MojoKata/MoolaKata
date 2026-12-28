@@ -180,10 +180,12 @@ function Frame({ id, st, reload, sub, subId, tab }) {
         <div class="peer-strip" data-help="strip"><${Icon} name="link" /><b>${h
           .serverName}</b> <span
           >read only</span>${st.devBuild
-            ? html`<span><${StatePill} tone="warn" why=${`Uploaded by ${st.devBuild.by} on ${
-              fmt.day(st.devBuild.at)
-            }: not a published release`}
-              >dev build</${StatePill}></span>`
+            ? html`<span><${StatePill} tone="warn" why=${`${
+              st.devBuild.published
+                ? `Not attested, though ${st.release} is a published version`
+                : 'A dev build, not a published release'
+            }: uploaded by ${st.devBuild.by} on ${fmt.day(st.devBuild.at)}`}
+              >dev</${StatePill}></span>`
             : null}<span class="dim">synced ${ago(h.syncedAt)}</span> <span class="dim"
           >unlocked by ${st.unlockedBy} · locks after ${Math.round(
             (st.locksInSeconds || 0) / 60,
@@ -195,7 +197,7 @@ function Frame({ id, st, reload, sub, subId, tab }) {
           : null}
         ${gaveUp
           ? html`<${Failed} error=${{
-            message: `MoolaKata ${st.release} could not draw this window: reload the page.`,
+            message: `Version ${st.release} could not draw this window: reload the page.`,
           }} />`
           : foreign
           ? html`<${Loading} lines=${6} />`
@@ -260,7 +262,7 @@ function CantShow({ st }) {
       <${HouseAvatar} h=${h} size=${56} />
       <h3>${h.name}</h3>
       <p class="small dim">${syncLine(st, false)}</p>
-      <p>${h.serverName} runs MoolaKata ${st.release}, which this server cannot show yet: ${st
+      <p>${h.serverName} runs version ${st.release}, which this server cannot show yet: ${st
         .releaseMissing}.</p>
     </div>
   `;
