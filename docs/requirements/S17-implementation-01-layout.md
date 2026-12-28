@@ -8,7 +8,8 @@
    .github/workflows/    check.yml (web/check on every pull request), release.yml (S17.10)
    docs/                 requirements/ (README.md and its sections), schema.md,
                          schema-review.md (what a review of the schema looks at), api.md,
-                         link-protocol.md, connector-protocol.md, draft-record.md (the
+                         link-protocol.md, connector-protocol.md, courier-protocol.md
+                         (S19.5.4), draft-record.md (the
                          drafts and their one save), operations.md, DEPLOY.md (a test
                          server on Proxmox or TrueNAS, its screenshots in deploy/),
                          dependencies.md (the register, S17.2.1), test-plan.md (the manual
@@ -35,8 +36,10 @@
                          mcp.py, ui/ (routes per area), auth/, keys/ (the master key, its
                          phrase, secrets), store/ (tables/, entities/, repos/, mapping.py,
                          alembic/), ledger/ (lots, gains, corporate actions), washes.py,
-                         options/, prices/ (one TickerSource per source), bitcoin/ (esplora,
-                         electrum, core, descriptors), importers/ (ofx, csv, statements),
+                         options/, prices/ (what is priced and when, asked of Courier),
+                         bitcoin/ (descriptors, the batches of addresses sent to Courier),
+                         courier/ (the pairing and the calls to Courier), importers/ (ofx,
+                         csv, statements),
                          budgets/, projections/, loans/ (schedules, payoff planner), assets/
                          (items, valuations), education/, people/, gifts/ (occasions, holiday
                          tables), giving/, taxes/ (8949, txf, limits tables), receipts/
@@ -46,6 +49,9 @@
                          compose.connector-truenas.yaml, moolakata.toml, smoke.sh, proxy/
                          (reverse-proxy examples)
    connector/            the MoolaKata Connector (S18): its core, drivers, page and image
+   courier/              MoolaKata Courier (S19): its core, its store, providers/ (one per
+                         price source), bitcoin/ (esplora, electrum, core), mail, releases,
+                         and its image
    publish/truenas/      the server's and the connector's apps for TrueNAS's catalog,
                          check.sh, which tries them, and create-pr.sh, which proposes them
                          (S17.8.3.1)

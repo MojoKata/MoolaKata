@@ -9,9 +9,11 @@ what is shared and removed arrives until then, and the next pull carries on from
 
 ## What is missing {#cant-show}
 
-- **Allow downloads in Settings › Linked Servers**: an admin here lets this server fetch the
-  other household's release from GitHub, once for the link.
+- **Allow downloads or upload it in Settings › Linked Servers**: an admin here lets MoolaKata
+  Courier fetch the other household's release from GitHub, once for the link, or uploads its
+  files with **Upload Release…**; this server checks either against its signatures.
 - **Downloading it**: it is on its way, and shows once it is checked and installed.
 - **It could not be fetched**: the download failed or did not check against its signatures; the
-  reason follows. It is tried again at the next exchange.
-- **It is not a published release**: the other household runs a build that was not released.
+  reason follows, such as Courier not being paired. It is tried again at the next exchange.
+- **It is not a published release**: the other household runs a build that was not released. An
+  admin here may upload that build as a **dev build**, which nothing checks.

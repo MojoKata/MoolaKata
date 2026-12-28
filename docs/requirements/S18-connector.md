@@ -10,7 +10,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
 
 | Term | What it is |
 |---|---|
-| **the vault** | one encrypted file in the connector's volume holding every Connection's credentials, the host each is bound to, and the private halves of the action key and the sealing key. It opens only with the words (S18.3). |
+| **the vault** | a SQLCipher database in the connector's volume holding every Connection's credentials, the host each is bound to, and the private halves of the action key and the sealing key. It opens only with the key the words derive (S18.3). |
 | **the words** | 12 BIP-39 words that are the vault's key, kept in the household's password manager and never stored. |
 | **locked / unlocked** | whether the words have been given since the connector last started. Locked, it reports that it is locked and nothing more. |
 | **its page** | the connector's own HTTPS page, on a port of its own, where its vault is made, its words given and its pairing done; anyone on the network sees its status, and every action asks for the words (S18.11). |
@@ -53,10 +53,10 @@ ask it for anything. People give it its words on **its page**, which it serves i
    1. **A core** (the vault, the schedule, the pairing, the signed calls to MoolaKata and an
       egress allowlist) and **drivers**, one per institution or method, each fetching what
       its institution offers and turning it into files MoolaKata already imports (S18.8).
-   2. **Small enough to read.** Python with the standard library, plus the `cryptography`
-      wheel for the core alone (its Ed25519 and X25519 keys and the vault's AES-GCM, which
-      the standard library doesn't provide) and at most one pinned, hashed dependency per
-      driver; no import from MoolaKata. Each driver declares the hosts it talks to, the
+   2. **Small enough to read.** Python with the standard library, plus two wheels for the
+      core alone, `cryptography` (its Ed25519 and X25519 keys and the key derivation, which
+      the standard library does not provide) and `sqlcipher3` (the vault, S18.3.1), and at
+      most one pinned, hashed dependency per driver; no import from MoolaKata. Each driver declares the hosts it talks to, the
       credentials it needs and what it sends, and a test fails when a driver reaches another
       host.
       1. **A driver's size is tracked**, since a driver holds its institution's credentials
@@ -72,9 +72,10 @@ ask it for anything. People give it its words on **its page**, which it serves i
    1. **Separate**: its own process, unprivileged user (uid 10002), image and volume
       (`connector-data`: the vault and the connector's status key). MoolaKata never mounts
       that volume; the connector never mounts MoolaKata's data, keys or backups. The volume is
-      `/var/lib/moolakata-connector` (mode 0700): `vault.json`, and `pairing.json` (mode 0600:
-      MoolaKata's address and fingerprint, the status key's private half and the action and
-      sealing keys' public halves), and `tls/`, its page's certificate when it makes its own (S18.11.1).
+      `/var/lib/moolakata-connector` (mode 0700): the vault, `vault.db`, with its
+      fingerprint, `vault.id`; `pairing.json` (mode 0600: MoolaKata's address and
+      fingerprint, the status key's private half and the action and sealing keys' public
+      halves); and `tls/`, its page's certificate when it makes its own (S18.11.1).
       The socket is `/run/moolakata-connector/sock` (mode 0600, on a tmpfs).
       `MOOLAKATA_CONNECTOR_DATA` and `MOOLAKATA_CONNECTOR_SOCKET` move the volume and the
       socket.
@@ -138,14 +139,15 @@ ask it for anything. People give it its words on **its page**, which it serves i
       in the household's password manager. They are never stored; the vault key comes from them. The vault holds every
       Connection's credentials with the host each is bound to (S18.7.3), and the sealing key's
       private half (S18.4.5); a Schwab Connection's entry also holds the app's secret and its
-      tokens with when they run out. It is one file, `vault.json`: its format's name, the
-      vault's fingerprint, a nonce and the contents, sealed with AES-256-GCM under a key that
-      HKDF-SHA256 derives from the words' 128 bits (label `moolakata connector vault key`),
-      with the fingerprint as associated data. The words are a random key, not a password, so
-      nothing stretches them. Each change seals the whole vault again with a fresh nonce,
-      through a temporary file and a rename. The fingerprint, the first 16 hex digits of
-      `SHA-256("moolakata connector vault" ‖ key)`, is kept in the clear, to tell another
-      vault's words from a damaged file.
+      tokens with when they run out. It is a SQLCipher database, `vault.db`, as MoolaKata's
+      own data is kept (S14.1), whose raw 256-bit key HKDF-SHA256 derives from the words' 128
+      bits (label `moolakata connector vault key`). The words are a random key, not a
+      password, so nothing stretches them, and SQLCipher is given the raw key, with none of
+      its own derivation. A change writes only its own rows, in a transaction. The
+      fingerprint, the first 16 hex digits of `SHA-256("moolakata connector vault" ‖ key)`,
+      is kept in the clear beside it (`vault.id`), to tell another vault's words from a
+      damaged file; its schema is made by the connector's own migrations, numbered in the
+      vault.
    2. **Locked at every start**: the connector starts locked, fetches nothing, and reports that
       it is locked (S18.5); MoolaKata down or locked is a state it reports and retries with a
       growing wait, never a reason to stop. An admin unlocks it on its page (S18.11.4), or

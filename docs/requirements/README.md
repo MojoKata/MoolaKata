@@ -10,7 +10,7 @@ portfolios with each other, at **read** or **write**, and share at **read** with
 
 **How the requirements are organized.** This file holds what applies everywhere: the
 decisions (R1), the terminology (R2) and the design principles (R3). Each subject has its own
-section file, S1 to S18, listed below. A reference names a part by its id and number:
+section file, S1 to S19, listed below. A reference names a part by its id and number:
 `R1.16` is item 16 of the decisions here, `S9.8.7` item 8.7 of the receipts section and `Q8`
 an open question. Gaps and later work are GitHub issues, cited by number and linked to the
 issue: `[G#n]` a gap, `[F#n]` later work, `[NO#n]` out of scope, `[#n]` any other issue.
@@ -56,6 +56,7 @@ opens the dialogs.
 | **S16** | [Settings (admins)](S16-settings.md) | Every section of the Settings screen |
 | **S17** | [Implementation](S17-implementation.md) | The stack, the repository layout, checks, dev mode, the Docker images and where they are published, the milestones, CI and releases |
 | **S18** | [MoolaKata Connector](S18-connector.md) | The second service that holds institutions' credentials, fetches with its drivers and pushes into MoolaKata's import |
+| **S19** | [MoolaKata Courier](S19-courier.md) | The service that makes the server's calls to the internet (prices, bitcoin, mail, a linked server's release), holds their credentials and parses their answers |
 
 ## Gaps, later work and out of scope
 
@@ -69,13 +70,8 @@ A section cites one as `[G#n]`, `[F#n]` or `[NO#n]`, linked to the issue.
 
 ## Open questions
 
-What waits on a decision ([questions.md](questions.md)), each ranked High, Med or Low.
-
-| Id | Question | Rank |
-|---|---|---|
-| **Q30** | [How the connector stores its secrets](questions.md#q30-how-the-connector-stores-its-secrets--low) | Low |
-
-A new question takes the next id after Q30.
+What waits on a decision ([questions.md](questions.md)), each ranked High, Med or Low. None is
+open. A new question takes the next id after Q30.
 
 ## Also here
 
@@ -190,6 +186,12 @@ The rulings the rest of the requirements apply.
     [rejected ideas](rejected-ideas.md)); the household's own MoolaKata Connector fetches
     such files for the accounts whose owners turn its sync on (S18). **Bitcoin** is the one chain watched, through a public explorer or the household's
     own node; other coins and exchanges' APIs come later (S1.5, S1.6, [F#570](https://github.com/MojoKata/MoolaKata/issues/570)).
+27. **MoolaKata Courier makes the calls out.** The server, which holds the household's data,
+    reaches only its linked servers and **MoolaKata Courier**, a service of its own beside it
+    that fetches prices, reads bitcoin wallets, sends email and downloads a linked server's
+    release, holds the credentials those calls need in a SQLCipher store whose key the server
+    hands it at its unlock, and parses every answer into a plain shape the server checks
+    (S19). The Connector keeps institutions' credentials alone (S18).
 
 # R2. Terminology
 
@@ -219,8 +221,8 @@ The rulings the rest of the requirements apply.
     **access key**: 12 generated words that the receiving household keeps. The copy is
     **locked** until someone it shares with enters the words, and locks again after an hour
     unused by default. It is shown in its own **linked household** window (S11.9, S12.10).
-11. **Price source:** an integration (a `TickerSource`) that supplies daily prices for one
-    or more instrument classes (S4).
+11. **Price source:** an integration that supplies daily prices for one or more instrument
+    classes (S4), fetched by its **provider** in MoolaKata Courier (S19.7.1).
 12. **Projection:** how money will grow toward a goal (retirement, education or a savings
     target), from contributions, returns and withdrawals over time. An **active** projection
     is the plan being followed, tracked against its baseline (S6).
@@ -275,15 +277,21 @@ The rulings the rest of the requirements apply.
     held by MoolaKata and its private half kept in the vault (S18.4.5).
 27. **Backup:** a copy of the data kept to restore from, and making one (**Backup Now**).
     "Back up" is only a direction (back up a level).
+28. **MoolaKata Courier (Courier):** the service beside the server that makes its calls to the
+    internet: price sources, the bitcoin explorer or node, the SMTP server and GitHub for a
+    linked server's release. It keeps their credentials in its **store**, a SQLCipher
+    database that opens with a key the server hands it, and answers each **job** in one plain
+    shape the server checks (S19). It is **paired** with one MoolaKata server.
 
 # R3. Design principles
 
 1. **One server, on the household's own LAN.** All data stays on hardware its users control.
-   The only outbound calls are to price sources, the bitcoin explorer or node, the SMTP server,
-   linked servers, and GitHub for a linked server's release (S11.10.2), each one that a user or
-   admin set up, and each is visible in Settings (S16). The
-   MoolaKata Connector, a second service, calls the institutions its Connections name, each
-   Connection's host shown in Settings › Connector (S18).
+   The server reaches only its linked servers and MoolaKata Courier (S13.5). Courier, a
+   service beside it, reaches the price sources, the bitcoin explorer or node, the SMTP
+   server, and GitHub for a linked server's release (S11.10.2), each one an admin set up in
+   Settings, and each host it reaches is listed in Settings › Courier (S19.9). The MoolaKata
+   Connector, a second service, calls the institutions its Connections name, each
+   Connection's host shown in Settings › Connector (S18). No other call goes out.
 2. **The ledger is the truth.** Holdings, balances, positions, gains and charts are derived
    from transactions and lots. A **balance snapshot** may stand in for history where none is
    available, such as an opening balance or a 401(k) statement, and it is marked as such.

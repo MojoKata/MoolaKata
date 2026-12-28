@@ -5,15 +5,18 @@
    net worth and charts are valued at daily closes alone. The one exception is the Watchlist
    (S12.2.12), whose instruments are quoted through the day (S4.4.1). A source that needs a
    paid plan can be added (S4.2), but none is required.
-2. **Price sources are integrations behind one interface, `TickerSource`.** Each is one module
-   in `prices/` that registers itself, so adding a source is adding a module.
-   1. **What a source declares**: its name, the instrument classes it serves, whether it
-      needs an **API key** (and where to get a free one), its rate limits, and the terms it
-      was written against, with the date.
-   2. **What it does**: `quotes(instruments) → {instrument: (price, as_of)}` and `history(
-      instrument, start, end) → daily closes`, or an answer that it doesn't list the symbol. A
-      source that quotes through the day with no key declares its delay and gives
-      `intraday(instrument) → (price, traded_at)` (S4.4.1).
+2. **Price sources are providers in MoolaKata Courier, behind one interface.** Each is one
+   module in Courier's `providers/` that registers itself, so adding a source is adding a
+   module there; the server decides what is priced and when, and asks Courier (S19.7.1).
+   1. **What a source declares**: its name, the instrument classes it serves, the hosts it
+      reaches, whether it needs an **API key** (and where to get a free one), its rate limits,
+      and the terms it was written against, with the date. The server knows each source by
+      what it declares, which Courier sends it.
+   2. **What it does**: the latest close of some symbols, or a symbol's daily closes over a
+      range of dates, each answered in Courier's one plain shape (symbol, class, price, time
+      and source, S19.7.1), or an answer that it does not list the symbol. A source that quotes
+      through the day with no key declares its delay and answers a quote, its price and the
+      moment it traded (S4.4.1).
       A symbol is checked by the daily refresh (S4.4), with whichever sources the server has:
       a held or watched instrument with no stored close that every enabled source serving its
       class was asked for, and either didn't list or knew no close of, is recorded as one no
@@ -22,8 +25,9 @@
       that finds it no longer held or watched, or has no source to ask; a source that fails leaves it as it was. An option's ticker
       and a metal's proxy are MoolaKata's own and never recorded.
    3. **Settings › Prices** lists the sources added, in the order they were added, each with
-      its classes, whether it is enabled, its key (*set*, with when and by whom; a key is a
-      secret, S14.4), its order of preference per class, its last run and its last error, and
+      its classes, whether it is enabled, its key (*set*, with when and by whom; a key is
+      sealed in the browser for Courier, which keeps it bound to the source's host, S19.6),
+      its order of preference per class, its last run and its last error, and
       below them **Symbols No Source Knows**
       (S4.2.2): each symbol priced for an account the admin can see (what it holds, an open
       option's underlying or deliverable parts, a spot metal's spot) or as a benchmark, its
@@ -64,8 +68,8 @@
    transaction and at most five years back. A self-custody wallet's first coins start a refresh
    at once (S1.6.2.6), even when their owner has typed a bitcoin price, which stays the price
    of its day for them (S4.10). SPY, VT and BND are loaded as the benchmarks
-   (S5.2.1), held or not, once a source that serves them is enabled. **Refresh prices** does the same on demand. Requests are spread to
-   stay inside each source's limits (Tiingo's 50 an hour means a few hours for a large
+   (S5.2.1), held or not, once a source that serves them is enabled. **Refresh prices** does the same on demand. Courier spreads the requests to
+   stay inside each source's limits (S19.7.1; Tiingo's 50 an hour means a few hours for a large
    household): a refresh that would wait more than five minutes on a source's limits sets that
    source aside for the rest of it, tries the next one for that class, and runs again once the
    limits allow, picking up what was left. A source that fails falls back to the next one

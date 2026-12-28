@@ -57,32 +57,36 @@
    (S1.6), link pulls (S11.4), option expiry (S3.6), backups (S14.6), sending email (S16.2),
    alerts and their daily summary (S12.11), receipt and statement reading (S9.8, S1.3, in its
    own worker process), the linked copies' sweeper (S11.9.4), and the check for statements
-   overdue (S1.11.7) and a silent connector (S18.5), the events host commands queue, taken
+   overdue (S1.11.7) and a silent connector (S18.5), Courier's status every minute and the
+   credentials waiting for it (S19.8, S19.6.2), the events host commands queue, taken
    every few minutes (S15.4.7), an hourly prune that removes expired sessions and one-time
    tokens (`schema.md` §4.4.1), and a daily look at the self-signed certificate (S13.3). Recurring transactions are found when they are shown (S7.5).
    Each records its last run and error, which Settings shows. They run in a thread pool with
    per-provider rate limits and never block a request; a task never waits more than five
    minutes on a provider's limits, but ends and runs again once they allow (S4.4).
-5. **Outbound calls** go through one httpx client with an **egress guard**: only the hosts of
-   enabled price sources, the bitcoin explorer or node, the SMTP server, links, and this
-   server's own link address, read behind a proxy for the certificate it presents (S11.1.3),
-   which counts as public only when the system's roots verify it, never when it can't be read;
-   never
-   loopback, link-local or cloud metadata addresses unless an admin allows one by name, and the
-   only hosts allowed by name are the Email and Bitcoin hosts an admin types in Settings, each
-   for its own client alone: a link's address, which another server supplies, never is, even
-   when its host is one of theirs; with timeouts and response-size
-   ceilings. Each call connects to the address the guard checked, never to a second lookup, so
-   a name can't change its answer between the check and the connection. Email goes through the
-   standard library's SMTP client, past the same guard; its host is one an admin named in
-   Settings › Email, so it counts as allowed by name. The guard sees only the server's own
-   clients, not a library's own client or native code, so every dependency is audited for what
-   it could reach on its own, each time a dependency changes (S17.2.1), and any switch that
-   turns such a call off is thrown before the library is first used. Each call connects within
-   10 seconds and waits at most 20 seconds for each read, and every answer is cut off past 20
-   MB, whether or not it announces its length, counted in the bytes it decodes to: only gzip
-   and deflate are asked for, decoded by MoolaKata as they arrive, and an answer in any other
-   content coding is refused. SMTP waits 20 seconds.
+5. **Outbound calls** go through one httpx client with an **egress guard**, which allows two
+   kinds of host and no other: **linked servers** (and this server's own link address, read
+   behind a proxy for the certificate it presents, S11.1.3, which counts as public only when
+   the system's roots verify it, never when it cannot be read), and **MoolaKata Courier**, at
+   the address Settings › Courier names (S19.9). Every other call out (a price source, the
+   bitcoin explorer or node, the SMTP server, GitHub for a linked server's release) is
+   Courier's, made at the server's request (S19.7), so the server holds no client for any of
+   them. The guard never allows loopback, link-local or cloud metadata addresses unless an
+   admin allows one by name, and the only host allowed by name is Courier's, an address an
+   admin types in Settings, for Courier's client alone: a link's address, which another server
+   supplies, never is, even when its host is one of theirs. Each call connects to the address
+   the guard checked, never to a second lookup, so a name cannot change its answer between the
+   check and the connection. The guard sees only the server's own clients, not a library's own
+   client or native code, so every dependency is audited for what it could reach on its own,
+   each time a dependency changes (S17.2.1), and any switch that turns such a call off is
+   thrown before the library is first used. Each call connects within 10 seconds and waits at
+   most 20 seconds for each read, and every answer is cut off past 20 MB, whether or not it
+   announces its length, counted in the bytes it decodes to: only gzip and deflate are asked
+   for, decoded by MoolaKata as they arrive, and an answer in any other content coding is
+   refused. A release's files streamed from Courier are cut off as Courier cuts them, past 1
+   GB for a bundle and 1 MB for its attestation (S19.7.4). Courier's own client keeps the same
+   rules for its own calls, the single lookup, the timeouts and the ceilings among them
+   (S19.3.4).
 6. **Stopping**: on SIGTERM the server ends every event stream, lets requests in flight finish
    for up to 5 seconds, and stops; a second signal stops at once. It doesn't wait for
    background tasks: a run it cuts off is made again once the server is back, a backup's
@@ -134,9 +138,11 @@
    2. **Re-authentication**: changing the password, the email address or two-step, an admin
       resetting another user's two-step (S10.1.6.4), making an access token, creating a linked
       copy's access key, resetting a linked copy, sharing with a linked server, pairing,
-      confirming or unpairing the connector or accepting its new address (S18.2.4.4), sealing
-      a Connection's credentials or changing its server's address, setting a secret in
-      Settings (the SMTP password, the node's password, a price source's key), changing the
+      confirming or unpairing the connector or accepting its new address (S18.2.4.4), pairing,
+      confirming or unpairing Courier (S19.5), uploading a dev build of a release (S11.10.2.3),
+      sealing a Connection's credentials or changing its server's address, sealing a
+      credential for Courier in Settings (the SMTP password, the node's password, a price
+      source's key, S19.6.2), changing the
       SMTP host or the public URL, changing Settings › Network, changing who is in Admins,
       re-encrypting, removing a copy (which also asks for the phrase, S16.13) or forgetting a
       previous key, pruning files, removing orphan files, and opening a written email each need
