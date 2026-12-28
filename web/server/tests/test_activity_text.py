@@ -138,6 +138,18 @@ def test_an_unlock_names_the_master_keys_fingerprint():
     assert got == "The server was unlocked with the recovery phrase (ab12 cd34)"
 
 
+@pytest.mark.parametrize(
+    ("dev", "said"),
+    [(False, "MoolaKata 1.6.0"), (True, "a dev build of MoolaKata 1.6.0-dev")],
+)
+def test_a_release_uploaded_names_it_and_whether_it_is_a_dev_build(dev, said):
+    """S11.8: each release uploaded for a copy, by whom and whether it is a dev build."""
+    version = "1.6.0-dev" if dev else "1.6.0"
+    got = _entry("link.release-uploaded", actor="usr_jane", kind_of="link", about="lnk_1",
+                 version=version, dev=dev)  # fmt: skip
+    assert got == f"Jane uploaded {said} for the linked copy from Oak Street"
+
+
 def test_a_kind_without_words_reads_as_its_actor_and_kind():
     """An entry of a kind with no words of its own still says who and what."""
     assert _entry("ledger.mended", actor="usr_jane") == "Jane: ledger.mended"
@@ -149,7 +161,8 @@ RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "finger
             "why": "restart", "files": 1200, "key": "cd34", "receipts": 2, "secrets": 1,
             "subject": "Welcome", "gift": "Kite", "budget": "the budget from 2026",
             "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],
-            "note": "Bank fee refunded", "granteeKind": "user", "granteeId": "usr_jo"}  # fmt: skip
+            "note": "Bank fee refunded", "granteeKind": "user", "granteeId": "usr_jo",
+            "version": "1.6.0", "dev": False}  # fmt: skip
 
 
 @pytest.mark.parametrize("kind", sorted(TEXT))

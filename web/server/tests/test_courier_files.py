@@ -72,13 +72,13 @@ def courier(server, monkeypatch):
     return c
 
 
-def fetch(server, courier, tmp_path):
+def take(server, courier, tmp_path):
     peer = Peer("https://courier:37376", courier.public, "pin")
     return client.files(server, peer, "release", {"version": "1.6.0"}, tmp_path, LIMITS)
 
 
 def test_a_jobs_files_are_written_as_they_arrive_and_taken_once_signed(server, courier, tmp_path):
-    head, sums = fetch(server, courier, tmp_path)
+    head, sums = take(server, courier, tmp_path)
     assert [f["name"] for f in head["files"]] == ["attestation", "bundle"]
     assert (tmp_path / "bundle").read_bytes() == courier.files["bundle"]
     assert sums["bundle"] == hashlib.sha256(courier.files["bundle"]).hexdigest()
@@ -110,7 +110,7 @@ def test_a_jobs_files_are_written_as_they_arrive_and_taken_once_signed(server, c
 def test_a_false_or_cut_off_answer_gives_nothing(server, courier, tmp_path, setup, code):
     setup(courier)
     with pytest.raises(CourierError) as e:
-        fetch(server, courier, tmp_path)
+        take(server, courier, tmp_path)
     if code is not None:
         assert e.value.code == code, e.value.message
     else:
@@ -120,19 +120,19 @@ def test_a_false_or_cut_off_answer_gives_nothing(server, courier, tmp_path, setu
 def test_a_refusal_is_courier_s_own_once_its_signature_checks(server, courier, tmp_path):
     courier.status, courier.refusal = 403, {"code": "not-published", "message": "Not published."}
     with pytest.raises(CourierError) as e:
-        fetch(server, courier, tmp_path)
+        take(server, courier, tmp_path)
     assert (e.value.code, e.value.message) == ("not-published", "Not published.")
     courier.sign = False
     with pytest.raises(CourierError) as e:
-        fetch(server, courier, tmp_path)
+        take(server, courier, tmp_path)
     assert e.value.code == "answer-unsigned"
     courier.sign, courier.status, courier.refusal = True, 200, {"files": []}
     with pytest.raises(CourierError) as e:
-        fetch(server, courier, tmp_path)
+        take(server, courier, tmp_path)
     assert e.value.code == "answer-invalid", "a whole answer is not the files asked for"
     courier.status, courier.refusal = 403, [1, 2]
     with pytest.raises(CourierError) as e:
-        fetch(server, courier, tmp_path)
+        take(server, courier, tmp_path)
     assert e.value.code == "answer-invalid"
 
 
