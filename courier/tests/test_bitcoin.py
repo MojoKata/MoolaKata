@@ -31,7 +31,7 @@ class Loopback(egress.Guard):
         if host not in hosts:
             raise egress.Refused(f"{host} is not a host this job reaches")
         self.asked.append((host, host in typed))
-        return "127.0.0.1"
+        return ["127.0.0.1"]
 
 
 @pytest.fixture
