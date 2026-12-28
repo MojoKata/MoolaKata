@@ -41,6 +41,7 @@ BACKGROUND = {
     "courier.manage: heard",
     "courier.manage: key refused",
     "courier.manage: paired",
+    "courier.manage: pairing tried",
     "courier.manage: store key",
     "courier.manage: unheard",
     "courier.manage: unlocked",

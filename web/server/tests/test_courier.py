@@ -372,6 +372,55 @@ def test_while_a_code_waits_the_check_comes_again_in_15_seconds(server, admin_cl
     assert _state(admin_client) == "pairing"
 
 
+def test_a_pairing_that_cannot_reach_courier_says_so_until_courier_answers(
+    server, admin_client, monkeypatch
+):
+    """S19.9: while a pairing cannot reach Courier, Settings › Courier shows its last error, as
+    it does for a paired Courier, until Courier answers; once paired, none is left."""
+    _pairing(admin_client)
+
+    def view():
+        return admin_client.get("/ui/api/settings/courier").json()
+
+    assert view()["lastError"] is None, "not tried yet"
+    said: dict = {"error": courier_client.CourierError("unreachable", "Cannot reach it.")}
+
+    def hello(srv, peer):
+        if "error" in said:
+            raise said["error"]
+        return {"state": "paired", "protocols": [1]}, None
+
+    monkeypatch.setattr(courier_client, "hello", hello)
+    manage.check(server)
+    assert (view()["state"], view()["lastError"]) == ("pairing", "unreachable")
+    said["error"] = courier_client.CourierError("not-moolakata-courier", "Not Courier.")
+    manage.check(server)
+    assert view()["lastError"] == "not-moolakata-courier"
+    said.clear()  # it answers, though not waiting for a code yet
+    manage.check(server)
+    assert (view()["state"], view()["lastError"]) == ("pairing", None)
+    said["error"] = courier_client.CourierError("unreachable", "Cannot reach it.")
+    manage.check(server)
+    assert view()["lastError"] == "unreachable"
+    _courier_answers_pair(monkeypatch)
+    monkeypatch.setattr(manage, "confirm", lambda srv, by: False)  # paired on its page
+    monkeypatch.setattr(courier_client, "call", _pair_then_status(courier_client.call))
+    manage.check(server)
+    got = view()
+    assert (got["state"], got["lastError"]) == ("paired", None)
+
+
+def _pair_then_status(pair):
+    """`pair` as the test answers it, then Courier's status, unlocked."""
+
+    def call(srv, where, name, body, code_key=None):
+        if name == "pair":
+            return pair(srv, where, name, body, code_key)
+        return {"locked": True, "version": "1.7.0", "protocol": 1, "jobs": {}}, None
+
+    return call
+
+
 def test_a_sealing_key_is_taken_only_signed_by_the_courier_key():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 

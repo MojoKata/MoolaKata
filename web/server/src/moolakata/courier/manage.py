@@ -256,6 +256,7 @@ def poll_pairing(srv) -> bool:
         row.courierKey = keys.b64(public)
         row.certificate = shown
         row.pairedAt = row.lastHeardAt = now
+        row.lastError = None  # it answered
         row.courierVersion = out.get("version") if isinstance(out.get("version"), str) else None
         row.protocol = out.get("protocol") if isinstance(out.get("protocol"), int) else None
         row.locked = True
@@ -402,8 +403,11 @@ def check(srv, ctx=None) -> None:
                 from ..ui.prices import apply_egress
 
                 apply_egress(srv)
+            else:
+                _pairing_error(srv, None)
         except CourierError as e:
             log.info("Courier did not finish the pairing yet: %s", e.code)
+            _pairing_error(srv, e.code)
         # An admin waits on a code they made; one this server left itself is looked at on
         # the minute.
         if ctx is not None and admin_waits:
@@ -447,6 +451,15 @@ def check(srv, ctx=None) -> None:
         handed = hand_credentials(srv, row)
         forget_unnamed(srv, row, said.get("credentials"), handed)
     _alerts_moved(srv, row.id, before)
+
+
+def _pairing_error(srv, code: str | None) -> None:
+    """A waiting pairing's last call to Courier, failed by its code or answered (None), for
+    Settings › Courier to show while it cannot reach Courier (S19.9)."""
+    with srv.db.tx(unscoped="courier.manage: pairing tried") as s:
+        row = code_out(s)
+        if row is not None and row.lastError != code:
+            row.lastError = code
 
 
 def _cap(said: dict, since: dt.datetime | None) -> dt.datetime | None:
