@@ -1,0 +1,156 @@
+"""Courier's store (requirements S19.4): `store.db`, a SQLCipher database whose key is the 256-bit
+raw key the server made at the confirmation and hands over at every unlock, never written to
+Courier's volume. It holds the sealing key's private half and each credential with the host it
+is bound to, who set it and when (S19.6); the jobs' PRs add their own tables (a provider's use
+of its limits, the emails sent in the last day) as further steps of `STEPS`."""
+
+import datetime as dt
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+
+import sqlcipher3
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+KEY_BYTES = 32
+
+# The store's schema, one step a version (`PRAGMA user_version`): a later PR appends its step,
+# and a store made earlier takes it at its next unlock.
+STEPS: list[str] = [
+    """
+    CREATE TABLE sealing (id INTEGER PRIMARY KEY CHECK (id = 1), private BLOB NOT NULL);
+    CREATE TABLE credential (
+        setting TEXT PRIMARY KEY,
+        host TEXT NOT NULL,
+        value TEXT NOT NULL,
+        sealedAt TEXT NOT NULL,
+        setBy TEXT,
+        filedAt TEXT NOT NULL
+    );
+    """,
+]
+
+
+class WrongKey(Exception):
+    """The key opens no store here: a volume replaced, or a store damaged (S19.4.3)."""
+
+
+class Missing(Exception):
+    """No store, and this unlock is not the one that makes it."""
+
+
+@dataclass(frozen=True)
+class Credential:
+    setting: str
+    host: str
+    value: str
+    sealed_at: str
+    set_by: str | None
+    filed_at: str
+
+
+class Store:
+    """The open store: one connection, used under a lock, closed at `lock`."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._conn: sqlcipher3.Connection | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def open(self) -> bool:
+        return self._conn is not None
+
+    def unlock(self, key: bytes, make: bool = False) -> bytes:
+        """Open the store with its key, making it at the first unlock (S19.5.3); answers the
+        sealing key's public half. A store that does not open stays shut: WrongKey."""
+        if len(key) != KEY_BYTES:
+            raise WrongKey("a store key is 32 bytes")
+        if not self.path.exists() and not make:
+            raise Missing("there is no store")
+        conn = sqlcipher3.connect(str(self.path), check_same_thread=False, isolation_level=None)
+        conn.execute(f"PRAGMA key = \"x'{key.hex()}'\"")
+        try:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        except sqlcipher3.DatabaseError:
+            conn.close()
+            raise WrongKey("the store does not open with this key") from None
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = FULL")
+        for n, step in enumerate(STEPS[version:], version + 1):
+            conn.executescript(f"BEGIN; {step} PRAGMA user_version = {n}; COMMIT;")
+        row = conn.execute("SELECT private FROM sealing WHERE id = 1").fetchone()
+        if row is None:
+            if not make:
+                conn.close()
+                raise WrongKey("the store has no sealing key")
+            private = X25519PrivateKey.generate().private_bytes_raw()
+            conn.execute("INSERT INTO sealing (id, private) VALUES (1, ?)", (private,))
+        else:
+            private = bytes(row[0])
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+            self._conn = conn
+        return X25519PrivateKey.from_private_bytes(private).public_key().public_bytes_raw()
+
+    def lock(self) -> None:
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+            self._conn = None
+
+    def _c(self) -> sqlcipher3.Connection:
+        if self._conn is None:
+            raise Missing("the store is locked")
+        return self._conn
+
+    def sealing(self) -> X25519PrivateKey:
+        with self._lock:
+            row = self._c().execute("SELECT private FROM sealing WHERE id = 1").fetchone()
+        return X25519PrivateKey.from_private_bytes(bytes(row[0]))
+
+    def credential(self, setting: str) -> Credential | None:
+        with self._lock:
+            row = (
+                self._c()
+                .execute(
+                    "SELECT setting, host, value, sealedAt, setBy, filedAt FROM credential "
+                    "WHERE setting = ?",
+                    (setting,),
+                )
+                .fetchone()
+            )
+        return Credential(*row) if row else None
+
+    def file(self, setting: str, host: str, value: str, sealed_at: str, set_by: str | None):
+        """A credential filed bound to its host (S19.6.3), replacing the one held for that
+        setting."""
+        now = dt.datetime.now(dt.UTC).isoformat()
+        with self._lock:
+            self._c().execute(
+                "INSERT INTO credential (setting, host, value, sealedAt, setBy, filedAt) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (setting) DO UPDATE SET host = "
+                "excluded.host, value = excluded.value, sealedAt = excluded.sealedAt, "
+                "setBy = excluded.setBy, filedAt = excluded.filedAt",
+                (setting, host, value, sealed_at, set_by, now),
+            )
+
+    def forget(self, setting: str) -> bool:
+        with self._lock:
+            cur = self._c().execute("DELETE FROM credential WHERE setting = ?", (setting,))
+        return cur.rowcount > 0
+
+    def settings(self) -> list[tuple[str, str, str]]:
+        """Each credential held, by its setting, host and when it was sealed: never its value."""
+        with self._lock:
+            return list(
+                self._c().execute("SELECT setting, host, sealedAt FROM credential ORDER BY setting")
+            )
+
+    def delete(self) -> None:
+        """Unpair (S19.5.5): the store and its journal gone."""
+        self.lock()
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            Path(str(self.path) + suffix).unlink(missing_ok=True)

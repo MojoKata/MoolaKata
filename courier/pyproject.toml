@@ -1,0 +1,19 @@
+[project]
+name = "moolakata-courier"
+version = "0.2.0-dev"
+description = "Makes MoolaKata's calls to the internet, holding the credentials they need where MoolaKata does not"
+license = "GPL-3.0-only"
+requires-python = "==3.14.*"
+# Its dependencies (requirements S19.1.2): `cryptography` for its keys, `sqlcipher3` for its
+# store and `httpx` for its HTTP client. Pinned with hashes in requirements.txt for the image.
+dependencies = ["cryptography==50.0.2", "sqlcipher3==0.6.3", "httpx==0.28.1"]
+
+[project.scripts]
+moolakata-courier = "moolakata_courier.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["moolakata_courier"]

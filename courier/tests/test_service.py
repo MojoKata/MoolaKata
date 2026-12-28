@@ -1,0 +1,201 @@
+"""Courier as a service (requirements S19.3.1, S19.3.2, S19.4.2, S19.5): its HTTPS listener,
+there only while a pairing made its certificate, which is renewed with its own key; the socket
+an admin's commands reach; the commands themselves; and the store's schema taken step by step."""
+
+import datetime as dt
+import json
+import os
+import ssl
+import threading
+from pathlib import Path
+
+import httpx
+import pytest
+from calling import Server, b64
+from moolakata_courier import main, sock, store, tlscert
+
+
+def test_the_listener_serves_only_while_a_certificate_is_there(courier, listening):
+    assert listening.port is None
+    server = Server()
+    courier.pair(server.code)
+    port = listening.port
+    assert port
+    with httpx.Client(verify=False) as c:  # noqa: S501 - the server pins it, the test reads it
+        r = c.get(f"https://127.0.0.1:{port}/courier/v1/hello")
+        assert r.status_code == 200 and r.json()["state"] == "waiting"
+        assert r.headers["content-type"] == "application/json"
+        r = c.post(f"https://127.0.0.1:{port}/courier/v1/status?x=1", json={})
+        assert r.json()["code"] == "unsigned"
+    # The certificate it serves is the one it names, whose key the server pins.
+    pem = ssl.get_server_certificate(("127.0.0.1", port))
+    from cryptography import x509
+
+    cert = x509.load_pem_x509_certificate(pem.encode())
+    assert tlscert.key_fingerprint(cert.public_key()) == courier.pairing.certificate
+    # A call past 2 MB is answered at once, its body never read.
+    import socket
+
+    plain = ssl.create_default_context()
+    plain.check_hostname, plain.verify_mode = False, ssl.CERT_NONE
+    with socket.create_connection(("127.0.0.1", port)) as raw:
+        with plain.wrap_socket(raw) as s:
+            s.sendall(
+                b"POST /courier/v1/status HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
+                b"\r\nContent-Length: 3145728\r\n\r\n"
+            )
+            assert s.recv(100).startswith(b"HTTP/1.1 413")
+    # A plain connection, no TLS: the handshake fails and the listener carries on.
+    with socket.create_connection(("127.0.0.1", port)) as s:
+        s.sendall(b"GET / HTTP/1.0\r\n\r\n")
+        try:
+            assert s.recv(100) == b""
+        except ConnectionResetError:
+            pass  # closed with what was sent unread
+    with httpx.Client(verify=False) as c:  # noqa: S501 - as above
+        assert c.get(f"https://127.0.0.1:{port}/courier/v1/hello").status_code == 200
+    listening.reload()
+    courier.unpair()
+    assert listening.port is None
+
+
+def test_the_certificate_is_renewed_with_its_own_key_near_its_end(tmp_path):
+    folder = tmp_path / "tls"
+    now = dt.datetime(2026, 12, 27, tzinfo=dt.UTC)
+    fp = tlscert.make(folder, now)
+    assert (folder / "key.pem").stat().st_mode & 0o777 == 0o600
+    assert tlscert.renew(folder, now + dt.timedelta(days=700)) is False
+    before = (folder / "cert.pem").read_bytes()
+    assert tlscert.renew(folder, now + dt.timedelta(days=800)) is True
+    assert (folder / "cert.pem").read_bytes() != before
+    from cryptography import x509
+
+    cert = x509.load_pem_x509_certificate((folder / "cert.pem").read_bytes())
+    assert tlscert.key_fingerprint(cert.public_key()) == fp
+    assert cert.not_valid_after_utc > now + dt.timedelta(days=1600)
+    assert tlscert.renew(tmp_path / "none") is False
+
+
+def test_the_store_takes_each_step_of_its_schema_once(tmp_path, monkeypatch):
+    s = store.Store(tmp_path / "store.db")
+    key = os.urandom(32)
+    with pytest.raises(store.Missing):
+        s.unlock(key)
+    with pytest.raises(store.Missing):
+        s.sealing()
+    public = s.unlock(key, make=True)
+    s.lock()
+    monkeypatch.setattr(store, "STEPS", [*store.STEPS, "CREATE TABLE later (x INTEGER);"])
+    assert s.unlock(key) == public
+    s.file("a", "h", "v", "2026-12-27T00:00:00+00:00", None)
+    assert s.settings() == [("a", "h", "2026-12-27T00:00:00+00:00")]
+    assert s.forget("a") and not s.forget("a")
+    s.lock()
+    with pytest.raises(store.WrongKey):
+        s.unlock(os.urandom(32))
+    with pytest.raises(store.WrongKey):
+        s.unlock(b"short")
+    # A store whose sealing key is gone opens nothing but at the making.
+    s.unlock(key)
+    s._c().execute("DELETE FROM sealing")
+    s.lock()
+    with pytest.raises(store.WrongKey, match="no sealing key"):
+        s.unlock(key)
+    assert s.unlock(key, make=True) != public
+    s.delete()
+    assert not (tmp_path / "store.db").exists()
+
+
+@pytest.fixture
+def running(courier, tmp_path, monkeypatch):
+    """The socket of a running Courier, where the commands reach it."""
+    path = tmp_path / "run" / "sock"
+    monkeypatch.setenv("MOOLAKATA_COURIER_SOCKET", str(path))
+    monkeypatch.setenv("MOOLAKATA_COURIER_DATA", str(courier.data))
+    s = sock.serve(courier, path)
+    assert path.stat().st_mode & 0o777 == 0o600
+    yield courier
+    s.close()
+
+
+def test_the_commands_reach_the_running_courier(running, capsys):
+    server = Server()
+    assert main.main(["status"]) == 0
+    assert "unpaired, locked" in capsys.readouterr().out
+    assert main.main(["pair", "not a code"]) == 1
+    assert "not a pairing code" in capsys.readouterr().err
+    assert main.main(["pair", server.code]) == 0
+    printed = capsys.readouterr().out
+    assert running.status()["fingerprint"] in printed
+    server.call(running, "pair", {}, with_code=True)
+    server.call(running, "unlock", {"key": b64(os.urandom(32)), "make": True})
+    running.last["prices"] = {"at": "2026-12-27T21:00:00+00:00", "outcome": "ok"}
+    running.wrong_key = True
+    assert main.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "paired, unlocked" in out and "prices: ok" in out and "opens no store" in out
+    assert main.main(["lock"]) == 0 and running.store.open is False
+    capsys.readouterr()
+    assert main.main(["reset"]) == 1 and "running" in capsys.readouterr().err
+    assert main.main(["unpair"]) == 0 and "deleted" in capsys.readouterr().out
+    assert main.main(["unpair"]) == 0 and "was not paired" in capsys.readouterr().out
+    assert sock.handle(running, {"command": "dance"}) == {"error": "no command 'dance'"}
+
+
+def test_a_command_with_no_courier_running_says_so(tmp_path, monkeypatch):
+    monkeypatch.setenv("MOOLAKATA_COURIER_SOCKET", str(tmp_path / "nothing"))
+    with pytest.raises(SystemExit, match="not running"):
+        main.main(["status"])
+
+
+def test_reset_clears_the_volume_of_a_stopped_courier(courier, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MOOLAKATA_COURIER_SOCKET", str(tmp_path / "nothing"))
+    monkeypatch.setenv("MOOLAKATA_COURIER_DATA", str(courier.data))
+    Server().paired(courier)
+    courier.store.lock()
+    assert main.main(["reset"]) == 0
+    assert not any(p.is_file() for p in Path(courier.data).rglob("*"))
+
+
+def test_serve_runs_until_it_is_told_to_stop(tmp_path, monkeypatch):
+    """`serve`: the data folder made, the socket served, the listener started once paired, and
+    a stop signal ends it, the store locked."""
+    import signal
+
+    monkeypatch.setenv("MOOLAKATA_COURIER_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("MOOLAKATA_COURIER_SOCKET", str(tmp_path / "run" / "sock"))
+    monkeypatch.setenv("MOOLAKATA_COURIER_PORT", "0")
+    monkeypatch.setenv("MOOLAKATA_COURIER_HOST", "127.0.0.1")
+    handlers = {}
+    monkeypatch.setattr(signal, "signal", lambda sig, fn: handlers.setdefault(sig, fn))
+    renewals = []
+    monkeypatch.setattr(main, "RENEW_SECONDS", 0.05)
+    monkeypatch.setattr(tlscert, "renew", lambda folder, now=None: renewals.append(1) or True)
+    done = []
+    t = threading.Thread(target=lambda: done.append(main.main(["serve"])), daemon=True)
+    t.start()
+    for _ in range(200):
+        if sock.running(tmp_path / "run" / "sock") and len(renewals) > 2:
+            break
+        threading.Event().wait(0.02)
+    answer = sock.ask(tmp_path / "run" / "sock", {"command": "status"})
+    assert answer["state"] == "unpaired"
+    handlers[signal.SIGTERM]()
+    t.join(5)
+    assert done == [0]
+    assert main.port() == 0 and main.host() == "127.0.0.1"
+
+
+def test_the_version_is_the_servers():
+    """S19.1: Courier is built at the server's version."""
+    import tomllib
+
+    from moolakata import paths
+
+    root = Path(__file__).resolve().parents[1]
+    version = paths.version()
+    assert tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"] == version
+    from moolakata_courier import VERSION
+
+    assert VERSION == version
+    assert json.loads(json.dumps({"v": VERSION}))["v"] == version
