@@ -975,6 +975,80 @@
  */
 
 /**
+ * A credential sealed in the browser for Courier (S19.6.2): the box, the host it was
+ * sealed for, and when, which names the box.
+ * @typedef {Object} CourierCredentialIn
+ * @property {string} box
+ * @property {string} host
+ * @property {string} sealedAt
+ */
+
+/**
+ * A credential sealed for Courier (S19.6.2): its setting and host, whether its box waits,
+ * when and by whom it was set. Never its value.
+ * @typedef {Object} CourierCredentialOut
+ * @property {string} setting
+ * @property {string} host
+ * @property {boolean} waiting
+ * @property {string} sealedAt
+ * @property {string} sealedBy
+ * @property {(string | null)} setAt
+ * @property {(string | null)} setBy
+ * @property {(string | null)} problem
+ */
+
+/**
+ * A host Courier reaches (S19.9): gathered from the section that sets it.
+ * @typedef {Object} CourierHost
+ * @property {string} host
+ * @property {string} what
+ * @property {string} section
+ * @property {(string | null)} lastAt
+ * @property {(string | null)} outcome
+ */
+
+/**
+ * @typedef {Object} CourierJob
+ * @property {string} name
+ * @property {string} lastAt
+ * @property {string} outcome
+ */
+
+/**
+ * @typedef {Object} CourierOut
+ * @property {string} state
+ * @property {string} address
+ * @property {(string | null)} fingerprint
+ * @property {string} serverFingerprint
+ * @property {(string | null)} courierKey
+ * @property {(string | null)} sealingKey
+ * @property {(string | null)} sealingSignature
+ * @property {boolean} locked
+ * @property {boolean} wrongKey
+ * @property {boolean} lockedAlert
+ * @property {(string | null)} pairedAt
+ * @property {(string | null)} pairedBy
+ * @property {(string | null)} confirmedAt
+ * @property {(string | null)} confirmedBy
+ * @property {(string | null)} lastHeardAt
+ * @property {(number | null)} silentForSeconds
+ * @property {(string | null)} lastError
+ * @property {(string | null)} courierVersion
+ * @property {(number | null)} protocol
+ * @property {(string | null)} codeExpiresAt
+ * @property {Array<CourierJob>} jobs
+ * @property {Array<CourierHost>} hosts
+ * @property {Array<CourierCredentialOut>} credentials
+ */
+
+/**
+ * @typedef {Object} CourierPairingOut
+ * @property {string} code
+ * @property {string} expiresAt
+ * @property {string} command
+ */
+
+/**
  * A credential sealed in the browser to the connector's sealing key: the box as it is.
  * @typedef {Object} Credential
  * @property {string} sealed
@@ -3703,6 +3777,7 @@
  *   | "ancestor-loop"
  *   | "anchor-fixed"
  *   | "anchor-imported"
+ *   | "answer-invalid"
  *   | "answer-unsigned"
  *   | "assumption-invalid"
  *   | "avatar-invalid"
@@ -3719,6 +3794,7 @@
  *   | "birthday-not-in-month"
  *   | "bitcoin-not-set"
  *   | "book-fixed"
+ *   | "box-invalid"
  *   | "budget-fixed"
  *   | "budget-required"
  *   | "budget-twice"
@@ -3741,6 +3817,7 @@
  *   | "category-twice"
  *   | "category-unknown"
  *   | "certificate-changed"
+ *   | "certificate-mismatch"
  *   | "certificate-unread"
  *   | "change-failed"
  *   | "change-refused"
@@ -3775,6 +3852,7 @@
  *   | "counted-fixed"
  *   | "counted-set"
  *   | "counting-invalid"
+ *   | "courier-refused"
  *   | "coverage-invalid"
  *   | "cursor-invalid"
  *   | "daf-invalid"
@@ -3873,6 +3951,7 @@
  *   | "held-from-after"
  *   | "held-other-way"
  *   | "holiday-invalid"
+ *   | "host-changed"
  *   | "how-invalid"
  *   | "http-error"
  *   | "id-clock"
@@ -4000,6 +4079,7 @@
  *   | "not-arrived"
  *   | "not-available"
  *   | "not-balanced"
+ *   | "not-confirmed"
  *   | "not-creator"
  *   | "not-found"
  *   | "not-in-budget"
@@ -4007,6 +4087,7 @@
  *   | "not-linked"
  *   | "not-married"
  *   | "not-moolakata"
+ *   | "not-moolakata-courier"
  *   | "not-named"
  *   | "not-of-kind"
  *   | "not-physical"
@@ -4336,6 +4417,7 @@
  *       | "ancestor-loop"
  *       | "anchor-fixed"
  *       | "anchor-imported"
+ *       | "answer-invalid"
  *       | "answer-unsigned"
  *       | "assumption-invalid"
  *       | "avatar-invalid"
@@ -4352,6 +4434,7 @@
  *       | "birthday-not-in-month"
  *       | "bitcoin-not-set"
  *       | "book-fixed"
+ *       | "box-invalid"
  *       | "budget-fixed"
  *       | "budget-required"
  *       | "budget-twice"
@@ -4374,6 +4457,7 @@
  *       | "category-twice"
  *       | "category-unknown"
  *       | "certificate-changed"
+ *       | "certificate-mismatch"
  *       | "certificate-unread"
  *       | "change-failed"
  *       | "change-refused"
@@ -4408,6 +4492,7 @@
  *       | "counted-fixed"
  *       | "counted-set"
  *       | "counting-invalid"
+ *       | "courier-refused"
  *       | "coverage-invalid"
  *       | "cursor-invalid"
  *       | "daf-invalid"
@@ -4506,6 +4591,7 @@
  *       | "held-from-after"
  *       | "held-other-way"
  *       | "holiday-invalid"
+ *       | "host-changed"
  *       | "how-invalid"
  *       | "http-error"
  *       | "id-clock"
@@ -4633,6 +4719,7 @@
  *       | "not-arrived"
  *       | "not-available"
  *       | "not-balanced"
+ *       | "not-confirmed"
  *       | "not-creator"
  *       | "not-found"
  *       | "not-in-budget"
@@ -4640,6 +4727,7 @@
  *       | "not-linked"
  *       | "not-married"
  *       | "not-moolakata"
+ *       | "not-moolakata-courier"
  *       | "not-named"
  *       | "not-of-kind"
  *       | "not-physical"

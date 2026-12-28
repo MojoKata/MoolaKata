@@ -1,6 +1,6 @@
 """The orders the requirements fix, in headless Chromium and in the hand-written mockup: the
 navigation as S12.2 lists it, and Settings' sections as S16 numbers them (Storage after
-Backups, Connector after Linked servers)."""
+Backups, Connector after Linked servers, Courier after Connector)."""
 
 import re
 
@@ -52,8 +52,8 @@ def test_the_requirements_lists_read_as_expected():
     assert s12_2()[:2] == ["Dashboard", "Accounts"]
     assert s12_2()[-3:] == ["Alerts", "Users and Groups", "Settings"]
     assert s16()[:2] == ["general", "email (smtp)"]
-    assert s16()[6:10] == ["bitcoin", "imports", "linked servers", "connector"]
-    assert s16()[11:15] == ["tax tables", "bitcoin models", "backups", "storage"]
+    assert s16()[6:11] == ["bitcoin", "imports", "linked servers", "connector", "courier"]
+    assert s16()[12:16] == ["tax tables", "bitcoin models", "backups", "storage"]
 
 
 def test_the_navigation_is_in_s12_2s_order_in_the_app_and_the_mockup(browser, household):

@@ -201,6 +201,8 @@ ALERT_WORDS = {
     "connector-silent": ("not heard from for 15 minutes",),
     "connector-moved": ("reporting from a new address",),
     "connection-failing": ("a Connection needing a sign-in or failing",),
+    "courier-locked": ("MoolaKata Courier locked, its store not opening with its key",),
+    "courier-silent": ("or Courier not heard from for 15 minutes",),
     "backup-failed": ("a failed backup",),
     "phrase-check": ("the yearly check of the master key's recovery phrase",),
     "key-rotation": ("its rotation once due",),

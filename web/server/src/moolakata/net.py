@@ -149,6 +149,9 @@ class Using:
 
 
 PRESENTED = "moolakata-pinned-key"
+# The pins of a call that pins nothing yet but keeps the key it was shown: a pairing's, whose
+# answer names the key it must have been (Courier's, S19.5.2), checked by its caller.
+ANY_KEY = frozenset({"*"})
 
 
 def presented(response: httpx.Response) -> str | None:
@@ -182,7 +185,7 @@ class _Stream(httpcore.NetworkStream):
             sock = tls.get_extra_info("socket")
             der = sock.getpeercert(binary_form=True) if sock is not None else None
             fp = key_fingerprint(der) if der else ""
-            if fp not in self._pins:
+            if fp not in self._pins and self._pins != ANY_KEY:
                 tls.close()
                 raise CertificateRefused(fp)
             return _Stream(tls, None, fp)

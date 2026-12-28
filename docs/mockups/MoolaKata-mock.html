@@ -3491,7 +3491,7 @@ const CONN_COLS = [
 const courierDown = () => !!state.courierLocked || !!state.courierSilent;
 function courierPill() {
   if (state.courierLocked) return statePill(`${icon('lock')} locked`, 'Its store did not open with the key this server holds: a volume replaced, or a store damaged. Unpair it and pair it again.', 'bad');
-  if (state.courierSilent) return statePill('not heard from since 9:40 PM', 'It is stopped, down, or out of this server’s reach on the courier network.', 'warn');
+  if (state.courierSilent) return statePill('silent', 'Not heard from since 9:40 PM: it is stopped, down, or out of this server’s reach on the courier network.', 'warn');
   return `<span class="pill ok">${icon('lock')} paired · unlocked</span>`;
 }
 // The hosts Courier reaches, gathered from each source's settings (S19.9): [host, what sets it,
@@ -5507,7 +5507,7 @@ const GUIDES = {
     <h2 id="h-new-address">A new address</h2><p>Each report’s address is recorded, the first one as known. A report from another address raises an alert for admins, and it stays whichever address reports next. <b>Accept the New Address</b> (your password again) when the connector moved: a new host, a new network. If it did not, someone may hold a copy of its host or volume and be reporting as it: <b>Unpair</b> at once, then pair it again from its own host.</p>
     <h2>Connections</h2><p>Each person’s sign-ins, kept by the connector. Their credentials are never shown here. Each shows its state from the connector’s last report: <b>ok</b>, <b>waiting</b> for credentials, <b>needs sign-in</b> or <b>failing</b>, with what the last run added or the connector’s words in its tooltip.</p>
     <h2>Courier</h2><p>MoolaKata Courier is a service beside this server that makes its calls to the internet: it fetches prices, reads bitcoin wallets from the explorer or node, sends email, and downloads a linked server’s release from GitHub. This server reaches nothing else but its linked servers, and takes back only plain answers it checks. Courier keeps the keys and passwords those calls need, sealed in your browser for it, in a store that opens only with a key this server hands it at each unlock, so there are no words to keep for it.</p>
-    <h2 id="h-courier-state">Its state</h2><p><b>paired · unlocked</b>: it answers, and makes the calls the other sections set up. <b>locked</b>: its store did not open with the key this server holds, because its volume was replaced or its store damaged; unpair it and pair it again, then type its keys and passwords again. <b>not heard from</b>: it has not answered for 15 minutes; it is stopped, down, or out of this server’s reach. Admins are alerted to each, and what waits on Courier (prices, wallets, email, downloads) waits until it answers.</p>
+    <h2 id="h-courier-state">Its state</h2><p><b>paired · unlocked</b>: it answers, and makes the calls the other sections set up. <b>locked</b>: its store did not open with the key this server holds, because its volume was replaced or its store damaged; unpair it and pair it again, then type its keys and passwords again. <b>silent</b>: it has not answered for 15 minutes; it is stopped, down, or out of this server’s reach. Admins are alerted to each, and what waits on Courier (prices, wallets, email, downloads) waits until it answers.</p>
     <h2 ${hid('The server reaches Courier at')}>The server reaches Courier at</h2><p>Courier’s address, on the network it shares with this server alone. Empty, it is the compose files’ <code>https://courier:37376</code>. This is the one address this server reaches besides its linked servers.</p>
     <h2>Pair Courier</h2><p>Shows a one-time code, good for 24 hours. Give it to Courier on its host with <code>moolakata-courier pair &lt;code&gt;</code>, which prints Courier’s fingerprint; once this section shows a fingerprint too, compare them and <b>Confirm</b> (your password again). Until then Courier is handed nothing. Pairing another Courier replaces this one, and its keys and passwords are typed again. <b>Unpair</b> has Courier delete its store.</p>
     <h2 id="h-hosts-it-reaches">Hosts It Reaches</h2><p>Every host Courier calls for this server, gathered from the sections that set them: each enabled price source, the bitcoin explorer or node, the SMTP server, and GitHub while a link allows downloads. Each shows its last call and how it went; the section that sets it is linked beside it.</p>
@@ -5632,7 +5632,7 @@ const GUIDES = {
   alerts: `<h1>Alerts</h1><p>What needs you. Activity records what happened; an alert asks for something to be done.</p><div class="shot">screenshot · alerts</div>
     <h2>Open</h2><p>One alert per cause, newest first. It resolves by itself when the cause clears, such as a sync succeeding again. An admin who owns what failed, such as their own Connection, sees it once, as its owner. <b>Dismiss</b> hides it for you only. A loan’s rows an import left out, dated before the loan starts, have <b>Move Start</b>, which opens the loan’s terms, and <b>Leave Them Out</b>, which lets them go and ends the alert at once; once the start is on or before them, <b>Add Them</b> goes to the loan’s Overview.</p>
     <h2>Resolved</h2><p>Alerts whose cause cleared, kept 90 days.</p>
-    <h2>What raises one</h2><p>For admins: a price source, the bitcoin explorer or node, email, or a linked server failing for longer than Settings › Alerts allows; a linked server whose data is refused, one that refuses what this server sent, one marked broken, one whose certificate changed, a first share waiting for its access key, and a linked copy whose worker's folder passes 2 GB; the bitcoin node showing a certificate other than the one trusted; the MoolaKata Connector locked, not heard from for 15 minutes, or reporting from a new address; a Connection needing a sign-in or failing; a failed backup; the yearly check of the recovery phrase, and the master key’s rotation once due; a break-glass code asked for on the host; and the receipt reader running without its file sandbox on a host that does not offer Landlock.</p><p>For an account’s owner: their wallets’ explorer or node failing; a statement overdue; a balance that has disagreed with the institution’s for a week (a loan’s with its servicer’s); a Connection that keeps their accounts current needing a sign-in or failing; a wallet transaction the chain has dropped; an option past its expiry that was not settled; a holding still valued from an older statement while newer ones arrive; and a loan’s rows an import left out for being dated before the loan starts.</p><p>For everyone: a request to share a private person they made, an occasion coming up, an option expiring within a week, a pledge due, an active projection falling behind, and the budget’s cash running short before payday.</p>
+    <h2>What raises one</h2><p>For admins: a price source, the bitcoin explorer or node, email, or a linked server failing for longer than Settings › Alerts allows; a linked server whose data is refused, one that refuses what this server sent, one marked broken, one whose certificate changed, a first share waiting for its access key, and a linked copy whose worker's folder passes 2 GB; the bitcoin node showing a certificate other than the one trusted; the MoolaKata Connector locked, not heard from for 15 minutes, or reporting from a new address; a Connection needing a sign-in or failing; MoolaKata Courier locked, its store not opening with its key or still locked five minutes after this server handed it, or Courier not heard from for 15 minutes, each opening Settings › Courier; a failed backup; the yearly check of the recovery phrase, and the master key’s rotation once due; a break-glass code asked for on the host; and the receipt reader running without its file sandbox on a host that does not offer Landlock.</p><p>For an account’s owner: their wallets’ explorer or node failing; a statement overdue; a balance that has disagreed with the institution’s for a week (a loan’s with its servicer’s); a Connection that keeps their accounts current needing a sign-in or failing; a wallet transaction the chain has dropped; an option past its expiry that was not settled; a holding still valued from an older statement while newer ones arrive; and a loan’s rows an import left out for being dated before the loan starts.</p><p>For everyone: a request to share a private person they made, an occasion coming up, an option expiring within a week, a pledge due, an active projection falling behind, and the budget’s cash running short before payday.</p>
     <h2>The badge</h2><p>Counts the open alerts you have not dismissed. New ones arrive without a reload; one dismissed or resolved leaves it.</p>
     <h2>Emails</h2><p>Each alert, a daily summary, or none: your choice in Profile. They never show amounts.</p>`,
   profile: `<h1>Profile</h1><p>Your name, email, password and two-step sign-in, and the facts the tax screens need. <b>Sign Out</b>, at the top right, ends your session in this browser.</p>
@@ -6271,10 +6271,7 @@ function renderLinked() {
   helpFor(null);
 }
 
-const SETTINGS_SECS= [['general', 'General'], ['email', 'Email (SMTP)'], ['signin', 'Sign-In and Sessions'], ['signup', 'Sign-Up'], ['passwords', 'Passwords'], ['prices', 'Prices'], ['crypto', 'Bitcoin'], ['imports', 'Imports'], ['links', 'Linked Servers'], ['connector', 'Connector'], ['receipts', 'Receipts'], ['tax', 'Tax Tables'], ['btc-models', 'Bitcoin Models'], ['backups', 'Backups'], ['storage', 'Storage'], ['keys', 'Key Storage'], ['network', 'Network'], ['alerts', 'Alerts']];
-// Sections S16 does not list, which the section list (SETTINGS_SECS, in S16's order) leaves out:
-// each reached by its address and the MOCK pane. Settings › Courier is S19.9's.
-const SETTINGS_AHEAD = [['courier', 'Courier']];
+const SETTINGS_SECS= [['general', 'General'], ['email', 'Email (SMTP)'], ['signin', 'Sign-In and Sessions'], ['signup', 'Sign-Up'], ['passwords', 'Passwords'], ['prices', 'Prices'], ['crypto', 'Bitcoin'], ['imports', 'Imports'], ['links', 'Linked Servers'], ['connector', 'Connector'], ['courier', 'Courier'], ['receipts', 'Receipts'], ['tax', 'Tax Tables'], ['btc-models', 'Bitcoin Models'], ['backups', 'Backups'], ['storage', 'Storage'], ['keys', 'Key Storage'], ['network', 'Network'], ['alerts', 'Alerts']];
 const MOCK_SCREENS= [
   ['dashboard', 'Dashboard'],
   ['dashboard/envelope', 'Dashboard · an envelope budget (cards not backed)'],
@@ -6526,7 +6523,7 @@ const MOCK_DIALOGS= [
   ['itemGift', 'An item received as a gift (held since the giver’s day)'],
   ['itemHome', 'A home and its residence periods (main home)'],
 ];
-window.MOCK_INDEX = { screens: MOCK_SCREENS.map((x) => x[0]), dialogs: MOCK_DIALOGS.map((x) => x[0]), settings: [...SETTINGS_SECS, ...SETTINGS_AHEAD].map((x) => x[0]) };
+window.MOCK_INDEX = { screens: MOCK_SCREENS.map((x) => x[0]), dialogs: MOCK_DIALOGS.map((x) => x[0]), settings: SETTINGS_SECS.map((x) => x[0]) };
 
 /* ---------- linked households menu ---------- */
 // An assumption set's menu (S6.3.2.2): the set shown renamed, made the default, or deleted; the
@@ -6681,7 +6678,7 @@ function applyAddress() {
   if (USERS[q.get('as')]) { state.user = q.get('as'); state.signedOut = false; }
   if (q.has('on')) { const on = new Set(q.get('on').split(',')); for (const x of MOCK_STATES) x[4](on.has(x[0])); }
   const { screen, param } = route();
-  if (screen === 'settings' && [...SETTINGS_SECS, ...SETTINGS_AHEAD].some(([k]) => k === param)) state.settings = param;
+  if (screen === 'settings' && SETTINGS_SECS.some(([k]) => k === param)) state.settings = param;
   // A link to the lots missing a basis opens the Open tab with its Cost column filtered to no
   // value, and no other filter (S12.2.5), as Transactions' ?category= does (S12.2.3).
   if (screen === 'positions' && q.get('basis') === 'none') {
@@ -6703,7 +6700,7 @@ function paneItems() {
   const here = addrPath() || 'dashboard';
   const out = [];
   for (const [k, l] of MOCK_SCREENS) out.push({ group: screenGroup(k), label: l, kind: 'screen', href: mockHref(k) });
-  for (const [k, l] of [...SETTINGS_SECS, ...SETTINGS_AHEAD]) out.push({ group: 'Settings', label: `Settings › ${l}`, kind: 'section', href: mockHref('settings/' + k) });
+  for (const [k, l] of SETTINGS_SECS) out.push({ group: 'Settings', label: `Settings › ${l}`, kind: 'section', href: mockHref('settings/' + k) });
   for (const [k, l] of MOCK_DIALOGS) { const g = dialogGroup(k); out.push({ group: g, label: l, kind: 'dialog', href: mockHref(GROUP_SCREEN[g] || 'dashboard', { dialog: k }) }); }
   for (const u of Object.values(USERS).slice(0, 2)) out.push({ group: 'Signed In As', label: `${u.name}${u.admin ? ' (admin)' : ''}`, kind: 'user', href: mockHref(here, { as: u.username }), on: state.user === u.username });
   for (const [k, l, g, get] of MOCK_STATES) {

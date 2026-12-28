@@ -1385,9 +1385,10 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
     server, monkeypatch
 ):
     """S13.5, S11.2: the enabled sources' hosts (a dev-only one's on a dev server alone), the
-    SMTP server, linked servers and this server's own link and connector addresses may be
-    reached. The SMTP host, named by an admin, is exempt for the mail client; a linked server's
-    address came from the other server, so it is exempt only between dev servers."""
+    SMTP server, linked servers, this server's own link and connector addresses, and Courier
+    while one is paired or a code waits, may be reached. The SMTP host, named by an admin, is
+    exempt for the mail client, and Courier's for its own; a linked server's address came from
+    the other server, so it is exempt only between dev servers."""
     from moolakata import settings
     from moolakata.store.entities.links import Link
     from moolakata.ui.prices import apply_egress
@@ -1405,14 +1406,24 @@ def test_the_guard_reaches_what_the_server_uses_and_exempts_a_named_host_for_its
     apply_egress(server)
     assert server.guard.snapshot() == (
         reached,
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": set()},
+        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": set(), "courier": set()},
     )
     monkeypatch.setattr(server, "config", dataclasses.replace(server.config, dev=True))
     apply_egress(server)
     assert server.guard.snapshot() == (
         reached | {"dev.test"},
-        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"}},
+        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"}, "courier": set()},
     )
+    # S13.5, S19.5: Courier's host, once a pairing code waits for it (or one is paired), named
+    # for Courier's client alone.
+    from moolakata.courier import manage
+
+    manage.pair_code(server, SYSTEM)
+    assert server.guard.snapshot() == (
+        reached | {"dev.test", "courier"},
+        {"smtp": {"smtp.home.lan"}, "bitcoin": set(), "link": {"peer.test"},
+         "courier": {"courier"}},
+    )  # fmt: skip
 
 
 def test_a_source_whose_limits_would_hold_the_refresh_long_is_set_aside_till_a_later_run(

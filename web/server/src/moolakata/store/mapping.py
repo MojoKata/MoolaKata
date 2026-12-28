@@ -9,6 +9,7 @@ from .entities import accounts as acc
 from .entities import assets as asx
 from .entities import budgets as bd
 from .entities import connector as cn
+from .entities import courier as cr
 from .entities import education as ed
 from .entities import giving as gv
 from .entities import links as lk
@@ -38,6 +39,7 @@ from .tables import (
     budgets,
     connector,
     core,
+    courier,
     education,
     giving,
     links,
@@ -213,6 +215,9 @@ def map_all() -> None:
     # The connector's reports (S18.5).
     _counted(cn.Connector, connector.Connector)
     _counted(cn.Connection, connector.Connection)
+    # Courier's status every minute, and the credentials it takes (S19.6, S19.8).
+    _counted(cr.Courier, courier.Courier)
+    _counted(cr.CourierCredential, courier.CourierCredential)
     _counted(lk.LinkedItem, links.LinkedItem)
     _counted(lk.LinkSent, links.LinkSent)
     _counted(lk.LinkFile, links.LinkFile)

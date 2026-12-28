@@ -1,0 +1,38 @@
+"""The calls the server makes of Courier past pairing (docs/courier-protocol.md §4): each one
+signed POST to `/courier/v1/<name>`, kept here by its name. The core registers its own
+(`status`, `unlock`, `credential`, `unpair`); a job's PR adds its job the same way, in a module
+of `jobs/` that `jobs/__init__.py` imports, naming the hosts it reaches, so the guard lets it
+reach those and no other (S19.1.2, S19.3.4).
+
+A job's `run` takes the Courier and the call's JSON object and answers a JSON object, or raises
+`Refused` with the job's own code. Its last call and outcome are kept in memory and shown in
+`status` (S19.8); nothing it carried is kept or logged (S19.7)."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Call:
+    name: str
+    run: Callable[..., dict]
+    # Answered while Courier is locked: only what needs no store.
+    when_locked: bool = False
+    # A job: one that reaches hosts for the server, its last call and outcome in `status`.
+    job: bool = False
+    # The hosts a job's call may reach, from its body, and those of them an admin typed (which
+    # may be private addresses, S19.3.4).
+    hosts: Callable[[dict], frozenset[str]] | None = None
+    typed: Callable[[dict], frozenset[str]] | None = None
+
+
+CALLS: dict[str, Call] = {}
+
+
+def register(call: Call) -> Call:
+    if call.name in CALLS or call.name in ("hello", "pair"):
+        raise ValueError(f"the call {call.name} is already Courier's")
+    if call.job and call.hosts is None:
+        raise ValueError(f"the job {call.name} names no hosts")
+    CALLS[call.name] = call
+    return call

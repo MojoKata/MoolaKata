@@ -31,6 +31,15 @@ BACKGROUND = {
     "connector.manage: credential taken",
     "connector.manage: sign in address",
     "connector.manage: unpair",  # an admin's, or the connector's own `unpaired` call
+    # Courier's check every minute (S19.8): its pairing finished, its status, its key handed
+    # over (made at the confirmation, an admin's, or read again by the check), its boxes taken.
+    "courier.manage: credential taken",
+    "courier.manage: heard",
+    "courier.manage: key refused",
+    "courier.manage: paired",
+    "courier.manage: store key",
+    "courier.manage: unheard",
+    "courier.manage: unlocked",
     "links.changes: applied",
     "links.changes: apply",
     "links.changes: died",
@@ -92,6 +101,11 @@ OTHER = {
     "connector.manage: accept address",
     "connector.manage: confirm",
     "connector.manage: pair code",
+    "courier.manage: confirmed",
+    "courier.manage: pair code",
+    "courier.manage: seal",
+    "courier.manage: unpaired",
+    "dev mode: Courier's address",
     "dev mode: the seed",
     "host: backup",
     "host: break glass",

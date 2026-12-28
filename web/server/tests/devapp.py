@@ -36,6 +36,7 @@ SETTINGS_SECTIONS = (
     "imports",
     "links",
     "connector",
+    "courier",
     "receipts",
     "tax-tables",
     "bitcoin-models",

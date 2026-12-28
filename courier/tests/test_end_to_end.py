@@ -1,0 +1,209 @@
+"""Courier against a real MoolaKata (requirements S19.4, S19.5, S19.6, S19.8): paired from the
+code Settings › Courier shows, confirmed, its store made with the key the server keeps, unlocked
+again after it locks, handed a credential sealed for it, alerted on when its store does not open
+or it falls silent, and unpaired. MoolaKata runs in-process and calls Courier's real HTTPS
+listener on the loopback, pinned to its certificate."""
+
+import datetime as dt
+import json
+
+import pytest
+from calling import seal
+from moolakata_courier import keys as courier_keys
+
+from moolakata import alerts, settings
+from moolakata.courier import client, manage
+from moolakata.ids import SYSTEM
+from moolakata.store.entities.alerts import Alert
+from moolakata.store.entities.courier import Courier
+from moolakata.ui.prices import apply_egress
+
+
+def at(server, port: int) -> None:
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "courierAddress", f"https://127.0.0.1:{port}", SYSTEM)
+    apply_egress(server)
+
+
+def open_alerts(server) -> set[str]:
+    from sqlalchemy import select
+
+    alerts.sweep(server)
+    with server.db.read(unscoped="test") as s:
+        return {a.kind for a in s.scalars(select(Alert).where(Alert.resolvedAt.is_(None)))}
+
+
+@pytest.fixture
+def paired(server, admin_client, courier, listening):
+    """Paired from Settings' code and confirmed, as an admin leaves it."""
+    code = admin_client.post("/ui/api/settings/courier/pairings").json()["code"]
+    shown = courier.pair(code)
+    at(server, listening.port)
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["state"] == "paired" and view["fingerprint"] == shown
+    r = admin_client.post("/ui/api/settings/courier/confirm")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
+    server, admin_client, courier, listening, monkeypatch
+):
+    code = admin_client.post("/ui/api/settings/courier/pairings").json()
+    assert code["code"].startswith("mkc1.") and code["command"].endswith(code["code"])
+    # The code waits until Courier is given it on its host; meanwhile nothing pairs.
+    at(server, 1)
+    manage.check(server)
+    assert admin_client.get("/ui/api/settings/courier").json()["state"] == "pairing"
+    shown = courier.pair(code["code"])
+    at(server, listening.port)
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["state"] == "paired" and view["fingerprint"] == shown
+    assert view["confirmedAt"] is None and view["locked"] is True and view["sealingKey"] is None
+    # Until an admin confirms, Courier is handed nothing (S19.5.2).
+    manage.check(server)
+    assert courier.store.open is False
+    r = admin_client.post("/ui/api/settings/courier/confirm")
+    assert r.status_code == 200, r.text
+    view = r.json()
+    assert view["locked"] is False and view["confirmedBy"] and courier.store.open
+    # The sealing key the browser seals to is signed by the Courier key confirmed.
+    sealing = courier_keys.unb64(view["sealingKey"])
+    assert manage.signed_by(
+        courier_keys.unb64(view["courierKey"]),
+        manage.SEALING_LABEL,
+        sealing,
+        courier_keys.unb64(view["sealingSignature"]),
+    )
+    assert admin_client.post("/ui/api/settings/courier/confirm").status_code == 200
+
+    # A restart locks it; the next check hands it the key again (S19.4.2).
+    courier.lock()
+    manage.check(server)
+    assert courier.store.open
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["locked"] is False and view["courierVersion"] and view["protocol"] == 1
+
+    # A credential typed in its section, sealed for Courier, bound to its host (S19.6).
+    monkeypatch.setitem(manage.CREDENTIALS, "smtpPassword", lambda s: settings.get(s, "smtpHost"))
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", "smtp.fastmail.com", SYSTEM)
+    sealed_at = dt.datetime(2026, 12, 27, 21, 0, tzinfo=dt.UTC)
+    iso = sealed_at.isoformat()
+    box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "hunter22", iso)
+    url = "/ui/api/settings/courier/credentials/smtpPassword"
+    body = {"box": box, "host": "smtp.fastmail.com", "sealedAt": iso}
+    r = admin_client.post(url, json={**body, "host": "smtp.old.example"})
+    assert r.status_code == 422 and r.json()["code"] == "host-changed"
+    r = admin_client.post(url, json={**body, "box": "short"})
+    assert r.json()["code"] == "box-invalid"
+    r = admin_client.post("/ui/api/settings/courier/credentials/nothing", json=body)
+    assert r.status_code == 404
+    r = admin_client.post(url, json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["credentials"][0]["waiting"] is True
+    assert "hunter22" not in r.text
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    cred = view["credentials"][0]
+    assert cred["waiting"] is False and cred["setAt"] and cred["host"] == "smtp.fastmail.com"
+    assert courier.store.credential("smtpPassword").value == "hunter22"
+    # A box sealed for another Courier is refused, and the section says so.
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    elsewhere = X25519PrivateKey.generate().public_key().public_bytes_raw()
+    other = seal(elsewhere, "smtpPassword", "smtp.fastmail.com", "x", iso)
+    admin_client.post(url, json={**body, "box": other})
+    manage.check(server)
+    cred = admin_client.get("/ui/api/settings/courier").json()["credentials"][0]
+    assert cred["problem"] == "box-unopened" and cred["waiting"] is False
+
+    # Unpair: Courier is told, and the server forgets its keys and credentials (S19.5.5).
+    r = admin_client.post("/ui/api/settings/courier/unpair")
+    assert r.status_code == 200 and r.json()["state"] == "none"
+    assert courier.state() == "unpaired" and not courier.store.path.exists()
+    assert admin_client.post("/ui/api/settings/courier/unpair").status_code == 404
+    assert admin_client.post("/ui/api/settings/courier/confirm").status_code == 404
+    with server.db.read(unscoped="test") as s:
+        from moolakata.store.repos import secrets as secret_repo
+
+        row = s.get(Courier, view_id(s))
+        assert row.state == "ended"
+        assert secret_repo.info(s, "Courier", row.id, manage.STORE_KEY) is None
+
+
+def view_id(s) -> str:
+    from sqlalchemy import select
+
+    return s.scalars(select(Courier.id).where(Courier.state == "ended")).first()
+
+
+def test_a_store_that_does_not_open_and_a_silent_courier_are_alerted(
+    server, admin_client, courier, listening, paired
+):
+    """S19.8: locked, its store not opening with its key; and not heard from for 15 minutes."""
+    assert not {"courier-locked", "courier-silent"} & open_alerts(server)
+    courier.store.delete()
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["wrongKey"] is True and view["lockedAlert"] is True
+    assert "courier-locked" in open_alerts(server)
+    # Out of reach: the last error says so, and after 15 minutes it is silent.
+    listening.stop()
+    manage.check(server)
+    with server.db.tx(unscoped="test") as s:
+        row = manage.paired(s)
+        assert row.lastError == "unreachable"
+        row.lastHeardAt = row.lastHeardAt - dt.timedelta(minutes=16)
+    assert "courier-silent" in open_alerts(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["silentForSeconds"] >= 15 * 60
+    # Unpaired with Courier out of reach: the server forgets it all the same.
+    r = admin_client.post("/ui/api/settings/courier/unpair")
+    assert r.status_code == 200 and r.json()["state"] == "none"
+    assert not {"courier-locked", "courier-silent"} & open_alerts(server)
+
+
+def test_a_pairing_answered_with_another_certificate_is_refused(
+    server, admin_client, courier, listening, monkeypatch
+):
+    """S19.5.2: the server checks the certificate Courier names against the one it was
+    served."""
+    code = admin_client.post("/ui/api/settings/courier/pairings").json()["code"]
+    courier.pair(code)
+    at(server, listening.port)
+    courier.pairing.certificate = "0" * 64
+    with pytest.raises(client.CourierError) as e:
+        manage.poll_pairing(server)
+    assert e.value.code == "certificate-mismatch"
+    assert admin_client.get("/ui/api/settings/courier").json()["state"] == "pairing"
+
+
+def test_courier_answers_refused_unsigned_or_unreachable_are_errors(
+    server, admin_client, courier, listening, paired
+):
+    with server.db.read(unscoped="test") as s:
+        row = manage.paired(s)
+        where = manage.peer(s, row)
+    out, _ = client.call(server, where, "status", {})
+    assert out["locked"] is False and json.dumps(out)
+    with pytest.raises(client.CourierError) as e:
+        client.call(server, where, "nothing", {})
+    assert (e.value.code, e.value.status) == ("not-found", 404)
+    # Another key than the one paired: the answer's signature is not Courier's.
+    stranger = client.Peer(where.address, bytes(32), where.certificate)
+    with pytest.raises(client.CourierError) as e:
+        client.call(server, stranger, "status", {})
+    assert e.value.code in ("answer-unsigned", "refused", "bad-signature")
+    pinned_elsewhere = client.Peer(where.address, where.public, "1" * 64)
+    with pytest.raises(client.CourierError) as e:
+        client.call(server, pinned_elsewhere, "status", {})
+    assert e.value.code == "certificate-mismatch"
+    listening.stop()
+    with pytest.raises(client.CourierError) as e:
+        client.call(server, where, "status", {})
+    assert e.value.code == "unreachable"
+    r = admin_client.post("/ui/api/settings/courier/confirm")
+    assert r.status_code == 200  # confirmed already: nothing to hand over

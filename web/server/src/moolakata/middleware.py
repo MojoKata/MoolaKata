@@ -155,13 +155,30 @@ class AddressRanges:
     """Only the address ranges Settings › Network allows reach each path (S16.14): the app
     (`/ui`, and `/mcp` with it), `/link` and `/connector`; `/healthz` and `/demo` answer any
     address. An address outside answers 404, as for what doesn't exist. The ranges are read
-    for each request, so a change applies to the next one (R3.7)."""
+    for each request, so a change applies to the next one (R3.7). Courier's addresses are
+    answered nothing on any path, as for an address outside (S19.3.3): Courier never calls the
+    server."""
 
     PATHS = (("/ui", "app"), ("/mcp", "app"), ("/link", "link"), ("/connector", "connector"))
 
-    def __init__(self, app, ranges: Callable[[], dict[str, list[str]]]):
+    def __init__(
+        self,
+        app,
+        ranges: Callable[[], dict[str, list[str]]],
+        refused: Callable[[], frozenset[str]] = frozenset,
+    ):
         self.app = app
         self.ranges = ranges
+        self.refused = refused
+
+    @staticmethod
+    def _plain(addr: str) -> str:
+        """An address as Courier's are kept: an IPv4 one mapped into IPv6 as itself."""
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            return addr
+        return str(ip.ipv4_mapped) if ip.version == 6 and ip.ipv4_mapped else str(ip)
 
     @staticmethod
     def _allowed(addr: str, ranges: list[str]) -> bool:
@@ -178,6 +195,10 @@ class AddressRanges:
     async def __call__(self, scope, receive, send):
         if scope["type"] in ("http", "websocket"):
             path = scope["path"]
+            client = scope.get("client")
+            if client and self._plain(client[0]) in self.refused():
+                await _send_problem(404, "not-found", "Not found.")(send)
+                return
             which = next((w for p, w in self.PATHS if path == p or path.startswith(p + "/")), None)
             if which is not None:
                 ranges = self.ranges().get(which) or []

@@ -1,0 +1,311 @@
+# The Courier protocol
+
+How a MoolaKata server talks to the MoolaKata Courier it is paired with (requirements S19).
+This document is the protocol's statement; the code that speaks it is
+`web/server/src/moolakata/courier/` on the server's side and `courier/moolakata_courier/` on
+Courier's. It follows the link protocol (`link-protocol.md`) wherever the two do the same
+thing, so one reading covers both. **The server calls Courier, and Courier answers**: Courier
+never calls the server, and the server answers nothing from Courier's address (S19.3.3).
+
+**Terms.** The **link key** (Ed25519) is the server's own (`link-protocol.md` §2) and signs
+every call; the **Courier key** (Ed25519) is made at pairing, kept beside the store, and signs
+every answer; the **store** is Courier's SQLCipher database, which opens only with the **store
+key** the server makes at the confirmation and hands over at every **unlock**; the **sealing
+key** (X25519) is made in the store, its public half held by the server and given to browsers,
+its private half the only thing that opens a **sealed box**; a credential's **bound host** is
+the one host it may ever be sent to. Requirements S19 defines them in full.
+
+**The calls at a glance.**
+
+```
+ MoolaKata server                                             Courier
+   |  GET  /courier/v1/hello                                    |  unsigned: {protocol, protocols,
+   |----------------------------------------------------------->|   version, state, key}
+   |  POST /courier/v1/pair  {version}  + MK-Courier-Code       |  once, while a code waits: answered
+   |----------------------------------------------------------->|   {key, certificate, version,
+   |                                                            |   protocol} + MK-Courier-Code
+   |  POST /courier/v1/unlock {key, make}                       |  the store key; at the confirmation
+   |----------------------------------------------------------->|   `make`: answered {sealingKey,
+   |                                                            |   sealingSignature}
+   |  POST /courier/v1/status {}                                |  every minute: {locked, version,
+   |----------------------------------------------------------->|   protocol, jobs, …}
+   |  POST /courier/v1/credential {setting, box, sealedAt, by}  |  a sealed box, filed bound to its
+   |----------------------------------------------------------->|   host: {setting, host, sealedAt}
+   |  POST /courier/v1/<job> {…}                                |  a job (prices, bitcoin, mail,
+   |----------------------------------------------------------->|   release): its plain shape
+   |  POST /courier/v1/unpair {}                                |  Courier deletes its store, keys
+   |----------------------------------------------------------->|   and pairing
+   every call but hello is signed by the server's link key; every answer by the Courier key
+```
+
+## 1. Transport
+
+1. **HTTPS on port 37376**, on the `courier` network Courier shares with the server alone
+   (S19.3.2), at the address Settings › Courier names (`https://courier:37376` when empty).
+   Courier listens only once a pairing made its certificate, and stops when it is unpaired.
+2. **The certificate is Courier's own**: self-signed, an ECDSA P-256 key, made at `pair` and
+   good for 825 days, made again with the same key within 30 days of its end, so its pin holds.
+   The server pins it by the SHA-256 of its SubjectPublicKeyInfo, in hex: during pairing it
+   takes the one it is shown and checks it against the `certificate` Courier's pairing answer
+   names, under the code's HMAC (section 4.2); from then on it refuses any other
+   (`certificate-mismatch`).
+3. The server reaches Courier through its egress guard, which allows Courier's host by name
+   for Courier's client alone, so a Courier on the loopback or a private address is reached,
+   and no other client is let through to it (S13.5). Each call connects within 10 seconds,
+   waits at most 20 seconds for each read, follows no redirect, and reads at most 20 MB of an
+   answer, but a release's streamed files (S19.7.4).
+4. Calls are `POST`s of `application/json`, UTF-8, at most 2 MB (a 1 MB message, encoded,
+   S19.7.3); `hello` is a `GET`. Answers are `application/json`. Courier answers a call of any
+   other type with `type-unsupported`, and one past 2 MB with `too-large` before reading it.
+
+## 2. Keys and fingerprints
+
+1. Courier has three keys:
+   1. the **Courier key** (Ed25519), made at every `pair`, kept **beside** the store in
+      `pairing.json` (mode 0600), so a locked Courier still signs its answers;
+   2. its **certificate's key** (ECDSA P-256), made with it, in `tls/` (section 1.2);
+   3. the **sealing key** (X25519), made with the store at the first unlock, kept **in** the
+      store, so a copy of the volume opens no box without the store key the server holds.
+
+   The server holds only their public halves. Courier's **fingerprint**, the one an admin
+   compares and confirms, is its Courier key's.
+2. The server signs its calls with its **link key**, the same key its linked servers know; a
+   server without a link yet makes it at the first pairing.
+3. A key's **fingerprint** is the SHA-256 of its raw 32-byte public key, in hex. The pairing code
+   carries the server's whole; screens show the first 16 digits in four groups (`7a3e 19d0 c4b2
+   66f1`).
+4. Keys travel as their raw 32 bytes in unpadded base64url.
+5. The Courier key signs the sealing key: Ed25519 over `moolakata courier sealing key`, a zero
+   byte, and the sealing key's 32 bytes. A browser checks that signature, by the Courier key
+   an admin confirmed, before it seals anything (S19.6.2).
+
+## 3. Signed calls
+
+1. A call carries these headers:
+
+   | Header | Value |
+   |---|---|
+   | `MK-Courier-Key` | the server's link key, its public half |
+   | `MK-Courier-Time` | Unix seconds |
+   | `MK-Courier-Nonce` | 16 random bytes, base64url |
+   | `MK-Courier-Signature` | Ed25519 over the lines below, base64url |
+   | `MK-Courier-Protocol` | the protocol version the call speaks (section 6) |
+
+   The signed text is these lines, joined by `\n`:
+
+   ```
+   MK-COURIER-1
+   <method, upper case>
+   <path>
+   <SHA-256 of the body, hex>
+   <time>
+   <nonce>
+   <Courier's fingerprint>
+   ```
+
+   Naming Courier's fingerprint means a call cannot be replayed against another Courier.
+2. Courier refuses, with the codes of section 7: a call without these headers, a time more than
+   **60 seconds** from its own clock, a signature that does not verify, a nonce it has seen from
+   that key in the last two minutes, and a key that is not the paired server's (but at `pair`,
+   section 4.2). A call's body is read whole (at most 2 MB) and checked against the signature
+   before anything in it is used.
+3. **Answers** are signed by the Courier key: `MK-Courier-Time` and `MK-Courier-Signature` over
+
+   ```
+   MK-COURIER-1-ANSWER
+   <HTTP status>
+   <SHA-256 of the answer's body, hex>
+   <time>
+   <the call's nonce>
+   <the server's fingerprint>
+   <SHA-256 of the call's body, hex>
+   ```
+
+   A refusal is signed too whenever the call carried a nonce and Courier is paired; only a
+   refusal made before Courier has a key, or of a call with no nonce, is unsigned. The server
+   reads no answer that is not signed by the Courier key it paired with (`answer-unsigned`), a
+   refusal's included, so a service pretending to be Courier can say nothing the server acts
+   on.
+4. Every answer's body is one JSON object. Courier keeps nothing of a call once it answered it,
+   but what its job keeps (S19.7), and its log names each call, its time and its outcome,
+   never what it carried.
+
+## 4. Calls
+
+| Path | Signed | While locked | What it does |
+|---|---|---|---|
+| `GET /courier/v1/hello` | no | answered | `{protocol, protocols, version, state, key}`: `state` is `unpaired`, `waiting` (a code waits for its server) or `paired`; `key` the Courier key's public half, once `pair` ran on the host; nothing of what it holds |
+| `POST /courier/v1/pair` | the server's link key, and the code's HMAC | answered | the server finishes the pairing (section 4.2) |
+| `POST /courier/v1/unlock` | yes | answered | `{key, make}`: the store key; `make` at the confirmation (section 4.3) |
+| `POST /courier/v1/status` | yes | answered | `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}` (section 4.4) |
+| `POST /courier/v1/credential` | yes | refused `locked` | a sealed box filed, or a credential forgotten (section 5) |
+| `POST /courier/v1/unpair` | yes | answered | `{unpaired: true}`, signed, then the store, the keys, the certificate and the pairing are deleted |
+| `POST /courier/v1/<job>` | yes | refused `locked` | one of the jobs (section 4.6) |
+
+### 4.1 The pairing code
+
+An admin's **Pair** (Settings › Courier, the password again) makes a code: `mkc1.` and unpadded
+base64url of `{"f": fingerprint, "c": secret}`, `f` the server's whole link-key fingerprint and
+`c` a random secret of 24 bytes in base64url. It works once, for 24 hours; a new code withdraws
+the one before. The server keeps only the secret's SHA-256 (hex), which is also the key of the
+pairing's HMACs: `HMAC-SHA256(key = SHA-256(secret), text)`, in hex.
+
+### 4.2 Pairing
+
+1. On Courier's host, `moolakata-courier pair <code>` makes a new Courier key and certificate,
+   keeps them with the code's fingerprint and HMAC key in `pairing.json`, deletes any store and
+   pairing before it, as Unpair would, starts listening, and prints Courier's fingerprint.
+2. While the code waits, the server calls Courier's address every 15 seconds: `hello`, over TLS
+   it takes as it is shown and remembers; when `hello` answers `waiting` with a `key`, `pair`,
+   signed by the link key for that key's fingerprint, with the header `MK-Courier-Code`, the
+   HMAC of the call's signed text (section 3.1). Courier refuses a link key that does not hash
+   to the code's fingerprint, or a missing or wrong HMAC (`code-mismatch`), and with no code
+   waiting `code-used`.
+3. Courier keeps the link key and answers `{key, certificate, version, protocol}`, signed by
+   the Courier key, with `MK-Courier-Code`, the HMAC of the answer's signed text (section 3.3).
+   The server checks the signature by the key `hello` named, the HMAC, that `key` is that key,
+   and that `certificate` is the certificate it was served over (`certificate-mismatch`
+   otherwise). It then records Courier's key and certificate pin, and Settings › Courier shows
+   Courier's fingerprint. A pairing before it ends, as Unpair ends one, but Courier is not told:
+   a new pairing at the same address is the Courier that was told already.
+4. Until the first unlock, Courier answers the same server's `pair` again, an answer it lost;
+   another server's it refuses (`code-mismatch`). From the first unlock the code is gone.
+5. **The pairing is not trusted until an admin confirms it** (Settings › Courier › Confirm,
+   the password again, S19.5.2): until then the server calls nothing but `hello`, `pair` and
+   `status`, and hands over no key, no box and no job.
+
+### 4.3 The store key and the unlock
+
+1. **At the confirmation** the server makes the store key (32 random bytes), keeps it as a
+   secret (S14.4), and calls `unlock` with `{key, make: true}`, the key in base64url. Courier
+   makes `store.db` with it, makes the sealing key inside it, and answers `{locked: false,
+   sealingKey, sealingSignature}`. The server checks the signature (section 2.5) and keeps the
+   sealing key; from then on it sends `make: false`, and a sealing key other than the one kept is
+   refused (`answer-invalid`). A confirmation whose `unlock` does not reach Courier records
+   nothing but the key, which the next one hands over again.
+2. **Locked at every start**: Courier starts locked, and answers only `hello`, `pair`, `status`,
+   `unlock` and `unpair`. The server's status call every minute (section 4.4) answers a locked
+   Courier at once with `unlock`; Courier opens the store and keeps the key in memory only.
+   `moolakata-courier lock` on its host locks it at once.
+3. A key that opens no store is refused `wrong-key`; no store at all, with `make: false`,
+   `store-missing`. Either leaves Courier locked and the server marks it, raising the alert of
+   S19.8.1, until a key opens it or an admin pairs again.
+
+### 4.4 Status
+
+`status` answers `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}`: whether
+the store is shut, whether it was ever made, whether the last unlock's key opened it,
+Courier's version and protocol, the SHA-256 of its certificate's key, and each job's last call
+as `{name: {at, outcome}}`, `outcome` being `ok`, `failed` or the code of the job's refusal.
+The server asks every minute while it is unlocked; it records when Courier was last heard from,
+and alerts admins when Courier is locked (its store did not open, or it is still locked five
+minutes after the key was handed over) or has not been heard from for 15 minutes (S19.8). The
+server keeps each job's last call only in this shape.
+
+### 4.5 Unpair
+
+`unpair` is answered `{unpaired: true}`, signed by the Courier key, and then Courier deletes the
+store, its keys, its certificate and its pairing, and stops listening. The server ends the
+pairing whether or not Courier could be told, forgets Courier's keys and the store key, and
+deletes the boxes still waiting (S19.5.5). On its host, `moolakata-courier unpair` does the same
+on Courier's side.
+
+### 4.6 Jobs, and how one is added
+
+A job is one more call in Courier's registry (`courier/moolakata_courier/calls.py`), made only
+while Courier is unlocked, answered in one plain shape the server checks before it uses
+anything (S19.7). To add one:
+
+1. Courier: a module in `courier/moolakata_courier/jobs/`, imported by its `__init__.py`, that
+   registers `Call(name, run, job=True, hosts=…, typed=…)`. `hosts` names, from the call's body,
+   the hosts the job may reach, and `typed` those of them an admin typed (the SMTP server, the
+   explorer or node), which may be private addresses. `run(courier, body)` makes the call through
+   `egress.Client(courier.guard, hosts, typed)`, or `egress.connect` for a plain socket, and
+   answers a JSON object, or raises `Refused(code, message)` with the job's own code. A test
+   holds each job's module to the hosts it declares.
+2. This document: the job's call and answer in section 4.7, its codes in section 7.
+3. The server: the call made with `courier.client.call(srv, peer, name, body)`, its answer
+   checked field by field; the setting whose credential it needs registered in
+   `courier.manage.CREDENTIALS` with the host its section names now; and its hosts added to
+   Settings › Courier's list (`ui/courier.py`'s `HOSTS`).
+
+### 4.7 The jobs
+
+None yet: prices, bitcoin, mail and a release's files each add theirs (S19.7.1 to S19.7.4).
+
+## 5. Credentials
+
+1. **Sealed in the browser** (S19.6.2): an admin types a credential in the section that sets it
+   with the password again; the browser fetches Courier's keys (`GET /ui/api/settings/courier`:
+   `courierKey`, `sealingKey`, `sealingSignature`), checks the signature by the Courier key whose
+   fingerprint was confirmed, and seals `{setting, host, value, sealedAt}` as an X25519 sealed
+   box: an ephemeral X25519 key, HKDF-SHA256 over the exchange with the label `moolakata courier
+   credential` and the setting's name as salt, AES-256-GCM with a random 96-bit nonce; the box is
+   the ephemeral public key, the nonce and the ciphertext, base64url. It sends the box, the host
+   and `sealedAt` to `POST /ui/api/settings/courier/credentials/{setting}`, which refuses a host
+   other than the one the section names now (`host-changed`). The server stores the box, which
+   it cannot open.
+2. At its next check of an unlocked, confirmed Courier, the server calls `credential` with
+   `{setting, box, sealedAt, by}`, `by` the admin who sealed it. Courier opens the box with the
+   sealing key, refuses one that does not open (`box-unopened`: sealed for another Courier or
+   another setting), one whose setting or time is not the call's (`credential-invalid`) and one
+   older than the credential it holds for that setting (`credential-older`), and files the value
+   in the store **bound to the host sealed with it**, with who set it and when. It answers
+   `{setting, host, sealedAt, filed: true}`. The server deletes that box, and only that one (a
+   newer one sealed meanwhile waits for the next check), and records the credential as set, by
+   whom and for which host; a refused box is deleted too, and the section names the refusal.
+3. `{setting, forget: true}` deletes the credential held for a setting, as a host changed in
+   Settings asks (S19.6.3): answered `{setting, forgotten}`.
+4. **Bound to one host** (S19.6.3): a job sends a credential only to the host it was filed for;
+   a job that names another host for that setting gets none, and is refused `needs-credential`
+   naming both hosts.
+5. No answer of Courier's carries a credential, none is written to its log, and the server never
+   sends one back to a browser.
+
+## 6. Versions
+
+1. The protocol has one number, `1`, in the path (`/courier/v1/`) and in `MK-Courier-Protocol`.
+   Courier answers the versions it lists in `hello`'s `protocols`, and refuses a call that names
+   any other, in its path or its header, with `protocol-unsupported` and HTTP 426, naming them
+   in `protocols`. A newer Courier keeps answering the older protocol for at least one release
+   after it adds a new one.
+2. Within a version, a message may gain fields: a receiver ignores fields it does not know, and
+   a sender never relies on a new field being understood.
+3. Settings › Courier shows Courier's version and, beside it, the protocol its last status
+   named.
+
+## 7. Refusals
+
+A refusal is JSON `{code, message}` with HTTP 403 unless the table says otherwise, signed as
+section 3.3 says. The server tells admins of a refusal in its own words, by its code; Settings ›
+Courier's routes answer a refusal of Courier's own as `courier-refused`, with Courier's message.
+
+| Code | When |
+|---|---|
+| `unsigned` | the signing headers are missing or malformed |
+| `clock-skew` | the call's time is more than 60 seconds off Courier's |
+| `bad-signature` | the signature does not match the key, method, path, body, time, nonce and Courier |
+| `replayed` | the nonce was seen from that key in the last two minutes |
+| `not-paired` | Courier is not paired, or the key is not the paired server's |
+| `code-used` | a `pair` with no code waiting |
+| `code-mismatch` | a `pair` from a key the code does not name, or without the code's HMAC |
+| `call-invalid` | the body is not a JSON object |
+| `locked` | (423) the call needs the store, which is shut until the server's next unlock |
+| `wrong-key` | the store does not open with the key |
+| `store-missing` | there is no store, and the unlock does not make it |
+| `credential-invalid` | a credential call that names no setting, no box or no time, or a box holding another setting or time |
+| `box-unopened` | the box does not open with the sealing key |
+| `credential-older` | Courier holds a newer credential for the setting |
+| `needs-credential` | a job names a host its setting's credential is not bound to |
+| `not-found` | (404) no such call, or a method other than the call's |
+| `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
+| `type-unsupported` | (415) the call's body is not `application/json` |
+| `too-large` | (413, unsigned) a body past 2 MB, refused before it is read |
+| `failed` | (500) Courier failed on the call; its log says why, and its answer names only the kind of failure |
+
+The server refuses on its own side, calling nothing further: `unreachable` (Courier did not
+answer at its address), `not-moolakata-courier` (the address does not answer `hello` as
+Courier), `answer-unsigned` (an answer not signed by the Courier key, or at pairing without the
+code's HMAC), `answer-invalid` (an answer that is not a JSON object, or a sealing key not signed
+by the Courier key) and `certificate-mismatch` (a certificate other than the one pinned, or at
+pairing one other than Courier's answer names).

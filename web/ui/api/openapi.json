@@ -5660,6 +5660,438 @@
         },
         "x-entity": "CntAc"
       },
+      "CourierCredentialIn": {
+        "additionalProperties": false,
+        "description": "A credential sealed in the browser for Courier (S19.6.2): the box, the host it was\nsealed for, and when, which names the box.",
+        "properties": {
+          "box": {
+            "title": "Box",
+            "type": "string"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "sealedAt": {
+            "format": "date-time",
+            "title": "Sealedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "box",
+          "host",
+          "sealedAt"
+        ],
+        "title": "CourierCredentialIn",
+        "type": "object"
+      },
+      "CourierCredentialOut": {
+        "additionalProperties": false,
+        "description": "A credential sealed for Courier (S19.6.2): its setting and host, whether its box waits,\nwhen and by whom it was set. Never its value.",
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "sealedAt": {
+            "format": "date-time",
+            "title": "Sealedat",
+            "type": "string"
+          },
+          "sealedBy": {
+            "title": "Sealedby",
+            "type": "string"
+          },
+          "setAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setat"
+          },
+          "setBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setby"
+          },
+          "setting": {
+            "title": "Setting",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "setting",
+          "host",
+          "waiting",
+          "sealedAt",
+          "sealedBy",
+          "setAt",
+          "setBy",
+          "problem"
+        ],
+        "title": "CourierCredentialOut",
+        "type": "object"
+      },
+      "CourierHost": {
+        "additionalProperties": false,
+        "description": "A host Courier reaches (S19.9): gathered from the section that sets it.",
+        "properties": {
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "lastAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastat"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "what",
+          "section",
+          "lastAt",
+          "outcome"
+        ],
+        "title": "CourierHost",
+        "type": "object"
+      },
+      "CourierJob": {
+        "additionalProperties": false,
+        "properties": {
+          "lastAt": {
+            "title": "Lastat",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "lastAt",
+          "outcome"
+        ],
+        "title": "CourierJob",
+        "type": "object"
+      },
+      "CourierOut": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "codeExpiresAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codeexpiresat"
+          },
+          "confirmedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmedat"
+          },
+          "confirmedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmedby"
+          },
+          "courierKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Courierkey"
+          },
+          "courierVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Courierversion"
+          },
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/CourierCredentialOut"
+            },
+            "title": "Credentials",
+            "type": "array"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
+          },
+          "hosts": {
+            "items": {
+              "$ref": "#/components/schemas/CourierHost"
+            },
+            "title": "Hosts",
+            "type": "array"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/CourierJob"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "lastError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasterror"
+          },
+          "lastHeardAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastheardat"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "lockedAlert": {
+            "title": "Lockedalert",
+            "type": "boolean"
+          },
+          "pairedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairedat"
+          },
+          "pairedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairedby"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol"
+          },
+          "sealingKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sealingkey"
+          },
+          "sealingSignature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sealingsignature"
+          },
+          "serverFingerprint": {
+            "title": "Serverfingerprint",
+            "type": "string"
+          },
+          "silentForSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silentforseconds"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "wrongKey": {
+            "title": "Wrongkey",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "address",
+          "fingerprint",
+          "serverFingerprint",
+          "courierKey",
+          "sealingKey",
+          "sealingSignature",
+          "locked",
+          "wrongKey",
+          "lockedAlert",
+          "pairedAt",
+          "pairedBy",
+          "confirmedAt",
+          "confirmedBy",
+          "lastHeardAt",
+          "silentForSeconds",
+          "lastError",
+          "courierVersion",
+          "protocol",
+          "codeExpiresAt",
+          "jobs",
+          "hosts",
+          "credentials"
+        ],
+        "title": "CourierOut",
+        "type": "object"
+      },
+      "CourierPairingOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt",
+          "command"
+        ],
+        "title": "CourierPairingOut",
+        "type": "object"
+      },
       "Credential": {
         "additionalProperties": false,
         "description": "A credential sealed in the browser to the connector's sealing key: the box as it is.",
@@ -21445,6 +21877,7 @@
               "ancestor-loop",
               "anchor-fixed",
               "anchor-imported",
+              "answer-invalid",
               "answer-unsigned",
               "assumption-invalid",
               "avatar-invalid",
@@ -21461,6 +21894,7 @@
               "birthday-not-in-month",
               "bitcoin-not-set",
               "book-fixed",
+              "box-invalid",
               "budget-fixed",
               "budget-required",
               "budget-twice",
@@ -21483,6 +21917,7 @@
               "category-twice",
               "category-unknown",
               "certificate-changed",
+              "certificate-mismatch",
               "certificate-unread",
               "change-failed",
               "change-refused",
@@ -21517,6 +21952,7 @@
               "counted-fixed",
               "counted-set",
               "counting-invalid",
+              "courier-refused",
               "coverage-invalid",
               "cursor-invalid",
               "daf-invalid",
@@ -21615,6 +22051,7 @@
               "held-from-after",
               "held-other-way",
               "holiday-invalid",
+              "host-changed",
               "how-invalid",
               "http-error",
               "id-clock",
@@ -21742,6 +22179,7 @@
               "not-arrived",
               "not-available",
               "not-balanced",
+              "not-confirmed",
               "not-creator",
               "not-found",
               "not-in-budget",
@@ -21749,6 +22187,7 @@
               "not-linked",
               "not-married",
               "not-moolakata",
+              "not-moolakata-courier",
               "not-named",
               "not-of-kind",
               "not-physical",
@@ -22117,6 +22556,7 @@
                   "ancestor-loop",
                   "anchor-fixed",
                   "anchor-imported",
+                  "answer-invalid",
                   "answer-unsigned",
                   "assumption-invalid",
                   "avatar-invalid",
@@ -22133,6 +22573,7 @@
                   "birthday-not-in-month",
                   "bitcoin-not-set",
                   "book-fixed",
+                  "box-invalid",
                   "budget-fixed",
                   "budget-required",
                   "budget-twice",
@@ -22155,6 +22596,7 @@
                   "category-twice",
                   "category-unknown",
                   "certificate-changed",
+                  "certificate-mismatch",
                   "certificate-unread",
                   "change-failed",
                   "change-refused",
@@ -22189,6 +22631,7 @@
                   "counted-fixed",
                   "counted-set",
                   "counting-invalid",
+                  "courier-refused",
                   "coverage-invalid",
                   "cursor-invalid",
                   "daf-invalid",
@@ -22287,6 +22730,7 @@
                   "held-from-after",
                   "held-other-way",
                   "holiday-invalid",
+                  "host-changed",
                   "how-invalid",
                   "http-error",
                   "id-clock",
@@ -22414,6 +22858,7 @@
                   "not-arrived",
                   "not-available",
                   "not-balanced",
+                  "not-confirmed",
                   "not-creator",
                   "not-found",
                   "not-in-budget",
@@ -22421,6 +22866,7 @@
                   "not-linked",
                   "not-married",
                   "not-moolakata",
+                  "not-moolakata-courier",
                   "not-named",
                   "not-of-kind",
                   "not-physical",
@@ -43438,6 +43884,162 @@
         "summary": "Unpair",
         "tags": [
           "connector"
+        ]
+      }
+    },
+    "/ui/api/settings/courier": {
+      "get": {
+        "operationId": "get_courier_ui_api_settings_courier_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Get Courier",
+        "tags": [
+          "courier"
+        ]
+      }
+    },
+    "/ui/api/settings/courier/confirm": {
+      "post": {
+        "description": "Confirm (S19.5.2, S19.5.3): the admin compared the fingerprints; the store key is made\nand handed to Courier, which makes its store. The password again (S13.7.2).",
+        "operationId": "confirm_ui_api_settings_courier_confirm_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Confirm",
+        "tags": [
+          "courier"
+        ]
+      }
+    },
+    "/ui/api/settings/courier/credentials/{setting}": {
+      "post": {
+        "description": "A credential typed in its section, sealed in the browser for Courier (S19.6.2): stored\nas a box the server cannot open, handed to Courier at its next check. The password again\n(S13.7.2). An action, as sealing a Connection's credential is (S18.7.1): no draft is saved\nagainst a credential, and a newer box wins by when it was sealed, not by a version.",
+        "operationId": "seal_credential_ui_api_settings_courier_credentials__setting__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "setting",
+            "required": true,
+            "schema": {
+              "title": "Setting",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourierCredentialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Seal Credential",
+        "tags": [
+          "courier"
+        ]
+      }
+    },
+    "/ui/api/settings/courier/pairings": {
+      "post": {
+        "description": "Pair (S19.5.1): a one-time code, valid 24 hours, for Courier's host; the server then\ncalls Courier's address every 15 seconds until Courier answers with it. The password\nagain (S13.7.2).",
+        "operationId": "pair_ui_api_settings_courier_pairings_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierPairingOut"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Location": {
+                "description": "Where what was made is read: its own path, or the list or record that holds it. Left out when nothing reads it.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Pair",
+        "tags": [
+          "courier"
+        ]
+      }
+    },
+    "/ui/api/settings/courier/unpair": {
+      "post": {
+        "description": "Unpair (S19.5.5): Courier told to delete its store, keys and pairing; the server forgets\nits keys and the store key, and the boxes waiting. The password again (S13.7.2).",
+        "operationId": "unpair_ui_api_settings_courier_unpair_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Unpair",
+        "tags": [
+          "courier"
         ]
       }
     },

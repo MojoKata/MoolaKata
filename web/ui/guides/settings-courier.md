@@ -1,0 +1,60 @@
+# Courier
+
+MoolaKata Courier is a service beside this server that makes its calls to the internet: it
+fetches prices, reads bitcoin wallets from the explorer or node, sends email, and downloads a
+linked server's release from GitHub. This server reaches nothing else but its linked servers,
+and takes back only plain answers it checks. Courier keeps the keys and passwords those calls
+need, sealed in your browser for it, in a store that opens only with a key this server hands it
+at each unlock, so there are no words to keep for it. Admins only.
+
+![Courier](shots/settings-courier.png)
+
+The card shows whether a Courier is paired, its fingerprint, the version it runs and the
+protocol it speaks, who confirmed the pairing and when, and when it was last heard from. This
+server asks Courier for its status every minute.
+
+## Its state {#courier-state}
+
+**paired · unlocked**: it answers, and makes the calls the other sections set up. **locked**:
+it restarted, and this server hands it its key within a minute; or its store did not open with
+the key this server holds, because its volume was replaced or its store damaged: unpair it and
+pair it again, then type its keys and passwords again. **silent**: it has not answered
+for 15 minutes; it is stopped, down, or out of this server's reach. Admins are alerted to a
+store that does not open, to a Courier still locked five minutes after this server handed it its
+key, and to one not heard from, and what waits on Courier waits until it answers.
+
+## The server reaches Courier at {#courier-address}
+
+Courier's address, on the network it shares with this server alone, as `https://…` with its
+port and no path. Empty, it is the compose files' `https://courier:37376`. This is the one
+address this server reaches besides its linked servers.
+
+## Pair {#pair}
+
+Shows a one-time code, good for 24 hours. Give it to Courier on its host with
+`moolakata-courier pair <code>`, which prints Courier's fingerprint; this server calls Courier's
+address every 15 seconds while the code waits, and once this section shows a fingerprint too,
+compare them. Pairing another Courier replaces this one, and its keys and passwords are typed
+again. Needs your password again when it was given over 10 minutes ago.
+
+## Confirm {#confirm}
+
+Once the fingerprint `moolakata-courier pair` printed and the one shown here are the same,
+**Confirm**, after your password: this server then makes the key of Courier's store and hands it
+over, and Courier makes its store. Until then Courier is handed no key, no password and no call.
+Fingerprints that differ mean another service answered at that address: **Unpair**.
+
+## Unpair {#unpair}
+
+Has Courier delete its store, its keys and the pairing, and this server forgets Courier's keys
+and the key of its store; every key and password kept for it shows as not set. A Courier that
+cannot be reached keeps them until `moolakata-courier unpair` on its host deletes them. Unpair
+at once when Courier's volume or host is lost. Needs your password again when it was given over
+10 minutes ago.
+
+## Hosts It Reaches {#hosts-it-reaches}
+
+Every host Courier calls for this server, gathered from the sections that set them: each enabled
+price source, the bitcoin explorer or node, the SMTP server, and GitHub while a link allows
+downloads. Each shows its last call and how it went; the section that sets it is linked beside
+it. Courier's keys and passwords are shown in those sections, never here.

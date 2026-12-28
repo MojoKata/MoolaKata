@@ -1,0 +1,255 @@
+// Settings › Courier (requirements S19.9, S19.5, S19.8): pairing with MoolaKata Courier, its
+// state, when it was last heard from, what it runs, and the hosts it reaches. Its credentials
+// are shown in the sections that set them, never here.
+import { useEffect, useState } from 'preact/hooks';
+import { html } from '../app/html.js';
+import { api } from '../api/client.js';
+import { useApi, useSubmit } from '../app/hooks.js';
+import { ago } from '../kit/format.js';
+import { useFormats } from '../kit/formats.js';
+import { withReauth } from './reauth.js';
+import { Dialog, openDialog } from '../kit/dialog.js';
+import { useDialogGuide } from './help.js';
+import { Field, FormError, Input } from '../kit/fields.js';
+import { Failed, Loading } from '../kit/bits.js';
+import { Icon } from '../kit/icon.js';
+import { toast } from '../kit/toast.js';
+import { confirmAction } from '../kit/confirm.js';
+import { DraftForm } from './draft-form.js';
+import { useSettingsDraft } from './settings-draft.js';
+import { Attention, Empty, StatePill } from '../kit/state.js';
+import { ListGrid } from './listgrid.js';
+
+/** Courier's state as its pill (S19.9): paired and unlocked, locked, or not heard from.
+ * @param {any} v @param {(t: any) => string} moment */
+function statePill(v, moment) {
+  const lock = html`<${Icon} name="lock" />`;
+  if (v.silentForSeconds) {
+    return html`
+      <${StatePill} tone="warn" why=${`Not heard from since ${
+        moment(v.lastHeardAt)
+      }: it is stopped, down, or out of this server's reach.`}>silent</${StatePill}>
+    `;
+  }
+  if (v.lockedAlert) {
+    return html`<${StatePill} tone="bad" why=${
+      v.wrongKey
+        ? 'Its store did not open with the key this server holds: a volume replaced, or a store damaged. Unpair it and pair it again.'
+        : 'It is still locked after this server handed it its key.'
+    }>${lock} locked</${StatePill}>`;
+  }
+  if (!v.confirmedAt) {
+    return html`
+      <${StatePill} tone="info"
+        why="Paired, not confirmed: compare the fingerprints, then confirm. Until then Courier is handed nothing."
+      >not confirmed</${StatePill}>
+    `;
+  }
+  return v.locked
+    ? html`
+      <${StatePill} tone="warn"
+        why="This server hands it its key within a minute.">${lock} locked</${StatePill}>
+    `
+    : html`<span class="pill ok">${lock} paired · unlocked</span>`;
+}
+
+export function CourierSection() {
+  const fmt = useFormats();
+  const res = useApi('/settings/courier', {}, ['task']);
+  const s = useApi('/settings');
+  const v = /** @type {any} */ (res.data);
+  const values = /** @type {any} */ (s.data)?.values;
+  // Where the server reaches Courier (S19.5.1): empty, the compose files' address.
+  const fd = useSettingsDraft(s.data, ['courierAddress']);
+  const rec = fd.rec;
+  const unpair = useSubmit(async () => {
+    await withReauth(() => api.post('/settings/courier/unpair'));
+    toast('Unpaired: Courier deletes its store, and every credential it kept is typed again');
+    res.reload();
+  });
+  if (res.error || s.error) return html`<${Failed} error=${res.error || s.error} />`;
+  if (!v || !values || !rec) return html`<${Loading} />`;
+  const paired = v.state === 'paired';
+  const moment = (/** @type {any} */ t) => fmt.moment(t);
+  return html`
+    <div class="card">
+      <h3>MoolaKata Courier<span class="spacer"></span><span data-help="courier-state">${paired
+        ? statePill(v, moment)
+        : html`<span class="pill">${
+          v.state === 'pairing' ? 'pairing' : 'not paired'
+        }</span>`}</span></h3>
+      ${paired
+        ? html`
+          <div class="list-item"><span class="grow dim">Courier</span><code
+              class="mono small">${v.fingerprint}</code>${v.courierVersion
+                ? html`${' '}<span class="small dim">· version ${v.courierVersion}</span>`
+                : null}${v.protocol
+                ? html`${' '}<span class="small dim">· protocol ${v.protocol}</span>`
+                : null}</div>
+          ${v.codeExpiresAt
+            ? html`
+              <div class="list-item"><span class="grow dim">Replacement code</span><${StatePill}
+                  tone="info" why=${`It expires ${
+                    fmt.moment(v.codeExpiresAt)
+                  }: pairing with it replaces this Courier, and Unpair withdraws it.`}>code
+                  out</${StatePill}></div>
+            `
+            : null}
+          ${v.confirmedAt
+            ? html`
+              <div class="list-item"><span class="grow dim">Confirmed</span>${fmt.moment(
+                v.confirmedAt,
+              )} by ${v.confirmedBy}</div>
+            `
+            : html`
+              <div data-help="confirm">
+                <${Attention} icon=${html`<${Icon} name="alert" />`}
+                  actions=${html`
+                    <button class="btn primary" onClick=${() =>
+                      withReauth(() => api.post('/settings/courier/confirm')).then(() => {
+                        toast('Pairing confirmed: Courier made its store');
+                        res.reload();
+                      }, (e) => toast(e.message))}>Confirm</button>
+                  `}>Fingerprints not compared yet</${Attention}></div>
+            `}
+          <div class="list-item"><span class="grow dim">Last heard from</span>${v.lastHeardAt
+            ? ago(v.lastHeardAt)
+            : 'never'}${v.lastError
+            ? html`${' '}<span class="small dim">· ${v.lastError}</span>`
+            : null}</div>
+        `
+        : v.state === 'pairing'
+        ? html`
+          <${StatePill} tone="info" why=${`It expires ${
+            fmt.moment(v.codeExpiresAt)
+          }: run it on Courier's host, then compare the fingerprint both sides show.`}>code
+            out</${StatePill}>
+        `
+        : html`
+          <${Attention} tone="info" icon=${html`<${Icon} name="info" />`}>No Courier
+            paired</${Attention}>
+          <div class="list-item"><span class="grow dim">This server's fingerprint</span><code>${v
+            .serverFingerprint}</code></div>
+        `}
+      <${DraftForm} f=${fd} class="draft-form mt" where="Settings › Courier"
+        what="The address the server reaches Courier at" saved=${() => {
+          toast('Saved');
+          s.reload();
+          res.reload();
+        }}>
+        <${Field} label="The server reaches Courier at" id="courier-address"
+          error=${rec.error('courierAddress')}>
+          <${Input} value=${rec.get('courierAddress') || ''} onInput=${(
+            /** @type {string} */ x,
+          ) => rec.set('courierAddress', x || null)}
+            placeholder="the compose files’ address (https://courier:37376)" />
+        </${Field}>
+      </${DraftForm}>
+      <div class="toolbar mt">
+        <button class="btn" onClick=${() =>
+          openDialog(CourierPairDialog, { paired }).then(() => res.reload())}>${paired
+          ? 'Pair Replacement…'
+          : 'Pair…'}</button>
+        <span class="spacer"></span>${paired || v.state === 'pairing'
+          ? html`<button class="btn danger" disabled=${unpair.busy} onClick=${async () => {
+            const sure = await confirmAction({
+              title: 'Unpair Courier?',
+              detail:
+                'Courier deletes its store, and every credential it kept is typed again for the next one.',
+            });
+            if (sure) unpair.run().catch(() => {});
+          }}>Unpair…</button>`
+          : null}
+      </div>
+      <${FormError} error=${unpair.error} />
+    </div>
+    <div class="card">
+      <h3 data-help="hosts-it-reaches">Hosts It Reaches</h3>
+      ${v.hosts.length
+        ? html`
+          <${ListGrid} label="Hosts It Reaches" name="courier-hosts" rows=${v.hosts}
+            rowKey=${(/** @type {any} */ h) => h.host} empty="No hosts yet"
+            columns=${hostColumns} />
+        `
+        : html`<${Empty}>No hosts yet</${Empty}>`}
+    </div>
+  `;
+}
+
+/** The hosts Courier reaches, each with the section that sets it (S19.9). */
+const hostColumns = [
+  {
+    id: 'host',
+    header: 'Host',
+    width: 200,
+    sortable: true,
+    value: (/** @type {any} */ h) => h.host,
+    filter: { kind: 'text', value: (/** @type {any} */ h) => h.host },
+    cell: (/** @type {any} */ h) => html`<span class="mono small">${h.host}</span>`,
+  },
+  {
+    id: 'for',
+    header: 'For',
+    width: 220,
+    grow: true,
+    filter: { kind: 'text', value: (/** @type {any} */ h) => h.what },
+    cell: (/** @type {any} */ h) =>
+      html`<div>${h.what}<div class="small dim"><a href=${`/ui/settings/${h.section}`}>${h.section}</a></div></div>`,
+  },
+  {
+    id: 'last',
+    header: 'Last Call',
+    width: 140,
+    cell: (/** @type {any} */ h) =>
+      html`<span class="small dim">${h.lastAt ? ago(h.lastAt) : 'none yet'}</span>`,
+  },
+  {
+    id: 'outcome',
+    header: 'Outcome',
+    width: 140,
+    cell: (/** @type {any} */ h) => h.outcome || html`<span class="dim">none yet</span>`,
+  },
+];
+
+/** @param {{ close: (v?: any) => void, paired?: boolean }} p */
+function CourierPairDialog({ close, paired }) {
+  useDialogGuide('dialog-courier-pair');
+  const [made, setMade] = useState(/** @type {any} */ (null));
+  const make = useSubmit(async () => {
+    setMade(await withReauth(() => api.post('/settings/courier/pairings')));
+  });
+  useEffect(() => {
+    make.run().catch(() => {});
+  }, []);
+  return html`
+    <${Dialog} title="Pair Courier" close=${close} onSubmit=${() => close(true)}
+      footer=${html`
+        <button type="button" class="btn" disabled=${!made} onClick=${() =>
+          navigator.clipboard?.writeText(made.code).then(() => toast('Copied'))}>Copy
+          Code</button>
+        <button class="btn primary">Done</button>
+      `}>
+      ${make.error ? html`<${FormError} error=${make.error} />` : made
+        ? html`
+          <div class="field"
+            data-help="pairing-code"><code class="mono" style=${{
+              display: 'block',
+              padding: '10px 12px',
+              background: 'var(--bg-3)',
+              borderRadius: '8px',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-all',
+            }}>${made.code}</code></div>
+          <p class="small dim">On Courier's host: <code class="mono">${made.command}</code></p>
+        `
+        : html`<${Loading} lines=${2} />`}
+      ${paired
+        ? html`
+          <div class="mt">
+            <${Attention} icon=${html`<${Icon} name="alert" />`}>Pairing replaces the Courier
+              paired now: its credentials are typed again</${Attention}></div>
+        `
+        : null}
+    </${Dialog}>
+  `;
+}

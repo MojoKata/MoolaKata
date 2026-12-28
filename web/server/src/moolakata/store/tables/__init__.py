@@ -9,6 +9,7 @@ from . import (  # noqa: F401 - each adds its tables
     budgets,
     connector,
     core,
+    courier,
     education,
     giving,
     links,

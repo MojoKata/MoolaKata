@@ -19,6 +19,7 @@ NOT_WALKED = {
 READ_NOWHERE = [
     "/ui/api/settings/links/invitations",
     "/ui/api/settings/connector/pairings",
+    "/ui/api/settings/courier/pairings",
     "/ui/api/accounts/{account_id}/options/{instrument_id}/settle",
 ]
 
@@ -103,6 +104,7 @@ def calls(i: dict[str, str]):
     return {
         "/ui/api/settings/links/invitations": ("admin", None, None),
         "/ui/api/settings/connector/pairings": ("admin", None, None),
+        "/ui/api/settings/courier/pairings": ("admin", None, None),
         "/ui/api/budgets/{budget_id}/copy": (
             "jane",
             {"budget_id": i["budget"]},

@@ -35,6 +35,7 @@ export const SETTING_LABELS = {
   linkAddress: "This server's link address",
   linkReleaseMinutes: 'Release linked keys after',
   connectorAddress: 'The connector reaches MoolaKata at',
+  courierAddress: 'The server reaches Courier at',
   networkAppRanges: 'Allowed to use the app',
   networkLinkRanges: 'Allowed to link',
   networkConnectorRanges: 'Allowed to connect',

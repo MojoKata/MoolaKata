@@ -170,6 +170,10 @@ def apply_egress(srv) -> None:
 
     from ..bitcoin import sync as bitcoin
     from ..connector.manage import own_address as connector_address
+    from ..courier.client import address as courier_address
+    from ..courier.client import host_of
+    from ..courier.manage import code_out as courier_code_out
+    from ..courier.manage import paired as paired_courier
     from ..links.manage import own_address
     from ..links.peers import hosts as link_hosts
     from ..links.workers import hosts as release_hosts
@@ -185,16 +189,46 @@ def apply_egress(srv) -> None:
         own = [
             h for a in (own_address(s), connector_address(s)) if (h := urlsplit(a or "").hostname)
         ]
+        # Courier, at the address Settings › Courier names: the one host an admin allows by
+        # name, for Courier's client alone (S13.5, S19.9), while one is paired or a code waits
+        # for one; with neither, the server has no Courier to reach.
+        courier_paired = paired_courier(s) is not None
+        wanted = courier_paired or courier_code_out(s) is not None
+        courier = [h] if wanted and (h := host_of(courier_address(s))) else []
         srv.guard.allow(
-            pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own + github,
+            pricing.hosts(s, srv.config.dev) + smtp + btc + peers + own + github + courier,
             # A linked server's address came from the other server: never exempt, except
             # between two dev servers on one machine.
             allowed_by_name={
                 "smtp": smtp,
                 "bitcoin": btc_named,
                 "link": peers if srv.config.dev else [],
+                "courier": courier,
             },
         )
+    srv.courier_addresses = courier_addresses(srv, courier if courier_paired else [])
+
+
+def courier_addresses(srv, hosts: list[str]) -> frozenset[str]:
+    """The addresses a paired Courier's host resolves to, from which the server answers
+    nothing (S19.3.3). Dev mode's Courier shares the machine's loopback with the browser, so
+    none; and with no Courier paired, nothing is looked up."""
+    import ipaddress
+    import socket
+
+    if srv.config.dev or not hosts:
+        return frozenset()
+    out = set()
+    for host in hosts:
+        try:
+            out |= {
+                str(ipaddress.ip_address(i[4][0].split("%")[0]))
+                for i in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            }
+        except OSError, ValueError:
+            continue
+    # A Courier on the server's own machine shares its loopback with the host's commands.
+    return frozenset(a for a in out if not ipaddress.ip_address(a).is_loopback)
 
 
 @router.get("/prices/status", response_model=PriceStatus)

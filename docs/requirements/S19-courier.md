@@ -96,7 +96,9 @@ takes back only a plain answer it checks.
       its end. The socket is `/run/moolakata-courier/sock` (mode 0600, on a tmpfs), for the
       commands an admin runs on its host. The server never mounts its volume; Courier never
       mounts the server's data, keys or backups. `MOOLAKATA_COURIER_DATA`,
-      `MOOLAKATA_COURIER_SOCKET` and `MOOLAKATA_COURIER_PORT` move them.
+      `MOOLAKATA_COURIER_SOCKET` and `MOOLAKATA_COURIER_PORT` move them, and
+      `MOOLAKATA_COURIER_HOST` names the address it listens on (every one of its container's by
+      default; dev mode's, the loopback).
    2. **Its networks**: `courier`, an internal network it shares with the server alone, and
       `courier-out`, its own route to the internet. It publishes no port: it listens on port
       37376, on the `courier` network only.
@@ -124,7 +126,11 @@ takes back only a plain answer it checks.
          read, which hosts the explorer, node and SMTP server are. A credential is bound to
          its host (S19.6.3), so a changed host sends it nowhere. It can send out only what a
          job carries, and mail is the widest of them: it can email what it holds, through the
-         SMTP server named, as any server that sends mail can (S19.7.3).
+         SMTP server named, as any server that sends mail can (S19.7.3). Courier holds that way
+         out to a **daily send cap**, 200 messages in a day, past which it answers
+         **try again** and admins are alerted (S19.8.3); and it logs each message's recipient
+         on its own host, out of the server's reach, so what was sent and to whom can be read
+         after a breach.
       2. **A compromised Courier**, running and unlocked, holds the credentials it was given,
          and learns what its jobs carry: the symbols held or watched, the wallets' addresses,
          and every email, the links in them included, as the SMTP server does. It can answer
@@ -266,7 +272,12 @@ takes back only a plain answer it checks.
       for a refusal the SMTP server marks as passing (a 4xx reply), a connection that failed
       or a wait that ran out; or **refused**, for a refusal it marks as lasting (a 5xx reply),
       with that reply. Courier keeps each email's id for a day, so one handed again after an
-      answer that was lost is answered **sent** and not sent twice. The server marks the
+      answer that was lost is answered **sent** and not sent twice. Courier sends at most
+      200 messages in a day (a rolling 24 hours, kept in its store): past the cap it answers
+      **try again** and sends nothing more until the day's count allows, and its status names
+      the cap reached, which alerts admins (S19.8). It logs each message it sent with its
+      recipient, its `Message-ID` and its time on its own host, never its subject or body,
+      for 30 days. The server marks the
       email sent, keeps it waiting for its next try (every five minutes, until its link
       expires, or a day after it was queued for one with no link), or marks it failed, and
       Settings › Email shows the outbox (S16.2).
@@ -288,7 +299,9 @@ takes back only a plain answer it checks.
    1. **Courier is locked**: its store did not open with its key (S19.4.3), or it is still
       locked five minutes after the server handed the key;
    2. **Courier has not been heard from for 15 minutes**: it is stopped, down, or out of the
-      server's reach.
+      server's reach;
+   3. **Courier reached its daily send cap** (S19.7.3): once each day it is reached, the
+      emails past it waiting in the outbox.
 
    A job's own failures raise their source's alerts as they do without Courier: a price
    source, the explorer or node, email that cannot be sent, a release that could not be
@@ -297,8 +310,8 @@ takes back only a plain answer it checks.
    reaches Courier at**; **Pair**, whose code shows while it can be used, and beside a Courier
    paired now until it pairs another; Courier's fingerprint, its version and the protocol it
    speaks; **Confirm** once the fingerprints were compared, who confirmed and when;
-   **Unpair**), its state (*paired · unlocked*, *locked*, *not heard from since 9:40 PM*),
-   when it was last heard from, and **the hosts it reaches**, gathered from each source's
+   **Unpair**), its state (*paired · unlocked*, *locked*, *silent*, when it was last heard from
+   in its tooltip), when it was last heard from, and **the hosts it reaches**, gathered from each source's
    settings, each with the section that sets it, its last call and its outcome: each enabled
    price source's hosts (Settings › Prices), the explorer or node (Settings › Bitcoin), the
    SMTP host (Settings › Email), and GitHub's, while any link allows downloads (Settings ›
