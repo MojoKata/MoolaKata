@@ -99,9 +99,16 @@ published release; the copy still takes everything the other server sends, waiti
 and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note
 asking the other household to update.
 
-**Allow Downloads** lets this server fetch a linked server's MoolaKata release from GitHub,
-checked against its signatures, to show its copy. Given once for each link, it covers that
-server's later releases until the link ends. It is the one call this server makes to GitHub.
+**Allow Downloads** lets MoolaKata Courier fetch a linked server's MoolaKata release from GitHub
+for this server, which checks it against its signatures before it shows the copy: Courier only
+carries the files. Given once for each link, it covers that server's later releases until the
+link ends.
+
+**Upload Release…** installs the release from its files instead: its bundle and its attestation,
+as the release's page on GitHub holds them, checked exactly as a download is. For a linked server
+that runs a build never published, **Dev build (no attestation)** takes its bundle alone, after you
+confirm that nothing checks its code and that it runs as the copy's worker with that copy's data,
+and your password again. Activity records who uploaded it, and the copy is marked **dev build**.
 
 ## An old release {#old-release}
 

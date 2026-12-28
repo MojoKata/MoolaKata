@@ -23,8 +23,9 @@ blank, Save asks for it rather than read the public mempool.space in its place.
 
 ## Node address {#node-host}
 
-The node's host name or address on your network. Naming it here lets MoolaKata reach it there,
-past the guard that otherwise keeps it off local addresses. Changing it clears the node's stored
+The node's host name or address on your network. Naming it here lets MoolaKata Courier, which
+reads the wallets for this server, reach it there, past the guard that otherwise keeps it off local
+addresses. Courier is sent only the wallets' addresses, never their keys. Changing it clears the node's stored
 password, so it is never sent to the new host.
 
 ## Node port {#node-port}
@@ -52,8 +53,8 @@ Bitcoin Core's `rpcuser`, or the user of an `rpcauth` line.
 
 ## Node password {#node-password}
 
-Its password. Stored encrypted, never shown again: the field says when it was set and by whom, and
-a new one typed replaces it.
+Its password, sealed in your browser for Courier, which sends it to this node alone, and never
+shown again: the field says when it was set and by whom, and a new one typed replaces it.
 
 ## Last checked {#checked}
 

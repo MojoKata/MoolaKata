@@ -34,7 +34,9 @@ Whether the source is used.
 
 ## Key
 
-A source's key is stored encrypted and never shown again: only that it is set, when and by whom.
+A source's key is sealed in your browser for MoolaKata Courier, which fetches the source's prices
+and sends the key to that source's host alone. This server stores only the sealed box until Courier
+takes it, and never shows the key again: only that it is set, when and by whom.
 
 ## Last Run
 

@@ -4,17 +4,27 @@ How MoolaKata sends its emails: invitations, password resets, sign-up links and 
 Until a host is set, each email is written to the `mail` folder in the data directory instead, in
 the clear, and listed here for an admin to pass its link on.
 
-Emails go out in the background, so nothing waits on the mail server. They wait in the database,
-which is encrypted. One that cannot be sent stays queued and is tried again every five minutes,
-until its link expires, or for a day when it has no link; one the server refuses outright is set aside, keeping only who it was for,
-its subject and the error. This section shows the queue and the last error.
+Emails go out in the background, so nothing waits on the mail server. Each waits in the
+**outbox**, in the database, which is encrypted, and MoolaKata Courier, the service beside this
+server that makes its calls to the internet, sends it through the mail server and says how it
+went. The outbox lists each email by who it is for, its subject and when it was queued, never what
+it says:
+
+- **waiting**: not sent yet, while Courier is away, or after a try that failed for a reason that
+  passes, with its tries and the next one in its tooltip. It is tried again every five minutes,
+  until its link expires, or for a day when it has no link.
+- **sent**: the mail server took it.
+- **failed**: the mail server refused it outright, or its time ran out, with the reason in its
+  tooltip. Only who it was for, its subject and the error are kept.
+
+Sent and failed emails stay listed for a week.
 
 ![Settings: Email](shots/settings-email.png)
 
 ## Host {#smtp-host}
 
 The mail server's name, such as your email provider's SMTP server or a relay on your network.
-MoolaKata reaches only this host for email. Changing it asks for your password again and clears
+Courier reaches only this host for email. Changing it asks for your password again and clears
 the stored SMTP password, so it is never sent to the new host: type it again for that host.
 
 ## Port {#smtp-port}
@@ -36,8 +46,9 @@ empty for a relay that needs none; emptying it clears the stored password too.
 
 ## Password {#smtp-password}
 
-Kept encrypted as a secret, used only when sending, and never shown again: the field says when it
-was set and by whom, and a new one typed replaces it. Many providers want an app password rather
+Sealed in this browser for Courier, which sends it to this host alone: this server stores only
+the sealed box until Courier takes it, and never shows it again. The field says when it was set,
+by whom and for which host, and a new one typed replaces it. Many providers want an app password rather
 than your own. Your password is asked again when it was given over 10 minutes
 ago.
 
@@ -48,7 +59,8 @@ the username.
 
 ## Send Test Email
 
-Sends one to your own address now, through the saved settings, and says what failed if it could not.
+Sends one to your own address now, through Courier and the saved settings, and says what failed
+if it could not.
 
 ## Written to the mail folder {#written-emails}
 
