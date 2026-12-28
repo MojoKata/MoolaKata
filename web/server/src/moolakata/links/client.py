@@ -9,9 +9,17 @@ import time
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from .. import exactjson, net
+from ..releases import own_build
 from . import PROTOCOL, keys, sealed, signing
 
 log = logging.getLogger("moolakata.links")
+
+
+def _build_header(srv) -> dict:
+    """The caller's build beside its version, when it has one (link-protocol.md §3.1)."""
+    build = own_build(srv).get("build")
+    return {"MK-Link-Build": build} if build else {}
+
 
 _CODE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 # The refusals made before a call's signature could be checked, so unsigned (§7), by status.
@@ -221,6 +229,8 @@ def call(
         "Content-Type": "application/json",
         "MK-Link-Protocol": str(PROTOCOL),
         "MK-Link-Version": srv.version,
+        # Its build beside it, when it has one (link-protocol.md §3.1, S11.10.2).
+        **_build_header(srv),
     }
     try:
         with _client(srv, pins).stream(
@@ -301,6 +311,8 @@ def iter_file(srv, address: str, peer_key: bytes, file_id: str, digest_out: list
         "Content-Type": "application/json",
         "MK-Link-Protocol": str(PROTOCOL),
         "MK-Link-Version": srv.version,
+        # Its build beside it, when it has one (link-protocol.md §3.1, S11.10.2).
+        **_build_header(srv),
     }
     h = hashlib.sha256()
     try:
@@ -341,6 +353,8 @@ def send_file(srv, address: str, peer_key: bytes, file_id: str, path, digest: st
         "Content-Type": "application/octet-stream",
         "MK-Link-Protocol": str(PROTOCOL),
         "MK-Link-Version": srv.version,
+        # Its build beside it, when it has one (link-protocol.md §3.1, S11.10.2).
+        **_build_header(srv),
     }
 
     def body():

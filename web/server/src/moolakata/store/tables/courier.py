@@ -16,6 +16,10 @@ Courier = record(
     Column("state", Text, nullable=False),  # pairing, paired, ended
     Column("codeHash", Text),  # the SHA-256 of the pairing code's secret, hex (S19.5.1)
     Column("codeExpiresAt", UtcTimestamp),
+    # How its code reached Courier (S19.5.2): left in the folder the two share beside each other,
+    # never shown, so the server confirms the pairing itself; or typed on Courier's page, which
+    # an admin confirms once the fingerprints match.
+    Column("via", Text, nullable=False, server_default=text("'page'")),
     Column("courierKey", Text),  # its Ed25519 public key, base64url: signs its answers
     # The SHA-256 of its certificate's public key, hex: pinned from the confirmation (S19.5.3).
     Column("certificate", Text),
@@ -49,6 +53,7 @@ Courier = record(
     # alert of S19.8.3, once each day it is reached.
     Column("capReachedAt", UtcTimestamp),
     CheckConstraint("state IN ('pairing', 'paired', 'ended')", name="state"),
+    CheckConstraint("via IN ('folder', 'page')", name="via"),
     done_by("confirmedAt", "confirmedById", "confirmed_by"),
     done_by("endedAt", "endedById", "ended_by"),
     seen=Seen.admin(),

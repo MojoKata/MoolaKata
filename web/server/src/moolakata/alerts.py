@@ -295,6 +295,30 @@ def linked_servers(s: Session, server) -> Iterable[Cause]:
 
 
 @check
+def releases_unused(s: Session, server) -> Iterable[Cause]:
+    """An entry of the repository of releases that no linked copy is drawn by (S11.7.5,
+    S12.11.1): admins remove it, or dismiss the alert to keep it. Raised once its count is 0,
+    from its upload or download on: an entry made for a link is used by it at once."""
+    if server is None:
+        return
+    from .releases import catalog
+
+    used = catalog.uses(server, s)
+    for e in catalog.entries(s):
+        if e.id in used:
+            continue
+        yield Cause(
+            key=f"release-unused:{e.id}",
+            kind="release-unused",
+            title=f"Version {e.release} ({e.arch}) draws no linked copy",
+            about="release · remove it in Settings › Linked Servers, or dismiss this to keep it",
+            link="/ui/settings/links",
+            fix="Linked Servers",
+            icon="link",
+        )
+
+
+@check
 def connector(s: Session, server) -> Iterable[Cause]:
     """The MoolaKata Connector locked, or not heard from for 15 minutes (S18.5): admins. A
     Connection that needs a sign-in or is failing: admins, and the owner of each account it
@@ -1168,6 +1192,7 @@ _KEYS = {
         "link-refused-by",
         "link-worker",
     },
+    "releases_unused": {"release-unused"},
     "backups": {"backups"},
     "reader_sandbox": {"reader-sandbox"},
     "recovery_phrase": {"keys:phrase"},

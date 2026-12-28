@@ -17,6 +17,9 @@ DEFAULT_PORT = 37373
 DEFAULT_CONFIG = Path("/etc/moolakata.toml")
 # Where host commands reach the running server (S13.6): a tmpfs of the server's account.
 DEFAULT_SOCKET = Path("/run/moolakata/sock")
+# The folder it shares with the Courier installed beside it, where it leaves a pairing code for
+# it (S19.5.2): used only when it is there and this account can write to it.
+DEFAULT_PAIRING = Path("/var/lib/moolakata-pairing")
 
 
 class RefuseStart(Exception):
@@ -39,6 +42,7 @@ class Config:
     mail_folder: Path | None = None
     cert_names: tuple[str, ...] = ()  # more names for the self-signed certificate
     socket_path: Path = DEFAULT_SOCKET
+    pairing_dir: Path | None = None  # Courier's shared folder; the file's default when read
 
     @property
     def db_path(self) -> Path:
@@ -81,7 +85,7 @@ def _host_port(host: str, port: int) -> str:
 # Every key the file may hold, by section; any other refuses the start.
 KEYS = {
     "server": {"name", "mode", "host", "port", "trusted_proxies"},
-    "paths": {"data", "backups", "socket"},
+    "paths": {"data", "backups", "socket", "pairing"},
     "tls": {"cert", "key", "names"},
 }
 
@@ -178,6 +182,7 @@ def parse(raw: dict, where: str) -> Config:
     data_dir = _path(paths, "data", f"{where} [paths]")
     backup_dir = _path(paths, "backups", f"{where} [paths]")
     socket = _path(paths, "socket", f"{where} [paths]") if "socket" in paths else DEFAULT_SOCKET
+    pairing = _path(paths, "pairing", f"{where} [paths]") if "pairing" in paths else DEFAULT_PAIRING
 
     cert = tls.get("cert")
     key = tls.get("key")
@@ -187,7 +192,8 @@ def parse(raw: dict, where: str) -> Config:
     if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() for n in names):
         raise RefuseStart(f"{where}: [tls] names must be a list of host names or addresses")
 
-    for p, label in ((data_dir, "data"), (backup_dir, "backups"), (socket, "socket")):
+    for p, label in ((data_dir, "data"), (backup_dir, "backups"), (socket, "socket"),
+                     (pairing, "pairing")):  # fmt: skip
         if not p.is_absolute():
             raise RefuseStart(f"{where}: the {label} path must be absolute")
     _check_apart(data_dir, backup_dir)
@@ -203,6 +209,7 @@ def parse(raw: dict, where: str) -> Config:
         tls_given=(Path(cert), Path(key)) if cert else None,
         cert_names=tuple(n.strip() for n in names),
         socket_path=socket,
+        pairing_dir=pairing,
     )
 
 

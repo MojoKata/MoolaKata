@@ -103,7 +103,10 @@ def test_each_kind_is_its_own_reader_and_an_own_node_needs_its_host():
     for kind in ("electrum", "bitcoinNode"):
         with pytest.raises(Refused) as e:
             bitcoin.source({"source": {"kind": kind, "port": 1, "tls": True}})
-        assert (e.value.code, e.value.message) == ("bitcoin-invalid", "An own node names its host.")
+        assert (e.value.code, e.value.message) == (
+            "bitcoin-invalid",
+            "An own node must name its host.",
+        )
     # The server's side: no host, nothing to reach.
     assert server.Config(esploraUrl="/api").hosts() == ([], [])
     assert server.Config(kind="bitcoinNode").hosts() == ([], [])
@@ -144,7 +147,7 @@ def test_an_explorers_address_that_does_not_parse_is_refused(url):
         bitcoin.source({"source": {"kind": "esplora", "url": url}})
     assert (e.value.code, e.value.message) == (
         "bitcoin-invalid",
-        "An Esplora source names its address.",
+        "An Esplora source must name its address.",
     )
 
 
@@ -579,7 +582,10 @@ def _over_tls(monkeypatch, **src):
 @pytest.mark.parametrize(
     "confirmed, words",
     [
-        (None, "Confirm the Electrum server's certificate in Settings › Bitcoin first."),
+        (
+            None,
+            "Not confirmed yet: confirm the Electrum server's certificate in Settings › Bitcoin.",
+        ),
         (
             "00" * 32,
             "The Electrum server's certificate is not the one trusted: an admin confirms it in "

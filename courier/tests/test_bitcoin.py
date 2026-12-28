@@ -349,7 +349,7 @@ def test_a_node_is_sent_its_password_only_at_the_host_it_is_bound_to(server, cou
     status, out = read(server, courier, node(mocks), [c.first])
     assert (out["code"], out["bound"]) == ("needs-credential", "old.lan")
     assert out["message"] == (
-        "The Bitcoin node's password is set for old.lan: enter it again for node.lan."
+        "The Bitcoin node's password is set for old.lan, not node.lan: enter it again."
     )
     assert courier.guard.asked == []  # nothing reached without it
 

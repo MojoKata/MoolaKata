@@ -8,12 +8,14 @@ would install them, its worker running this server's own code. Every request the
 is answered by a test server signed in as jane, at https://mk.test, the origin its policy
 names."""
 
+import datetime as dt
 import json
 import shutil
 from urllib.parse import urlsplit
 
 import pytest
 from browser import browser  # noqa: F401 - the fixture
+from conftest import BUILD, put_release
 from playwright.sync_api import expect
 from test_copies import setup  # noqa: F401 - the fixture
 from test_link_worker import _jane_id, _set, _shared, _words
@@ -39,8 +41,11 @@ DROPPED = ("content-encoding", "content-length", "transfer-encoding")
 
 @pytest.fixture
 def release(server, monkeypatch):
-    """This checkout's pages as the fixture release's, marked, installed where a bundle's go."""
-    d = catalog.folder(server.config.data_dir, FIXTURE, this_arch())
+    """This checkout's pages as the fixture release's, marked, installed where a bundle's go:
+    its entry's id."""
+    at = dt.datetime(2026, 6, 1, tzinfo=dt.UTC)
+    entry = put_release(server, FIXTURE, published=at)
+    d = catalog.folder(server.config.data_dir, entry)
     shutil.copytree(
         paths.UI, d / "ui", ignore=shutil.ignore_patterns("tests", "mockup", "*.tgz", "shots")
     )
@@ -50,13 +55,11 @@ def release(server, monkeypatch):
             "<title>", '<meta name="mk-fixture" content="1.6.0, its own pages">\n    <title>'
         )
     )
-    (d / "installed.json").write_text(
-        json.dumps({"version": FIXTURE, "publishedAt": "2026-06-01T00:00:00+00:00"})
-    )
     own = workers.command(server, server.version)
     monkeypatch.setattr(
-        workers, "command", lambda srv, v, dev=None: own if v in (srv.version, FIXTURE) else None
+        workers, "command", lambda srv, v, e=None: own if e in (None, entry) else None
     )
+    return entry
 
 
 def _served_by(client):
@@ -110,7 +113,7 @@ def _reloaded_itself(page, answer) -> None:
 
 def test_an_opened_window_is_drawn_by_its_sources_release(server, setup, release, browser):  # noqa: F811
     link_id, admin, jane, _ = setup
-    _set(server, link_id, peerVersion=FIXTURE)
+    _set(server, link_id, peerVersion=FIXTURE, peerBuild=BUILD)
     words = _words(admin, link_id)
     base = f"{ORIGIN}/ui/linked/{link_id}/v/{FIXTURE}/"
     page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -145,7 +148,7 @@ def test_an_opened_window_is_drawn_by_its_sources_release(server, setup, release
         files = [u for u in loaded if not u.startswith(("data:", "blob:"))]
         assert files, "its files loaded"
         assert all(u.startswith(base) for u in files), [u for u in files if not u.startswith(base)]
-        assert workers.workers(server).by_release[FIXTURE].proc.poll() is None
+        assert workers.workers(server).by_release[release].proc.poll() is None
         # Something shared with jane, as an applied change leaves it, drawn by its screens.
         _shared(server, link_id, _jane_id(jane))
         page.reload()
@@ -160,7 +163,7 @@ def test_a_window_its_release_couldnt_draw_says_so(server, setup, release, brows
     """Its release's page asked for again and this server's own given once more (its worker
     couldn't give it): the window says so, and reads nothing of the copy."""
     link_id, admin, jane, _ = setup
-    _set(server, link_id, peerVersion=FIXTURE)
+    _set(server, link_id, peerVersion=FIXTURE, peerBuild=BUILD)
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": _words(admin, link_id)})
     assert r.status_code == 200, r.text
     monkeypatch.setattr(linked, "release_page", lambda request, link_id: None)
@@ -175,7 +178,7 @@ def test_a_window_its_release_couldnt_draw_says_so(server, setup, release, brows
         page.goto(f"{ORIGIN}/ui/linked/{link_id}/")
         _reloaded_itself(page, served)
         failed = page.locator(".content .notice.bad")
-        expect(failed).to_have_text("MoolaKata 1.6.0 could not draw this window: reload the page.")
+        expect(failed).to_have_text("Version 1.6.0 could not draw this window: reload the page.")
         expect(page.locator('meta[name="mk-version"]')).to_have_attribute("content", server.version)
         assert asked == [], "nothing of the copy read by another release's code"
     finally:

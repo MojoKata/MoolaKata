@@ -265,6 +265,7 @@ services:
       - /mnt/tank/moolakata/data:/var/lib/moolakata
       - /mnt/tank/moolakata/backups:/var/backups/moolakata
       - /etc/localtime:/etc/localtime:ro
+      - courier-pairing:/var/lib/moolakata-pairing
     read_only: true
     tmpfs:
       - /tmp
@@ -300,6 +301,7 @@ services:
       MOOLAKATA_COURIER_HOST: 172.30.38.3
     volumes:
       - /mnt/tank/moolakata/courier:/var/lib/moolakata-courier
+      - courier-pairing:/var/lib/moolakata-pairing:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -326,6 +328,8 @@ networks:
         - subnet: 172.30.38.0/24
           ip_range: 172.30.38.128/25
   courier-out: {}
+volumes:
+  courier-pairing:
 ```
 
 ![Install via YAML](deploy/truenas-install-yaml.png)
@@ -583,6 +587,11 @@ one server alone:
   on TrueNAS (§4.1), which the app's `courier-permissions` service gives to uid 10003. It
   holds Courier's store and its pairing; the server never mounts it, and Courier mounts
   nothing of the server's.
+- **One volume the two share**, `courier-pairing`, at `/var/lib/moolakata-pairing`: the
+  server's to write, Courier's read only, no other service's. The server leaves Courier's
+  one-time pairing code there, so the two pair with no one handling it (§9.2). Both images
+  make the folder the server's account's, so a new volume needs no permissions step; the
+  catalog app's own permissions step gives it to uid 10001 as well.
 - **Its own networks**: `courier`, an internal network (`internal: true`, `172.30.38.0/24`)
   that only the server and Courier join, on which Courier listens on port 37376 at its fixed
   address there, `172.30.38.3` (`MOOLAKATA_COURIER_HOST`), and `courier-out`, Courier's own
@@ -604,21 +613,33 @@ one server alone:
 
 ### 9.2 Pairing
 
-Once both run, pair them as the connector is paired, from MoolaKata's side:
+**Installed together, they pair by themselves.** With every install above (`compose.yaml`,
+`compose.tls.yaml`, Install via YAML and the catalog app), nothing is typed: once MoolaKata is
+unlocked for the first time, after its welcome, it leaves a one-time code in the volume the two
+share, Courier takes it within seconds, and within a minute or two **Settings › Courier** shows
+Courier paired and unlocked, with Courier's fingerprint and the server's for reference. No one
+compares them: the code was never shown, so no other service can have answered it, and
+MoolaKata confirms the pairing itself. After an Unpair, **Pair** (your password again) leaves a
+new code there the same way.
 
-1. **Settings › Courier › The server reaches Courier at** is `https://courier:37376`, the
-   compose files' name, unless Courier was put elsewhere.
+**A Courier installed on its own** (on another host, or added after the server) is paired on
+its own page, as the connector is:
+
+1. On Courier's host, publish its port, 37376, to the server and to your browser, and set
+   **Settings › Courier › The server reaches Courier at** to the address the server reaches it
+   at (`https://192.168.1.21:37376`).
 2. **Pair** (your password again) shows a one-time code, good for 24 hours: **Copy the code**.
-3. On Courier's host, give it the code: on the VM, in `~/moolakata`,
-   `docker compose exec courier moolakata-courier pair <code>`; on TrueNAS, the `courier`
-   container's **Shell** in the app's **Workloads**, `moolakata-courier pair <code>`. It
-   prints Courier's fingerprint.
+3. Open Courier's page, `https://<its address>:37376/`, within 15 minutes of Courier's start
+   (restart it to open the page again: only someone who can restart it pairs it there), paste
+   the code and **Pair**. It shows Courier's fingerprint.
 4. Within 15 seconds, Settings › Courier shows a fingerprint too. If the two match,
    **Confirm** (your password again). MoolaKata then makes Courier's store, unlocks it, and
-   Courier starts making the calls Settings sets up.
-5. Each secret is then typed in its own section (**Settings › Prices**, **Email**,
-   **Bitcoin**), sealed in your browser for Courier: MoolaKata stores it until Courier takes
-   it, and cannot open it.
+   Courier starts making the calls Settings sets up. If they differ, another service answered
+   the code: **Unpair**.
+
+Either way, each secret is then typed in its own section (**Settings › Prices**, **Email**,
+**Bitcoin**), sealed in your browser for Courier: MoolaKata stores it until Courier takes it,
+and cannot open it.
 
 After every restart of MoolaKata, its unlock unlocks Courier too, within a minute; a restart of
 Courier alone is unlocked the same way. Settings › Courier shows its state and every host it

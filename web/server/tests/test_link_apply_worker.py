@@ -363,20 +363,20 @@ def test_an_inbox_full_names_each_step_still_missing(server, setup):  # noqa: F8
     # locked and no worker for the release, and each drops once it is done.
     link_id, admin, jane, _ = setup
     words = " ".join(admin.post(f"/ui/api/settings/links/{link_id}/copy-key").json()["words"])
-    _set(server, link_id, peerVersion="1.6.0", needsFull=False)
+    _set(server, link_id, peerVersion="1.6.0", peerBuild="b" * 64, needsFull=False)
     server.copies.release(link_id)
     with server.db.read(unscoped="test") as s:
         assert workers.blocked(server, s.get(Link, link_id)) is None, "below the cap: everything"
     _full(server, link_id)
     both = (
-        "inbox full: waiting for an unlock, and allow downloads or upload MoolaKata 1.6.0 in "
+        "inbox full: waiting for an unlock, and allow downloads or upload version 1.6.0 in "
         "Settings › Linked Servers"
     )
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
     assert copy["inboxFull"] == both
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
     assert r.status_code == 200, r.text
-    release = "inbox full: allow downloads or upload MoolaKata 1.6.0 in Settings › Linked Servers"
+    release = "inbox full: allow downloads or upload version 1.6.0 in Settings › Linked Servers"
     assert jane.get(f"/ui/api/linked/{link_id}").json()["inboxFull"] == release
     assert len(changes.waiting(server.config.data_dir, link_id)) == workers.MAX_CHANGES
     server.copies.release(link_id)
@@ -428,11 +428,11 @@ def test_a_release_fetched_applies_what_waited(server, locked, monkeypatch):  # 
     open_copy()
     with server.db.read(unscoped="test") as s:
         admin = s.scalars(select(User.id).where(User.linkId.is_(None))).first()
-    _set(server, link_id, peerVersion="1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild="b" * 64)
     _set(server, link_id, downloadsAllowedAt=clock.now(), downloadsAllowedById=admin)
     changes.enqueue(server, link_id, signed_change(peer, 1, server, link_id, items=[ITEM]))
     done = []
-    monkeypatch.setattr(catalog, "fetch_soon", lambda srv, v, d=None: done.append(d) or True)
+    monkeypatch.setattr(catalog, "fetch_soon", lambda srv, v, d=None, *a: done.append(d) or True)
     with server.db.read(unscoped="test") as s:
         assert workers.ahead(server, s.get(Link, link_id)) is True
     _set(server, link_id, peerVersion=server.version)  # as if installed: it runs here

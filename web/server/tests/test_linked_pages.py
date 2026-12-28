@@ -5,11 +5,13 @@ the request for the access key, what's missing, a household not shared with you,
 window of a source on this server's own release. A fixture release stands in for one installed
 from its bundle: its pages are marked, and its worker runs this server's own code."""
 
+import datetime as dt
 import json
 import re
 from pathlib import Path
 
 import pytest
+from conftest import BUILD, put_release
 from test_copies import setup  # noqa: F401 - the fixture
 from test_link_worker import _jane_id, _set, _shared, _unlocked
 
@@ -47,20 +49,25 @@ def _pages(ui: Path) -> Path:
 def release(server, monkeypatch):
     """The fixture release, installed: its pages marked, its worker this server's own code
     (an installed release's packages aren't built here)."""
-    d = catalog.folder(server.config.data_dir, FIXTURE, this_arch() or "amd64")
+    at = dt.datetime(2026, 6, 1, tzinfo=dt.UTC)
+    entry = put_release(server, FIXTURE, published=at)
+    d = catalog.folder(server.config.data_dir, entry)
     _pages(d / "ui")
-    (d / "installed.json").write_text(
-        json.dumps({"version": FIXTURE, "publishedAt": "2026-06-01T00:00:00+00:00"})
-    )
     own = workers.command(server, server.version)
     monkeypatch.setattr(
-        workers, "command", lambda srv, v, dev=None: own if v in (srv.version, FIXTURE) else None
+        workers, "command", lambda srv, v, e=None: own if e in (None, entry) else None
     )
     return d / "ui"
 
 
+def _key(server) -> str:
+    """The fixture release's worker's key: its entry's."""
+    with server.db.read(unscoped="test") as s:
+        return catalog.entry_of(s, FIXTURE).id
+
+
 def _on(server, link_id, version=FIXTURE) -> None:
-    _set(server, link_id, peerVersion=version)
+    _set(server, link_id, peerVersion=version, peerBuild=BUILD)
 
 
 def _own(r) -> bool:
@@ -95,7 +102,7 @@ def test_a_window_on_another_release_is_drawn_by_that_releases_pages(server, set
         assert r.headers["content-security-policy"] == release_csp(
             "https://mk.test", base, link_id, nonce
         ), "the nonce this server's policy allows is the page's"
-    w = workers.workers(server).by_release[FIXTURE]
+    w = workers.workers(server).by_release[_key(server)]
     assert w.pages == {"ui": str(release), "version": FIXTURE}
     assert w.proc.poll() is None, "its worker, running"
 
@@ -152,7 +159,7 @@ def test_this_servers_own_page_draws_the_rest(server, setup, release, client):  
     assert _own(jane.get(path)), "locked: its request for the access key"
     assert _own(client.get(path)), "not signed in"
     assert _own(john.get(path)), "nothing of it shared with you"
-    assert FIXTURE not in workers.workers(server).by_release, "no worker started for them"
+    assert _key(server) not in workers.workers(server).by_release, "no worker started for them"
     _unlocked(server, (link_id, admin, jane, john))
     assert not _own(jane.get(path))
     _on(server, link_id, "1.7.0")
@@ -315,8 +322,8 @@ def test_where_a_workers_pages_are(tmp_path):
     srv = SimpleNamespace(version="1.7.0", config=SimpleNamespace(data_dir=tmp_path))
     assert workers.pages_of(srv, None) == {"ui": str(paths.UI), "version": "1.7.0"}
     assert workers.pages_of(srv, "1.7.0") == {"ui": str(paths.UI), "version": "1.7.0"}
-    ui = catalog.folder(tmp_path, FIXTURE, this_arch() or "") / "ui"
-    assert workers.pages_of(srv, FIXTURE) == {"ui": str(ui), "version": FIXTURE}
+    ui = catalog.folder(tmp_path, "Rels_x") / "ui"
+    assert workers.pages_of(srv, FIXTURE, "Rels_x") == {"ui": str(ui), "version": FIXTURE}
     pool = workers.Workers()
     srv.copies = SimpleNamespace(released=[])
     assert pool.get(srv, "1.7.0", "L").pages["ui"] == str(paths.UI)
@@ -337,4 +344,4 @@ def test_the_window_still_reads_through_its_release_once_drawn(server, setup, re
     assert MARK in jane.get(f"/ui/linked/{link_id}/").text
     (item,) = jane.get(f"/ui/api/linked/{link_id}/items").json()["items"]
     assert item["name"] == "Joint checking"
-    assert list(workers.workers(server).by_release) == [FIXTURE]
+    assert list(workers.workers(server).by_release) == [_key(server)]

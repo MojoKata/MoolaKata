@@ -1,8 +1,8 @@
-"""Upload Release… (requirements S11.7.4, S11.10.2.2, S11.10.2.3): a published release's bundle
-and attestation, checked exactly as a download is and installed for every copy whose source runs
-it; a dev build, after its confirmation and the password again, installed for the copy of its
-link alone and removed once that source runs another release; each refused at the file it is
-about, every problem said; and Activity, the copy's pill and the window's answer naming who
+"""Upload Release… (requirements S11.7.4, S11.10.2.2, S11.10.2.3): a release's bundle, with its
+attestation, checked exactly as a download is, or without one, after its confirmation and the
+password again, for any version; stored as the release's entry in the repository of releases,
+which draws every copy whose source runs that build; each refused at the file it is about,
+every problem said; and Activity, the copy's dev pill and the window's answer naming who
 uploaded it and when."""
 
 import datetime as dt
@@ -10,7 +10,7 @@ import hashlib
 import json
 
 import pytest
-from conftest import stale
+from conftest import put_release, stale
 from test_copies import setup  # noqa: F401 - the fixture
 from test_release_bundles import LOGGED, Signer, _inputs
 
@@ -32,11 +32,19 @@ def signer(monkeypatch):
     return s
 
 
-def _bundle(tmp_path, version: str, arch: str = ARCH) -> bytes:
-    where = tmp_path / f"in-{version}-{arch}"
+def _bundle(tmp_path, version: str, arch: str = ARCH, extra: str = "") -> bytes:
+    where = tmp_path / f"in-{version}-{arch}{extra}"
     where.mkdir()
     wheels, lock, ui = _inputs(where)
-    return bundle.make(tmp_path / "out", version, arch, wheels, lock, ui).read_bytes()
+    if extra:
+        (ui / "extra.txt").write_text(extra)  # another build of the same version
+    return bundle.make(tmp_path / f"out{extra}", version, arch, wheels, lock, ui).read_bytes()
+
+
+def _build(tmp_path, data: bytes) -> str:
+    path = tmp_path / "measured.tar"
+    path.write_bytes(data)
+    return bundle.build_of(path)
 
 
 def _proof(signer, version: str, data: bytes) -> str:
@@ -54,6 +62,28 @@ def _set(server, link_id, **values) -> None:
 def _link(server, link_id) -> Link:
     with server.db.read(unscoped="test") as s:
         return s.get(Link, link_id)
+
+
+def _other(server, name: str, version: str, build: str | None) -> str:
+    with server.db.tx(unscoped="test") as s:
+        other = Link(
+            createdById=SYSTEM,
+            id=ids.new_id("Link"),
+            state="active",
+            role="joiner",
+            peerName=name,
+            peerVersion=version,
+            peerBuild=build,
+            address=f"https://{name}.test",
+            peerKey=name[0] * 43,
+        )
+        s.add(other)
+        return other.id
+
+
+def _entry(server, version: str):
+    with server.db.read(unscoped="test") as s:
+        return catalog.entry_of(s, version)
 
 
 def _start(admin, link_id, **body):
@@ -89,8 +119,8 @@ def test_a_published_release_uploaded_is_checked_as_a_download_and_installed(
     tmp_path,
 ):
     link_id, admin, jane, _ = setup
-    _set(server, link_id, peerVersion="1.6.0")
     data = _bundle(tmp_path, "1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
     r = _start(admin, link_id, attestation=_proof(signer, "1.6.0", data))
     assert r.status_code == 201, r.text
     assert r.json()["version"] == "1.6.0"
@@ -98,11 +128,13 @@ def test_a_published_release_uploaded_is_checked_as_a_download_and_installed(
     assert r.status_code == 200, r.text
     copy = r.json()["linkedCopy"]
     assert (copy["releaseState"], copy["devBuild"]) == ("ready", None)
-    record = json.loads(
-        (catalog.folder(server.config.data_dir, "1.6.0", ARCH) / "installed.json").read_text()
+    entry = _entry(server, "1.6.0")
+    assert (entry.attested, entry.source, entry.linkId) == (True, "upload", link_id)
+    assert entry.publishedAt == LOGGED, "dated by its log, as a download is"
+    feed = _feed(admin)
+    assert (
+        "Ada Admin uploaded version 1.6.0 (attested) for the linked copy from doe-parents" in feed
     )
-    assert record["publishedAt"] == LOGGED.isoformat(), "dated by its log, as a download is"
-    assert "Ada Admin uploaded MoolaKata 1.6.0 for the linked copy from doe-parents" in _feed(admin)
     assert not list(catalog.root(server.config.data_dir).glob(".upload-*")), "nothing left"
     assert jane.get(f"/ui/api/linked/{link_id}").json()["devBuild"] is None
 
@@ -114,81 +146,169 @@ def test_an_upload_that_does_not_check_against_its_attestation_installs_nothing(
     tmp_path,
 ):
     link_id, admin, _, _ = setup
-    _set(server, link_id, peerVersion="1.6.0")
     data = _bundle(tmp_path, "1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
     r = _upload(admin, link_id, data, attestation=_proof(signer, "1.6.0", data + b"other"))
     assert r.status_code == 422, r.text
     assert _errors(r) == [("attestation", "attestation-refused")]
     assert "another file" in r.json()["errors"][0]["message"]
-    assert not catalog.installed(server.config.data_dir, "1.6.0")
+    assert _entry(server, "1.6.0") is None
     assert not list(catalog.root(server.config.data_dir).glob(".upload-*"))
 
 
-def test_a_dev_build_is_uploaded_knowingly_for_its_links_copy_alone(
+def test_an_unattested_build_draws_every_copy_whose_source_runs_that_build(
     server,
     setup,  # noqa: F811
     tmp_path,
 ):
+    """S11.10.2.3: uploaded knowingly for one link, it serves each source on the same build,
+    and no other build of its version."""
     link_id, admin, jane, _ = setup
-    _set(server, link_id, peerVersion="1.6.0-dev")
-    with server.db.tx(unscoped="test") as s:
-        other = Link(
-            createdById=SYSTEM,
-            id=ids.new_id("Link"),
-            state="active",
-            role="joiner",
-            peerName="doe-kids",
-            peerVersion="1.6.0-dev",
-            address="https://kids.test",
-            peerKey="j" * 43,
-        )
-        s.add(other)
-        other_id = other.id
+    data = _bundle(tmp_path, "1.6.0-dev")
+    build = _build(tmp_path, data)
+    _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=build)
+    same = _other(server, "doe-kids", "1.6.0-dev", build)
+    other = _other(server, "oak-street", "1.6.0-dev", "f" * 64)
     clock.fix(dt.datetime(2026, 12, 27, 15, 0, tzinfo=dt.UTC))
     try:
-        r = _upload(admin, link_id, _bundle(tmp_path, "1.6.0-dev"), dev=True)
+        r = _upload(admin, link_id, data, unattested=True)
     finally:
         clock.fix(None)
     assert r.status_code == 200, r.text
     copy = r.json()["linkedCopy"]
     assert copy["releaseState"] == "ready"
-    assert copy["devBuild"] == {"by": "Ada Admin", "at": "2026-12-27T15:00:00Z"}
+    dev = {"by": "Ada Admin", "at": "2026-12-27T15:00:00Z", "published": False}
+    assert copy["devBuild"] == dev
     st = jane.get(f"/ui/api/linked/{link_id}").json()
-    assert st["devBuild"] == copy["devBuild"], "the window's answer names it (S11.10.1.1)"
+    assert st["devBuild"] == dev, "the window's answer names it (S11.10.1.1)"
     assert st["releaseMissing"] is None
     feed = _feed(admin)
     assert (
-        "Ada Admin uploaded a dev build of MoolaKata 1.6.0-dev for the linked copy from doe-parents"
+        "Ada Admin uploaded version 1.6.0-dev (not attested) for the linked copy from doe-parents"
         in feed
     )
-    assert workers.release(server, _link(server, other_id)).state == workers.UNPUBLISHED, (
+    r = workers.release(server, _link(server, same))
+    assert (r.state, r.dev["published"]) == (workers.READY, False), "the same build, drawn"
+    assert workers.release(server, _link(server, other)).state == workers.UNPUBLISHED, (
         "another server's build of the same version may differ"
     )
-    assert workers.command(server, "1.6.0-dev", link_id)[1:3] == ["-I", "-S"]
-    assert workers.command(server, "1.6.0-dev", other_id) is None
-    assert workers.command(server, "1.6.0-dev") is None, "no published release of it"
-    ui = catalog.dev_folder(server.config.data_dir, link_id, "1.6.0-dev", ARCH) / "ui"
-    assert workers.pages_of(server, "1.6.0-dev", link_id)["ui"] == str(ui)
-    assert workers.worker_key("1.6.0-dev", link_id) != workers.worker_key("1.6.0-dev")
-    # Once its source runs another release, the dev build goes (S11.10.2.3).
-    pool = workers.workers(server)
-    pool.by_release[workers.worker_key("1.6.0-dev", link_id)] = workers.Worker(["true"], {})
-    _set(server, link_id, peerVersion="1.6.1-dev")
+    entry = _entry(server, "1.6.0-dev")
+    assert (entry.attested, entry.build, entry.byId is not None) == (False, build, True)
+    assert workers.command(server, "1.6.0-dev", entry.id)[1:3] == ["-I", "-S"]
+    assert workers.command(server, "1.6.0-dev", "Rels_none") is None, "no such entry here"
+    ui = catalog.folder(server.config.data_dir, entry.id) / "ui"
+    assert workers.pages_of(server, "1.6.0-dev", entry.id)["ui"] == str(ui)
+    assert workers.worker_key("1.6.0-dev", entry.id) != workers.worker_key("1.6.0-dev")
+    # Its source moving on leaves it in the repository until an admin removes it (S11.7.3).
+    _set(server, link_id, peerVersion="1.6.1-dev", peerBuild="e" * 64)
     workers.ahead(server, _link(server, link_id))
-    assert catalog.dev_build(server.config.data_dir, link_id, "1.6.0-dev") is None
-    assert workers.worker_key("1.6.0-dev", link_id) not in pool.by_release, "its worker stopped"
+    assert _entry(server, "1.6.0-dev").id == entry.id
     assert workers.release(server, _link(server, link_id)).state == workers.UNPUBLISHED
 
 
-def test_a_dev_build_takes_the_password_again(server, setup, tmp_path):  # noqa: F811
+def test_a_published_versions_build_may_be_uploaded_without_attestation(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+    signer,
+):
+    """S11.10.2: the attestation is optional for any version, its pill saying it is an
+    unattested build of a published version number; an attested upload replaces it."""
+    link_id, admin, _, _ = setup
+    data = _bundle(tmp_path, "1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
+    r = _upload(admin, link_id, data, unattested=True)
+    assert r.status_code == 200, r.text
+    assert r.json()["linkedCopy"]["devBuild"]["published"] is True
+    first = _entry(server, "1.6.0")
+    pool = workers.workers(server)
+    pool.by_release[first.id] = workers.Worker(["true"], {})
+    r = _upload(admin, link_id, data, attestation=_proof(signer, "1.6.0", data))
+    assert r.status_code == 200, r.text
+    assert r.json()["linkedCopy"]["devBuild"] is None
+    now = _entry(server, "1.6.0")
+    assert now.attested and now.id != first.id, "the attested entry replaces it"
+    assert first.id not in pool.by_release, "its worker stopped"
+    assert not catalog.folder(server.config.data_dir, first.id).exists(), "its files gone"
+    # Never the other way round: an unattested upload is refused while an attested one is here.
+    r = _start(admin, link_id, unattested=True)
+    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
+    assert r.json()["errors"][0]["message"] == "Version 1.6.0 (attested) is already uploaded."
+
+
+def test_an_unattested_upload_is_refused_once_an_attested_one_arrived_meanwhile(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+):
+    link_id, admin, _, _ = setup
+    data = _bundle(tmp_path, "1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
+    up = _start(admin, link_id, unattested=True).json()["id"]
+    # An attested entry of it arrives meanwhile, a download say (S11.10.2).
+    put_release(server, "1.6.0", build=_build(tmp_path, data), published=LOGGED)
+    r = _send(admin, link_id, up, data)
+    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
+    path = tmp_path / "again.tar"
+    path.write_bytes(data)
+    with pytest.raises(catalog.Refused, match="already uploaded"):
+        catalog.store(server, path, "1.6.0", ARCH, published=None, by=SYSTEM, link_id=None)
+
+
+def test_a_source_that_reports_no_build_is_drawn_by_its_own_links_upload_alone(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+):
+    """S11.10.2: nothing says which build such a source runs, so only the build uploaded for
+    its link draws it; a published release is never fetched for it."""
+    link_id, admin, _, _ = setup
+    _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=None)
+    other = _other(server, "doe-kids", "1.6.0-dev", None)
+    assert (
+        _upload(admin, link_id, _bundle(tmp_path, "1.6.0-dev"), unattested=True).status_code == 200
+    )
+    assert workers.release(server, _link(server, link_id)).ready
+    assert workers.release(server, _link(server, other)).state == workers.UNPUBLISHED
+    _set(
+        server,
+        link_id,
+        peerVersion="1.6.0",
+        downloadsAllowedAt=clock.now(),
+        downloadsAllowedById=SYSTEM,
+    )
+    r = workers.release(server, _link(server, link_id))
+    assert r.state == workers.OTHER_BUILD
+    assert r.missing() == (
+        "it runs a build this server does not have: upload that build in Settings › Linked Servers"
+    )
+    assert workers.ahead(server, _link(server, link_id)) is False, "nothing to fetch for it"
+
+
+def test_a_bundle_of_another_build_than_its_sources_is_refused(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+):
+    link_id, admin, _, _ = setup
+    _set(server, link_id, peerVersion="1.6.0-dev", peerBuild="a" * 64)
+    r = _upload(admin, link_id, _bundle(tmp_path, "1.6.0-dev"), unattested=True)
+    assert (r.status_code, _errors(r)) == (422, [("bundle", "bundle-build")])
+    assert r.json()["errors"][0]["message"] == (
+        "Must be the build doe-parents runs: this is another build of 1.6.0-dev."
+    )
+    assert _entry(server, "1.6.0-dev") is None
+
+
+def test_an_unattested_build_takes_the_password_again(server, setup, tmp_path):  # noqa: F811
     link_id, admin, _, _ = setup
     _set(server, link_id, peerVersion="1.6.0-dev")
     stale(server)
-    r = _start(admin, link_id, dev=True)
+    r = _start(admin, link_id, unattested=True)
     assert (r.status_code, r.json()["code"]) == (403, "reauth-required")
     _set(server, link_id, peerVersion="1.6.0")
     r = _start(admin, link_id, attestation='{"mediaType": "application/vnd.dev.sigstore.bundle"}')
-    assert r.status_code == 201, "a published release's needs no password again"
+    assert r.status_code == 201, "an attested release's needs no password again"
 
 
 def test_a_bundle_for_another_release_or_architecture_is_refused_for_both(
@@ -199,7 +319,7 @@ def test_a_bundle_for_another_release_or_architecture_is_refused_for_both(
     link_id, admin, _, _ = setup
     _set(server, link_id, peerVersion="1.6.0-dev")
     other = "riscv64" if ARCH != "riscv64" else "amd64"
-    r = _upload(admin, link_id, _bundle(tmp_path, "1.5.0-dev", other), dev=True)
+    r = _upload(admin, link_id, _bundle(tmp_path, "1.5.0-dev", other), unattested=True)
     assert r.status_code == 422, r.text
     assert _errors(r) == [("bundle", "bundle-release"), ("bundle", "bundle-arch")]
     words = [e["message"] for e in r.json()["errors"]]
@@ -207,21 +327,20 @@ def test_a_bundle_for_another_release_or_architecture_is_refused_for_both(
         "Must be the release doe-parents runs: 1.6.0-dev.",
         f"Must be built for {ARCH}, this server's architecture.",
     ]
-    r = _upload(admin, link_id, b"not a tar at all", dev=True)
+    r = _upload(admin, link_id, b"not a tar at all", unattested=True)
     assert _errors(r) == [("bundle", "bundle-invalid")]
-    assert catalog.dev_build(server.config.data_dir, link_id, "1.6.0-dev") is None
+    assert _entry(server, "1.6.0-dev") is None
 
 
 @pytest.mark.parametrize(
     "version,body,status,errors",
     [
-        ("1.6.0", {"dev": True}, 422, [("bundle", "release-published")]),
-        ("1.6.0-dev", {}, 422, [("dev", "release-not-published")]),
+        ("1.6.0-dev", {}, 422, [("unattested", "release-not-published")]),
         ("1.6.0", {}, 422, [("attestation", "attestation-missing")]),
         ("1.6.0", {"attestation": "not json"}, 422, [("attestation", "attestation-invalid")]),
         ("1.6.0", {"attestation": "[1]"}, 422, [("attestation", "attestation-invalid")]),
-        (None, {"dev": True}, 409, [(None, "release-unknown")]),
-        ("own", {"dev": True}, 409, [(None, "own-release")]),
+        (None, {"unattested": True}, 409, [(None, "release-unknown")]),
+        ("own", {"unattested": True}, 409, [(None, "own-release")]),
     ],
 )
 def test_an_upload_of_the_wrong_kind_is_refused_before_its_bundle(
@@ -237,11 +356,25 @@ def test_an_upload_of_the_wrong_kind_is_refused_before_its_bundle(
     r = _start(admin, link_id, **body)
     assert r.status_code == status, r.text
     assert _errors(r) == errors
-    if version == "1.6.0" and body == {"dev": True}:
-        words = "Must be uploaded with its attestation: 1.6.0 is a published release."
+    if version == "1.6.0-dev":
+        words = "1.6.0-dev is not a published release: upload its build without attestation."
         assert r.json()["errors"][0]["message"] == words
     if version == "own":
         assert r.json()["detail"] == "Not needed: doe-parents runs this server's own release."
+
+
+def test_this_servers_own_version_of_another_build_is_not_its_own_release(server):
+    """S11.10.2: the same version and the same build where both report one; a server that
+    reports none is taken as running its version's one build."""
+    from types import SimpleNamespace
+
+    srv = SimpleNamespace(version="1.6.0", build="a" * 64)
+    assert workers.own_release(srv, "1.6.0", "a" * 64)
+    assert not workers.own_release(srv, "1.6.0", "b" * 64)
+    assert workers.own_release(srv, "1.6.0", None)
+    assert not workers.own_release(srv, "1.6.1", "a" * 64)
+    assert not workers.own_release(srv, None, None)
+    assert workers.own_release(SimpleNamespace(version="1.6.0", build=None), "1.6.0", "b" * 64)
 
 
 def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
@@ -252,14 +385,14 @@ def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
 ):
     link_id, admin, jane, _ = setup
     _set(server, link_id, peerVersion="1.6.0-dev")
-    assert _start(jane, link_id, dev=True).status_code == 403, "an admin's"
-    up = _start(admin, link_id, dev=True).json()["id"]
+    assert _start(jane, link_id, unattested=True).status_code == 403, "an admin's"
+    up = _start(admin, link_id, unattested=True).json()["id"]
     r = _send(admin, link_id, "nope", b"x")
     assert (r.status_code, r.json()["code"]) == (404, "upload-gone")
     monkeypatch.setattr(catalog, "MAX_BUNDLE", 10)
     r = _send(admin, link_id, up, b"x" * 11)
     assert (r.status_code, _errors(r)) == (413, [("bundle", "bundle-too-large")])
-    up = _start(admin, link_id, dev=True).json()["id"]
+    up = _start(admin, link_id, unattested=True).json()["id"]
     clock.fix(clock.now() + dt.timedelta(hours=2))
     try:
         r = _send(admin, link_id, up, b"x")
@@ -268,16 +401,16 @@ def test_an_upload_is_its_admins_own_for_an_hour_and_one_at_a_time(
     assert (r.status_code, r.json()["code"]) == (404, "upload-gone")
     from moolakata.releases import upload
 
-    up = _start(admin, link_id, dev=True).json()["id"]
+    up = _start(admin, link_id, unattested=True).json()["id"]
     upload._ARRIVING.add(link_id)
     try:
-        assert _start(admin, link_id, dev=True).json()["code"] == "upload-under-way"
+        assert _start(admin, link_id, unattested=True).json()["code"] == "upload-under-way"
         assert _send(admin, link_id, up, b"x").json()["code"] == "upload-under-way"
     finally:
         upload._ARRIVING.discard(link_id)
     _set(server, link_id, state="ended")
-    assert _start(admin, link_id, dev=True).status_code == 409
-    assert _start(admin, "Link_nope", dev=True).status_code == 404
+    assert _start(admin, link_id, unattested=True).status_code == 409
+    assert _start(admin, "Link_nope", unattested=True).status_code == 404
 
 
 def test_an_upload_whose_record_is_gone_or_damaged_has_expired(server, setup):  # noqa: F811
@@ -287,7 +420,7 @@ def test_an_upload_whose_record_is_gone_or_damaged_has_expired(server, setup):  
     _set(server, link_id, peerVersion="1.6.0-dev")
     record = upload.staging(server.config.data_dir, link_id) / "upload.json"
     for damage in ("not json", "{}", '{"endsAt": 5}', None):
-        up = _start(admin, link_id, dev=True).json()["id"]
+        up = _start(admin, link_id, unattested=True).json()["id"]
         if damage is None:
             record.unlink()
         else:
@@ -313,36 +446,29 @@ def test_a_bundle_this_server_cannot_install_is_refused_at_the_bundle(
 
     with monkeypatch.context() as m:
         m.setattr(bundle, "install", no_room)
-        r = _upload(admin, link_id, data, dev=True)
+        r = _upload(admin, link_id, data, unattested=True)
     assert (r.status_code, _errors(r)) == (422, [("bundle", "bundle-unusable")])
     assert r.json()["errors"][0]["message"] == (
         "Cannot be installed here: no room left on the data volume."
     )
     # A server of an architecture no release is built for installs none.
     monkeypatch.setattr(upload, "this_arch", lambda: None)
-    r = _upload(admin, link_id, data, dev=True)
+    r = _upload(admin, link_id, data, unattested=True)
     assert (r.status_code, _errors(r)) == (422, [("bundle", "no-arch")])
-    assert catalog.dev_build(server.config.data_dir, link_id, "1.6.0-dev") is None
+    assert _entry(server, "1.6.0-dev") is None
 
 
-@pytest.mark.parametrize(
-    "record",
-    [
-        {"devBuild": True},
-        {"devBuild": True, "uploadedAt": "yesterday", "uploadedBy": SYSTEM},
-        {"devBuild": True, "uploadedAt": 5, "uploadedBy": SYSTEM},
-    ],
-)
-def test_a_dev_builds_record_that_does_not_say_who_and_when_shows_none(record):
+def test_a_dev_builds_record_that_does_not_say_who_shows_none():
     from moolakata.ui.links import dev_build_out
 
-    assert dev_build_out(None, record) is None
+    assert dev_build_out(None, None) is None
+    assert dev_build_out(None, {"by": None, "at": clock.now(), "published": False}) is None
 
 
 def test_a_source_that_moved_on_meanwhile_is_refused(server, setup, tmp_path):  # noqa: F811
     link_id, admin, _, _ = setup
     _set(server, link_id, peerVersion="1.6.0-dev")
-    up = _start(admin, link_id, dev=True).json()["id"]
+    up = _start(admin, link_id, unattested=True).json()["id"]
     _set(server, link_id, peerVersion="1.6.1-dev")
     r = _send(admin, link_id, up, _bundle(tmp_path, "1.6.0-dev"))
     assert (r.status_code, _errors(r)) == (409, [("bundle", "release-moved")])
@@ -357,45 +483,31 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
     assert limit.limit_for("/ui/api/settings/links/Link_1/release-uploads", "x")[0] == 1024 * 1024
 
 
-def test_a_dev_build_goes_with_its_link(server, setup, tmp_path):  # noqa: F811
-    """S11.10.2.3: a link ended takes its dev build and that build's worker with it."""
-    link_id, admin, _, _ = setup
-    _set(server, link_id, peerVersion="1.6.0-dev")
-    assert _upload(admin, link_id, _bundle(tmp_path, "1.6.0-dev"), dev=True).status_code == 200
-    pool = workers.workers(server)
-    key = workers.worker_key("1.6.0-dev", link_id)
-    pool.by_release[key] = workers.Worker(["true"], {})
-    assert admin.post(f"/ui/api/settings/links/{link_id}/end").status_code == 200
-    assert catalog.dev_build(server.config.data_dir, link_id, "1.6.0-dev") is None
-    left = catalog.root(server.config.data_dir) / "dev" / link_id
-    assert not left.exists() or not list(left.iterdir()), "its folder gone"
-    assert key not in pool.by_release, "its worker stopped"
-
-
 @pytest.mark.parametrize(
     "state,why,step",
     [
         (
             workers.FAILED,
             "Courier is not paired",
-            "it could not be fetched: Courier is not paired; upload MoolaKata 1.6.0 in "
+            "it could not be fetched: Courier is not paired; upload version 1.6.0 in "
             "Settings › Linked Servers",
         ),
         (
             workers.FAILED,
             None,
-            "it could not be fetched; upload MoolaKata 1.6.0 in Settings › Linked Servers",
+            "it could not be fetched; upload version 1.6.0 in Settings › Linked Servers",
         ),
         (
             workers.NO_CONSENT,
             None,
-            "allow downloads or upload MoolaKata 1.6.0 in Settings › Linked Servers",
+            "allow downloads or upload version 1.6.0 in Settings › Linked Servers",
         ),
-        (workers.UNPUBLISHED, None, "upload MoolaKata 1.6.0 in Settings › Linked Servers"),
+        (workers.UNPUBLISHED, None, "upload version 1.6.0 in Settings › Linked Servers"),
+        (workers.OTHER_BUILD, None, "upload version 1.6.0 in Settings › Linked Servers"),
         (workers.DOWNLOADING, None, "downloading it"),
     ],
 )
 def test_the_sync_line_names_upload_as_a_way_to_supply_the_release(state, why, step):
     """S11.9.5.5, S11.10.4: at the inbox's cap, every release that cannot run but one on its
-    way names upload, a failed download's reason first."""
+    way names upload, a failed download's reason first, and never the product's name."""
     assert workers.Release("1.6.0", state, why).step() == step

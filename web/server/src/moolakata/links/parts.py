@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from .. import clock, exactjson
 from ..errors import Problem
+from ..releases import own_build
 from ..store import data_version
 from ..store.entities.links import Link, LinkSent
 from ..store.sortings import ordered
@@ -375,7 +376,7 @@ def _head(srv, plan: Plan, full: bool) -> dict:
     return {
         "from": plan.since,
         "upTo": plan.upTo,
-        "release": {"version": srv.version, "revision": _revision()},
+        "release": {"version": srv.version, **own_build(srv), "revision": _revision()},
         "asOf": clock.now().isoformat(),
         "full": full,
     }

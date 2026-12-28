@@ -5,8 +5,8 @@
 #      never stored (write it down, S15.6), then sets up the first admin (S15.4.4)
 #   4. unlock after every restart, in the app or with
 #                              docker compose exec moolakata moolakata keys unlock
-#   5. pair Courier from Settings › Courier, which gives the code for
-#                              docker compose exec courier moolakata-courier pair <code>
+#   5. Courier pairs with the server by itself once the server is unlocked: Settings ›
+#      Courier shows it paired (DEPLOY.md §9.2)
 # Put a reverse proxy (proxy/ has Caddy, nginx and haproxy examples) in front of port 37373.
 
 services:
@@ -24,6 +24,9 @@ services:
       - ./backups:/var/backups/moolakata
       - ./moolakata.toml:/etc/moolakata.toml:ro
       - /etc/localtime:/etc/localtime:ro   # the host's time zone, which backups and emails follow
+      # The folder it shares with Courier alone, where it leaves Courier's pairing code
+      # (S19.5.2).
+      - courier-pairing:/var/lib/moolakata-pairing
     environment:
       TZ: ${TZ:-}   # or name it here, or in .env beside this file: TZ=America/Denver (S14.9.2)
     read_only: true
@@ -79,8 +82,9 @@ services:
 
   # MoolaKata Courier (S19.10): MoolaKata's calls to the internet, with a volume of its own,
   # which MoolaKata never mounts. It publishes no port: MoolaKata alone reaches it, on the
-  # internal courier network, and courier-out is its own route out (S19.3.2). MoolaKata
-  # unlocks it after every start; it is paired from Settings › Courier (operations.md §9).
+  # internal courier network, and courier-out is its own route out (S19.3.2). The two pair
+  # by themselves at the first start, through courier-pairing, the one volume they share, and
+  # MoolaKata unlocks it after every start (operations.md §9).
   courier:
     image: ghcr.io/mojokata/moolakata-courier:0.1.0
     restart: unless-stopped
@@ -89,6 +93,8 @@ services:
       MOOLAKATA_COURIER_HOST: 172.30.38.3
     volumes:
       - courier-data:/var/lib/moolakata-courier
+      # Where MoolaKata leaves its pairing code, read only (S19.5.2).
+      - courier-pairing:/var/lib/moolakata-pairing:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -106,6 +112,7 @@ services:
 volumes:
   connector-data:
   courier-data:
+  courier-pairing:
 
 # Fixed ranges, so that the addresses above are known. A proxy on the host itself reaches
 # 127.0.0.1:37373 from the bridge's gateway, 172.30.37.1, as every process on the host does.

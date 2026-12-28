@@ -474,6 +474,45 @@ def sign_in(srv, username: str, password: str = "a long user passphrase") -> Tes
     return c
 
 
+# A source's build digest, for tests that stand a release's entry in (S11.10.2).
+BUILD = "b" * 64
+
+
+def put_release(
+    srv,
+    version: str,
+    *,
+    build: str = BUILD,
+    published=None,
+    by: str | None = None,
+    link_id: str | None = None,
+    record: str | None = None,
+) -> str:
+    """A release's entry stood in, as an upload or a download leaves it: its row, and its folder
+    with its install record (`record`, its text, else the version's); attested when dated by
+    `published`, an admin's upload when `by` names one. Returns its folder's id."""
+    from moolakata.releases import catalog, this_arch
+    from moolakata.store.entities.links import Release
+
+    with srv.db.tx(unscoped="test") as s:
+        entry = Release(
+            release=version,
+            arch=this_arch() or "amd64",
+            build=build,
+            attested=published is not None,
+            publishedAt=published,
+            source="upload" if by is not None else "download",
+            byId=by,
+            linkId=link_id,
+        )
+        s.add(entry)
+        entry_id = entry.id
+    d = catalog.folder(srv.config.data_dir, entry_id)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "installed.json").write_text(record or json.dumps({"version": version}))
+    return entry_id
+
+
 def stale(srv) -> None:
     """Every session's password last given 11 minutes ago, past re-authentication's 10."""
     import datetime as dt

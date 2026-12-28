@@ -112,20 +112,20 @@ def read(call: dict, address: str | None = None) -> Mail:
     for values the template does not take, `mail-invalid` for any other shape."""
     mid = call.get("id")
     if not isinstance(mid, str) or not ID.fullmatch(mid):
-        raise Refused("mail-invalid", "A mail call names the email's id.")
+        raise Refused("mail-invalid", "A mail call must name the email's id.")
     host = call.get("host")
     if not isinstance(host, str) or not HOST.fullmatch(host.lower()):
-        raise Refused("mail-invalid", "A mail call names the SMTP host.")
+        raise Refused("mail-invalid", "A mail call must name the SMTP host.")
     port = call.get("port")
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-        raise Refused("mail-invalid", "A mail call names the SMTP port, from 1 to 65535.")
+        raise Refused("mail-invalid", "A mail call must name the SMTP port, from 1 to 65535.")
     security = call.get("security")
     if security not in SECURITY:
-        raise Refused("mail-invalid", "A mail call's security is starttls, tls or none.")
+        raise Refused("mail-invalid", "A mail call's security must be starttls, tls or none.")
     username = _text(call.get("username"), "username", 200, need=False) or None
     own = call.get("address")
     if own is not None and not templates.address_ok(own):
-        raise Refused("mail-invalid", "A mail call's address is the server's, such as https://….")
+        raise Refused("mail-invalid", "A mail call's address must be the server's, such as https://….")
     if address and own and own != address:
         raise Refused(
             "mail-address-changed",
@@ -135,10 +135,10 @@ def read(call: dict, address: str | None = None) -> Mail:
         )
     most = call.get("most")
     if isinstance(most, bool) or not isinstance(most, int) or not 1 <= most <= CAP:
-        raise Refused("mail-invalid", f"A mail call's most emails a day is from 1 to {CAP}.")
+        raise Refused("mail-invalid", f"A mail call's most emails a day must be from 1 to {CAP}.")
     m = call.get("message")
     if not isinstance(m, dict):
-        raise Refused("mail-invalid", "A mail call carries its message.")
+        raise Refused("mail-invalid", "A mail call must carry its message.")
     try:
         values = templates.check(m.get("template"), m.get("values"), address or own)
     except templates.Invalid as e:
@@ -158,10 +158,10 @@ def read(call: dict, address: str | None = None) -> Mail:
         # A header with a line break in it, or an address that is not one.
         raise Refused("mail-invalid", "A mail call's message does not make an email.") from None
     if len(whole) > MAX_MESSAGE:
-        raise Refused("too-large", "The message is larger than 1 MB.")
+        raise Refused("too-large", "Too large: the message is past 1 MB.")
     sender, to = parseaddr(str(msg["From"]))[1], parseaddr(str(msg["To"]))[1]
     if "@" not in to or "@" not in sender:
-        raise Refused("mail-invalid", "A mail call names one recipient and a From address.")
+        raise Refused("mail-invalid", "A mail call must name one recipient and a From address.")
     return Mail(
         mid,
         host.lower(),
@@ -380,7 +380,7 @@ def run(c, call: dict) -> dict:
         if kept.host != m.host:
             raise Refused(
                 "needs-credential",
-                f"The SMTP password is set for {kept.host}: enter it again for {m.host}.",
+                f"The SMTP password is set for {kept.host}, not {m.host}: enter it again.",
                 host=m.host,
                 bound=kept.host,
             )

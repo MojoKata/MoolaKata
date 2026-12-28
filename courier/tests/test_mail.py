@@ -445,7 +445,7 @@ def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
     assert out["code"] == "needs-credential"
     assert (out["bound"], out["host"]) == ("smtp.old.example", HOST)
     assert out["message"] == (
-        f"The SMTP password is set for smtp.old.example: enter it again for {HOST}."
+        f"The SMTP password is set for smtp.old.example, not {HOST}: enter it again."
     )
     assert conn.steps == []
     clock.t += 1

@@ -1,9 +1,11 @@
 """Dev mode's MoolaKata Courier (requirements S19.10.2, S17.7): a Courier from the checkout,
 run beside the dev server as a process of its own on the loopback, its data beside the server's
-(`web/.dev/courier`), paired and confirmed at the server's start, so the screens and every later
-change's tests have one. Its mail is written to the server's mail folder, never sent (S19.10.2).
-The server stops it as it stops."""
+(`web/.dev/courier`), paired at the server's start through the folder the two share, as an
+install beside each other is (S19.5.2), so the screens and every later change's tests have one.
+Its mail is written to the server's mail folder, never sent (S19.10.2). The server stops it as
+it stops."""
 
+import dataclasses
 import json
 import logging
 import os
@@ -83,11 +85,17 @@ def _start(server) -> None:
 
     data = server.config.data_dir.parent / "courier"
     sock = server.config.data_dir.parent / "courier.sock"
+    # The folder the two share, as an install beside each other has (S19.5.2): the server
+    # leaves its code there, and the pairing is confirmed with no one comparing fingerprints.
+    shared = server.config.data_dir.parent / "courier-pairing"
+    shared.mkdir(mode=0o700, parents=True, exist_ok=True)
+    server.config = dataclasses.replace(server.config, pairing_dir=shared)
     port = _free_port()
     env = {
         **os.environ,
         "PYTHONPATH": str(COURIER),
         "MOOLAKATA_COURIER_DATA": str(data),
+        "MOOLAKATA_COURIER_PAIRING": str(shared),
         "MOOLAKATA_COURIER_SOCKET": str(sock),
         "MOOLAKATA_COURIER_PORT": str(port),
         "MOOLAKATA_COURIER_HOST": "127.0.0.1",
@@ -121,10 +129,7 @@ def _start(server) -> None:
         return
     if row is not None:
         manage.unpair(server, ids.SYSTEM)
-    _, code = manage.pair_code(server, ids.SYSTEM)
-    answer = _ask(sock, {"command": "pair", "code": code})
-    if "error" in answer:
-        raise RuntimeError(answer["error"])
+    manage.pair_code(server, ids.SYSTEM)
 
     def answered() -> bool:
         try:
@@ -134,9 +139,13 @@ def _start(server) -> None:
 
     if not _until(answered):
         raise RuntimeError("Courier did not answer its pairing code")
-    manage.confirm(server, ids.SYSTEM)
     apply_egress(server)
-    log.info("dev: MoolaKata Courier on port %s, paired %s", port, answer["fingerprint"])
+    with server.db.read(unscoped="dev mode: Courier") as s:
+        row = manage.paired(s)
+        confirmed = row is not None and row.confirmedAt is not None
+    if not confirmed:
+        raise RuntimeError("Courier did not take its store key")
+    log.info("dev: MoolaKata Courier on port %s, paired and confirmed", port)
     _ready(server)
 
 

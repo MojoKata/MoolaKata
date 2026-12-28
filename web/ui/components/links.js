@@ -119,7 +119,7 @@ const linkColumns = (rows, fmt, act, pause) => [
             ? html`<div class="small">${l.householdName}</div>`
             : null}<div class="small dim">${l.address || ''}${l.fingerprint
             ? html`${' '}· <code>${l.fingerprint}</code>`
-            : ''}${l.peerVersion ? ` · MoolaKata ${l.peerVersion}` : ''}${l.peerProtocol
+            : ''}${l.peerVersion ? ` · version ${l.peerVersion}` : ''}${l.peerProtocol
             ? ` · protocol ${l.peerProtocol}`
             : ''}${l.certificate
             ? html`${' '}· certificate <code>${l.certificate}</code>`
@@ -247,9 +247,9 @@ function inboxFullWhy(l) {
 /**
  * The source's release, which draws its copy here (S11.7.3, S11.10): *ready*, or *can't show
  * yet* with why in its tooltip, Allow Downloads while downloads aren't allowed (S11.10.2.1),
- * Upload Release… while it can't run here (S11.10.2.2), a **dev build** pill for one an admin
- * uploaded (S11.10.2.3), and the notice asking the source to update a release more than 12
- * months old (S11.10.5).
+ * Upload Release… while it can't run here (S11.10.2.2), a **dev** pill for a copy an unattested
+ * build an admin uploaded draws (S11.10.2.3), and the notice asking the source to update a
+ * release more than 12 months old (S11.10.5).
  * @param {any} l @param {any} act @param {import('../kit/formats.js').Fmt} fmt
  * @param {() => void} reload
  */
@@ -266,7 +266,7 @@ function releaseLine(l, act, fmt, reload) {
     }: the copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
   const upload = () =>
     openDialog(UploadRelease, { link: l }).then((/** @type {any} */ x) => x && reload());
-  return html`<div class="small" style="margin-top:4px" data-help="its-release">MoolaKata ${c.release}${' '}
+  return html`<div class="small" style="margin-top:4px" data-help="its-release">Version ${c.release}${' '}
     <${StatePill} tone=${ready ? 'ok' : 'warn'} why=${why}>${
     ready ? 'ready' : 'cannot show yet'
   }</${StatePill}>${
@@ -274,8 +274,9 @@ function releaseLine(l, act, fmt, reload) {
       ? html`
         <span data-help="dev-build"><${StatePill} tone="warn" why=${devBuildWhy(
           c.devBuild,
+          c.release,
           fmt,
-        )}>dev build</${StatePill}></span>
+        )}>dev</${StatePill}></span>
       `
       : ''
   }${c.releaseNotice ? html`<div data-help="old-release">${c.releaseNotice}</div>` : ''}${
@@ -290,12 +291,16 @@ function releaseLine(l, act, fmt, reload) {
 }
 
 /**
- * A dev build's pill's tooltip (S11.10.2.3): who uploaded it and when, and that no published
- * release's attestation stands behind it.
- * @param {{ by: string, at: string }} d @param {import('../kit/formats.js').Fmt} fmt
+ * The dev pill's tooltip (S11.10.2.3): what the unattested build is, a `-dev` build or one of
+ * a published version number, and who uploaded it and when.
+ * @param {{ by: string, at: string, published?: boolean }} d @param {string} version
+ * @param {import('../kit/formats.js').Fmt} fmt
  */
-export function devBuildWhy(d, fmt) {
-  return `Uploaded by ${d.by} on ${fmt.day(d.at)}: not a published release`;
+export function devBuildWhy(d, version, fmt) {
+  const what = d.published
+    ? `Not attested, though ${version} is a published version`
+    : 'A dev build, not a published release';
+  return `${what}: uploaded by ${d.by} on ${fmt.day(d.at)}`;
 }
 
 /**
@@ -479,7 +484,7 @@ export function LinksSection() {
       return;
     }
     if (what === 'downloads') {
-      toast(`Downloads allowed for ${l.peerName}: fetching MoolaKata ${l.linkedCopy.release}`);
+      toast(`Downloads allowed for ${l.peerName}: fetching version ${l.linkedCopy.release}`);
       res.reload();
       return;
     }
@@ -585,6 +590,7 @@ export function LinksSection() {
       ],
       fmt,
     )}
+    <${Releases} fmt=${fmt} links=${v.links} />
     ${live.filter((/** @type {any} */ l) => l.outgoing.length).map((/** @type {any} */ l) =>
       html`<div class="card mt"><h3 data-help="outgoing">Shared from Here with ${l.peerName}</h3>
         ${
@@ -800,6 +806,125 @@ function copies(live, values, reload, act, release, typed, fmt) {
   `;
 }
 
+/**
+ * Releases (S11.7.5, S11.10.2): the repository of releases the copies are drawn by, one row
+ * per entry, its values at rest; Remove shown off, with why, while a copy is drawn by it.
+ * @param {{ fmt: import('../kit/formats.js').Fmt, links: any[] }} p
+ */
+function Releases({ fmt, links }) {
+  const res = useApi('/settings/releases', {}, ['task']);
+  const remove = useSubmit(async (/** @type {any} */ r) => {
+    await api.del(`/settings/releases/${r.id}`, r.version);
+    toast(`Removed version ${r.release}`);
+    res.reload();
+  });
+  // A link's upload or download changes what it draws: read again with the links.
+  const seen = links.map((/** @type {any} */ l) => l.linkedCopy?.release || '').join(' ');
+  useEffect(() => res.reload(), [seen]);
+  if (res.error) return html`<${Failed} error=${res.error} />`;
+  const rows = /** @type {any} */ (res.data)?.items;
+  if (!rows) return html`<${Loading} />`;
+  return html`
+    <div class="card mt">
+      <h3 data-help="releases">Releases</h3>
+      ${rows.length
+        ? html`
+          <${ListGrid} label="Releases" name="releases" rows=${rows}
+            rowKey=${(/** @type {any} */ r) => r.id} empty="No releases here yet"
+            columns=${releaseColumns(fmt, remove)} />
+        `
+        : html`<${Empty}>No releases here yet</${Empty}>`}
+      <${FormError} error=${remove.error} />
+    </div>
+  `;
+}
+
+/**
+ * The Releases grid's columns (S11.7.5): Version, Architecture, Attested, From, When, Links
+ * and Remove.
+ * @param {import('../kit/formats.js').Fmt} fmt @param {any} remove
+ */
+const releaseColumns = (fmt, remove) => [
+  {
+    id: 'version',
+    header: 'Version',
+    width: 140,
+    grow: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.release,
+    filter: { kind: 'text', value: (/** @type {any} */ r) => r.release },
+    cell: (/** @type {any} */ r) => html`<b>${r.release}</b>`,
+  },
+  {
+    id: 'arch',
+    header: 'Architecture',
+    width: 120,
+    value: (/** @type {any} */ r) => r.arch,
+    cell: (/** @type {any} */ r) => html`<span class="small">${r.arch}</span>`,
+  },
+  {
+    id: 'attested',
+    header: 'Attested',
+    width: 110,
+    filter: { kind: 'bool', value: (/** @type {any} */ r) => r.attested },
+    cell: (/** @type {any} */ r) =>
+      r.attested
+        ? html`<${StatePill} tone="ok" why=${`Its attestation entered the transparency log on ${
+          fmt.day(r.publishedAt)
+        }.`}>attested</${StatePill}>`
+        : html`<${StatePill} tone="warn" why=${'Uploaded without attestation: nothing checks its code.'}>dev</${StatePill}>`,
+  },
+  {
+    id: 'from',
+    header: 'From',
+    width: 160,
+    value: (/** @type {any} */ r) => r.by || '',
+    cell: (/** @type {any} */ r) =>
+      html`<span class="small">${
+        r.source === 'upload' ? `Uploaded by ${r.by}` : 'Downloaded'
+      }</span>`,
+  },
+  {
+    id: 'at',
+    header: 'When',
+    width: 120,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.at,
+    cell: (/** @type {any} */ r) => html`<span class="small">${fmt.day(r.at)}</span>`,
+  },
+  {
+    id: 'links',
+    header: 'Links',
+    width: 90,
+    num: true,
+    sortable: true,
+    value: (/** @type {any} */ r) => r.links.length,
+    cell: (/** @type {any} */ r) =>
+      r.links.length
+        ? html`<span class="small" data-tip=${`Drawing the copy from ${
+          r.links.join(', ')
+        }`}>${r.links.length}</span>`
+        : html`<span class="small dim">0</span>`,
+  },
+  {
+    id: 'actions',
+    header: '',
+    width: 110,
+    num: true,
+    cell: (/** @type {any} */ r) =>
+      html`<${Action} class="btn sm danger" why=${
+        r.links.length
+          ? `The copy from ${r.links.join(', ')} is drawn by it`
+          : remove.busy
+          ? 'Removing…'
+          : null
+      } onClick=${async () => {
+        if (!(await confirmAction({ title: 'Remove This Release?' }))) return;
+        remove.run(r).catch(() => {});
+      }}>Remove</${Action}>`,
+  },
+];
+
 /** Create the access key (S11.9.2.1): the 12 words, shown once. */
 /** @param {{ close: (v?: any) => void, link: any }} p */
 function CopyKey({ close, link }) {
@@ -884,8 +1009,8 @@ function PauseDialog({ close, link }) {
 }
 
 /**
- * The manifest a bundle carries first (S17.10.2), read in the browser for the dev build's
- * confirmation to name: its release and architecture; null when the file starts otherwise.
+ * The manifest a bundle carries first (S17.10.2), read in the browser for the unattested
+ * build's confirmation to name: its release and architecture; null when the file starts otherwise.
  * The server reads it again, and refuses at the file what it does not take.
  * @param {File} file
  */
@@ -905,24 +1030,26 @@ export async function manifestOf(file) {
 
 /**
  * Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its Bundle and its
- * Attestation, checked exactly as a download is; or, ticked, a dev build with no attestation,
- * whose confirmation comes at Upload and then the password again (S11.10.2.3). A refusal shows
- * at the file it is about.
+ * Attestation, checked exactly as a download is; or, ticked, a build without attestation, of
+ * any version, whose confirmation comes at Upload and then the password again (S11.10.2.3). A
+ * refusal shows at the file it is about.
  * @param {{ close: (v?: any) => void, link: any }} p
  */
 function UploadRelease({ close, link }) {
   useDialogGuide('dialog-upload-release');
   const [bundle, setBundle] = useState(/** @type {File | null} */ (null));
   const [proof, setProof] = useState(/** @type {File | null} */ (null));
-  const [dev, setDev] = useState(link.linkedCopy.releaseState === 'unpublished');
+  const [dev, setDev] = useState(
+    ['unpublished', 'other-build'].includes(link.linkedCopy.releaseState),
+  );
   const go = useSubmit(async () => {
     if (dev) {
       const manifest = bundle && (await manifestOf(bundle));
-      if (!(await openDialog(DevBuildConfirm, { link, manifest }))) return;
+      if (!(await openDialog(UnattestedConfirm, { manifest }))) return;
     }
     const attestation = !dev && proof ? await proof.text() : null;
     const started = await withReauth(() =>
-      api.post(`/settings/links/${link.id}/release-uploads`, { dev, attestation })
+      api.post(`/settings/links/${link.id}/release-uploads`, { unattested: dev, attestation })
     );
     const out = await send(
       `/settings/links/${link.id}/release-uploads/${started.id}/bundle`,
@@ -930,14 +1057,14 @@ function UploadRelease({ close, link }) {
     );
     toast(
       dev
-        ? `Uploaded: the copy from ${link.peerName} is drawn by its dev build`
+        ? `Uploaded without attestation: the copy from ${link.peerName} is drawn by it`
         : `Checked against its attestation and installed: the copy from ${link.peerName} is ready`,
     );
     close(out);
   });
   const file = (/** @type {(f: File | null) => void} */ set) => (/** @type {any} */ e) =>
     set(e.currentTarget.files?.[0] || null);
-  const devError = errAt(go.error, 'dev');
+  const devError = errAt(go.error, 'unattested');
   return html`
     <${Dialog} title="Upload Release" close=${close} onSubmit=${() => go.run().catch(() => {})}
       footer=${html`
@@ -949,7 +1076,7 @@ function UploadRelease({ close, link }) {
       `}>
       <div class="list-item"
         style=${{ marginBottom: '12px' }}><span class="grow dim">${link
-          .peerName} runs</span>MoolaKata ${link.linkedCopy.release}</div>
+          .peerName} runs</span>version ${link.linkedCopy.release}</div>
       <${Field} label="Bundle" id="release-bundle" error=${errAt(go.error, 'bundle')}>
         <input class="in" type="file" accept=".tar" onChange=${file(setBundle)} />
         </${Field}>
@@ -959,39 +1086,38 @@ function UploadRelease({ close, link }) {
             <input class="in" type="file" accept=".json" onChange=${file(setProof)} />
             </${Field}>
         `}
-        <${Acknowledge} label="Dev build (no attestation)" id="dev-build" on=${dev}
+        <${Acknowledge} label="Without attestation" id="dev-build" on=${dev}
           onChange=${setDev} />
         ${devError ? html`<div class="err" role="alert">${devError}</div>` : null}
-        <${FormError} error=${go.error} shown=${['bundle', 'attestation', 'dev']} />
+        <${FormError} error=${go.error} shown=${['bundle', 'attestation', 'unattested']} />
         </${Dialog}>
   `;
 }
 
 /** Why Upload is off before its files are chosen (S12.15.8.4). */
-const CHOOSE_FILES = 'Choose the bundle, and its attestation unless it is a dev build';
+const CHOOSE_FILES = 'Choose the bundle, and its attestation unless it goes without one';
 
 /**
- * A dev build's confirmation (S11.10.2.3): nothing checks its code, and it runs as the copy's
- * worker, with the copy's data; its manifest's release and architecture, when it reads.
- * @param {{ close: (v?: any) => void, link: any, manifest: any }} p
+ * The confirmation of a build without attestation (S11.10.2.3): nothing checks its code, and
+ * it runs as the worker of every copy whose source runs it, with that copy's data; its
+ * manifest's release and architecture, when it reads.
+ * @param {{ close: (v?: any) => void, manifest: any }} p
  */
-function DevBuildConfirm({ close, link, manifest }) {
+function UnattestedConfirm({ close, manifest }) {
   useDialogGuide('dialog-dev-build');
   return html`
-    <${Dialog} title="Upload a Dev Build?" close=${close} onSubmit=${() => close(true)}
+    <${Dialog} title="Upload without Attestation?" close=${close} onSubmit=${() => close(true)}
       footer=${html`
         <button type="button" class="btn" data-cancel>Cancel</button><button
-          class="btn danger">Upload Dev Build</button>
+          class="btn danger">Upload Build</button>
       `}>
-      <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>This build is not a
-        published release: nothing checks its code. It runs as ${link
-          .peerName}${/s$/.test(link.peerName)
-          ? "'"
-          : "'s"} copy's worker, with that copy's data.</${Attention}>
+      <${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>This build is not
+        attested: nothing checks its code. It runs as the worker of every linked copy whose
+        source runs this build, with that copy's data.</${Attention}>
       ${manifest
         ? html`
           <div
-            class="list-item"><span class="grow dim">Its manifest</span>MoolaKata ${manifest
+            class="list-item"><span class="grow dim">Its manifest</span>version ${manifest
               .version} · ${manifest.arch}</div>
         `
         : null}

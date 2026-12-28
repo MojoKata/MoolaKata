@@ -18,10 +18,14 @@ RUN printf '#!/bin/sh\nexec /opt/courier/venv/bin/python -m moolakata_courier.ma
       > venv/bin/moolakata-courier && chmod 0755 venv/bin/moolakata-courier
 
 FROM ${PYTHON}
+# /var/lib/moolakata-pairing: the folder it shares with the server beside it (S19.5.2), the
+# server's (uid 10001) to write, as the server's image has it: a new volume mounted there takes
+# its owner from whichever of the two starts first.
 RUN groupadd --gid 10003 courier \
     && useradd --uid 10003 --gid 10003 --no-create-home --home-dir /nonexistent \
        --shell /usr/sbin/nologin courier \
-    && install -d -o 10003 -g 10003 -m 0700 /var/lib/moolakata-courier /run/moolakata-courier
+    && install -d -o 10003 -g 10003 -m 0700 /var/lib/moolakata-courier /run/moolakata-courier \
+    && install -d -o 10001 -g 10001 -m 0755 /var/lib/moolakata-pairing
 COPY --from=build /opt/courier /opt/courier
 ENV PATH=/opt/courier/venv/bin:$PATH \
     PYTHONPATH=/opt/courier \

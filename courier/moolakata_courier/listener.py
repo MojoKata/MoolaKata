@@ -1,8 +1,8 @@
 """Courier's one listening port (requirements S19.3.2): HTTPS on 37376, with the certificate made
-at pairing, for the server's calls at `/courier/v1/`. It listens only once a pairing made its
-certificate, and stops when Unpair forgets it. Each call is read whole, at most 2 MB, and
-answered whole, but a job's files, passed on in chunks as they arrive (S19.7.4); the log
-names each call and its outcome, never what it carried (S19.7)."""
+at its first start, for the server's calls at `/courier/v1/` and, at every other path, its page
+(S19.5.6). Each call is read whole, at most 2 MB, and answered whole, but a job's files, passed
+on in chunks as they arrive (S19.7.4); the log names each call and its outcome, never what it
+carried (S19.7)."""
 
 import http.server
 import logging
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import tlscert
 from .core import MAX_CALL, Courier
+from .page import BODY_LIMIT, Page
 
 log = logging.getLogger("moolakata.courier")
 
@@ -23,9 +24,10 @@ class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, handler, courier: Courier, ctx: ssl.SSLContext):
+    def __init__(self, address, handler, courier: Courier, ctx: ssl.SSLContext, page: Page):
         self.courier = courier
         self.ctx = ctx
+        self.page = page
         super().__init__(address, handler)
 
     def finish_request(self, request, client_address):
@@ -51,7 +53,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def _answer(self, status: int, headers: dict, body) -> None:
         self.send_response(status)
         if isinstance(body, bytes):
-            self.send_header("Content-Type", "application/json")
+            if "Content-Type" not in headers:
+                self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
         else:
             self.send_header("Transfer-Encoding", "chunked")
@@ -61,7 +64,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         if isinstance(body, bytes):
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
             return
         self._chunks(body)
 
@@ -81,38 +85,48 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def _call(self, method: str) -> None:
         headers = {k.lower(): v for k, v in self.headers.items()}
+        path = self.path.split("?", 1)[0]
+        # Its page at every path but the server's calls' (S19.5.6), its forms at most 16 KB.
+        page = not path.startswith("/courier/")
         try:
             length = int(headers.get("content-length") or 0)
         except ValueError:
             length = -1
-        if length < 0 or length > MAX_CALL:
-            body = b'{"code":"too-large","message":"A call is at most 2 MB."}'
+        if length < 0 or length > (BODY_LIMIT if page else MAX_CALL):
+            if page:
+                self._answer(413, {"Content-Type": "text/plain"}, b"A form is at most 16 KB.")
+                return
+            body = b'{"code":"too-large","message":"Too large: a call is at most 2 MB."}'
             self._answer(413, {}, body)
             return
         body = self.rfile.read(length) if length else b""
-        path = self.path.split("?", 1)[0]
-        status, out_headers, out = self.server.courier.handle(
-            method, path, headers, body, self.client_address[0]
-        )
+        peer = self.client_address[0]
+        if page:
+            status, out_headers, out = self.server.page.handle(method, path, headers, body, peer)
+        else:
+            status, out_headers, out = self.server.courier.handle(method, path, headers, body, peer)
         log.info("%s %s: %s", method, path, status)
         self._answer(status, out_headers, out)
 
     def do_GET(self):
         self._call("GET")
 
+    def do_HEAD(self):
+        self._call("HEAD")
+
     def do_POST(self):
         self._call("POST")
 
 
 class Listener:
-    """The HTTPS listener, started and stopped as the certificate comes and goes."""
+    """The HTTPS listener, from Courier's start: its certificate made then if there is none."""
 
-    def __init__(self, courier: Courier, host: str, port: int) -> None:
+    def __init__(self, courier: Courier, host: str, port: int, page: Page | None = None) -> None:
         self.courier = courier
         self.address = (host, port)
+        self.page = page or Page(courier)
         self._server: _Server | None = None
         self._lock = threading.Lock()
-        courier.changed = self._changed
 
     @property
     def port(self) -> int | None:
@@ -120,19 +134,19 @@ class Listener:
         return s.server_address[1] if s is not None else None
 
     def ensure(self) -> None:
-        """Listening exactly while a certificate is there."""
+        """Listening, with the certificate kept or a new one."""
         with self._lock:
-            have = tlscert.exists(self.courier.tls)
-            if have and self._server is None:
-                self._server = _Server(
-                    self.address, _Handler, self.courier, tlscert.context(self.courier.tls)
-                )
-                threading.Thread(
-                    target=self._server.serve_forever, name="courier-listener", daemon=True
-                ).start()
-                log.info("listening on %s:%s", *self._server.server_address[:2])
-            elif not have and self._server is not None:
-                self._stop()
+            if self._server is not None:
+                return
+            self.courier.data.mkdir(mode=0o700, parents=True, exist_ok=True)
+            tlscert.ensure(self.courier.tls)
+            self._server = _Server(
+                self.address, _Handler, self.courier, tlscert.context(self.courier.tls), self.page
+            )
+            threading.Thread(
+                target=self._server.serve_forever, name="courier-listener", daemon=True
+            ).start()
+            log.info("listening on %s:%s", *self._server.server_address[:2])
 
     def reload(self) -> None:
         """A renewed certificate, served from the next handshake on."""
@@ -141,23 +155,9 @@ class Listener:
                 folder: Path = self.courier.tls
                 self._server.ctx.load_cert_chain(folder / "cert.pem", folder / "key.pem")
 
-    def _changed(self) -> None:
-        # Restarted on a thread of its own: a call's own thread may be the one asking, and its
-        # answer goes out first.
-        threading.Thread(target=self._restart, name="courier-relisten", daemon=True).start()
-
-    def _restart(self) -> None:
+    def stop(self) -> None:
         with self._lock:
-            if self._server is not None:
-                self._stop()
-        self.ensure()
-
-    def _stop(self) -> None:
-        s, self._server = self._server, None
+            s, self._server = self._server, None
         if s is not None:
             s.shutdown()
             s.server_close()
-
-    def stop(self) -> None:
-        with self._lock:
-            self._stop()

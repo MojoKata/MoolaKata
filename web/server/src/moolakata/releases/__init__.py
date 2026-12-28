@@ -26,6 +26,21 @@ def attestation_name(version: str, arch: str) -> str:
     return bundle_name(version, arch) + ".sigstore.json"
 
 
+def build_named(value) -> str | None:
+    """A build digest as a peer names it (link-protocol.md §3.1): 64 lowercase hex digits, the
+    SHA-256 of its bundle's manifest; anything else is no build at all."""
+    if isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value):
+        return value
+    return None
+
+
+def own_build(srv) -> dict:
+    """This server's build, as its calls and answers name it beside its version: none for one
+    built outside the release workflow (S11.10.2)."""
+    build = getattr(srv, "build", None)
+    return {"build": build} if build else {}
+
+
 def published_kind(version: str) -> bool:
     """A version a release can have: `MAJOR.MINOR.PATCH`, never a `-dev` build's (S17.10.2.2)."""
     parts = version.split(".")

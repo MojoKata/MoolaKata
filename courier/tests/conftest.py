@@ -53,12 +53,11 @@ def courier(tmp_path):
 
 @pytest.fixture
 def listening(courier):
-    """That Courier listening on a port of its own on the loopback, started and stopped as its
-    certificate comes and goes, at once rather than on a thread of its own."""
+    """That Courier listening on a port of its own on the loopback, as it does from its start,
+    its certificate made then."""
     from moolakata_courier.listener import Listener
 
     lst = Listener(courier, "127.0.0.1", 0)
-    courier.changed = lst._restart
     lst.ensure()
     yield lst
     lst.stop()

@@ -61,7 +61,12 @@
        compose files, the example `moolakata.toml` and the proxy examples, and, for each
        architecture, the **bundle** a linked server's worker runs (S11.10.1): the server's
        wheel with its pages, every dependency's wheel and the lock file, attested as the
-       images are, so a worker is installed from GitHub alone. On a pull request that touches what goes into the images, it builds and
+       images are, so a worker is installed from GitHub alone. The bundle is built from the
+       same checkout as the server's image, by the Dockerfile's `bundle` stage, and the same
+       inputs make the same bytes; the SHA-256 of its manifest, which names each wheel by its
+       hash, is its **build digest**, which the image records as its own (`web/BUILD`) and
+       names to linked servers beside its version (S11.10.2), and the run checks that the
+       image's digest is its bundle's before anything is pushed. On a pull request that touches what goes into the images, it builds and
        smoke-runs both and pushes nothing, with the same shortcut as `check` (S17.10.1) among
        its own runs: each passing pull-request run keeps the tree it built as its
        `tested-tree` artifact, and a first job looks for this run's tree among the passing
