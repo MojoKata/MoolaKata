@@ -465,7 +465,9 @@ def test_a_nodes_password_is_sealed_in_the_browser_for_courier_and_its_host(brow
     page.locator("[data-help=node-password]").get_by_role("button", name="Set Password…").click()
     page.fill(f"{DIALOG} #f-credential-value", "rpc-pass")
     page.locator(DIALOG).get_by_role("button", name="Seal and Send").click()
-    wait(page, f'{DIALOG} .notice.bad:has-text("not signed by the key an admin confirmed")', problems)
+    wait(
+        page, f'{DIALOG} .notice.bad:has-text("not signed by the key an admin confirmed")', problems
+    )
     assert len(sent) == 1
     assert problems == []
     page.close()
