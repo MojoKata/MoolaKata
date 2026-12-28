@@ -6038,6 +6038,17 @@
             "title": "State",
             "type": "string"
           },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via"
+          },
           "wrongKey": {
             "title": "Wrongkey",
             "type": "boolean"
@@ -6045,6 +6056,7 @@
         },
         "required": [
           "state",
+          "via",
           "address",
           "fingerprint",
           "serverFingerprint",
@@ -6075,23 +6087,30 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "command": {
-            "title": "Command",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
           },
           "expiresAt": {
             "format": "date-time",
             "title": "Expiresat",
+            "type": "string"
+          },
+          "via": {
+            "title": "Via",
             "type": "string"
           }
         },
         "required": [
           "code",
           "expiresAt",
-          "command"
+          "via"
         ],
         "title": "CourierPairingOut",
         "type": "object"
@@ -44345,7 +44364,7 @@
     },
     "/ui/api/settings/courier/pairings": {
       "post": {
-        "description": "Pair (S19.5.1): a one-time code, valid 24 hours, for Courier's host; the server then\ncalls Courier's address every 15 seconds until Courier answers with it. The password\nagain (S13.7.2).",
+        "description": "Pair (S19.5.1): a one-time code, valid 24 hours, left for the Courier beside this server\nin the folder they share, or shown for Courier's page (S19.5.2); the server then calls\nCourier's address every 15 seconds until Courier answers with it. The password again\n(S13.7.2).",
         "operationId": "pair_ui_api_settings_courier_pairings_post",
         "responses": {
           "201": {

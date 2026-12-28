@@ -49,6 +49,8 @@ services:
       - /mnt/tank/moolakata/backups:/var/backups/moolakata
       # - /mnt/tank/certs/moolakata:/etc/moolakata/tls:ro   given
       - /etc/localtime:/etc/localtime:ro
+      # The folder it shares with Courier alone, where it leaves Courier's pairing code.
+      - courier-pairing:/var/lib/moolakata-pairing
     read_only: true
     tmpfs:
       - /tmp
@@ -90,6 +92,9 @@ services:
       MOOLAKATA_COURIER_HOST: 172.30.38.3
     volumes:
       - /mnt/tank/moolakata/courier:/var/lib/moolakata-courier
+      # Where MoolaKata leaves its pairing code, read only: the two pair by themselves at the
+      # first start (S19.5.2).
+      - courier-pairing:/var/lib/moolakata-pairing:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -116,3 +121,7 @@ networks:
         - subnet: 172.30.38.0/24
           ip_range: 172.30.38.128/25
   courier-out: {}
+# A volume of the app's own, which the server and Courier alone mount; it takes its owner, the
+# server's account, from their images.
+volumes:
+  courier-pairing:

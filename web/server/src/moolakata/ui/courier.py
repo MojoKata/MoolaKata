@@ -53,6 +53,9 @@ class CourierCredentialOut(Model):
 
 class CourierOut(Model):
     state: str  # none, pairing, paired
+    # How the pairing's code reaches Courier (S19.5.2): folder, beside this server, confirmed
+    # here; page, typed on Courier's page, which an admin confirms. None with none.
+    via: str | None
     address: str  # where the server reaches Courier: the setting, else the compose files'
     fingerprint: str | None  # Courier's, four groups of four
     serverFingerprint: str  # this server's link key's
@@ -80,9 +83,11 @@ class CourierOut(Model):
 
 
 class CourierPairingOut(Model):
-    code: str  # shown while it can be used
+    # Shown while it can be used, for Courier's page; None when it was left for the Courier
+    # beside this server, in the folder they share, and is never shown (S19.5.2).
+    code: str | None
     expiresAt: dt.datetime
-    command: str  # what to run on Courier's host
+    via: str  # folder or page
 
 
 class CourierCredentialIn(Model):
@@ -182,6 +187,7 @@ def view(s, srv) -> CourierOut:
     if row is None or row.state != "paired":
         return CourierOut(
             state="pairing" if row is not None else "none",
+            via=row.via if row is not None else None,
             fingerprint=None,
             courierKey=None,
             sealingKey=None,
@@ -205,6 +211,7 @@ def view(s, srv) -> CourierOut:
     silent = manage.silent_for(row)
     return CourierOut(
         state="paired",
+        via=row.via,
         fingerprint=keys.short(keys.fingerprint(keys.unb64(row.courierKey))),
         courierKey=row.courierKey,
         sealingKey=row.sealingKey,
@@ -255,9 +262,10 @@ def get_courier(request: Request, c: Caller = Depends(admin)):
 
 @router.post("/settings/courier/pairings", response_model=CourierPairingOut, status_code=201)
 def pair(request: Request, c: Caller = Depends(admin)):
-    """Pair (S19.5.1): a one-time code, valid 24 hours, for Courier's host; the server then
-    calls Courier's address every 15 seconds until Courier answers with it. The password
-    again (S13.7.2)."""
+    """Pair (S19.5.1): a one-time code, valid 24 hours, left for the Courier beside this server
+    in the folder they share, or shown for Courier's page (S19.5.2); the server then calls
+    Courier's address every 15 seconds until Courier answers with it. The password again
+    (S13.7.2)."""
     recent_auth(c)
     srv = server(request)
     row, code = manage.pair_code(srv, c.id)
@@ -265,7 +273,7 @@ def pair(request: Request, c: Caller = Depends(admin)):
     return CourierPairingOut(
         code=code,
         expiresAt=row.codeExpiresAt,
-        command=f"docker compose exec courier moolakata-courier pair {code}",
+        via=row.via,
     )
 
 

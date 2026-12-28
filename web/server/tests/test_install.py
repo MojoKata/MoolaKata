@@ -150,6 +150,35 @@ WITH_COURIER = {
 }
 
 
+# The folder the server and Courier share alone, where the server leaves Courier's pairing
+# code (S19.5.2), as the images have it.
+PAIRING = str(config.DEFAULT_PAIRING)
+
+
+def test_the_server_and_courier_alone_share_the_folder_they_pair_through():
+    """S19.5.2: a named volume of the compose project's own, the server's to write and
+    Courier's to read, mounted by no other service; both images make the folder the server's,
+    so a new volume takes that owner from whichever of the two is made first."""
+    for name, compose in WITH_COURIER.items():
+        assert "courier-pairing" in compose["volumes"], name
+        users = {
+            s: _mounts(spec)[PAIRING]
+            for s, spec in compose["services"].items()
+            if PAIRING in _mounts(spec)
+        }
+        assert users == {
+            "moolakata": ("courier-pairing", False),
+            "courier": ("courier-pairing", True),
+        }, name
+        others = [s for s, spec in compose["services"].items()
+                  if "courier-pairing" in {h for h, _ in _mounts(spec).values()}]  # fmt: skip
+        assert sorted(others) == ["courier", "moolakata"], name
+    made = f"install -d -o {SERVER_UID} -g {SERVER_UID} -m 0755 {PAIRING}"
+    assert made in DOCKERFILE
+    assert made in (paths.ROOT / "courier" / "Dockerfile").read_text()
+    assert f'"{PAIRING}"' in COURIER_MAIN
+
+
 def test_the_courier_service_is_apart_locked_down_and_reaches_only_the_server():
     """S19.3, S19.10.1: Courier's own volume, which the server never mounts; no published
     port; read only, every capability dropped; its socket on a tmpfs of its account; the
@@ -170,7 +199,8 @@ def test_the_courier_service_is_apart_locked_down_and_reaches_only_the_server():
             f"/run/moolakata-courier:uid={COURIER_UID},gid={COURIER_UID},mode=0700",
         ], name
         mounts = _mounts(c)
-        assert set(mounts) == {"/var/lib/moolakata-courier"}, name
+        assert set(mounts) == {"/var/lib/moolakata-courier", PAIRING}, name
+        assert mounts[PAIRING] == ("courier-pairing", True), name
         volume = mounts["/var/lib/moolakata-courier"][0]
         assert volume in (compose.get("volumes") or {}) or volume.startswith("/mnt/"), name
         for service, spec in services.items():
@@ -238,7 +268,9 @@ def test_the_server_service_is_locked_down_and_mounts_no_key():
             str(EXAMPLE.backup_dir),
             str(config.DEFAULT_CONFIG),
             "/etc/localtime",
-        }, f"{name}: the server mounts its data, its backups, its config and the zone, nothing else"
+            PAIRING,
+        }, f"{name}: the server mounts its data, its backups, its config, the zone and the folder"
+        assert mounts[PAIRING] == ("courier-pairing", False), name
         for spec in compose["services"].values():
             for v in spec.get("volumes", []):
                 assert "keys" not in str(v), f"{name}: no key directory exists any more"
@@ -301,16 +333,20 @@ def test_the_smoke_script_is_there_for_each_platform():
     for name in ("web/install", "connector", "courier"):
         assert f'-f "$ROOT/{name}/Dockerfile"' in text, name
     # Courier (S19.4.2, S19.5): locked and unpaired at its start, on the one address it is
-    # given; paired from Settings › Courier's code and confirmed; unlocked by the server then
-    # and again after a restart; its status reported, and a clean stop each time.
+    # given; paired by the server through the folder they share and confirmed by it, no code
+    # handled; its page served; unlocked by the server then and again after a restart; its
+    # status reported; paired again by Pair after an Unpair; and a clean stop each time.
     assert '-e "MOOLAKATA_COURIER_HOST=$COURIER_IP"' in text
     assert '"listening on $COURIER_IP:37376"' in text
     assert '== "unpaired, locked"' in text
     assert '": paired, locked until the server unlocks it"' in text
     # A log read whole: under pipefail, grep -q stopping early fails the pipe it reads.
     assert "docker logs mkcr-smoke 2>&1 | grep" not in text
-    assert "/ui/api/settings/courier/pairings" in text and "moolakata-courier pair" in text
-    assert "/ui/api/settings/courier/confirm" in text
+    assert "/ui/api/settings/courier/pairings" in text and "moolakata-courier pair" not in text
+    assert "-v mkpair-smoke:/var/lib/moolakata-pairing:ro" in text
+    assert "-v mkpair-smoke:/var/lib/moolakata-pairing \\\n" in text
+    assert text.count("paired_beside ") == 2 and "/ui/api/settings/courier/unpair" in text
+    assert "test ! -e /var/lib/moolakata-pairing/code" in text
     assert text.count('[[ "$(courier_state)" == "paired, unlocked" ]]') >= 2
     assert text.count("courier_up\n") == 2 and text.count("courier_stop\n") == 2
 
@@ -328,7 +364,8 @@ def _one_time_step(
     assert step["cap_drop"] == ["ALL"] and step["cap_add"] == ["CHOWN"]
     assert step["network_mode"] == "none" and step["restart"] == "no" and step["read_only"]
     assert "no-new-privileges:true" in step["security_opt"]
-    assert _mounts(step) == {t: m for t, m in _mounts(app).items() if t != "/etc/localtime"}
+    own = {t: m for t, m in _mounts(app).items() if t not in ("/etc/localtime", PAIRING)}
+    assert _mounts(step) == own
     assert set(owned) == set(_mounts(step))
 
 
@@ -377,7 +414,10 @@ def test_the_truenas_app_keeps_the_compose_files_promises():
     assert {k: v for k, v in app.items() if k not in differ} == {
         k: v for k, v in example.items() if k not in differ
     }
-    assert _mounts(app) == {"/var/lib/moolakata-courier": ("/mnt/tank/moolakata/courier", False)}
+    assert _mounts(app) == {
+        "/var/lib/moolakata-courier": ("/mnt/tank/moolakata/courier", False),
+        PAIRING: ("courier-pairing", True),
+    }
     _one_time_step(
         truenas, "courier", COURIER_UID, ["/var/lib/moolakata-courier"], "courier-permissions"
     )

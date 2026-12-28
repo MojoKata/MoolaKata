@@ -73,20 +73,20 @@ def read(call: dict) -> Mail:
     """The call checked whole and its message built; `mail-invalid` for any other shape."""
     mid = call.get("id")
     if not isinstance(mid, str) or not ID.fullmatch(mid):
-        raise Refused("mail-invalid", "A mail call names the email's id.")
+        raise Refused("mail-invalid", "A mail call must name the email's id.")
     host = call.get("host")
     if not isinstance(host, str) or not HOST.fullmatch(host.lower()):
-        raise Refused("mail-invalid", "A mail call names the SMTP host.")
+        raise Refused("mail-invalid", "A mail call must name the SMTP host.")
     port = call.get("port")
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
-        raise Refused("mail-invalid", "A mail call names the SMTP port, from 1 to 65535.")
+        raise Refused("mail-invalid", "A mail call must name the SMTP port, from 1 to 65535.")
     security = call.get("security")
     if security not in SECURITY:
-        raise Refused("mail-invalid", "A mail call's security is starttls, tls or none.")
+        raise Refused("mail-invalid", "A mail call's security must be starttls, tls or none.")
     username = _text(call.get("username"), "username", 200, need=False) or None
     m = call.get("message")
     if not isinstance(m, dict):
-        raise Refused("mail-invalid", "A mail call carries its message.")
+        raise Refused("mail-invalid", "A mail call must carry its message.")
     text = _text(m.get("text"), "text", MAX_MESSAGE)
     html = _text(m.get("html"), "HTML part", MAX_MESSAGE, need=False)
     msg = EmailMessage()
@@ -104,10 +104,10 @@ def read(call: dict) -> Mail:
         # A header with a line break in it, or an address that is not one.
         raise Refused("mail-invalid", "A mail call's message does not make an email.") from None
     if len(whole) > MAX_MESSAGE:
-        raise Refused("too-large", "The message is larger than 1 MB.")
+        raise Refused("too-large", "Too large: the message is past 1 MB.")
     sender, to = parseaddr(str(msg["From"]))[1], parseaddr(str(msg["To"]))[1]
     if "@" not in to or "@" not in sender:
-        raise Refused("mail-invalid", "A mail call names one recipient and a From address.")
+        raise Refused("mail-invalid", "A mail call must name one recipient and a From address.")
     return Mail(
         mid, host.lower(), port, security, username, msg, sender, to, str(msg["Message-ID"])
     )
@@ -310,7 +310,7 @@ def run(c, call: dict) -> dict:
         if held.host != m.host:
             raise Refused(
                 "needs-credential",
-                f"The SMTP password is set for {held.host}: enter it again for {m.host}.",
+                f"The SMTP password is set for {held.host}, not {m.host}: enter it again.",
                 host=m.host,
                 bound=held.host,
             )

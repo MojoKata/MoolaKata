@@ -9,9 +9,9 @@ at each unlock, so there are no words to keep for it. Admins only.
 
 ![Courier](shots/settings-courier.png)
 
-The card shows whether a Courier is paired, its fingerprint, the version it runs and the
-protocol it speaks, who confirmed the pairing and when, and when it was last heard from. This
-server asks Courier for its status every minute.
+The card shows whether a Courier is paired, its fingerprint and this server's, the version it
+runs and the protocol it speaks, how the pairing was made and when, and when it was last heard
+from. This server asks Courier for its status every minute.
 
 ## Its state {#courier-state}
 
@@ -23,6 +23,14 @@ for 15 minutes; it is stopped, down, or out of this server's reach. Admins are a
 store that does not open, to a Courier still locked five minutes after this server handed it its
 key, and to one not heard from, and what waits on Courier waits until it answers.
 
+## Paired {#paired-beside}
+
+A Courier installed with this server pairs with it at the first start, with no one handling a
+code: the two share a folder only they can read, this server leaves a one-time code there once
+it is unlocked, and Courier takes it. As no one else can have seen the code, this server
+confirms the pairing itself and hands Courier the key of its store. The two fingerprints are
+shown for reference.
+
 ## The server reaches Courier at {#courier-address}
 
 Courier's address, on the network it shares with this server alone, as `https://…` with its
@@ -31,26 +39,30 @@ address this server reaches besides its linked servers.
 
 ## Pair {#pair}
 
-Shows a one-time code, good for 24 hours. Give it to Courier on its host with
-`moolakata-courier pair <code>`, which prints Courier's fingerprint; this server calls Courier's
-address every 15 seconds while the code waits, and once this section shows a fingerprint too,
-compare them. Pairing another Courier replaces this one, and its keys and passwords are typed
-again. Needs your password again when it was given over 10 minutes ago.
+A one-time code, good for 24 hours. With Courier installed beside this server, it is left in
+the folder the two share and the pairing is confirmed here. For a Courier installed on its own,
+it is shown: open Courier's page, at its address on port 37376, within 15 minutes of its
+start, paste the code and **Pair**, and the page shows Courier's fingerprint; this server calls
+Courier's address every 15 seconds while the code waits, and once this section shows a
+fingerprint too, compare them. Pairing another Courier replaces this one, and its keys and
+passwords are typed again. Needs your password again when it was given over 10 minutes ago.
 
 ## Confirm {#confirm}
 
-Once the fingerprint `moolakata-courier pair` printed and the one shown here are the same,
-**Confirm**, after your password: this server then makes the key of Courier's store and hands it
-over, and Courier makes its store. Until then Courier is handed no key, no password and no call.
-Fingerprints that differ mean another service answered at that address: **Unpair**.
+For a Courier paired on its page: once the fingerprint its page showed and the one shown here
+are the same, **Confirm**, after your password: this server then makes the key of Courier's
+store and hands it over, and Courier makes its store. Until then Courier is handed no key, no
+password and no call. Fingerprints that differ mean another service answered at that address:
+**Unpair**.
 
 ## Unpair {#unpair}
 
 Has Courier delete its store, its keys and the pairing, and this server forgets Courier's keys
 and the key of its store; every key and password kept for it shows as not set. A Courier that
-cannot be reached keeps them until `moolakata-courier unpair` on its host deletes them. Unpair
-at once when Courier's volume or host is lost. Needs your password again when it was given over
-10 minutes ago.
+cannot be reached keeps them until it is unpaired on its page, or with
+`moolakata-courier unpair` on its host. Unpair at once when Courier's volume or host is lost.
+A Courier beside this server is not paired again on its own after an Unpair: **Pair** does
+it. Needs your password again when it was given over 10 minutes ago.
 
 ## Hosts It Reaches {#hosts-it-reaches}
 

@@ -54,7 +54,9 @@ def _get(client: httpx.Client, url: str) -> httpx.Response:
     for _ in range(REDIRECTS + 1):
         parts = urlsplit(url)
         if parts.scheme != "https" or (parts.hostname or "") not in HOSTS:
-            raise _failed("GitHub sent the download somewhere other than its own hosts.")
+            raise _failed(
+                "Not followed: GitHub sent the download somewhere other than its own hosts."
+            )
         try:
             r = client.send(client.build_request("GET", url), stream=True)
         except egress.Refused as e:
@@ -76,9 +78,9 @@ def _assets(courier, version: str) -> dict[str, int]:
         r = _get(client, API.format(version=version))
         try:
             if r.status_code == 404:
-                raise Refused("not-published", f"MoolaKata {version} is not a published release.")
+                raise Refused("not-published", f"Version {version} is not a published release.")
             if r.status_code != 200:
-                raise _failed(f"GitHub answered {r.status_code} for the release.")
+                raise _failed(f"GitHub did not give the release: it answered {r.status_code}.")
             try:
                 doc = json.loads(r.read())
             except (httpx.HTTPError, egress.TooLarge, ValueError) as e:
@@ -88,7 +90,7 @@ def _assets(courier, version: str) -> dict[str, int]:
     if not isinstance(doc, dict) or not isinstance(doc.get("assets"), list):
         raise _failed("GitHub's answer for the release is not in the shape it gives.")
     if doc.get("draft") is not False or not doc.get("published_at"):
-        raise Refused("not-published", f"MoolaKata {version} is not a published release.")
+        raise Refused("not-published", f"Version {version} is not a published release.")
     out = {}
     for a in doc["assets"]:
         if isinstance(a, dict) and isinstance(a.get("name"), str):
@@ -112,7 +114,7 @@ def _opened(courier, url: str, size: int, limit: int) -> tuple[httpx.Client, htt
         r.close()
         client.close()
         if r.status_code != 200:
-            raise _failed(f"GitHub answered {r.status_code} for the download.")
+            raise _failed(f"GitHub did not give the download: it answered {r.status_code}.")
         raise _failed("GitHub's download is not the size its release lists.")
     return client, r
 
@@ -134,17 +136,20 @@ def _release(courier, call: dict) -> Streamed:
     version, arch = call.get("version"), call.get("arch")
     if not isinstance(version, str) or not VERSION.fullmatch(version) or arch not in ARCHES:
         raise Refused(
-            "release-invalid", "A release is asked for by a published version and architecture."
+            "release-invalid",
+            "A release must be asked for by a published version and architecture.",
         )
     name = bundle_name(version, arch)
     proof = name + ".sigstore.json"
     assets = _assets(courier, version)
     if name not in assets:
-        raise Refused("not-built", f"MoolaKata {version} has no bundle for {arch}.")
+        raise Refused("not-built", f"Version {version} has no bundle for {arch}.")
     if proof not in assets:
-        raise Refused("no-attestation", f"MoolaKata {version}'s bundle has no attestation.")
+        raise Refused("no-attestation", f"Version {version} has no attestation beside its bundle.")
     if assets[name] > MAX_BUNDLE or assets[proof] > MAX_ATTESTATION:
-        raise Refused("release-too-large", "The release lists a file larger than one can be.")
+        raise Refused(
+            "release-too-large", "Too large: the release lists a file larger than one can be."
+        )
     url = lambda n: DOWNLOAD.format(version=version, name=n)  # noqa: E731
     client, r = _opened(courier, url(proof), assets[proof], MAX_ATTESTATION)
     try:

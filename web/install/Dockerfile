@@ -50,10 +50,13 @@ FROM scratch AS bundle
 COPY --from=bundle-build /out/ /
 
 FROM ${PYTHON}
+# /var/lib/moolakata-pairing: the folder it shares with the Courier beside it, where it leaves
+# a pairing code (S19.5.2), readable by Courier's account; Courier's image has it the same.
 RUN groupadd --gid 10001 moolakata \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent \
        --shell /usr/sbin/nologin moolakata \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/moolakata /var/backups/moolakata \
+    && install -d -o 10001 -g 10001 -m 0755 /var/lib/moolakata-pairing \
     && install -d -o 0 -g 0 -m 0755 /etc/moolakata
 COPY --from=build /opt/moolakata /opt/moolakata
 ENV PATH=/opt/moolakata/venv/bin:$PATH \

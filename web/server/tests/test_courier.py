@@ -38,7 +38,8 @@ def test_settings_courier_with_none_paired(server, admin_client):
 
 def test_a_pairing_code_names_this_server_and_a_secret_kept_only_as_its_hash(server, admin_client):
     made = admin_client.post("/ui/api/settings/courier/pairings").json()
-    assert made["command"] == f"docker compose exec courier moolakata-courier pair {made['code']}"
+    # No folder shared with a Courier beside it: shown, for Courier's page (S19.5.2).
+    assert made["via"] == "page"
     body = json.loads(keys.unb64(made["code"][5:]))
     assert made["code"].startswith("mkc1.") and set(body) == {"f", "c"}
     assert body["f"] == keys.own_public(server)[1]

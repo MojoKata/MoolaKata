@@ -1,6 +1,7 @@
-"""The certificate Courier serves (requirements S19.3.1, S19.5.2): made at pairing in `tls/`,
-self-signed, good for 825 days, and made again with the same key within 30 days of its end, so
-the server's pin, the SHA-256 of its public key, holds across the renewal (S19.5.3)."""
+"""The certificate Courier serves (requirements S19.3.1, S19.5.2): made at its first start in
+`tls/`, self-signed, good for 825 days, and made again with the same key within 30 days of its
+end, so the server's pin, the SHA-256 of its public key, holds across the renewal (S19.5.3). Its
+page is served with it too (S19.5.6), so it is there before any pairing."""
 
 import datetime as dt
 import hashlib
@@ -52,8 +53,20 @@ def _sign(key: ec.EllipticCurvePrivateKey, now: dt.datetime) -> x509.Certificate
     )
 
 
+def ensure(folder: Path) -> str:
+    """The certificate kept, or a new one when there is none; answers its key's fingerprint."""
+    try:
+        key = serialization.load_pem_private_key((folder / "key.pem").read_bytes(), None)
+        cert = x509.load_pem_x509_certificate((folder / "cert.pem").read_bytes())
+    except FileNotFoundError, ValueError:
+        return make(folder)
+    if key_fingerprint(key.public_key()) != key_fingerprint(cert.public_key()):
+        return make(folder)  # a stop between the two writes: made again whole
+    return key_fingerprint(cert.public_key())
+
+
 def make(folder: Path, now: dt.datetime | None = None) -> str:
-    """A new key and its certificate, at pairing; answers the key's fingerprint."""
+    """A new key and its certificate; answers the key's fingerprint."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     key = ec.generate_private_key(ec.SECP256R1())
     cert = _sign(key, now or dt.datetime.now(dt.UTC))

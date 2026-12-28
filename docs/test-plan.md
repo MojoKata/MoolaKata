@@ -78,7 +78,7 @@ descriptor) and a few of whose transactions are known. Mainnet.
 with `--platform linux/amd64,linux/arm64`.
 
 1. Load the three images; install as `operations.md` §2; start; make the key in the welcome;
-   pair Courier (`DEPLOY.md` §9.2); restart and unlock with the phrase. Passing: `/healthz` says `locked` first, `docker compose ps` shows healthy within
+   see Courier pair by itself (`DEPLOY.md` §9.2); restart and unlock with the phrase. Passing: `/healthz` says `locked` first, `docker compose ps` shows healthy within
    two minutes of the unlock, and the welcome makes the first admin.
 2. Upload a receipt photo and a statement PDF. Passing: both are read; note the seconds each
    took (S9.8.4.5 expects 3–10 s a receipt on a Pi 5).

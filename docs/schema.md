@@ -708,7 +708,7 @@ Each table's default, by the table's name:
 Two more databases follow these conventions, as one system of schemas with the server's: the
 Connector's vault (`vault.db`, requirements S18.3), whose tables `docs/connector/protocol.md`
 §8 describes, and Courier's store (`store.db`, S19.4), whose tables `docs/courier/protocol.md`
-§8 describes. Each is a SQLCipher database its own service makes, in steps of SQL numbered by
+§9 describes. Each is a SQLCipher database its own service makes, in steps of SQL numbered by
 `PRAGMA user_version`.
 
 1. **What holds.** §1's names; §2's `id`, `TEXT PRIMARY KEY` in a `WITHOUT ROWID` table with

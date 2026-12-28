@@ -6,8 +6,10 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import os
 import secrets
 from collections.abc import Callable
+from pathlib import Path
 
 from sqlalchemy import false, select
 
@@ -93,9 +95,50 @@ def peer(s, row: Courier) -> Peer:
     return Peer(client.address(s), keys.unb64(row.courierKey), row.certificate)
 
 
-def pair_code(srv, by: str) -> tuple[Courier, str]:
-    """Settings › Courier › Pair (S19.5.1): a code shown while it can be used, valid 24 hours,
-    of which only the secret's hash is kept. A code already out is withdrawn by the new one."""
+# The file in the folder shared with the Courier beside the server where a code waits for it,
+# as Courier reads it (S19.5.2).
+CODE_FILE = "code"
+
+
+def folder(srv) -> Path | None:
+    """The folder this server shares with the Courier installed beside it (S19.5.2), when it is
+    there and this account can write to it; None for a Courier installed on its own."""
+    at = srv.config.pairing_dir
+    if at is None or not at.is_dir():
+        return None
+    if not os.access(at, os.W_OK | os.X_OK):
+        log.warning("the folder shared with Courier, %s, cannot be written: pair on its page", at)
+        return None
+    return at
+
+
+def _leave(at: Path, code: str) -> None:
+    """The code left for the Courier beside the server: whole or not at all, readable by its
+    account, and by no one the folder does not let in (S19.5.2)."""
+    tmp = at / f".{CODE_FILE}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, "w") as f:
+        f.write(code + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, at / CODE_FILE)
+
+
+def withdraw(srv) -> None:
+    """The code left for the Courier beside the server taken away: once it paired, or once the
+    code expired or was withdrawn, so neither side pairs with it again (S19.5.2)."""
+    at = folder(srv)
+    if at is not None:
+        (at / CODE_FILE).unlink(missing_ok=True)
+
+
+def pair_code(srv, by: str) -> tuple[Courier, str | None]:
+    """Settings › Courier › Pair (S19.5.1): a code valid 24 hours, of which only the secret's
+    hash is kept, a code already out withdrawn by the new one. With the folder shared with the
+    Courier beside the server, it is left there and never shown (None), and the pairing it
+    makes is confirmed here (S19.5.2); else it is shown, for Courier's page."""
+    at = folder(srv)
     with srv.db.tx(unscoped="courier.manage: pair code") as s:
         own = keys.private_key(s, srv.keys.secrets, by)
         fp = keys.fingerprint(keys.raw_public(own.public_key()))
@@ -112,16 +155,41 @@ def pair_code(srv, by: str) -> tuple[Courier, str]:
             state="pairing",
             codeHash=_hash(secret),
             codeExpiresAt=clock.now() + dt.timedelta(hours=CODE_HOURS),
+            via="folder" if at is not None else "page",
             pairedById=by,
         )
         s.add(row)
         activity.record(s, "courier.pairing", actor=by, for_admins=True)
         s.flush()
+    code = encode_code(fp, secret)
+    if at is not None:
+        _leave(at, code)
     # Courier's address may be reached from now on, while the code waits (S13.5).
     from ..ui.prices import apply_egress
 
     apply_egress(srv)
-    return row, encode_code(fp, secret)
+    return row, None if at is not None else code
+
+
+def pair_at_install(srv) -> bool:
+    """A Courier installed beside the server is paired at the first start (S19.5.2): once the
+    server is unlocked with no Courier ever paired, a code is left in the folder they share,
+    and again when one left there expired unanswered. An admin's Unpair ends that: pairing
+    again is Settings › Courier › Pair. True when a code was left."""
+    if folder(srv) is None:
+        return False
+    with srv.db.read(unscoped="courier.manage: pair at install") as s:
+        rows = list(
+            s.scalars(ordered(select(Courier).where(Courier.deleted == false()), "default"))
+        )
+        # Only codes this server left itself, none ever answered, none ended by an admin.
+        mine = (r.via == "folder" and r.pairedAt is None and r.pairedById == ids.SYSTEM
+                and r.endedById in (None, ids.SYSTEM) for r in rows)  # fmt: skip
+        if not all(mine) or code_out(s) is not None:
+            return False
+    pair_code(srv, ids.SYSTEM)
+    log.info("left a pairing code for the Courier beside this server")
+    return True
 
 
 def _end(s, row: Courier, by: str, reason: str) -> None:
@@ -198,6 +266,15 @@ def poll_pairing(srv) -> bool:
             for_admins=True,
             detail={"fingerprint": keys.short(keys.fingerprint(public))},
         )
+        via, by = row.via, row.pairedById
+    if via == "folder":
+        # The code went only through the folder the two share, never shown: no one else can
+        # have answered it, so no fingerprints wait to be compared (S19.5.2).
+        withdraw(srv)
+        try:
+            confirm(srv, by)
+        except CourierError as e:
+            log.info("Courier beside this server did not take its store key yet: %s", e.code)
     return True
 
 
@@ -292,6 +369,7 @@ def unpair(srv, by: str) -> bool | None:
             r = s.get(Courier, r.id)
             if r.state != "ended":
                 _end(s, r, by, "unpaired")
+    withdraw(srv)
     return told
 
 
@@ -311,8 +389,12 @@ def check(srv, ctx=None) -> None:
     """The minute's task (S19.8): a waiting pairing finished, Courier's status read, a locked
     Courier handed its store key at once (S19.4.2), and the boxes waiting handed over
     (S19.6.2). Admins' alerts are looked at again when what they rest on changes."""
+    pair_at_install(srv)
     with srv.db.read(unscoped="courier.manage: check") as s:
-        waiting = code_out(s) is not None
+        out = code_out(s)
+        waiting, admin_waits = out is not None, out is not None and out.pairedById != ids.SYSTEM
+    if not waiting:
+        withdraw(srv)  # a code left in the folder that expired, or was withdrawn
     if waiting:
         try:
             if poll_pairing(srv):
@@ -322,13 +404,23 @@ def check(srv, ctx=None) -> None:
                 apply_egress(srv)
         except CourierError as e:
             log.info("Courier did not finish the pairing yet: %s", e.code)
-        if ctx is not None:
+        # An admin waits on a code they made; one this server left itself is looked at on
+        # the minute.
+        if ctx is not None and admin_waits:
             ctx.again(POLL_SECONDS)
     with srv.db.read(unscoped="courier.manage: check") as s:
         row = paired(s)
         if row is None:
             return
         where = peer(s, row)
+    if row.via == "folder" and row.confirmedAt is None:
+        # Confirmed here (S19.5.2), once its store key reaches it.
+        try:
+            confirm(srv, row.pairedById)
+        except CourierError as e:
+            log.info("Courier beside this server did not take its store key yet: %s", e.code)
+        with srv.db.read(unscoped="courier.manage: check") as s:
+            row = s.get(Courier, row.id)
     before = alerting(row)
     try:
         said, _ = client.call(srv, where, "status", {})

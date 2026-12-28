@@ -7,9 +7,10 @@
 # server does (its worker, in that worker's sandbox), and stops cleanly; the
 # connector starts with no vault, its page's welcome makes one, it stops cleanly, starts again
 # locked, is unlocked with its words, and stops cleanly; Courier starts locked and unpaired,
-# listening on the one address it is given, pairs with the running server from Settings ›
-# Courier's code, is unlocked by the server at the confirmation and again after a restart, and
-# reports its status, stopping cleanly each time (S19.4.2, S19.5).
+# listening on the one address it is given, pairs with the running server through the folder
+# the two share, confirmed and unlocked by the server with no one handling a code, serves its
+# page, is unlocked again after a restart, reports its status, and pairs again through the
+# folder after an Unpair and a Pair, stopping cleanly each time (S19.4.2, S19.5).
 #
 #   web/install/smoke.sh                 the host's own platform
 #   web/install/smoke.sh linux/arm64     under QEMU: docker run --privileged --rm \
@@ -28,7 +29,7 @@ PF=()
 WORK="$(mktemp -d)"
 cleanup() {
   docker rm -f mk-smoke mkc-smoke mkcr-smoke >/dev/null 2>&1 || true
-  docker volume rm -f mkc-smoke mkcr-smoke >/dev/null 2>&1 || true
+  docker volume rm -f mkc-smoke mkcr-smoke mkpair-smoke >/dev/null 2>&1 || true
   docker network rm mk-smoke >/dev/null 2>&1 || true
   # The server's files belong to uid 10001: removed as root, inside a container.
   docker run --rm --user 0:0 -v "$WORK:/w" --entrypoint sh "moolakata:$TAG" -c 'rm -rf /w/*' >/dev/null 2>&1 || true
@@ -78,7 +79,9 @@ docker run --rm "${PF[@]}" "${LOCKED[@]}" "${SOCK[@]}" "${MOUNTS[@]}" "moolakata
 set -e
 rm -f "$WORK/data/keyring"
 echo "== the server: new, uninitialized; the welcome makes its key and its first admin"
+# With the folder it shares with Courier, as the compose files give it (S19.5.2).
 docker run -d --name mk-smoke "${PF[@]}" "${LOCKED[@]}" "${SOCK[@]}" "${MOUNTS[@]}" \
+  -v mkpair-smoke:/var/lib/moolakata-pairing \
   --network mk-smoke -p 127.0.0.1:37399:37373 "moolakata:$TAG" >/dev/null
 wait_for uninitialized 240
 echo "   uninitialized after ${i}s"
@@ -165,11 +168,13 @@ finally:
 from moolakata.sandbox import landlock_abi; assert landlock_abi() < 1' \
   || { echo "FAILED: Landlock is offered but the server says its reader is not kept out"; exit 1; }
 
-echo "== Courier: locked and unpaired at its start; paired from Settings › Courier, unlocked by the server"
+echo "== Courier: locked and unpaired at its start; paired by the server through their folder"
 docker volume create mkcr-smoke >/dev/null
-# As the compose files run it (S19.3.1, S19.3.2): its own volume, its socket on a tmpfs of its
-# account, and its one address, by the name Settings › Courier calls it at by default.
-CR=(-v mkcr-smoke:/var/lib/moolakata-courier --tmpfs /run/moolakata-courier:uid=10003,gid=10003,mode=0700
+# As the compose files run it (S19.3.1, S19.3.2): its own volume, the folder it shares with the
+# server read only, its socket on a tmpfs of its account, and its one address, by the name
+# Settings › Courier calls it at by default.
+CR=(-v mkcr-smoke:/var/lib/moolakata-courier -v mkpair-smoke:/var/lib/moolakata-pairing:ro
+    --tmpfs /run/moolakata-courier:uid=10003,gid=10003,mode=0700
     --network mk-smoke --network-alias courier --ip "$COURIER_IP" -e "MOOLAKATA_COURIER_HOST=$COURIER_IP")
 courier_up() {
   docker run -d --name mkcr-smoke "${PF[@]}" "${LOCKED[@]}" "${CR[@]}" "moolakata-courier:$TAG" >/dev/null
@@ -186,6 +191,7 @@ courier_stop() {
 # Read whole before it is looked at: under pipefail a reader that stops early (head, grep -q)
 # fails the pipe when the writer still has lines to give it.
 courier_state() { docker exec mkcr-smoke moolakata-courier status | sed -n '1s/.*: //p'; }
+courier_fingerprint() { docker exec mkcr-smoke moolakata-courier status | sed -n 's/^  fingerprint: //p'; }
 # Whether Courier's log, or its status, holds this text.
 courier_logged() { local log; log="$(docker logs mkcr-smoke 2>&1)"; [[ "$log" == *"$1"* ]]; }
 courier_says() { local said; said="$(docker exec mkcr-smoke moolakata-courier status)"; [[ "$said" == *"$1"* ]]; }
@@ -193,35 +199,44 @@ courier_says() { local said; said="$(docker exec mkcr-smoke moolakata-courier st
 courier_view() {
   get /ui/api/settings/courier | python3 -c 'import json, sys
 v = json.load(sys.stdin)
-print(v["state"], "locked" if v["locked"] else "unlocked", v["fingerprint"] or "-", v["courierVersion"] or "-")'
+print(v["state"], v["via"] or "-", "locked" if v["locked"] else "unlocked", v["fingerprint"] or "-",
+      v["courierVersion"] or "-")'
+}
+# Until Settings › Courier shows Courier paired beside the server, unlocked, with the fingerprint
+# Courier itself names, at most this many seconds.
+paired_beside() {
+  for i in $(seq 1 "$1"); do
+    SHOWN="$(courier_fingerprint)"
+    VIEW="$(courier_view)"
+    [[ -n "$SHOWN" && "$VIEW" == "paired folder unlocked $SHOWN "* ]] && return 0
+    sleep 1
+  done
+  echo "FAILED: Settings › Courier shows $VIEW, Courier ${SHOWN:-no fingerprint}"
+  docker logs mk-smoke 2>&1 | tail -20; docker logs mkcr-smoke 2>&1 | tail -20; exit 1
 }
 apost() { curl -s -o "$WORK/answer" -w '%{http_code}' -X POST -H "Cookie: $SESSION" "${JSON[@]}" "$URL$1"; }
 courier_up
-[[ "$(courier_state)" == "unpaired, locked" ]] || { echo "FAILED: Courier started $(courier_state)"; exit 1; }
+[[ "$(courier_state)" == "unpaired, locked" ]] || [[ "$(courier_state)" == "waiting, locked" ]] \
+  || { echo "FAILED: Courier started $(courier_state)"; exit 1; }
 echo "   started unpaired and locked"
-# Pair and Confirm ask for the password given within ten minutes (S13.7.2): signed in again.
-signin
-code="$(apost /ui/api/settings/courier/pairings)"
-[[ "$code" == 201 ]] || { echo "FAILED: Pair answered $code: $(cat "$WORK/answer")"; exit 1; }
-CODE="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["code"])' "$WORK/answer")"
-SHOWN="$(docker exec mkcr-smoke moolakata-courier pair "$CODE" | sed -n 's/^Courier.s fingerprint: //p')"
-[[ -n "$SHOWN" ]] || { echo "FAILED: pair printed no fingerprint"; exit 1; }
-# The server calls Courier's address every 15 seconds while its code waits (S19.5.2).
-for i in $(seq 1 90); do
-  VIEW="$(courier_view)"
-  [[ "$VIEW" == "paired locked $SHOWN "* ]] && break
-  sleep 1
-done
-[[ "$VIEW" == "paired locked $SHOWN "* ]] || {
-  echo "FAILED: Settings › Courier shows $VIEW, not $SHOWN"; docker logs mk-smoke 2>&1 | tail -20; exit 1; }
-echo "   paired after ${i}s, fingerprint $SHOWN on both sides"
 courier_logged "listening on $COURIER_IP:37376" \
   || { echo "FAILED: Courier does not listen on its one address"; docker logs mkcr-smoke; exit 1; }
-code="$(apost /ui/api/settings/courier/confirm)"
-[[ "$code" == 200 ]] || { echo "FAILED: Confirm answered $code: $(cat "$WORK/answer")"; exit 1; }
-[[ "$(courier_state)" == "paired, unlocked" ]] || { echo "FAILED: confirmed, Courier is $(courier_state)"; exit 1; }
-[[ "$(courier_view)" == "paired unlocked $SHOWN "* ]] || { echo "FAILED: Settings › Courier shows $(courier_view)"; exit 1; }
-echo "   confirmed: its store made and unlocked"
+# The server, unlocked with no Courier ever paired, leaves a code in their folder at its minute's
+# check; Courier takes it, and the next check pairs them and confirms it (S19.5.2).
+paired_beside 200
+[[ "$(courier_state)" == "paired, unlocked" ]] || { echo "FAILED: Courier is $(courier_state)"; exit 1; }
+docker exec mk-smoke test ! -e /var/lib/moolakata-pairing/code \
+  || { echo "FAILED: the code is still in the folder once used"; exit 1; }
+echo "   paired beside the server after ${i}s and confirmed by it, fingerprint $SHOWN on both sides"
+# Its page, on the same address as the server's calls, for a Courier installed on its own.
+docker exec mkcr-smoke python -c '
+import ssl, sys, urllib.request
+ctx = ssl._create_unverified_context()
+with urllib.request.urlopen(f"https://{sys.argv[1]}:37376/", context=ctx, timeout=10) as r:
+    text = r.read().decode()
+    assert r.status == 200 and "<h2>Courier</h2>" in text and "MoolaKata" not in text, text[:300]' \
+  "$COURIER_IP" || { echo "FAILED: its page"; exit 1; }
+echo "   its page answers on its address"
 courier_stop
 echo "== Courier: locked after a restart, unlocked by the server's next status call"
 courier_up
@@ -242,11 +257,24 @@ courier_says "  server: " \
 # down the unlock it made.
 for i in $(seq 1 20); do
   VIEW="$(courier_view)"
-  [[ "$VIEW" == "paired unlocked $SHOWN $VERSION" ]] && break
+  [[ "$VIEW" == "paired folder unlocked $SHOWN $VERSION" ]] && break
   sleep 1
 done
-[[ "$VIEW" == "paired unlocked $SHOWN $VERSION" ]] || { echo "FAILED: Settings › Courier shows $VIEW"; exit 1; }
+[[ "$VIEW" == "paired folder unlocked $SHOWN $VERSION" ]] || { echo "FAILED: Settings › Courier shows $VIEW"; exit 1; }
 echo "   its status read by the server: version $VERSION"
+echo "== Courier: unpaired from Settings › Courier, then paired again by Pair, through the folder"
+# Unpair and Pair ask for the password given within ten minutes (S13.7.2): signed in again.
+signin
+code="$(apost /ui/api/settings/courier/unpair)"
+[[ "$code" == 200 ]] || { echo "FAILED: Unpair answered $code: $(cat "$WORK/answer")"; exit 1; }
+[[ "$(courier_state)" == "unpaired, locked" ]] || { echo "FAILED: unpaired, Courier is $(courier_state)"; exit 1; }
+code="$(apost /ui/api/settings/courier/pairings)"
+[[ "$code" == 201 ]] || { echo "FAILED: Pair answered $code: $(cat "$WORK/answer")"; exit 1; }
+python3 -c 'import json, sys; a = json.load(open(sys.argv[1])); assert a["code"] is None and a["via"] == "folder", a' \
+  "$WORK/answer" || { echo "FAILED: Pair showed a code: $(cat "$WORK/answer")"; exit 1; }
+# The server calls Courier's address every 15 seconds while an admin's code waits (S19.5.2).
+paired_beside 90
+echo "   paired again after ${i}s, the code never shown"
 courier_stop
 docker stop -t 10 mk-smoke >/dev/null
 [[ "$(docker inspect mk-smoke --format '{{.State.ExitCode}}')" == 0 ]] || { echo "FAILED: unclean stop"; exit 1; }
