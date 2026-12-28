@@ -2,8 +2,8 @@
 
 One screen with a section list on the left, **General first** and selected when Settings opens.
 Each section has its own help guide. In the order below, except Storage (17), which follows
-Backups, Connector (18), which follows Linked servers, Courier (20), which follows Connector,
-and Bitcoin models (19), which follows Tax tables; 15 is not a section:
+Backups, Connector (18), which follows Linked servers, and Bitcoin models (19), which follows Tax
+tables; 15 is not a section:
 
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a color; shown at the top of the sidebar here, and sent to linked servers,
@@ -169,12 +169,3 @@ and Bitcoin models (19), which follows Tax tables; 15 is not a section:
     beside it, and setting it back to the shipped value removes the correction. A coefficient
     is any number; a target is an amount above zero, and a model's bear is below its base, and
     its base below its bull, refused at Save.
-20. **Courier** (S19.9): pairing with MoolaKata Courier (**The server reaches Courier at**, its
-    address, `https://courier:37376` when empty, S19.5.1; **Pair**, whose code shows while it
-    can be used, and beside a Courier paired now, until it pairs another; Courier's
-    fingerprint, its version and the protocol it speaks; **Confirm** once the fingerprints
-    were compared, who confirmed and when; **Unpair**), its state (*paired · unlocked*,
-    *locked*, *not heard from since 9:40 PM*) and when it was last heard from, and **the
-    hosts it reaches**, gathered from each source's settings, each with the section that
-    sets it, its last call and outcome. With no Courier paired, the section says what waits
-    for one: prices, wallets, email and downloads (S19.10.3).

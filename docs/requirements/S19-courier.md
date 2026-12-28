@@ -161,7 +161,7 @@ takes back only a plain answer it checks.
       and pair it again (S19.5).
 5. **Pairing with the server**, once, as the Connector is paired (S18.4).
    1. An admin sets **The server reaches Courier at** in Settings › Courier
-      (`https://courier:37376` by default, the compose files' name, S16.20) and chooses
+      (`https://courier:37376` by default, the compose files' name, S19.9) and chooses
       **Pair** (the password again), which shows a one-time **pairing code** in the form of a
       link code (`mkc1.`, `docs/link-protocol.md` §4.1): the fingerprint of the server's link
       key and a one-time secret, valid 24 hours, of which the server keeps only the secret's
@@ -283,7 +283,7 @@ takes back only a plain answer it checks.
       attestation itself proves (S11.10.5), never Courier's word.
 8. **Status and alerts.** Every minute while the server is unlocked, the server asks Courier
    for its status. Courier's signed answer says whether it is locked, its version and the
-   protocol it speaks, and each job's last call and outcome. The server shows it (S16.20) and
+   protocol it speaks, and each job's last call and outcome. The server shows it (S19.9) and
    alerts admins (S12.11):
    1. **Courier is locked**: its store did not open with its key (S19.4.3), or it is still
       locked five minutes after the server handed the key;
@@ -293,8 +293,9 @@ takes back only a plain answer it checks.
    A job's own failures raise their source's alerts as they do without Courier: a price
    source, the explorer or node, email that cannot be sent, a release that could not be
    fetched (S12.11.1), each naming Courier when it is Courier that could not be reached.
-9. **Settings › Courier** (S16.20): pairing (**The server reaches Courier at**; **Pair**, whose
-   code shows while it can be used; Courier's fingerprint, its version and the protocol it
+9. **Settings › Courier**, a section of Settings (S16) after Connector: pairing (**The server
+   reaches Courier at**; **Pair**, whose code shows while it can be used, and beside a Courier
+   paired now until it pairs another; Courier's fingerprint, its version and the protocol it
    speaks; **Confirm** once the fingerprints were compared, who confirmed and when;
    **Unpair**), its state (*paired · unlocked*, *locked*, *not heard from since 9:40 PM*),
    when it was last heard from, and **the hosts it reaches**, gathered from each source's
