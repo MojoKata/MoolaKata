@@ -1,6 +1,6 @@
-"""Background tasks' schedules and provider limits (requirements S13.4): a daily task is due at
-its time of day in its own time zone, whatever the machine's; the provider limits are one set
-for every run, and a wait on them ends when the server stops, however short."""
+"""Background tasks' schedules (requirements S13.4): a daily task is due at its time of day in
+its own time zone, whatever the machine's. A provider's limits are Courier's (S19.7.1), and
+what they hold back is tested with the prices' rounds (test_prices_courier.py)."""
 
 import datetime as dt
 import threading
@@ -11,10 +11,6 @@ import pytest
 from moolakata.tasks import (
     Daily,
     Every,
-    Later,
-    ProviderLimits,
-    Stopping,
-    TaskContext,
     TaskRun,
     Tasks,
 )
@@ -51,49 +47,6 @@ def test_a_daily_task_never_run_is_due_at_its_latest_time_at_or_before_start():
     assert at(8, "UTC").next_due(None, started) == dt.datetime(2026, 9, 2, 8, tzinfo=dt.UTC)
     assert at(18, "UTC").next_due(None, started) == dt.datetime(2026, 9, 1, 18, tzinfo=dt.UTC)
     assert at(15, "UTC").next_due(None, started) == started
-
-
-def test_a_provider_without_limits_is_called_at_once():
-    limits = ProviderLimits(clock=lambda: 0.0)
-    assert limits.delay("unlimited") == 0
-    limits.acquire("unlimited", threading.Event())
-
-
-def test_a_wait_on_a_providers_limits_ends_when_the_server_stops_however_short():
-    """S13.4: a task waiting on its provider's limits stops with the server, even for a wait
-    under a second; past LONGEST_WAIT it ends at once with Later."""
-    clock = [0.0]
-    limits = ProviderLimits(clock=lambda: clock[0])
-    limits.set("massive", [(1, 60)])
-    stop = threading.Event()
-    ctx = TaskContext("prices", stop, limits)
-    ctx.wait_for("massive")  # the first call, at once
-    stop.set()
-    clock[0] = 59.5  # half a second left in the window
-    with pytest.raises(Stopping):
-        ctx.wait_for("massive")
-
-
-def test_the_calls_one_run_makes_count_against_the_next_runs_limits():
-    """S13.4: every run of every task waits on the same provider limits, so a provider's
-    hourly call made by one run holds the next past the longest wait (Later)."""
-    ended = threading.Semaphore(0)
-    tasks = Tasks(record=lambda name, run: ended.release())
-
-    def body(ctx):
-        ctx.limits.set("tiingo", [(1, 3600)])
-        ctx.wait_for("tiingo")
-
-    tasks.register("prices", body, None)
-    try:
-        for _ in range(2):
-            tasks.run_now("prices")
-            tasks.tick()
-            assert ended.acquire(timeout=30)
-        assert tasks.status()["prices"]["lastError"] == Later.__name__
-        assert tasks.limits.delay("tiingo") > 3000
-    finally:
-        tasks.stop()
 
 
 def test_a_task_registered_with_its_last_run_shows_it_and_is_due_from_it():

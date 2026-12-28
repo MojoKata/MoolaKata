@@ -26,11 +26,12 @@
       that finds it no longer held or watched, or has no source to ask; a source that fails leaves it as it was. An option's ticker
       and a metal's proxy are MoolaKata's own and never recorded.
    3. **Settings › Prices** lists the sources added, in the order they were added, each with
-      its classes, whether it is enabled, its key (a key is sealed in the browser for
-      Courier, which keeps it bound to the source's host, S19.6: *set*, with when, by whom and
-      the one host it is sealed for; *waiting* until Courier takes it; *refused* when Courier
-      could not open it or holds a newer one), its order of preference per class, its last run
-      and its last error, and
+      its classes, whether it is enabled, its key (a key, as the source gives it: 8 to 200
+      characters with no spaces, is sealed in the browser for Courier, which checks that shape
+      again when it opens it and keeps it bound to the source's host, S19.6: *set*, with when,
+      by whom and the one host it is sealed for; *waiting* until Courier takes it; *refused*
+      when Courier could not open it, found it not in a key's shape or holds a newer one), its
+      order of preference per class, its last run and its last error, and
       below them **Symbols No Source Knows**
       (S4.2.2): each symbol priced for an account the admin can see (what it holds, an open
       option's underlying or deliverable parts, a spot metal's spot) or as a benchmark, its
@@ -38,7 +39,10 @@
       symbol on the admin's own Watchlist is named too; another user's is counted.
       **Add source** picks from every source MoolaKata ships. A source added comes last in
       the order of preference of each class it serves, and first for a class no other source
-      serves. A source that needs a key can't be enabled without one. A new server enables no
+      serves. A source that needs a key can't be enabled without one. **Set Key** is refused at
+      its Save for a key Courier finds not in a key's shape, in the words the browser's own
+      check uses. A source removed takes its key with it: Courier is told to forget it once
+      the save commits (S19.6.3). A new server enables no
       source (R3.5): the welcome offers the ones that need no key, each off until the admin
       turns it on (S12.14.1). Until
       a source that fetches is enabled, nothing is priced: the header's price status reads

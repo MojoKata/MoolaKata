@@ -15,7 +15,7 @@ import time
 
 import pytest
 from calling import Server, seal
-from moolakata_courier import egress
+from moolakata_courier import egress, store
 from moolakata_courier.core import Courier
 from moolakata_courier.jobs import mail
 
@@ -354,7 +354,10 @@ def test_past_200_in_a_rolling_day_it_answers_try_again_and_sends_nothing(mailer
     start = dt.datetime.fromtimestamp(clock.t, dt.UTC)
     for n in range(200):
         at = (start - dt.timedelta(hours=23) + dt.timedelta(seconds=n)).isoformat()
-        c.store.write("INSERT INTO mail_sent VALUES (?, ?, ?)", (f"Email_{n}", at, "250 ok"))
+        c.store.write(
+            "INSERT INTO MailSent VALUES (?, ?, ?, ?)",
+            (store.new_id("MlSnt"), f"Email_{n}", at, "250 ok"),
+        )
     out = call(c, server, clock, port=port)[1]
     assert out["result"] == "try-again" and out["capped"] is True and out["every"] is True
     assert "daily send cap of 200 messages" in out["why"] and smtp.messages == []

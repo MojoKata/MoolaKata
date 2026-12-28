@@ -233,17 +233,23 @@ takes back only a plain answer it checks.
       field of the same section (the node's password beside the node's address) is sealed at
       that section's **Save**, for the host the save names, and carried in it, so the host and
       the credential change together or not at all; one bound to a fixed host (a price source's
-      key) is sent on its own. The server stores the box, which it cannot open, and hands it to Courier at its next call (`credential`). Courier
-      opens it, refuses one older than the credential it holds for that setting, files it in
-      the store bound to its host, and answers which box it took (by its time); the server
-      then deletes the box, and the section shows the credential *set*, with when, by whom and
-      for which host. A box waits while Courier is locked or out of reach, and the section
+      key) is sent on its own. The server stores the box, which it cannot open, and hands it to
+      Courier at once while Courier is unlocked, else at its next call (`credential`). Courier
+      opens it, refuses one older than the credential it holds for that setting, and a price
+      source's key not in a key's shape (8 to 200 characters with no spaces, the browser's own
+      check, S4.2.3), which the key's dialog then refuses at its Save in the browser's words;
+      it files the credential in the store bound to its host, and answers which box it took
+      (by its time); the server then deletes the box, and the section shows the credential
+      *set*, with when, by whom and for which host. A box waits while Courier is locked or out of reach, and the section
       says so (*Waiting for Courier*).
    3. **Bound to one host.** Courier sends a credential to the host it was filed for, and
       nowhere else. A job that names another host for that setting gets no credential: Courier
       answers `needs-credential` naming both hosts, and the section shows *set for
       smtp.old.example: enter it again for smtp.new.example*. Changing a host in Settings
-      clears its credential and asks for it again for the new host (S16.2, S16.7).
+      clears its credential and asks for it again for the new host (S16.2, S16.7), and
+      removing a price source takes its key with it (S4.2.3): either way Courier is told to
+      forget the credential once the save commits, and one out of reach then forgets it at
+      the next status check, which finds no section naming its host (S19.8).
    4. **Never shown**: no answer of Courier's carries a credential, none is written to its
       log, and the server never sends one back to a browser.
 7. **The jobs**: each is one signed call from the server and Courier's signed answer, in one

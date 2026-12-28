@@ -36,6 +36,7 @@ from .. import egress
 from .. import mail_templates as templates
 from ..calls import Call, register
 from ..signing import Refused
+from ..store import new_id
 
 log = logging.getLogger("moolakata.courier.mail")
 
@@ -276,8 +277,8 @@ def _now(c) -> dt.datetime:
 
 def _window(c, now: dt.datetime) -> list[tuple]:
     """The emails sent in the rolling day, oldest first; those before it forgotten."""
-    c.store.write("DELETE FROM mail_sent WHERE sentAt <= ?", ((now - DAY).isoformat(),))
-    return c.store.rows("SELECT id, sentAt, reply FROM mail_sent ORDER BY sentAt, id")
+    c.store.write("DELETE FROM MailSent WHERE sentAt <= ?", ((now - DAY).isoformat(),))
+    return c.store.rows("SELECT emailId, sentAt, reply FROM MailSent ORDER BY sentAt, emailId")
 
 
 def limits(c) -> dict:
@@ -383,8 +384,10 @@ def run(c, call: dict) -> dict:
         out = send(c.guard, m, password)
     if out["result"] == "sent":
         c.store.write(
-            "INSERT OR REPLACE INTO mail_sent (id, sentAt, reply) VALUES (?, ?, ?)",
-            (m.id, now.isoformat(), out.get("reply")),
+            "INSERT INTO MailSent (id, emailId, sentAt, reply) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (emailId) DO UPDATE SET sentAt = excluded.sentAt, "
+            "reply = excluded.reply",
+            (new_id("MlSnt"), m.id, now.isoformat(), out.get("reply")),
         )
         _logged(c, now, m)
     elif out["result"] == "try-again":

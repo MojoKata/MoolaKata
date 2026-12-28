@@ -101,13 +101,11 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
     assert r.json()["code"] == "box-invalid"
     r = admin_client.post("/ui/api/settings/courier/credentials/nothing", json=body)
     assert r.status_code == 404
+    # An unlocked Courier is handed the box in the same request.
     r = admin_client.post(url, json=body)
     assert r.status_code == 200, r.text
-    assert r.json()["credentials"][0]["waiting"] is True
     assert "hunter22" not in r.text
-    manage.check(server)
-    view = admin_client.get("/ui/api/settings/courier").json()
-    cred = view["credentials"][0]
+    cred = r.json()["credentials"][0]
     assert cred["waiting"] is False and cred["setAt"] and cred["host"] == "smtp.fastmail.com"
     assert courier.store.credential("smtpPassword").value == "hunter22"
     # A box sealed for another Courier is refused, and the section says so.
@@ -115,10 +113,21 @@ def test_courier_pairs_confirms_unlocks_takes_a_credential_and_unpairs(
 
     elsewhere = X25519PrivateKey.generate().public_key().public_bytes_raw()
     other = seal(elsewhere, "smtpPassword", "smtp.fastmail.com", "x", iso)
-    admin_client.post(url, json={**body, "box": other})
-    manage.check(server)
+    assert admin_client.post(url, json={**body, "box": other}).status_code == 200
     cred = admin_client.get("/ui/api/settings/courier").json()["credentials"][0]
     assert cred["problem"] == "box-unopened" and cred["waiting"] is False
+    # A box for a locked Courier waits for the check that unlocks it.
+    courier.lock()
+    with server.db.tx(unscoped="test") as s:
+        manage.paired(s).locked = True  # as its last status said
+    later = (sealed_at + dt.timedelta(minutes=1)).isoformat()
+    box = seal(sealing, "smtpPassword", "smtp.fastmail.com", "hunter23", later)
+    r = admin_client.post(url, json={**body, "box": box, "sealedAt": later})
+    assert r.status_code == 200 and r.json()["credentials"][0]["waiting"] is True
+    manage.check(server)
+    cred = admin_client.get("/ui/api/settings/courier").json()["credentials"][0]
+    assert cred["waiting"] is False and cred["problem"] is None
+    assert courier.store.credential("smtpPassword").value == "hunter23"
 
     # Unpair: Courier is told, and the server forgets its keys and credentials (S19.5.5).
     r = admin_client.post("/ui/api/settings/courier/unpair")

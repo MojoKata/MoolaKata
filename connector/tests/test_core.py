@@ -1122,7 +1122,7 @@ def test_a_copy_of_the_volume_without_the_words_opens_nothing(tmp_path):
     # Only the words open it: the key is HKDF-SHA256 of their 128 bits, given raw (S18.3.1).
     db = sqlcipher3.connect(str(copy / "vault.db"))
     db.execute(f"PRAGMA key = \"x'{vault.raw_key(key).hex()}'\"")
-    assert db.execute("SELECT connection, host FROM credential").fetchall() == [
+    assert db.execute("SELECT connectionId, host FROM ConnectionCredential").fetchall() == [
         ("Conn_1", "ofx.cu.example")
     ]
     db.close()
@@ -1175,7 +1175,7 @@ def test_the_vault_is_made_whole_with_its_own_mode_and_its_schema_numbered(tmp_p
 
     assert schema() == len(vault.MIGRATIONS)
     # An older connector's: none of its migrations run yet.
-    schema(0, "DROP TABLE credential; DROP TABLE pairing_key;")
+    schema(0, "DROP TABLE ConnectionCredential; DROP TABLE PairingKey;")
     phrase = " ".join(words.to_words(key))
     v.unlock(phrase)
     assert schema() == len(vault.MIGRATIONS) and v.ids() == []

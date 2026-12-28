@@ -2,7 +2,8 @@
 
 These conventions apply to the main database and to every linked copy (requirements S11.9,
 S14.1). The tables are declared with SQLAlchemy Core in
-`web/server/src/moolakata/store/tables/` (requirements S17.1).
+`web/server/src/moolakata/store/tables/` (requirements S17.1). The Connector's vault and
+Courier's store follow them too, as one system of schemas with the server's (§10).
 
 ## 1. Naming
 
@@ -120,7 +121,9 @@ Transaction ID: Txn_01k7ab4vstfggspkjt3my8wzr2
 
 Each row is a table's: its prefix, its name and what it holds. Tables for many-to-many
 relationships have no prefix (§1.2), so they are not listed. The table is sorted by prefix,
-and each prefix is unique.
+and each prefix is unique. The Connector's vault's and Courier's store's tables are listed
+here too (§10), each description naming its database, so a prefix is unique across all three
+and any id names its table and the database it is in.
 
 | Prefix | Table            | Description                                                                                           |
 |--------|------------------|-------------------------------------------------------------------------------------------------------|
@@ -140,6 +143,7 @@ and each prefix is unique.
 | BdgVw  | BudgetReviewViewer | A reviewed month's figures as one person the budget is shared with saw them then.   |
 | Bdgt   | Budget           | A user's plan per category over chosen accounts; shared with a group for a household.                 |
 | Cat    | Category         | A budget category given to bank transactions.                                                         |
+| CnCrd  | ConnectionCredential | In the Connector's vault: a Connection's credentials, the host they are bound to, when sealed (S18.7). |
 | Cnctr  | Connector        | The MoolaKata Connector paired with this server: its public keys, its reports' state (S18.4).         |
 | CntAc  | CountedAccount   | Whether a user counts an account shared with them in their own totals.                                |
 | Cntrb  | Contribution     | Who a deposit into a 529 came from, and whether it is a five-year election.                           |
@@ -147,6 +151,7 @@ and each prefix is unique.
 | CorpA  | CorporateAction  | A split, symbol change, spin-off or merger of a holding, the transactions it makes named by it.       |
 | Cour   | Courier          | The MoolaKata Courier paired with this server: its public keys, certificate pin and status (S19.5).   |
 | CrCrd  | CourierCredential | A credential for Courier: its setting, bound host, and its sealed box until Courier takes it (S19.6). |
+| Crdnl  | Credential       | In Courier's store: a credential by its setting, the host it is bound to, who set it and when (S19.6). |
 | Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
 | Email  | QueuedEmail      | An email in the outbox (S16.2), as Courier's template and its values (S19.7.3): waiting, with its tries, until Courier sends it (sent) or it is refused or its link expires, or, with no link, a day passes (failed); sent and failed ones are kept a week, without their values. |
@@ -177,6 +182,7 @@ and each prefix is unique.
 | Lyout  | StatementLayout  | What statement import learned of an institution's layout: section signs, lines to skip.               |
 | Map    | ImportMapping    | A saved column mapping for one institution's CSV files.                                               |
 | MdlFg  | ModelFigure      | An admin's correction of a bitcoin model's shipped figure, kept once (S16.19).                        |
+| MlSnt  | MailSent         | In Courier's store: an email sent in the last day, by the server's id of it, with its reply (S19.7.3). |
 | OTTkn  | OneTimeToken     | An emailed link's token, as its hash: an invitation, a reset, an email change.                        |
 | OptCt  | OptionContract   | An option's contract: underlying, call or put, strike, expiry, multiplier, root and deliverable.      |
 | Orgzn  | Organization     | An organization given to: its EIN, whether gifts to it are deductible, causes, pledges.               |
@@ -185,8 +191,10 @@ and each prefix is unique.
 | PjShr  | ProjectionShare  | A grant of a projection to a user or a group, at an access class.                                     |
 | PnShr  | PersonShare      | A grant of a private person to a user or a group, at an access class.                                 |
 | Portf  | Portfolio        | A named set of accounts, or parts of them, charted as one.                                            |
+| PrKey  | PairingKey       | In the Connector's vault: the private half of the pairing's action key or sealing key (S18.4).        |
 | Price  | Price            | One instrument's close on one market day, from a source, kept for ever.                               |
 | Prjct  | Projection       | How money will grow toward a goal; an active one is tracked against its baseline.                     |
+| PvCal  | ProviderCall     | In Courier's store: one call a price provider made, kept for its longest limit's window (S19.7.1).    |
 | Pyoff  | PayoffPlan       | A saved overpayment plan for a loan; one may be the plan being followed.                              |
 | QExpn  | QualifiedExpense | A qualified education expense a 529's withdrawals are matched with.                                   |
 | Quote  | Quote            | A watched instrument's latest intraday quote, with its time and delay: replaced by the next.          |
@@ -203,6 +211,7 @@ and each prefix is unique.
 | Sessn  | Session          | A signed-in browser's session, its token kept as a hash.                                              |
 | Setng  | Setting          | One setting an admin saved, by its key; a key with none stands at its default.                        |
 | Sgnup  | SignupRequest    | A person's request for an account, from confirming the email to an admin's decision.                  |
+| SlKey  | SealingKey       | In Courier's store: the sealing key's private half, the one thing that opens a sealed box (S19.6).    |
 | Split  | Split            | A part of a transaction's amount given its own category.                                              |
 | Src    | PriceSource      | A source of daily prices: its name, whether it is on, and its order per class.                        |
 | StLeg  | StrategyLeg      | An instrument held as part of a strategy: an option leg, or shares with their quantity.               |
@@ -320,6 +329,10 @@ A test fails when:
    from what its declaration makes now, or an access view lacks the seven columns of §7.2.
 6. a table neither carries the data version's three triggers (§8) as its declaration makes
    them nor declares why it is not an input, or a trigger is left that no declaration makes.
+7. a table of the Connector's vault or Courier's store, as its own code makes it, breaks §1,
+   lacks §2's `id` (its `TEXT PRIMARY KEY`, `WITHOUT ROWID` and the `CHECK` on its form),
+   has no row in §3 or another prefix than its row's, or is not among §10's tables for its
+   database; or §10 names a table its database lacks, or one the server's database has.
 
 ## 6. Ended records
 
@@ -689,3 +702,34 @@ Each table's default, by the table's name:
 | WalletKey             | `createdAt`, `id`                           |
 | WashSale              | `createdAt`, `id`                           |
 | WatchedInstrument     | `createdAt`, `id`                           |
+
+## 10. The Connector's vault and Courier's store
+
+Two more databases follow these conventions, as one system of schemas with the server's: the
+Connector's vault (`vault.db`, requirements S18.3), whose tables `docs/connector/protocol.md`
+§8 describes, and Courier's store (`store.db`, S19.4), whose tables `docs/courier/protocol.md`
+§8 describes. Each is a SQLCipher database its own service makes, in steps of SQL numbered by
+`PRAGMA user_version`.
+
+1. **What holds.** §1's names; §2's `id`, `TEXT PRIMARY KEY` in a `WITHOUT ROWID` table with
+   the `CHECK` on its form, made by the service itself, which imports nothing of the server's;
+   and §3's prefixes, unique across the three databases. A key the code looks a row up by (a
+   Connection's id, a setting, an email's id, a provider) is a column of its own beside the
+   `id`, `UNIQUE` where it names one row. A column naming a row of the server's ends in `Id`
+   as a foreign key does (`connectionId`, `emailId`, `setById`), with no constraint: the row
+   is in another database.
+2. **What does not.** The rest is the server's alone. Their rows carry no record fields (§2's
+   `version`, `createdAt` and `updatedAt`), only the times their requirements name (`sealedAt`,
+   `filedAt`, `sentAt`). Nothing is soft-deleted (§4): a credential replaced or forgotten is
+   gone, as a secret's old ciphertext is (§4.4.2), and what a provider's limits and the daily
+   send cap count are counters (§4.4.4). Only their own service reads them, so they have no
+   access views (§7) and no data version (§8); a query that lists rows names its order, ending
+   on a unique column (§9.3).
+3. **Their tables**, each name unique across the three databases:
+
+   | Database | Tables |
+   |---|---|
+   | `vault.db` | `ConnectionCredential`, `PairingKey` |
+   | `store.db` | `Credential`, `MailSent`, `ProviderCall`, `SealingKey` |
+
+   Each service's tests open a new vault or store and hold its tables to this section (§5.7).

@@ -249,6 +249,43 @@ def test_credentials_are_filed_bound_to_their_host_and_never_answered(courier):
     assert courier.store.credential("smtpPassword") is None
 
 
+@pytest.mark.parametrize(
+    ("value", "code"),
+    [
+        ("k" * 7, "key-invalid"),
+        ("k" * 8, None),
+        ("k" * 200, None),
+        ("k" * 201, "key-invalid"),
+        ("k-123 456", "key-invalid"),
+        ("k-123\n456", "key-invalid"),
+        ("k-1234\u20035", "key-invalid"),  # an em space
+    ],
+)
+def test_a_price_sources_key_is_checked_for_a_keys_shape_when_its_box_is_opened(
+    courier, value, code
+):
+    """S4.2.3, S19.6.2: a key as a source gives one, 8 to 200 characters with no space of any
+    kind, the browser's rule, checked again where the box opens; any other setting's value is
+    not held to it."""
+    server = Server()
+    server.paired(courier)
+    sealing = courier.store.sealing().public_key().public_bytes_raw()
+    at = "2026-12-27T21:00:00+00:00"
+    for setting, held_to_it in (("priceKey:tiingo", True), ("smtpPassword", False)):
+        box = seal(sealing, setting, "api.tiingo.com", value, at)
+        status, out, _ = server.call(
+            courier, "credential", {"setting": setting, "box": box, "sealedAt": at}
+        )
+        if code and held_to_it:
+            assert (status, out["code"]) == (403, code), out
+            assert out["message"] == (
+                "Must be the key as the source gives it: 8 to 200 characters, with no spaces."
+            )
+            assert courier.store.credential(setting) is None
+        else:
+            assert status == 200 and courier.store.credential(setting).value == value
+
+
 def test_a_jobs_last_call_and_outcome_are_in_the_status(courier):
     """S19.8: each job's last call and outcome; nothing it carried."""
     from moolakata_courier.signing import Refused

@@ -14,11 +14,8 @@ from moolakata.events import Broker
 from moolakata.jobs import Jobs
 from moolakata.ratelimit import SignInGuard, Window
 from moolakata.tasks import (
-    LONGEST_WAIT,
     Daily,
     Every,
-    Later,
-    ProviderLimits,
     Stopping,
     TaskError,
     Tasks,
@@ -43,36 +40,6 @@ def test_every_waits_before_its_first_run():
     t = dt.datetime(2026, 1, 1, tzinfo=UTC)
     assert e.next_due(None, t) == t + dt.timedelta(seconds=30)
     assert e.next_due(t, t) == t + dt.timedelta(hours=1)
-
-
-def test_provider_limits_spread_calls():
-    clock = [0.0]
-    limits = ProviderLimits(clock=lambda: clock[0])
-    limits.set("tiingo", [(2, 60), (3, 3600)])
-    assert limits.delay("tiingo") == 0
-    assert limits.delay("tiingo") == 0
-    assert limits.delay("tiingo") == pytest.approx(60)
-    clock[0] = 61
-    assert limits.delay("tiingo") == 0
-    clock[0] = 130
-    assert limits.delay("tiingo") == pytest.approx(3600 - 130)
-
-
-def test_a_wait_past_the_longest_ends_the_call_with_how_long_it_would_be():
-    """S13.4: a provider's limits that would hold a task past LONGEST_WAIT end the call at once
-    with the wait (Later); a wait up to it is waited out, and a stop ends it."""
-    limits = ProviderLimits(clock=lambda: 0.0)
-    limits.set("tiingo", [(1, LONGEST_WAIT + 1)])
-    limits.set("massive", [(1, LONGEST_WAIT)])
-    stop = threading.Event()
-    limits.acquire("tiingo", stop)
-    limits.acquire("massive", stop)  # each one's first call, at once
-    with pytest.raises(Later) as later:
-        limits.acquire("tiingo", stop)
-    assert (later.value.provider, later.value.seconds) == ("tiingo", LONGEST_WAIT + 1)
-    stop.set()
-    with pytest.raises(Stopping):
-        limits.acquire("massive", stop)  # waited for, not ended: the stop ends it
 
 
 def test_a_task_asks_to_run_again_and_a_tick_starts_it_once_due():
@@ -106,20 +73,6 @@ def test_a_task_asks_to_run_again_and_a_tick_starts_it_once_due():
         assert tasks.status()["prices"]["nextRun"] == now[0] + dt.timedelta(days=1)
     finally:
         tasks.stop()
-
-
-def test_a_second_refresh_shares_the_providers_windows_until_its_limits_change():
-    """S13.4: each refresh sets its source's limits; set again unchanged, the calls already
-    made in the hour still count, and only a changed limit starts the windows afresh."""
-    clock = [0.0]
-    limits = ProviderLimits(clock=lambda: clock[0])
-    limits.set("tiingo", [(2, 3600)])
-    assert [limits.delay("tiingo") for _ in range(2)] == [0, 0]
-    clock[0] = 600  # Refresh Prices pressed ten minutes later
-    limits.set("tiingo", [(2, 3600)])
-    assert limits.delay("tiingo") == pytest.approx(3000)
-    limits.set("tiingo", [(3, 3600)])
-    assert limits.delay("tiingo") == 0
 
 
 def test_tasks_record_runs_and_keep_error_text_out_unless_safe():
@@ -548,33 +501,6 @@ def test_this_servers_own_certificate_is_read_through_the_guard(tls_peer):
     assert certs._probe(guard, "http://peer.lan") is None, "plain HTTP has no certificate"
 
 
-def test_a_provider_past_its_limit_waits_its_window_or_stops_with_the_server():
-    """S13.4: a call past the provider's limit waits until its window lets one more through;
-    a server stopping meanwhile ends the wait."""
-    from moolakata.tasks import ProviderLimits, Stopping
-
-    now = [0.0]
-    limits = ProviderLimits(clock=lambda: now[0])
-    limits.set("tiingo", [(1, 60.0)])
-    waited = []
-
-    class Passing:
-        """A stop never set, whose wait lets the clock run on."""
-
-        def wait(self, seconds):
-            waited.append(seconds)
-            now[0] += seconds
-            return False
-
-    limits.acquire("tiingo", Passing())
-    limits.acquire("tiingo", Passing())
-    assert waited == [60.0], "the second waited the window out"
-    stop = threading.Event()
-    stop.set()
-    with pytest.raises(Stopping):
-        limits.acquire("tiingo", stop)
-
-
 def _ran(tasks, name, *, ended=None):
     """The task asked for and run by a tick, on the tasks' own threads: its last run."""
     from moolakata.dev.waits import eventually
@@ -589,7 +515,6 @@ def test_a_run_ended_by_a_stop_says_so_and_each_job_waiting_on_it_is_told():
     """S13.8.7: each job that asked for a run is told when it ends, even when another's ending
     fails; a run cut off by the server stopping says so."""
     from moolakata.dev.waits import eventually
-    from moolakata.tasks import Stopping
 
     def stopped(ctx):
         raise Stopping

@@ -228,6 +228,14 @@ def view(s, srv) -> CourierOut:
 
 
 STATUS = {"not-found": 404, "not-confirmed": 409, "host-changed": 422, "box-invalid": 422}
+# Courier's refusals of what a box holds, at the dialog's field that typed it: a price source's
+# key (S4.2.3), in the words of the browser's own check (`keyProblem`).
+AT_FIELD = {
+    "key-invalid": (
+        "apiKey",
+        "Must be the key as the source gives it: 8 to 200 characters, with no spaces.",
+    ),
+}
 
 
 def _problem(e: CourierError) -> Problem:
@@ -297,14 +305,22 @@ def seal_credential(
     setting: str, body: CourierCredentialIn, request: Request, c: Caller = Depends(admin)
 ):
     """A credential typed in its section, sealed in the browser for Courier (S19.6.2): stored
-    as a box the server cannot open, handed to Courier at its next check. The password again
+    as a box the server cannot open, handed to an unlocked Courier at once (else at its next
+    check), so a key Courier refuses is refused here, at its field. The password again
     (S13.7.2). An action, as sealing a Connection's credential is (S18.7.1): no draft is saved
     against a credential, and a newer box wins by when it was sealed, not by a version."""
     recent_auth(c)
     srv = server(request)
     try:
-        manage.seal(srv, setting, body.host, body.box, body.sealedAt.astimezone(dt.UTC), c.id)
+        problem = manage.seal(
+            srv, setting, body.host, body.box, body.sealedAt.astimezone(dt.UTC), c.id
+        )
     except CourierError as e:
         raise _problem(e) from None
+    if problem in AT_FIELD:
+        # Courier opened it and refused what it holds: said at the dialog's field, in the
+        # words the browser's own check uses (S4.2.3), never Courier's.
+        field_name, words = AT_FIELD[problem]
+        raise refuse(field_name, problem, words)
     with srv.db.read(user=c.id) as s:
         return view(s, srv)
