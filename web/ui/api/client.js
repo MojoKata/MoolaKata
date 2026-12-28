@@ -58,7 +58,7 @@ export const CONFIRM_HEADER = 'X-MoolaKata-Confirm';
  * @param {string} method
  * @param {string} path
  * @param {{ body?: any, version?: number, params?: Record<string, any>, idempotent?: boolean | string,
- *   form?: FormData, confirmed?: boolean }} [opts]
+ *   form?: FormData, raw?: Blob, confirmed?: boolean }} [opts]
  */
 async function call(method, path, opts = {}) {
   // A placeholder base: only the path and query are sent, so this works without an origin.
@@ -71,7 +71,11 @@ async function call(method, path, opts = {}) {
   const headers = { Accept: 'application/json' };
   let body;
   if (opts.form) body = opts.form;
-  else if (opts.body !== undefined) {
+  else if (opts.raw) {
+    // A file sent as the body itself, written as it arrives (a release's bundle, S11.10.2.2).
+    headers['Content-Type'] = 'application/octet-stream';
+    body = opts.raw;
+  } else if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(opts.body);
   }
@@ -128,4 +132,6 @@ export const api = {
     form.append('file', file);
     return call('POST', path, { form });
   },
+  /** A file as the request's whole body. @param {string} path @param {Blob} file */
+  send: (path, file) => call('POST', path, { raw: file }),
 };

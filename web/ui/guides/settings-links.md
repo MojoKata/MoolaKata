@@ -110,6 +110,12 @@ that runs a build never published, **Dev build (no attestation)** takes its bund
 confirm that nothing checks its code and that it runs as the copy's worker with that copy's data,
 and your password again. Activity records who uploaded it, and the copy is marked **dev build**.
 
+## Dev build {#dev-build}
+
+This copy is drawn by a build an admin of this server uploaded with no attestation: not a
+published release, so nothing has checked its code. Its tooltip says who uploaded it and when.
+It serves this link's copy alone, and is removed once the other household runs another release.
+
 ## An old release {#old-release}
 
 A linked server on a MoolaKata release published more than 12 months ago is still shown, with a
