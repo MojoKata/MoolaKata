@@ -2166,6 +2166,10 @@
             ],
             "title": "Certificateoffered"
           },
+          "courier": {
+            "title": "Courier",
+            "type": "boolean"
+          },
           "lastError": {
             "anyOf": [
               {
@@ -2189,23 +2193,13 @@
             ],
             "title": "Lastrun"
           },
-          "password": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/moolakata__ui__settings__SecretSet"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "wallets": {
             "title": "Wallets",
             "type": "integer"
           }
         },
         "required": [
-          "password",
+          "courier",
           "wallets",
           "lastRun",
           "lastError",
@@ -21952,6 +21946,7 @@
               "counted-fixed",
               "counted-set",
               "counting-invalid",
+              "courier-not-paired",
               "courier-refused",
               "coverage-invalid",
               "cursor-invalid",
@@ -22631,6 +22626,7 @@
                   "counted-fixed",
                   "counted-set",
                   "counting-invalid",
+                  "courier-not-paired",
                   "courier-refused",
                   "coverage-invalid",
                   "cursor-invalid",
@@ -32320,6 +32316,10 @@
             "title": "Version",
             "type": "integer"
           },
+          "waitsForCourier": {
+            "title": "Waitsforcourier",
+            "type": "boolean"
+          },
           "watched": {
             "title": "Watched",
             "type": "integer"
@@ -32332,6 +32332,7 @@
           "used",
           "balanceSats",
           "checkedAt",
+          "waitsForCourier",
           "version"
         ],
         "title": "WalletView",
@@ -43732,7 +43733,7 @@
     },
     "/ui/api/settings/bitcoin/test": {
       "post": {
-        "description": "Ask the saved explorer or node for the chain's height, and say what failed.",
+        "description": "Ask the saved explorer or node, through Courier, for the chain's height, and say what\nfailed (S1.6.2.5, S19.7.2).",
         "operationId": "bitcoin_test_ui_api_settings_bitcoin_test_post",
         "responses": {
           "200": {

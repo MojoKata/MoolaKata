@@ -274,6 +274,31 @@ def file_password(server, courier, host: str, at: str = "2026-12-27T21:00:00+00:
     assert status == 200, out
 
 
+# A box sealed by the browser's own code (web/ui/app/courier-seal.js), to the sealing key whose
+# private half is the bytes 0 to 31.
+BROWSER_BOX = (
+    "TcgJ31MAOoV_Kb5n_R0LK3-Qb_3o7YWn7Xn_NZLVbSuWq_l-0Ont086LhM-NzwNLUERr2jYUvEMNkhFU7WmErQxiNEQ7xSZ"
+    "BrGdEZDM-dk7ykXF-fKwj2FUOnhBxTr_Njvs7Ydw3vyLGPKjXxbKX2a1j2hEX8ztq2Aw2pOGPxeBkjnKylT9WV1Ku23yKFOrT"
+    "NEmgq75dU5fgATrS9p6x5WiC1jbH1ctKmgCOW9bK6js"
+)
+
+
+def test_a_box_the_browser_sealed_opens_in_courier():
+    """S19.6.2: the browser's sealing and Courier's opening are one scheme."""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from moolakata_courier.sealed import open_box
+
+    key = X25519PrivateKey.from_private_bytes(bytes(range(32)))
+    assert open_box(BROWSER_BOX, key, "bitcoinPassword") == {
+        "setting": "bitcoinPassword",
+        "host": "node.lan",
+        "value": "sealed in a browser",
+        "sealedAt": "2026-12-27T21:00:00+00:00",
+    }
+    with pytest.raises(ValueError):
+        open_box(BROWSER_BOX, key, "smtpPassword")
+
+
 def test_a_node_is_sent_its_password_only_at_the_host_it_is_bound_to(server, courier, mocks):
     c = mocks.chain
     status, out = read(server, courier, node(mocks), [c.first])

@@ -30,6 +30,8 @@ How many unused addresses past the last used one are derived and watched on each
 
 How many addresses are watched and how many have been used, and when the explorer or node in
 Settings › Bitcoin last checked them. **Addresses** lists them: receive and change, by index.
+*Waiting for Courier* means no MoolaKata Courier is paired: wallets are read through it, so
+the balance does not move until an admin pairs one in Settings › Courier.
 
 ## Check Now
 

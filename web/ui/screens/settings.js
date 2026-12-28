@@ -36,6 +36,7 @@ import { disconnect } from '../app/stream.js';
 import { LinksSection } from '../components/links.js';
 import { ConnectorSection } from '../components/connector.js';
 import { CourierSection } from '../components/courier.js';
+import { CourierCredential } from '../components/courier-credential.js';
 import { withReauth } from '../components/reauth.js';
 import { StorageSection } from '../components/storage.js';
 import { SrcRec } from '../components/price-sources.js';
@@ -1119,18 +1120,17 @@ const BITCOIN_KEYS = [
   'bitcoinRpcUser',
 ];
 
-/** Settings › Bitcoin (S16.7, S1.6.2): where self-custody wallets are read. */
+/** Settings › Bitcoin (S16.7, S1.6.2): where self-custody wallets are read, through Courier
+ * (S19.7.2). */
 function BitcoinSection() {
-  const fmt = useFormats();
   const res = useApi('/settings/bitcoin', {}, ['task']);
   const s = useApi('/settings');
+  // The node's password is Courier's: sealed here for it, shown by what Courier's view says.
+  const courier = useApi('/settings/courier', {}, ['task']);
   const v = /** @type {any} */ (res.data);
-  // The password is a key of the draft too, written and never read back (S14.4).
   // The source is written by the first Save even at the suggested default: saving the section
   // is what turns wallet reading on (S16.7).
-  const fd = useSettingsDraft(s.data, [...BITCOIN_KEYS, 'bitcoinPassword'], {
-    required: ['bitcoinSource'],
-  });
+  const fd = useSettingsDraft(s.data, BITCOIN_KEYS, { required: ['bitcoinSource'] });
   const rec = fd.rec;
   const [shown, setShown] = useState(/** @type {string | null} */ (null));
   // An own Esplora picked before its address is typed: the address alone can't say so, since
@@ -1187,9 +1187,9 @@ function BitcoinSection() {
     rec.set('bitcoinNodeTls', next.tls);
     rec.set('bitcoinRpcUser', next.rpcUser || null);
   };
-  const password = rec.get('bitcoinPassword') || '';
-  const setPassword = (/** @type {string} */ x) =>
-    x ? rec.set('bitcoinPassword', x) : rec.revert('bitcoinPassword');
+  // The node's host as saved: its password is sealed for that host alone (S19.6.3).
+  const values = /** @type {any} */ (s.data).values;
+  const savedHost = values.bitcoinSource === 'bitcoinNode' ? values.bitcoinNodeHost : null;
   const set = (/** @type {string} */ k, num = false) => (/** @type {any} */ x) =>
     setF({ ...f, [k]: num ? (x === '' ? '' : Number(x)) : x });
   const pick = (/** @type {string} */ node) =>
@@ -1199,11 +1199,7 @@ function BitcoinSection() {
       port: node === 'bitcoinNode' ? 8332 : node === 'electrum' ? 50002 : f.port,
       tls: node === 'bitcoinNode' ? false : node === 'electrum' ? true : f.tls,
     });
-  const e = {
-    errors: rec.errors.map((
-      x,
-    ) => (x.field === 'bitcoinPassword' ? { ...x, field: 'password' } : x)),
-  };
+  const e = { errors: rec.errors };
   const own = ['electrum', 'bitcoinNode'].includes(f.node);
   return html`
     <${DraftForm} f=${fd} class="card content-narrow" where="Settings › Bitcoin"
@@ -1250,18 +1246,13 @@ function BitcoinSection() {
         : null}
       ${f.node === 'bitcoinNode'
         ? html`
-          <div class="row">
-            <${Field} label="RPC user" id="rpc-user" error=${errAt(e, 'bitcoinRpcUser')}>
-              <${Input} value=${f.rpcUser} onInput=${set('rpcUser')} autocomplete="off" />
-              </${Field}>
-              <${Field} label="Node password" id="node-password" error=${errAt(e, 'password')}
-                hint=${v.password
-                  ? `Set ${fmt.day(v.password.setAt)} by ${v.password.setBy}.`
-                  : 'Not set.'}>
-                <${Input} type="password" value=${password} onInput=${setPassword}
-                  autocomplete="new-password" placeholder=${v.password ? '••••••••' : ''} />
-                </${Field}>
-                </div>
+          <${Field} label="RPC user" id="rpc-user" error=${errAt(e, 'bitcoinRpcUser')}>
+            <${Input} value=${f.rpcUser} onInput=${set('rpcUser')} autocomplete="off" />
+            </${Field}>
+            <${CourierCredential} setting="bitcoinPassword" label="Node password"
+              noun="Password" help="node-password" courier=${courier.data} host=${savedHost}
+              saved=${!!savedHost && savedHost === (f.host || null)} reload=${() =>
+                courier.reload()} />
         `
         : null}
       ${f.node === 'electrum' && f.tls
@@ -1289,7 +1280,14 @@ function BitcoinSection() {
             : null
         }`
         : null}
-      ${s.data.records.bitcoinSource
+      ${s.data.records.bitcoinSource && !v.courier
+        ? html`
+          <div data-help="waiting-for-courier">
+            <${Attention} icon=${html`<${Icon} name="alert" />`} actions=${html`
+              <a class="txt" href="/ui/settings/courier">Settings › Courier</a>
+            `}>Waiting for Courier</${Attention}></div>
+        `
+        : s.data.records.bitcoinSource
         ? html`
           <div data-help="checked">
             <${Attention} tone=${v.lastError ? 'bad' : 'info'}

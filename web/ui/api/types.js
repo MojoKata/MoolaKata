@@ -379,7 +379,7 @@
 
 /**
  * @typedef {Object} BitcoinView
- * @property {(moolakata__ui__settings__SecretSet | null)} password
+ * @property {boolean} courier
  * @property {number} wallets
  * @property {(string | null)} lastRun
  * @property {(string | null)} lastError
@@ -3852,6 +3852,7 @@
  *   | "counted-fixed"
  *   | "counted-set"
  *   | "counting-invalid"
+ *   | "courier-not-paired"
  *   | "courier-refused"
  *   | "coverage-invalid"
  *   | "cursor-invalid"
@@ -4492,6 +4493,7 @@
  *       | "counted-fixed"
  *       | "counted-set"
  *       | "counting-invalid"
+ *       | "courier-not-paired"
  *       | "courier-refused"
  *       | "coverage-invalid"
  *       | "cursor-invalid"
@@ -6699,6 +6701,7 @@
  * @property {number} used
  * @property {number} balanceSats
  * @property {(string | null)} checkedAt
+ * @property {boolean} waitsForCourier
  * @property {number} version
  */
 
