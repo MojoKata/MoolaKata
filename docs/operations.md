@@ -357,7 +357,9 @@ A leaked phrase is a leaked copy (S15.8): whoever has the phrase and any backup 
 The connector (S18) keeps accounts current from their institutions, holding their credentials
 where MoolaKata can't. It is the `connector` service in `compose.yaml`, from the
 `moolakata-connector` image of the same version (`connector/Dockerfile`, built from
-`connector/`), with a volume of its own, `connector-data`, that MoolaKata never mounts. It
+`connector/`), with a volume of its own, `connector-data`, that MoolaKata never mounts: the
+vault (`vault.db`, a SQLCipher database that opens only with its words, and its fingerprint,
+`vault.id`), the pairing (`pairing.json`) and its page's certificate (`tls/`). It
 calls out, to MoolaKata and to each driver's institution, and publishes one port, **37374**: its
 own page, where its vault is made, its words given and its pairing done (S18.11). On TrueNAS it
 is an app of its own (DEPLOY.md §8.2).
@@ -380,7 +382,10 @@ is an app of its own (DEPLOY.md §8.2).
    `MOOLAKATA_CONNECTOR_TLS_KEY`, mounted read only.
 4. **Unlock it after every start** (a restart, an update, the host's reboot): **Unlock** on its
    page with the 12 words, or `docker compose exec connector moolakata-connector unlock`. They
-   are never stored. MoolaKata alerts admins while it is locked.
+   are never stored. MoolaKata alerts admins while it is locked. Words that are a valid phrase
+   but not this vault's are refused by its fingerprint; when the words are its own and it
+   answers that its file is damaged or changed, `vault.db` is no longer as the connector wrote
+   it, and nothing in it can be read: reset it (step 11).
 5. **Pair it**: in MoolaKata, Settings › Connector › Pair shows a code; paste it into **Pair**
    on the connector's page with the words (or run `docker compose exec connector
    moolakata-connector pair <code>` with the vault unlocked) and compare the fingerprints both
@@ -412,7 +417,7 @@ is an app of its own (DEPLOY.md §8.2).
     locked connector deletes them at its next unlock; `unpair` on its host asks for the words
     to do it at once.
 11. **Lost words**: `docker compose exec connector moolakata-connector reset` makes a new vault
-    and new words and unpairs, telling MoolaKata (when it says MoolaKata couldn't be told,
+    and new words and unpairs, telling MoolaKata (when it says MoolaKata could not be told,
     Unpair there); pair again (step 5), and every Connection's credentials are entered again. **Reset** on its page does the same with the words still known, when some
     may have been seen. A new connector whose page asks for words nobody wrote down (someone
     else finished its welcome first): stop it, empty its volume, start it again.

@@ -11,9 +11,10 @@ the **status key** (Ed25519) is kept beside the vault and signs only a report th
 connector is locked, and `unpaired`; the **sealing key** (X25519) is what a browser seals a
 credential to, its public half held by MoolaKata and its private half kept in the vault; a **sealed box** is such a credential
 as MoolaKata stores and hands over, unable to open it; the **vault** is the connector's
-encrypted file of credentials and the sealing key, open only while the connector is
-**unlocked** with its words; a credential's **bound host** is the one host it may ever be sent
-to: the one sealed with it, fixed when it is filed. Requirements S18 defines them in full.
+SQLCipher database, `vault.db`, of credentials and the action and sealing keys' private halves,
+its fingerprint beside it in `vault.id`, open only while the connector is **unlocked** with its
+words, whose 128 bits HKDF-SHA256 makes its raw key (S18.3.1); a credential's **bound host**
+is the one host it may ever be sent to: the one sealed with it, fixed when it is filed. Requirements S18 defines them in full.
 
 **The calls at a glance.**
 
