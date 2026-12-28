@@ -1,0 +1,156 @@
+"""The mail job on the server's side (requirements S19.7.3, S16.2): each email in the outbox handed
+to Courier on its own, `mail` with the SMTP host, port, security and username from Settings ›
+Email and the message in its plain fields, of at most 1 MB; Courier's answer checked field by
+field before anything in it is used. The server speaks no SMTP itself (S13.5)."""
+
+from dataclasses import dataclass
+from email.message import EmailMessage
+
+from .. import clock
+from . import manage
+from .client import CourierError, Peer, call
+
+MAX_MESSAGE = 1024 * 1024  # a message whole (S19.7.3)
+RESULTS = ("sent", "try-again", "refused")
+# Courier cannot take an email now: it is out of reach, locked, or not the Courier paired. The
+# email waits for Courier, and no try is counted (S16.2).
+AWAY = {
+    "unreachable",
+    "locked",
+    "not-paired",
+    "not-confirmed",
+    "certificate-mismatch",
+    "answer-unsigned",
+    "not-found",
+    "protocol-unsupported",
+    "clock-skew",
+    "bad-signature",
+    "replayed",
+    "unsigned",
+}
+# Refusals about the email itself, which no try changes: it fails.
+LASTING = {"mail-invalid", "too-large"}
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What came of handing one email to Courier."""
+
+    result: str  # sent, try-again or refused
+    reply: str | None  # the SMTP server's reply, as Courier passed it on
+    why: str | None  # in words an admin can act on
+    every: bool = False  # the rest would meet the same now: they wait for the next run
+    capped: bool = False  # Courier's daily send cap is reached (S19.8.3)
+
+
+class Away(Exception):
+    """Courier cannot take the email now (S16.2: *waiting for Courier*)."""
+
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(why)
+        self.code = code
+        self.why = why
+
+
+def away(s) -> str | None:
+    """Why emails wait for Courier now, in words, or None when one can take them: not paired,
+    not confirmed, locked, or not heard from (S16.2, S19.8)."""
+    row = manage.paired(s)
+    if row is None:
+        return "Courier is not paired"
+    if row.confirmedAt is None:
+        return "Courier's pairing is not confirmed"
+    if manage.silent_for(row) is not None or row.lastError == "unreachable":
+        return "Courier cannot be reached"
+    if row.locked:
+        return "Courier is locked"
+    return None
+
+
+def peer(s) -> Peer | None:
+    """The Courier an email is handed to: paired, confirmed and unlocked."""
+    row = manage.paired(s)
+    if row is None or row.confirmedAt is None or row.locked:
+        return None
+    return manage.peer(s, row)
+
+
+def _plain(msg: EmailMessage, kind: str) -> str | None:
+    part = msg.get_body((kind,))
+    return part.get_content() if part is not None else None
+
+
+def body(email_id: str, smtp, msg: EmailMessage) -> dict:
+    """The `mail` call (courier-protocol.md §4.7): the SMTP server as Settings › Email has it,
+    and the message in its plain fields, its From the section's."""
+    return {
+        "id": email_id,
+        "host": smtp.host,
+        "port": smtp.port,
+        "security": smtp.security,
+        "username": smtp.username,
+        "message": {
+            "from": smtp.sender,
+            "to": str(msg["To"] or ""),
+            "subject": str(msg["Subject"] or ""),
+            "text": _plain(msg, "plain") or "",
+            "html": _plain(msg, "html"),
+            "messageId": str(msg["Message-ID"] or ""),
+            "date": str(msg["Date"] or ""),
+        },
+    }
+
+
+def _text(v, most: int = 500) -> str | None:
+    return " ".join(v.split())[:most] if isinstance(v, str) and v.strip() else None
+
+
+def send(srv, where: Peer, call_body: dict) -> Answer:
+    """One email handed to Courier, and its answer read: sent, try again or refused. Away when
+    Courier cannot take it now; a refusal of Courier's that no try changes is refused."""
+    try:
+        out, _ = call(srv, where, "mail", call_body)
+    except CourierError as e:
+        if e.code in AWAY:
+            raise Away(e.code, (e.message or e.code).rstrip(".")) from None
+        why = _text(e.message) or e.code
+        if e.code in LASTING:
+            return Answer("refused", None, f"Courier refused it: {why}")
+        # needs-credential, sign-in-needs-tls, a failure of Courier's own: about the settings
+        # or Courier, so each email is tried again, and the rest wait for the next run.
+        return Answer("try-again", None, why, every=True)
+    result = out.get("result")
+    if out.get("id") != call_body["id"] or result not in RESULTS:
+        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+    reply, why = _text(out.get("reply")), _text(out.get("why"))
+    return Answer(
+        result,
+        reply,
+        why if result != "sent" else None,
+        every=out.get("every") is True,
+        capped=out.get("capped") is True,
+    )
+
+
+def capped(srv) -> None:
+    """Courier said its daily send cap is reached: the alert of S19.8.3, at once."""
+    with srv.db.tx(unscoped="courier.mail: the daily cap") as s:
+        row = manage.paired(s)
+        if row is not None and row.capReachedAt is None:
+            row.capReachedAt = clock.now()
+            moved = True
+        else:
+            moved = False
+    if moved:
+        srv.tasks.run_now("alerts")
+
+
+def unheard(srv, code: str) -> None:
+    """Courier could not take an email: the next status check says why, and unlocks it."""
+    with srv.db.tx(unscoped="courier.mail: Courier away") as s:
+        row = manage.paired(s)
+        if row is not None:
+            row.lastError = code
+            if code == "locked":
+                row.locked = True
+    srv.tasks.run_now("courier")

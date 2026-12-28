@@ -33,6 +33,10 @@ BACKGROUND = {
     "connector.manage: unpair",  # an admin's, or the connector's own `unpaired` call
     # Courier's check every minute (S19.8): its pairing finished, its status, its key handed
     # over (made at the confirmation, an admin's, or read again by the check), its boxes taken.
+    # Courier's answers to the outbox (S19.7.3): away, or its daily cap reached; the mail task's
+    # (Send Test Email's too, an admin's).
+    "courier.mail: Courier away",
+    "courier.mail: the daily cap",
     "courier.manage: credential taken",
     "courier.manage: heard",
     "courier.manage: key refused",
@@ -77,9 +81,9 @@ BACKGROUND = {
     "links.serve: removals for",
     "links.serve: sealing",
     "links.workers: start over",
-    "mail: a recipient refused",
-    "mail: an email sent",
-    "mail: expired emails",
+    # The mail task (S16.2): the outbox handed to Courier, its answers kept, and its expiry.
+    "mail: an email handed to Courier",
+    "mail: the outbox expired",
     "mail: the outbox adopted",
     "prices.quotes: refresh",
     "prices.refresh: refresh",

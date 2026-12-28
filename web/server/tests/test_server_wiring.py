@@ -26,13 +26,15 @@ def test_a_job_that_ends_tells_its_user_alone_on_the_live_stream(config, monkeyp
 
 
 def test_a_locked_servers_mailer_has_no_queue_to_read(config):
-    """S15.4.1: while the server is locked its database isn't open, so the mail queue reads
-    as empty rather than failing."""
+    """S15.4.1, S16.2: while the server is locked its database is not open, so the outbox reads
+    as empty rather than failing: nothing waits, nothing is listed, nothing expires, and the
+    mail task hands nothing to Courier."""
     server = Server(config=config)
     mailer = server.services.mailer
     assert server.store is None
     assert mailer.db() is None
-    assert (mailer.waiting(), mailer.set_aside(), mailer.expire()) == ([], 0, 0)
+    assert (mailer.waiting(), mailer.outbox(), mailer.expire()) == ([], [], 0)
+    assert mailer.send_waiting(server) == 0
 
 
 MB = 1024 * 1024

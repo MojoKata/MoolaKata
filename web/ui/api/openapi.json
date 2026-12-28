@@ -7337,7 +7337,7 @@
       "EmailView": {
         "additionalProperties": false,
         "properties": {
-          "lastError": {
+          "courier": {
             "anyOf": [
               {
                 "type": "string"
@@ -7346,45 +7346,35 @@
                 "type": "null"
               }
             ],
-            "title": "Lasterror"
+            "title": "Courier"
           },
-          "lastRun": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lastrun"
+          "outbox": {
+            "items": {
+              "$ref": "#/components/schemas/OutboxEmail"
+            },
+            "title": "Outbox",
+            "type": "array"
           },
           "password": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SecretSet"
+                "$ref": "#/components/schemas/SealedFor"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "setAside": {
-            "title": "Setaside",
-            "type": "integer"
-          },
-          "waiting": {
-            "title": "Waiting",
-            "type": "integer"
+          "sealable": {
+            "title": "Sealable",
+            "type": "boolean"
           }
         },
         "required": [
           "password",
-          "waiting",
-          "setAside",
-          "lastRun",
-          "lastError"
+          "sealable",
+          "courier",
+          "outbox"
         ],
         "title": "EmailView",
         "type": "object"
@@ -16898,6 +16888,123 @@
         "title": "OutOfDate",
         "type": "object"
       },
+      "OutboxEmail": {
+        "additionalProperties": false,
+        "description": "An email in the outbox (S16.2), by its recipient, subject and when it was queued, never\nits body: waiting, with its tries, the last one's error and when it is tried next; sent,\nwith when and the SMTP server's reply; or failed, with when and why.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failedat"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "nextAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextat"
+          },
+          "queuedAt": {
+            "format": "date-time",
+            "title": "Queuedat",
+            "type": "string"
+          },
+          "recipient": {
+            "title": "Recipient",
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "sentAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentat"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "triedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triedat"
+          },
+          "tries": {
+            "title": "Tries",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "recipient",
+          "subject",
+          "queuedAt",
+          "state",
+          "tries",
+          "triedAt",
+          "nextAt",
+          "sentAt",
+          "failedAt",
+          "reply",
+          "error"
+        ],
+        "title": "OutboxEmail",
+        "type": "object"
+      },
       "OutcomeOut": {
         "additionalProperties": false,
         "properties": {
@@ -21985,6 +22092,7 @@
               "counted-fixed",
               "counted-set",
               "counting-invalid",
+              "courier-away",
               "courier-not-paired",
               "courier-refused",
               "coverage-invalid",
@@ -22262,7 +22370,6 @@
               "parent-has-children",
               "parent-not-top",
               "part-unknown",
-              "password-invalid",
               "password-is-default",
               "password-needed",
               "password-wrong",
@@ -22680,6 +22787,7 @@
                   "counted-fixed",
                   "counted-set",
                   "counting-invalid",
+                  "courier-away",
                   "courier-not-paired",
                   "courier-refused",
                   "coverage-invalid",
@@ -22957,7 +23065,6 @@
                   "parent-has-children",
                   "parent-not-top",
                   "part-unknown",
-                  "password-invalid",
                   "password-is-default",
                   "password-needed",
                   "password-wrong",
@@ -27244,25 +27351,67 @@
         "title": "ScheduleDOut",
         "type": "object"
       },
-      "SecretSet": {
+      "SealedFor": {
         "additionalProperties": false,
-        "description": "A stored secret as the UI shows it: set, when and by whom.",
+        "description": "The SMTP password as Courier holds it (S19.6.2): the host it is bound to, whether its box\nstill waits for Courier, when and by whom it was set, and Courier's refusal of the last box.\nNever its value.",
         "properties": {
-          "setAt": {
-            "format": "date-time",
-            "title": "Setat",
+          "host": {
+            "title": "Host",
             "type": "string"
           },
-          "setBy": {
-            "title": "Setby",
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "sealedAt": {
+            "format": "date-time",
+            "title": "Sealedat",
             "type": "string"
+          },
+          "setAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setat"
+          },
+          "setBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setby"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [
+          "host",
+          "waiting",
+          "sealedAt",
           "setAt",
-          "setBy"
+          "setBy",
+          "problem"
         ],
-        "title": "SecretSet",
+        "title": "SealedFor",
         "type": "object"
       },
       "Securable": {
@@ -44278,7 +44427,7 @@
     },
     "/ui/api/settings/email/test": {
       "post": {
-        "description": "Send a test email to the admin now, through the saved settings, and say what failed.",
+        "description": "Send a test email to the admin now, through Courier and the saved settings, and say what\nfailed (S16.2). It goes straight to Courier, not through the outbox.",
         "operationId": "email_test_ui_api_settings_email_test_post",
         "responses": {
           "200": {

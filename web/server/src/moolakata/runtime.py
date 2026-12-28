@@ -117,9 +117,9 @@ def register_tasks(server: Server) -> None:
     )
 
     def mail(ctx: TaskContext) -> None:
-        """Send what the queue holds (S16.2): at once when an email is queued, and every five
-        minutes for what could not go, until its link expires."""
-        from .mail import expire_written, smtp_settings
+        """Hand what the outbox holds to Courier (S16.2, S19.7.3): at once when an email is
+        queued, and every five minutes for what could not go, until its link expires."""
+        from .mail import expire_written
 
         expire_written(server.config)
         mailer = server.services.mailer
@@ -127,9 +127,7 @@ def register_tasks(server: Server) -> None:
         mailer.expire()
         if not mailer.waiting():
             return
-        with server.db.read(unscoped="runtime: mail") as s:
-            smtp = smtp_settings(s, server.keys.secrets)
-        server.services.mailer.send_waiting(smtp, server.guard, ctx.stop)
+        mailer.send_waiting(server, ctx.stop)
 
     server.tasks.register("mail", mail, Every(300), last.get("mail"))
 

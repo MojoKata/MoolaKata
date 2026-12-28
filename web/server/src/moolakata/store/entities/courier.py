@@ -28,6 +28,7 @@ class Courier(Record):
     keyHandedAt: dt.datetime | None = None
     wrongKey: bool = False
     lastError: str | None = None
+    capReachedAt: dt.datetime | None = None
 
 
 @dataclass(kw_only=True, eq=False)

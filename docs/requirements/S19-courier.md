@@ -90,8 +90,9 @@ takes back only a plain answer it checks.
 3. **Isolation**: the rules the design rests on.
    1. **Separate**: its own process, unprivileged user (uid 10003), image and volume
       (`courier-data`), mounted at `/var/lib/moolakata-courier` (mode 0700): `store.db`, the
-      store; and `pairing.json` (mode 0600: the server's link key, the Courier key's private
-      half, and the fingerprint of the certificate it serves). `tls/` holds that certificate,
+      store; `pairing.json` (mode 0600: the server's link key, the Courier key's private
+      half, and the fingerprint of the certificate it serves); and `mail-sent.log` (mode 0600:
+      each email sent in the last 30 days, S19.7.3). `tls/` holds the certificate it serves,
       made at pairing and good for 825 days, made again with the same key within 30 days of
       its end. The socket is `/run/moolakata-courier/sock` (mode 0600, on a tmpfs), for the
       commands an admin runs on its host. The server never mounts its volume; Courier never

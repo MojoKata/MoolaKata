@@ -1,0 +1,403 @@
+"""Courier's mail job (requirements S19.7.3, S19.3.5.1, S19.10.2): one email a call, built by
+Courier from its plain fields, sent through the SMTP host named with the password bound to it,
+answered sent, try again (a 4xx reply, a connection that failed) or refused (a 5xx reply); each
+id kept a day so a lost answer is not sent twice; at most 200 in a rolling day; each recipient
+logged on Courier's host; in dev mode written to the mail folder instead."""
+
+import datetime as dt
+import json
+import smtplib
+import socketserver
+import threading
+import time
+
+import pytest
+from calling import Server, seal
+from moolakata_courier import egress
+from moolakata_courier.core import Courier
+from moolakata_courier.jobs import mail
+
+HOST = "smtp.home.lan"
+
+
+class FakeSmtp(socketserver.StreamRequestHandler):
+    """An SMTP server on the loopback that answers each step as the test says."""
+
+    def handle(self):
+        srv = self.server
+        say = lambda line: self.wfile.write(line.encode() + b"\r\n")  # noqa: E731
+        say("220 fake ESMTP")
+        while line := self.rfile.readline():
+            verb = line.decode().strip().split(" ")[0].upper()
+            srv.verbs.append(verb)
+            if verb in ("EHLO", "HELO"):
+                say("250-fake\r\n250 8BITMIME")
+            elif verb == "MAIL":
+                say(srv.replies.get("MAIL", "250 2.1.0 ok"))
+            elif verb == "RCPT":
+                say(srv.replies.get("RCPT", "250 2.1.5 ok"))
+            elif verb == "DATA":
+                say("354 go on")
+                body = b""
+                while not body.endswith(b"\r\n.\r\n"):
+                    piece = self.rfile.readline()
+                    if not piece:
+                        return
+                    body += piece
+                srv.messages.append(body.decode())
+                say(srv.replies.get("DATA", "250 2.0.0 queued as A1B2"))
+            elif verb == "QUIT":
+                say("221 bye")
+                return
+            else:
+                say("502 no")
+
+
+@pytest.fixture
+def smtp():
+    srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), FakeSmtp)
+    srv.daemon_threads = True
+    srv.verbs, srv.messages, srv.replies = [], [], {}
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield srv
+    srv.shutdown()
+    srv.server_close()
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = time.time()
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+@pytest.fixture
+def mailer(tmp_path, clock, smtp):
+    """A paired, unlocked Courier whose guard sends the SMTP host to the fake server, recording
+    what it was asked to let through."""
+    guard = egress.Guard(own=())
+    guard.asked = []
+
+    def check(host, hosts, typed=frozenset()):
+        guard.asked.append((host, hosts, typed))
+        if host not in hosts:
+            raise egress.Refused(f"{host} is not a host this job reaches")
+        return "127.0.0.1"
+
+    guard.check = check
+    c = Courier(tmp_path / "courier", guard=guard, clock=clock)
+    server = Server()
+    server.paired(c)
+    yield c, server
+    c.store.lock()
+
+
+def call(c, server, clock, **over):
+    body = {
+        "id": "Email_0001",
+        "host": HOST,
+        "port": 25,
+        "security": "none",
+        "username": None,
+        "message": {
+            "from": "MoolaKata (Doe) <money@doe.example>",
+            "to": "jane@doe.example",
+            "subject": "You are invited",
+            "text": "Choose a password: https://money.doe.example/ui/invite#token\n",
+            "html": None,
+            "messageId": "<1@moolakata.local>",
+            "date": "Mon, 28 Dec 2026 07:00:00 +0000",
+        },
+    }
+    msg = over.pop("message", None)
+    if msg:
+        body["message"] = {**body["message"], **msg}
+    body.update(over)
+    status, out, _ = server.call(c, "mail", body, t=clock.t)
+    return status, out
+
+
+def test_an_email_goes_through_the_named_host_built_from_its_fields_and_is_logged(
+    mailer, clock, smtp, monkeypatch
+):
+    c, server = mailer
+    # The fake server listens where the guard sends the host, on its own port.
+    status, out = call(c, server, clock, port=smtp.server_address[1],
+                       message={"html": "<p>Choose a password</p>"})  # fmt: skip
+    assert status == 200, out
+    assert out == {"id": "Email_0001", "result": "sent", "reply": "250 2.0.0 queued as A1B2"}
+    # The host an admin typed may be private: it is the job's one host, and a typed one.
+    assert c.guard.asked[0] == (HOST, frozenset({HOST}), frozenset({HOST}))
+    [sent] = smtp.messages
+    assert "Subject: You are invited" in sent and "To: jane@doe.example" in sent
+    assert "Message-ID: <1@moolakata.local>" in sent and "text/html" in sent
+    assert smtp.verbs[:3] == ["EHLO", "MAIL", "RCPT"]
+    # Logged on Courier's host: the recipient, the Message-ID and the time, never the subject.
+    [line] = (c.data / mail.LOG).read_text().splitlines()
+    logged = json.loads(line)
+    assert logged["to"] == "jane@doe.example" and logged["messageId"] == "<1@moolakata.local>"
+    assert "invited" not in line and "token" not in line
+    st = server.call(c, "status", t=clock.t)[1]
+    assert st["jobs"]["mail"]["outcome"] == "ok"
+    assert st["limits"]["mail"] == {"sent": 1, "cap": 200, "capped": False, "until": None}
+
+
+def test_an_email_handed_again_after_a_lost_answer_is_answered_sent_and_not_sent_twice(
+    mailer, clock, smtp
+):
+    c, server = mailer
+    port = smtp.server_address[1]
+    assert call(c, server, clock, port=port)[1]["result"] == "sent"
+    again = call(c, server, clock, port=port)[1]
+    assert again == {
+        "id": "Email_0001",
+        "result": "sent",
+        "reply": "250 2.0.0 queued as A1B2",
+        "again": True,
+    }
+    assert len(smtp.messages) == 1
+    # Kept a day: after it the id is forgotten, and the count with it.
+    clock.t += 86401
+    assert server.call(c, "status", t=clock.t)[1]["limits"]["mail"]["sent"] == 0
+    assert "again" not in call(c, server, clock, port=port)[1]
+    assert len(smtp.messages) == 2
+
+
+@pytest.mark.parametrize(
+    ("step", "reply", "result", "every"),
+    [
+        ("RCPT", "450 4.2.1 mailbox busy", "try-again", False),
+        ("RCPT", "550 5.1.1 mailbox unavailable", "refused", False),
+        ("MAIL", "451 4.3.0 try later", "try-again", True),
+        ("MAIL", "553 5.7.1 sender not allowed", "refused", False),
+        ("DATA", "452 4.3.1 no room", "try-again", False),
+        ("DATA", "554 5.6.0 message refused", "refused", False),
+    ],
+)
+def test_a_4xx_reply_is_try_again_and_a_5xx_refused_with_the_reply(
+    mailer, clock, smtp, step, reply, result, every
+):
+    c, server = mailer
+    smtp.replies[step] = reply
+    out = call(c, server, clock, port=smtp.server_address[1])[1]
+    assert (out["result"], out["reply"], out["every"]) == (result, reply, every)
+    assert reply in out["why"]
+    st = server.call(c, "status", t=clock.t)[1]
+    assert st["jobs"]["mail"]["outcome"] == result
+    # Nothing sent is kept or counted.
+    assert st["limits"]["mail"]["sent"] == 0 and not (c.data / mail.LOG).exists()
+
+
+def test_a_connection_that_fails_or_offers_no_starttls_or_tls_is_try_again(mailer, clock, smtp):
+    c, server = mailer
+    port = smtp.server_address[1]
+    # Nothing listens there.
+    with socketserver.TCPServer(("127.0.0.1", 0), FakeSmtp) as closed:
+        gone = closed.server_address[1]
+    out = call(c, server, clock, port=gone)[1]
+    assert out["result"] == "try-again" and out["every"] is True
+    assert out["why"].startswith("could not reach the SMTP server")
+    out = call(c, server, clock, port=port, security="starttls")[1]
+    assert out["why"] == "the SMTP server does not offer STARTTLS: try TLS or None"
+    out = call(c, server, clock, port=port, security="tls")[1]
+    assert out["result"] == "try-again" and out["why"].startswith("TLS failed")
+    # A host the guard refuses is not reached.
+    c.guard.check = lambda host, hosts, typed=frozenset(): (_ for _ in ()).throw(
+        egress.Refused(f"{host} resolves to a loopback address")
+    )
+    out = call(c, server, clock, port=port)[1]
+    assert out["why"].startswith("the SMTP host is not one Courier reaches")
+
+
+def test_past_200_in_a_rolling_day_it_answers_try_again_and_sends_nothing(mailer, clock, smtp):
+    c, server = mailer
+    port = smtp.server_address[1]
+    start = dt.datetime.fromtimestamp(clock.t, dt.UTC)
+    for n in range(200):
+        at = (start - dt.timedelta(hours=23) + dt.timedelta(seconds=n)).isoformat()
+        c.store.write("INSERT INTO mail_sent VALUES (?, ?, ?)", (f"Email_{n}", at, "250 ok"))
+    out = call(c, server, clock, port=port)[1]
+    assert out["result"] == "try-again" and out["capped"] is True and out["every"] is True
+    assert "daily send cap of 200 messages" in out["why"] and smtp.messages == []
+    st = server.call(c, "status", t=clock.t)[1]
+    assert st["jobs"]["mail"]["outcome"] == "capped"
+    limits = st["limits"]["mail"]
+    assert limits["capped"] is True and limits["sent"] == 200
+    # It lifts when the oldest of the day turns a day old.
+    assert dt.datetime.fromisoformat(limits["until"]) == start + dt.timedelta(hours=1)
+    clock.t += 3600
+    assert call(c, server, clock, port=port)[1]["result"] == "sent"
+    assert server.call(c, "status", t=clock.t)[1]["limits"]["mail"]["capped"] is True
+
+
+class Conn:
+    """An SMTP client that records what it was asked, standing in for the connection."""
+
+    def __init__(self, login_error=None) -> None:
+        self.steps, self.login_error = [], login_error
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def ehlo(self):
+        self.steps.append("ehlo")
+
+    def starttls(self, context):
+        self.steps.append(("starttls", context.verify_mode))
+
+    def login(self, user, password):
+        self.steps.append(("login", user, password))
+        if self.login_error:
+            raise self.login_error
+
+    def mail(self, sender):
+        return 250, b"ok"
+
+    def rcpt(self, to):
+        return 250, b"ok"
+
+    def data(self, body):
+        return 250, b"2.0.0 queued"
+
+
+def file_password(c, server, clock, host):
+    key = c.store.sealing().public_key().public_bytes_raw()
+    at = dt.datetime.fromtimestamp(clock.t, dt.UTC).isoformat()
+    box = seal(key, mail.SETTING, host, "app password", at)
+    out = server.call(c, "credential", {"setting": mail.SETTING, "box": box, "sealedAt": at},
+                      t=clock.t)  # fmt: skip
+    assert out[0] == 200, out
+
+
+def test_a_box_a_browser_sealed_is_filed_its_time_written_either_way(mailer, clock):
+    """S19.6.2: a browser writes the time it sealed a box as `…Z`, the server hands it over as
+    `…+00:00`: the same instant, so the box is filed; another instant is refused."""
+    c, server = mailer
+    key = c.store.sealing().public_key().public_bytes_raw()
+    box = seal(key, mail.SETTING, HOST, "app password", "2026-12-28T07:28:00.123Z")
+    body = {"setting": mail.SETTING, "box": box, "sealedAt": "2026-12-28T07:28:00.123000+00:00"}
+    assert server.call(c, "credential", body, t=clock.t)[0] == 200
+    later = {**body, "sealedAt": "2026-12-28T07:28:01+00:00"}
+    assert server.call(c, "credential", later, t=clock.t)[1]["code"] == "credential-invalid"
+
+
+def test_a_sign_in_gets_the_password_bound_to_that_host_over_starttls_only(
+    mailer, clock, monkeypatch
+):
+    import ssl
+
+    c, server = mailer
+    conn = Conn()
+    monkeypatch.setattr(mail, "_connect", lambda guard, m: conn)
+    signed = {"username": "money@doe.example", "security": "starttls", "port": 587}
+    out = call(c, server, clock, **signed)[1]
+    assert out["code"] == "needs-credential" and (out["host"], out["bound"]) == (HOST, None)
+    file_password(c, server, clock, "smtp.old.example")
+    out = call(c, server, clock, **signed)[1]
+    assert out["code"] == "needs-credential"
+    assert (out["bound"], out["host"]) == ("smtp.old.example", HOST)
+    assert out["message"] == (
+        f"The SMTP password is set for smtp.old.example: enter it again for {HOST}."
+    )
+    assert conn.steps == []
+    clock.t += 1
+    file_password(c, server, clock, HOST)
+    assert call(c, server, clock, **signed)[1]["result"] == "sent"
+    assert conn.steps == [
+        "ehlo",
+        ("starttls", ssl.CERT_REQUIRED),
+        "ehlo",
+        ("login", "money@doe.example", "app password"),
+    ]
+    # No sign-in over a plain link, whatever the server asks.
+    out = call(c, server, clock, id="Email_0002", username="money@doe.example")[1]
+    assert out["code"] == "sign-in-needs-tls"
+
+
+def test_a_refused_sign_in_tries_every_email_again_rather_than_failing_it(
+    mailer, clock, monkeypatch
+):
+    c, server = mailer
+    file_password(c, server, clock, HOST)
+    refused = smtplib.SMTPAuthenticationError(535, b"5.7.8 bad credentials")
+    monkeypatch.setattr(mail, "_connect", lambda guard, m: Conn(login_error=refused))
+    out = call(c, server, clock, username="u@doe.example", security="tls", port=465)[1]
+    assert out["result"] == "try-again" and out["every"] is True
+    assert out["reply"] == "535 5.7.8 bad credentials"
+
+
+@pytest.mark.parametrize(
+    ("over", "code"),
+    [
+        ({"id": "no spaces allowed"}, "mail-invalid"),
+        ({"host": "smtp home"}, "mail-invalid"),
+        ({"port": 0}, "mail-invalid"),
+        ({"port": True}, "mail-invalid"),
+        ({"security": "ssl"}, "mail-invalid"),
+        ({"username": 5}, "mail-invalid"),
+        ({"message": None, "id": "Email_x"}, "mail-invalid"),
+        ({"message": {"subject": "Two\r\nBcc: else@example.com"}}, "mail-invalid"),
+        ({"message": {"to": "jane and john"}}, "mail-invalid"),
+        ({"message": {"text": ""}}, "mail-invalid"),
+        ({"message": {"text": "x" * (1024 * 1024 + 1)}}, "mail-invalid"),
+        ({"message": {"text": "x" * 600_000, "html": "y" * 600_000}}, "too-large"),
+    ],
+)
+def test_a_call_that_does_not_make_one_email_is_refused(mailer, clock, over, code):
+    c, server = mailer
+    if over.get("message", 1) is None:
+        body = {"id": "Email_x", "host": HOST, "port": 25, "security": "none"}
+        status, out, _ = server.call(c, "mail", body, t=clock.t)
+    else:
+        status, out = call(c, server, clock, **over)
+    assert (status, out["code"]) == (403, code)
+
+
+def test_in_dev_mode_each_email_is_written_to_the_mail_folder_and_nothing_sent(
+    tmp_path, clock, monkeypatch
+):
+    folder = tmp_path / "mail"
+    c = Courier(tmp_path / "courier", guard=egress.Guard(own=()), clock=clock, mail_dir=folder)
+    server = Server()
+    server.paired(c)
+    monkeypatch.setattr(mail, "send", lambda *a: pytest.fail("nothing is sent in dev mode"))
+    out = call(c, server, clock)[1]
+    assert out["result"] == "sent" and out["reply"].endswith("(dev mode)")
+    [written] = folder.glob("*.eml")
+    assert "Subject: You are invited" in written.read_text()
+    assert written.stat().st_mode & 0o777 == 0o600
+    c.store.lock()
+
+
+def test_the_log_keeps_30_days(mailer, clock, smtp):
+    c, server = mailer
+    old = dt.datetime.fromtimestamp(clock.t, dt.UTC) - dt.timedelta(days=31)
+    (c.data / mail.LOG).write_text(
+        json.dumps({"at": old.isoformat(), "to": "old@doe.example", "messageId": "<0@x>"})
+        + "\nnot a line\n"
+    )
+    call(c, server, clock, port=smtp.server_address[1])
+    lines = (c.data / mail.LOG).read_text().splitlines()
+    assert len(lines) == 1 and "jane@doe.example" in lines[0]
+    assert (c.data / mail.LOG).stat().st_mode & 0o777 == 0o600
+
+
+def test_status_names_the_credentials_held_by_setting_and_host_never_their_values(mailer, clock):
+    c, server = mailer
+    file_password(c, server, clock, HOST)
+    st = server.call(c, "status", t=clock.t)[1]
+    assert st["credentials"] == {"smtpPassword": HOST}
+    assert "app password" not in json.dumps(st)
+    c.lock()
+    st = server.call(c, "status", t=clock.t)[1]
+    assert "credentials" not in st and "limits" not in st

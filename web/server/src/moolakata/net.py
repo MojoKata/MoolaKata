@@ -91,7 +91,7 @@ class Guard:
     def allow(
         self, hosts: Iterable[str], allowed_by_name: Mapping[str, Iterable[str]] | None = None
     ) -> None:
-        """Hosts in use, and, by the client that uses them (`smtp`, `bitcoin`, `link`), those
+        """Hosts in use, and, by the client that uses them (`bitcoin`, `link`, `courier`), those
         an admin allowed by name to be loopback or link-local (a node on this machine)."""
         with self._lock:
             self._hosts = {h.lower().rstrip(".") for h in hosts}
@@ -107,7 +107,7 @@ class Guard:
     def check(self, host: str, port: int, use: str | None = None) -> str:
         """The address to connect to for this host, once it is allowed: every address the name
         resolves to is checked, and the first is the one connected to. A host named for one
-        client is exempt for that client alone: a link to the SMTP server's host is judged as
+        client is exempt for that client alone: a link to Courier's host is judged as
         any link is (S11.2)."""
         host = host.lower().rstrip(".")
         with self._lock:

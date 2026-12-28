@@ -1,6 +1,16 @@
-"""Settings, secrets, the background tasks' last runs, and emails waiting to go out."""
+"""Settings, secrets, the background tasks' last runs, and the outbox."""
 
-from sqlalchemy import Column, ForeignKey, Index, Integer, LargeBinary, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    UniqueConstraint,
+    text,
+)
 
 from ..types import UtcTimestamp
 from ._base import Seen, exception, record, unique_live
@@ -60,22 +70,32 @@ DataVersion = exception(
     sortings={"default": ("name",)},
 )
 
-# An email waiting to go out through SMTP (S16.2), in the database, which is encrypted: removed
-# once sent or once its link has expired; one the server refused keeps only its recipient,
-# subject and the error.
+# The outbox (S16.2, S19.7.3): every email, in the database, which is encrypted, until Courier
+# sends it. Waiting, with its tries, until it is sent or fails (refused outright, or its link
+# expired, a day for one with no link); a sent or failed one keeps only its recipient, subject,
+# when and the SMTP server's reply or the error, and is removed a week after.
 QueuedEmail = exception(
     "QueuedEmail",
-    "a work queue: removed when sent or when its link expires (§4.4.4)",
+    "the outbox: a sent or failed email is removed a week after (§4.4.4)",
     Column("recipient", Text, nullable=False),
     Column("subject", Text, nullable=False),
-    Column("message", Text),  # the whole message; none once refused
+    Column("message", Text),  # the whole message while it waits; none once sent or failed
+    Column("state", Text, nullable=False, server_default=text("'waiting'")),
+    Column("tries", Integer, nullable=False, server_default=text("0")),
     Column("queuedAt", UtcTimestamp, nullable=False),
-    Column("expiresAt", UtcTimestamp, nullable=False),
-    Column("refusedAt", UtcTimestamp),
-    Column("error", Text),
+    Column("expiresAt", UtcTimestamp, nullable=False),  # when its link stops working
+    Column("triedAt", UtcTimestamp),  # the last try that failed for a reason that passes
+    Column("sentAt", UtcTimestamp),
+    Column("failedAt", UtcTimestamp),
+    Column("reply", Text),  # the SMTP server's reply to it, as Courier passed it on
+    Column("error", Text),  # the last try's, or why it failed
+    CheckConstraint("state IN ('waiting', 'sent', 'failed')", name="state"),
+    CheckConstraint("(state = 'sent') = (sentAt IS NOT NULL)", name="sent"),
+    CheckConstraint("(state = 'failed') = (failedAt IS NOT NULL)", name="failed"),
+    CheckConstraint("tries >= 0", name="tries"),
     Index("ix_QueuedEmail_queuedAt", "queuedAt"),
     prefix="Email",
     seen=Seen.admin(),
-    not_figures="emails waiting to go out",
+    not_figures="the outbox: emails, never figures",
     sortings={"default": ("queuedAt", "id")},
 )

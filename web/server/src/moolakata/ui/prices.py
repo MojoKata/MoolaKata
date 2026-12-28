@@ -230,10 +230,10 @@ courier_ui.HOSTS.append(_courier_hosts)
 
 
 def apply_egress(srv) -> None:
-    """Only the SMTP server, linked servers and Courier may be reached (S13.5); a price source
-    and the bitcoin explorer or node are Courier's to reach, never the server's (S19.7.1,
-    S19.7.2). The SMTP host is one an admin named, so it may be on this machine: for its own
-    client only, never for a link (S11.2)."""
+    """Only linked servers, this server's own addresses and Courier may be reached (S13.5): a
+    price source, the bitcoin explorer or node and the SMTP server are Courier's to reach, never
+    the server's (S19.7.1, S19.7.2, S19.7.3). A linked server's address is never exempt from
+    the guard's rules but between dev servers (S11.2)."""
     from urllib.parse import urlsplit
 
     from ..connector.manage import own_address as connector_address
@@ -245,7 +245,6 @@ def apply_egress(srv) -> None:
     from ..links.peers import hosts as link_hosts
 
     with srv.db.read(unscoped="the price sources' network settings") as s:
-        smtp = [h] if (h := settings.get(s, "smtpHost")) else []
         peers = link_hosts(s)
         # This server's own link and connector addresses, read for its certificate (S11.1.1,
         # S18.4.1).
@@ -259,11 +258,10 @@ def apply_egress(srv) -> None:
         wanted = courier_paired or courier_code_out(s) is not None
         courier = [h] if wanted and (h := host_of(courier_address(s))) else []
         srv.guard.allow(
-            smtp + peers + own + courier,
+            peers + own + courier,
             # A linked server's address came from the other server: never exempt, except
             # between two dev servers on one machine.
             allowed_by_name={
-                "smtp": smtp,
                 "link": peers if srv.config.dev else [],
                 "courier": courier,
             },

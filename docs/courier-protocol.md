@@ -138,7 +138,7 @@ the one host it may ever be sent to. Requirements S19 defines them in full.
 | `GET /courier/v1/hello` | no | answered | `{protocol, protocols, version, state, key}`: `state` is `unpaired`, `waiting` (a code waits for its server) or `paired`; `key` the Courier key's public half, once `pair` ran on the host; nothing of what it holds |
 | `POST /courier/v1/pair` | the server's link key, and the code's HMAC | answered | the server finishes the pairing (section 4.2) |
 | `POST /courier/v1/unlock` | yes | answered | `{key, make}`: the store key; `make` at the confirmation (section 4.3) |
-| `POST /courier/v1/status` | yes | answered | `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}` (section 4.4) |
+| `POST /courier/v1/status` | yes | answered | `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}`, and unlocked `limits` and `credentials` (section 4.4) |
 | `POST /courier/v1/credential` | yes | refused `locked` | a sealed box filed, or a credential forgotten (section 5) |
 | `POST /courier/v1/unpair` | yes | answered | `{unpaired: true}`, signed, then the store, the keys, the certificate and the pairing are deleted |
 | `POST /courier/v1/<job>` | yes | refused `locked` | one of the jobs (section 4.6) |
@@ -197,11 +197,17 @@ pairing's HMACs: `HMAC-SHA256(key = SHA-256(secret), text)`, in hex.
 `status` answers `{locked, storeMade, wrongKey, version, protocol, certificate, jobs}`: whether
 the store is shut, whether it was ever made, whether the last unlock's key opened it,
 Courier's version and protocol, the SHA-256 of its certificate's key, and each job's last call
-as `{name: {at, outcome}}`, `outcome` being `ok`, `failed` or the code of the job's refusal.
+as `{name: {at, outcome}}`, `outcome` being `ok`, `failed`, the code of the job's refusal, or
+an outcome the job names (mail's `try-again`, `refused` and `capped`). Unlocked, it also
+answers `limits`, where each job's limits stand (`{mail: {sent, cap, capped, until}}`: the
+emails sent in the rolling day, the cap of 200, whether it is reached and when it lifts), and
+`credentials`, `{setting: host}` for each credential the store holds, never a value.
 The server asks every minute while it is unlocked; it records when Courier was last heard from,
 and alerts admins when Courier is locked (its store did not open, or it is still locked five
-minutes after the key was handed over) or has not been heard from for 15 minutes (S19.8). The
-server keeps each job's last call only in this shape.
+minutes after the key was handed over), has not been heard from for 15 minutes, or says its
+daily send cap is reached (S19.8). It has Courier forget each credential its Settings section
+no longer names the host of, or that was cleared (section 5.3). The server keeps each job's
+last call only in this shape.
 
 ### 4.5 Unpair
 
@@ -233,8 +239,7 @@ anything (S19.7). To add one:
 
 ### 4.7 The jobs
 
-Mail adds its own (S19.7.3); prices are 4.7.1, bitcoin 4.7.2 and a release's
-files 4.7.4.
+Prices are 4.7.1, bitcoin 4.7.2, mail 4.7.3 and a release's files 4.7.4.
 
 #### 4.7.1 Prices
 
@@ -357,6 +362,40 @@ its words name the source and the kind of failure, never an address or an amount
 `certificate-changed` (with `certificate`, the one presented) and `needs-credential` (with
 `host`, the node's, and `bound`, the host the password is set for, or null).
 
+#### 4.7.3 `mail` (S19.7.3)
+
+One email a call, from the outbox or Settings › Email's **Send Test Email**:
+
+```
+{id, host, port, security, username,
+ message: {from, to, subject, text, html, messageId, date}}
+```
+
+`id` is the email's own (`Email_…`, its outbox row's); `host`, `port`, `security` (`starttls`,
+`tls` or `none`) and `username` (or null) are Settings › Email's; `message` is the email in plain
+fields, `html` null for one with no HTML part. Courier builds the message from them, so a call
+carries one email to one recipient and no header of the server's choosing; the message whole is
+at most 1 MB. Courier reaches `host` alone, a host an admin typed, so it may be a private address
+(S19.3.4), connects within 10 seconds and waits 20 for each reply, verifies TLS against the
+system's roots, signs in only over STARTTLS or TLS with the password bound to `host` (section
+5.4), and answers:
+
+| Answer | When |
+|---|---|
+| `{id, result: "sent", reply}` | the SMTP server took it; `reply` is its reply to the message (`250 2.0.0 queued as …`); `again: true` when the id was sent in the last day already, so it is not sent twice |
+| `{id, result: "try-again", reply, why, every}` | a refusal the SMTP server marks as passing (a 4xx reply), a sign-in it refused, a connection that failed or a wait that ran out; `every` when every email would meet the same now (the server out of reach, the sign-in), so the server tries the rest at its next run |
+| `{id, result: "try-again", why, every: true, capped: true}` | Courier's daily send cap is reached: 200 messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
+| `{id, result: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
+
+`why` says it in words an admin can act on (*the SMTP server did not answer*). Courier keeps the
+ids of the emails sent in the last day, and logs each one sent with its recipient, its
+`Message-ID` and its time, never its subject or body, in `mail-sent.log` beside the store, for
+30 days. Its refusals: `mail-invalid` (a call that does not make one email), `too-large`,
+`sign-in-needs-tls` (a username with `security` none) and `needs-credential` (no password set
+for `host`, or one bound to another: `host` and `bound` name both). In dev mode (S19.10.2)
+Courier writes the message to the server's mail folder (`MOOLAKATA_COURIER_MAIL_DIR`) and
+reaches nothing.
+
 #### 4.7.4 A release's files
 
 For a link whose admin allowed downloads (S11.10.2.1), the server asks for the release its source
@@ -413,7 +452,7 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
    the ephemeral public key, the nonce and the ciphertext, base64url. It sends the box, the host
    and `sealedAt` to `POST /ui/api/settings/courier/credentials/{setting}`, which refuses a host
    other than the one the section names now (`host-changed`); a credential whose host is a field
-   of the same section (`bitcoinPassword`, beside `bitcoinNodeHost`) is sealed at that section's
+   of the same section (`bitcoinPassword`, beside `bitcoinNodeHost`; `smtpPassword`, beside `smtpHost`) is sealed at that section's
    Save instead, for the host the save names, and carried in it as the setting's value `{box,
    host, sealedAt}`, refused with the save when it cannot be kept. The server stores the box,
    which it cannot open.
@@ -429,7 +468,9 @@ alone: `api.github.com`, `github.com`, and those GitHub sends a release's file o
    newer one sealed meanwhile waits for the next check), and records the credential as set, by
    whom and for which host; a refused box is deleted too, and the section names the refusal.
 3. `{setting, forget: true}` deletes the credential held for a setting, as a host changed in
-   Settings asks (S19.6.3): answered `{setting, forgotten}`.
+   Settings asks (S19.6.3): answered `{setting, forgotten}`. The server sends it at its check for
+   each credential `status` names (section 4.4) that its section no longer names the host of, or
+   that was cleared there, but one whose box it handed over in the same check.
 4. **Bound to one host** (S19.6.3): a job sends a credential only to the host it was filed for;
    a job that names another host for that setting gets none, and is refused `needs-credential`
    naming both hosts.
@@ -481,10 +522,12 @@ Courier's routes answer a refusal of Courier's own as `courier-refused`, with Co
 | `no-attestation` | the release's bundle has no attestation beside it |
 | `release-too-large` | GitHub lists a bundle past 1 GB or an attestation past 1 MB |
 | `github-failed` | (502) GitHub answered with an error, in a shape it does not give, elsewhere than its own hosts, or not with the size it listed |
+| `mail-invalid` | a `mail` call that does not make one email (section 4.7.3) |
+| `too-large` | (413, unsigned) a body past 2 MB, refused before it is read; (403) a message past 1 MB |
+| `sign-in-needs-tls` | a `mail` call with a username and security `none` |
 | `not-found` | (404) no such call, or a method other than the call's |
 | `protocol-unsupported` | (426) the call's protocol is not one Courier answers; `protocols` lists those it does |
 | `type-unsupported` | (415) the call's body is not `application/json` |
-| `too-large` | (413, unsigned) a body past 2 MB, refused before it is read |
 | `failed` | (500) Courier failed on the call; its log says why, and its answer names only the kind of failure |
 
 The server refuses on its own side, calling nothing further: `unreachable` (Courier did not

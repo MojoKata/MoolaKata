@@ -431,6 +431,20 @@ def courier(s: Session, server) -> Iterable[Cause]:
             icon="lock",
             since=row.keyHandedAt or row.lastHeardAt,
         )
+    if row.capReachedAt is not None:
+        # Once each day it is reached (S19.8.3): a later day's is an alert of its own.
+        waiting = len(server.services.mailer.waiting())
+        yield Cause(
+            key=f"courier:cap:{row.capReachedAt:%Y-%m-%d}",
+            kind="courier-cap",
+            title="MoolaKata Courier reached its daily send cap",
+            about=f"Courier · 200 emails sent in a day · {waiting} waiting in the outbox · "
+            "more go as the day's count allows",
+            link="/ui/settings/email",
+            fix="Email Settings",
+            icon="alert",
+            since=row.capReachedAt,
+        )
 
 
 @check
@@ -472,19 +486,25 @@ def reader_sandbox(s: Session, server) -> Iterable[Cause]:
 
 @check
 def email(s: Session, server) -> Iterable[Cause]:
-    """Email that can't be sent for longer than the source threshold (admins)."""
-    from .store.entities.core import TaskRun
+    """Email that cannot be sent for longer than the source threshold (admins): its tries failing,
+    or Courier, which sends it, out of reach or locked (S12.11.1, S19.8)."""
+    from .courier import mail as courier_mail
 
-    run = s.get(TaskRun, "mail")
     waiting = server.services.mailer.waiting()
-    if run is None or not run.error or not waiting:
+    if not waiting:
+        return
+    away = courier_mail.away(s)
+    tried = [w for w in waiting if w.error]
+    if away is None and not tried:
         return
     oldest = waiting[0].queuedAt
+    # The latest try's error, by when it was tried.
+    latest = max((w.triedAt or w.queuedAt, w.id, w.error) for w in tried)[2] if tried else None
     yield Cause(
         key="mail",
         kind="source-failing",
         title=f"Email cannot be sent: {len(waiting)} waiting",
-        about=f"SMTP · {run.error}",
+        about=f"Courier · {away}" if away else f"SMTP · {latest}",
         link="/ui/settings/email",
         fix="Email Settings",
         icon="sync",

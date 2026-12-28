@@ -63,22 +63,14 @@ def view(s) -> SettingsView:
 REAUTH = {"smtpHost", "publicUrl"}
 
 
-def _secrets():
-    from ..mail import SMTP_SECRET
-
-    return {"smtpPassword": SMTP_SECRET}
-
-
-# The passwords a section saves with its keys: written, never read back (S14.4), each bound to
-# the host its section names, which clears it when it changes (S16.2).
-SECRETS = {"smtpPassword": "smtpHost"}
-# The credentials sealed for Courier whose host is a field of the same section, each with the
-# setting naming it: sealed in the browser at Save, for the host that save names, and carried in
-# it as the setting's value, so a host and its credential change together, all or nothing; a
-# new host without one clears it, so it is typed again for that host (S19.6.2, S19.6.3, S16.7).
-SEALED = {"bitcoinPassword": "bitcoinNodeHost"}
+# Every password a section saves is Courier's, sealed for it, never the server's (S19.6.1,
+# S14.4): the credentials whose host is a field of the same section, each with the setting
+# naming it, sealed in the browser at Save, for the host that save names, and carried in it as
+# the setting's value, so a host and its credential change together, all or nothing; a new host
+# without one clears it, so it is typed again for that host (S19.6.2, S19.6.3, S16.2, S16.7).
+SEALED = {"smtpPassword": "smtpHost", "bitcoinPassword": "bitcoinNodeHost"}
 # The settings that name a host the egress guard allows (S13.5).
-EGRESS = {"smtpHost", "linkAddress", "publicUrl", "courierAddress"}
+EGRESS = {"linkAddress", "publicUrl", "courierAddress"}
 
 
 @router.get("/settings", response_model=SettingsView)
@@ -145,7 +137,7 @@ def _refuse_internal(key: str) -> None:
 
 def _setting_create(ctx, record_id: str, body: SettingRecord) -> None:
     _setting_admin(ctx)
-    if body.key not in settings.DEFINITIONS and body.key not in SECRETS and body.key not in SEALED:
+    if body.key not in settings.DEFINITIONS and body.key not in SEALED:
         raise refuse("key", "setting-unknown", "Not a setting.")
     _refuse_internal(body.key)
     if settings.row_of(ctx.s, body.key) is not None:
@@ -164,7 +156,7 @@ def _setting_editable(ctx, record_id: str) -> Setting:
 
 
 def _setting_current(ctx, row: Setting) -> dict:
-    kept = row.key in SECRETS or row.key in SEALED  # written, never read back (S14.4)
+    kept = row.key in SEALED  # a box, never read back (S14.4)
     return {"key": row.key, "value": None if kept else json.loads(row.value)}
 
 
@@ -179,9 +171,7 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
     _refuse_internal(body.key)
     s, c = ctx.s, ctx.caller
     srv = server(ctx.request)
-    notes = ctx.notes.setdefault(
-        "settings", {"changed": [], "secrets": set(), "sealed": {}, "ids": {}}
-    )
+    notes = ctx.notes.setdefault("settings", {"changed": [], "sealed": {}, "ids": {}})
     notes["ids"][body.key] = row.id
     if body.key in SEALED:
         # A box sealed in the browser for Courier, never the credential (S19.6.2); none clears
@@ -194,23 +184,6 @@ def _setting_apply(ctx, row: Setting, body: SettingRecord, new: bool) -> None:
         recent_auth(c)  # a credential: the password again (S13.7.2)
         row.updatedById = c.id
         notes["sealed"][body.key] = _box(v) if v is not None else None
-        notes["changed"].append(body.key)
-    elif body.key in SECRETS:
-        v = body.value
-        if v is not None and (not isinstance(v, str) or not v or len(v) > 500):
-            raise refuse(body.key, "password-invalid", "Must be a password, or none.")
-        from .deps import recent_auth
-
-        recent_auth(c)  # a secret: the password again (S13.7.2)
-        from ..store.repos import secrets as secret_repo
-
-        where = _secrets()[body.key]
-        if v:
-            secret_repo.put(s, srv.keys.secrets, *where, v, c.id)
-        else:
-            secret_repo.remove(s, *where)
-        row.updatedById = c.id
-        notes["secrets"].add(body.key)
         notes["changed"].append(body.key)
     else:
         value = settings.coerce(body.key, body.value)
@@ -276,24 +249,16 @@ def _settings_after(ctx) -> None:
             "and the public URL first."
         )
         refuse_all([FieldError(key, "signup-needs-email", message, notes["ids"][key])])
-    from ..store.repos import secrets as secret_repo
-
-    cleared = []
-    for secret, host in SECRETS.items():
-        where = _secrets()[secret]
-        moved = host in notes["changed"] and secret not in notes["secrets"]
-        if moved and secret_repo.info(s, *where) is not None:
-            secret_repo.remove(s, *where)
-            cleared.append(secret)
-    cleared += _sealed_after(ctx, notes)
-    # Clearing the username clears the password: nothing signs in with it (S16.2).
+    cleared = _sealed_after(ctx, notes)
+    # Clearing the username clears the password: nothing signs in with it (S16.2); Courier
+    # forgets it after the save, as for a new host (S19.6.3).
     unnamed = "smtpUsername" in notes["changed"] and not settings.get(s, "smtpUsername")
-    if unnamed and "smtpPassword" not in notes["secrets"]:
-        from ..mail import SMTP_SECRET
+    if unnamed and "smtpPassword" not in notes["sealed"]:
+        from ..courier import manage as courier
 
-        if secret_repo.info(s, *SMTP_SECRET) is not None:
-            secret_repo.remove(s, *SMTP_SECRET)
+        if courier.clear(s, "smtpPassword", c.id):
             cleared.append("smtpPassword")
+            ctx.after("courier-forget-smtp", lambda: courier.forget(srv, "smtpPassword"))
     refuse_all(_sign_in_needs_tls(s, notes) + _sign_in_needs_password(s, notes))
     changed = notes["changed"]
     if changed:
@@ -341,7 +306,9 @@ def _sealed_after(ctx, notes: dict) -> list[str]:
                 continue
             try:
                 sealed, host, when = box
-                courier.keep_box(s, setting, SEALED_HOST[setting](s), host, sealed, when, c.id)
+                courier.keep_box(
+                    s, setting, courier.named_host(s, setting), host, sealed, when, c.id
+                )
             except CourierError as e:
                 problems.append(FieldError(setting, e.code, e.message, notes["ids"][setting]))
         elif host_key in notes["changed"]:
@@ -359,12 +326,11 @@ def _sealed_after(ctx, notes: dict) -> list[str]:
 def _sign_in_needs_tls(s, notes: dict) -> list[FieldError]:
     """Security None with a username or a stored password: refused, at the key this save
     changed, since a password never goes to the mail server unencrypted (S16.2)."""
-    from ..mail import SMTP_SECRET
-    from ..store.repos import secrets as secret_repo
+    from ..courier import manage
 
     if settings.get(s, "smtpSecurity") != "none":
         return []
-    if not settings.get(s, "smtpUsername") and secret_repo.info(s, *SMTP_SECRET) is None:
+    if not settings.get(s, "smtpUsername") and manage.credential(s, "smtpPassword") is None:
         return []
     keys = ("smtpSecurity", "smtpUsername", "smtpPassword")
     key = next((k for k in keys if k in notes["ids"]), None)
@@ -375,15 +341,15 @@ def _sign_in_needs_tls(s, notes: dict) -> list[FieldError]:
 
 
 def _sign_in_needs_password(s, notes: dict) -> list[FieldError]:
-    """A username with no password stored: refused at the password, by a save of the host, the
-    username or the password, since a sign-in with no password is no sign-in (S16.2). One saved
-    before the rule refuses no save of other settings."""
-    from ..mail import SMTP_SECRET
-    from ..store.repos import secrets as secret_repo
+    """A username with no password set or waiting for the host the section names: refused at
+    the password, by a save of the host, the username or the password, since a sign-in with no
+    password is no sign-in, and a new host asks for the password again (S16.2, S19.6.3). One
+    saved before the rule refuses no save of other settings."""
+    from ..courier import manage
 
     if not any(k in notes["ids"] for k in ("smtpHost", "smtpUsername", "smtpPassword")):
         return []
-    if not settings.get(s, "smtpUsername") or secret_repo.info(s, *SMTP_SECRET) is not None:
+    if not settings.get(s, "smtpUsername") or manage.bound_here(s, "smtpPassword"):
         return []
     message = "This field is required to sign in with the username."
     return [
@@ -429,12 +395,45 @@ class SecretSet(Model):
     setBy: str
 
 
+class SealedFor(Model):
+    """The SMTP password as Courier holds it (S19.6.2): the host it is bound to, whether its box
+    still waits for Courier, when and by whom it was set, and Courier's refusal of the last box.
+    Never its value."""
+
+    host: str
+    waiting: bool
+    sealedAt: dt.datetime
+    setAt: dt.datetime | None
+    setBy: str | None
+    problem: str | None
+
+
+class OutboxEmail(Model):
+    """An email in the outbox (S16.2), by its recipient, subject and when it was queued, never
+    its body: waiting, with its tries, the last one's error and when it is tried next; sent,
+    with when and the SMTP server's reply; or failed, with when and why."""
+
+    id: str
+    recipient: str
+    subject: str
+    queuedAt: dt.datetime
+    state: str  # waiting, sent, failed
+    tries: int
+    triedAt: dt.datetime | None
+    nextAt: dt.datetime | None  # a waiting email tried before: its next try
+    sentAt: dt.datetime | None
+    failedAt: dt.datetime | None
+    reply: str | None
+    error: str | None
+
+
 class EmailView(Model):
-    password: SecretSet | None
-    waiting: int
-    setAside: int
-    lastRun: dt.datetime | None
-    lastError: str | None
+    password: SealedFor | None
+    # Courier is paired and confirmed, so a password can be sealed for it (S19.6.2).
+    sealable: bool
+    # Why emails wait for Courier now (S16.2: *waiting for Courier*); none when it takes them.
+    courier: str | None
+    outbox: list[OutboxEmail]
 
 
 class TestEmail(Model):
@@ -442,19 +441,42 @@ class TestEmail(Model):
 
 
 def _email_view(srv, s) -> EmailView:
-    from ..mail import SMTP_SECRET
-    from ..store.entities.core import TaskRun
-    from ..store.repos import secrets as secret_repo
+    from ..courier import mail as courier_mail
+    from ..courier import manage
+    from ..mail import RETRY
 
-    info = secret_repo.info(s, *SMTP_SECRET)
-    by = owners.name(s, info.setById) if info else None
-    run = s.get(TaskRun, "mail")
+    c = manage.credential(s, "smtpPassword")
+    row = manage.paired(s)
     return EmailView(
-        password=SecretSet(setAt=info.setAt, setBy=by) if info else None,
-        waiting=len(srv.services.mailer.waiting()),
-        setAside=srv.services.mailer.set_aside(),
-        lastRun=run.finishedAt if run else None,
-        lastError=run.error if run else None,
+        password=SealedFor(
+            host=c.host,
+            waiting=c.sealedBox is not None,
+            sealedAt=c.sealedAt,
+            setAt=c.setAt,
+            setBy=owners.name(s, c.setById) if c.setById else None,
+            problem=c.problem,
+        )
+        if c is not None
+        else None,
+        sealable=row is not None and row.confirmedAt is not None and row.sealingKey is not None,
+        courier=courier_mail.away(s),
+        outbox=[
+            OutboxEmail(
+                id=e.id,
+                recipient=e.recipient,
+                subject=e.subject,
+                queuedAt=e.queuedAt,
+                state=e.state,
+                tries=e.tries,
+                triedAt=e.triedAt,
+                nextAt=e.triedAt + RETRY if e.state == "waiting" and e.triedAt else None,
+                sentAt=e.sentAt,
+                failedAt=e.failedAt,
+                reply=e.reply,
+                error=e.error,
+            )
+            for e in srv.services.mailer.outbox()
+        ],
     )
 
 
@@ -590,13 +612,14 @@ def _bitcoin_hosts(s, srv) -> list:
     ]
 
 
-# Each sealed setting's host, as its section names it now (SEALED).
-SEALED_HOST = {"bitcoinPassword": _node_host}
-
-
 def _register_bitcoin() -> None:
+    """The node's password is a credential Courier keeps, bound to the node's host as Settings ›
+    Bitcoin names it (S19.6.1), one place for every check of a sealed setting's host; and its
+    host is one Settings › Courier lists."""
+    from ..courier import manage as courier_manage
     from . import courier as courier_ui
 
+    courier_manage.IN_SAVE.setdefault("bitcoinPassword", _node_host)
     if _bitcoin_hosts not in courier_ui.HOSTS:
         courier_ui.HOSTS.append(_bitcoin_hosts)
 
@@ -661,15 +684,23 @@ def bitcoin_test(request: Request, c: Caller = Depends(admin)):
 
 @router.post("/settings/email/test", response_model=TestEmail)
 def email_test(request: Request, c: Caller = Depends(admin)):
-    """Send a test email to the admin now, through the saved settings, and say what failed."""
-    from ..mail import Email, deliver, describe, smtp_settings
+    """Send a test email to the admin now, through Courier and the saved settings, and say what
+    failed (S16.2). It goes straight to Courier, not through the outbox."""
+    from email.message import EmailMessage
+    from email.utils import format_datetime, make_msgid
+
+    from .. import ids
+    from ..courier import mail as courier_mail
+    from ..mail import smtp_settings
 
     srv = server(request)
     if not c.user.email:
         raise Problem(409, "no-email", "Your profile has no email address to send to.")
     with srv.db.read(user=c.id) as s:
-        smtp = smtp_settings(s, srv.keys.secrets)
+        smtp = smtp_settings(s)
         name = settings.get(s, "serverName")
+        where = courier_mail.peer(s)
+        away = courier_mail.away(s)
     if smtp is None:
         raise Problem(
             422,
@@ -677,25 +708,23 @@ def email_test(request: Request, c: Caller = Depends(admin)):
             "Not saved yet: save the SMTP host first.",
             [FieldError("smtpHost", "smtp-not-set", "Not saved yet: save the SMTP host first.")],
         )
-    from email.message import EmailMessage
-    from email.utils import format_datetime, make_msgid
-
-    note = Email(
-        c.user.email,
-        "MoolaKata test email",
-        f"This is a test email from {name}. Email from MoolaKata reaches you.\n",
-    )
+    if where is None:
+        raise Problem(409, "courier-away", f"Not sent: {away or 'Courier is locked'}.")
     msg = EmailMessage()
-    msg["From"] = smtp.sender
-    msg["To"] = note.to
-    msg["Subject"] = note.subject
+    msg["To"] = c.user.email
+    msg["Subject"] = "MoolaKata test email"
     msg["Date"] = format_datetime(clock.now())
     msg["Message-ID"] = make_msgid(domain="moolakata.local")
-    msg.set_content(note.body)
+    msg.set_content(f"This is a test email from {name}. Email from MoolaKata reaches you.\n")
     try:
-        deliver(smtp, msg, srv.guard)
-    except Exception as e:
-        raise Problem(502, "smtp-failed", f"The test email was not sent: {describe(e)}.") from None
+        answer = courier_mail.send(srv, where, courier_mail.body(ids.new_id("Email"), smtp, msg))
+    except courier_mail.Away as e:
+        raise Problem(502, "courier-away", f"Not sent: {e.why}.") from None
+    if answer.capped:
+        courier_mail.capped(srv)
+    if answer.result != "sent":
+        why = answer.why or answer.reply or answer.result
+        raise Problem(502, "smtp-failed", f"The test email was not sent: {why}.")
     return TestEmail(to=c.user.email)
 
 

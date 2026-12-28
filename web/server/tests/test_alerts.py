@@ -528,23 +528,33 @@ def test_a_linked_servers_new_certificate_or_its_failing_alerts_admins(server, f
 
 
 def test_email_that_cant_be_sent_alerts_admins_from_the_oldest_waiting(server, frozen, monkeypatch):
-    """S16.2, S16.16: the mail task failing with emails waiting: since the oldest was queued,
-    after the source hours; with none waiting, nothing."""
+    """S16.2, S16.16, S19.8: emails waiting whose tries fail, or which wait for a Courier that
+    cannot take them, alert admins since the oldest was queued, after the source hours, naming
+    Courier when it is Courier that is away; with none waiting, nothing."""
+    from standin_courier import paired_courier
+
     from moolakata.mail import Waiting
 
-    with server.db.tx(unscoped="test") as s:
-        s.add(TaskRun(name="mail", startedAt=T0, finishedAt=T0, error="could not reach it"))
     assert _causes(server, alerts.email) == [], "nothing waiting"
     queued = T0 - dt.timedelta(hours=5)
-    waiting = [Waiting("Email_1", "a@b.lan", "s", queued, None)] * 2
+    tried = T0 - dt.timedelta(hours=1)
+    waiting = [
+        Waiting("Email_1", "a@b.lan", "s", queued, None),
+        Waiting("Email_2", "c@d.lan", "s", queued, None, 1, tried, "could not reach it"),
+    ]
     monkeypatch.setattr(server.services.mailer, "waiting", lambda: waiting)
     [cause] = _causes(server, alerts.email)
     assert (cause.key, cause.title, cause.about) == (
         "mail",
         "Email cannot be sent: 2 waiting",
-        "SMTP · could not reach it",
+        "Courier · Courier is not paired",
     )
     assert (cause.since, cause.link, cause.user_id) == (queued, "/ui/settings/email", None)
+    paired_courier(server)
+    [cause] = _causes(server, alerts.email)
+    assert cause.about == "SMTP · could not reach it"
+    monkeypatch.setattr(server.services.mailer, "waiting", lambda: waiting[:1])
+    assert _causes(server, alerts.email) == [], "waiting, untried, Courier there to take it"
 
 
 def test_the_daily_summary_waits_for_its_time_in_the_users_zone(server, frozen):

@@ -149,7 +149,7 @@ and each prefix is unique.
 | CrCrd  | CourierCredential | A credential for Courier: its setting, bound host, and its sealed box until Courier takes it (S19.6). |
 | Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
-| Email  | QueuedEmail      | An email waiting to go out through SMTP, until it is sent, its link expires, or, with no link, a day. |
+| Email  | QueuedEmail      | An email in the outbox (S16.2): waiting, with its tries, until Courier sends it (sent) or it is refused or its link expires, or, with no link, a day passes (failed); sent and failed ones are kept a week, without their message. |
 | EstPy  | EstimatedPayment | A filing's estimated tax payment for a quarter, matched to its transaction.                           |
 | Filng  | Filing           | One return in a tax book (federal, state or local), with its progress and result.                     |
 | GfBdg  | GiftBudget       | A gift plan's budget, or one receiver's within it, from a year until a later one.                     |
@@ -272,8 +272,9 @@ Records are never removed from the database: they are marked deleted. The except
       by, at **Reset copy**, an inbox change once it is applied (requirements S11.9), and
       this server's record of a file of the copy, its fetch bookkeeping, with the file or the
       full change that no longer names it (`LinkFile`, S11.9.5.2);
-   4. **work queues and counters**: receipt-reading jobs, emails waiting to go out (when sent,
-      when their link expires, or a day after an email with no link was queued), a credential's
+   4. **work queues and counters**: receipt-reading jobs, the outbox's emails (requirements S16.2:
+      a week after one was sent or failed; a waiting one fails when its link expires, or a day
+      after it was queued for one with no link, and its message goes when it is sent or fails), a credential's
       box sealed for Courier (`CourierCredential.sealedBox`, the field, not the record) once
       Courier takes or refuses it, or its pairing ends (requirements S19.6.2), the background tasks' last runs, the data version (§8), and
       the live stream's state. Attempt counters, of sign-ins and access keys among them, are no

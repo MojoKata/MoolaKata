@@ -1,8 +1,9 @@
 """Courier's store (requirements S19.4): `store.db`, a SQLCipher database whose key is the 256-bit
 raw key the server made at the confirmation and hands over at every unlock, never written to
 Courier's volume. It holds the sealing key's private half and each credential with the host it
-is bound to, who set it and when (S19.6); and each price provider's use of its limits
-(S19.7.1). A job that keeps more adds its own tables as further steps of `STEPS`."""
+is bound to, who set it and when (S19.6); each price provider's use of its limits (S19.7.1);
+and the emails sent in the last day (S19.7.3). A job that keeps more adds its own tables as
+further steps of `STEPS`."""
 
 import datetime as dt
 import threading
@@ -33,6 +34,12 @@ STEPS: list[str] = [
     """
     CREATE TABLE providerCall (provider TEXT NOT NULL, at REAL NOT NULL);
     CREATE INDEX providerCallAt ON providerCall (provider, at);
+    """,
+    # Mail (S19.7.3): each email sent in the last day, by the id the server gave it, so one
+    # handed again after a lost answer is not sent twice; the same rows count the daily cap.
+    """
+    CREATE TABLE mail_sent (id TEXT PRIMARY KEY, sentAt TEXT NOT NULL, reply TEXT);
+    CREATE INDEX mail_sent_sentAt ON mail_sent (sentAt);
     """,
 ]
 
@@ -147,6 +154,16 @@ class Store:
         with self._lock:
             cur = self._c().execute("DELETE FROM credential WHERE setting = ?", (setting,))
         return cur.rowcount > 0
+
+    def rows(self, sql: str, params: tuple = ()) -> list[tuple]:
+        """A job's read of its own table (S19.4.1)."""
+        with self._lock:
+            return list(self._c().execute(sql, params))
+
+    def write(self, sql: str, params: tuple = ()) -> int:
+        """A job's write to its own table, kept before the call is answered; the rows changed."""
+        with self._lock:
+            return self._c().execute(sql, params).rowcount
 
     def settings(self) -> list[tuple[str, str, str]]:
         """Each credential held, by its setting, host and when it was sealed: never its value."""

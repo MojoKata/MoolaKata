@@ -1,85 +1,356 @@
-"""SMTP and emails (requirements S10.1.9, S16.2) and sign-up (S10.1.4)."""
+"""Emails and the outbox (requirements S10.1.9, S16.2, S19.7.3) and sign-up (S10.1.4). Courier,
+which sends every email, is stood in for (standin_courier.py); courier/tests/ sends through a real
+one."""
 
 import re
-import smtplib
-from typing import ClassVar
 
 import pytest
 from conftest import make_user, new_client
 from devmode import set_public_url
 from edits import make, save_settings
 from sqlalchemy import select
+from standin_courier import HOST, paired_courier, sealed, set_up_smtp, stand_in
 from told import kinds, mails
 
 from moolakata import settings
+from moolakata.courier.client import CourierError
 from moolakata.ids import SYSTEM
 from moolakata.mail import smtp_settings, written
-from moolakata.store.sortings import ordered
 
 PW = "a long user passphrase"
-
-
-class FakeSmtp:
-    """Stands in for smtplib.SMTP: records what was sent, or fails as told."""
-
-    sent: ClassVar[list] = []
-    logins: ClassVar[list] = []
-    fail: ClassVar[Exception | None] = None
-    starttls_done: ClassVar[bool] = False
-
-    def __init__(self, host, port, timeout=None, context=None):
-        self.host, self.port = host, port
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def ehlo(self):
-        pass
-
-    def starttls(self, context=None):
-        FakeSmtp.starttls_done = True
-
-    def login(self, user, password):
-        FakeSmtp.logins.append((user, password))
-        if password == "wrong":
-            raise smtplib.SMTPAuthenticationError(535, b"no")
-
-    def send_message(self, msg, from_addr=None):
-        if FakeSmtp.fail:
-            raise FakeSmtp.fail
-        FakeSmtp.sent.append((from_addr, msg))
+__all__ = ["set_up_smtp"]  # Settings' route tests set SMTP up the same way
 
 
 @pytest.fixture
 def smtp(monkeypatch, server):
-    FakeSmtp.sent, FakeSmtp.logins, FakeSmtp.fail, FakeSmtp.starttls_done = [], [], None, False
-    monkeypatch.setattr(smtplib, "SMTP", FakeSmtp)
-    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSmtp)
-    # The mail server's name resolves on the LAN, and the guard connects to what it found.
-    from moolakata import net
-
-    server.guard = net.Guard(resolver=lambda host: ["192.0.2.25"])
-    server.guard.allow(["smtp.home.lan"], allowed_by_name={"smtp": ["smtp.home.lan"]})
-    return FakeSmtp
+    """Courier stood in for: paired and confirmed, its `mail` job answering as the test says."""
+    paired_courier(server)
+    return stand_in(monkeypatch)
 
 
-def set_up_smtp(admin_client, password="app password"):
-    r = save_settings(
-        admin_client,
-        {
-            "smtpHost": "smtp.home.lan",
-            "smtpUsername": "money@home.lan",
-            "smtpFrom": "MoolaKata <money@home.lan>",
-            "smtpPassword": password,
-        },
-    )
+def test_the_password_is_sealed_for_courier_and_never_the_servers(admin_client, server):
+    """S16.2, S19.6.2: the password is sealed in the browser for Courier; the server keeps the
+    box, which it cannot open, until Courier takes it, and no secret of its own."""
+    from moolakata.courier import manage
+    from moolakata.store.repos import secrets as secret_repo
+
+    set_up_smtp(admin_client)
+    body = admin_client.get("/ui/api/settings/email").text
+    with server.db.read(unscoped="test") as s:
+        c = manage.credential(s, "smtpPassword")
+        assert c.host == HOST and c.sealedBox and c.sealedBox not in body
+        assert secret_repo.info(s, "Setting", "smtp", "password") is None
+    v = admin_client.get("/ui/api/settings/email").json()
+    assert v["sealable"] is True and v["courier"] is None
+    assert v["password"]["waiting"] is True and v["password"]["setAt"] is None
+
+
+def test_a_password_sealed_for_another_host_or_not_sealed_is_refused_at_the_password(
+    admin_client, server
+):
+    """S19.6.2: a box sealed for a host other than the one the save leaves the section naming is
+    refused at the password; so is a plain password, and one with no Courier confirmed."""
+    r = save_settings(admin_client, {"smtpHost": HOST, "smtpPassword": sealed()})
+    assert r.status_code == 422, r.text
+    assert [(e["field"], e["code"]) for e in r.json()["errors"]] == [
+        ("smtpPassword", "not-confirmed")
+    ]
+    paired_courier(server)
+    r = save_settings(admin_client, {"smtpHost": HOST, "smtpPassword": sealed("smtp.old.lan")})
+    (e,) = r.json()["errors"]
+    assert (e["field"], e["code"]) == ("smtpPassword", "host-changed")
+    assert e["message"] == f"Must be sealed for {HOST}, its host now."
+    for bad in ("app password", {"box": "x"}, {**sealed(), "sealedAt": "yesterday"}):
+        e = save_settings(admin_client, {"smtpPassword": bad}).json()["errors"][0]
+        assert (e["field"], e["code"], e["message"]) == (
+            "smtpPassword",
+            "box-invalid",
+            "Must be a credential sealed for Courier.",
+        )
+    r = save_settings(admin_client, {"smtpHost": HOST, "smtpPassword": sealed()})
     assert r.status_code == 200, r.text
-    assert password not in r.text, "never read back"
-    r = admin_client.get("/ui/api/settings/email")
-    assert r.json()["password"]["setBy"] == "Ada Admin"
+
+
+def test_with_smtp_emails_go_through_the_outbox_to_courier(admin_client, server, smtp):
+    """S16.2, S19.7.3: each email waits in the outbox and is handed to Courier on its own, with
+    Settings › Email's host, port, security and username and its message in plain fields; sent,
+    it keeps only who, what and when."""
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    before = len(mails(server))
+    r = make(
+        admin_client, "User", displayName="Dave", username="dave", email="dave@x.lan", sex="male"
+    )
+    assert r.status_code == 200
+    assert len(mails(server)) == before, "not written to the mail folder"
+    assert len(server.services.mailer.waiting()) == 1
+    assert server.services.mailer.send_waiting(server) == 1
+    assert server.services.mailer.waiting() == []
+    (body,) = smtp.calls
+    assert (body["host"], body["port"], body["security"], body["username"]) == (
+        HOST,
+        587,
+        "starttls",
+        "money@home.lan",
+    )
+    m = body["message"]
+    assert m["from"] == "MoolaKata <money@home.lan>" and m["to"] == "dave@x.lan"
+    assert "https://" in m["text"] and m["html"] is None and m["messageId"] and m["date"]
+    assert body["id"].startswith("Email_") and "password" not in body
+    (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
+    assert (e["recipient"], e["state"], e["reply"], e["tries"]) == (
+        "dave@x.lan",
+        "sent",
+        "250 2.0.0 queued",
+        0,
+    )
+    assert e["sentAt"] and e["error"] is None
+    with server.db.read(unscoped="test") as s:
+        from moolakata.store.entities.core import QueuedEmail
+
+        assert s.get(QueuedEmail, e["id"]).message is None
+
+
+def _make_users(admin_client, *names):
+    for name in names:
+        make(
+            admin_client, "User", displayName=name, username=name, email=f"{name}@x.lan", sex="male"
+        )
+
+
+def test_a_try_again_is_counted_and_shown_with_its_next_and_a_refusal_fails_it(
+    admin_client, server, smtp
+):
+    """S16.2: a try that fails for a reason that passes counts a try, its error and its next;
+    a refusal outright fails the email, keeping only who, what and why; the rest go on."""
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave", "erin")
+    answers = {
+        "dave@x.lan": {"result": "try-again", "reply": "450 4.2.1 busy", "why": "put off: busy"},
+        "erin@x.lan": {"result": "refused", "reply": "550 5.1.1 no", "why": "refused it: no"},
+    }
+    smtp.answer = lambda body: answers[body["message"]["to"]]
+    assert server.services.mailer.send_waiting(server) == 0
+    out = {e["recipient"]: e for e in admin_client.get("/ui/api/settings/email").json()["outbox"]}
+    dave, erin = out["dave@x.lan"], out["erin@x.lan"]
+    assert (dave["state"], dave["tries"], dave["error"]) == ("waiting", 1, "put off: busy")
+    assert dave["triedAt"] and dave["nextAt"] > dave["triedAt"]
+    assert (erin["state"], erin["error"], erin["reply"]) == (
+        "failed",
+        "refused it: no",
+        "550 5.1.1 no",
+    )
+    assert erin["failedAt"] and erin["nextAt"] is None
+    assert [w.recipient for w in server.services.mailer.waiting()] == ["dave@x.lan"]
+    # Tried again at the next run, and sent.
+    smtp.answer = lambda body: {"result": "sent", "reply": "250 ok"}
+    assert server.services.mailer.send_waiting(server) == 1
+    assert server.services.mailer.waiting() == []
+
+
+def test_a_try_that_says_every_email_would_meet_the_same_ends_the_run(admin_client, server, smtp):
+    """S19.7.3: an answer that says the rest would meet the same (the SMTP server out of reach,
+    the daily cap) ends the run: the first email counts a try, the rest wait untried."""
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave", "erin")
+    smtp.answer = lambda body: {
+        "result": "try-again",
+        "reply": None,
+        "why": "the SMTP server did not answer",
+        "every": True,
+    }
+    assert server.services.mailer.send_waiting(server) == 0
+    assert len(smtp.calls) == 1
+    assert [(w.tries, w.error) for w in server.services.mailer.waiting()] == [
+        (1, "the SMTP server did not answer"),
+        (0, None),
+    ]
+
+
+def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp):
+    """S16.2: while Courier is not paired, locked or out of reach, emails wait for Courier and
+    no try is counted; Settings › Email says why."""
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
+    smtp.answer = lambda body: CourierError("unreachable", "Courier cannot be reached.")
+    assert server.services.mailer.send_waiting(server) == 0
+    (w,) = server.services.mailer.waiting()
+    assert (w.tries, w.error) == (0, None)
+    assert admin_client.get("/ui/api/settings/email").json()["courier"] == (
+        "Courier cannot be reached"
+    )
+    paired_courier(server, lastError=None, locked=True)
+    assert admin_client.get("/ui/api/settings/email").json()["courier"] == "Courier is locked"
+    calls = len(smtp.calls)
+    assert server.services.mailer.send_waiting(server) == 0 and len(smtp.calls) == calls
+    paired_courier(server, confirmedAt=None, confirmedById=None)
+    v = admin_client.get("/ui/api/settings/email").json()
+    assert v["courier"] == "Courier's pairing is not confirmed" and v["sealable"] is False
+
+
+@pytest.mark.parametrize(
+    ("refusal", "state", "words"),
+    [
+        (CourierError("needs-credential", "The SMTP password is set for a.lan: enter it again "
+                      "for smtp.home.lan."), "waiting",
+         "The SMTP password is set for a.lan: enter it again for smtp.home.lan."),
+        (CourierError("too-large", "The message is larger than 1 MB."), "failed",
+         "Courier refused it: The message is larger than 1 MB."),
+        (CourierError("failed", "Courier failed on the call: OSError."), "waiting",
+         "Courier failed on the call: OSError."),
+    ],
+)  # fmt: skip
+def test_a_refusal_of_couriers_own_is_a_try_or_fails_the_email_by_its_code(
+    admin_client, server, smtp, refusal, state, words
+):
+    """S19.6.3, S19.7.3: a password bound to another host, or Courier failing, is a try that
+    failed (the settings or Courier at fault, not the email); an email Courier never takes, too
+    large or not one, fails."""
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
+    smtp.answer = lambda body: refusal
+    server.services.mailer.send_waiting(server)
+    (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
+    assert (e["state"], e["error"]) == (state, words)
+
+
+def test_an_answer_for_another_email_or_of_no_result_is_not_taken(
+    admin_client, server, smtp, monkeypatch
+):
+    """S19.7: Courier's answer is checked before it is used: one naming another email, or no
+    result it gives, changes nothing."""
+    from moolakata.courier import mail as courier_mail
+
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
+
+    def other(srv, where, name, body, code_key=None):
+        out, _ = smtp(srv, where, name, body)
+        return {**out, "id": "Email_else"}, None
+
+    monkeypatch.setattr(courier_mail, "call", other)
+    assert server.services.mailer.send_waiting(server) == 0
+    monkeypatch.setattr(courier_mail, "call", smtp)
+    smtp.answer = lambda body: {"result": "maybe"}
+    assert server.services.mailer.send_waiting(server) == 0
+    (w,) = server.services.mailer.waiting()
+    assert (w.tries, w.error) == (0, None)
+
+
+def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
+    admin_client, server, smtp
+):
+    """S19.8.3: Courier past its daily send cap answers try again; the server marks the cap
+    reached, which alerts admins with the emails waiting, once each day it is reached, and the
+    alert resolves when Courier's status says the cap is lifted."""
+    import datetime as dt
+
+    from moolakata import alerts
+    from moolakata.courier import manage
+    from moolakata.store.entities.alerts import Alert
+
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave", "erin")
+    smtp.answer = lambda body: {
+        "result": "try-again",
+        "reply": None,
+        "why": "Courier's daily send cap of 200 messages is reached",
+        "every": True,
+        "capped": True,
+    }
+    server.services.mailer.send_waiting(server)
+
+    def open_caps():
+        alerts.sweep(server)
+        with server.db.read(unscoped="test") as s:
+            return sorted(
+                {
+                    (a.causeKey, a.about)
+                    for a in s.scalars(
+                        select(Alert).where(Alert.kind == "courier-cap", Alert.resolvedAt.is_(None))
+                    )
+                }
+            )
+
+    with server.db.read(unscoped="test") as s:
+        reached = manage.paired(s).capReachedAt
+    assert reached is not None
+    [(key, about)] = open_caps()
+    assert key == f"courier:cap:{reached:%Y-%m-%d}" and "2 waiting in the outbox" in about
+    # Courier's status says the cap is lifted: the alert resolves.
+    assert manage._cap({"limits": {"mail": {"capped": False}}}, reached) is None
+    assert manage._cap({"limits": {"mail": {"capped": True}}}, reached) == reached
+    assert manage._cap({}, reached) is None
+    paired_courier(server, capReachedAt=None)
+    assert open_caps() == []
+    # Reached again on a later day: an alert of its own.
+    paired_courier(server, capReachedAt=reached + dt.timedelta(days=1))
+    [(later, _)] = open_caps()
+    assert later != key
+
+
+def test_emails_wait_in_the_database_until_sent_or_failed_and_go_a_week_after(
+    admin_client, server, smtp
+):
+    """S16.2, S15.1.7: queued in the encrypted database, never in a folder in the clear; one
+    whose link expired fails unsent, keeping only who, what and why; a sent or failed one is
+    listed a week, then removed."""
+    import datetime as dt
+
+    from moolakata import clock
+
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
+    assert not server.config.outbox_dir.exists(), "nothing in the data directory in the clear"
+    smtp.answer = lambda body: {"result": "try-again", "reply": None, "why": "did not answer"}
+    server.services.mailer.send_waiting(server)
+    _make_users(admin_client, "erin")
+    smtp.answer = lambda body: {"result": "sent", "reply": "250 ok"}
+    later = clock.now() + dt.timedelta(days=8)  # past even an invitation's week
+    clock.fix(later)
+    try:
+        assert server.services.mailer.waiting() == []
+        assert server.services.mailer.expire() == 2
+        out = {e.recipient: e for e in server.services.mailer.outbox()}
+        assert out["dave@x.lan"].state == "failed"
+        assert out["dave@x.lan"].error == "not sent before its time ran out: did not answer"
+        assert out["erin@x.lan"].error == "not sent before its time ran out"
+        clock.fix(later + dt.timedelta(days=7))
+        assert server.services.mailer.expire() == 2
+        assert server.services.mailer.outbox() == []
+    finally:
+        clock.fix(None)
+    assert len(smtp.calls) == 1
+
+
+def test_send_a_test_email_through_courier(admin_client, server, smtp):
+    """S16.2: Send Test Email sends to the admin at once through Courier, not the outbox, and
+    says what failed."""
+    r = admin_client.post("/ui/api/settings/email/test")
+    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "smtpHost"
+    set_up_smtp(admin_client)
+    r = admin_client.post("/ui/api/settings/email/test")
+    assert r.status_code == 200 and r.json()["to"] == "admin@home.lan"
+    assert smtp.calls[0]["message"]["subject"] == "MoolaKata test email"
+    assert server.services.mailer.outbox() == []
+    smtp.answer = lambda body: {"result": "try-again", "reply": None, "why": "did not answer"}
+    r = admin_client.post("/ui/api/settings/email/test")
+    assert r.status_code == 502 and r.json()["code"] == "smtp-failed"
+    assert r.json()["detail"] == "The test email was not sent: did not answer."
+    smtp.answer = lambda body: CourierError("locked", "Courier is locked.")
+    r = admin_client.post("/ui/api/settings/email/test")
+    assert (r.status_code, r.json()["code"]) == (502, "courier-away")
+    assert r.json()["detail"] == "Not sent: Courier is locked."
+    paired_courier(server, locked=True)
+    r = admin_client.post("/ui/api/settings/email/test")
+    assert (r.status_code, r.json()["detail"]) == (409, "Not sent: Courier is locked.")
 
 
 def test_settings_check_the_smtp_fields(admin_client):
@@ -91,93 +362,6 @@ def test_settings_check_the_smtp_fields(admin_client):
     ):
         r = save_settings(admin_client, {key: bad})
         assert r.status_code == 422 and r.json()["errors"][0]["field"] == key, key
-
-
-def test_the_password_is_a_secret_never_read_back(admin_client, server):
-    set_up_smtp(admin_client)
-    body = admin_client.get("/ui/api/settings/email").text
-    assert (
-        "app password" not in body
-        and "app password" not in admin_client.get("/ui/api/settings").text
-    )
-    with server.db.read(unscoped="test") as s:
-        assert smtp_settings(s, server.keys.secrets).password == "app password"
-
-
-def test_with_smtp_emails_go_through_the_outbox(admin_client, server, smtp):
-    set_up_smtp(admin_client)
-    set_public_url(server)
-    before = len(mails(server))
-    r = make(
-        admin_client, "User", displayName="Dave", username="dave", email="dave@x.lan", sex="male"
-    )
-    assert r.status_code == 200
-    assert len(mails(server)) == before, "not written to the mail folder"
-    assert len(server.services.mailer.waiting()) == 1
-    assert server.services.mailer.send_waiting(_smtp(server), server.guard) == 1
-    assert server.services.mailer.waiting() == []
-    from_addr, msg = smtp.sent[0]
-    assert from_addr == "money@home.lan" and msg["From"] == "MoolaKata <money@home.lan>"
-    assert msg["To"] == "dave@x.lan" and smtp.starttls_done
-    assert smtp.logins == [("money@home.lan", "app password")]
-
-
-def _smtp(server):
-    with server.db.read(unscoped="test") as s:
-        return smtp_settings(s, server.keys.secrets)
-
-
-def test_a_failure_keeps_the_email_and_says_why(admin_client, server, smtp):
-    set_up_smtp(admin_client, password="wrong")
-    set_public_url(server)
-    make(admin_client, "User", displayName="Dave", username="dave", email="dave@x.lan", sex="male")
-    with pytest.raises(RuntimeError, match="refused the username or password"):
-        server.services.mailer.send_waiting(_smtp(server), server.guard)
-    assert len(server.services.mailer.waiting()) == 1
-    # A recipient the server will never take is set aside, and the rest go on.
-    smtp.fail = smtplib.SMTPRecipientsRefused({"dave@x.lan": (550, b"no such user")})
-    save_settings(admin_client, {"smtpPassword": "right"})
-    assert server.services.mailer.send_waiting(_smtp(server), server.guard) == 0
-    assert admin_client.get("/ui/api/settings/email").json()["setAside"] == 1
-
-
-def test_emails_wait_in_the_database_until_sent_or_their_link_expires(admin_client, server, smtp):
-    # S16.2, S15.1.7: queued in the encrypted database, never in a folder in the clear; one
-    # whose link has expired is dropped unsent; a refused one keeps only who, what and why.
-    import datetime as dt
-
-    from moolakata import clock
-    from moolakata.store.entities.core import QueuedEmail
-
-    set_up_smtp(admin_client)
-    set_public_url(server)
-    for name in ("dave", "erin"):
-        make(
-            admin_client, "User", displayName=name, username=name, email=f"{name}@x.lan", sex="male"
-        )
-    assert not server.config.outbox_dir.exists(), "nothing in the data directory in the clear"
-    assert [w.recipient for w in server.services.mailer.waiting()] == ["dave@x.lan", "erin@x.lan"]
-    smtp.fail = smtplib.SMTPRecipientsRefused({"dave@x.lan": (550, b"no such user")})
-    assert server.services.mailer.send_waiting(_smtp(server), server.guard) == 0
-    with server.db.read(unscoped="test") as s:
-        refused = s.scalars(
-            ordered(select(QueuedEmail).where(QueuedEmail.refusedAt.is_not(None)), "default")
-        ).all()
-        assert [(r.recipient, r.message) for r in refused] == [
-            ("dave@x.lan", None),
-            ("erin@x.lan", None),
-        ]
-        assert all(r.error for r in refused)
-    assert server.services.mailer.waiting() == []
-    smtp.fail = None
-    make(admin_client, "User", displayName="fay", username="fay", email="fay@x.lan", sex="female")
-    clock.fix(clock.now() + dt.timedelta(days=8))  # past even an invitation's week
-    try:
-        assert server.services.mailer.waiting() == []
-        assert server.services.mailer.expire() == 3
-    finally:
-        clock.fix(None)
-    assert smtp.sent == []
 
 
 def test_an_earlier_outbox_moves_into_the_queue(server):
@@ -226,25 +410,6 @@ def test_a_reset_email_goes_when_its_link_stops_working(client, server):
     now = dt.datetime.now(dt.UTC)
     assert expire_written(server.config, now + dt.timedelta(minutes=50)) == 0
     assert expire_written(server.config, now + dt.timedelta(minutes=70)) == 1
-
-
-def test_the_egress_guard_refuses_a_host_not_in_settings(admin_client, server, smtp):
-    set_up_smtp(admin_client)
-    server.guard.allow([])
-    r = admin_client.post("/ui/api/settings/email/test")
-    assert r.status_code == 502 and "not a host MoolaKata is set up to reach" in r.json()["detail"]
-
-
-def test_send_a_test_email(admin_client, server, smtp):
-    r = admin_client.post("/ui/api/settings/email/test")
-    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "smtpHost"
-    set_up_smtp(admin_client)
-    r = admin_client.post("/ui/api/settings/email/test")
-    assert r.status_code == 200 and r.json()["to"] == "admin@home.lan"
-    assert smtp.sent[0][1]["Subject"] == "MoolaKata test email"
-    smtp.fail = OSError("Connection refused")
-    r = admin_client.post("/ui/api/settings/email/test")
-    assert r.status_code == 502 and "could not reach the SMTP server" in r.json()["detail"]
 
 
 # ---------- sign-up (S10.1.4) ----------
@@ -470,27 +635,25 @@ def test_written_emails_are_listed_for_admins_and_expire(admin_client, server, t
     assert admin_client.get("/ui/api/settings/email/written").json()["items"] == []
 
 
-def test_a_new_smtp_host_needs_the_password_again_and_clears_the_old_password(
-    admin_client, server, smtp
-):
-    """S16.2, S13.7.2: the stored password belongs to its host, so it never goes to a new one."""
+def test_a_new_smtp_host_needs_the_password_again_for_it(admin_client, server, smtp):
+    """S16.2, S13.7.2, S19.6.3: the password is bound to its host, so it never goes to a new
+    one: a new host asks for the password again, and Courier forgets the old one."""
     from conftest import stale
 
-    from moolakata.mail import SMTP_SECRET
-    from moolakata.store.repos import secrets as secret_repo
+    from moolakata.courier import manage
 
     set_up_smtp(admin_client)
     stale(server)
     r = save_settings(admin_client, {"smtpHost": "smtp.elsewhere.example"})
     assert r.status_code == 403 and r.json()["errors"][0]["code"] == "reauth-required"
     # The same host saved again, and other fields, ask nothing.
-    r = save_settings(admin_client, {"smtpHost": "smtp.home.lan", "smtpPort": 465})
+    r = save_settings(admin_client, {"smtpHost": HOST, "smtpPort": 465})
     assert r.status_code == 200, r.text
     r = save_settings(admin_client, {"publicUrl": "https://elsewhere.example"})
     assert r.status_code == 403
     r = admin_client.post("/ui/api/session/reauth", json={"password": "a long admin passphrase"})
     assert r.status_code == 204
-    # The old host's password cleared, the username needs a new one, in the same save.
+    # The username needs a password for the new host, in the same save.
     r = save_settings(admin_client, {"smtpHost": "smtp.elsewhere.example"})
     assert r.status_code == 422, r.text
     (e,) = r.json()["errors"]
@@ -500,17 +663,75 @@ def test_a_new_smtp_host_needs_the_password_again_and_clears_the_old_password(
         "This field is required to sign in with the username.",
     )
     with server.db.read(unscoped="test") as s:
-        assert secret_repo.info(s, *SMTP_SECRET) is not None, "nothing saved"
+        assert manage.bound_here(s, "smtpPassword"), "nothing saved"
+    # Without the username, the password set for the old host is shown as that host's.
     r = save_settings(admin_client, {"smtpHost": "smtp.elsewhere.example", "smtpUsername": None})
     assert r.status_code == 200, r.text
-    with server.db.read(unscoped="test") as s:
-        assert secret_repo.info(s, *SMTP_SECRET) is None
     assert admin_client.get("/ui/api/settings/email").json()["password"] is None
     r = save_settings(
         admin_client,
-        {"smtpHost": "smtp.home.lan", "smtpUsername": "money@home.lan", "smtpPassword": "new"},
+        {
+            "smtpHost": HOST,
+            "smtpUsername": "money@home.lan",
+            "smtpPassword": sealed(HOST),
+        },
     )
     assert r.status_code == 200, r.text
+    r = save_settings(admin_client, {"smtpHost": "smtp.elsewhere.example", "smtpUsername": None})
+    assert r.status_code == 200, r.text
+    assert admin_client.get("/ui/api/settings/email").json()["password"] is None
+
+
+def test_courier_forgets_a_credential_no_section_names_at_its_next_check(server, monkeypatch):
+    """S19.6.3: Courier holds a setting's credential only while its section names the host it
+    is bound to and the server set it: one cleared, or whose host changed, is forgotten; one
+    handed over in the same check is not."""
+    import datetime as dt
+
+    from moolakata import clock, ids
+    from moolakata.courier import client, manage
+    from moolakata.store.entities.courier import CourierCredential
+
+    cid = paired_courier(server)
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", HOST, SYSTEM)
+        s.add(
+            CourierCredential(
+                id=ids.new_id("CrCrd"),
+                courierId=cid,
+                setting="smtpPassword",
+                host=HOST,
+                sealedAt=dt.datetime.now(dt.UTC),
+                sealedById=SYSTEM,
+                setAt=clock.now(),
+                setById=SYSTEM,
+            )
+        )
+    told = []
+    monkeypatch.setattr(
+        client, "call", lambda srv, where, name, body: told.append(body) or ({}, None)
+    )
+    with server.db.read(unscoped="test") as s:
+        row = manage.paired(s)
+    manage.forget_unnamed(server, row, {"smtpPassword": HOST})
+    assert told == []
+    manage.forget_unnamed(server, row, {"smtpPassword": "smtp.old.lan", "priceKey:x": "a.lan"})
+    assert told == [
+        {"setting": "priceKey:x", "forget": True},
+        {"setting": "smtpPassword", "forget": True},
+    ]
+    told.clear()
+    manage.forget_unnamed(
+        server, row, {"smtpPassword": "smtp.old.lan"}, frozenset({"smtpPassword"})
+    )
+    assert told == []
+    manage.forget_unnamed(server, row, {"smtpPassword": 5, 3: HOST})
+    manage.forget_unnamed(server, row, None)
+    assert told == []
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", "smtp.new.lan", SYSTEM)
+    manage.forget_unnamed(server, row, {"smtpPassword": HOST})
+    assert told == [{"setting": "smtpPassword", "forget": True}]
 
 
 # ---------- failures and edges, without a server ----------
@@ -563,87 +784,11 @@ def test_with_no_from_address_the_sender_is_the_household_at_the_username_or_hos
     stored, username, sender
 ):
     stored.update(smtpHost="smtp.home.lan", smtpUsername=username, householdName="The Shaws")
-    assert smtp_settings(None, b"k").sender == sender
+    assert smtp_settings(None).sender == sender
 
 
 def test_no_smtp_host_is_no_smtp(stored):
-    assert smtp_settings(None, b"k") is None
-
-
-def _ssl_error(reason):
-    """An SSLError as the ssl module raises it: with its reason, which may be none."""
-    import ssl
-
-    e = ssl.SSLCertVerificationError(1, "[SSL] PEM lib")
-    e.reason = reason
-    return e
-
-
-@pytest.mark.parametrize(
-    ("error", "words"),
-    [
-        (
-            smtplib.SMTPAuthenticationError(535, b"no"),
-            "the SMTP server refused the username or password",
-        ),
-        (
-            smtplib.SMTPNotSupportedError(),
-            "the SMTP server does not offer STARTTLS: try TLS or None",
-        ),
-        (smtplib.SMTPRecipientsRefused({}), "the SMTP server refused the recipient's address"),
-        (smtplib.SMTPSenderRefused(553, b"no", "x@y"), "the SMTP server refused the From address"),
-        (_ssl_error("CERTIFICATE_VERIFY_FAILED"), "TLS failed: CERTIFICATE_VERIFY_FAILED"),
-        (_ssl_error(None), "TLS failed: [SSL] PEM lib"),
-        (TimeoutError("timed out"), "could not reach the SMTP server: timed out"),
-        (ConnectionRefusedError("refused"), "could not reach the SMTP server: refused"),
-        (RuntimeError("odd"), "odd"),
-        (RuntimeError(), "RuntimeError"),
-    ],
-)
-def test_a_failure_is_described_in_words_an_admin_can_act_on(error, words):
-    from moolakata.mail import describe
-
-    assert describe(error) == words
-
-
-class _Guard:
-    def check(self, host, port, purpose):
-        assert purpose == "smtp"
-        return "192.0.2.25"
-
-
-def test_tls_connects_to_the_address_the_guard_checked_and_none_skips_starttls_and_login(
-    monkeypatch,
-):
-    """S13.5, S16.2: TLS from the start through SMTP_SSL, its socket opened to the vetted
-    address while TLS names the host; with security none and no username, no STARTTLS and no
-    login."""
-    from email.message import EmailMessage
-
-    from moolakata import mail
-
-    opened = []
-
-    class Base(FakeSmtp):
-        def _get_socket(self, host, port, timeout):
-            opened.append((host, port))
-
-        def __init__(self, host, port, timeout=None, context=None):
-            super().__init__(host, port, timeout, context)
-            self._get_socket(host, port, timeout)
-
-    FakeSmtp.sent, FakeSmtp.logins, FakeSmtp.fail, FakeSmtp.starttls_done = [], [], None, False
-    monkeypatch.setattr(smtplib, "SMTP_SSL", Base)
-    monkeypatch.setattr(smtplib, "SMTP", Base)
-    msg = EmailMessage()
-    msg["To"], msg["From"] = "dave@x.lan", "placeholder"
-    smtp = mail.Smtp("smtp.home.lan", 465, "tls", None, None, "Money <money@home.lan>")
-    mail.deliver(smtp, msg, _Guard())
-    assert opened == [("192.0.2.25", 465)]
-    assert FakeSmtp.sent[0][0] == "money@home.lan" and msg["From"] == "Money <money@home.lan>"
-    assert not FakeSmtp.starttls_done and FakeSmtp.logins == []
-    mail.deliver(mail.Smtp("smtp.home.lan", 25, "none", None, None, "m@h.lan"), msg, _Guard())
-    assert opened[-1] == ("192.0.2.25", 25) and not FakeSmtp.starttls_done
+    assert smtp_settings(None) is None
 
 
 def test_the_mail_folder_passes_over_what_it_cant_read(config):
@@ -699,10 +844,9 @@ def test_before_the_database_is_open_the_queue_is_empty(config):
 
     mailer = Mailer(config)
     assert mailer.waiting() == []
-    assert mailer.set_aside() == 0
+    assert mailer.outbox() == []
     assert mailer.expire() == 0
     assert mailer.adopt_outbox() == 0
-    assert mailer.send_waiting(None, _Guard()) == 0, "no SMTP host: nothing sent"
 
 
 def test_an_earlier_outbox_keeps_what_isnt_an_email_or_cant_be_read(server):
@@ -717,41 +861,45 @@ def test_an_earlier_outbox_keeps_what_isnt_an_email_or_cant_be_read(server):
     ]
 
 
-def test_the_mail_task_stops_when_told_and_minds_an_email_gone_meanwhile(config, monkeypatch):
-    """The mail task stops between emails when the server does; an email removed while it was
-    being sent (expired meanwhile) is counted sent all the same."""
-    import contextlib
-    import datetime as dt
+def test_the_mail_task_stops_when_told_and_sends_nothing_with_no_host_or_courier(
+    admin_client, server, smtp
+):
+    """The mail task stops between emails when the server does; with no SMTP host, or no
+    Courier that can take them, it hands nothing over."""
     import threading
-    from email.message import EmailMessage
 
-    from moolakata import mail
-
-    class Session:
-        def get(self, cls, key):
-            return None
-
-    class Db:
-        @contextlib.contextmanager
-        def tx(self, unscoped):
-            yield Session()
-
-    mailer = mail.Mailer(config, db=Db)
-    waiting = [mail.Waiting("Email_1", "a@b.lan", "s", dt.datetime.now(dt.UTC), EmailMessage())]
-    monkeypatch.setattr(mailer, "waiting", lambda: waiting)
-    delivered = []
-    monkeypatch.setattr(mail, "deliver", lambda smtp, msg, guard: delivered.append(msg))
-    smtp = mail.Smtp("smtp.home.lan", 587, "starttls", None, None, "m@h.lan")
+    set_up_smtp(admin_client)
+    set_public_url(server)
+    _make_users(admin_client, "dave")
     stop = threading.Event()
     stop.set()
-    assert mailer.send_waiting(smtp, _Guard(), stop) == 0 and delivered == []
-    assert mailer.send_waiting(smtp, _Guard(), threading.Event()) == 1
-    assert len(delivered) == 1
+    assert server.services.mailer.send_waiting(server, stop) == 0 and smtp.calls == []
+    paired_courier(server, locked=True)
+    assert server.services.mailer.send_waiting(server) == 0 and smtp.calls == []
+    paired_courier(server, locked=False)
+    with server.db.tx(unscoped="test") as s:
+        settings.row_of(s, "smtpHost").mark_deleted(SYSTEM)
+    assert server.services.mailer.send_waiting(server) == 0 and smtp.calls == []
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", HOST, SYSTEM)
+    assert server.services.mailer.send_waiting(server, threading.Event()) == 1
+
+
+def test_an_email_past_1_mb_fails_without_reaching_courier(admin_client, server, smtp):
+    """S19.7.3: Courier takes a message of at most 1 MB; one larger fails here."""
+    from moolakata.mail import Email
+
+    set_up_smtp(admin_client)
+    with server.db.tx(unscoped="test") as s:
+        server.services.mailer.send(s, Email("dave@x.lan", "big", "x" * (1024 * 1024 + 1)))
+    assert server.services.mailer.send_waiting(server) == 0 and smtp.calls == []
+    (e,) = server.services.mailer.outbox()
+    assert (e.state, e.error) == ("failed", "it is larger than 1 MB")
 
 
 def test_security_none_refuses_a_sign_in_at_save(admin_client, server):
     """S16.2: a password never goes to the mail server unencrypted, so None is for a relay that
-    needs no sign-in: a username or a stored password with it is refused at the key saved."""
+    needs no sign-in: a username or a password with it is refused at the key saved."""
     set_up_smtp(admin_client)
     r = save_settings(admin_client, {"smtpSecurity": "none", "smtpPort": 25})
     assert r.status_code == 422, r.text
@@ -771,44 +919,20 @@ def test_security_none_refuses_a_sign_in_at_save(admin_client, server):
         ("smtpUsername", "sign-in-needs-tls"),
         ("smtpPassword", "password-needed"),
     ]
-    r = save_settings(admin_client, {"smtpPassword": "app password"})
+    r = save_settings(admin_client, {"smtpPassword": sealed()})
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "smtpPassword"
     # TLS again takes both.
     r = save_settings(
         admin_client,
-        {"smtpSecurity": "tls", "smtpUsername": "money@home.lan", "smtpPassword": "pw"},
+        {"smtpSecurity": "tls", "smtpUsername": "money@home.lan", "smtpPassword": sealed()},
     )
     assert r.status_code == 200, r.text
 
 
-def test_the_mailer_never_signs_in_over_a_plain_link(monkeypatch):
-    """S16.2: with security None the mailer signs in to nothing, though settings saved some
-    other way carry a username: the email fails before anything goes on the wire."""
-    from email.message import EmailMessage
-
-    from moolakata import mail
-
-    opened = []
-
-    class Plain(FakeSmtp):
-        def __init__(self, host, port, timeout=None, context=None):
-            opened.append((host, port))
-
-    FakeSmtp.sent, FakeSmtp.logins = [], []
-    monkeypatch.setattr(smtplib, "SMTP", Plain)
-    msg = EmailMessage()
-    msg["To"], msg["From"] = "dave@x.lan", "placeholder"
-    smtp = mail.Smtp("smtp.home.lan", 25, "none", "money@home.lan", "pw", "m@h.lan")
-    with pytest.raises(mail.PlainSignIn) as e:
-        mail.deliver(smtp, msg, _Guard())
-    words = "sign-in needs STARTTLS or TLS: set Security, or clear the username"
-    assert mail.describe(e.value) == words
-    assert opened == [] and FakeSmtp.logins == [] and FakeSmtp.sent == []
-
-
 def test_smtp_is_as_settings_email_has_it_with_its_from_address_as_given(stored):
     """S16.2: the host, port, security, username and From address are Settings › Email's, as
-    saved; a From address given is the sender, never the household's made-up one."""
+    saved; a From address given is the sender, never the household's made-up one. No password:
+    Courier's, bound to the host (S19.6)."""
     from moolakata.mail import Smtp
 
     stored.update(
@@ -819,115 +943,9 @@ def test_smtp_is_as_settings_email_has_it_with_its_from_address_as_given(stored)
         smtpFrom="Money <bills@home.lan>",
         householdName="The Shaws",
     )
-    assert smtp_settings(None, b"k") == Smtp(
-        "smtp.home.lan", 465, "tls", "money@home.lan", None, "Money <bills@home.lan>"
+    assert smtp_settings(None) == Smtp(
+        "smtp.home.lan", 465, "tls", "money@home.lan", "Money <bills@home.lan>"
     )
-
-
-def test_the_vetted_socket_waits_20_seconds(monkeypatch):
-    """S13.5: SMTP waits 20 seconds, the socket to the vetted address included."""
-    from email.message import EmailMessage
-
-    from moolakata import mail
-
-    opened = []
-
-    class Base(FakeSmtp):
-        def _get_socket(self, host, port, timeout):
-            opened.append((host, port, timeout))
-
-        def __init__(self, host, port, timeout=None, context=None):
-            super().__init__(host, port, timeout, context)
-            self._get_socket(host, port, timeout)
-
-    FakeSmtp.sent, FakeSmtp.logins, FakeSmtp.fail, FakeSmtp.starttls_done = [], [], None, False
-    monkeypatch.setattr(smtplib, "SMTP", Base)
-    msg = EmailMessage()
-    msg["To"] = "dave@x.lan"
-    mail.deliver(mail.Smtp("smtp.home.lan", 25, "none", None, None, "m@h.lan"), msg, _Guard())
-    assert opened == [("192.0.2.25", 25, 20)]
-
-
-class _Recorded(FakeSmtp):
-    """Stands in for both SMTP clients, recording which one each connection used, the host it
-    names, how long it waits and the TLS context it is given, and STARTTLS's context."""
-
-    made: ClassVar[list] = []
-    starttls_with: ClassVar[list] = []
-    client = ""
-
-    def __init__(self, host, port, timeout=None, context=None):
-        super().__init__(host, port, timeout, context)
-        _Recorded.made.append((self.client, host, port, timeout, context))
-
-    def starttls(self, context=None):
-        _Recorded.starttls_with.append(context)
-
-
-def _record_smtp(monkeypatch):
-    FakeSmtp.sent, FakeSmtp.logins, FakeSmtp.fail, FakeSmtp.starttls_done = [], [], None, False
-    _Recorded.made, _Recorded.starttls_with = [], []
-    monkeypatch.setattr(smtplib, "SMTP", type("Plain", (_Recorded,), {"client": "SMTP"}))
-    monkeypatch.setattr(smtplib, "SMTP_SSL", type("Tls", (_Recorded,), {"client": "SMTP_SSL"}))
-
-
-def _message():
-    from email.message import EmailMessage
-
-    msg = EmailMessage()
-    msg["To"], msg["From"] = "dave@x.lan", "placeholder"
-    return msg
-
-
-@pytest.mark.parametrize(
-    ("security", "port", "client"),
-    [("tls", 465, "SMTP_SSL"), ("starttls", 587, "SMTP"), ("none", 25, "SMTP")],
-)
-def test_each_security_connects_by_its_own_client_naming_the_host_and_waiting_20_seconds(
-    monkeypatch, security, port, client
-):
-    """S16.2: TLS is encrypted from the start (SMTP_SSL), STARTTLS and none begin plain (SMTP);
-    each names the host, which TLS checks the certificate against while the socket goes to the
-    vetted address (S13.5), and waits 20 seconds (S13.5)."""
-    from moolakata import mail
-
-    _record_smtp(monkeypatch)
-    smtp = mail.Smtp("smtp.home.lan", port, security, None, None, "m@h.lan")
-    mail.deliver(smtp, _message(), _Guard())
-    assert [m[:4] for m in _Recorded.made] == [(client, "smtp.home.lan", port, 20)]
-
-
-@pytest.mark.parametrize("security", ["tls", "starttls"])
-def test_tls_and_starttls_verify_the_servers_certificate_and_its_name(monkeypatch, security):
-    """S16.2: a password goes only over an encrypted connection, and one to a server whose
-    certificate isn't checked could be anyone's: the TLS context, given to SMTP_SSL or to
-    STARTTLS, requires a certificate the system trusts and the host's name on it."""
-    import ssl
-
-    from moolakata import mail
-
-    _record_smtp(monkeypatch)
-    smtp = mail.Smtp("smtp.home.lan", 587, security, None, None, "m@h.lan")
-    mail.deliver(smtp, _message(), _Guard())
-    ((*_, context),) = _Recorded.made
-    if security == "starttls":
-        assert context is None, "plain until STARTTLS"
-        (context,) = _Recorded.starttls_with
-    else:
-        assert _Recorded.starttls_with == []
-    assert isinstance(context, ssl.SSLContext)
-    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
-
-
-def test_a_username_with_no_password_saved_signs_in_with_an_empty_one(monkeypatch):
-    """S16.2: the sign-in sends the password Settings › Email holds, and an empty one while it
-    holds none, never one made up."""
-    from moolakata import mail
-
-    _record_smtp(monkeypatch)
-    smtp = mail.Smtp("smtp.home.lan", 587, "starttls", "money@home.lan", None, "m@h.lan")
-    mail.deliver(smtp, _message(), _Guard())
-    assert FakeSmtp.logins == [("money@home.lan", "")]
 
 
 def _write_eml(folder, name, to=None, subject=None, body="Hello.\n"):
@@ -1234,7 +1252,8 @@ def test_the_queue_lists_what_waits_oldest_first_until_the_instant_its_link_expi
             queuedAt=now - 5 * hour,
             expiresAt=now + hour,
             message=None,
-            refusedAt=now - hour,
+            state="failed",
+            failedAt=now - hour,
             error="550 no such user",
         ),
     ]
@@ -1269,16 +1288,17 @@ def test_a_waiting_email_with_no_message_kept_reads_as_an_empty_one(server):
     assert w.message.as_string() == "\n" and w.message.get_payload() == ""
 
 
-def test_queued_emails_are_removed_from_the_instant_their_links_expire_and_counted(server):
-    """S16.2: a queued email goes, sent or not, once its link has expired, from that instant
-    on, and a refused one as old with it; each one removed is counted."""
+def test_queued_emails_fail_from_the_instant_their_links_expire_and_are_counted(server):
+    """S16.2: a waiting email fails, unsent, once its link has expired, from that instant on,
+    its message gone; a sent or failed one is removed a week after; each change is counted."""
     import datetime as dt
 
     from moolakata import clock
+    from moolakata.mail import LISTED
 
     now = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
     tick = dt.timedelta(microseconds=1)
-    _queue(
+    a, b, c, d, e = _queue(
         server,
         dict(recipient="a@x.lan", subject="s", queuedAt=now - tick, expiresAt=now - tick),
         dict(recipient="b@x.lan", subject="s", queuedAt=now - tick, expiresAt=now),
@@ -1286,19 +1306,37 @@ def test_queued_emails_are_removed_from_the_instant_their_links_expire_and_count
         dict(
             recipient="d@x.lan",
             subject="s",
-            queuedAt=now - tick,
+            queuedAt=now - LISTED,
             expiresAt=now,
             message=None,
-            refusedAt=now - tick,
+            state="failed",
+            failedAt=now - LISTED,
             error="550",
+        ),
+        dict(
+            recipient="e@x.lan",
+            subject="s",
+            queuedAt=now - LISTED,
+            expiresAt=now,
+            message=None,
+            state="sent",
+            sentAt=now - LISTED + tick,
         ),
     )
     clock.fix(now)
     try:
         assert server.services.mailer.expire() == 3
         assert [w.recipient for w in server.services.mailer.waiting()] == ["c@x.lan"]
+        out = {x.id: x for x in server.services.mailer.outbox()}
+        assert set(out) == {a, b, c, e}
+        assert [(out[x].state, out[x].failedAt) for x in (a, b)] == [("failed", now)] * 2
+        assert out[c].state == "waiting" and out[e].state == "sent"
     finally:
         clock.fix(None)
+    with server.db.read(unscoped="test") as s:
+        from moolakata.store.entities.core import QueuedEmail
+
+        assert s.get(QueuedEmail, a).message is None and s.get(QueuedEmail, d) is None
 
 
 def _outbox_file(folder, name, at, **headers):
@@ -1358,7 +1396,7 @@ def test_an_earlier_outbox_email_moves_in_whole_queued_when_written_until_its_li
     assert (row.recipient, row.subject) == ("Zoë <zoe@x.lan>", "Zoë, choisissez votre mot de passe")
     assert row.message == sent.as_string()
     assert (row.queuedAt, row.expiresAt) == (at, expires)
-    assert (row.refusedAt, row.error) == (None, None)
+    assert (row.state, row.failedAt, row.error) == ("waiting", None, None)
 
 
 def test_an_earlier_outbox_refused_email_moves_in_set_aside_without_its_message(server):
@@ -1375,9 +1413,9 @@ def test_an_earlier_outbox_refused_email_moves_in_set_aside_without_its_message(
     assert server.services.mailer.adopt_outbox() == 1
     (row,) = _queued(server)
     assert (row.recipient, row.subject, row.message) == ("dave@x.lan", "Welcome", None)
-    assert (row.queuedAt, row.refusedAt) == (at, at) and row.error
+    assert (row.queuedAt, row.state, row.failedAt) == (at, "failed", at) and row.error
     assert server.services.mailer.waiting() == []
-    assert server.services.mailer.set_aside() == 1
+    assert [e.state for e in server.services.mailer.outbox()] == ["failed"]
     assert not folder.exists()
 
 
@@ -1443,16 +1481,18 @@ def test_an_earlier_outbox_email_with_no_recipient_or_subject_moves_in_with_them
     assert (row.recipient, row.subject) == ("", "")
 
 
-def test_the_mail_task_counts_what_it_sent_and_sets_aside_a_refused_one_with_why(
-    server, monkeypatch
-):
-    """S16.2: the mail task sends the queue oldest first; one whose recipient the mail server
-    refuses outright is set aside then, without its message and with the refusal described,
-    and the rest still go; what it returns is how many went."""
+def test_the_mail_task_counts_what_it_sent_and_fails_a_refused_one_with_why(server, monkeypatch):
+    """S16.2: the mail task hands the outbox to Courier oldest first; one the SMTP server
+    refuses outright fails then, without its message and with the refusal's words, and the rest
+    still go; what it returns is how many went."""
     import datetime as dt
 
-    from moolakata import clock, mail
+    from moolakata import clock
 
+    paired_courier(server)
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", HOST, SYSTEM)
+    fake = stand_in(monkeypatch)
     now = dt.datetime(2026, 10, 17, 12, 0, tzinfo=dt.UTC)
     hour = dt.timedelta(hours=1)
     _, b, _ = _queue(
@@ -1462,23 +1502,18 @@ def test_the_mail_task_counts_what_it_sent_and_sets_aside_a_refused_one_with_why
             for n, r in ((3, "a@x.lan"), (2, "b@x.lan"), (1, "c@x.lan"))
         ),
     )
-    refusal = smtplib.SMTPRecipientsRefused({"b@x.lan": (550, b"no such user")})
-    delivered = []
-
-    def deliver(smtp, msg, guard):
-        # The mail server, an outside boundary: it takes a and c and refuses b.
-        if msg["To"] == "b@x.lan":
-            raise refusal
-        delivered.append(str(msg["To"]))
-
-    monkeypatch.setattr(mail, "deliver", deliver)
-    smtp = mail.Smtp("smtp.home.lan", 587, "starttls", None, None, "m@h.lan")
+    fake.answer = lambda body: (
+        {"result": "refused", "reply": "550 5.1.1 no such user", "why": "refused it: no such user"}
+        if body["message"]["to"] == "b@x.lan"
+        else {"result": "sent", "reply": "250 ok"}
+    )
     clock.fix(now)
     try:
-        assert server.services.mailer.send_waiting(smtp, _Guard()) == 2
+        assert server.services.mailer.send_waiting(server) == 2
     finally:
         clock.fix(None)
-    assert delivered == ["a@x.lan", "c@x.lan"]
-    (row,) = _queued(server)
-    assert (row.id, row.message, row.refusedAt) == (b, None, now)
-    assert row.error == mail.describe(refusal)
+    assert fake.sent == ["a@x.lan", "b@x.lan", "c@x.lan"]
+    rows = {r.id: r for r in _queued(server)}
+    assert (rows[b].message, rows[b].state, rows[b].failedAt) == (None, "failed", now)
+    assert (rows[b].error, rows[b].reply) == ("refused it: no such user", "550 5.1.1 no such user")
+    assert [r.state for r in rows.values()].count("sent") == 2

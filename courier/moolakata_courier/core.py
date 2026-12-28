@@ -65,8 +65,11 @@ def _when(v) -> dt.datetime | None:
 class Courier:
     """One Courier and its data folder (S19.3.1): `pairing.json`, `tls/` and `store.db`."""
 
-    def __init__(self, data: Path, guard: egress.Guard | None = None, clock=time.time) -> None:
+    def __init__(self, data: Path, guard: egress.Guard | None = None, clock=time.time,
+                 mail_dir: Path | None = None) -> None:  # fmt: skip
         self.data = data
+        # Dev mode's mail folder (S19.10.2): set, mail is written there and nothing is sent.
+        self.mail_dir = mail_dir
         self.tls = data / "tls"
         self.store = Store(data / "store.db")
         self.pairing = keys.load(data / "pairing.json")
@@ -278,8 +281,9 @@ class Courier:
             raise Refused("failed", why, 500) from None
         if isinstance(out, Streamed):
             return out, None
+        outcome = out.pop("_outcome", "ok") if isinstance(out, dict) else "ok"
         if entry.job:
-            self.last[entry.name] = {"at": at, "outcome": "ok"}
+            self.last[entry.name] = {"at": at, "outcome": outcome}
         after = out.pop("_after", None) if isinstance(out, dict) else None
         return out, after
 
@@ -330,9 +334,12 @@ class Courier:
 
 def _status(c: Courier, call: dict) -> dict:
     """Every minute while the server is unlocked (S19.8): locked or not, what it runs, and
-    each job's last call and outcome. A locked Courier answers it too."""
+    each job's last call and outcome. A locked Courier answers it too. Unlocked, it also says
+    where each job's limits stand (mail's daily send cap, S19.7.3) and which credentials it holds,
+    by setting and bound host, never their values, so the server has Courier forget one its
+    section no longer names (S19.6.3)."""
     p = c.pairing
-    return {
+    out = {
         "locked": not c.store.open,
         "storeMade": bool(p and p.store_made),
         "wrongKey": c.wrong_key,
@@ -341,6 +348,10 @@ def _status(c: Courier, call: dict) -> dict:
         "certificate": p.certificate if p else None,
         "jobs": dict(c.last),
     }
+    if c.store.open:
+        out["limits"] = {k: v.limits(c) for k, v in sorted(CALLS.items()) if v.limits}
+        out["credentials"] = {setting: host for setting, host, _ in c.store.settings()}
+    return out
 
 
 def _unlock(c: Courier, call: dict) -> dict:

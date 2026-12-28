@@ -7,17 +7,8 @@ the clear, and listed here for an admin to pass its link on.
 Emails go out in the background, so nothing waits on the mail server. Each waits in the
 **outbox**, in the database, which is encrypted, and MoolaKata Courier, the service beside this
 server that makes its calls to the internet, sends it through the mail server and says how it
-went. The outbox lists each email by who it is for, its subject and when it was queued, never what
-it says:
-
-- **waiting**: not sent yet, while Courier is away, or after a try that failed for a reason that
-  passes, with its tries and the next one in its tooltip. It is tried again every five minutes,
-  until its link expires, or for a day when it has no link.
-- **sent**: the mail server took it.
-- **failed**: the mail server refused it outright, or its time ran out, with the reason in its
-  tooltip. Only who it was for, its subject and the error are kept.
-
-Sent and failed emails stay listed for a week.
+went. Pair and confirm Courier in Settings › Courier first: until then emails wait for it, and
+the password cannot be typed.
 
 ![Settings: Email](shots/settings-email.png)
 
@@ -46,10 +37,14 @@ empty for a relay that needs none; emptying it clears the stored password too.
 
 ## Password {#smtp-password}
 
-Sealed in this browser for Courier, which sends it to this host alone: this server stores only
-the sealed box until Courier takes it, and never shows it again. The field says when it was set,
-by whom and for which host, and a new one typed replaces it. Many providers want an app password rather
-than your own. Your password is asked again when it was given over 10 minutes
+Kept by Courier, never by this server. Type it and **Save**: your browser seals it for Courier
+and the host this save names, so a new host and its password are saved together, or neither is;
+only the sealed box is sent, which this server cannot open. The pill says where it stands:
+*set*, its tooltip saying when, by whom and for which host; *waiting*, until Courier takes it at
+its next check, within a minute; *set elsewhere*, for a host the section no longer names, to
+enter again; *refused*, when Courier could not take it; *not set*. It is never shown again, and
+a new one replaces it. Courier must be paired and confirmed first. Many providers want an app
+password rather than your own. Your password is asked again when it was given over 10 minutes
 ago.
 
 ## From address {#smtp-from}
@@ -61,6 +56,22 @@ the username.
 
 Sends one to your own address now, through Courier and the saved settings, and says what failed
 if it could not.
+
+## Outbox {#outbox}
+
+Each email this server sends, by who it is for, its subject and when it was queued, never what it
+says:
+
+- **waiting**: not sent yet, with its tries and the next one in its tooltip after a try that failed
+  for a reason that passes (the mail server put it off, or did not answer). It is tried again
+  every five minutes, until its link expires, or for a day when it has no link. Its tooltip says
+  **Waiting for Courier** while Courier is locked, out of reach or not paired: no try is counted.
+- **sent**: the mail server took it, with its reply in the tooltip.
+- **failed**: the mail server refused it outright, or its time ran out, with the reason in its
+  tooltip. Only who it was for, its subject and the error are kept.
+
+Sent and failed emails stay listed for a week. Courier sends at most 200 emails in a day: past
+that the rest wait until the day's count allows, and admins are alerted.
 
 ## Written to the mail folder {#written-emails}
 

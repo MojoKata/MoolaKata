@@ -203,6 +203,7 @@ ALERT_WORDS = {
     "connection-failing": ("a Connection needing a sign-in or failing",),
     "courier-locked": ("MoolaKata Courier locked, its store not opening with its key",),
     "courier-silent": ("or Courier not heard from for 15 minutes",),
+    "courier-cap": ("Courier reaching its daily send cap of 200 emails",),
     "backup-failed": ("a failed backup",),
     "phrase-check": ("the yearly check of the master key's recovery phrase",),
     "key-rotation": ("its rotation once due",),

@@ -7,8 +7,9 @@ reach those and no other (S19.1.2, S19.3.4).
 A job's `run` takes the Courier and the call's JSON object and answers a JSON object, or raises
 `Refused` with the job's own code; a job that carries files answers `Streamed` instead, its
 files passed on as they arrive and never kept (S19.7.4, courier-protocol.md §4.7.4). Its last
-call and outcome are kept in memory and shown in `status` (S19.8); nothing it carried is kept
-or logged (S19.7)."""
+call and outcome are kept in memory and shown in `status` (S19.8): `ok`, the code of its
+refusal, or an answer's own `_outcome` (mail's `try-again`), which is not sent. Nothing it
+carried is kept or logged but what its job keeps (S19.7)."""
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -37,6 +38,9 @@ class Call:
     # may be private addresses, S19.3.4).
     hosts: Callable[[dict], frozenset[str]] | None = None
     typed: Callable[[dict], frozenset[str]] | None = None
+    # What a job's limits stand at, from the store, for `status` while unlocked (S19.8): mail's
+    # daily send cap.
+    limits: Callable[..., dict] | None = None
 
 
 CALLS: dict[str, Call] = {}

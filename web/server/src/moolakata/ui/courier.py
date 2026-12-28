@@ -94,9 +94,29 @@ class CourierCredentialIn(Model):
     sealedAt: dt.datetime
 
 
+def _smtp(s, srv) -> list[CourierHost]:
+    """The SMTP host, from Settings › Email, with the mail job's last call (S19.7.3)."""
+    from .. import settings
+
+    host = settings.get(s, "smtpHost")
+    if not host:
+        return []
+    row = manage.paired(s)
+    last = json.loads(row.jobs or "{}").get("mail", {}) if row is not None else {}
+    return [
+        CourierHost(
+            host=f"{host}:{settings.get(s, 'smtpPort')}",
+            what="Email (SMTP)",
+            section="email",
+            lastAt=last.get("at"),
+            outcome=last.get("outcome"),
+        )
+    ]
+
+
 # The hosts Courier reaches, each from the section that sets it (S19.9): each job's change adds
 # its own source, which answers its hosts from the settings.
-HOSTS: list = []
+HOSTS: list = [_smtp]
 
 
 def last_call(s, job: str) -> tuple[str | None, str | None]:
