@@ -578,6 +578,19 @@ def test_the_truenas_catalog_apps_keep_the_compose_files_promises():
         assert "set_read_only(not values.network.certificate_id)" in template
         assert f"healthcheck.set_custom_test({health})" in template
         assert "add_caps" not in template and "set_privileged" not in template
+        # What TrueNAS's tools refuse otherwise: Host Network, a choice of the form, declared
+        # as a risk, which app.yaml lists; and a reason given for each field's characters.
+        assert "network" in asked and '{% do tpl.notes.declare_risk("host_network") %}' in template
+        assert meta["risks"] == [{"key": "host_network", "label": "Host Networking"}], name
+
+        def fields(schema):
+            yield schema
+            for sub in schema.get("attrs", []) + schema.get("items", []):
+                yield from fields(sub["schema"])
+
+        for q in asked.values():
+            for schema in fields(q["schema"]):
+                assert "valid_chars" not in schema or schema.get("valid_chars_error"), q
         for mount in services[service]["tmpfs"]:
             path, _, opts = mount.partition(":")
             if not opts:

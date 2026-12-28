@@ -95,4 +95,7 @@ names = {{ values.moolakata.names | tojson }}
 {% do tpl.notes.add_info("Courier makes MoolaKata's calls to the internet. The two pair by themselves once MoolaKata is first unlocked, and MoolaKata unlocks Courier after every start.") %}
 {% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
 
+{# Host Network, a choice of the form, is a risk the app declares, as TrueNAS's tools want. #}
+{% do tpl.notes.declare_risk("host_network") %}
+
 {{ tpl.render() | tojson }}

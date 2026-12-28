@@ -4,7 +4,8 @@
 # and what came up is looked at: the server's /healthz or the connector's status, the account
 # each runs as, a read-only root unless a certificate is chosen, and the certificate each page
 # serves; and MoolaKata's Courier, locked, as its own account, with no port. The connector's
-# install must also stop when it has no address. Needs docker with
+# install must also stop when it has no address, and TrueNAS's metadata step must write each
+# app's app.yaml and README.md as they are. Needs docker with
 # compose, jq, openssl, curl, git, python3 with PyYAML, and the network, for the catalog and
 # the images.
 #
@@ -127,6 +128,26 @@ try() {
   [[ "$ok" == 1 ]] || fail "$app, $case"
 }
 
+# TrueNAS's metadata step, as its CI runs it on a pull request: the form's questions read, the
+# risks the template declares, and app.yaml and README.md as TrueNAS's tools write them, so the
+# request changes nothing they would.
+metadata() {
+  local app="$1" dir="$CATALOG/ix-dev/community/$1" log
+  say "$app, metadata"
+  log="$(mktemp "${TMPDIR:-/tmp}/truenas-metadata.XXXXXX")"
+  if ! (cd "$CATALOG" && python3 .github/scripts/generate_metadata.py --train community \
+    --app "$app" --no-bump >"$log" 2>&1); then
+    cat "$log"
+    rm -f "$log"
+    fail "$app: TrueNAS's metadata step refused it"
+  fi
+  rm -f "$log"
+  local f
+  for f in app.yaml README.md; do
+    diff -u "$HERE/$app/$f" "$dir/$f" || fail "$app: $f is not as TrueNAS's tools write it"
+  done
+}
+
 # The connector's install stops when it is given no address, and says why.
 refused() {
   local app=moolakata-connector dir="$CATALOG/ix-dev/community/moolakata-connector" out
@@ -159,6 +180,7 @@ main() {
     [[ -d "$HERE/$app" ]] || fail "no app $app"
     rm -rf "$CATALOG/ix-dev/community/$app"
     cp -r "$HERE/$app" "$CATALOG/ix-dev/community/$app"
+    metadata "$app"
     for case in "${cases[@]}"; do try "$app" "$case"; done
     [[ "$app" != moolakata-connector || $# -ge 2 ]] || refused
   done

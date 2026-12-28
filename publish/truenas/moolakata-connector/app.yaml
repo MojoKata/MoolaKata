@@ -12,8 +12,8 @@ icon: https://media.sys.truenas.net/apps/moolakata-connector/icons/icon.svg
 keywords:
 - finance
 - moolakata
-lib_version: 2.3.17
-lib_version_hash: b02a8040f1971a601638300b595bbd5b72f0664ba13fdf7759c212867caeed24
+lib_version: 2.3.25
+lib_version_hash: ac540fb0fb641fbabe7e02eb1910fc5881fc91d79ae47e2ab4ec32429483f40d
 maintainers:
 - email: dev@truenas.com
   name: truenas
@@ -33,3 +33,6 @@ sources:
 title: MoolaKata Connector
 train: community
 version: 1.0.0
+risks:
+- key: host_network
+  label: Host Networking
