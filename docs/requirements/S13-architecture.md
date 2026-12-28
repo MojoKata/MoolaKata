@@ -61,9 +61,10 @@
    credentials waiting for it (S19.8, S19.6.2), the events host commands queue, taken
    every few minutes (S15.4.7), an hourly prune that removes expired sessions and one-time
    tokens (`schema.md` §4.4.1), and a daily look at the self-signed certificate (S13.3). Recurring transactions are found when they are shown (S7.5).
-   Each records its last run and error, which Settings shows. They run in a thread pool with
-   per-provider rate limits and never block a request; a task never waits more than five
-   minutes on a provider's limits, but ends and runs again once they allow (S4.4).
+   Each records its last run and error, which Settings shows. They run in a thread pool and
+   never block a request. Courier keeps each price provider's rate limits (S19.7.1); a task
+   never waits more than five minutes on what they hold back, but ends and runs again once
+   they allow (S4.4).
 5. **Outbound calls** go through one httpx client with an **egress guard**, which allows two
    kinds of host and no other: **linked servers** (and this server's own link address, read
    behind a proxy for the certificate it presents, S11.1.3, which counts as public only when
