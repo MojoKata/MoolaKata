@@ -7,3 +7,15 @@ key is a recovery phrase that is never stored: a new server shows the phrase onc
 admin, and starts locked after every restart until someone enters it. A second container,
 MoolaKata Courier, makes the server's calls to the internet and keeps the credentials they
 need in a store of its own; the two pair by themselves once the server is first unlocked.
+
+<!-- x-readme:warnings:start -->
+
+**!!! WARNING !!!**
+
+This application can be granted additional elevated permissions beyond standard containerization protections, depending on the configuration. Use at your own risk.
+
+The following additional privileges may be enabled from installing this application:
+
+• Host Networking
+
+<!-- x-readme:warnings:end -->

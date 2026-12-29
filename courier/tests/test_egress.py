@@ -30,12 +30,12 @@ def resolver(answers):
 def test_only_a_jobs_hosts_and_each_address_they_resolve_to_is_checked():
     r = resolver({"prices.example": ["93.184.216.34"], "node.lan": ["192.168.1.20"]})
     g = egress.Guard(r, own=())
-    assert g.check("Prices.Example.", HOSTS) == "93.184.216.34"
+    assert g.check("Prices.Example.", HOSTS) == ["93.184.216.34"]
     with pytest.raises(egress.Refused, match="not a host this job reaches"):
         g.check("elsewhere.example", HOSTS)
     with pytest.raises(egress.Refused, match="private address"):
         g.check("node.lan", HOSTS)
-    assert g.check("node.lan", HOSTS, frozenset({"node.lan"})) == "192.168.1.20"
+    assert g.check("node.lan", HOSTS, frozenset({"node.lan"})) == ["192.168.1.20"]
     assert r.asked == ["prices.example", "node.lan", "node.lan"]  # one lookup each
     with pytest.raises(httpx.ConnectError, match="cannot resolve"):
         egress.Guard(resolver({}), own=()).check("prices.example", HOSTS)
@@ -47,19 +47,100 @@ def test_only_a_jobs_hosts_and_each_address_they_resolve_to_is_checked():
     "address, why",
     [
         ("127.0.0.1", "loopback"),
-        ("::1", "loopback"),
         ("169.254.10.1", "link-local"),
         ("169.254.169.254", "metadata"),
         ("100.100.100.200", "metadata"),
         ("0.0.0.0", "not a host address"),  # noqa: S104 - an address refused
         ("224.0.0.1", "not a host address"),
-        ("::ffff:127.0.0.1", "loopback"),
     ],
 )
 def test_addresses_no_job_reaches_even_typed(address, why):
-    g = egress.Guard(resolver({"x.example": [address]}), own=())
-    with pytest.raises(egress.Refused, match=why):
-        g.check("x.example", frozenset({"x.example"}), frozenset({"x.example"}))
+    """Every IPv4 address a host resolves to is checked, a public one or an IPv6 one beside
+    it or not."""
+    for answers in ([address], ["93.184.216.34", address], ["2606:4700::1111", address]):
+        g = egress.Guard(resolver({"x.example": answers}), own=())
+        with pytest.raises(egress.Refused, match=why):
+            g.check("x.example", frozenset({"x.example"}), frozenset({"x.example"}))
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [["2606:4700::1111"], ["::1"], ["::ffff:93.184.216.34"], ["fe80::1%eth0"], ["not one"]],
+)
+def test_a_host_with_no_ipv4_address_is_refused_as_is_an_ipv6_literal(answers):
+    """S13.5, S19.3.4: only IPv4 is reached, a host an admin typed or not: a host answering
+    IPv6 alone is refused, saying so, and an IPv6 literal without a lookup."""
+    r = resolver({"x.example": answers})
+    g = egress.Guard(r, own=())
+    typed = frozenset({"x.example", "[2606:4700::1111]", "fe80::1%eth0"})
+    with pytest.raises(egress.Refused) as e:
+        g.check("x.example", typed, typed)
+    assert str(e.value) == "x.example has no IPv4 address: only IPv4 addresses are reached"
+    for literal in ("[2606:4700::1111]", "fe80::1%eth0"):
+        with pytest.raises(egress.Refused) as e:
+            g.check(literal, typed, typed)
+        assert str(e.value) == f"{literal} is an IPv6 address: only IPv4 addresses are reached"
+    assert r.asked == ["x.example"]
+
+
+def test_a_host_answering_ipv6_first_is_reached_at_its_ipv4_addresses_in_their_order():
+    r = resolver({"x.example": ["2606:4700::1111", "93.184.216.34", "93.184.216.35",
+                                "93.184.216.34"]})  # fmt: skip
+    g = egress.Guard(r, own=())
+    assert g.check("x.example", frozenset({"x.example"})) == ["93.184.216.34", "93.184.216.35"]
+
+
+def test_a_plain_socket_tries_each_address_checked_in_turn(monkeypatch):
+    """S19.3.4: SMTP and an Electrum server, as HTTP, are reached at the next IPv4 address the
+    guard checked when one refuses; the last refusal is the call's when none connects."""
+    tried = []
+
+    class Sock:
+        def settimeout(self, t):
+            self.timeout = t
+
+    def create(addr, timeout):
+        tried.append((addr[0], timeout))
+        if addr[0] != "93.184.216.35":
+            raise ConnectionRefusedError(f"refused at {addr[0]}")
+        return Sock()
+
+    monkeypatch.setattr(egress.socket, "create_connection", create)
+    answers = {
+        "mail.example": ["2606:4700::1111", "93.184.216.34", "93.184.216.35"],
+        "down.example": ["93.184.216.34", "93.184.216.36"],
+    }
+    g = egress.Guard(resolver(answers), own=())
+    hosts = frozenset({"mail.example", "down.example"})
+    s = egress.connect(g, "mail.example", 587, hosts)
+    assert s.timeout == egress.READ_SECONDS
+    assert tried == [("93.184.216.34", 10.0), ("93.184.216.35", 10.0)]
+    with pytest.raises(ConnectionRefusedError, match=r"refused at 93\.184\.216\.36"):
+        egress.connect(g, "down.example", 587, hosts)
+
+
+def test_the_client_tries_each_address_checked_in_turn(monkeypatch):
+    opened = []
+
+    def opener(self, host, port, timeout=None, local_address=None, socket_options=None):
+        opened.append(host)
+        if host == "93.184.216.34":
+            raise egress.httpcore.ConnectError("refused")
+        if host == "93.184.216.36":
+            raise egress.httpcore.ConnectTimeout("no answer")
+        return "socket"
+
+    monkeypatch.setattr(egress.httpcore.SyncBackend, "connect_tcp", opener)
+    answers = {
+        "p.example": ["2606:4700::1111", "93.184.216.34", "93.184.216.35"],
+        "q.example": ["93.184.216.34", "93.184.216.36"],
+    }
+    g = egress.Guard(resolver(answers), own=())
+    backend = egress._Backend(g, frozenset({"p.example", "q.example"}), frozenset())
+    assert backend.connect_tcp("p.example", 443, 10.0) == "socket"
+    assert opened == ["93.184.216.34", "93.184.216.35"]
+    with pytest.raises(egress.httpcore.ConnectTimeout):
+        backend.connect_tcp("q.example", 443, 10.0)
 
 
 def test_the_servers_and_couriers_own_addresses_are_never_reached():
@@ -67,7 +148,7 @@ def test_the_servers_and_couriers_own_addresses_are_never_reached():
         egress._plain("172.30.37.3")
     ])  # fmt: skip
     typed = frozenset({"mail.lan", "me"})
-    assert g.check("mail.lan", typed, typed) == "172.30.37.2"
+    assert g.check("mail.lan", typed, typed) == ["172.30.37.2"]
     g.never("172.30.37.2")
     g.never("not an address")
     for host in ("mail.lan", "me"):
@@ -137,7 +218,7 @@ def test_a_client_reaches_its_hosts_over_https_and_follows_no_redirect(canned):
     made = canned(lambda r: httpx.Response(302, headers={"location": "https://elsewhere.example/"}))
     with egress.Client(guard(), ["prices.example"]) as c:
         r = c.get("https://prices.example/q")
-        assert r.status_code == 302 and made["t"].seen == ["93.184.216.34"]
+        assert r.status_code == 302 and made["t"].seen == [["93.184.216.34"]]
         assert r.request.headers["accept-encoding"] == "gzip, deflate"
         with pytest.raises(egress.Refused, match="https only"):
             c.get("http://prices.example/q")
@@ -190,7 +271,7 @@ def test_the_sockets_connect_to_the_address_the_guard_checked_and_verify_tls():
     port = listener.getsockname()[1]
     asked = []
     g = egress.Guard(resolver({}), own=())
-    g.check = lambda host, hosts, typed=frozenset(): asked.append(host) or "127.0.0.1"
+    g.check = lambda host, hosts, typed=frozenset(): asked.append(host) or ["127.0.0.1"]
     import tempfile
     import threading
     from pathlib import Path
@@ -227,7 +308,7 @@ def test_a_plain_socket_goes_to_the_checked_address_with_its_timeouts():
         egress.connect(g, "127.0.0.1", port, frozenset({"127.0.0.1"}))
     # A loopback the guard lets through only when the test says so: its network stand-in.
     g2 = egress.Guard(resolver({}), own=())
-    g2.check = lambda host, hosts, typed=frozenset(): "127.0.0.1"
+    g2.check = lambda host, hosts, typed=frozenset(): ["127.0.0.1"]
     s = egress.connect(g2, "node.lan", port, frozenset({"node.lan"}))
     try:
         assert s.gettimeout() == egress.READ_SECONDS

@@ -43,10 +43,10 @@ docker buildx build "${PF[@]}" -q -f "$ROOT/connector/Dockerfile" -t "moolakata-
 docker buildx build "${PF[@]}" -q -f "$ROOT/courier/Dockerfile" -t "moolakata-courier:$TAG" --load "$ROOT/courier" >/dev/null
 
 # The server and Courier share a network, as the compose files' courier network has them, with
-# a fixed range so that Courier can be given its one address (S19.3.2).
+# a fixed range so that Courier can be given its one address (S19.3.2), and IPv6 off (S13.5).
 COURIER_IP=172.30.99.3
 docker network rm mk-smoke >/dev/null 2>&1 || true
-docker network create --subnet 172.30.99.0/24 --ip-range 172.30.99.128/25 mk-smoke >/dev/null
+docker network create --ipv6=false --subnet 172.30.99.0/24 --ip-range 172.30.99.128/25 mk-smoke >/dev/null
 
 mkdir -p "$WORK/data" "$WORK/backups"
 chmod 777 "$WORK/data" "$WORK/backups"

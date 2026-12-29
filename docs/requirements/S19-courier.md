@@ -105,15 +105,16 @@ takes back only a plain answer it checks.
       `MOOLAKATA_COURIER_HOST` names the address it listens on (every one of its container's by
       default; dev mode's, the loopback).
    2. **Its networks**: `courier`, an internal network it shares with the server alone, and
-      `courier-out`, its own route to the internet. It publishes no port: it listens on port
-      37376, on the `courier` network only. Installed on its own, its port is published for
+      `courier-out`, its own route to the internet, each with IPv6 off (S13.5). It publishes no
+      port: it listens on port 37376, on the `courier` network only, at its IPv4 address there. Installed on its own, its port is published for
       the server and for its page (S19.5.6).
    3. **One way.** The server calls Courier, and Courier answers; Courier never calls the
       server. It takes a call only when it is signed by the link key of the server it paired
       with (S19.5.4), and the server answers nothing that comes from Courier's address on any
       path, as for an address outside Settings › Network's ranges (S16.14).
    4. **Its egress guard**, S13.5's rules for its own client: each job reaches only the hosts
-      it may (S19.7), and connects to the address the guard checked, never to a second lookup.
+      it may (S19.7), at their IPv4 addresses alone, and connects to an address the guard
+      checked, never to a second lookup, each tried in turn until one connects.
       It refuses loopback, link-local and cloud metadata addresses, the `courier` network and
       the server's own addresses, and a private address but for a host an admin typed in
       Settings › Email or Settings › Bitcoin, for that job alone. It follows no redirect but
@@ -426,7 +427,10 @@ takes back only a plain answer it checks.
    protocol it speaks; when it was paired beside the server, or for one paired on its page
    **Confirm** once the fingerprints were compared, who confirmed and when; **Unpair**), its
    state (*paired · unlocked*, *locked*, *silent*, when it was last heard from
-   in its tooltip), when it was last heard from, and **the hosts it reaches**, gathered from each source's
+   in its tooltip), when it was last heard from, why the last call to it failed, while a
+   pairing waits or once it is paired, until Courier answers (*unreachable*, *not Courier*,
+   *other certificate*, *bad answer*, or *refused* with Courier's reason, each a pill with what
+   to do in its tooltip), and **the hosts it reaches**, gathered from each source's
    settings, each with the section that sets it, its last call and its outcome: each enabled
    price source's hosts (Settings › Prices), the explorer or node (Settings › Bitcoin), the
    SMTP host (Settings › Email), and GitHub's, while any link allows downloads (Settings ›

@@ -246,6 +246,29 @@ def test_the_courier_service_is_apart_locked_down_and_reaches_only_the_server():
     assert '"/run/moolakata-courier/sock"' in COURIER_MAIN
 
 
+def test_every_network_an_install_makes_has_ipv6_off():
+    """S13.5: only IPv4 is reached, so each network a compose file makes has IPv6 off, whatever
+    the Docker daemon turns on for new ones (TrueNAS turns it on for every network), and every
+    service that joins one joins only those: a service on a network of Docker's own making has
+    IPv6 as the daemon chooses. An address an install fixes is IPv4."""
+    names = ("compose.yaml", "compose.tls.yaml", "compose.truenas.yaml",
+             "compose.connector-truenas.yaml")  # fmt: skip
+    for name in names:
+        compose = yaml.safe_load((INSTALL / name).read_text())
+        networks = compose.get("networks") or {}
+        assert "default" in networks, f"{name}: the default network is declared, IPv6 off"
+        for net, spec in networks.items():
+            assert (spec or {}).get("enable_ipv6") is False, f"{name}: {net}"
+        for service, spec in compose["services"].items():
+            if spec.get("network_mode") == "none":
+                continue
+            assert "network_mode" not in spec, f"{name}: {service}"
+            joined = spec.get("networks") or {"default": None}
+            assert set(joined) <= set(networks), f"{name}: {service}"
+            for net in joined.values() if isinstance(joined, dict) else ():
+                assert "ipv6_address" not in (net or {}), f"{name}: {service}"
+
+
 def test_the_server_service_is_locked_down_and_mounts_no_key():
     """The master key is a phrase, never a file (S15.4): nothing named keys is mounted."""
     for name, compose in COMPOSE.items():
@@ -555,6 +578,19 @@ def test_the_truenas_catalog_apps_keep_the_compose_files_promises():
         assert "set_read_only(not values.network.certificate_id)" in template
         assert f"healthcheck.set_custom_test({health})" in template
         assert "add_caps" not in template and "set_privileged" not in template
+        # What TrueNAS's tools refuse otherwise: Host Network, a choice of the form, declared
+        # as a risk, which app.yaml lists; and a reason given for each field's characters.
+        assert "network" in asked and '{% do tpl.notes.declare_risk("host_network") %}' in template
+        assert meta["risks"] == [{"key": "host_network", "label": "Host Networking"}], name
+
+        def fields(schema):
+            yield schema
+            for sub in schema.get("attrs", []) + schema.get("items", []):
+                yield from fields(sub["schema"])
+
+        for q in asked.values():
+            for schema in fields(q["schema"]):
+                assert "valid_chars" not in schema or schema.get("valid_chars_error"), q
         for mount in services[service]["tmpfs"]:
             path, _, opts = mount.partition(":")
             if not opts:

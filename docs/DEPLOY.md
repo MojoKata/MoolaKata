@@ -317,17 +317,19 @@ services:
       courier-out: {}
 networks:
   default:
+    enable_ipv6: false
     ipam:
       config:
         - subnet: 172.30.37.0/24
           ip_range: 172.30.37.128/25
   courier:
     internal: true
+    enable_ipv6: false
     ipam:
       config:
         - subnet: 172.30.38.0/24
           ip_range: 172.30.38.128/25
-  courier-out: {}
+  courier-out: { enable_ipv6: false }
 volumes:
   courier-pairing:
 ```
@@ -532,6 +534,9 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
+networks:
+  default:
+    enable_ipv6: false
 ```
 
 3. Open `https://192.168.1.20:37374`, and make the vault as in §8.1 step 2.
@@ -598,10 +603,14 @@ one server alone:
   route to the internet, which the server does not join and on which Courier does not listen.
   Courier publishes no port: nothing but the server reaches it. The server keeps its own
   network, `default` (`172.30.37.0/24`, the server at `172.30.37.2`), for the browsers and its
-  linked servers, which its own guard limits it to.
+  linked servers, which its own guard limits it to. MoolaKata does not support IPv6: each of
+  these networks has it off (`enable_ipv6: false`), whatever Docker turns on for new networks
+  (TrueNAS turns IPv6 on for all of them), and the server, Courier and the connector reach
+  IPv4 addresses alone.
 - **In TrueNAS's catalog app** the same holds with TrueNAS's own networks: Courier and the
   server share a network of the app's own that nothing else joins, and with **Host Network**
-  ticked Courier listens on the NAS's loopback alone.
+  ticked Courier listens on the NAS's loopback alone. TrueNAS makes those networks, with IPv6
+  as it sets it, which the app cannot turn off; the three still reach IPv4 addresses alone.
 
 ```
    browsers ──> moolakata:37373 ─────── courier network (internal) ───────> courier:37376
@@ -675,6 +684,11 @@ but through Courier's jobs (S19.2.1). Linking a server later needs the route bac
   `courier-out`, keeps its own; the server still reaches Courier on the `courier` network,
   where it has another address (`172.30.38.2`). TrueNAS's catalog app gives the server no
   fixed address, so the rule needs the app installed from YAML (§4.2).
+
+  No IPv6 rule is needed beside it: MoolaKata does not support IPv6, and every network the
+  compose files and the YAML make has IPv6 off (§9.1), so the server has no IPv6 address to
+  start a connection from, and this IPv4 rule covers each route it has. On TrueNAS this holds
+  because the YAML turns IPv6 off on its networks, whatever TrueNAS's Docker turns on.
 
 Either way, check it: `docker compose exec moolakata python -c "import socket;
 socket.create_connection(('1.1.1.1', 443), 5)"` fails with a timeout once the route is cut,

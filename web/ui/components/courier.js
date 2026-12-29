@@ -58,6 +58,36 @@ function statePill(v, moment) {
     : html`<span class="pill ok">${lock} paired · unlocked</span>`;
 }
 
+/** The last call to Courier that failed, by its code, as a pill (S19.9): its words at most two,
+ * what it means and what to do in its tooltip.
+ * @param {string} code @param {string} address */
+function errorPill(code, address) {
+  const [words, why] = {
+    unreachable: [
+      'unreachable',
+      `This server cannot reach Courier at ${address}: check that Courier runs, and that it listens at that address. It is tried again within a minute.`,
+    ],
+    'not-moolakata-courier': [
+      'not Courier',
+      `The service at ${address} does not answer as Courier: check the address.`,
+    ],
+    'certificate-mismatch': [
+      'other certificate',
+      'The service at Courier’s address shows another certificate than the one paired: unpair it, and pair the Courier there again.',
+    ],
+    'answer-unsigned': [
+      'bad answer',
+      'Courier’s answer is not signed by its key: unpair it, and pair the Courier there again.',
+    ],
+    'answer-invalid': [
+      'bad answer',
+      'Courier’s answer cannot be read. It is tried again within a minute.',
+    ],
+  }[code] ||
+    ['refused', `Courier refused the last call (${code}). It is tried again within a minute.`];
+  return html`<${StatePill} tone="warn" why=${why}>${words}</${StatePill}>`;
+}
+
 export function CourierSection() {
   const fmt = useFormats();
   const res = useApi('/settings/courier', {}, ['task']);
@@ -128,7 +158,9 @@ export function CourierSection() {
           <div class="list-item"><span class="grow dim">Last heard from</span>${v.lastHeardAt
             ? ago(v.lastHeardAt)
             : 'never'}${v.lastError
-            ? html`${' '}<span class="small dim">· ${v.lastError}</span>`
+            ? html`${' '}<span data-help="courier-error">${
+              errorPill(v.lastError, v.address)
+            }</span>`
             : null}</div>
         `
         : v.state === 'pairing'
@@ -139,6 +171,12 @@ export function CourierSection() {
               fmt.moment(v.codeExpiresAt)
             }: give it to Courier on its page, then compare the fingerprint both sides show.`}>code
             out</${StatePill}>
+          ${v.lastError
+            ? html`
+              <div class="list-item" data-help="courier-error"><span class="grow dim"
+                >Courier</span>${errorPill(v.lastError, v.address)}</div>
+            `
+            : null}
           <div class="list-item"><span class="grow dim">This server</span><code>${v
             .serverFingerprint}</code></div>
         `

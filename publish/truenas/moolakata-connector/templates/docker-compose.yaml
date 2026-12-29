@@ -45,4 +45,7 @@
 {% do tpl.notes.add_info("After every restart, an update or a reboot, the connector starts locked until someone enters the 12 words on its page.") %}
 {% do tpl.portals.add(values.network.web_port, {"scheme": "https"}) %}
 
+{# Host Network, a choice of the form, is a risk the app declares, as TrueNAS's tools want. #}
+{% do tpl.notes.declare_risk("host_network") %}
+
 {{ tpl.render() | tojson }}

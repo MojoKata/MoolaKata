@@ -89,9 +89,9 @@ def test_each_state_reads_as_its_pill_with_why_in_its_tooltip(page):
     card = page.locator(CARD)
     expect(card).to_contain_text("version 1.7.0")
     expect(card).to_contain_text("protocol 1")
-    expect(card.locator(".list-item", has_text="Last heard from")).to_contain_text(
-        "never · unreachable"
-    )
+    heard = card.locator(".list-item", has_text="Last heard from")
+    expect(heard).to_contain_text("never")
+    expect(heard.locator(".pill")).to_have_text("unreachable")
     expect(card.locator(".list-item", has_text="Confirmed")).to_contain_text("by Jane Doe")
     # A replacement code out shows beside the paired Courier, never in its place.
     shown(page, codeExpiresAt=NOW)
@@ -134,6 +134,54 @@ def test_each_state_reads_as_its_pill_with_why_in_its_tooltip(page):
     expect(page.locator(CARD)).to_contain_text("1111 2222 3333 4444")
     expect(page.locator(CARD).get_by_role("button", name="Pair…")).to_be_visible()
     expect(page.locator(CARD).get_by_role("button", name="Unpair…")).to_have_count(0)
+    assert page.problems == []
+
+
+@pytest.mark.parametrize(
+    ("code", "words", "why"),
+    [
+        (
+            "unreachable",
+            "unreachable",
+            "This server cannot reach Courier at https://courier:37376: check that Courier runs,"
+            " and that it listens at that address. It is tried again within a minute.",
+        ),
+        (
+            "not-moolakata-courier",
+            "not Courier",
+            "The service at https://courier:37376 does not answer as Courier: check the address.",
+        ),
+        ("certificate-mismatch", "other certificate", None),
+        ("answer-unsigned", "bad answer", None),
+        ("answer-invalid", "bad answer", None),
+        (
+            "store-missing",
+            "refused",
+            "Courier refused the last call (store-missing). It is tried again within a minute.",
+        ),
+    ],
+)
+def test_a_pairing_that_cannot_reach_courier_shows_why_until_it_answers(page, code, words, why):
+    """S19.9: while a pairing (or a paired Courier's status) cannot reach Courier, its last
+    error shows as a pill of at most two words beside it, what it means and what to do in its
+    tooltip; none shows once Courier answers."""
+    pairing = {"state": "pairing", "via": "folder", "codeExpiresAt": NOW, "fingerprint": None,
+               "confirmedAt": None}  # fmt: skip
+    shown(page, **pairing, lastError=code)
+    expect(pill(page)).to_have_text("pairing")
+    row = page.locator(CARD).locator(".list-item", has_text="Courier").first
+    error = row.locator(".pill")
+    expect(error).to_have_text(words)
+    assert len(words.split()) <= 2
+    tip = error.get_attribute("data-tip")
+    assert tip and (why is None or tip == why), tip
+    assert row.get_attribute("data-help") == "courier-error"
+    shown(page, **pairing)
+    expect(page.locator(CARD).locator(".list-item", has_text="Courier")).to_have_count(0)
+    shown(page, lastError=code)
+    heard = page.locator(CARD).locator(".list-item", has_text="Last heard from").locator(".pill")
+    expect(heard).to_have_text(words)
+    expect(heard).to_have_attribute("data-tip", tip)
     assert page.problems == []
 
 

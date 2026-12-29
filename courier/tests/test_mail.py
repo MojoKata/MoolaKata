@@ -94,7 +94,7 @@ def mailer(tmp_path, clock, smtp):
         guard.asked.append((host, hosts, typed))
         if host not in hosts:
             raise egress.Refused(f"{host} is not a host this job reaches")
-        return "127.0.0.1"
+        return ["127.0.0.1"]
 
     guard.check = check
     c = Courier(tmp_path / "courier", guard=guard, clock=clock)

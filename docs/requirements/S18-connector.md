@@ -88,7 +88,8 @@ ask it for anything. People give it its words on **its page**, which it serves i
       answer. Its allowlist is kept per driver run: a run reaches its own driver's hosts and
       no other, not another driver's and not MoolaKata's, which only the connector's own calls
       reach; a test runs a driver with every other host refused. It refuses loopback,
-      link-local and cloud metadata addresses, as MoolaKata's egress guard does (S13.5). It verifies every TLS
+      link-local and cloud metadata addresses, and reaches IPv4 addresses alone, each tried in
+      turn until one connects, as MoolaKata's egress guard does (S13.5). It verifies every TLS
       certificate: an institution's against the system's roots, MoolaKata's against those roots
       or, for a certificate of MoolaKata's own, against the fingerprint the pairing code
       carried (S18.4.1).

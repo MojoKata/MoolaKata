@@ -539,22 +539,54 @@ def test_an_address_the_connector_never_calls_is_refused(monkeypatch):
         family = socket_mod.AF_INET6 if ":" in ip else socket_mod.AF_INET
         return lambda *a, **k: [(family, socket_mod.SOCK_STREAM, 6, "", (ip, 443))]
 
-    # Each of MoolaKata's metadata addresses, AWS's IPv6 one among them; reserved too.
+    # Each of MoolaKata's metadata addresses; reserved too.
     for ip in (
         "169.254.169.254",
-        "fd00:ec2::254",
         "100.100.100.200",
-        "::ffff:169.254.169.254",
         "127.0.0.1",
         "224.0.0.1",
         "240.0.0.1",
         "0.0.0.0",  # noqa: S104
     ):
         monkeypatch.setattr(socket_mod, "getaddrinfo", resolving(ip))
-        with pytest.raises(client.EgressRefused):
+        with pytest.raises(client.EgressRefused, match=r"resolves to"):
+            client.vetted("api.example", 443)
+    # IPv4 alone is reached (S13.5): a host answering IPv6 alone is refused, saying so.
+    for ip in ("fd00:ec2::254", "::ffff:169.254.169.254", "2606:4700::1111", "fe80::1%eth0"):
+        monkeypatch.setattr(socket_mod, "getaddrinfo", resolving(ip))
+        with pytest.raises(client.EgressRefused, match=r"has no IPv4 address: only IPv4"):
             client.vetted("api.example", 443)
     monkeypatch.setattr(socket_mod, "getaddrinfo", resolving("192.168.1.20"))
-    assert client.vetted("money.lan", 443) == "192.168.1.20", "a household's own server is fine"
+    assert client.vetted("money.lan", 443) == ["192.168.1.20"], "a household's own server is fine"
+
+
+def test_a_host_answering_ipv6_first_is_reached_at_each_ipv4_address_in_turn(monkeypatch):
+    """S13.5: the IPv6 answers are dropped; each IPv4 address is checked and tried in turn
+    until one connects, the last refusal the call's when none does."""
+    import socket as socket_mod
+
+    found = {"api.example": ["2606:4700::1111", "93.184.216.34", "93.184.216.35", "93.184.216.34"],
+             "down.example": ["93.184.216.34", "93.184.216.36"]}  # fmt: skip
+
+    def resolve(host, port, type=0):
+        return [(socket_mod.AF_INET6 if ":" in ip else socket_mod.AF_INET, type, 6, "", (ip, port))
+                for ip in found[host]]  # fmt: skip
+
+    tried = []
+
+    def create(addr, timeout):
+        tried.append(addr)
+        if addr[0] != "93.184.216.35":
+            raise ConnectionRefusedError(f"refused at {addr[0]}")
+        return "socket"
+
+    monkeypatch.setattr(socket_mod, "getaddrinfo", resolve)
+    monkeypatch.setattr(socket_mod, "create_connection", create)
+    assert client.vetted("api.example", 443) == ["93.184.216.34", "93.184.216.35"]
+    assert client.connect("api.example", 443, 60) == "socket"
+    assert tried == [("93.184.216.34", 443), ("93.184.216.35", 443)]
+    with pytest.raises(ConnectionRefusedError, match=r"refused at 93\.184\.216\.36"):
+        client.connect("down.example", 443, 60)
 
 
 def test_a_signed_not_paired_forgets_the_credentials_and_the_sealing_key(tmp_path):

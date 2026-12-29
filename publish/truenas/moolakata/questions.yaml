@@ -44,6 +44,7 @@ questions:
                   type: string
                   required: true
                   valid_chars: "^[A-Za-z0-9.:-]+$"
+                  valid_chars_error: Must be a host name or an address, of letters, digits, dots, colons and hyphens only.
 
   - variable: network
     label: ""

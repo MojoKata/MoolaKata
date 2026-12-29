@@ -139,7 +139,7 @@ their library into the proposal itself.
 
 | What | Version | Purpose | Risks | Revisit |
 |---|---|---|---|---|
-| TrueNAS's rendering library | `lib_version` in each `app.yaml` (2.3.17) | turns each template and the household's form into the compose file the NAS runs | TrueNAS's code, run by TrueNAS's middleware | when the catalog has a newer one: `lib_version`, then `check.sh` |
+| TrueNAS's rendering library | `lib_version` in each `app.yaml` (2.3.25) | turns each template and the household's form into the compose file the NAS runs | TrueNAS's code, run by TrueNAS's middleware | when the catalog has a newer one: `lib_version`, then `check.sh` |
 | ghcr.io/truenas/containers/container-utils | 1.1.1, by digest in each `ix_values.yaml` | the permissions step that gives the storage to each app's account before it starts | runs as root with CHOWN, FOWNER and DAC_OVERRIDE and no network, for a moment, on the household's NAS | TrueNAS's bot moves it once the apps are in the catalog; before then, at each proposal |
 | ghcr.io/truenas/apps_validation:slim | TrueNAS's current, unpinned | the renderer `check.sh` and `create-pr.sh` run through TrueNAS's `ci.py` | **the Docker socket**: it renders with the machine's Docker, so run them on a development machine only; **egress** while they run (the catalog and the images) | — |
 

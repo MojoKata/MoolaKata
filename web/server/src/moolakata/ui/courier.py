@@ -201,7 +201,8 @@ def view(s, srv) -> CourierOut:
             confirmedBy=None,
             lastHeardAt=None,
             silentForSeconds=None,
-            lastError=None,
+            # A waiting pairing's last call to Courier, failed, by its code (S19.9).
+            lastError=row.lastError if row is not None else None,
             courierVersion=None,
             protocol=None,
             jobs=[],

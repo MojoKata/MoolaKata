@@ -289,6 +289,22 @@ def test_serve_runs_until_it_is_told_to_stop(tmp_path, monkeypatch):
     assert main.port() == 0 and main.host() == "127.0.0.1"
 
 
+def test_the_pairing_folder_is_shared_only_when_named_or_mounted(tmp_path, monkeypatch):
+    """S19.5.2: the image makes the folder, so a Courier installed on its own has it, empty and
+    its own; it is shared with a server beside it only when it is named for it or a volume is
+    mounted there, which is what its start says."""
+    monkeypatch.delenv("MOOLAKATA_COURIER_PAIRING", raising=False)
+    folder = tmp_path / "pairing"
+    folder.mkdir()
+    assert main.shared(None) is False
+    assert main.shared(folder) is False, "the image's own folder, nothing mounted"
+    monkeypatch.setattr(main.os.path, "ismount", lambda p: Path(p) == folder)
+    assert main.shared(folder) is True, "a volume mounted there"
+    monkeypatch.setattr(main.os.path, "ismount", lambda p: False)
+    monkeypatch.setenv("MOOLAKATA_COURIER_PAIRING", str(folder))
+    assert main.shared(folder) is True, "named for it, as dev mode does"
+
+
 def test_the_version_is_the_servers():
     """S19.1: Courier is built at the server's version."""
     import tomllib

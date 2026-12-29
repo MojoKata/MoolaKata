@@ -40,3 +40,8 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "5" }
+# IPv6 is off on its network, whatever the Docker daemon turns on for new ones (TrueNAS turns it
+# on for all): only IPv4 is reached (requirements S13.5).
+networks:
+  default:
+    enable_ipv6: false
