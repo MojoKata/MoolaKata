@@ -415,6 +415,14 @@ def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
         expect(pill).to_have_text("dev")
         expect(pill).to_have_attribute("data-tip", UPLOADED)
         expect(row.get_by_role("button", name="Upload Release…")).to_have_count(0)
+        # An unattested build of a published version number says so (S11.10.2.3).
+        _unroute(page)
+        _links(page, release="1.6.0", devBuild={**DEV, "published": True})
+        visit(page, "/ui/settings/links")
+        expect(pill).to_have_attribute(
+            "data-tip",
+            "Not attested, though 1.6.0 is a published version: uploaded by Jane on Dec 27, 2026",
+        )
     finally:
         _unroute(page)
     (home,) = api_items(page, "/ui/api/linked")
@@ -435,6 +443,74 @@ def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
         strip = page.locator(".content .peer-strip")
         expect(strip.locator(".pill")).to_have_text("dev")
         expect(strip.locator(".pill")).to_have_attribute("data-tip", UPLOADED)
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+RELEASES = '.card:has(h3:text-is("Releases"))'
+ENTRIES = [
+    {"id": "Rels_a", "version": 1, "release": "1.6.0", "arch": "amd64", "build": "a" * 64,
+     "attested": True, "publishedAt": "2026-06-01T12:00:00Z", "source": "download", "by": None,
+     "at": "2026-12-20T15:00:00Z", "links": ["doe-parents", "doe-kids"]},
+    {"id": "Rels_b", "version": 3, "release": "1.6.0-dev", "arch": "amd64", "build": "b" * 64,
+     "attested": False, "publishedAt": None, "source": "upload", "by": "Jane",
+     "at": "2026-12-27T15:00:00Z", "links": []},
+]  # fmt: skip
+
+
+def test_the_releases_grid_shows_each_entry_and_removes_one_no_copy_is_drawn_by(page):
+    """S11.7.5: each entry's version, architecture, whether it is attested, where it came from,
+    when, and the links whose copy it draws; Remove shown off, with why, while a copy is drawn
+    by it, and otherwise asked first, sent against the row's version, and said."""
+    held, removed = list(ENTRIES), []
+
+    def answer(route):
+        if route.request.method == "DELETE":
+            removed.append((route.request.url, route.request.headers.get("if-match")))
+            held.pop()
+            gone = {"id": "Rels_b", "deletedAt": "2026-12-28T15:00:00Z", "version": 3}
+            route.fulfill(json={"deleted": gone})
+            return
+        route.fulfill(json={"items": held, "total": len(held), "offset": 0, "limit": 100})
+
+    page.route(re.compile(r".*/ui/api/settings/releases(/[^/?]+)?(\?.*)?$"), answer)
+    try:
+        visit(page, "/ui/settings/links")
+        card = page.locator(RELEASES)
+        attested = card.locator(GRID_ROWS, has_text="1.6.0").filter(has_not_text="dev").first
+        dev = card.locator(GRID_ROWS, has_text="1.6.0-dev")
+        expect(attested).to_contain_text("amd64")
+        expect(attested.locator(".pill", has_text="attested")).to_have_attribute(
+            "data-tip", "Its attestation entered the transparency log on Jun 1, 2026."
+        )
+        expect(attested).to_contain_text("Downloaded")
+        expect(attested.locator('[data-tip^="Drawing"]')).to_have_attribute(
+            "data-tip", "Drawing the copy from doe-parents, doe-kids"
+        )
+        keep = attested.get_by_role("button", name="Remove")
+        expect(keep).to_have_attribute("aria-disabled", "true")
+        expect(keep).to_have_attribute(
+            "data-tip", "The copy from doe-parents, doe-kids is drawn by it"
+        )
+        expect(dev.locator(".pill", has_text="dev")).to_have_attribute(
+            "data-tip", "Uploaded without attestation: nothing checks its code."
+        )
+        expect(dev).to_contain_text("Uploaded by Jane")
+        expect(dev).to_contain_text("Dec 27, 2026")
+        # Asked first: No keeps it.
+        dev.get_by_role("button", name="Remove").click()
+        ask = page.get_by_role("alertdialog")
+        expect(ask.locator("#confirm-title")).to_have_text("Remove This Release?")
+        ask.get_by_role("button", name="No").click()
+        expect(ask).to_have_count(0)
+        assert removed == []
+        dev.get_by_role("button", name="Remove").click()
+        ask.get_by_role("button", name="Yes").click()
+        toast(page, "Removed version 1.6.0-dev")
+        expect(dev).to_have_count(0)
+        expect(card.locator(GRID_ROWS)).to_have_count(1)
+        assert [(url.rsplit("/", 1)[1], match) for url, match in removed] == [("Rels_b", '"3"')]
     finally:
         _unroute(page)
     assert page.problems == []

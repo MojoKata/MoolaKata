@@ -7,8 +7,9 @@ import json
 import pytest
 from browser import pass_on
 from devapp import visit
-from jscoverage import keep
 from playwright.sync_api import expect
+
+from moolakata.dev.waits import until
 
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_frame")]
@@ -51,9 +52,22 @@ def test_a_new_version_asks_for_a_reload(page):
     reload = page.get_by_role("button", name="New Version: Reload")
     expect(reload).to_be_visible()
     page.unroute_all()
-    keep(page)  # the reload takes what the page ran with it
-    with page.expect_navigation():
-        reload.click()
+    # The page's own reload answered 204, so its document stays: what it ran, the click's
+    # handler too, is taken as the test's reload leaves it.
+    held = []
+
+    def hold(route):
+        if route.request.is_navigation_request() and not held:
+            held.append(route.request.url)
+            route.fulfill(status=204)
+        else:
+            route.fallback()
+
+    page.route("**/ui/**", hold)
+    reload.click()
+    until(page, lambda: held, what="the page reloads itself")
+    page.unroute_all()
+    page.reload()
     expect(page.locator(".side")).to_be_visible()
     expect(reload).to_have_count(0)
     assert page.problems == []
