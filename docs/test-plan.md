@@ -125,6 +125,53 @@ snapshot of the host holds no key (search it for the keyring's fingerprint and t
 words: neither is there), and the daily backup lands in `backups/`. Record what the page
 didn't say and fix it.
 
+## The TrueNAS lab
+
+A TrueNAS Community Edition VM on a development machine, which tries T11's install paths
+against images built from the checkout, with no NAS and no hands: `web/dev.sh truenas-lab`.
+It runs TrueNAS 25.10.7 under QEMU and KVM, QEMU from a container of Ubuntu's packages (Ubuntu
+pinned by digest, `web/server/src/moolakata/dev/truenas_lab/qemu.Dockerfile`), 8 GB and 4 vCPUs,
+on two thin disks (20 GB for the system, 24 GB for the pool `tank`). The ISO is the machine's
+shared copy (Shared ISOs, below). The VM's web UI and API, and the apps the checks install,
+are forwarded to this machine's loopback alone: `https://127.0.0.1:38443` as `truenas_admin`.
+
+Run it after a change to what a TrueNAS install runs or how Courier pairs: the install files
+(`compose.truenas.yaml` and DEPLOY.md §4's copy of it, `publish/truenas/`), DEPLOY.md §9,
+Courier's pairing (S19.5) or its unlock (S19.4.2); and before a release, as T11's first
+pass. It needs Docker and `/dev/kvm`, about 9 GB of memory while the VM runs and 15 GB of disk.
+
+    web/dev.sh truenas-lab up        # once: the VM, TrueNAS installed unattended, its pool and Apps
+    web/dev.sh truenas-lab test      # the five checks below; --only 1,4 runs some of them
+    web/dev.sh truenas-lab status    # the VM, its disks, what its API answers
+    web/dev.sh truenas-lab down      # the VM stopped; --wipe deletes its disks too
+
+`up` is safe to run again: it starts a stopped VM, and installs only on new disks
+(`install` and `setup` are its two steps alone). `up --adopt DIR` moves the disks of a lab VM
+made elsewhere into this one, stopping its VM first. Everything the lab keeps is in
+`web/.dev/truenas-lab/` (`MK_TRUENAS_LAB` names another folder): `vm/` (the disks), the images
+a test built, and `runs/<time>/`, each test's `log.txt`, `summary.json` and `shots/`.
+
+`test` builds the server's and Courier's images from the checkout, loads them on the NAS
+under the names the install files give, and checks, logging the seconds each step took:
+
+1. DEPLOY.md §4.2's YAML as written: its networks have IPv6 off; Courier pairs beside the
+   server by itself within about two minutes of the welcome (S19.5.2), the code is gone from
+   the folder the two share, Unpair then Pair pairs again with no code shown, and a restart of
+   Courier, of the server or of both leaves Courier unlocked again within a minute or so.
+2. The catalog app, rendered by TrueNAS's own current tools with their metadata step, on a
+   bridge network and on the host's: the same, its permissions step leaving the shared volume
+   to uid 10001, and on the host's network Courier listening on the NAS's loopback alone.
+3. DEPLOY.md §9.3's rule on check 1's server: it reaches neither the internet nor the LAN but
+   still reaches Courier, Courier keeps its own way out, the page still answers; and the
+   server has no IPv6 address but `::1`.
+4. A Courier installed on its own, its port published (DEPLOY.md §9.2), beside a server
+   installed with none: paired on its page from a browser and confirmed in Settings › Courier;
+   its start-up says it shares no folder.
+5. Courier stopped during a pairing: Settings › Courier says *unreachable* (S19.9), and the
+   two pair once it is back.
+
+Passing: the run ends `all checks passed`, with no page or console error in its screenshots.
+
 ## Shared ISOs
 
 The installer ISOs for T10 and T11 are kept on a development machine for scratch-VM runs, shared
