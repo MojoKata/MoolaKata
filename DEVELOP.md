@@ -96,6 +96,9 @@ runs them in Playwright's Ubuntu image, pinned by digest in `web/pins`.
 `web/dev.sh audit`, run by hand when a dependency changes (`docs/dependencies.md`), also needs
 `strace` and an unprivileged user namespace (`unshare -U -n`); `web/check` gates on the hashes
 it records in `web/audit.json`, and no CI job runs the audit itself.
+`web/dev.sh truenas-lab`, a TrueNAS VM on this machine that tries the server and Courier
+installed on it from the checkout ([`docs/test-plan.md`](docs/test-plan.md), "The TrueNAS
+lab"), needs Docker, `/dev/kvm` and about 9 GB of memory; no CI job runs it.
 
 ```
 coworker/bin/coworker status     # once per machine: what it lacks, and how to add it

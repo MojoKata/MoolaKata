@@ -44,7 +44,8 @@
                          (items, valuations), education/, people/, gifts/ (occasions, holiday
                          tables), giving/, taxes/ (8949, txf, limits tables), receipts/
                          (storage, thumbnails, the reader and its worker, the field parser,
-                         retention), links/, dev/ (dev mode, seed data, the wheel check)
+                         retention), links/, dev/ (dev mode, seed data, the wheel check,
+                         truenas_lab/: the TrueNAS lab, its QEMU image and its checks)
      install/            Dockerfile, compose.yaml, compose.tls.yaml, compose.truenas.yaml,
                          compose.connector-truenas.yaml, moolakata.toml, smoke.sh, proxy/
                          (reverse-proxy examples)

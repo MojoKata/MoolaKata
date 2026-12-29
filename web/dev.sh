@@ -65,6 +65,11 @@ web/dev.sh <command>
                show images in a pull request's conversation (the fork's pr-shots branch)
   deno [args]  run the pinned Deno
   uv [args]    run the pinned uv in web/server
+  truenas-lab up [--adopt DIR] | install | setup | test [--only N,N] [--no-build] | status
+              | down [--wipe]
+               a TrueNAS VM on this machine (QEMU under KVM, in Docker) and the five checks of
+               the server and Courier installed on it from this checkout, evidence in
+               web/.dev/truenas-lab/runs/ (docs/test-plan.md, "The TrueNAS lab")
   vendor add NAME VERSION [--young REASON]
                adopt a browser library's version: cooldown, registry hash and
                provenance checked, diff of the served files written for review
@@ -374,6 +379,16 @@ case "$cmd" in
     ;;
   vendor)
     cd "$SERVER" && exec uv run --frozen python "$WEB/ui/vendor/vendor.py" "$@"
+    ;;
+  truenas-lab)
+    # The TrueNAS lab (docs/test-plan.md): a folder given to --adopt is made absolute from here
+    # first, before moving to the server's directory.
+    args=() prev=
+    for a in "$@"; do
+      if [[ $prev == --adopt ]]; then args+=("$(realpath -m -- "$a")"); else args+=("$a"); fi
+      prev="$a"
+    done
+    cd "$SERVER" && exec uv run --frozen python -m moolakata.dev.truenas_lab "${args[@]}"
     ;;
   deno)
     setup_deno

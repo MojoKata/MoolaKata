@@ -187,6 +187,14 @@
     {
       "host": "download.sys.truenas.net",
       "why": "docs/test-plan.md, Shared ISOs: the TrueNAS installer ISO and its SHA-256"
+    },
+    {
+      "host": "archive.ubuntu.com",
+      "why": "web/dev.sh truenas-lab: Ubuntu's packages for the lab's QEMU image"
+    },
+    {
+      "host": "security.ubuntu.com",
+      "why": "web/dev.sh truenas-lab: Ubuntu's security updates for the lab's QEMU image"
     }
   ],
   "container_images": [
@@ -217,6 +225,22 @@
         "python:3.14-slim-bookworm@sha256:48b13b003dda20b16f9442b8475aa05fe21bf6579a8c881db92ffb4d8fd20f83"
       ],
       "why": "Courier's image, built and run by the smoke test before a release"
+    },
+    {
+      "image": "ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852",
+      "why": "the base of the TrueNAS lab's QEMU image (web/server/src/moolakata/dev/truenas_lab/qemu.Dockerfile)"
+    },
+    {
+      "image": "mk-truenas-qemu",
+      "built": "web/dev.sh truenas-lab up",
+      "from": [
+        "ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852"
+      ],
+      "why": "the TrueNAS lab's QEMU, run with /dev/kvm (docs/test-plan.md, The TrueNAS lab)"
+    },
+    {
+      "image": "ghcr.io/truenas/apps_validation:slim",
+      "why": "TrueNAS's renderer, which publish/truenas/check.sh and web/dev.sh truenas-lab test run through TrueNAS's ci.py"
     }
   ]
 }
