@@ -461,6 +461,15 @@ Courier refuses for its call's shape or values, without another try, but for
 Courier writes the message to the server's mail folder (`MOOLAKATA_COURIER_MAIL_DIR`) and
 reaches nothing.
 
+**With no SMTP host** (S19.7.3.4) the server keeps none of an email's words, and asks Courier to
+write the emails of its mail folder: `mail` with `host` null, and only `{id, host, address,
+message: {template, values}}`. Courier checks `address` and `message` as for an email it sends,
+with the same refusals, and answers `{id, result: "rendered", subject, text, html}`: the subject
+on one line, the text part and the HTML part, as it would send them. It sends nothing, keeps
+nothing, counts nothing against the daily cap and logs nothing. The server takes the answer only
+whole (its `id`, `rendered`, three parts of text, at most 1 MB) and keeps it in its mail folder
+for Open; a refusal of the email leaves it there as its kind, recipient and values.
+
 #### 4.7.4 A release's files
 
 For a link whose admin allowed downloads (S11.10.2.1), the server asks for the release its source

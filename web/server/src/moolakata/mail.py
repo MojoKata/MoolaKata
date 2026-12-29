@@ -1,7 +1,12 @@
 """Emails (requirements S10.1.9, S19.7.3): each one is a template of MoolaKata Courier's, named
-with its values (`Email`); Courier holds every subject and sentence, and the server none. Until
-SMTP is set up each one is written to the mail folder as an .eml file, in the words of Courier's
-templates, read from Courier's own module (`templates`); dev mode also prints its links.
+with its values (`Email`); Courier holds every subject and sentence, and the server none
+(S19.7.3.4): it knows each template by its name and a short name of its kind (`KINDS`) alone.
+
+Until SMTP is set up each email is written to the mail folder as its kind, recipient and values
+(a .json file), and the mail task has a paired Courier write it from its template (`mail` with no
+host), which the server keeps as an .eml file in its place; with no Courier, Open shows the kind,
+the recipient and the values, the link among them. Dev mode's paired Courier writes them so too,
+and dev mode prints the links.
 
 With an SMTP host set (S16.2), every email waits in the **outbox**, a table in the database, which
 is encrypted, as its template's name and values, and the mail task hands each one to Courier at
@@ -10,7 +15,7 @@ template, sends it through the SMTP server and answers sent, try again or refuse
 server speaks no SMTP itself (S13.5). An email waits while Courier cannot take it (*waiting for
 Courier*) or after a try that failed for a reason that passes, tried again every five minutes
 until its link expires (a day for one with no link), and then fails; one refused outright fails at
-once. A sent or failed email keeps only its recipient, subject, when and the reply or the error,
+once. A sent or failed email keeps only its recipient, kind, when and the reply or the error,
 and is listed in Settings › Email for a week. Dev mode's Courier writes each one to the mail
 folder instead of sending it (S19.10.2).
 
@@ -21,48 +26,68 @@ token rides in the link's fragment (#…), which browsers send to no server and 
 import datetime as dt
 import email
 import email.policy
-import functools
-import importlib.util
 import itertools
 import json
 import logging
 import os
 import re
 import secrets
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import format_datetime, make_msgid
 from pathlib import Path
-from types import ModuleType
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-from . import clock, ids, paths, settings
+from . import clock, ids, settings
 from .config import Config
 from .errors import refuse
 from .store.sortings import ordered
 
 log = logging.getLogger("moolakata.mail")
 
-# Courier's templates (S19.7.3): its own module, in the repository's layout in a checkout and in
-# the image alike (Dockerfile), standard library only. The server reads it for the emails it
-# writes to its mail folder and for each email's subject; the wording is Courier's alone.
-TEMPLATES = paths.ROOT / "courier" / "moolakata_courier" / "mail_templates.py"
+# Each of Courier's templates by its name, with the short name of its kind that Settings › Email
+# lists it by (S16.2, S19.7.3.4): the server keeps no other word of an email. A test holds the
+# names equal to Courier's.
+KINDS: dict[str, str] = {
+    "access-token": "Access token made",
+    "account-active": "Account active again",
+    "alert": "Alert",
+    "alert-digest": "Alert summary",
+    "email-change-confirm": "New address to confirm",
+    "email-changed": "Email address changed",
+    "invitation": "Invitation",
+    "new-address-sign-in": "Sign-in from a new address",
+    "password-changed": "Password changed",
+    "recovery-code-sign-in": "Sign-in with a recovery code",
+    "reset-password": "Password reset",
+    "signup-approved": "Sign-up approved",
+    "signup-confirm": "Sign-up to confirm",
+    "signup-declined": "Sign-up declined",
+    "test": "Test email",
+    "two-step-off": "Two-step sign-in off",
+    "two-step-off-by-admin": "Two-step sign-in off by an admin",
+    "two-step-on": "Two-step sign-in on",
+}
 
 
-@functools.cache
-def templates() -> ModuleType:
-    name = "moolakata_courier_mail_templates"
-    # A .py path always has a spec and its loader; a file missing there fails at exec_module,
-    # naming the path.
-    spec = importlib.util.spec_from_file_location(name, TEMPLATES)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module  # its dataclasses look their module up by name
-    spec.loader.exec_module(module)
-    return module
+def known(template: str, values, address: str | None) -> dict:
+    """What the server can check of an email without Courier's templates (S19.7.3.4): one of
+    them by its name, and its values by their keys. Courier checks each value's kind and limit,
+    and its links, when it is handed the email; the server's tests hold every email it makes to
+    Courier's own check, read from the checkout (tests/courier_words.py). A fault here is the
+    server's own."""
+    if template not in KINDS:
+        raise ValueError(f"no such email: {template!r} is none of Courier's templates")
+    if not isinstance(values, dict) or not all(isinstance(k, str) for k in values):
+        raise ValueError(f"the {template} email's values are not by their keys")
+    return values
+
+
+# The check `Mailer.send` makes; the tests set Courier's own in its place.
+check: Callable[[str, dict, str | None], dict] = known
 
 
 # How long an email is kept, written or queued: as long as its link works (S16.2), which each
@@ -164,47 +189,91 @@ def smtp_settings(s: Session, config: Config) -> Smtp | None:
 
 
 _counter = itertools.count(1)
-_NAME = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9]{6}-[0-9a-f]{8}\.eml$")
+_NAME = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9]{6}-[0-9a-f]{8}\.(eml|json)$")
+KIND = "X-MoolaKata-Kind"  # the template an .eml was written from, by the server
 
 
 @dataclass
 class Written:
     name: str
     to: str
-    subject: str
+    subject: str | None  # as Courier wrote it; None while it waits for Courier
+    kind: str | None  # its kind's short name, when the file names its template
     at: dt.datetime
 
 
+def _when(name: str) -> dt.datetime:
+    return dt.datetime.strptime(name[:22], "%Y%m%d-%H%M%S-%f").replace(tzinfo=dt.UTC)
+
+
+def _waiting(path: Path) -> dict:
+    """An email written as its kind, recipient and values, Courier not having written it: its
+    recipient, template, values and when its link expires. ValueError for any other file."""
+    d = json.loads(path.read_text())
+    if not (
+        isinstance(d, dict)
+        and isinstance(d.get("to"), str)
+        and d.get("template") in KINDS
+        and isinstance(d.get("values"), dict)
+    ):
+        raise ValueError(f"{path.name} is not an email written here")
+    return d
+
+
 def written(config: Config) -> list[Written]:
-    """The emails in the mail folder, newest first, by their headers."""
+    """The emails in the mail folder, newest first: those Courier wrote by their headers, the
+    rest by their kind (S16.2)."""
     folder = config.mail_dir
     if not folder.is_dir():
         return []
     out = []
-    for path in sorted(folder.glob("*.eml"), reverse=True):
+    paths = [*folder.glob("*.eml"), *folder.glob("*.json")]
+    for path in sorted(paths, key=lambda p: p.name, reverse=True):
         try:
+            at = _when(path.name)
+            if path.suffix == ".json":
+                d = _waiting(path)
+                out.append(Written(path.name, d["to"], None, KINDS[d["template"]], at))
+                continue
             msg = email.message_from_bytes(
                 path.read_bytes(), _class=EmailMessage, policy=email.policy.default
             )
-            at = dt.datetime.strptime(path.name[:22], "%Y%m%d-%H%M%S-%f").replace(tzinfo=dt.UTC)
-        except OSError, ValueError:
+        except OSError, ValueError, UnicodeDecodeError:
             continue
-        out.append(Written(path.name, str(msg["To"] or ""), str(msg["Subject"] or ""), at))
+        kind = KINDS.get(str(msg[KIND] or ""))
+        out.append(Written(path.name, str(msg["To"] or ""), str(msg["Subject"] or ""), kind, at))
     return out
 
 
 def read_written(config: Config, name: str) -> str | None:
-    """One written email's text, by the name `written` gave it; nothing for any other name."""
+    """One written email's text, by the name `written` gave it, nothing for any other name: as
+    Courier wrote it, or, while it waits for Courier, its kind, its recipient and its values,
+    the link among them, so an invitation or reset link can be passed on (S16.2)."""
     if not _NAME.match(name):
         return None
     path = config.mail_dir / name
     try:
+        if path.suffix == ".json":
+            d = _waiting(path)
+            lines = [f"{k}: {_shown(v)}" for k, v in d["values"].items()]
+            head = f"To: {d['to']}\nEmail: {KINDS[d['template']]}"
+            return head + "\n\n" + "\n".join(lines) + "\n"
         msg = email.message_from_bytes(
             path.read_bytes(), _class=EmailMessage, policy=email.policy.default
         )
-    except OSError:
+    except OSError, ValueError, UnicodeDecodeError:
         return None
     return f"To: {msg['To']}\nSubject: {msg['Subject']}\n\n{_plain(msg)}"
+
+
+def _shown(v) -> str:
+    """A value as Open shows it: as it is, a list's entries each on a line of its own."""
+    if isinstance(v, list):
+        return "".join(
+            "\n  " + " · ".join(str(x) for x in (e.values() if isinstance(e, dict) else [e]))
+            for e in v
+        )
+    return str(v)
 
 
 def _plain(msg: EmailMessage) -> str:
@@ -227,16 +296,23 @@ def expire_written(config: Config, now: dt.datetime | None = None) -> int:
     if not folder.is_dir():
         return 0
     n = 0
-    for path in folder.glob("*.eml"):
+    for path in [*folder.glob("*.eml"), *folder.glob("*.json")]:
         try:
-            msg = email.message_from_bytes(
-                path.read_bytes(), _class=EmailMessage, policy=email.policy.default
-            )
             at = dt.datetime.fromtimestamp(path.stat().st_mtime, dt.UTC)
-            if now >= _expires(msg, at):
+            if path.suffix == ".json":
+                try:
+                    ends = dt.datetime.fromisoformat(str(_waiting(path).get("expires")))
+                except ValueError, TypeError:
+                    ends = at + LINK_LIFE
+            else:
+                msg = email.message_from_bytes(
+                    path.read_bytes(), _class=EmailMessage, policy=email.policy.default
+                )
+                ends = _expires(msg, at)
+            if now >= ends:
                 path.unlink()
                 n += 1
-        except OSError:
+        except OSError, UnicodeDecodeError:
             continue
     return n
 
@@ -247,7 +323,7 @@ class Waiting:
 
     id: str
     recipient: str
-    subject: str
+    kind: str  # its kind's short name (S16.2)
     queuedAt: dt.datetime
     template: str
     values: dict
@@ -262,7 +338,7 @@ class InOutbox:
 
     id: str
     recipient: str
-    subject: str
+    kind: str  # its kind's short name (S16.2)
     queuedAt: dt.datetime
     state: str  # waiting, sent or failed
     tries: int
@@ -288,12 +364,10 @@ class Mailer:
         self.notify: Callable[[], None] = lambda: None
 
     def send(self, s: Session, email: Email) -> None:
-        """The email queued for Courier with a host set, else written to the mail folder; its
-        values checked against Courier's template first, as Courier checks them (S19.7.3), so
-        one Courier would refuse is a fault here, never an email that fails later."""
-        t = templates()
-        values = t.check(email.template, _one_line(email.values), address(s, self.config))
-        made = t.render(email.template, values)
+        """The email queued for Courier with a host set, else written to the mail folder as its
+        kind, recipient and values, for Courier to write from its template (`write_waiting`);
+        what the server can check of it first (`check`, S19.7.3.4)."""
+        values = check(email.template, _one_line(email.values), address(s, self.config))
         expires = clock.now() + email.keep
         if settings.get(s, "smtpHost"):
             from .store.entities.core import QueuedEmail
@@ -302,49 +376,97 @@ class Mailer:
                 QueuedEmail(
                     id=ids.new_id("Email"),
                     recipient=email.to,
-                    subject=made.subject,
                     template=email.template,
                     templateValues=json.dumps(values),
                     queuedAt=clock.now(),
                     expiresAt=expires,
                 )
             )
-            if self.config.dev:
-                self._links(email.to, made.subject, values)
-            # Handed to Courier once the request's transaction has committed it.
-            event.listen(s, "after_commit", lambda _: self.notify(), once=True)
-            return
-        msg = EmailMessage()
-        household = settings.get(s, "householdName")
-        msg["From"] = f"MoolaKata ({household}) <moolakata@localhost>"
-        msg["To"] = email.to
-        msg["Subject"] = made.subject
-        msg["Date"] = format_datetime(dt.datetime.now(dt.UTC))
-        msg["Message-ID"] = make_msgid(domain="moolakata.local")
-        msg[EXPIRES] = expires.isoformat()
-        msg.set_content(made.text)
-        msg.add_alternative(made.html, subtype="html")
-        self._file(self.config.mail_dir, msg)
-        if self.config.dev:
-            self._links(email.to, made.subject, values)
         else:
-            log.info("an email was written to the mail folder (SMTP is not set up)")
+            data = {"to": email.to, "template": email.template, "values": values,
+                    "expires": expires.isoformat()}  # fmt: skip
+            self._file(self.config.mail_dir, json.dumps(data).encode(), ".json")
+            if not self.config.dev:
+                log.info("an email was written to the mail folder (SMTP is not set up)")
+        if self.config.dev:
+            self._links(email.to, email.template, values)
+        # Handed to Courier once the request's transaction has committed it.
+        if s is not None:
+            event.listen(s, "after_commit", lambda _: self.notify(), once=True)
 
-    def _file(self, folder: Path, msg: EmailMessage) -> Path:
+    def _file(self, folder: Path, data: bytes, suffix: str, stem: str | None = None) -> Path:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # Named by the clock, so a frozen one (the generated mockup) names them the same
-        # way every time; the suffix tells two written in one microsecond apart.
-        stamp = clock.now().strftime("%Y%m%d-%H%M%S-%f")
-        suffix = f"{next(_counter):08x}" if clock.frozen() else secrets.token_hex(4)
-        path = folder / f"{stamp}-{suffix}.eml"
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        if stem is None:
+            # Named by the clock, so a frozen one (the generated mockup) names them the same
+            # way every time; the suffix tells two written in one microsecond apart.
+            stamp = clock.now().strftime("%Y%m%d-%H%M%S-%f")
+            stem = f"{stamp}-{f'{next(_counter):08x}' if clock.frozen() else secrets.token_hex(4)}"
+        path = folder / f"{stem}{suffix}"
+        tmp = folder / f".{stem}{suffix}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as f:
-            f.write(bytes(msg))
+            f.write(data)
+        os.replace(tmp, path)
         return path
 
-    def _links(self, to: str, subject: str, values: dict) -> None:
+    def _links(self, to: str, template: str, values: dict) -> None:
         links = [v for v in values.values() if isinstance(v, str) and v.startswith("http")]
-        log.info("dev mail to %s: %s %s", to, subject, " ".join(links))
+        log.info("dev mail to %s: %s %s", to, KINDS[template], " ".join(links))
+
+    def write_waiting(self, srv, stop=None) -> int:
+        """With no SMTP host set, each email in the mail folder that waits for Courier written
+        by it from its template, oldest first, and kept as an .eml file in its place, for Open
+        (S16.2, S19.7.3.4). Courier away ends the run, and the rest wait for the next; one
+        Courier refuses stays as it is, its values shown. The count written."""
+        from .courier import mail as courier_mail
+        from .courier.client import CourierError
+
+        folder = self.config.mail_dir
+        db = self.db()
+        if db is None or not folder.is_dir():
+            return 0
+        with db.read(unscoped="mail: the mail folder and Courier") as s:
+            if settings.get(s, "smtpHost"):
+                return 0
+            where = courier_mail.peer(s)
+            household = settings.get(s, "householdName")
+            at = address(s, self.config)
+        if where is None:
+            return 0
+        n = 0
+        for path in sorted(folder.glob("*.json")):
+            if stop is not None and stop.is_set():
+                break
+            try:
+                d = _waiting(path)
+            except OSError, ValueError, UnicodeDecodeError:
+                continue
+            if d.get("refused"):
+                continue
+            try:
+                made = courier_mail.render(srv, where, path.stem, at, d["template"], d["values"])
+            except courier_mail.Away as e:
+                log.info("Courier cannot write the mail folder's emails now: %s", e.code)
+                break
+            except CourierError as e:
+                log.info("Courier refused an email of the mail folder: %s", e.code)
+                d["refused"] = e.code
+                self._file(folder, json.dumps(d).encode(), ".json", path.stem)
+                continue
+            msg = EmailMessage()
+            msg["From"] = f"MoolaKata ({household}) <moolakata@localhost>"
+            msg["To"] = d["to"]
+            msg["Subject"] = made.subject
+            msg["Date"] = format_datetime(_when(path.name))
+            msg["Message-ID"] = make_msgid(domain="moolakata.local")
+            msg[EXPIRES] = str(d.get("expires") or "")
+            msg[KIND] = d["template"]
+            msg.set_content(made.text)
+            msg.add_alternative(made.html, subtype="html")
+            self._file(folder, bytes(msg), ".eml", path.stem)
+            path.unlink(missing_ok=True)
+            n += 1
+        return n
 
     def waiting(self) -> list[Waiting]:
         """What is still to be sent, its link still working, oldest first."""
@@ -368,7 +490,7 @@ class Mailer:
                 Waiting(
                     r.id,
                     r.recipient,
-                    r.subject,
+                    KINDS.get(r.template, r.template),
                     r.queuedAt,
                     r.template,
                     json.loads(r.templateValues or "{}"),
@@ -394,7 +516,7 @@ class Mailer:
                 InOutbox(
                     r.id,
                     r.recipient,
-                    r.subject,
+                    KINDS.get(r.template, r.template),
                     r.queuedAt,
                     r.state,
                     r.tries,

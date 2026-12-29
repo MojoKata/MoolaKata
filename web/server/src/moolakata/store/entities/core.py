@@ -37,7 +37,6 @@ class TaskRun:
 class QueuedEmail(Kept):
     id: str
     recipient: str
-    subject: str
     queuedAt: dt.datetime
     expiresAt: dt.datetime
     template: str  # Courier's template (S19.7.3)

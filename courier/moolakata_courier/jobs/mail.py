@@ -91,6 +91,26 @@ def _hold(c, m: Mail, most: int) -> None:
         c.store.write("INSERT INTO MailServer (id, most) VALUES (?, ?)", (new_id("MlSrv"), m.most))
 
 
+def _address(call: dict, address: str | None) -> str | None:
+    """The server's address a call names, which must be the one Courier's pairing carried:
+    `address` (S19.3.5.1)."""
+    own = call.get("address")
+    if own is not None and not templates.address_ok(own):
+        raise Refused(
+            "mail-invalid", "A mail call's address must be the server's, such as https://…."
+        )
+    if own is not None and own != address:
+        # The server's address changed since the pairing: the server pairs Courier again, which
+        # carries the new one (S19.7.3.2).
+        raise Refused(
+            "mail-address-changed",
+            f"Must be the address Courier was paired with, {address or 'none'}: pair Courier "
+            f"again to mail links to {own}.",
+            held=address,
+        )
+    return own
+
+
 def read(call: dict, address: str | None = None) -> Mail:
     """The call checked whole and its message written from its template, its links checked
     against `address`, the one Courier's pairing carried; its own code for values the template
@@ -108,20 +128,7 @@ def read(call: dict, address: str | None = None) -> Mail:
     if security not in SECURITY:
         raise Refused("mail-invalid", "A mail call's security must be starttls, tls or none.")
     username = _text(call.get("username"), "username", 200, need=False) or None
-    own = call.get("address")
-    if own is not None and not templates.address_ok(own):
-        raise Refused(
-            "mail-invalid", "A mail call's address must be the server's, such as https://…."
-        )
-    if own is not None and own != address:
-        # The server's address changed since the pairing: the server pairs Courier again, which
-        # carries the new one (S19.7.3.2).
-        raise Refused(
-            "mail-address-changed",
-            f"Must be the address Courier was paired with, {address or 'none'}: pair Courier "
-            f"again to mail links to {own}.",
-            held=address,
-        )
+    own = _address(call, address)
     most = call.get("most")
     if isinstance(most, bool) or not isinstance(most, int) or not 1 <= most <= CAP:
         raise Refused("mail-invalid", f"A mail call's most emails a day must be from 1 to {CAP}.")
@@ -328,7 +335,29 @@ def _written(folder, now: dt.datetime, m: Mail) -> str:
 send: Callable[[egress.Guard, Mail, str | None], dict] = _attempt
 
 
+def rendered(call: dict, address: str | None) -> dict:
+    """A `mail` call with no host (S19.7.3.4): the email written from its template, checked as
+    one to send is, and answered whole, its subject, text and HTML, for the server's mail folder
+    while no SMTP host is set. Nothing is sent, counted or logged."""
+    mid = call.get("id")
+    if not isinstance(mid, str) or not ID.fullmatch(mid):
+        raise Refused("mail-invalid", "A mail call must name the email's id.")
+    _address(call, address)
+    m = call.get("message")
+    if not isinstance(m, dict):
+        raise Refused("mail-invalid", "A mail call must carry its message.")
+    try:
+        values = templates.check(m.get("template"), m.get("values"), address)
+    except templates.Invalid as e:
+        raise Refused(e.code, e.message) from None
+    made = templates.render(m["template"], values)
+    return {"id": mid, "result": "rendered", "subject": made.subject, "text": made.text,
+            "html": made.html}  # fmt: skip
+
+
 def run(c, call: dict) -> dict:
+    if call.get("host") is None:
+        return rendered(call, held(c)[0])
     address, most = held(c)
     m = read(call, address)
     now = _now(c)

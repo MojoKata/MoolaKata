@@ -1108,7 +1108,7 @@ function EmailSection() {
 }
 
 /**
- * The outbox's columns (S16.2): each email by its subject and recipient, when it was queued,
+ * The outbox's columns (S16.2): each email by its kind and recipient, when it was queued,
  * and its state, whose tooltip says its tries and next, when it was sent, or why it failed.
  * @param {any} fmt @param {string | null} away why emails wait for Courier now
  */
@@ -1140,10 +1140,10 @@ function outboxColumns(fmt, away) {
       width: 260,
       grow: true,
       sortable: true,
-      value: (/** @type {any} */ m) => m.subject,
-      filter: { kind: 'text', value: (/** @type {any} */ m) => `${m.subject} ${m.recipient}` },
+      value: (/** @type {any} */ m) => m.kind,
+      filter: { kind: 'text', value: (/** @type {any} */ m) => `${m.kind} ${m.recipient}` },
       cell: (/** @type {any} */ m) =>
-        html`<div>${m.subject}<div class="small dim">to ${m.recipient}</div></div>`,
+        html`<div>${m.kind}<div class="small dim">to ${m.recipient}</div></div>`,
     },
     {
       id: 'queued',
@@ -1641,7 +1641,8 @@ const copyColumns = (fmt, removeCopy) => [
   },
 ];
 
-/** The emails written to the mail folder while SMTP is not set up (S16.2). */
+/** The emails written to the mail folder while SMTP is not set up (S16.2): each by the subject
+ * Courier wrote it with, or by its kind while it waits for Courier (S19.7.3.4). */
 function WrittenEmails() {
   const res = useApi('/settings/email/written', {}, ['task']);
   const items = /** @type {any} */ (res.data)?.items || [];
@@ -1656,10 +1657,10 @@ function WrittenEmails() {
       html`
         <div
           class="list-item">
-          <div class="grow">${w.subject}<div class="small dim">to ${w.to} · ${ago(
+          <div class="grow">${w.subject || w.kind}<div class="small dim">to ${w.to} · ${ago(
             w.writtenAt,
           )}</div></div>
-          <${RowTool} name=${w.subject} read onClick=${() =>
+          <${RowTool} name=${w.subject || w.kind} read onClick=${() =>
             open(w).catch((e) => toast(e.message))} />
         </div>
       `
@@ -1672,7 +1673,7 @@ function WrittenEmails() {
 function WrittenEmailDialog({ close, w, text }) {
   useDialogGuide('dialog-written-email');
   return html`
-    <${Dialog} title=${w.subject} close=${close}>
+    <${Dialog} title=${w.subject || w.kind || 'Email'} close=${close}>
       <pre class="small" style=${{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>${text}</pre>
       </${Dialog}>
   `;

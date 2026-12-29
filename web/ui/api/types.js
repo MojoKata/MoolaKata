@@ -2790,13 +2790,14 @@
  */
 
 /**
- * An email in the outbox (S16.2), by its recipient, subject and when it was queued, never
- * its body: waiting, with its tries, the last one's error and when it is tried next; sent,
- * with when and the SMTP server's reply; or failed, with when and why.
+ * An email in the outbox (S16.2), by its recipient, its kind and when it was queued, never
+ * its words, which are Courier's alone (S19.7.3.4): waiting, with its tries, the last one's
+ * error and when it is tried next; sent, with when and the SMTP server's reply; or failed,
+ * with when and why.
  * @typedef {Object} OutboxEmail
  * @property {string} id
  * @property {string} recipient
- * @property {string} subject
+ * @property {string} kind
  * @property {string} queuedAt
  * @property {string} state
  * @property {number} tries
@@ -6930,7 +6931,8 @@
  * @typedef {Object} WrittenEmail
  * @property {string} name
  * @property {string} to
- * @property {string} subject
+ * @property {(string | null)} subject
+ * @property {(string | null)} kind
  * @property {string} writtenAt
  */
 

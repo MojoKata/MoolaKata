@@ -118,12 +118,14 @@ def register_tasks(server: Server) -> None:
 
     def mail(ctx: TaskContext) -> None:
         """Hand what the outbox holds to Courier (S16.2, S19.7.3): at once when an email is
-        queued, and every five minutes for what could not go, until its link expires."""
+        queued, and every five minutes for what could not go, until its link expires. With no
+        SMTP host, Courier writes the mail folder's emails from its templates (S19.7.3.4)."""
         from .mail import expire_written
 
         expire_written(server.config)
         mailer = server.services.mailer
         mailer.expire()
+        mailer.write_waiting(server, ctx.stop)
         if not mailer.waiting():
             return
         mailer.send_waiting(server, ctx.stop)

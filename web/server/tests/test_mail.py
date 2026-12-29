@@ -4,6 +4,7 @@ one."""
 
 import re
 
+import courier_words
 import pytest
 from conftest import make_user, new_client
 from devmode import set_public_url
@@ -15,7 +16,7 @@ from told import kinds, mails
 from moolakata import settings
 from moolakata.courier.client import CourierError
 from moolakata.ids import SYSTEM
-from moolakata.mail import smtp_settings, written
+from moolakata.mail import read_written, smtp_settings, written
 
 PW = "a long user passphrase"
 ACTIVE = {"name": "Gus", "by": "Ada Admin"}  # the values of an email with no link
@@ -131,7 +132,8 @@ def test_with_smtp_emails_go_through_the_outbox_to_courier(admin_client, server,
 
         row = s.get(QueuedEmail, e["id"])
         assert (row.template, row.templateValues) == ("invitation", None)
-    assert e["subject"] == "MoolaKata · Ada Admin invited you"
+    # Listed by its kind: the server keeps none of its words (S19.7.3.4).
+    assert e["kind"] == "Invitation" and "subject" not in e
 
 
 def _make_users(admin_client, *names):
@@ -334,7 +336,7 @@ def test_in_dev_mode_an_email_for_courier_also_prints_its_links(server, monkeypa
         ("dave@x.lan", "reset-password")
     ]
     (line,) = [r.getMessage() for r in caplog.records if r.name == "moolakata.mail"]
-    assert line == f"dev mail to dave@x.lan: MoolaKata · Reset your password {url}"
+    assert line == f"dev mail to dave@x.lan: Password reset {url}"
 
 
 def test_the_daily_cap_raises_its_alert_once_a_day_with_the_emails_waiting(
@@ -527,7 +529,7 @@ def test_a_written_invitation_stays_a_week_and_the_rest_a_day(server):
         server.services.mailer.send(s, Email("gus@x.lan", "account-active", ACTIVE))
     now = dt.datetime.now(dt.UTC)
     assert expire_written(server.config, now + dt.timedelta(days=2)) == 1
-    assert [m.subject for m in written(server.config)] == ["MoolaKata · Test email"]
+    assert [(m.kind, m.subject) for m in written(server.config)] == [("Test email", None)]
     assert expire_written(server.config, now + dt.timedelta(days=8)) == 1
 
 
@@ -540,7 +542,7 @@ def test_a_reset_email_goes_when_its_link_stops_working(client, server):
     set_public_url(server)
     make_user(server, "fay")
     assert client.post("/ui/api/password-reset", json={"login": "fay"}).status_code == 204
-    assert [m.subject for m in written(server.config)] == ["MoolaKata · Reset your password"]
+    assert [m.kind for m in written(server.config)] == ["Password reset"]
     now = dt.datetime.now(dt.UTC)
     assert expire_written(server.config, now + dt.timedelta(minutes=50)) == 0
     assert expire_written(server.config, now + dt.timedelta(minutes=70)) == 1
@@ -611,7 +613,10 @@ def test_sign_up_confirm_and_approve(admin_client, server, smtp):
         r = c.post("/ui/api/session", json={"login": "erin@shaw.family", "password": PW})
         assert r.status_code == 200
     assert {"signup.requested", "signup.approved"} <= set(kinds(server))
-    assert "MoolaKata · Your account is ready" in server.services.mailer.waiting()[-1].subject
+    last = server.services.mailer.waiting()[-1]
+    assert (last.kind, courier_words.subject(last)) == (
+        "Sign-up approved", "MoolaKata · Your account is ready"
+    )  # fmt: skip
 
 
 def test_sign_up_rejected(admin_client, server, smtp):
@@ -746,12 +751,15 @@ def test_written_emails_are_listed_for_admins_and_expire(admin_client, server, t
     )
     assert r.status_code == 200, r.text
     listed = admin_client.get("/ui/api/settings/email/written").json()["items"]
-    assert (
-        listed and listed[0]["to"] == "dave@example.com" and "invit" in listed[0]["subject"].lower()
-    )
+    # No Courier to write it: listed by its kind, and opened as its values (S19.7.3.4).
+    assert listed and (listed[0]["to"], listed[0]["kind"], listed[0]["subject"]) == (
+        "dave@example.com", "Invitation", None
+    )  # fmt: skip
     name = listed[0]["name"]
     r = admin_client.get(f"/ui/api/settings/email/written/{name}")
-    assert r.status_code == 200 and "https://" in r.json()["text"]
+    text = r.json()["text"]
+    assert r.status_code == 200 and text.startswith("To: dave@example.com\nEmail: Invitation\n")
+    assert re.search(r"^link: https://\S+#\S+$", text, re.M), text
     # Opening one is recorded for the person it is addressed to (S10.2).
     from moolakata.store.entities.core import Activity
     from moolakata.store.entities.users import User
@@ -1007,14 +1015,14 @@ def test_the_mail_task_stops_when_told_and_sends_nothing_with_no_host_or_courier
 def test_values_courier_would_refuse_are_a_fault_where_the_email_is_made(
     admin_client, server, smtp
 ):
-    """S19.7.3: the server checks each email's values against Courier's template as Courier
-    does: a template it does not have, a missing value or a link at another address is a fault
-    in the server's own code, raised where the email is made, never an email that fails later."""
-    from moolakata.mail import Email, templates
+    """S19.7.3.4: the tests hold every email the server makes to Courier's own check: a
+    template it does not have, a missing value or a link at another address is a fault in the
+    server's own code, raised where the email is made, never an email that fails later."""
+    from moolakata.mail import Email
 
     set_up_smtp(admin_client)
     set_public_url(server)
-    t = templates()
+    t = courier_words.templates()  # Courier's own check, as the tests hold every email to it
     for email, code in (
         (Email("dave@x.lan", "a-letter-of-its-own", {}), "mail-template-unknown"),
         (Email("dave@x.lan", "account-active", {"name": "Dave"}), "mail-value-missing"),
@@ -1123,12 +1131,14 @@ def test_written_emails_are_listed_newest_first_at_their_utc_time_with_headers_d
             newer,
             "Zoë Shaw <zoe@x.lan>",
             "Join the Müllers on MoolaKata",
+            None,
             dt.datetime(2026, 10, 18, 9, 30, 0, 250000, tzinfo=dt.UTC),
         ),
         mail.Written(
             older,
             "dave@x.lan",
             "MoolaKata · Reset your password",
+            None,
             dt.datetime(2026, 10, 17, 12, 0, 0, 1, tzinfo=dt.UTC),
         ),
     ]
@@ -1169,24 +1179,51 @@ def test_an_opened_email_reads_as_its_recipient_subject_and_text(config):
 
 
 def _sent_and_written(config, *emails):
-    """What `Mailer.send` writes to the mail folder (no SMTP host), oldest first, parsed."""
-    import email
-    import email.policy
-    from email.message import EmailMessage
+    """What `Mailer.send` writes to the mail folder (no SMTP host), oldest first: each email's
+    kind, recipient and values, for Courier to write (S19.7.3.4)."""
+    import json
 
     from moolakata.mail import Mailer
 
     mailer = Mailer(config)
     for e in emails:
         mailer.send(None, e)
+    return [json.loads(p.read_text()) for p in sorted(config.mail_dir.glob("*.json"))]
+
+
+def _written_by_courier(server, monkeypatch, *emails):
+    """Emails sent with no SMTP host and written by a paired Courier, stood in for by its own
+    templates (S19.7.3.4), as the mail task leaves them: .eml files, oldest first, parsed."""
+    import email
+    import email.policy
+    from email.message import EmailMessage
+
+    from moolakata.courier import mail as courier_mail
+
+    calls = []
+
+    def render(srv, where, email_id, address, template, values):
+        calls.append((email_id, address, template))
+        made = courier_words.templates().render(template, values)
+        return courier_mail.Rendered(made.subject, made.text, made.html)
+
+    monkeypatch.setattr(courier_mail, "render", render)
+    paired_courier(server)
+    with server.db.tx(unscoped="test") as s:
+        for e in emails:
+            server.services.mailer.send(s, e)
+    assert server.services.mailer.write_waiting(server) == len(emails)
+    assert [c[2] for c in calls] == [e.template for e in emails]
+    folder = server.config.mail_dir
+    assert list(folder.glob("*.json")) == [], "each written in its place"
     return [
         email.message_from_bytes(p.read_bytes(), _class=EmailMessage, policy=email.policy.default)
-        for p in sorted(config.mail_dir.glob("*.eml"))
+        for p in sorted(folder.glob("*.eml"))
     ]
 
 
 def test_an_email_is_from_the_households_moolakata_dated_now_in_utc_with_an_id_of_its_own(
-    stored, config
+    server, monkeypatch
 ):
     """S16.2: an email is a whole message (RFC 5322 §3.6): from the household's MoolaKata, as
     the sender is with no from address set; its Date the instant it was made, in UTC; and a
@@ -1196,17 +1233,27 @@ def test_an_email_is_from_the_households_moolakata_dated_now_in_utc_with_an_id_o
 
     from moolakata.mail import Email
 
-    stored["householdName"] = "The Shaws"
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "householdName", "The Shaws", SYSTEM)
     before = dt.datetime.now(dt.UTC).replace(microsecond=0)
-    msgs = _sent_and_written(
-        config,
+    msgs = _written_by_courier(
+        server,
+        monkeypatch,
         Email("dave@x.lan", "account-active", ACTIVE),
         Email("erin@x.lan", "account-active", ACTIVE),
     )
     after = dt.datetime.now(dt.UTC)
+    assert [str(m["Subject"]) for m in msgs] == ["MoolaKata · Your account is active again"] * 2
+    assert [str(m["X-MoolaKata-Kind"]) for m in msgs] == ["account-active"] * 2
+    listed = written(server.config)
+    assert [(w.subject, w.kind) for w in listed] == [
+        ("MoolaKata · Your account is active again", "Account active again")
+    ] * 2
+    opened = read_written(server.config, listed[0].name)
+    assert opened.startswith(f"To: {listed[0].to}\nSubject: MoolaKata · Your account is active")
     # As written: the household rides in a comment, which a parsed address leaves out; a
     # header's name is the same in any case (RFC 5322 §1.2.2).
-    raw = [p.read_text() for p in sorted(config.mail_dir.glob("*.eml"))]
+    raw = [p.read_text() for p in sorted(server.config.mail_dir.glob("*.eml"))]
     sender = re.compile(r"^(?i:from): MoolaKata \(The Shaws\) <moolakata@localhost>$", re.MULTILINE)
     assert all(sender.search(r) for r in raw), raw
     for m in msgs:
@@ -1231,9 +1278,11 @@ def test_a_value_is_one_line_with_each_control_character_read_as_a_space(stored,
     values = {"name": "Dave", "by": by, "household": "Home", "username": "dave",
               "link": f"https://localhost:{config.port}/ui/welcome#t", "days": 7}  # fmt: skip
     dev = dataclasses.replace(config, dev=True)
-    (msg,) = _sent_and_written(dev, Email("dave@x.lan", "invitation", values))
-    assert str(msg["Subject"]) == "MoolaKata · Ada the Shaw of Home invited you"
-    assert [w.subject for w in written(dev)] == ["MoolaKata · Ada the Shaw of Home invited you"]
+    (kept,) = _sent_and_written(dev, Email("dave@x.lan", "invitation", values))
+    assert kept["values"]["by"] == "Ada the Shaw of Home"
+    made = courier_words.templates().render("invitation", kept["values"])
+    assert made.subject == "MoolaKata · Ada the Shaw of Home invited you"
+    assert [(w.kind, w.to) for w in written(dev)] == [("Invitation", "dave@x.lan")]
 
 
 def test_written_emails_are_removed_from_the_instant_their_links_expire_and_counted(stored, config):
@@ -1315,9 +1364,9 @@ def test_with_the_clock_fixed_emails_are_named_by_it_in_the_order_written(stored
         )
     finally:
         clock.fix(None)
-    names = sorted(p.name for p in config.mail_dir.glob("*.eml"))
+    names = sorted(p.name for p in config.mail_dir.glob("*.json"))
     assert all(n.startswith("20261017-120000-000005-") for n in names), names
-    counts = [int(n.removesuffix(".eml").rsplit("-", 1)[1], 16) for n in names]
+    counts = [int(n.removesuffix(".json").rsplit("-", 1)[1], 16) for n in names]
     assert counts == [counts[0], counts[0] + 1, counts[0] + 2], names
 
 
@@ -1340,8 +1389,8 @@ def test_emails_two_servers_write_in_one_instant_are_both_kept(stored, config, m
 
 
 def test_in_dev_mode_a_written_email_also_prints_its_links(stored, config, caplog):
-    """S17.7: in dev mode emails are written to the mail folder, in the words of Courier's
-    template, text and HTML, and their links printed, nothing else of them."""
+    """S17.7: in dev mode emails are written to the mail folder, for its paired Courier to
+    write in its template's words (S19.7.3.4), and their links printed, nothing else of them."""
     import dataclasses
     import logging
 
@@ -1351,11 +1400,10 @@ def test_in_dev_mode_a_written_email_also_prints_its_links(stored, config, caplo
     url = "https://localhost:8443/ui/reset#tok1"
     values = {"name": "Dave", "username": "dave", "link": url, "hours": 1}
     with caplog.at_level(logging.INFO, logger="moolakata.mail"):
-        (msg,) = _sent_and_written(config, Email("dave@x.lan", "reset-password", values))
-    assert url in msg.get_body(("plain",)).get_content(), "written as well"
-    assert url in msg.get_body(("html",)).get_content()
+        (kept,) = _sent_and_written(config, Email("dave@x.lan", "reset-password", values))
+    assert kept["values"]["link"] == url, "written as well"
     (line,) = [r.getMessage() for r in caplog.records if r.name == "moolakata.mail"]
-    assert line == f"dev mail to dave@x.lan: MoolaKata · Reset your password {url}", line
+    assert line == f"dev mail to dave@x.lan: Password reset {url}", line
 
 
 def _queue(server, *rows):
@@ -1391,17 +1439,12 @@ def test_the_queue_lists_what_waits_oldest_first_until_the_instant_its_link_expi
     hour = dt.timedelta(hours=1)
     rows = [
         # Written to the database out of their queued order, and of their expiries'.
-        dict(recipient="c@x.lan", subject="third", queuedAt=now - hour, expiresAt=now + hour),
-        dict(
-            recipient="a@x.lan", subject="first", queuedAt=now - 3 * hour, expiresAt=now + 3 * hour
-        ),
-        dict(
-            recipient="b@x.lan", subject="second", queuedAt=now - 2 * hour, expiresAt=now + 2 * hour
-        ),
-        dict(recipient="d@x.lan", subject="expired", queuedAt=now - 4 * hour, expiresAt=now),
+        dict(recipient="c@x.lan", queuedAt=now - hour, expiresAt=now + hour),
+        dict(recipient="a@x.lan", queuedAt=now - 3 * hour, expiresAt=now + 3 * hour),
+        dict(recipient="b@x.lan", queuedAt=now - 2 * hour, expiresAt=now + 2 * hour),
+        dict(recipient="d@x.lan", queuedAt=now - 4 * hour, expiresAt=now),
         dict(
             recipient="e@x.lan",
-            subject="refused",
             queuedAt=now - 5 * hour,
             expiresAt=now + hour,
             templateValues=None,
@@ -1416,10 +1459,10 @@ def test_the_queue_lists_what_waits_oldest_first_until_the_instant_its_link_expi
         waiting = server.services.mailer.waiting()
     finally:
         clock.fix(None)
-    assert [(w.id, w.recipient, w.subject, w.queuedAt) for w in waiting] == [
-        (a, "a@x.lan", "first", now - 3 * hour),
-        (b, "b@x.lan", "second", now - 2 * hour),
-        (c, "c@x.lan", "third", now - hour),
+    assert [(w.id, w.recipient, w.kind, w.queuedAt) for w in waiting] == [
+        (a, "a@x.lan", "Account active again", now - 3 * hour),
+        (b, "b@x.lan", "Account active again", now - 2 * hour),
+        (c, "c@x.lan", "Account active again", now - hour),
     ]
     assert [(w.template, w.values) for w in waiting] == [("account-active", ACTIVE)] * 3
 
@@ -1435,7 +1478,6 @@ def test_a_waiting_email_with_no_values_kept_reads_as_none(server):
         server,
         dict(
             recipient="a@x.lan",
-            subject="s",
             queuedAt=now,
             expiresAt=now + hour,
             templateValues=None,
@@ -1457,12 +1499,11 @@ def test_queued_emails_fail_from_the_instant_their_links_expire_and_are_counted(
     tick = dt.timedelta(microseconds=1)
     a, b, c, d, e = _queue(
         server,
-        dict(recipient="a@x.lan", subject="s", queuedAt=now - tick, expiresAt=now - tick),
-        dict(recipient="b@x.lan", subject="s", queuedAt=now - tick, expiresAt=now),
-        dict(recipient="c@x.lan", subject="s", queuedAt=now - tick, expiresAt=now + tick),
+        dict(recipient="a@x.lan", queuedAt=now - tick, expiresAt=now - tick),
+        dict(recipient="b@x.lan", queuedAt=now - tick, expiresAt=now),
+        dict(recipient="c@x.lan", queuedAt=now - tick, expiresAt=now + tick),
         dict(
             recipient="d@x.lan",
-            subject="s",
             queuedAt=now - LISTED,
             expiresAt=now,
             templateValues=None,
@@ -1472,7 +1513,6 @@ def test_queued_emails_fail_from_the_instant_their_links_expire_and_are_counted(
         ),
         dict(
             recipient="e@x.lan",
-            subject="s",
             queuedAt=now - LISTED,
             expiresAt=now,
             templateValues=None,
@@ -1520,7 +1560,7 @@ def test_the_mail_task_counts_what_it_sent_and_fails_a_refused_one_with_why(serv
     _, b, _ = _queue(
         server,
         *(
-            dict(recipient=r, subject="s", queuedAt=now - n * hour, expiresAt=now + hour)
+            dict(recipient=r, queuedAt=now - n * hour, expiresAt=now + hour)
             for n, r in ((3, "a@x.lan"), (2, "b@x.lan"), (1, "c@x.lan"))
         ),
     )
@@ -1539,3 +1579,87 @@ def test_the_mail_task_counts_what_it_sent_and_fails_a_refused_one_with_why(serv
     assert (rows[b].templateValues, rows[b].state, rows[b].failedAt) == (None, "failed", now)
     assert (rows[b].error, rows[b].reply) == ("refused it: no such user", "550 5.1.1 no such user")
     assert [r.state for r in rows.values()].count("sent") == 2
+
+
+def test_the_mail_folder_waits_for_courier_and_keeps_an_email_it_refuses_as_its_values(
+    server, monkeypatch
+):
+    """S19.7.3.4: with no SMTP host, the mail task has Courier write the mail folder's emails;
+    Courier away ends the run, the rest waiting for the next; one it refuses stays its values,
+    not asked again; and with a host set, or no Courier, nothing is asked."""
+    import json
+
+    from moolakata.courier import mail as courier_mail
+    from moolakata.courier.client import CourierError
+    from moolakata.mail import Email
+
+    mailer = server.services.mailer
+    with server.db.tx(unscoped="test") as s:
+        for who in ("dave", "erin", "fay"):
+            mailer.send(s, Email(f"{who}@x.lan", "account-active", ACTIVE))
+    assert mailer.write_waiting(server) == 0, "no Courier: they wait, as their values"
+    paired_courier(server)
+    asked = []
+
+    def render(srv, where, email_id, address, template, values):
+        asked.append(email_id)
+        if email_id == min(p.stem for p in server.config.mail_dir.glob("*.json")):
+            raise CourierError("mail-value-invalid", "Must be text: by is not.")
+        raise courier_mail.Away("locked", "Courier is locked")
+
+    monkeypatch.setattr(courier_mail, "render", render)
+    assert mailer.write_waiting(server) == 0
+    assert len(asked) == 2, "the first refused, the second met Courier away: the run ends"
+    folder = server.config.mail_dir
+    first, *rest = sorted(folder.glob("*.json"))
+    assert json.loads(first.read_text())["refused"] == "mail-value-invalid" and len(rest) == 2
+    assert "\nEmail: Account active again\n\nname: Gus\n" in read_written(server.config, first.name)
+    asked.clear()
+    assert mailer.write_waiting(server) == 0 and len(asked) == 1, "the refused one not again"
+    assert asked[0] != first.stem
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "smtpHost", HOST, SYSTEM)
+    asked.clear()
+    assert mailer.write_waiting(server) == 0 and asked == [], "a host set: the outbox's"
+
+
+def test_couriers_written_email_is_taken_only_whole(server, monkeypatch):
+    """S19.7.3.4: Courier's answer with the email it wrote is checked before the server keeps
+    it: its id, the result, three parts of text, a subject on one line, at most 1 MB."""
+    from moolakata.courier import client
+    from moolakata.courier import mail as courier_mail
+
+    sent = []
+    good = {"id": "Email_1", "result": "rendered", "subject": "S", "text": "t", "html": "<p>h</p>"}
+
+    def call(srv, where, name, body):
+        sent.append((name, body))
+        return answer, None
+
+    monkeypatch.setattr(courier_mail, "call", call)
+    where = client.Peer("https://courier:37376", bytes(32), "ab" * 32)
+    answer = good
+    made = courier_mail.render(server, where, "Email_1", "https://a.lan", "test", {"server": "x"})
+    assert made == courier_mail.Rendered("S", "t", "<p>h</p>")
+    message = {"template": "test", "values": {"server": "x"}}
+    assert sent[0] == (
+        "mail", {"id": "Email_1", "host": None, "address": "https://a.lan", "message": message}
+    )  # fmt: skip
+    for bad in ({**good, "id": "Email_2"}, {**good, "result": "sent"}, {**good, "html": None},
+                {**good, "subject": "two\nlines"},
+                {**good, "text": "x" * (courier_mail.RENDERED_MOST + 1)}):  # fmt: skip
+        answer = bad
+        with pytest.raises(courier_mail.Away) as e:
+            courier_mail.render(server, where, "Email_1", None, "test", {"server": "x"})
+        assert e.value.code == "answer-invalid"
+
+    def refused(srv, where, name, body):
+        raise CourierError(answer, "said so")
+
+    monkeypatch.setattr(courier_mail, "call", refused)
+    answer = "locked"
+    with pytest.raises(courier_mail.Away):
+        courier_mail.render(server, where, "Email_1", None, "test", {"server": "x"})
+    answer = "mail-template-unknown"
+    with pytest.raises(CourierError):
+        courier_mail.render(server, where, "Email_1", None, "test", {"server": "x"})

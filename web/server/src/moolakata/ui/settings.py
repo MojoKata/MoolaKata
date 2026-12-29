@@ -413,13 +413,14 @@ class SealedFor(Model):
 
 
 class OutboxEmail(Model):
-    """An email in the outbox (S16.2), by its recipient, subject and when it was queued, never
-    its body: waiting, with its tries, the last one's error and when it is tried next; sent,
-    with when and the SMTP server's reply; or failed, with when and why."""
+    """An email in the outbox (S16.2), by its recipient, its kind and when it was queued, never
+    its words, which are Courier's alone (S19.7.3.4): waiting, with its tries, the last one's
+    error and when it is tried next; sent, with when and the SMTP server's reply; or failed,
+    with when and why."""
 
     id: str
     recipient: str
-    subject: str
+    kind: str  # the short name of its template's kind (Invitation, Password reset, …)
     queuedAt: dt.datetime
     state: str  # waiting, sent, failed
     tries: int
@@ -468,7 +469,7 @@ def _email_view(srv, s) -> EmailView:
             OutboxEmail(
                 id=e.id,
                 recipient=e.recipient,
-                subject=e.subject,
+                kind=e.kind,
                 queuedAt=e.queuedAt,
                 state=e.state,
                 tries=e.tries,
@@ -494,7 +495,8 @@ def email_status(request: Request, c: Caller = Depends(admin)):
 class WrittenEmail(Model):
     name: str
     to: str
-    subject: str
+    subject: str | None  # as Courier wrote it; none while it waits for Courier (S19.7.3.4)
+    kind: str | None  # the short name of its template's kind, when the file names it
     writtenAt: dt.datetime
 
 
@@ -510,7 +512,7 @@ def written_emails(request: Request, c: Caller = Depends(admin)):
     from ..mail import written
 
     return [
-        WrittenEmail(name=w.name, to=w.to, subject=w.subject, writtenAt=w.at)
+        WrittenEmail(name=w.name, to=w.to, subject=w.subject, kind=w.kind, writtenAt=w.at)
         for w in written(server(request).config)
     ]
 
@@ -533,6 +535,8 @@ def written_email(name: str, request: Request, c: Caller = Depends(admin)):
     head = dict(
         line.split(": ", 1) for line in text.split("\n\n", 1)[0].splitlines() if ": " in line
     )
+    # Its subject as Courier wrote it, else its kind (S19.7.3.4).
+    head.setdefault("Subject", head.get("Email", ""))
     with srv.db.tx(user=c.id) as s:
         to = by_login(s, head.get("To", "").strip())
         activity.record(
@@ -693,7 +697,7 @@ def email_test(request: Request, c: Caller = Depends(admin)):
     template (S19.7.3)."""
     from .. import ids
     from ..courier import mail as courier_mail
-    from ..mail import smtp_settings, templates
+    from ..mail import Email, check, smtp_settings
 
     srv = server(request)
     if not c.user.email:
@@ -712,8 +716,10 @@ def email_test(request: Request, c: Caller = Depends(admin)):
         )
     if where is None:
         raise Problem(409, "courier-away", f"Not sent: {away or 'Courier is locked'}.")
-    values = templates().check("test", {"server": name}, smtp.address)
-    call = courier_mail.body(ids.new_id("Email"), smtp, c.user.email, "test", values, clock.now())
+    test = Email(c.user.email, "test", {"server": name})
+    values = check(test.template, test.values, smtp.address)
+    call = courier_mail.body(ids.new_id("Email"), smtp, test.to, test.template, values,
+                             clock.now())  # fmt: skip
     try:
         answer = courier_mail.send(srv, where, call)
     except courier_mail.Away as e:

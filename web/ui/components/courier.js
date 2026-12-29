@@ -107,6 +107,19 @@ export function CourierSection() {
   if (res.error || s.error) return html`<${Failed} error=${res.error || s.error} />`;
   if (!v || !values || !rec) return html`<${Loading} />`;
   const paired = v.state === 'paired';
+  // The public address changed since the pairing (S19.7.3.2): beside this server it is paired
+  // again by itself, one on its own needs a code given on its page.
+  const moved = v.via === 'folder'
+    ? [
+      'info',
+      'pairing again',
+      'The public address changed: Courier is paired again by itself, for emails with links to go.',
+    ]
+    : [
+      'warn',
+      'needs code',
+      'The public address changed: Courier mails links only to the address it was paired with. Pair Replacement…, and give the code to Courier on its page.',
+    ];
   const moment = (/** @type {any} */ t) => fmt.moment(t);
   return html`
     <div class="card">
@@ -151,15 +164,9 @@ export function CourierSection() {
             ? html`
               <div class="list-item" data-help="courier-address-moved"><span class="grow dim"
                 >Links pinned to</span><code class="mono small">${v.pinnedAddress ||
-                  'none'}</code>${' '}${v.via === 'folder'
-                  ? html`
-                    <${StatePill} tone="info"
-                      why="The public address changed: Courier is paired again by itself, for emails with links to go.">pairing again</${StatePill}>
-                  `
-                  : html`
-                    <${StatePill} tone="warn"
-                      why="The public address changed: Courier mails links only to the address it was paired with. Pair Replacement…, and give the code to Courier on its page.">needs code</${StatePill}>
-                  `}</div>
+                  'none'}</code>${' '}<${StatePill} tone=${moved[0]} why=${moved[2]}>${moved[
+                    1
+                  ]}</${StatePill}></div>
             `
             : null}
           ${v.via === 'folder' || v.confirmedAt ? null : html`

@@ -347,13 +347,10 @@ def test_a_reauthentication_as_the_first_request_after_being_made_admin(server):
 
 
 def _mails(server) -> list[email.message.EmailMessage]:
-    folder = server.config.mail_dir
-    if not folder.exists():
-        return []
-    return [
-        email.message_from_bytes(p.read_bytes(), policy=email.policy.default)
-        for p in sorted(folder.iterdir())
-    ]
+    """The mail folder's emails, as Courier writes them (told.py, S19.7.3.4)."""
+    import told
+
+    return told.mails(server)
 
 
 def _subjects(server) -> list[str]:

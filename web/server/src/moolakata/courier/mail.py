@@ -146,6 +146,48 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
     )
 
 
+@dataclass(frozen=True)
+class Rendered:
+    """An email as Courier wrote it from its template, sent nowhere (S19.7.3.4)."""
+
+    subject: str
+    text: str
+    html: str
+
+
+RENDERED_MOST = 1024 * 1024  # a message whole is at most 1 MB (S19.7.3)
+
+
+def render(srv, where: Peer, email_id: str, address: str | None, template: str,
+           values: dict) -> Rendered:  # fmt: skip
+    """With no SMTP host set, one email written by Courier from its template and answered, for
+    the server's mail folder (S16.2, S19.7.3.4): `mail` with no host, which Courier sends
+    nowhere. Away when Courier cannot take it now; CourierError for its refusal of the email,
+    which no try changes."""
+    try:
+        out, _ = call(
+            srv,
+            where,
+            "mail",
+            {"id": email_id, "host": None, "address": address,
+             "message": {"template": template, "values": values}},
+        )  # fmt: skip
+    except CourierError as e:
+        if e.code in AWAY:
+            raise Away(e.code, (e.message or e.code).rstrip(".")) from None
+        raise
+    parts = [out.get(k) for k in ("subject", "text", "html")]
+    if (
+        out.get("id") != email_id
+        or out.get("result") != "rendered"
+        or not all(isinstance(p, str) for p in parts)
+        or "\n" in parts[0]
+        or sum(len(p) for p in parts) > RENDERED_MOST
+    ):
+        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+    return Rendered(*parts)
+
+
 def capped(srv) -> None:
     """Courier said its daily send cap is reached: the alert of S19.8.3, at once."""
     with srv.db.tx(unscoped="courier.mail: the daily cap") as s:

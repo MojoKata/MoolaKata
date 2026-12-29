@@ -597,3 +597,36 @@ def test_the_job_reaches_the_smtp_host_its_call_names_which_an_admin_typed():
     assert entry.hosts({"host": "SMTP.Home.lan"}) == entry.typed({"host": "SMTP.Home.lan"})
     assert entry.hosts({"host": "SMTP.Home.lan"}) == {"smtp.home.lan"}
     assert entry.hosts({}) == entry.hosts({"host": 25}) == frozenset()
+
+
+def test_with_no_host_an_email_is_written_and_answered_and_sent_nowhere(mailer, clock, smtp):
+    """S19.7.3.4: a `mail` call with no host, for the server's mail folder: checked as an email
+    to send is, written from its template and answered whole, its subject, text and HTML;
+    nothing sent, counted or logged."""
+    c, server = mailer
+
+    def render(**over):
+        body = {"id": "Email_0001", "host": None, "address": ADDRESS,
+                "message": {"template": "invitation", "values": INVITATION}} | over  # fmt: skip
+        status, out, _ = server.call(c, "mail", body, t=clock.t)
+        return status, out
+
+    status, out = render()
+    assert status == 200 and out["result"] == "rendered" and out["id"] == "Email_0001"
+    assert out["subject"] == "MoolaKata · Jane Doe invited you"
+    assert INVITATION["link"] in out["text"] and INVITATION["link"] in out["html"]
+    assert smtp.messages == [] and not (c.data / mail.LOG).exists()
+    assert c.store.rows("SELECT emailId FROM MailSent") == []
+    assert c.last["mail"]["outcome"] == "ok"
+    assert render(address=None)[1]["result"] == "rendered", "its links held to the pairing's"
+    for over, code in (
+        ({"id": "no spaces allowed"}, "mail-invalid"),
+        ({"address": "ftp://x"}, "mail-invalid"),
+        ({"address": "https://money.other.example"}, "mail-address-changed"),
+        ({"message": None}, "mail-invalid"),
+        ({"message": {"template": "nothing", "values": {}}}, "mail-template-unknown"),
+        ({"message": {"template": "invitation", "values": {**INVITATION, "link": "https://x/"}}},
+         "mail-link-elsewhere"),
+    ):  # fmt: skip
+        status, out = render(**over)
+        assert (status, out["code"]) == (403, code), over

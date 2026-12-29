@@ -16943,7 +16943,7 @@
       },
       "OutboxEmail": {
         "additionalProperties": false,
-        "description": "An email in the outbox (S16.2), by its recipient, subject and when it was queued, never\nits body: waiting, with its tries, the last one's error and when it is tried next; sent,\nwith when and the SMTP server's reply; or failed, with when and why.",
+        "description": "An email in the outbox (S16.2), by its recipient, its kind and when it was queued, never\nits words, which are Courier's alone (S19.7.3.4): waiting, with its tries, the last one's\nerror and when it is tried next; sent, with when and the SMTP server's reply; or failed,\nwith when and why.",
         "properties": {
           "error": {
             "anyOf": [
@@ -16970,6 +16970,10 @@
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
             "type": "string"
           },
           "nextAt": {
@@ -17020,10 +17024,6 @@
             "title": "State",
             "type": "string"
           },
-          "subject": {
-            "title": "Subject",
-            "type": "string"
-          },
           "triedAt": {
             "anyOf": [
               {
@@ -17044,7 +17044,7 @@
         "required": [
           "id",
           "recipient",
-          "subject",
+          "kind",
           "queuedAt",
           "state",
           "tries",
@@ -33381,13 +33381,31 @@
       "WrittenEmail": {
         "additionalProperties": false,
         "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
           "name": {
             "title": "Name",
             "type": "string"
           },
           "subject": {
-            "title": "Subject",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
           },
           "to": {
             "title": "To",
@@ -33403,6 +33421,7 @@
           "name",
           "to",
           "subject",
+          "kind",
           "writtenAt"
         ],
         "title": "WrittenEmail",

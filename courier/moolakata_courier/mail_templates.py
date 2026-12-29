@@ -8,9 +8,10 @@ that is not itself cannot send a link elsewhere.
 Every subject starts with "MoolaKata · ", so the household's mail from it filters and reads at a
 glance; no text or HTML part names the product (S12.11, S16.2).
 
-The standard library only, and nothing of Courier's imported: the server reads this module too,
-to write the emails it keeps in its mail folder while no SMTP host is set and to list each
-email's subject (S16.2), and never holds a copy of the words."""
+The standard library only, and nothing of Courier's imported. The server holds none of it: it
+knows each template by its name and a short name of its kind, and has Courier write the emails
+of its mail folder while no SMTP host is set (S19.7.3.4); its tests read this module from the
+checkout, to hold every email it makes to Courier's check."""
 
 import datetime as dt
 import html

@@ -67,8 +67,8 @@ if it could not.
 
 ## Outbox {#outbox}
 
-Each email this server sends, by who it is for, its subject and when it was queued, never what it
-says:
+Each email this server sends, by who it is for, its kind (*Invitation*, *Password reset*, …) and
+when it was queued, never what it says: its words are Courier's alone.
 
 - **waiting**: not sent yet, with its tries and the next one in its tooltip after a try that failed
   for a reason that passes (the mail server put it off, or did not answer). It is tried again
@@ -76,7 +76,7 @@ says:
   **Waiting for Courier** while Courier is locked, out of reach or not paired: no try is counted.
 - **sent**: the mail server took it, with its reply in the tooltip.
 - **failed**: the mail server refused it outright, or its time ran out, with the reason in its
-  tooltip. Only who it was for, its subject and the error are kept.
+  tooltip. Only who it was for, its kind and the error are kept.
 
 Sent and failed emails stay listed for a week. Courier sends at most the **Most emails a day**:
 past that the rest wait until the day's count allows, and admins are alerted.
@@ -84,6 +84,9 @@ past that the rest wait until the day's count allows, and admins are alerted.
 ## Written to the mail folder {#written-emails}
 
 The emails written while no host was set, newest first: who each is for, its subject and when.
-The eye at the end of its row shows one, links and all, after your password: a link in it signs someone in or resets
-a password. Each file is removed once its link has expired: a password reset's after an hour, an
-invitation's after a week, the others' after a day.
+Courier writes each one from its template, within a minute while it is paired; until then, or
+with no Courier at all, an email shows its kind in place of its subject. The eye at the end of
+its row shows one, links and all, after your password: as Courier wrote it, or its kind, who it
+is for and the values it was made from, the link among them. A link in it signs someone in or
+resets a password. Each file is removed once its link has expired: a password reset's after an
+hour, an invitation's after a week, the others' after a day.

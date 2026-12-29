@@ -66,6 +66,17 @@ def _mapped():
 
 
 @pytest.fixture(autouse=True)
+def _emails_held_to_couriers_check(monkeypatch):
+    """Every email a test makes the server send is held to Courier's own check of its values,
+    read from the checkout (S19.7.3.4): the server checks only what it knows without them."""
+    import courier_words
+
+    from moolakata import mail
+
+    monkeypatch.setattr(mail, "check", courier_words.check)
+
+
+@pytest.fixture(autouse=True)
 def _background_writes_checked():
     """The server's background work writes no field a person's draft is saved against on a
     Locked table (docs/schema.md §2): background.py records what it writes."""

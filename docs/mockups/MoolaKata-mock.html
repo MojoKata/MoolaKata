@@ -3533,16 +3533,17 @@ const COURIER_HOST_COLS = [
   { id: 'last', h: 'Last Call', cls: 'small dim', cell: (r) => r[3] },
   { id: 'outcome', h: 'Outcome', kind: 'choice', choices: () => ['ok', 'trying again', 'waiting for Courier', 'none yet'], fv: (r) => (courierDown() ? 'waiting for Courier' : r[5]), cell: (r) => (courierDown() ? statePill('waiting for Courier', state.courierLocked ? 'Courier is locked.' : 'Courier has not been heard from since 9:40 PM.', 'warn') : statePill(r[5], r[6], r[4])) },
 ];
-// The outbox (S16.2, S19.7.3): each email by its recipient, subject and when it was queued, never
-// its body, waiting (with its tries), sent or failed: [subject, to, queued, state, tone, why].
+// The outbox (S16.2, S19.7.3.4): each email by its recipient, its kind and when it was queued,
+// never its words, which are Courier's alone, waiting (with its tries), sent or failed: [kind, to,
+// queued, state, tone, why].
 const OUTBOX = [
-  ['MoolaKata · 3 new alerts', 'jane@doe.example', '9:30 PM', 'waiting', 'warn', 'Tried 3 times · next at 9:45 PM: the SMTP server did not answer.'],
-  ['MoolaKata · Jane Doe invited you', 'dave@ortiz.example', '8:02 PM', 'sent', 'ok', 'The SMTP server took it at 8:02 PM.'],
-  ['MoolaKata · Reset your password', 'bart@doe.example', 'Dec 26, 7:15 AM', 'failed', 'bad', 'The SMTP server refused it: 550 5.1.1 mailbox unavailable.'],
-  ['MoolaKata · Your account is ready', 'erin@shaw.example', 'Dec 26, 6:40 AM', 'failed', 'bad', 'Courier refused it: Must be the address Courier mails links to, https://money.doe.example: pair Courier again to change it to https://money.shaw.example.'],
+  ['Alert summary', 'jane@doe.example', '9:30 PM', 'waiting', 'warn', 'Tried 3 times · next at 9:45 PM: the SMTP server did not answer.'],
+  ['Invitation', 'dave@ortiz.example', '8:02 PM', 'sent', 'ok', 'The SMTP server took it at 8:02 PM.'],
+  ['Password reset', 'bart@doe.example', 'Dec 26, 7:15 AM', 'failed', 'bad', 'The SMTP server refused it: 550 5.1.1 mailbox unavailable.'],
+  ['Sign-up approved', 'erin@shaw.example', 'Dec 26, 6:40 AM', 'failed', 'bad', 'Courier refused it: Must be a link at https://money.doe.example: link is not.'],
 ];
 const OUTBOX_COLS = [
-  { id: 'subject', h: 'Email', grow: true, kind: 'text', fv: (r) => r[0], cell: (r) => `${r[0]}<div class="small dim">to ${r[1]}</div>` },
+  { id: 'kind', h: 'Email', grow: true, kind: 'text', fv: (r) => r[0], cell: (r) => `${r[0]}<div class="small dim">to ${r[1]}</div>` },
   { id: 'queued', h: 'Queued', cls: 'small dim', cell: (r) => r[2] },
   { id: 'state', h: 'State', kind: 'choice', choices: () => ['waiting', 'sent', 'failed'], fv: (r) => r[3], cell: (r) => (r[3] === 'waiting' && courierDown() ? statePill('waiting', 'Waiting for Courier: Courier is locked. It is sent once Courier answers, tried every five minutes until its time runs out.', 'warn') : r[3] === 'waiting' && state.courierCap ? statePill('waiting', 'Tried 3 times · next at 9:45 PM: the daily send cap of 200 messages is reached: more go from Dec 28, 21:30 UTC.', 'warn') : statePill(r[3], r[5], r[4])) },
 ];
@@ -3710,7 +3711,7 @@ SCREENS.settings = () => {
   else if (s === 'signup') body = `<div class="card" data-form><h3>Sign-Up</h3><div class="list-item"><span class="grow">Sign-up</span>${sw(false)}</div>${field('Allowed email domains', inp('doe.example', 'any domain'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'passwords') body = `<div class="card" data-form><h3>Passwords</h3>${field('Minimum length', inp('12', '', 'spin', '8-128'))}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
   else if (s === 'network') body = `<div class="card" data-form><h3>Network</h3>${field('Allowed to use the app', '<textarea class="in" rows="3" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${field('Allowed to link', '<textarea class="in" rows="2" placeholder="any">100.64.0.0/10</textarea>')}${field('Allowed to connect', '<textarea class="in" rows="2" placeholder="any">192.168.1.0/24\n100.64.0.0/10</textarea>')}${state.tlsOwn ? `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>tls mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Certificate</span>its own, self-signed ${statePill('for testing', 'Browsers warn about it, and its key sits in the data directory unencrypted.', 'warn')}</div>` : `<div class="list-item mt" data-help="listener"><span class="grow dim">Listener</span><code>proxy mode · port 37373, in the container</code></div><div class="list-item"><span class="grow dim">Trusted proxies</span><code>172.20.0.2 (caddy)</code></div>`}<button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>`;
-  else if (s === 'email') body = `<div class="card" data-form><h3>Email (SMTP)</h3>${state.smtpBar ? infoBar('These settings changed since you opened this, so nothing was saved. <b>Reload</b> shows the latest; what you changed here is lost.') : ''}<div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Must be STARTTLS or TLS to sign in.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', `<div class="row" style="align-items:center"><input class="in" type="password" autocomplete="new-password" placeholder="••••••••" ${state.noCourier ? 'disabled data-tip="Pair Courier and confirm it first (Settings › Courier)."' : ''}><span style="flex:none">${statePill('set', 'Set Jan 4, 2026 by Jane Doe. Sealed for smtp.fastmail.com only.', 'ok')}</span></div>`)}</div>${field('From address', inp('Doe Household <money@doe.example>'))}${field('Most emails a day', inp('200', '', 'spin', '1-200'))}<div class="field"><label>Written to the mail folder</label>${[['MoolaKata · Jane Doe invited you', 'dave@ortiz.example', '2 days ago'], ['MoolaKata · Reset your password', 'bart@doe.example', '35 minutes ago']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">to ${r[1]} · ${r[2]}</div></div>${rowTool(r[0], 'data-act="toast" data-v="Opened after your password, and recorded in Activity for the person it is addressed to"', true)}</div>`).join('')}</div><div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent through Courier to jane@doe.example">Send Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="${state.smtpBar ? 'Read again (mock)' : 'Saved'}">${state.smtpBar ? 'Reload' : 'Save'}</button></div></div>
+  else if (s === 'email') body = `<div class="card" data-form><h3>Email (SMTP)</h3>${state.smtpBar ? infoBar('These settings changed since you opened this, so nothing was saved. <b>Reload</b> shows the latest; what you changed here is lost.') : ''}<div class="row">${field('Host', inp('smtp.fastmail.com'))}${field('Port', inp(state.smtpPlain ? '25' : '587'))}</div>${state.smtpPlain ? field('Security', sel(['STARTTLS', 'TLS', 'None'], 'None').replace('class="in"', 'class="in bad" aria-invalid="true"') + '<div class="err">Must be STARTTLS or TLS to sign in.</div>') : field('Security', sel(['STARTTLS', 'TLS', 'None'], 'STARTTLS'))}<div class="row">${field('Username', inp('money@doe.example'))}${field('Password', `<div class="row" style="align-items:center"><input class="in" type="password" autocomplete="new-password" placeholder="••••••••" ${state.noCourier ? 'disabled data-tip="Pair Courier and confirm it first (Settings › Courier)."' : ''}><span style="flex:none">${statePill('set', 'Set Jan 4, 2026 by Jane Doe. Sealed for smtp.fastmail.com only.', 'ok')}</span></div>`)}</div>${field('From address', inp('Doe Household <money@doe.example>'))}${field('Most emails a day', inp('200', '', 'spin', '1-200'))}<div class="field" data-help="written-to-the-mail-folder"><label>Written to the mail folder</label>${[['MoolaKata · Jane Doe invited you', 'dave@ortiz.example', '2 days ago', 'writtenEmail'], ['Password reset', 'bart@doe.example', '35 minutes ago', 'writtenEmailValues']].map((r) => `<div class="list-item"><div class="grow">${r[0]}<div class="small dim">to ${r[1]} · ${r[2]}</div></div>${rowTool(r[0], `data-act="dlg" data-v="${r[3]}"`, true)}</div>`).join('')}</div><div class="toolbar mt"><button class="btn" data-act="toast" data-v="Test email sent through Courier to jane@doe.example">Send Test Email</button><span class="spacer"></span><button class="btn primary" data-act="toast" data-v="${state.smtpBar ? 'Read again (mock)' : 'Saved'}">${state.smtpBar ? 'Reload' : 'Save'}</button></div></div>
     <div class="card mt"><h3 data-help="outbox">Outbox</h3>${dgrid({ key: 'outbox', cols: OUTBOX_COLS, rows: OUTBOX, id: (r) => r[0], name: (r) => r[0], empty: 'Nothing in the outbox' })}</div>`;
   else if (s === 'receipts') body = `<div class="card"><h3>Receipts</h3>${field('Largest file', inp('25', '', 'spin', '1-100'))}<div class="notice">${icon('info')}<div>1,284 receipts · 1.2 GB on disk · 37 duplicate uploads stored once.</div></div></div>
     <div class="card mt"><h3>Reading Receipts</h3>${state.noLandlock ? `<div class="notice small" role="status" data-help="file-sandbox">${icon('info')}<div>Reading runs without its file sandbox on this host: the reader could open the data directory.</div></div>` : ''}<div class="list-item"><span class="grow">Read receipts</span>${sw(true)}</div>
@@ -4171,6 +4172,28 @@ DIALOGS.courierPair = () => ({ title: 'Pair Courier', body: `${state.courierApar
   <div class="list-item"><span class="grow dim">Courier’s fingerprint</span><span class="small dim">shown once Courier answers</span></div>`
   : `<div data-help="paired-beside">${attention('Left for the Courier beside this server', '', 'info', 'info')}</div>`}
   <div class="mt">${attention('Pairing replaces the Courier paired now: its credentials are typed again', '', 'warn', 'alert')}</div>`, ok: '', more: state.courierApart ? '<button class="btn" data-act="toast" data-v="Copied">Copy Code</button>' : '' });
+// Open on an email of the mail folder (S16.2, S19.7.3.4), after the password: as Courier wrote it
+// from its template, or, while it waits for Courier, its kind, recipient and values.
+const WRITTEN_PRE = 'class="small" style="white-space:pre-wrap;word-break:break-all"';
+DIALOGS.writtenEmail = () => ({ title: 'MoolaKata · Jane Doe invited you', body: `<pre ${WRITTEN_PRE}>To: dave@ortiz.example
+Subject: MoolaKata · Jane Doe invited you
+
+Hello Dave Ortiz,
+
+Jane Doe invited you to John &amp; Jane’s server, where the household keeps its accounts, budgets and plans.
+
+Your username is dave. Choose your password here:
+
+https://money.doe.example/ui/welcome#k3P9xQ2vLm8Ww1Zt
+
+The link works once, for a week.</pre>`, ok: '' });
+DIALOGS.writtenEmailValues = () => ({ title: 'Password reset', body: `<pre ${WRITTEN_PRE}>To: bart@doe.example
+Email: Password reset
+
+name: Bart Doe
+username: bart
+link: https://money.doe.example/ui/reset#Q7mN2pX8rT4vK1sJ
+hours: 1</pre>`, ok: '' });
 // Upload Release (S11.7.4, S11.10.2): a published release's bundle and attestation, checked as a
 // download is, or, ticked, a build without attestation, of any version, which a confirmation
 // follows.
@@ -5697,8 +5720,8 @@ const GUIDES = {
     <h2 id="h-from-address">From address</h2><p>What recipients see as the sender.</p>
     <h2 id="h-most-emails-a-day">Most emails a day</h2><p>How many emails Courier sends in any 24 hours: a whole number from 1 to 200, 200 by default. Courier never sends more than 200 in a day, whatever is set here, so this can only lower it; a blank, 0 or more than 200 is refused at Save. Past it the rest wait in the outbox until the day’s count allows, and admins are alerted.</p>
     <h2 id="h-longest-session">Longest session</h2><p>How long before you are signed out, used or not: a duration, <code>1d</code> to <code>52w</code>, <code>4w 2d</code> (30 days) by default.</p>
-    <h2 id="h-written-to-the-mail-folder">Written to the mail folder</h2><p>The emails written while no host was set, in the clear, for an admin to pass their links on. The eye at the end of its row shows one after your password, and records it in Activity for the person it is addressed to. Each is removed once its link has expired: a password reset’s after an hour, an invitation’s after a week, the others’ after a day.</p>
-    <h2 id="h-outbox">Outbox</h2><p>Each email this server sends, by its recipient, its subject and when it was queued, never what it says. <b>waiting</b>: not sent yet, while Courier is away, or after a try that failed for a reason that passes, with its tries and the next in its tooltip; it is tried every five minutes until its link expires, or for a day when it has none. <b>sent</b>: the mail server took it. <b>failed</b>: the mail server refused it outright, or its time ran out, with the reason in its tooltip. Sent and failed emails stay listed for a week. Courier sends at most the <b>Most emails a day</b>: past that the rest wait until the day’s count allows, and admins are alerted.</p>
+    <h2 id="h-written-to-the-mail-folder">Written to the mail folder</h2><p>The emails written while no host was set, in the clear, for an admin to pass their links on. Courier writes each one from its template, within a minute while it is paired; until then, or with no Courier at all, an email shows its kind in place of its subject. The eye at the end of its row shows one after your password, as Courier wrote it, or its kind, who it is for and the values it was made from, the link among them, and records it in Activity for the person it is addressed to. Each is removed once its link has expired: a password reset’s after an hour, an invitation’s after a week, the others’ after a day.</p>
+    <h2 id="h-outbox">Outbox</h2><p>Each email this server sends, by its recipient, its kind (<i>Invitation</i>, <i>Password reset</i>, …) and when it was queued, never what it says: its words are Courier’s alone. <b>waiting</b>: not sent yet, while Courier is away, or after a try that failed for a reason that passes, with its tries and the next in its tooltip; it is tried every five minutes until its link expires, or for a day when it has none. <b>sent</b>: the mail server took it. <b>failed</b>: the mail server refused it outright, or its time ran out, with the reason in its tooltip. Sent and failed emails stay listed for a week. Courier sends at most the <b>Most emails a day</b>: past that the rest wait until the day’s count allows, and admins are alerted.</p>
     <h2 id="h-failed-sign-ins-before-a-lockout">Failed sign-ins before a lockout</h2><p>Wrong passwords or codes in 15 minutes, from one address, that lock that address. 10 by default. A username that keeps failing from anywhere is only slowed, never locked. While the server is locked, wrong recovery phrases at the unlock count against the defaults, 10 for 15 minutes, since these settings cannot be read until it is unlocked.</p>
     <h2 id="h-lockout">Lockout</h2><p>How long a locked address waits: a duration, <code>1m</code> to <code>1d</code>, <code>15m</code> by default. A username that keeps failing is only slowed, never locked.</p>
     <h2 id="h-largest-file">Largest file</h2><p>The size limit for one receipt, in MB: 1 to 100. A receipt is a PDF, JPEG, PNG, WebP or HEIC file, checked from its content, never its name.</p>
@@ -5832,6 +5855,8 @@ const HELP_ALIAS = {
   connectionCreds: 'profile',
   connectorPair: 'settings',
   courierPair: 'settings',
+  writtenEmail: 'settings',
+  writtenEmailValues: 'settings',
   uploadRelease: 'settings',
   uploadReleaseDev: 'settings',
   uploadDevBuild: 'settings',
@@ -6498,6 +6523,8 @@ const MOCK_DIALOGS= [
   ['connectionCreds', 'Change credentials (an OFX connection)'],
   ['connectorPair', 'Pair the connector'],
   ['courierPair', 'Pair Courier'],
+  ['writtenEmail', 'Open an email of the mail folder, as Courier wrote it'],
+  ['writtenEmailValues', 'Open an email of the mail folder waiting for Courier: its kind and values'],
   ['uploadRelease', 'Upload Release: a published release and its attestation'],
   ['uploadReleaseDev', 'Upload Release: a build without attestation'],
   ['uploadDevBuild', 'Upload without attestation: the confirmation'],

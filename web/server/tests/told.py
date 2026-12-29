@@ -2,23 +2,40 @@
 read back by the tests of the account functions and their routes."""
 
 import email
+import email.policy
+import json
 import re
 
+import courier_words
 from sqlalchemy import select
 
 from moolakata.store.entities.core import Activity
 
 
 def mails(server) -> list[email.message.EmailMessage]:
+    """The emails in the mail folder, oldest first: one Courier wrote as it is, one waiting for
+    Courier as Courier would write it from its kind and values (S19.7.3.4)."""
     folder = server.config.mail_dir
     if not folder.exists():
         return []
-    return [
-        email.message_from_bytes(
-            p.read_bytes(), _class=email.message.EmailMessage, policy=email.policy.default
+    out = []
+    for p in sorted(folder.iterdir()):
+        if p.suffix == ".json":
+            d = json.loads(p.read_text())
+            made = courier_words.templates().render(d["template"], d["values"])
+            msg = email.message.EmailMessage()
+            msg["To"], msg["Subject"] = d["to"], made.subject
+            msg["X-MoolaKata-Expires"] = d["expires"]
+            msg.set_content(made.text)
+            msg.add_alternative(made.html, subtype="html")
+            out.append(msg)
+            continue
+        out.append(
+            email.message_from_bytes(
+                p.read_bytes(), _class=email.message.EmailMessage, policy=email.policy.default
+            )
         )
-        for p in sorted(folder.iterdir())
-    ]
+    return out
 
 
 def text(msg: email.message.EmailMessage) -> str:

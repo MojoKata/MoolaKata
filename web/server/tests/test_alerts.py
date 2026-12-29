@@ -4,6 +4,7 @@ import contextlib
 import datetime as dt
 import time
 
+import courier_words
 import pytest
 from conftest import make_user, sign_in
 from edits import make
@@ -226,14 +227,13 @@ def test_an_option_expiring_within_a_week_and_a_pledge_due(server, frozen):
 
 
 def _outbox_subjects(server) -> list[str]:
-    return [w.subject for w in server.services.mailer.waiting()]
+    """Each waiting email's subject, as Courier writes it (S19.7.3.4)."""
+    return [courier_words.subject(w) for w in server.services.mailer.waiting()]
 
 
 def _text(w) -> str:
     """A waiting email's text part, as Courier's template writes it (S19.7.3)."""
-    from moolakata.mail import templates
-
-    return templates().render(w.template, w.values).text
+    return courier_words.text(w)
 
 
 def test_each_alert_is_emailed_once_when_smtp_is_set(server, admin_client, frozen):
@@ -983,7 +983,9 @@ def test_an_opened_alert_is_emailed_to_each_who_chose_each_alert_and_has_an_addr
         s.get(User, made["dee"].id).alertEmails = "each"
         s.add(TaskRun(name="backups", startedAt=T0, finishedAt=T0, error="disk full"))
     alerts.evaluate(server)
-    sent = sorted((w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting())
+    sent = sorted(
+        (w.recipient, courier_words.subject(w), _text(w)) for w in server.services.mailer.waiting()
+    )
 
     def body(name):
         return (
@@ -1262,7 +1264,9 @@ def test_a_daily_summary_lists_each_users_alerts_opened_in_one_email(server, fro
             AlertState(alertId=dismissed.id, userId=jane.id, dismissedAt=T0),
         ])  # fmt: skip
     assert alerts.daily_summaries(server) == 2
-    sent = sorted((w.recipient, w.subject, _text(w)) for w in server.services.mailer.waiting())
+    sent = sorted(
+        (w.recipient, courier_words.subject(w), _text(w)) for w in server.services.mailer.waiting()
+    )
 
     def body(name: str, *lines: str) -> str:
         listed = "".join(f"- {line}\n" for line in lines)

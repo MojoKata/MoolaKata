@@ -390,11 +390,22 @@ takes back only a plain answer it checks.
          extra value, a value of another kind or past its limit, or a link not at the address
          held, is refused, each with its own code (`docs/courier/protocol.md` §7), and the email
          fails without another try.
-      4. The server checks each email's values against Courier's templates as it makes the
-         email, reading Courier's own module (in the image as in a checkout), so an email it
-         makes is one Courier takes; it keeps no copy of the words, and writes the emails of
-         its mail folder (no SMTP host, S16.2) and lists each email's subject from the same
-         module.
+      4. **The server keeps none of an email's words.** It knows each template by its name
+         and a short name of its kind (*Invitation*, *Password reset*, one for each template),
+         which Settings › Email lists each email by (S16.2), held equal to Courier's names by a
+         test; the template module is not in the server's image. As it makes an email it
+         checks what it can know without the words: one of the templates by its name, and its
+         values by their keys. Courier checks each value's kind and limit and its links when
+         it is handed the email; the server's tests hold every email it makes to Courier's own
+         check, read from the checkout, and the keys each place in its source sends to the
+         template's, so an email it makes is one Courier takes. With no SMTP host set, the mail
+         folder (S16.2) holds each email as its kind, recipient and values, and a paired
+         Courier writes it: `mail` with no host, which Courier checks as one to send, writes
+         from its template and answers whole (subject, text and HTML), sending nothing,
+         counting nothing against the daily cap and logging nothing; the server keeps that copy
+         in the folder in its place, for **Open**. With no Courier, **Open** shows the kind,
+         the recipient and the values, the link among them, so an invitation or reset link can
+         still be passed on; one Courier refuses stays so.
 
       Courier sends it through the SMTP server with the password bound to that host, and
       answers with the result: **sent**, with the server's reply; **try again**,
@@ -475,8 +486,9 @@ takes back only a plain answer it checks.
        server, paired and confirmed at its start through a folder the two share, as an
        install beside each other is (S19.5.2), whose providers answer from the canned
        price feeds and whose bitcoin job answers the stub source from a canned chain, dated
-       from the server's clock (S17.7); its mail goes to the mail folder, written from its
-       templates, as dev mode's does.
+       from the server's clock (S17.7); with no SMTP host, as dev mode has, its mail goes to
+       the mail folder, written by the dev Courier from its templates (S19.7.3.4), and with
+       one set, the dev Courier writes each email there in place of sending it.
        The wallets are read as soon as it answers.
     3. **No Courier**: a server with no Courier paired calls nothing but its linked servers.
        Prices are typed (S4.10), wallets are not read and say they wait for Courier, emails
