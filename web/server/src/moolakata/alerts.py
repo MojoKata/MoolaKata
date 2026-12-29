@@ -299,7 +299,7 @@ def releases_unused(s: Session, server) -> Iterable[Cause]:
     """An entry of the repository of releases that no linked copy is drawn by (S11.7.5,
     S12.11.1): admins remove it, or dismiss the alert to keep it. Raised once its count is 0,
     from its upload or download on: an entry made for a link is used by it at once."""
-    from .releases import catalog
+    from .releases import catalog, short_build
 
     used = catalog.uses(server, s)
     for e in catalog.entries(s):
@@ -308,7 +308,7 @@ def releases_unused(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key=f"release-unused:{e.id}",
             kind="release-unused",
-            title=f"Version {e.release} ({e.arch}) draws no linked copy",
+            title=f"Version {e.release} build {short_build(e.build)} draws no linked copy",
             about="release · remove it in Settings › Linked Servers, or dismiss this to keep it",
             link="/ui/settings/links",
             fix="Linked Servers",

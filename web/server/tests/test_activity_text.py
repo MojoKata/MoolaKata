@@ -143,19 +143,25 @@ def test_an_unlock_names_the_master_keys_fingerprint():
     [(True, "version 1.6.0 (attested)"), (False, "version 1.6.0-dev (not attested)")],
 )
 def test_a_release_uploaded_names_it_and_whether_it_is_attested(attested, said):
-    """S11.8: each release uploaded for a copy, by whom and whether it is attested, never by
-    the product's name."""
+    """S11.8: each release uploaded into the releases, by whom and whether it is attested,
+    never by the product's name."""
     version = "1.6.0" if attested else "1.6.0-dev"
-    got = _entry("link.release-uploaded", actor="usr_jane", kind_of="link", about="lnk_1",
-                 version=version, attested=attested)  # fmt: skip
-    assert got == f"Jane uploaded {said} for the linked copy from Oak Street"
+    got = _entry("release.uploaded", actor="usr_jane", version=version, attested=attested)
+    assert got == f"Jane uploaded {said} into the releases"
 
 
-def test_a_release_removed_names_it_and_its_architecture():
-    """S11.8: an admin's removal of a release from the repository."""
-    got = _entry("release.removed", actor="usr_jane", version="1.6.0", arch="arm64",
+def test_a_release_chosen_for_a_copy_names_it_and_the_copy():
+    """S11.8, S11.10.2: the upload an admin chose for a source that reports no build."""
+    got = _entry("link.release-picked", actor="usr_jane", kind_of="link", about="lnk_1",
+                 version="1.6.0-dev", attested=False)  # fmt: skip
+    assert got == "Jane chose version 1.6.0-dev (not attested) for the linked copy from Oak Street"
+
+
+def test_a_release_removed_names_it_and_its_build():
+    """S11.8: an admin's removal of a release from the repository, its build by its short id."""
+    got = _entry("release.removed", actor="usr_jane", version="1.6.0", build="ab" * 32,
                  attested=True)  # fmt: skip
-    assert got == "Jane removed version 1.6.0 (attested) for arm64 from the releases"
+    assert got == "Jane removed version 1.6.0 build abababab (attested) from the releases"
 
 
 def test_a_kind_without_words_reads_as_its_actor_and_kind():

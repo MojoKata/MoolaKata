@@ -149,9 +149,9 @@ TEXT = {
     "link.served": "This server sent {subject} {count} changed items{shares}",
     "link.pull-asked": "{actor} asked {subject} for its changes now",
     "link.copy-key-made": "{actor} created the access key of the linked copy from {subject}",
-    "link.downloads-allowed": "{actor} allowed downloads of the releases {subject} runs",
-    "link.release-uploaded": "{actor} uploaded {release} for the linked copy from {subject}",
-    "release.removed": "{actor} removed {release} for {arch} from the releases",
+    "release.uploaded": "{actor} uploaded {release} into the releases",
+    "link.release-picked": "{actor} chose {release} for the linked copy from {subject}",
+    "release.removed": "{actor} removed {release} from the releases",
     "link.copy-unlocked": "{actor} unlocked the linked copy from {subject}",
     "link.viewed": "{actor} viewed what {subject} shares",
     "link.copy-unlock-failed": "{actor} gave wrong words for the linked copy from {subject}",
@@ -297,8 +297,9 @@ def render(a: Activity, names: dict[tuple[str, str], str]) -> str:
         "tool": lambda: detail["tool"].replace("_", " "),
         "why": lambda: detail["why"],
         # Attested or not (S11.8), never by the product's name: *version 1.6.0 (attested)*.
-        "release": lambda: named(detail["version"], bool(detail.get("attested"))),
-        "arch": lambda: detail["arch"],
+        "release": lambda: named(
+            detail["version"], bool(detail.get("attested")), detail.get("build")
+        ),
         "note": lambda: detail["note"],
         "files": lambda: f"{detail['files']:,}",
         "key": lambda: detail["key"],

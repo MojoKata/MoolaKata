@@ -108,10 +108,12 @@ Link = record(
     # time), and how many times: at three it is set aside as one it can't apply.
     Column("applyDying", Text),
     Column("applyDeaths", Integer, nullable=False, server_default=text("0")),
-    # Allow downloads (S11.10.2): when and by whom this server may fetch the peer's releases
-    # from GitHub, for this link until it ends.
-    Column("downloadsAllowedAt", UtcTimestamp),
-    Column("downloadsAllowedById", Text, ForeignKey("User.id")),
+    # The entry of the repository of releases an admin picked for a source that reports no
+    # build (S11.10.2): nothing else says which build it runs. Who picked it, and when; it
+    # draws the copy only while the source runs its version.
+    Column("releasePickId", Text, ForeignKey("Release.id")),
+    Column("releasePickedAt", UtcTimestamp),
+    Column("releasePickedById", Text, ForeignKey("User.id")),
     CheckConstraint(
         "state IN ('invited', 'requested', 'pending', 'active', 'paused', 'ended')", name="state"
     ),
@@ -128,7 +130,8 @@ Link = record(
     CheckConstraint("state != 'invited' OR \"deletedAt\" IS NULL", name="invited_kept"),
     done_by("approvedAt", "approvedById", "approved_by"),
     done_by("copyKeyAt", "copyKeyById", "copy_key_by"),
-    done_by("downloadsAllowedAt", "downloadsAllowedById", "downloads_allowed_by"),
+    done_by("releasePickedAt", "releasePickedById", "release_picked_by"),
+    CheckConstraint('("releasePickId" IS NULL) = ("releasePickedAt" IS NULL)', name="release_pick"),
     seen=Seen.rule(),
     sortings={"default": (folded("peerName"), "id"), "newest first": ("-createdAt", "-id")},
 )
@@ -228,9 +231,10 @@ LinkColor = record(
 unique_live(LinkColor, "userId", "linkId")
 
 # The repository of releases linked copies' workers run (S11.10.2): one entry per release and
-# architecture, its build digest (the SHA-256 of its bundle's manifest, S17.10.2), whether its
-# attestation checked, and where it came from: an admin's upload (who) or a download through
-# Courier. Its files live under releases/<id>/. Kept until an admin removes it (S11.7.5).
+# build id (the SHA-256 of the release's inputs, the same on every architecture, S17.10.2), for
+# the architecture it was built for, this server's own; whether its attestation checked, and
+# where it came from: an admin's upload (who) or a download through Courier. Its files live
+# under releases/<id>/. Kept until an admin removes it (S11.7.5).
 Release = record(
     "Release",
     "Rels",
@@ -242,9 +246,6 @@ Release = record(
     Column("publishedAt", UtcTimestamp),
     Column("source", Text, nullable=False),  # upload or download
     Column("byId", Text, ForeignKey("User.id")),  # who uploaded it
-    # The link it was uploaded or downloaded for: the only one an entry serves whose source
-    # reports no build (S11.10.2.3).
-    Column("linkId", Text, ForeignKey("Link.id", ondelete="SET NULL")),
     CheckConstraint("source IN ('upload', 'download')", name="source"),
     CheckConstraint("(source = 'upload') = (\"byId\" IS NOT NULL)", name="uploaded_by"),
     CheckConstraint('attested = ("publishedAt" IS NOT NULL)', name="attested_at"),
@@ -254,4 +255,4 @@ Release = record(
     not_figures="the releases linked copies are drawn by",
     sortings={"default": ("-createdAt", "-id")},
 )
-unique_live(Release, "release", "arch")
+unique_live(Release, "release", "build")

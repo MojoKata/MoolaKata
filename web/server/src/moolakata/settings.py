@@ -340,6 +340,9 @@ _d("bitcoinNodeCertOffered", "bitcoin", None, _optional_text(64), internal=True)
 # when not set), and how long an unlocked linked copy may go unused (S11.9.4)
 _d("linkAddress", "links", None, _link_url)
 _d("linkReleaseMinutes", "links", HOUR, _minutes(5, DAY))
+# Download the releases linked servers need (S11.10.2.1): Courier fetches from GitHub the
+# published release a linked copy's source runs, when none here draws it.
+_d("linkDownloads", "links", True, _bool)
 # The connector (S16.18, S18.4.1): the address the connector reaches this server at, which a
 # pairing code carries (the public URL when not set); never the link address, which may lead to
 # a proxy that passes only /link.

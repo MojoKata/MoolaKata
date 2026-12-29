@@ -1565,6 +1565,7 @@ def test_an_exchange_answered_here_says_where_this_side_is_and_keeps_the_peers_v
         **_directory(server),
         "state": "active",
         "version": server.version,
+        "build": server.build,
         "protocol": 3,
         "have": 5,
         "wantFull": True,
@@ -1595,6 +1596,7 @@ def test_a_peer_paused_there_is_answered_with_removals_alone(server, peer):
     assert out == {
         "state": "active",
         "version": server.version,
+        "build": server.build,
         "protocol": PROTOCOL,
         "have": 2,
         "wantFull": False,

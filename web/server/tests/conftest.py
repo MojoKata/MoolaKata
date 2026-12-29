@@ -299,6 +299,26 @@ def _own_certificate_read_afresh():
     certs._cached.clear()
 
 
+# The build every test server reports, as two images of one release do: a source on the same
+# version is this server's own release, drawn by its own code (S11.10.2.4). A test of a
+# server that reports none (dev mode, a checkout) sets `build` to None.
+OWN_BUILD = "0123456789abcdef" * 4
+
+
+@pytest.fixture(scope="session")
+def _own_build_file(tmp_path_factory) -> Path:
+    f = tmp_path_factory.mktemp("build") / "BUILD"
+    f.write_text(OWN_BUILD + "\n")
+    return f
+
+
+@pytest.fixture(autouse=True)
+def _servers_report_a_build(_own_build_file, monkeypatch):
+    from moolakata import paths
+
+    monkeypatch.setattr(paths, "BUILD_FILE", _own_build_file)
+
+
 @pytest.fixture
 def db(store):
     return store.db
@@ -474,7 +494,7 @@ def sign_in(srv, username: str, password: str = "a long user passphrase") -> Tes
     return c
 
 
-# A source's build digest, for tests that stand a release's entry in (S11.10.2).
+# A source's build id, for tests that stand a release's entry in (S11.10.2).
 BUILD = "b" * 64
 
 
@@ -490,23 +510,29 @@ def put_release(
 ) -> str:
     """A release's entry stood in, as an upload or a download leaves it: its row, and its folder
     with its install record (`record`, its text, else the version's); attested when dated by
-    `published`, an admin's upload when `by` names one. Returns its folder's id."""
-    from moolakata.releases import catalog, this_arch
-    from moolakata.store.entities.links import Release
+    `published`, an admin's upload when `by` names one, and chosen for `link_id`'s copy when it
+    names a link (a source that reports no build, S11.10.2). Returns its folder's id."""
+    from moolakata import clock
+    from moolakata.releases import catalog, machine_arch
+    from moolakata.store.entities.links import Link, Release
 
     with srv.db.tx(unscoped="test") as s:
         entry = Release(
             release=version,
-            arch=this_arch() or "amd64",
+            arch=machine_arch(),
             build=build,
             attested=published is not None,
             publishedAt=published,
             source="upload" if by is not None else "download",
             byId=by,
-            linkId=link_id,
         )
         s.add(entry)
         entry_id = entry.id
+        if link_id is not None:
+            s.flush()
+            link = s.get(Link, link_id)
+            link.releasePickId, link.releasePickedAt = entry_id, clock.now()
+            link.releasePickedById = by or SYSTEM
     d = catalog.folder(srv.config.data_dir, entry_id)
     d.mkdir(parents=True, exist_ok=True)
     (d / "installed.json").write_text(record or json.dumps({"version": version}))

@@ -1,5 +1,5 @@
 """The repository of releases (requirements S11.7.5, S11.10.2, S12.11.1): one entry per version
-and architecture, listed in Settings › Linked Servers' Releases grid with the links whose copy
+and build, listed in Settings › Linked Servers' Releases grid with the links whose copy
 each draws; kept until an admin removes it, which is refused while a link uses it; and an
 alert to admins while an entry draws no copy."""
 
@@ -39,7 +39,7 @@ def test_the_releases_grid_lists_each_entry_with_the_links_it_draws(
     build = _build(tmp_path, data)
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=build)
     _other(server, "doe-kids", "1.6.0-dev", build)
-    assert _upload(admin, link_id, data, unattested=True).status_code == 200
+    assert _upload(admin, data, unattested=True).status_code == 200
     [row] = _grid(admin)
     entry = _entry(server, "1.6.0-dev")
     assert row["id"] == entry.id
@@ -59,7 +59,7 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     link_id, admin, _, _ = setup
     data = _bundle(tmp_path, "1.6.0-dev")
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
-    assert _upload(admin, link_id, data, unattested=True).status_code == 200
+    assert _upload(admin, data, unattested=True).status_code == 200
     entry = _entry(server, "1.6.0-dev")
     assert _unused(server) == [], "drawing its link's copy"
     r = _remove(admin, entry)
@@ -70,7 +70,8 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     # Its source moves on: the entry stays, unused, and admins are told (S12.11.1).
     _set(server, link_id, peerVersion="1.7.0-dev", peerBuild="c" * 64)
     assert _entry(server, "1.6.0-dev").id == entry.id
-    assert _unused(server) == [f"Version 1.6.0-dev ({entry.arch}) draws no linked copy"]
+    words = f"Version 1.6.0-dev build {entry.build[:8]} draws no linked copy"
+    assert _unused(server) == [words]
     r = _remove(admin, entry, entry.version + 1)
     assert (r.status_code, r.json()["code"]) == (412, "stale"), "made against its version"
     r = _remove(admin, entry)
@@ -80,8 +81,8 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     assert not catalog.folder(server.config.data_dir, entry.id).exists(), "its files gone"
     assert entry.id not in pool.by_release, "its worker stopped"
     assert _unused(server) == [], "resolved with it"
-    removed = f"Ada Admin removed version 1.6.0-dev (not attested) for {entry.arch} from the "
-    removed += "releases"
+    removed = f"Ada Admin removed version 1.6.0-dev build {entry.build[:8]} (not attested) "
+    removed += "from the releases"
     assert removed in _feed(admin)
     r = _remove(admin, entry)
     assert (r.status_code, r.json()["code"]) == (404, "not-found")
@@ -92,7 +93,7 @@ def test_an_entry_stays_when_the_link_it_drew_ends(server, setup, tmp_path):  # 
     link_id, admin, _, _ = setup
     data = _bundle(tmp_path, "1.6.0-dev")
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
-    assert _upload(admin, link_id, data, unattested=True).status_code == 200
+    assert _upload(admin, data, unattested=True).status_code == 200
     entry = _entry(server, "1.6.0-dev")
     assert admin.post(f"/ui/api/settings/links/{link_id}/end").status_code == 200
     assert _entry(server, "1.6.0-dev").id == entry.id
@@ -103,7 +104,7 @@ def test_an_entry_stays_when_the_link_it_drew_ends(server, setup, tmp_path):  # 
 
 def test_a_link_on_this_servers_own_release_uses_no_entry(server, setup):  # noqa: F811
     link_id, admin, _, _ = setup
-    _set(server, link_id, peerVersion=server.version)
+    _set(server, link_id, peerVersion=server.version, peerBuild=server.build)
     with server.db.read(unscoped="test") as s:
         assert catalog.uses(server, s) == {}
     assert _grid(admin) == []
@@ -112,6 +113,7 @@ def test_a_link_on_this_servers_own_release_uses_no_entry(server, setup):  # noq
 def test_an_entry_is_named_by_its_version_and_whether_it_is_attested():
     assert catalog.named("1.6.0", True) == "version 1.6.0 (attested)"
     assert catalog.named("1.6.0-dev", False) == "version 1.6.0-dev (not attested)"
+    assert catalog.named("1.6.0", False, "ab" * 32) == "version 1.6.0 build abababab (not attested)"
     assert catalog.in_use(["doe-parents", "doe-kids"]) == (
         "Must be unused: the copies from doe-parents and doe-kids are drawn by it."
     )
