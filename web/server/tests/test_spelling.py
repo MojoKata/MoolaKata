@@ -1,6 +1,7 @@
-"""MoolaKata is written in US English (CLAUDE.md): its documents, the words on its screens and its
-own names in code. This reads every text file of the repository's own (not the submodules, the
-vendored libraries, lockfiles or generated output) for British spellings, by a list of words:
+"""MoolaKata is written in US English (agents/CLAUDE.md, *Spelling*): its documents, the words
+on its screens and its own names in code. This reads every text file of the repository's own
+(not the submodules, the vendored libraries, lockfiles or generated output) for British
+spellings, by a list of words:
 whole words, and the parts of identifiers split at camelCase, snake_case and kebab-case
 (`colourKey`, `colour_invalid`, `--c1-colour`); a word of six letters or more is found inside a
 longer one too (`watercolour`, `colourmenu`), which is how its inflections are found.
