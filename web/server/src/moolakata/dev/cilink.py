@@ -5,15 +5,15 @@
 
 It reads the newest `check` run of the pull request's head. A run whose tree a passing run
 tested already passes by the shortcut (S17.10.1), every part skipped, so it keeps no page of
-its own: its `changes` job's log names the run it matched (the `pr-stack` skill's
-`same_tree.py` says "passed in run N"), whose page is the one for this tree, and that run is
+its own: its `tested-tree` artifact holds `run` beside `tree`, the run whose tree it matched
+(the `pr-stack` skill's CI shortcut), whose page is the one for this tree, and that run is
 read instead, through any shortcut runs before it. It reads GitHub's API through the gh CLI."""
 
-import json
-import re
 import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 REPO = "MojoKata/MoolaKata"
 WORKFLOW = "check"
@@ -22,8 +22,10 @@ FILES = {
     ("mockup-link", "hand"): "MoolaKata-mock.html",
     ("kit-link", ""): "kit.html",
 }
-# What same_tree.py writes in the `changes` job's log when this run's tree passed already.
-MATCHED = re.compile(r"passed in run (\d+); the parts are skipped")
+# The artifact a passing pull-request run keeps: `tree`, and on a shortcut run `run`.
+TESTED = "tested-tree"
+# What gh says when a run keeps no artifact by the name: none kept, or gone (after 30 days).
+GONE = ("no valid artifacts found", "no artifact matches")
 HOPS = 10  # shortcut runs followed back at most: a longer chain is no stack's
 
 
@@ -62,15 +64,18 @@ def kept(run: str, name: str) -> str | None:
     return None
 
 
-def matched(run: str) -> str | None:
-    """The run whose tree this one's shortcut matched (S17.10.1); none when it ran its parts,
-    or its `changes` job has not finished."""
-    jobs = json.loads(gh("api", f"repos/{REPO}/actions/runs/{run}/jobs?per_page=100"))["jobs"]
-    job = next((j for j in jobs if j["name"] == "changes"), None)
-    if job is None or job.get("status") != "completed":
-        return None
-    found = MATCHED.search(gh("run", "view", "-R", REPO, "--job", str(job["id"]), "--log"))
-    return found.group(1) if found else None
+def tested(run: str) -> dict[str, str] | None:
+    """The run's `tested-tree`, file by file (`tree`, and `run` on a shortcut run); none when
+    it kept none: it has not passed (yet), or it is gone. A download refused otherwise (a
+    token that cannot read it, the API failing) raises."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            gh("run", "download", run, "-R", REPO, "-n", TESTED, "-D", tmp)
+        except subprocess.CalledProcessError as e:
+            if any(g in (e.stderr or "") for g in GONE):
+                return None
+            raise
+        return {f.name: f.read_text().strip() for f in Path(tmp).iterdir() if f.is_file()}
 
 
 def link(run: str, name: str, say=lambda line: None) -> str:
@@ -81,10 +86,16 @@ def link(run: str, name: str, say=lambda line: None) -> str:
         if artifact:
             return f"https://github.com/{REPO}/actions/runs/{run}/artifacts/{artifact}"
         seen.append(run)
-        source = matched(run)
-        if source is None:
-            whose = f" (the run that run {seen[-2]} passed by)" if len(seen) > 1 else ""
+        whose = f" (the run that run {seen[-2]} passed by)" if len(seen) > 1 else ""
+        kept_tree = tested(run)
+        if kept_tree is None:
             raise Missing(f"run {run}{whose} kept no {name} (yet)")
+        source = kept_tree.get("run")
+        if not source:
+            raise Missing(
+                f"run {run}{whose} kept no {name}, and its {TESTED} names no run it passed by: "
+                "it ran its own parts, or passed by the shortcut before such runs named theirs"
+            )
         if source in seen:
             raise Missing(f"run {run}'s shortcut loops back to run {source}")
         if len(seen) >= HOPS:

@@ -39,6 +39,31 @@ def test_a_tree_tested_already_skips_every_part_and_the_check_passes():
     assert kept["if"] == "github.event_name == 'pull_request'"
 
 
+@pytest.mark.parametrize(("tested", "run"), [("true", "52429423479\n"), ("false", None)])
+def test_a_shortcut_run_keeps_beside_its_tree_the_run_it_matched(tmp_path, tested, run):
+    """S17.10.1: a run passed by the shortcut builds nothing, so its `tested-tree` names the run
+    whose tree it matched (`run`), where web/dev.sh mockup-link finds the pages; a run of its
+    own parts keeps its tree alone."""
+    workflow = yaml.safe_load((paths.ROOT / ".github" / "workflows" / "check.yml").read_text())
+    first = workflow["jobs"]["changes"]
+    assert first["outputs"]["tested_run"] == "${{ steps.tested.outputs.tested_run }}"
+    check = workflow["jobs"]["check"]
+    wrote = next(s for s in check["steps"] if s.get("name") == "the tree it passed")
+    assert wrote["env"] == {
+        "TREE": "${{ needs.changes.outputs.tree }}",
+        "TESTED": "${{ needs.changes.outputs.tested }}",
+        "TESTED_RUN": "${{ needs.changes.outputs.tested_run }}",
+    }
+    env = {"PATH": "/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "TREE": "tree1",
+           "TESTED": tested, "TESTED_RUN": "52429423479"}  # fmt: skip
+    subprocess.run(["bash", "-e", "-c", wrote["run"]], env=env, check=True)
+    assert (tmp_path / "tested" / "tree").read_text() == "tree1\n"
+    got = tmp_path / "tested" / "run"
+    assert (got.read_text() if got.exists() else None) == run
+    kept = next(s for s in check["steps"] if s.get("uses", "").startswith("actions/upload"))
+    assert kept["with"]["path"] == "${{ runner.temp }}/tested/"  # the folder: tree, and run
+
+
 def test_the_reversed_reads_run_on_a_pull_request_only_where_the_server_changed():
     """S17.10.1: the first job says whether the server's code or what runs its tests changed (on
     main, always); the reversed run waits on it, and the check takes its skip as passing only
