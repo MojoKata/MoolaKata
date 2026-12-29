@@ -312,7 +312,9 @@ def test_the_pairing_folder_is_shared_only_when_a_volume_is_mounted_there(
     if named:
         monkeypatch.setenv("MOOLAKATA_COURIER_PAIRING", str(folder))
     real = os.path.ismount
-    monkeypatch.setattr(main.os.path, "ismount", lambda p: mounted if Path(p) == folder else real(p))
+    monkeypatch.setattr(
+        main.os.path, "ismount", lambda p: mounted if Path(p) == folder else real(p)
+    )
     if named:
         assert main.pairing_dir() == folder
     assert main.shared(folder) is is_shared
