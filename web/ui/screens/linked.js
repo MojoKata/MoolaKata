@@ -179,7 +179,9 @@ function Frame({ id, st, reload, sub, subId, tab }) {
       : html`
         <div class="peer-strip" data-help="strip"><${Icon} name="link" /><b>${h
           .serverName}</b> <span
-          >read only</span>${st.devBuild
+          >read only</span>${st.releaseMark === 'uploaded'
+            ? html`<span class="dim">version ${st.release} (uploaded)</span>`
+            : null}${st.devBuild
             ? html`<span><${StatePill} tone="warn" why=${`${
               st.devBuild.published
                 ? `Not attested, though ${st.release} is a published version`
@@ -262,8 +264,9 @@ function CantShow({ st }) {
       <${HouseAvatar} h=${h} size=${56} />
       <h3>${h.name}</h3>
       <p class="small dim">${syncLine(st, false)}</p>
-      <p>${h.serverName} runs version ${st.release}, which this server cannot show yet: ${st
-        .releaseMissing}.</p>
+      <p>${h.serverName} runs version ${st.release}${st.releaseMark
+        ? ` (${st.releaseMark})`
+        : ''}, which this server cannot show yet: ${st.releaseMissing}.</p>
     </div>
   `;
 }

@@ -41,6 +41,20 @@ link again. Only the other server ending the link ends it here.
 What crosses a link is sealed by the server that sends it to the receiving copy's key, so
 nothing between the two servers, not even a proxy in front of one of them, reads it.
 
+## Uploaded or missing {#release-mark}
+
+Beside a linked server's version, here and while its link waits to be approved:
+
+- **(uploaded)**: a release an admin uploaded draws its copy; its tooltip says who and when.
+- **(missing)**: nothing here draws it, and it cannot be downloaded. Click it for the uploads of
+  that version this copy may use (of the very build its server runs, when it names one), and
+  **Releases…** to upload one. A server that names no build (one run from a checkout) is drawn
+  only by the upload you choose here, recorded with who chose it and when.
+- Nothing more: a download draws it, it is being downloaded, or it is this server's own release.
+
+On a server whose architecture no release is built for, the tooltip says so: upload a build made
+for it.
+
 ## Its certificate changed {#certificate-changed}
 
 The connection to each server is TLS, checked before anything is sent: a public certificate
@@ -85,7 +99,7 @@ pulled again from the other server, where nothing was lost.
 
 A copy keeps at most 1,000 changes or 500 MB waiting. At that point it takes no more data until
 they are applied, which needs the copy unlocked and its release running here: the pill's
-tooltip names each step still missing, an unlock and what its release needs (allowing
+tooltip names each step still missing, an unlock and what its release needs (turning on
 downloads, or uploading it; after a download that failed, why it failed and uploading it), each
 gone once it is done, or says that its worker could not apply them, which each
 exchange tries again. What is shared and removed still arrives, and the next pull after they are
@@ -95,22 +109,11 @@ applied carries on from the last change it took, so nothing is lost or sent twic
 
 A linked household's copy is shown by their own release, which this server runs apart,
 with no network, so the two servers need not run the same one. **ready**: it runs here. **cannot
-show yet**: downloads are not allowed, it is being downloaded, it could not be fetched, it is not a
-published release, or it is a build this server does not have; the copy still takes everything the other server sends, waiting to be applied,
-and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note
+show yet**: downloads are off, it is being downloaded, it could not be fetched, it is not a
+published release, it is a build this server does not have, or its server names no build; the
+copy still takes everything the other server sends, waiting to be applied, and shows as soon as
+its release runs here. A release published more than 12 months ago is still shown, with a note
 asking the other household to update.
-
-**Allow Downloads** lets Courier fetch a linked server's release from GitHub
-for this server, which checks it against its signatures before it shows the copy: Courier only
-carries the files. Given once for each link, it covers that server's later releases until the
-link ends.
-
-**Upload Release…** adds the release from its files instead: its bundle and its attestation,
-as the release's page on GitHub holds them, checked exactly as a download is. For a linked server
-that runs a build of its own, **Without attestation** takes its bundle alone, after you confirm
-that nothing checks its code and that it runs as the worker of every copy whose source runs that
-build, with that copy's data, and your password again. Activity records who uploaded it, and the
-copy is marked **dev**.
 
 ## Dev {#dev-build}
 
@@ -141,18 +144,35 @@ Background work, such as a pull, does not count as viewing. A restart locks ever
 
 ## Releases {#releases}
 
-The releases this server keeps for its linked copies, one row for each version and architecture:
-uploaded by an admin or downloaded through Courier. **Attested** says whether its attestation
-checked (its tooltip gives the day it entered the transparency log), or **dev** for one uploaded
-without. **Links** counts the copies it draws, their servers in its tooltip. A copy is drawn by
-the release whose build is the very one its server runs, which each server names beside its
-version; a server built outside the release workflow names none, and is drawn only by a build
-uploaded for its own link. A release with its attestation takes the place of one without; one
-without never takes the place of one with.
+The releases this server keeps for its linked copies, one row for each version and build:
+uploaded by an admin or downloaded through Courier. **Version** gives its build's short id
+beside it. **Attested** says whether its attestation checked (its tooltip gives the day it
+entered the transparency log), or **dev** for one uploaded without. **From** is **GitHub** for a
+download, or who uploaded it. **Links** counts the copies it draws, their servers in its
+tooltip. A copy is drawn by the release of the very build its server runs, which each server
+names beside its version. A release with its attestation takes the place of one of the same build
+without; one without never takes the place of one with.
 
-**Remove** deletes the release and its files, recorded in Activity. It is off while a copy is
-drawn by it, its tooltip naming which. A release that no copy is drawn by raises an
-alert to admins, so they remove it, or keep it by dismissing the alert.
+**Upload Release…** adds a release from its files: its bundle and its attestation, as the
+release's page on GitHub holds them, checked exactly as a download is; or, **Without
+attestation**, a build's bundle alone. It draws every copy whose server runs its build.
+
+The trash button removes the release and its files, recorded in Activity. It is off while a copy
+is drawn by it. A release that no copy is drawn by raises an alert to admins, so they remove it,
+or keep it by dismissing the alert.
+
+## Build {#build-id}
+
+A release's build, by the first 8 digits of its id: the SHA-256 of what it was built from, its
+source commit, its lock file and its pages. Every architecture's build of one release has the
+same id, so servers on different machines match.
+
+## Download the releases linked servers need {#download-the-releases-linked-servers-need}
+
+On by default. Courier fetches from GitHub the published release a linked server runs, when
+none here draws its copy, and this server checks it against its signatures before it shows the
+copy: Courier only carries the files, and GitHub learns only the version asked for. Off, only
+uploads draw the copies of linked servers on other releases than this one.
 
 ## Shared from here {#outgoing}
 

@@ -59,7 +59,8 @@ import { headState, isTicked, NONE, tick, tickAll, tickMany } from './selection.
  *   edit?: { draw: (row: R) => any, keep: (row: R) => void, drop: (row: R) => void,
  *     can?: (row: R) => boolean, error?: (row: R) => string | null },
  *   tools?: (row: R) => Tool[], headTools?: Tool[], totalTools?: (row: R) => Tool[],
- *   help?: string, hideable?: boolean, filter?: import('./filtering.js').FilterDef }} Column
+ *   help?: string, hideable?: boolean, resizable?: boolean,
+ *   filter?: import('./filtering.js').FilterDef }} Column
  */
 /** @typedef {import('./arrange.js').Tool} Tool */
 
@@ -286,6 +287,7 @@ export function Grid(p) {
         minSize: c.min ?? 60,
         enableSorting: !!c.sortable,
         enableHiding: c.hideable !== false,
+        enableResizing: c.resizable !== false,
         spanRows: c.spanRows,
         spanColumns: c.spanColumns
           ? (/** @type {any} */ x) => /** @type {any} */ (c.spanColumns)(x.row.original)

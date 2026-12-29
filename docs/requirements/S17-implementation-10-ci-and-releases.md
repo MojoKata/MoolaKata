@@ -63,10 +63,17 @@
        wheel with its pages, every dependency's wheel and the lock file, attested as the
        images are, so a worker is installed from GitHub alone. The bundle is built from the
        same checkout as the server's image, by the Dockerfile's `bundle` stage, and the same
-       inputs make the same bytes; the SHA-256 of its manifest, which names each wheel by its
-       hash, is its **build digest**, which the image records as its own (`web/BUILD`) and
-       names to linked servers beside its version (S11.10.2), and the run checks that the
-       image's digest is its bundle's before anything is pushed. On a pull request that touches what goes into the images, it builds and
+       inputs make the same bytes. The release's **build id** is the SHA-256 of its inputs,
+       the same on every architecture: its source commit (the workflow's checkout, passed to
+       the Dockerfile as `SOURCE_COMMIT`), its lock file and its pages. Every architecture's
+       bundle manifest names it, with the commit, and the image records it as its own
+       (`web/BUILD`) and names it to linked servers beside its version (S11.10.2). A bundle
+       holds all of its inputs but the commit, so a server works the id out again as it
+       installs one and refuses a bundle that claims another. The run checks that each
+       image's id is its bundle's before anything is pushed, and that both architectures'
+       bundles name one id before they are attested. A build of the Dockerfile from a
+       checkout, outside the workflow, works its id out the same way, from the commit given
+       it, or none. On a pull request that touches what goes into the images, it builds and
        smoke-runs both and pushes nothing, with the same shortcut as `check` (S17.10.1) among
        its own runs: each passing pull-request run keeps the tree it built as its
        `tested-tree` artifact, and a first job looks for this run's tree among the passing

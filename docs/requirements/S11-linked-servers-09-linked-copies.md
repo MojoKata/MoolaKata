@@ -141,7 +141,7 @@
       5. A copy shows its sync state from the main database: *synced 5 minutes ago · 12
          changes waiting · locked*, or at the cap *synced 2 days ago · inbox full:* and each
          step still missing, the unlock first, each dropping once it is done (*inbox full:
-         waiting for an unlock, and allow downloads or upload version 1.6 in Settings ›
+         waiting for an unlock, and turn on downloads or upload version 1.6 in Settings ›
          Linked Servers*; for a download that failed, *inbox full: it could not be fetched:
          Courier is not paired; upload version 1.6 in Settings › Linked Servers*; S11.10.4,
          S12.10.6), or, for an unlocked copy whose release is ready, *… · inbox full: its

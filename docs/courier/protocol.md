@@ -455,7 +455,7 @@ reaches nothing.
 
 #### 4.7.4 A release's files
 
-For a link whose admin allowed downloads (S11.10.2.1), the server asks for the release its source
+While the server's downloads are on (S11.10.2.1), the server asks for the release a copy's source
 runs: `POST /courier/v1/release` with `{version, arch}`, the version a published release's
 (`MAJOR.MINOR.PATCH`) and the architecture `amd64` or `arm64`. Courier reaches GitHub's hosts
 alone: `api.github.com`, `github.com`, and those GitHub sends a release's file on to

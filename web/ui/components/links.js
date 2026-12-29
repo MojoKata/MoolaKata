@@ -21,11 +21,14 @@ import {
   FormError,
   Input,
   KEPT_FIRST,
+  SwitchRow,
   TypedInput,
 } from '../kit/fields.js';
 import { Failed, Loading } from '../kit/bits.js';
 import { Icon } from '../kit/icon.js';
+import { openMenu } from '../kit/menu.js';
 import { toast } from '../kit/toast.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 import { DraftForm } from './draft-form.js';
 import { saveSetting, useSettingsDraft } from './settings-draft.js';
 import { Action, Attention, Empty, StatePill } from '../kit/state.js';
@@ -98,9 +101,9 @@ const linkName = (l) => l.peerName || l.householdName || 'Invitation';
  * The linked servers (S11.1, S11.7), on the grid (S12.20, #932): each server, its link's state
  * and last exchange, and its actions.
  * @param {any[]} rows @param {import('../kit/formats.js').Fmt} fmt @param {any} act
- * @param {(l: any) => void} pause
+ * @param {(l: any) => void} pause @param {(l: any, id: string) => void} pick
  */
-const linkColumns = (rows, fmt, act, pause) => [
+const linkColumns = (rows, fmt, act, pause, pick) => [
   {
     id: 'server',
     header: 'Server',
@@ -119,9 +122,11 @@ const linkColumns = (rows, fmt, act, pause) => [
             ? html`<div class="small">${l.householdName}</div>`
             : null}<div class="small dim">${l.address || ''}${l.fingerprint
             ? html`${' '}· <code>${l.fingerprint}</code>`
-            : ''}${l.peerVersion ? ` · version ${l.peerVersion}` : ''}${l.peerProtocol
-            ? ` · protocol ${l.peerProtocol}`
-            : ''}${l.certificate
+            : ''}${l.peerVersion
+            ? html`${' '}· version ${l.peerVersion}${
+              l.release ? html`${' '}<${ReleaseMark} l=${l} fmt=${fmt} pick=${pick} />` : ''
+            }`
+            : ''}${l.peerProtocol ? ` · protocol ${l.peerProtocol}` : ''}${l.certificate
             ? html`${' '}· certificate <code>${l.certificate}</code>`
             : ''}</div></div>
         </div>
@@ -245,49 +250,84 @@ function inboxFullWhy(l) {
 }
 
 /**
- * The source's release, which draws its copy here (S11.7.3, S11.10): *ready*, or *can't show
- * yet* with why in its tooltip, Allow Downloads while downloads aren't allowed (S11.10.2.1),
- * Upload Release… while it can't run here (S11.10.2.2), a **dev** pill for a copy an unattested
+ * What follows a copy's release where it is named (S11.7.3): *(uploaded)* when an upload draws
+ * it, who uploaded it, or chose it, and when in its tooltip; *(missing)* when nothing here draws
+ * it and it cannot be fetched, a dropdown of the uploads that copy may use and Releases…; nothing
+ * for a download or this server's own release.
+ * @param {{ l: any, fmt: import('../kit/formats.js').Fmt, pick: (l: any, id: string) => void }} p
+ */
+function ReleaseMark({ l, fmt, pick }) {
+  const r = l.release;
+  if (r.mark === 'uploaded') {
+    const why = r.pickedBy
+      ? `Chosen by ${r.pickedBy} on ${fmt.day(r.pickedAt)}`
+      : `Uploaded by ${r.uploadedBy} on ${fmt.day(r.uploadedAt)}`;
+    return html`<span class="dim" data-help="release-mark" data-tip=${why}>(uploaded)</span>`;
+  }
+  if (r.mark !== 'missing') return '';
+  const items = () => [
+    ...(r.choices.length
+      ? r.choices.map((/** @type {any} */ x) => ({
+        label: `${x.release} · build ${x.build}${x.attested ? ' · attested' : ''}`,
+        why: `Uploaded by ${x.by} on ${fmt.day(x.at)}`,
+        onSelect: () => pick(l, x.id),
+      }))
+      : [{ label: 'No uploads of this release yet', disabled: true }]),
+    { divider: true },
+    { label: 'Releases…', onSelect: toReleases },
+  ];
+  return html`
+    <button type="button" class="link-btn" data-help="release-mark" aria-haspopup="menu"
+      data-tip=${r.noArch || 'Nothing here draws it: choose an upload, or open Releases'}
+      onClick=${(/** @type {MouseEvent} */ e) => {
+        // Its click is its own, as a grid tool's is: the cell taking the focus would close it.
+        e.stopPropagation();
+        openMenu(e, items, { label: `Releases for ${l.peerName}` });
+      }}>(missing)</button>
+  `;
+}
+
+/** The Releases card, brought into view and its Upload Release… given the focus (S11.7.5). */
+function toReleases() {
+  const card = document.getElementById('releases');
+  card?.scrollIntoView({ block: 'start' });
+  /** @type {HTMLElement | null | undefined} */ (card?.querySelector('[data-upload]'))?.focus();
+}
+
+/**
+ * The source's release, which draws its copy here (S11.7.3, S11.10): its version and mark,
+ * *ready*, or *can't show yet* with why in its tooltip, a **dev** pill for a copy an unattested
  * build an admin uploaded draws (S11.10.2.3), and the notice asking the source to update a
  * release more than 12 months old (S11.10.5).
- * @param {any} l @param {any} act @param {import('../kit/formats.js').Fmt} fmt
- * @param {() => void} reload
+ * @param {any} l @param {import('../kit/formats.js').Fmt} fmt
+ * @param {(l: any, id: string) => void} pick
  */
-function releaseLine(l, act, fmt, reload) {
+function releaseLine(l, fmt, pick) {
   const c = l.linkedCopy;
   if (!c.release) return '';
   const ready = c.releaseState === 'ready';
   const why = ready
     ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
-    : c.releaseState === 'no-consent'
-    ? `This server needs the release ${l.peerName} runs to show its copy: allow downloads to fetch it from GitHub through Courier, or upload it.`
     : `${c.releaseMissing[0].toUpperCase()}${
       c.releaseMissing.slice(1)
     }: the copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
-  const upload = () =>
-    openDialog(UploadRelease, { link: l }).then((/** @type {any} */ x) => x && reload());
-  return html`<div class="small" style="margin-top:4px" data-help="its-release">Version ${c.release}${' '}
-    <${StatePill} tone=${ready ? 'ok' : 'warn'} why=${why}>${
-    ready ? 'ready' : 'cannot show yet'
-  }</${StatePill}>${
-    c.devBuild
-      ? html`
-        <span data-help="dev-build"><${StatePill} tone="warn" why=${devBuildWhy(
-          c.devBuild,
-          c.release,
-          fmt,
-        )}>dev</${StatePill}></span>
-      `
-      : ''
-  }${c.releaseNotice ? html`<div data-help="old-release">${c.releaseNotice}</div>` : ''}${
-    ready ? '' : html`
-      <div class="toolbar mt"
-        style=${{ gap: '6px' }}>${c.releaseState === 'no-consent'
-          ? html`<button class="btn sm" onClick=${() =>
-            act.run(l, 'downloads').catch(() => {})}>Allow Downloads</button>`
-          : ''}<button class="btn sm" onClick=${upload}>Upload Release…</button></div>
-    `
-  }</div>`;
+  const mark = l.release ? html`<${ReleaseMark} l=${l} fmt=${fmt} pick=${pick} />` : null;
+  const dev = c.devBuild
+    ? html`<span data-help="dev-build"><${StatePill} tone="warn"
+      why=${devBuildWhy(c.devBuild, c.release, fmt)}>dev</${StatePill}></span>`
+    : null;
+  const notice = c.releaseNotice
+    ? html`<div data-help="old-release">${c.releaseNotice}</div>`
+    : null;
+  return html`
+    <div class="small" style="margin-top:4px"
+      data-help="its-release">Version ${c
+        .release}${mark ? ' ' : ''}${mark} <${StatePill} tone=${ready
+        ? 'ok'
+        : 'warn'} why=${why}>${ready ? 'ready' : 'cannot show yet'}</${StatePill}>${dev
+        ? ' '
+        : ''}${dev}${notice}</div>
+  `;
 }
 
 /**
@@ -305,10 +345,12 @@ export function devBuildWhy(d, version, fmt) {
 
 /**
  * The linked copies (S11.7, S11.9), on the grid (S12.20, #932): each copy's size, the changes
- * waiting, its access key and lock, and Create Access Key, Lock Now and Reset Copy.
+ * waiting, its access key and lock, and its row actions, Create Access Key, Lock Now and Reset
+ * Copy, each shown off with why while it cannot be done.
  * @param {import('../kit/formats.js').Fmt} fmt @param {any} act @param {() => void} reload
+ * @param {(l: any, id: string) => void} pick
  */
-const copyColumns = (fmt, act, reload) => [
+const copyColumns = (fmt, act, reload, pick) => [
   {
     id: 'link',
     header: 'Link',
@@ -323,7 +365,7 @@ const copyColumns = (fmt, act, reload) => [
             .linkedCopy.items === 1
           ? ''
           : 's'
-      } shared</div>${releaseLine(l, act, fmt, reload)}</div>`,
+      } shared</div>${releaseLine(l, fmt, pick)}</div>`,
   },
   {
     id: 'copy',
@@ -407,37 +449,40 @@ const copyColumns = (fmt, act, reload) => [
       }</div>`;
     },
   },
-  {
-    id: 'actions',
-    header: '',
-    width: 260,
-    num: true,
-    cell: (/** @type {any} */ l) => {
-      const c = l.linkedCopy;
-      return html`<span style=${{ whiteSpace: 'nowrap' }}>${
-        !c.keyMadeAt
-          ? html`<button class="btn sm primary" onClick=${() =>
-            openDialog(CopyKey, { link: l }).then((made) => {
-              if (made) toast(`Access key made · pulling from ${l.peerName}`);
-              reload();
-            })}>Create Access Key</button>`
-          : html`
-            ${c.unlocked
-              ? html`
-                <button class="btn sm" disabled=${act.busy} onClick=${() =>
-                  act.run(l, 'lock').catch(() => {})}>Lock Now</button>
-              `
-              : null}<button class="btn sm danger" disabled=${act.busy}
-              onClick=${async () => {
-                if (
-                  !(await confirmAction({ title: 'Reset This Copy?' }))
-                ) return;
-                act.run(l, 'reset-copy').catch(() => {});
-              }}>Reset Copy</button>
-          `
-      }</span>`;
-    },
-  },
+  rowActions(3, (/** @type {any} */ l) => {
+    const c = l.linkedCopy;
+    return [
+      {
+        glyph: 'key',
+        tip: 'Create Access Key',
+        disabled: !!c.keyMadeAt,
+        why: 'Its access key is made: Reset Copy makes a new one',
+        onClick: () =>
+          openDialog(CopyKey, { link: l }).then((made) => {
+            if (made) toast(`Access key made · pulling from ${l.peerName}`);
+            reload();
+          }),
+      },
+      {
+        glyph: 'lock',
+        tip: 'Lock Now',
+        disabled: !c.unlocked || act.busy,
+        why: c.unlocked ? 'Locking…' : 'The copy is locked',
+        onClick: () => act.run(l, 'lock').catch(() => {}),
+      },
+      {
+        glyph: 'reset',
+        tip: 'Reset Copy',
+        cls: 'row-tool tone-deny',
+        disabled: !c.keyMadeAt || act.busy,
+        why: c.keyMadeAt ? 'Resetting…' : 'The copy has no access key yet',
+        onClick: async () => {
+          if (!(await confirmAction({ title: 'Reset This Copy?' }))) return;
+          act.run(l, 'reset-copy').catch(() => {});
+        },
+      },
+    ];
+  }),
 ];
 
 export function LinksSection() {
@@ -473,6 +518,14 @@ export function LinksSection() {
   });
   const pause = (/** @type {any} */ l) =>
     openDialog(PauseDialog, { link: l }).then((x) => x && res.reload());
+  // A copy's release chosen from its (missing) dropdown (S11.7.3, S11.10.2).
+  const picking = useSubmit(async (/** @type {any} */ l, /** @type {string} */ id) => {
+    await api.post(`/settings/links/${l.id}/release-pick`, { releaseId: id });
+    toast(`Chosen for the copy from ${l.peerName}`);
+    res.reload();
+  });
+  const pick = (/** @type {any} */ l, /** @type {string} */ id) =>
+    picking.run(l, id).catch(() => {});
   // Lock Now and Reset Copy, the password asked for again when the server wants it (S13.7.2).
   // A reset shows the new words at once, in Create Access Key's dialog (S11.9.8), which
   // makes the key as it opens: closed before they show, Create Access Key makes one.
@@ -480,11 +533,6 @@ export function LinksSection() {
     const out = await withReauth(() => api.post(`/settings/links/${l.id}/${what}`));
     if (what === 'lock') {
       toast('Locked');
-      res.reload();
-      return;
-    }
-    if (what === 'downloads') {
-      toast(`Downloads allowed for ${l.peerName}: fetching version ${l.linkedCopy.release}`);
       res.reload();
       return;
     }
@@ -564,7 +612,7 @@ export function LinksSection() {
         ? html`
           <${ListGrid} label="Linked servers" name="linked-servers" rows=${live}
             rowKey=${(/** @type {any} */ l) => l.id} empty="No links yet"
-            columns=${linkColumns(live, fmt, act, pause)} />
+            columns=${linkColumns(live, fmt, act, pause, pick)} />
         `
         : html`<${Empty}>No links yet</${Empty}>`}
       ${ended.length
@@ -574,7 +622,7 @@ export function LinksSection() {
           ).join(', ')
         }.</p>`
         : null}
-      <${FormError} error=${act.error} />
+      <${FormError} error=${act.error || picking.error} />
     </div>
     ${copies(
       live,
@@ -589,8 +637,9 @@ export function LinksSection() {
         commitRelease,
       ],
       fmt,
+      pick,
     )}
-    <${Releases} fmt=${fmt} links=${v.links} />
+    <${Releases} fmt=${fmt} links=${v.links} settings=${s} reload=${res.reload} />
     ${live.filter((/** @type {any} */ l) => l.outgoing.length).map((/** @type {any} */ l) =>
       html`<div class="card mt"><h3 data-help="outgoing">Shared from Here with ${l.peerName}</h3>
         ${
@@ -782,8 +831,9 @@ function SyncProgress({ l }) {
  * @param {any} release @param {[string | null, (v: string | null) => void,
  *   (v: string, ok: boolean) => void]} typed what is typed in the release's field until it
  * is saved, and its commit @param {import('../kit/formats.js').Fmt} fmt
+ * @param {(l: any, id: string) => void} pick
  */
-function copies(live, values, reload, act, release, typed, fmt) {
+function copies(live, values, reload, act, release, typed, fmt, pick) {
   const [releaseShown, setRelease, commit] = typed;
   const rows = live.filter((l) => l.linkedCopy);
   return html`
@@ -793,7 +843,7 @@ function copies(live, values, reload, act, release, typed, fmt) {
         ? html`
           <${ListGrid} label="Linked copies" name="linked-copies" rows=${rows}
             rowKey=${(/** @type {any} */ l) => l.id} empty="No linked copies yet"
-            columns=${copyColumns(fmt, act, reload)} />
+            columns=${copyColumns(fmt, act, reload, pick)} />
         `
         : html`<${Empty}>No linked copies yet</${Empty}>`}
       <${Field} label="Release linked keys after" id="link-release">
@@ -808,20 +858,35 @@ function copies(live, values, reload, act, release, typed, fmt) {
 
 /**
  * Releases (S11.7.5, S11.10.2): the repository of releases the copies are drawn by, one row
- * per entry, its values at rest; Remove shown off, with why, while a copy is drawn by it.
- * @param {{ fmt: import('../kit/formats.js').Fmt, links: any[] }} p
+ * per entry, its values at rest; Remove shown off, with why, while a copy is drawn by it;
+ * Upload Release…, into the repository; and the switch for downloads (S11.10.2.1), saved at
+ * once.
+ * @param {{ fmt: import('../kit/formats.js').Fmt, links: any[], settings: any,
+ *   reload: () => void }} p
  */
-function Releases({ fmt, links }) {
+function Releases({ fmt, links, settings, reload }) {
   const res = useApi('/settings/releases', {}, ['task']);
   const remove = useSubmit(async (/** @type {any} */ r) => {
     await api.del(`/settings/releases/${r.id}`, r.version);
     toast(`Removed version ${r.release}`);
     res.reload();
   });
-  // A link's upload or download changes what it draws: read again once the links say so,
+  const downloads = useSubmit(async (/** @type {boolean} */ on) => {
+    await saveSetting(settings.data, 'linkDownloads', on);
+    toast(on ? 'Downloads on' : 'Downloads off');
+    settings.reload();
+    reload();
+  });
+  const upload = () =>
+    openDialog(UploadRelease, {}).then((/** @type {any} */ x) => {
+      if (!x) return;
+      res.reload();
+      reload();
+    });
+  // A copy's download or choice changes what it draws: read again once the links say so,
   // not at the first draw, which has just read it.
   const seen = links.map((/** @type {any} */ l) =>
-    `${l.linkedCopy?.release}:${l.linkedCopy?.releaseState}:${!!l.linkedCopy?.devBuild}`
+    `${l.linkedCopy?.release}:${l.linkedCopy?.releaseState}:${l.release?.mark}`
   ).join(' ');
   const shown = useRef(seen);
   useEffect(() => {
@@ -832,9 +897,11 @@ function Releases({ fmt, links }) {
   if (res.error) return html`<${Failed} error=${res.error} />`;
   const rows = /** @type {any} */ (res.data)?.items;
   if (!rows) return html`<${Loading} />`;
+  const on = settings.data?.values?.linkDownloads ?? true;
   return html`
-    <div class="card mt">
-      <h3 data-help="releases">Releases</h3>
+    <div class="card mt" id="releases">
+      <h3 data-help="releases">Releases<span class="spacer"></span><button class="btn"
+        data-upload onClick=${upload}><${Icon} name="upload" /> Upload Release…</button></h3>
       ${rows.length
         ? html`
           <${ListGrid} label="Releases" name="releases" rows=${rows}
@@ -842,38 +909,41 @@ function Releases({ fmt, links }) {
             columns=${releaseColumns(fmt, remove)} />
         `
         : html`<${Empty}>No releases here yet</${Empty}>`}
-      <${FormError} error=${remove.error} />
+      <${SwitchRow}
+        label="Download the releases linked servers need" on=${on}
+        disabled=${downloads.busy} onChange=${(/** @type {boolean} */ x) =>
+          downloads.run(x).catch(() => {})} />
+      <${FormError} error=${remove.error || downloads.error} />
     </div>
   `;
 }
 
+// Why Remove is off on a release a copy is drawn by (S11.7.5).
+const IN_USE = 'Cannot be removed while in use by linked servers';
+
 /**
- * The Releases grid's columns (S11.7.5): Version, Architecture, Attested, From, When, Links
- * and Remove.
+ * The Releases grid's columns (S11.7.5): Version, with its build's short id, Attested, From,
+ * When, Links, and Remove, its row action.
  * @param {import('../kit/formats.js').Fmt} fmt @param {any} remove
  */
 const releaseColumns = (fmt, remove) => [
   {
     id: 'version',
     header: 'Version',
-    width: 140,
+    width: 130,
     grow: true,
     sortable: true,
     value: (/** @type {any} */ r) => r.release,
     filter: { kind: 'text', value: (/** @type {any} */ r) => r.release },
-    cell: (/** @type {any} */ r) => html`<b>${r.release}</b>`,
-  },
-  {
-    id: 'arch',
-    header: 'Architecture',
-    width: 120,
-    value: (/** @type {any} */ r) => r.arch,
-    cell: (/** @type {any} */ r) => html`<span class="small">${r.arch}</span>`,
+    cell: (/** @type {any} */ r) =>
+      html`<div><b>${r.release}</b><div class="small dim" data-help="build-id">build <code>${
+        r.build.slice(0, 8)
+      }</code></div></div>`,
   },
   {
     id: 'attested',
     header: 'Attested',
-    width: 110,
+    width: 96,
     filter: { kind: 'bool', value: (/** @type {any} */ r) => r.attested },
     cell: (/** @type {any} */ r) =>
       r.attested
@@ -885,17 +955,20 @@ const releaseColumns = (fmt, remove) => [
   {
     id: 'from',
     header: 'From',
-    width: 160,
-    value: (/** @type {any} */ r) => r.by || '',
+    width: 100,
+    sortable: true,
+    value: (/** @type {any} */ r) => (r.source === 'upload' ? r.by : 'GitHub'),
+    filter: {
+      kind: 'text',
+      value: (/** @type {any} */ r) => (r.source === 'upload' ? r.by : 'GitHub'),
+    },
     cell: (/** @type {any} */ r) =>
-      html`<span class="small">${
-        r.source === 'upload' ? `Uploaded by ${r.by}` : 'Downloaded'
-      }</span>`,
+      html`<span class="small">${r.source === 'upload' ? r.by : 'GitHub'}</span>`,
   },
   {
     id: 'at',
     header: 'When',
-    width: 120,
+    width: 84,
     sortable: true,
     value: (/** @type {any} */ r) => r.at,
     cell: (/** @type {any} */ r) => html`<span class="small">${fmt.day(r.at)}</span>`,
@@ -903,7 +976,7 @@ const releaseColumns = (fmt, remove) => [
   {
     id: 'links',
     header: 'Links',
-    width: 90,
+    width: 64,
     num: true,
     sortable: true,
     value: (/** @type {any} */ r) => r.links.length,
@@ -914,23 +987,17 @@ const releaseColumns = (fmt, remove) => [
         }`}>${r.links.length}</span>`
         : html`<span class="small dim">0</span>`,
   },
-  {
-    id: 'actions',
-    header: '',
-    width: 110,
-    num: true,
-    cell: (/** @type {any} */ r) =>
-      html`<${Action} class="btn sm danger" why=${
-        r.links.length
-          ? `The copy from ${r.links.join(', ')} is drawn by it`
-          : remove.busy
-          ? 'Removing…'
-          : null
-      } onClick=${async () => {
-        if (!(await confirmAction({ title: 'Remove This Release?' }))) return;
-        remove.run(r).catch(() => {});
-      }}>Remove</${Action}>`,
-  },
+  rowActions(1, (/** @type {any} */ r) => [{
+    glyph: 'trash',
+    tip: `Remove version ${r.release}`,
+    cls: 'row-tool tone-deny',
+    disabled: !!r.links.length || remove.busy,
+    why: r.links.length ? IN_USE : 'Removing…',
+    onClick: async () => {
+      if (!(await confirmAction({ title: 'Remove This Release?' }))) return;
+      remove.run(r).catch(() => {});
+    },
+  }]),
 ];
 
 /** Create the access key (S11.9.2.1): the 12 words, shown once. */
@@ -1037,19 +1104,18 @@ export async function manifestOf(file) {
 }
 
 /**
- * Upload Release… (S11.7.4, S11.10.2.2): the release the source runs, its Bundle and its
- * Attestation, checked exactly as a download is; or, ticked, a build without attestation, of
- * any version, whose confirmation comes at Upload and then the password again (S11.10.2.3). A
- * refusal shows at the file it is about.
- * @param {{ close: (v?: any) => void, link: any }} p
+ * Upload Release… (S11.7.5, S11.10.2.2): a release's Bundle and its Attestation, checked exactly
+ * as a download is; or, ticked, a build without attestation, of any version, whose confirmation
+ * comes at Upload and then the password again (S11.10.2.3); stored in the repository of
+ * releases, where it draws every copy whose source runs its build. A refusal shows at the file
+ * it is about.
+ * @param {{ close: (v?: any) => void }} p
  */
-function UploadRelease({ close, link }) {
+function UploadRelease({ close }) {
   useDialogGuide('dialog-upload-release');
   const [bundle, setBundle] = useState(/** @type {File | null} */ (null));
   const [proof, setProof] = useState(/** @type {File | null} */ (null));
-  const [dev, setDev] = useState(
-    ['unpublished', 'other-build'].includes(link.linkedCopy.releaseState),
-  );
+  const [dev, setDev] = useState(false);
   const go = useSubmit(async () => {
     if (dev) {
       const manifest = bundle && (await manifestOf(bundle));
@@ -1057,16 +1123,17 @@ function UploadRelease({ close, link }) {
     }
     const attestation = !dev && proof ? await proof.text() : null;
     const started = await withReauth(() =>
-      api.post(`/settings/links/${link.id}/release-uploads`, { unattested: dev, attestation })
+      api.post('/settings/releases/uploads', { unattested: dev, attestation })
     );
     const out = await send(
-      `/settings/links/${link.id}/release-uploads/${started.id}/bundle`,
+      `/settings/releases/uploads/${started.id}/bundle`,
       /** @type {File} */ (bundle),
     );
+    const drawn = out.links.length ? `: it draws the copy from ${out.links.join(', ')}` : '';
     toast(
       dev
-        ? `Uploaded without attestation: the copy from ${link.peerName} is drawn by it`
-        : `Checked against its attestation and installed: the copy from ${link.peerName} is ready`,
+        ? `Version ${out.release} uploaded without attestation${drawn}`
+        : `Version ${out.release} checked against its attestation and installed${drawn}`,
     );
     close(out);
   });
@@ -1082,9 +1149,6 @@ function UploadRelease({ close, link }) {
             ? 'Uploading…'
             : 'Upload'}</${Action}>
       `}>
-      <div class="list-item"
-        style=${{ marginBottom: '12px' }}><span class="grow dim">${link
-          .peerName} runs</span>version ${link.linkedCopy.release}</div>
       <${Field} label="Bundle" id="release-bundle" error=${errAt(go.error, 'bundle')}>
         <input class="in" type="file" accept=".tar" onChange=${file(setBundle)} />
         </${Field}>
