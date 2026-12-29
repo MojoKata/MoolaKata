@@ -118,6 +118,8 @@ def test_prune_by_category_asks_the_password_again(page):
     # With no deleted receipts, the dialog offers none.
     figures(page, deleted={"files": 0, "bytes": 0})
     visit(page, "/ui/settings/storage")
+    # Its figures drawn again first, so a page that draws others says what it drew instead.
+    expect(page.locator(".content")).to_contain_text("Prune 3 Files (1.9 MB)")
     page.locator(CARD).get_by_role("button", name="Prune 3 Files (1.9 MB)").click()
     expect(dialog.get_by_role("checkbox", name="Deleted receipts")).to_have_count(0)
     dialog.get_by_role("button", name="Close").click()
