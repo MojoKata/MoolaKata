@@ -1,7 +1,6 @@
-"""Courier's templates, read from the checkout for the server's tests (requirements S19.7.3.4).
-The server holds none of an email's words: its image has no copy of them. Its tests hold every
-email it makes to Courier's own check (conftest's `_emails_held_to_couriers_check`), and read
-what an email in the outbox says as Courier would write it."""
+"""Courier's words, read from the checkout for the server's tests (requirements S19.7.3.4): the
+server holds none of them, its image has no copy of them. The tests read what an email in the
+outbox says as Courier would write it."""
 
 import functools
 import importlib.util
@@ -21,11 +20,6 @@ def templates() -> ModuleType:
     sys.modules[name] = module  # its dataclasses look their module up by name
     spec.loader.exec_module(module)
     return module
-
-
-def check(template: str, values, address: str | None) -> dict:
-    """Courier's own check of an email's values, as `mail.check` in the tests."""
-    return templates().check(template, values, address)
 
 
 def subject(w) -> str:

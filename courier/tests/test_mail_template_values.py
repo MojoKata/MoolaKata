@@ -327,3 +327,58 @@ def test_a_value_is_escaped_into_the_html_and_never_read_as_markup():
 def test_a_link_is_at_the_servers_address_or_under_it(link, ok):
     assert T.at(link, "https://money.example.lan/") is ok
     assert T.at(link, None) is False
+
+
+class _Read(dict):
+    """Values that keep which keys the words read."""
+
+    def __init__(self, values: dict, read: set, at: str = "") -> None:
+        super().__init__(values)
+        self.read, self.at = read, at
+
+    def __getitem__(self, key):
+        self.read.add(self.at + key)
+        v = super().__getitem__(key)
+        if isinstance(v, list):
+            return [_Read(e, self.read, f"{self.at}{key}.") if isinstance(e, dict) else e
+                    for e in v]  # fmt: skip
+        return v
+
+    def get(self, key, default=None):
+        if key not in self:
+            self.read.add(self.at + key)
+            return default
+        return self[key]
+
+
+def _declared(kinds: dict, at: str = "") -> set[str]:
+    out = set()
+    for k, kind in kinds.items():
+        out.add(at + k)
+        if isinstance(kind, T.Items):
+            out |= _declared(kind.fields, f"{at}{k}.")
+    return out
+
+
+def test_the_schema_and_the_words_are_one_list_of_templates():
+    """S19.7.3.4: every template the schema declares has its words, and none more."""
+    assert set(T.SCHEMA) == set(T.TEMPLATES) and len(T.SCHEMA) == 18
+    for name, spec in T.SCHEMA.items():
+        assert T.TEMPLATES[name].kind == spec["kind"]
+        assert set(T.TEMPLATES[name].values) == set(spec["values"])
+
+
+@pytest.mark.parametrize("name", sorted(T.TEMPLATES))
+def test_each_templates_words_read_the_keys_its_schema_declares_and_no_other(name):
+    """S19.7.3.4: the words use only the keys the schema declares, and every one of them, a
+    list's entries' fields too (a link that may be null read whether or not it is)."""
+    kinds = T.TEMPLATES[name].values
+    read: set[str] = set()
+    values = good(name)
+    T.TEMPLATES[name].make(_Read(T.check(name, values, ADDRESS), read))
+    assert read == _declared(kinds), name
+
+
+def test_a_schema_with_a_kind_of_its_own_is_refused():
+    with pytest.raises(ValueError, match="no value kind 'shade'"):
+        T.kind_of({"kind": "shade"})

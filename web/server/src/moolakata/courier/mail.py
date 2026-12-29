@@ -5,6 +5,8 @@ templates and its values; Courier's answer checked field by field before anythin
 The server speaks no SMTP itself (S13.5) and writes no email's words (S19.7.3)."""
 
 import datetime as dt
+import email
+import email.policy
 from dataclasses import dataclass
 from email.utils import format_datetime
 
@@ -95,7 +97,8 @@ def body(email_id: str, smtp, to: str, template: str, values: dict, queued_at: d
     """The `mail` call (courier/protocol.md §4.7.3): the SMTP server as Settings › Email has it,
     the server's address and its most emails a day, and the email as its template and values,
     its From the section's, its `Message-ID` its outbox row's id and its date when it was
-    queued."""
+    queued. With no host set, the host and the rest of the SMTP server's are null: the email is
+    written and answered, sent nowhere (S19.7.3.4)."""
     return {
         "id": email_id,
         "host": smtp.host,
@@ -133,7 +136,7 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
         # needs-credential, sign-in-needs-tls, a failure of Courier's own: about the settings
         # or Courier, so each email is tried again, and the rest wait for the next run.
         return Answer("try-again", None, why, every=True)
-    result = out.get("result")
+    result = out.get("status")
     if out.get("id") != call_body["id"] or result not in RESULTS:
         raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
     reply, why = _text(out.get("reply")), _text(out.get("why"))
@@ -146,46 +149,32 @@ def send(srv, where: Peer, call_body: dict) -> Answer:
     )
 
 
-@dataclass(frozen=True)
-class Rendered:
-    """An email as Courier wrote it from its template, sent nowhere (S19.7.3.4)."""
-
-    subject: str
-    text: str
-    html: str
+EML_MOST = 2 * 1024 * 1024  # a message whole is at most 1 MB as sent (S19.7.3), its text longer
 
 
-RENDERED_MOST = 1024 * 1024  # a message whole is at most 1 MB (S19.7.3)
-
-
-def render(srv, where: Peer, email_id: str, address: str | None, template: str,
-           values: dict) -> Rendered:  # fmt: skip
-    """With no SMTP host set, one email written by Courier from its template and answered, for
-    the server's mail folder (S16.2, S19.7.3.4): `mail` with no host, which Courier sends
-    nowhere. Away when Courier cannot take it now; CourierError for its refusal of the email,
-    which no try changes."""
+def write(srv, where: Peer, call_body: dict) -> str:
+    """With no SMTP host set, one kept email written by Courier and answered whole, RFC 5322,
+    for the outbox to keep and Open to show (S16.2, S19.7.3.4): the `mail` call with no host,
+    which Courier sends nowhere. Away when Courier cannot take it now; CourierError for its
+    refusal of the email, which no try changes."""
     try:
-        out, _ = call(
-            srv,
-            where,
-            "mail",
-            {"id": email_id, "host": None, "address": address,
-             "message": {"template": template, "values": values}},
-        )  # fmt: skip
+        out, _ = call(srv, where, "mail", call_body)
     except CourierError as e:
         if e.code in AWAY:
             raise Away(e.code, (e.message or e.code).rstrip(".")) from None
         raise
-    parts = [out.get(k) for k in ("subject", "text", "html")]
+    eml = out.get("eml")
     if (
-        out.get("id") != email_id
-        or out.get("result") != "rendered"
-        or not all(isinstance(p, str) for p in parts)
-        or "\n" in parts[0]
-        or sum(len(p) for p in parts) > RENDERED_MOST
+        out.get("id") != call_body["id"]
+        or out.get("status") != "rendered"
+        or not isinstance(eml, str)
+        or len(eml) > EML_MOST
     ):
         raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
-    return Rendered(*parts)
+    msg = email.message_from_string(eml, policy=email.policy.default)
+    if str(msg["To"] or "") != call_body["message"]["to"] or not msg["Subject"]:
+        raise Away("answer-invalid", "Courier's answer to an email is not one it gives")
+    return eml
 
 
 def capped(srv) -> None:

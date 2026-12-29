@@ -25,7 +25,6 @@ def test_a_dev_server_keeps_everything_it_writes_under_its_folder_and_listens_wh
         port=37375,
         dev=True,
         stubs=True,
-        mail_folder=tmp_path / "mail",
         cert_names=("box.lan",),
         socket_path=tmp_path / "run" / "sock",
     )
@@ -46,10 +45,9 @@ def test_with_no_folder_given_a_dev_server_and_its_peer_each_use_their_own_in_we
     config = main.dev_config(37373, stubs=False, peer=peer, listen="127.0.0.1")
     base = paths.WEB / folder
     assert config.name == name
-    assert (config.data_dir, config.backup_dir, config.mail_dir, config.socket_path) == (
+    assert (config.data_dir, config.backup_dir, config.socket_path) == (
         base / "data",
         base / "backups",
-        base / "mail",
         base / "run" / "sock",
     )
 
@@ -147,7 +145,6 @@ def test_a_dev_server_is_started_with_everything_its_command_line_says(tmp_path,
                 port=40001,
                 dev=True,
                 stubs=True,
-                mail_folder=base / "mail",
                 cert_names=("box.lan", "10.0.0.5"),
                 socket_path=base / "run" / "sock",
             ),

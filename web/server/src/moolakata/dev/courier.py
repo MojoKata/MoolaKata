@@ -2,7 +2,7 @@
 run beside the dev server as a process of its own on the loopback, its data beside the server's
 (`web/.dev/courier`), paired at the server's start through the folder the two share, as an
 install beside each other is (S19.5.2), so the screens and every later change's tests have one.
-Its mail is written to the server's mail folder, never sent (S19.10.2). The server stops it as
+It sends no email: it writes each one for the outbox to keep (S19.10.2). The server stops it as
 it stops."""
 
 import dataclasses
@@ -99,8 +99,6 @@ def _start(server) -> None:
         "MOOLAKATA_COURIER_SOCKET": str(sock),
         "MOOLAKATA_COURIER_PORT": str(port),
         "MOOLAKATA_COURIER_HOST": "127.0.0.1",
-        # Its mail goes to the server's mail folder, as dev mode's does, and none is sent.
-        "MOOLAKATA_COURIER_MAIL_DIR": str(server.config.mail_dir),
         # Its providers answer from the canned feeds, so dev mode calls no price source
         # (S19.10.2).
         "MOOLAKATA_COURIER_CANNED": "1",

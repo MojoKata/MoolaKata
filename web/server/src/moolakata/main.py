@@ -47,7 +47,6 @@ def dev_config(
         cert_names=hostnames,
         data_dir=base / "data",
         backup_dir=base / "backups",
-        mail_folder=base / "mail",
         socket_path=base / "run" / "sock",
         dev=True,
         stubs=stubs,

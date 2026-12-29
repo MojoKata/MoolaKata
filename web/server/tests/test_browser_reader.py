@@ -57,9 +57,10 @@ def reader(household):
     assert r.status_code == 200, r.text
     user = made(make(h.c, "User", displayName="Rita Reader", username="rita",
                      email="rita@home.lan", sex="female"))  # fmt: skip
-    written = h.c.get("/ui/api/settings/email/written").json()["items"]
-    [mail] = [m for m in written if "rita@home.lan" in m["to"]]
-    text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
+    written = [m for m in h.c.get("/ui/api/settings/email").json()["outbox"]
+               if m["state"] == "kept"]  # fmt: skip
+    [mail] = [m for m in written if "rita@home.lan" in m["recipient"]]
+    text = h.c.get(f"/ui/api/settings/email/outbox/{mail['id']}").json()["text"]
     token = re.search(r"https?://\S+#(\S+)", text).group(1)
     with httpx.Client(base_url=h.base, verify=False, headers={"Origin": h.base}) as anon:
         r = anon.post("/ui/api/invitations/accept", json={"token": token, "password": READER_PW})
@@ -662,8 +663,9 @@ def test_a_writer_of_a_shared_giving_plan_pays_from_its_owners_accounts(browser,
             made(remove(h.c, "Acct", gone, confirm=True))
 
 
-def test_a_group_and_a_written_email_open_from_their_tools(browser, household, reader):
-    """S12.19.5: Users › Groups and Settings › Email open from the pencil and the eye."""
+def test_a_group_and_a_kept_email_open_from_their_tools(browser, household, reader):
+    """S12.19.5: Users › Groups and Settings › Email's kept emails open from the pencil and the
+    eye (S19.7.3.4)."""
     h = household
     page, problems = signed_in(browser, h, "/ui/users", GROUPS)
     drawn_row(page, GROUPS, "Household").get_by_role("button", name="Edit Household").click()
@@ -671,8 +673,9 @@ def test_a_group_and_a_written_email_open_from_their_tools(browser, household, r
     press_in_dialog(page, "Escape")
     wait(page, ".dialog", problems, state="detached")
     page.goto(h.base + "/ui/settings/email")
-    eye = page.locator('[data-help="written-emails"] .row-tool').first
-    wait(page, '[data-help="written-emails"] .row-tool', problems)
+    outbox = "main .card:has(h3:text-is('Outbox')) .row-tool"
+    eye = page.locator(outbox).first
+    wait(page, outbox, problems)
     assert eye.get_attribute("aria-label").startswith("View ")
     eye.click()
     wait(page, ".dialog", problems)

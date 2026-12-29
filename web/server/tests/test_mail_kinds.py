@@ -1,19 +1,21 @@
 """Every email is one of MoolaKata Courier's templates, and the server holds none of their words
-(requirements S19.7.3.4): it knows each by its name and a short name of its kind, which Settings ›
-Email lists it by (S16.2), held here equal to Courier's names. What the server cannot check of an
-email without the words, each value's kind and limit, is held by its tests: the keys each place
-in its source sends, written out, are the template's (here), and every email a test makes is
-checked by Courier's own check (conftest). Courier's tests hold the words to the rules every
-message keeps (courier/tests/test_mail_template_values.py)."""
+(requirements S19.7.3.4): it checks every email where the code makes it against the templates
+without their words, `courier/moolakata_courier/mail_schema.json`, the one file of Courier's in
+its image, and lists each by its kind (S16.2). Held here: the keys each place in the server's
+source sends, written out, are the template's; the server's check and Courier's agree on every
+kind of value, each limit and each link; and neither the source nor the image reads the words.
+Courier's tests hold its words to the schema both ways (courier/tests/
+test_mail_template_values.py)."""
 
 import ast
 
 import pytest
 from courier_words import templates
 
-from moolakata import mail, paths, settings
+from moolakata import mail, mailcheck, paths, settings
 
 T = templates()
+ADDRESS = "https://money.example.lan"
 
 
 def sent_by_the_server() -> dict[str, set[frozenset[str]]]:
@@ -35,42 +37,98 @@ def sent_by_the_server() -> dict[str, set[frozenset[str]]]:
     return out
 
 
-def test_each_kind_is_one_of_couriers_templates_and_each_template_has_one():
-    assert set(mail.KINDS) == set(T.TEMPLATES)
-    assert len(mail.KINDS) == 18
-    names = list(mail.KINDS.values())
-    assert len(set(names)) == len(names), "each kind's name its own"
+def test_the_server_sends_each_template_with_its_keys_and_no_other():
+    sent = sent_by_the_server()
+    schema = mailcheck.templates()
+    assert set(sent) == set(schema) == set(T.TEMPLATES), "every template sent, and only these"
+    for name, keysets in sorted(sent.items()):
+        for keys in keysets:
+            assert keys == set(schema[name]["values"]), name
+
+
+def test_each_kind_is_a_short_name_of_its_own():
+    names = [mailcheck.kind(n) for n in mailcheck.templates()]
+    assert len(names) == 18 and len(set(names)) == len(names), "each kind's name its own"
     for name in names:
         # A short name in Sentence case, no product name, no sentence of the email's own.
         assert name[0].isupper() and len(name.split()) <= 6 and "MoolaKata" not in name, name
         assert not name.endswith("."), name
-
-
-def test_the_server_sends_each_of_couriers_templates_with_its_keys_and_no_other():
-    sent = sent_by_the_server()
-    assert set(sent) == set(T.TEMPLATES), "every template sent, and only Courier's"
-    for name, keysets in sorted(sent.items()):
-        for keys in keysets:
-            assert keys == set(T.TEMPLATES[name].values), name
+    assert mailcheck.kind("gone") == "gone", "one no longer known, by its name"
 
 
 def test_the_server_holds_no_words_of_an_email():
-    """S19.7.3.4: nothing in the server's source or image reads Courier's templates."""
+    """S19.7.3.4: nothing in the server's source reads Courier's words, and its image carries
+    the schema alone of Courier's."""
     for f in sorted(paths.PACKAGE.rglob("*.py")):
-        if "dev" in f.relative_to(paths.PACKAGE).parts[:1]:
-            continue  # dev mode runs Courier from the checkout, beside the server
         assert "mail_templates" not in f.read_text(), f
-    assert "mail_templates" not in (paths.WEB / "install" / "Dockerfile").read_text()
+    dockerfile = (paths.WEB / "install" / "Dockerfile").read_text()
+    assert "mail_templates" not in dockerfile
+    assert "COPY courier/moolakata_courier/mail_schema.json courier/moolakata_courier/" in (
+        dockerfile
+    )
+    assert mailcheck.SCHEMA_FILE == T.SCHEMA_FILE
 
 
-def test_what_the_server_checks_without_the_words():
-    """S19.7.3.4: one of Courier's templates, its values by their keys; the rest is Courier's."""
-    assert mail.known("invitation", {"name": "x"}, None) == {"name": "x"}
-    with pytest.raises(ValueError, match="none of Courier's templates"):
-        mail.known("nothing", {}, None)
-    for values in (None, [], {1: "x"}):
-        with pytest.raises(ValueError, match="not by their keys"):
-            mail.known("test", values, None)
+def _good(name: str) -> dict:
+    out = {}
+    for key, kind in T.TEMPLATES[name].values.items():
+        if isinstance(kind, T.Link):
+            out[key] = f"{ADDRESS}/ui/{key}#token"
+        elif isinstance(kind, T.Items):
+            out[key] = [{f: "x" for f in kind.fields}]
+        else:
+            out[key] = kind.example()
+    return out
+
+
+def _cases():
+    """Each template's values as they should be, and each way a value can be wrong."""
+    for name in sorted(T.TEMPLATES):
+        good = _good(name)
+        yield name, good
+        yield name, {**good, "extra": 1}
+        yield name, {k: v for k, v in good.items() if k != next(iter(good))}
+        for key, kind in T.TEMPLATES[name].values.items():
+            bad = {
+                T.Text: ["", " ", 5, None, "x" * (getattr(kind, "most", 0) + 1), "a\nb"],
+                T.Link: ["", 5, "https://elsewhere.lan/x", f"{ADDRESS}/a b", "x" * 2001, None],
+                T.Count: [True, "1", getattr(kind, "lo", 0) - 1, getattr(kind, "hi", 0) + 1],
+                T.Day: ["2026-13-01", "2026-W52-1", 20261228, "Dec 28"],
+                T.Items: [[], "x", [{}], [{"title": "x"}] * 101, [5]],
+            }[type(kind)]
+            for v in bad:
+                yield name, {**good, key: v}
+    yield "nothing", {}
+    yield 5, {}
+    yield "test", None
+
+
+def _outcome(check, name, values):
+    try:
+        return "ok", check(name, values, ADDRESS)
+    except (mailcheck.Invalid, T.Invalid) as e:
+        return e.code, e.message
+
+
+def test_the_servers_check_and_couriers_agree_on_every_value():
+    """S19.7.3.4: the server refuses where the code makes an email exactly what Courier would
+    refuse when handed it, with the same code and words; what one takes, the other takes."""
+    seen = set()
+    for name, values in _cases():
+        ours, theirs = _outcome(mailcheck.check, name, values), _outcome(T.check, name, values)
+        assert ours == theirs, (name, values)
+        seen.add(ours[0])
+    assert seen >= {"ok", "mail-template-unknown", "mail-value-missing", "mail-value-extra",
+                    "mail-value-invalid", "mail-value-too-long", "mail-link-elsewhere"}  # fmt: skip
+
+
+def test_an_email_courier_would_refuse_is_a_fault_where_it_is_made(server):
+    with pytest.raises(mailcheck.Invalid) as e, server.db.tx(unscoped="test") as s:
+        server.services.mailer.send(s, mail.Email("a@x.lan", "account-active", {"name": "A"}))
+    assert e.value.code == "mail-value-missing"
+    assert server.services.mailer.outbox() == []
+    with pytest.raises(ValueError, match="no value kind 'shade'"):
+        mailcheck._value("k", {"kind": "shade"}, 1, None)
 
 
 def test_the_most_emails_a_day_is_bounded_by_couriers_cap():

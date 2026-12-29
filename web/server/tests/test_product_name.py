@@ -72,8 +72,6 @@ KEPT: dict[str, dict[str, str]] = {
     },
     "web/server/src/moolakata/mail.py": {
         'f"MoolaKata ({household}) <{mailbox}>"': "an email's sender, named as its subject is",
-        'f"MoolaKata ({household}) <moolakata@localhost>"': "an email's sender, named as its "
-        "subject is",
     },
     "web/server/src/moolakata/net.py": {
         '"User-Agent": "MoolaKata"': "the HTTP client's name, a protocol's field",

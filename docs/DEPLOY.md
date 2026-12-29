@@ -391,8 +391,8 @@ for backups and emails.
    ![The admin's account](deploy/moolakata-setup.png)
 
 6. Then the **Dashboard**. **Users and Groups** invites the other testers. An invitation is
-   an email: until **Settings › Email** has an SMTP server, each is written to the mail folder
-   instead, and **Settings › Email** lists them, with **Open** to show the link to pass on.
+   an email: until **Settings › Email** has an SMTP server, each is kept in its outbox
+   instead, sent nowhere, with **Open** to show the link to pass on.
    The help pane (**F1**) explains every screen, and `/demo` on the same address is the
    clickable mockup with sample data.
 

@@ -36,22 +36,21 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
    at Save, at the password (*This field is required to sign in with the username.*), and
    clearing the username clears the password. Changing the host asks for the password again and
    clears the stored SMTP password, which is entered again for the new host (S13.7.2). Until a
-   host is set, emails are written to the mail folder in the data directory, in the clear, as
-   each one's kind, recipient and values, and a paired Courier writes each from its template
-   within a minute, the server keeping that copy in its place (S19.7.3.4). The section lists
-   them (who for, the subject Courier wrote it with or, until then, its kind, and when) with
-   **Open**, which shows one, links and all, after the admin's password again: as Courier wrote
-   it, or with no Courier its kind, recipient and values, the link among them, so an invitation
-   or reset link can be passed on. Open records the opening in Activity with the user it is
-   addressed to as its owner (S10.2); each file is removed once its link has expired: an hour
-   after it was written for a password reset, a week for an invitation, and a day for the rest,
-   an email with no link among them (S10.1, S15.1.7). With a host, each email waits in the
-   **outbox**, a table in the database, as its template's name and values, and the server hands
-   it to Courier in the background, which writes it from its template, sends it through the
-   SMTP server and answers with the result (S19.7.3). The server keeps none of an email's words
-   (S19.7.3.4). The section shows the outbox, each email by its recipient, its kind (a short
-   name the server keeps for each template: *Invitation*, *Password reset*, …) and when it was
-   queued, never its words, in one of three states:
+   host is set, an email is **kept** in the **outbox**, a table in the database, which is
+   encrypted, and a paired Courier writes it from its template within a minute, sending it
+   nowhere; the outbox keeps the message beside it (S19.7.3.4). **Open** on a kept email shows
+   it, links and all, after the admin's password again: as Courier wrote it, or, with no
+   Courier paired or one that refused it, its kind, recipient and values, the link among them,
+   so an invitation or reset link can be passed on. Open records the opening in Activity with
+   the user it is addressed to as its owner (S10.2). A kept email is deleted, its message and
+   values cleared, once its link has expired: an hour after it was made for a password reset, a
+   week for an invitation, and a day for the rest, an email with no link among them (S10.1,
+   S15.1.7). With a host, each email waits in the outbox as its template's name and values, and
+   the server hands it to Courier in the background, which writes it from its template, sends
+   it through the SMTP server and answers what came of it (S19.7.3). The server keeps none of an
+   email's words (S19.7.3.4). The section shows the outbox, each email by its recipient, its
+   kind (*Invitation*, *Password reset*, …, Courier's templates' own) and when it was queued,
+   never its words, in one of four states:
    1. **waiting**: not yet sent, while Courier is locked, out of reach or not paired (*waiting
       for Courier*), or after a try that failed for a reason that passes, with how many tries,
       the last one's error and the next (*tried 3 times · next at 9:45 PM: the SMTP server
@@ -59,7 +58,11 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
       after it was queued for an email with no link, and is then **failed**;
    2. **sent**: the SMTP server took it, with when; kept in the list for a week;
    3. **failed**: refused outright by the SMTP server, or out of time, keeping only its
-      recipient, kind and the error, for a week.
+      recipient, kind and the error, for a week;
+   4. **kept**: made while no host was set, sent nowhere, with **Open**, until its link
+      expires.
+
+   A sent or failed email is deleted a week after, keeping only its recipient, kind and when.
 3. **Sign-in and sessions**: idle and absolute session lifetimes (`8h` by default, `1h` to
    `1w`, and `30d`, `1d` to `52w`), and the lockout of an address after failed sign-ins (10
    failures, 3 to 100, for `15m`, `1m` to `1d`, S13.7.5.1); the lifetimes and the lockout's

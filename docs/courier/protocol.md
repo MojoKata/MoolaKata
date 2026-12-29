@@ -391,7 +391,10 @@ its words name the source and the kind of failure, never an address or an amount
 #### 4.7.3 `mail` (S19.7.3)
 
 One email a call, from the outbox or Settings › Email's **Send Test Email**, as one of Courier's
-templates (`courier/moolakata_courier/mail_templates.py`) and its values:
+templates and its values. Its words are `courier/moolakata_courier/mail_templates.py`; what each
+template takes, its kind and its values with each key's kind and limit, is
+`courier/moolakata_courier/mail_schema.json`, which the server's image carries too, and the
+server checks every email against it as it makes it (S19.7.3.4):
 
 ```
 {id, host, port, security, username, address, most,
@@ -442,10 +445,10 @@ TLS against the system's roots, signs in only over STARTTLS or TLS with the pass
 
 | Answer | When |
 |---|---|
-| `{id, result: "sent", reply}` | the SMTP server took it; `reply` is its reply to the message (`250 2.0.0 queued as …`); `again: true` when the id was sent in the last day already, so it is not sent twice |
-| `{id, result: "try-again", reply, why, every}` | a refusal the SMTP server marks as passing (a 4xx reply), a sign-in it refused, a connection that failed or a wait that ran out; `every` when every email would meet the same now (the server out of reach, the sign-in), so the server tries the rest at its next run |
-| `{id, result: "try-again", why, every: true, capped: true, cap}` | the daily send cap is reached: `cap`, the lower of 200 and the call's `most`, messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
-| `{id, result: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
+| `{id, status: "sent", reply}` | the SMTP server took it; `reply` is its reply to the message (`250 2.0.0 queued as …`); `again: true` when the id was sent in the last day already, so it is not sent twice |
+| `{id, status: "try-again", reply, why, every}` | a refusal the SMTP server marks as passing (a 4xx reply), a sign-in it refused, a connection that failed or a wait that ran out; `every` when every email would meet the same now (the server out of reach, the sign-in), so the server tries the rest at its next run |
+| `{id, status: "try-again", why, every: true, capped: true, cap}` | the daily send cap is reached: `cap`, the lower of 200 and the call's `most`, messages in a rolling 24 hours, kept in the store; nothing is sent until the day's count allows |
+| `{id, status: "refused", reply, why}` | a refusal the SMTP server marks as lasting (a 5xx reply) |
 
 `why` says it in words an admin can act on (*the SMTP server did not answer*). Courier keeps the
 ids of the emails sent in the last day, and logs each one sent with its recipient, its
@@ -457,18 +460,18 @@ its range, or holding a line break), `mail-link-elsewhere`, `mail-address-change
 `sign-in-needs-tls` (a username with `security` none) and `needs-credential` (no password set
 for `host`, or one bound to another: `host` and `bound` name both). The server fails an email
 Courier refuses for its call's shape or values, without another try, but for
-`mail-address-changed`, which waits. In dev mode (S19.10.2)
-Courier writes the message to the server's mail folder (`MOOLAKATA_COURIER_MAIL_DIR`) and
-reaches nothing.
+`mail-address-changed`, which waits. Dev mode's Courier (S19.10.2) reaches nothing: an email
+with a host is answered `{id, status: "sent", reply: "250 not sent (dev mode)"}`.
 
-**With no SMTP host** (S19.7.3.4) the server keeps none of an email's words, and asks Courier to
-write the emails of its mail folder: `mail` with `host` null, and only `{id, host, address,
-message: {template, values}}`. Courier checks `address` and `message` as for an email it sends,
-with the same refusals, and answers `{id, result: "rendered", subject, text, html}`: the subject
-on one line, the text part and the HTML part, as it would send them. It sends nothing, keeps
-nothing, counts nothing against the daily cap and logs nothing. The server takes the answer only
-whole (its `id`, `rendered`, three parts of text, at most 1 MB) and keeps it in its mail folder
-for Open; a refusal of the email leaves it there as its kind, recipient and values.
+**With no SMTP host** (S19.7.3.4) the email is kept in the server's outbox, and the server asks
+Courier to write it: `mail` with `host`, `port`, `security`, `username` and `most` null, and
+`address` and `message` as above, its From the household's own on this server. Courier checks
+them as for an email it sends, with the same refusals, and answers `{id, status: "rendered",
+eml}`: the message whole (RFC 5322), as it would send it. It sends nothing, keeps nothing,
+counts nothing against the daily cap and logs nothing. The server takes the answer only whole
+(its `id`, `rendered`, the message at most 2 MB of text, to the email's recipient, with a
+subject) and keeps it beside the email for Open; a refusal of the email leaves it as its kind,
+recipient and values.
 
 #### 4.7.4 A release's files
 

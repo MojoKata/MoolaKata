@@ -72,13 +72,32 @@ def set_up_smtp(admin_client, host: str = HOST):
     assert password["host"] == host and password["waiting"] is True
 
 
+def written_or_sent(body: dict) -> dict:
+    """Courier's answer as it gives it: with no host, the email written whole from its template
+    (S19.7.3.4), its words read from the checkout; with one, sent."""
+    if body["host"] is not None:
+        return {"status": "sent", "reply": "250 2.0.0 queued"}
+    from email.message import EmailMessage
+
+    import courier_words
+
+    m = body["message"]
+    made = courier_words.templates().render(m["template"], m["values"])
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = m["from"], m["to"], made.subject
+    msg["Date"], msg["Message-ID"] = m["date"], m["messageId"]
+    msg.set_content(made.text)
+    msg.add_alternative(made.html, subtype="html")
+    return {"status": "rendered", "eml": msg.as_string()}
+
+
 class StandIn:
     """Courier's `mail` job as a test tells it to answer: each call's body kept, and the
     answer `answer(body)` gives, a dict of the job's fields or a CourierError to raise."""
 
     def __init__(self) -> None:
         self.calls: list[dict] = []
-        self.answer = lambda body: {"result": "sent", "reply": "250 2.0.0 queued"}
+        self.answer = written_or_sent
 
     def __call__(self, srv, where, name, body, code_key=None):
         assert name == "mail", name

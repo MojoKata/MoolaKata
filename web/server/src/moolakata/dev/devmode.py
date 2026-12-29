@@ -18,7 +18,7 @@ def prepare(config: Config) -> bytes:
     and keeps the phrase in a file beside its data (`web/.dev/phrase`): dev data is throwaway,
     and a server that asks for twelve words at every restart is no use to develop against.
     An installed server never does this (S15.4). Returns the key, for the unlock at start."""
-    for d in (config.data_dir, config.backup_dir, config.mail_dir):
+    for d in (config.data_dir, config.backup_dir):
         d.mkdir(mode=0o700, parents=True, exist_ok=True)
     phrase_file = config.data_dir.parent / "phrase"
     if not config.keyring_path.exists():

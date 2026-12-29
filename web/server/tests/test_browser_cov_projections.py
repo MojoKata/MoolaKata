@@ -195,9 +195,10 @@ def noor(household):
     made(h.c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
     user = made(make(h.c, "User", displayName="Noor Aziz", username="noor",
                      email="noor@home.lan", sex="female"))  # fmt: skip
-    written = h.c.get("/ui/api/settings/email/written").json()["items"]
-    [mail] = [m for m in written if "noor@home.lan" in m["to"]]
-    text = h.c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
+    written = [m for m in h.c.get("/ui/api/settings/email").json()["outbox"]
+               if m["state"] == "kept"]  # fmt: skip
+    [mail] = [m for m in written if "noor@home.lan" in m["recipient"]]
+    text = h.c.get(f"/ui/api/settings/email/outbox/{mail['id']}").json()["text"]
     token = re.search(r"https?://\S+#(\S+)", text).group(1)
     with client(h.base) as anon:
         made(anon.post("/ui/api/invitations/accept", json={"token": token, "password": NOOR_PW}))

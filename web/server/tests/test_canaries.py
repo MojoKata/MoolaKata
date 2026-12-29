@@ -2,9 +2,10 @@
 one scenario puts distinctive strings (canaries) in the fields that carry a person's data, runs
 what writes files (a link and a share with receipts, a pull while the copy is locked, a receipt
 upload, an OFX import, a CSV held for its mapping, a backup), then reads every file under the
-data and backups folders, and the logs, for each canary. Only what S15.7 leaves plain may hold
-one (the mail folder); and every file must be a kind that is known by its header, so a new kind
-of file fails here before it ever holds data."""
+data and backups folders, and the logs, for each canary. Nothing may hold one: S15.7 leaves
+only the `tls/` pair plain, and emails are kept in the database (S16.2); and every file must be
+a kind that is known by its header, so a new kind of file fails here before it ever holds
+data."""
 
 import logging
 import re
@@ -58,7 +59,7 @@ def kind(path: Path, data_dir: Path, srv) -> str | None:
         return "keyring"  # wrapped keys only, and read for canaries all the same
     if path.name == "manifest.json" and path.is_relative_to(srv.config.backup_dir):
         return "backup manifest"  # its files and their hashes, read for canaries too
-    if rel and rel[0] in ("mail", "tls"):
+    if rel and rel[0] == "tls":
         return "plain by S15.7"
     return None
 

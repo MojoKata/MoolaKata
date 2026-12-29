@@ -84,6 +84,7 @@ BACKGROUND = {
     "links.workers: start over",
     # The mail task (S16.2): the outbox handed to Courier, its answers kept, and its expiry.
     "mail: an email handed to Courier",
+    "mail: a kept email written",
     "mail: the outbox expired",
     "prices.quotes: refresh",
     "prices.refresh: refresh",

@@ -48,9 +48,13 @@ def upgrade() -> None:
         sa.Column("failedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("reply", sa.Text(), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
+        sa.Column("eml", sa.Text(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),
         sa.Column("updatedAt", moolakata.store.types.UtcTimestamp(), nullable=False),
+        sa.Column("deleted", sa.Boolean(), server_default=sa.text("0"), nullable=False),
+        sa.Column("deletedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("deletedById", sa.Text(), nullable=True),
         sa.CheckConstraint(
             "(state = 'failed') = (failedAt IS NOT NULL)", name=op.f("ck_QueuedEmail_failed")
         ),
@@ -58,10 +62,20 @@ def upgrade() -> None:
             "(state = 'sent') = (sentAt IS NOT NULL)", name=op.f("ck_QueuedEmail_sent")
         ),
         sa.CheckConstraint(
-            "state IN ('waiting', 'sent', 'failed')", name=op.f("ck_QueuedEmail_state")
+            "state IN ('waiting', 'kept', 'sent', 'failed')", name=op.f("ck_QueuedEmail_state")
         ),
         sa.CheckConstraint("tries >= 0", name=op.f("ck_QueuedEmail_tries")),
         sa.CheckConstraint("id GLOB 'Email_*' AND length(id) = 32", name=op.f("ck_QueuedEmail_id")),
+        sa.CheckConstraint(
+            '("deletedAt" IS NULL) = ("deletedById" IS NULL)',
+            name=op.f("ck_QueuedEmail_deleted_by"),
+        ),
+        sa.CheckConstraint(
+            'deleted = ("deletedAt" IS NOT NULL)', name=op.f("ck_QueuedEmail_deleted_at")
+        ),
+        sa.ForeignKeyConstraint(
+            ["deletedById"], ["User.id"], name=op.f("fk_QueuedEmail_deletedById_User")
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_QueuedEmail")),
         sqlite_with_rowid=False,
     )

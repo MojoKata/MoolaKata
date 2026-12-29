@@ -421,7 +421,7 @@ def test_the_outbox_goes_through_courier_its_password_sealed_in_the_save_and_cap
     def smtp(guard, m, password):
         sent.append((m.host, m.to, password))
         subjects.append(str(m.message["Subject"]))
-        return {"result": "sent", "reply": "250 2.0.0 queued"}
+        return {"status": "sent", "reply": "250 2.0.0 queued"}
 
     monkeypatch.setattr(courier_mail, "send", smtp)
     sealing = courier_keys.unb64(paired["sealingKey"])
@@ -474,3 +474,24 @@ def test_the_outbox_goes_through_courier_its_password_sealed_in_the_save_and_cap
         settings.put(s, "smtpHost", "smtp.new.example", SYSTEM)
     manage.check(server)
     assert courier.store.credential("smtpPassword") is None
+
+
+def test_a_kept_email_is_written_by_courier_and_opened_as_it_wrote_it(
+    server, admin_client, courier, paired
+):
+    """S19.7.3.4: with no SMTP host an email is kept in the outbox; the mail task hands it to
+    the paired Courier with no host, which writes it whole and sends nothing, and Open shows it
+    as Courier wrote it."""
+    from moolakata.mail import Email
+
+    with server.db.tx(unscoped="test") as s:
+        values = {"name": "Jane", "username": "jane", "hours": 1,
+                  "link": "https://money.doe.example/ui/reset#t"}  # fmt: skip
+        server.services.mailer.send(s, Email("jane@doe.example", "reset-password", values))
+    assert server.services.mailer.write_kept(server) == 1
+    (e,) = admin_client.get("/ui/api/settings/email").json()["outbox"]
+    assert (e["state"], e["kind"], e["written"]) == ("kept", "Password reset", True)
+    text = admin_client.get(f"/ui/api/settings/email/outbox/{e['id']}").json()["text"]
+    assert text.startswith("To: jane@doe.example\nSubject: MoolaKata · Reset your password\n\n")
+    assert "https://money.doe.example/ui/reset#t" in text
+    assert not (courier.data / "mail-sent.log").exists(), "nothing sent"

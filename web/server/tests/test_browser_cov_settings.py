@@ -521,9 +521,9 @@ def test_the_outbox_says_each_state_and_why_and_a_password_waits_for_courier(bro
     )
     assert page.get_by_text("to bart@doe.example").count() == 1
     # By its kind, the server keeping none of its words (S19.7.3.4).
-    expect(outbox.locator("div:has(> div.small.dim)", has_text="to bart@doe.example")).to_contain_text(
-        "Password reset"
-    )
+    expect(
+        outbox.locator("div:has(> div.small.dim)", has_text="to bart@doe.example")
+    ).to_contain_text("Password reset")
     # Courier back: a waiting email says its tries and its next.
     email.update(courier=None, sealable=True)
     email["password"] = {**email["password"], "waiting": True}

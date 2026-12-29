@@ -171,7 +171,7 @@ RECORDED = {"count": 2, "allow": "read", "added": 3, "source": "Tiingo", "finger
             "plan": "Lisa's birthday", "changes": [["the status", "idea", "bought"]],
             "note": "Bank fee refunded", "granteeKind": "user", "granteeId": "usr_jo",
             "version": "1.6.0", "attested": True,
-            "arch": "amd64"}  # fmt: skip
+            "arch": "amd64", "emailKind": "Invitation"}  # fmt: skip
 
 
 @pytest.mark.parametrize("kind", sorted(TEXT))
@@ -203,11 +203,11 @@ def test_a_forgotten_previous_key_is_named_by_its_fingerprint():
     assert got == "Jane forgot the previous key cd34 ef56"
 
 
-def test_an_opened_email_names_its_subject_line():
-    """Opening a written email names whom it is to and its subject line, as recorded: the
-    entry is about no item, so its subject is the email's, not an item's name (GH #810)."""
-    got = _entry("email.opened", actor="usr_jane", to="bob@example.com", subject="Welcome")
-    assert got == "Jane opened a written email to bob@example.com: Welcome"
+def test_an_opened_email_names_its_kind():
+    """Opening a kept email names whom it is to and its kind, as recorded (S19.7.3.4): the
+    entry is about no item, so it names the email's kind, not an item's name (GH #810)."""
+    got = _entry("email.opened", actor="usr_jane", to="bob@example.com", emailKind="Invitation")
+    assert got == "Jane opened a kept email to bob@example.com: Invitation"
 
 
 def test_a_gift_plans_entry_names_the_plan_and_what_each_field_was_and_became():

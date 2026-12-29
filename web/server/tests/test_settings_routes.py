@@ -268,8 +268,8 @@ def test_a_test_email_needs_an_address_to_send_to(server, admin_client):
     assert r.json()["detail"] == "Your profile has no email address to send to."
 
 
-def test_an_email_not_written_isnt_found(admin_client):
-    r = admin_client.get("/ui/api/settings/email/written/20261001-120000-000000-0badcafe.eml")
+def test_an_email_not_kept_isnt_found(admin_client):
+    r = admin_client.get("/ui/api/settings/email/outbox/Email_00000000000000000000000000")
     assert r.status_code == 404 and r.json()["detail"] == "No such email."
 
 

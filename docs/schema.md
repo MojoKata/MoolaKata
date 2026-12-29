@@ -283,9 +283,10 @@ Records are never removed from the database: they are marked deleted. The except
       by, at **Reset copy**, an inbox change once it is applied (requirements S11.9), and
       this server's record of a file of the copy, its fetch bookkeeping, with the file or the
       full change that no longer names it (`LinkFile`, S11.9.5.2);
-   4. **work queues and counters**: receipt-reading jobs, the outbox's emails (requirements S16.2:
-      a week after one was sent or failed; a waiting one fails when its link expires, or a day
-      after it was queued for one with no link, and its message goes when it is sent or fails), a credential's
+   4. **work queues and counters**: receipt-reading jobs, an outbox email's values and kept
+      message (the fields, not the record: `QueuedEmail.templateValues` and `eml`), once it is
+      sent, fails or its link expires, the email itself soft-deleted a week after it was sent or
+      failed, or when a kept one's link expires (requirements S16.2, S19.7.3.4), a credential's
       box sealed for Courier (`CourierCredential.sealedBox`, the field, not the record) once
       Courier takes or refuses it, or its pairing ends (requirements S19.6.2), the background tasks' last runs, the data version (§8), and
       the live stream's state. Attempt counters, of sign-ins and access keys among them, are no

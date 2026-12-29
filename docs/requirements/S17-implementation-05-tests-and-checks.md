@@ -254,7 +254,7 @@
       link and a share with receipts, a pull while the copy is locked, an upload, an OFX
       import, a CSV held for its mapping, a backup), and reads every file under the data and
       backups folders, and the logs, for each, as UTF-8, UTF-16 and JSON escapes
-      (`tests/test_canaries.py`). Only the mail folder may hold one; and every file must be
+      (`tests/test_canaries.py`). None may hold one; and every file must be
       a kind known by its header (a SQLCipher database, a sealed file, a keyring, a backup's
       manifest), so a new kind of file fails before it ever holds data.
    12. **Mutation testing**: an area's tests are measured by changing its code one small way at

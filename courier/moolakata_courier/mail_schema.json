@@ -1,0 +1,359 @@
+{
+  "about": "Courier's emails, without their words (requirements S19.7.3.4): each template by its name, the short name of its kind that Settings › Email lists it by, and the values it takes, each key's kind and limit. Courier writes each email from them; the server checks every email it makes against them.",
+  "templates": {
+    "access-token": {
+      "kind": "Access token made",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "server": {
+          "kind": "text",
+          "most": 60
+        },
+        "token": {
+          "kind": "text",
+          "most": 100
+        },
+        "until": {
+          "kind": "day"
+        }
+      }
+    },
+    "account-active": {
+      "kind": "Account active again",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "by": {
+          "kind": "text",
+          "most": 100
+        }
+      }
+    },
+    "alert": {
+      "kind": "Alert",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "title": {
+          "kind": "text",
+          "most": 200
+        },
+        "about": {
+          "kind": "text",
+          "most": 500
+        },
+        "fix": {
+          "kind": "text",
+          "most": 60
+        },
+        "link": {
+          "kind": "link",
+          "blank": true
+        }
+      }
+    },
+    "alert-digest": {
+      "kind": "Alert summary",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "alerts": {
+          "kind": "items",
+          "most": 100,
+          "fields": {
+            "title": {
+              "kind": "text",
+              "most": 200
+            },
+            "about": {
+              "kind": "text",
+              "most": 500
+            }
+          }
+        },
+        "more": {
+          "kind": "count",
+          "least": 0,
+          "most": 100000
+        }
+      }
+    },
+    "email-change-confirm": {
+      "kind": "New address to confirm",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "link": {
+          "kind": "link"
+        },
+        "hours": {
+          "kind": "count",
+          "least": 1,
+          "most": 168
+        }
+      }
+    },
+    "email-changed": {
+      "kind": "Email address changed",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "address": {
+          "kind": "text",
+          "most": 254
+        }
+      }
+    },
+    "invitation": {
+      "kind": "Invitation",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "by": {
+          "kind": "text",
+          "most": 100
+        },
+        "household": {
+          "kind": "text",
+          "most": 60
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "link": {
+          "kind": "link"
+        },
+        "days": {
+          "kind": "count",
+          "least": 1,
+          "most": 30
+        }
+      }
+    },
+    "new-address-sign-in": {
+      "kind": "Sign-in from a new address",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "address": {
+          "kind": "text",
+          "most": 100
+        },
+        "days": {
+          "kind": "count",
+          "least": 1,
+          "most": 365
+        }
+      }
+    },
+    "password-changed": {
+      "kind": "Password changed",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "revoked": {
+          "kind": "count",
+          "least": 0,
+          "most": 10000
+        }
+      }
+    },
+    "recovery-code-sign-in": {
+      "kind": "Sign-in with a recovery code",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "left": {
+          "kind": "count",
+          "least": 0,
+          "most": 100
+        }
+      }
+    },
+    "reset-password": {
+      "kind": "Password reset",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "link": {
+          "kind": "link"
+        },
+        "hours": {
+          "kind": "count",
+          "least": 1,
+          "most": 48
+        }
+      }
+    },
+    "signup-approved": {
+      "kind": "Sign-up approved",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "by": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "link": {
+          "kind": "link"
+        }
+      }
+    },
+    "signup-confirm": {
+      "kind": "Sign-up to confirm",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "household": {
+          "kind": "text",
+          "most": 60
+        },
+        "link": {
+          "kind": "link"
+        },
+        "hours": {
+          "kind": "count",
+          "least": 1,
+          "most": 168
+        }
+      }
+    },
+    "signup-declined": {
+      "kind": "Sign-up declined",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "household": {
+          "kind": "text",
+          "most": 60
+        }
+      }
+    },
+    "test": {
+      "kind": "Test email",
+      "values": {
+        "server": {
+          "kind": "text",
+          "most": 60
+        }
+      }
+    },
+    "two-step-off": {
+      "kind": "Two-step sign-in off",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "server": {
+          "kind": "text",
+          "most": 60
+        }
+      }
+    },
+    "two-step-off-by-admin": {
+      "kind": "Two-step sign-in off by an admin",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "server": {
+          "kind": "text",
+          "most": 60
+        },
+        "by": {
+          "kind": "text",
+          "most": 100
+        }
+      }
+    },
+    "two-step-on": {
+      "kind": "Two-step sign-in on",
+      "values": {
+        "name": {
+          "kind": "text",
+          "most": 100
+        },
+        "username": {
+          "kind": "text",
+          "most": 100
+        },
+        "server": {
+          "kind": "text",
+          "most": 60
+        }
+      }
+    }
+  }
+}

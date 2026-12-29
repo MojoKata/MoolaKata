@@ -70,15 +70,16 @@ DataVersion = exception(
     sortings={"default": ("name",)},
 )
 
-# The outbox (S16.2, S19.7.3): every email, in the database, which is encrypted, until Courier
-# sends it, as the name of Courier's template and its values. Waiting, with its tries, until it
-# is sent or fails (refused outright, or its link expired, a day for one with no link); a sent or
-# failed one keeps only its recipient, template, when and the SMTP server's reply or the error,
-# and is removed a week after. The server keeps none of its words: Settings › Email lists it by
-# its template's kind (S19.7.3.4).
-QueuedEmail = exception(
+# The outbox (S16.2, S19.7.3): every email, in the database, which is encrypted, as the name of
+# Courier's template and its values. With an SMTP host, waiting, with its tries, until it is sent
+# or fails (refused outright, or its link expired, a day for one with no link); a sent or failed
+# one keeps only its recipient, template, when and the SMTP server's reply or the error, and is
+# deleted a week after. With none, kept, Courier's whole message beside it once a paired Courier
+# wrote it, for Open, and deleted, its message and values cleared, when its link expires. The
+# server keeps none of its words: Settings › Email lists it by its template's kind (S19.7.3.4).
+QueuedEmail = record(
     "QueuedEmail",
-    "the outbox: a sent or failed email is removed a week after (§4.4.4)",
+    "Email",
     Column("recipient", Text, nullable=False),
     Column("template", Text, nullable=False),  # Courier's template it is (S19.7.3)
     # its values, in JSON, while it waits; none once sent or failed
@@ -91,13 +92,14 @@ QueuedEmail = exception(
     Column("sentAt", UtcTimestamp),
     Column("failedAt", UtcTimestamp),
     Column("reply", Text),  # the SMTP server's reply to it, as Courier passed it on
-    Column("error", Text),  # the last try's, or why it failed
-    CheckConstraint("state IN ('waiting', 'sent', 'failed')", name="state"),
+    Column("error", Text),  # the last try's, or why it failed, or why Courier refused it kept
+    # Kept: the message whole (RFC 5322) as Courier wrote it, for Open (S19.7.3.4).
+    Column("eml", Text),
+    CheckConstraint("state IN ('waiting', 'kept', 'sent', 'failed')", name="state"),
     CheckConstraint("(state = 'sent') = (sentAt IS NOT NULL)", name="sent"),
     CheckConstraint("(state = 'failed') = (failedAt IS NOT NULL)", name="failed"),
     CheckConstraint("tries >= 0", name="tries"),
     Index("ix_QueuedEmail_queuedAt", "queuedAt"),
-    prefix="Email",
     seen=Seen.admin(),
     not_figures="the outbox: emails, never figures",
     sortings={"default": ("queuedAt", "id")},

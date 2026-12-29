@@ -73,10 +73,8 @@ class Courier:
     """One Courier and its data folder (S19.3.1): `pairing.json`, `tls/` and `store.db`."""
 
     def __init__(self, data: Path, guard: egress.Guard | None = None, clock=time.time,
-                 mail_dir: Path | None = None, names: tuple[str, ...] = ()) -> None:  # fmt: skip
+                 names: tuple[str, ...] = ()) -> None:  # fmt: skip
         self.data = data
-        # Dev mode's mail folder (S19.10.2): set, mail is written there and nothing is sent.
-        self.mail_dir = mail_dir
         self.tls = data / "tls"
         # The names its certificate carries beside `courier` (S19.3.1): where one installed on
         # its own is reached.
@@ -90,7 +88,8 @@ class Courier:
         self.last: dict[str, dict] = {}
         # Set when the last unlock's key opened no store (S19.4.3), until one does.
         self.wrong_key = False
-        # Dev mode's Courier answers from canned feeds and calls nothing out (S19.10.2).
+        # Dev mode's Courier answers from canned feeds, sends no email and calls nothing out
+        # (S19.10.2).
         self.canned = False
         self._lock = threading.RLock()
         # The digest of a file in the shared folder that held no code, so it is said once.

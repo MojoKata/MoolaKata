@@ -2723,6 +2723,12 @@
  */
 
 /**
+ * @typedef {Object} OpenedEmail
+ * @property {string} id
+ * @property {string} text
+ */
+
+/**
  * @typedef {Object} OptionTradeRow
  * @property {string} accountId
  * @property {string} accountName
@@ -2798,6 +2804,7 @@
  * @property {string} id
  * @property {string} recipient
  * @property {string} kind
+ * @property {boolean} written
  * @property {string} queuedAt
  * @property {string} state
  * @property {number} tries
@@ -3328,15 +3335,6 @@
 /**
  * @typedef {Object} Page_UserRow_
  * @property {Array<UserRow>} items
- * @property {number} total
- * @property {number} offset
- * @property {number} limit
- * @property {(string | null)} [cursorToken]
- */
-
-/**
- * @typedef {Object} Page_WrittenEmail_
- * @property {Array<WrittenEmail>} items
  * @property {number} total
  * @property {number} offset
  * @property {number} limit
@@ -6925,21 +6923,6 @@
 /**
  * @typedef {Object} Words
  * @property {Array<string>} words
- */
-
-/**
- * @typedef {Object} WrittenEmail
- * @property {string} name
- * @property {string} to
- * @property {(string | null)} subject
- * @property {(string | null)} kind
- * @property {string} writtenAt
- */
-
-/**
- * @typedef {Object} WrittenEmailText
- * @property {string} name
- * @property {string} text
  */
 
 /**

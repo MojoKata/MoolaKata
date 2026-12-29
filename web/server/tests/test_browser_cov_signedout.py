@@ -43,13 +43,13 @@ def site(tmp_path_factory):
 
 
 def link(c: httpx.Client, to: str, path: str) -> str:
-    """The token of the newest written email to `to` whose link opens `path`. Reading a written
+    """The token of the newest kept email to `to` whose link opens `path`. Opening a kept
     email asks for the password again (S13.7.2): a fresh sign-in first."""
     made(c.post("/ui/api/session", json={"login": "admin", "password": PASSWORD}))
-    written = c.get("/ui/api/settings/email/written").json()["items"]
-    for mail in written:
-        if to in mail["to"]:
-            text = c.get(f"/ui/api/settings/email/written/{mail['name']}").json()["text"]
+    outbox = c.get("/ui/api/settings/email").json()["outbox"]
+    for mail in outbox:
+        if mail["state"] == "kept" and to in mail["recipient"]:
+            text = c.get(f"/ui/api/settings/email/outbox/{mail['id']}").json()["text"]
             found = re.search(r"https?://\S+" + re.escape(path) + r"#(\S+)", text)
             if found:
                 return found.group(1)

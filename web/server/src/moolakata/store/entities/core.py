@@ -34,7 +34,7 @@ class TaskRun:
 
 
 @dataclass(kw_only=True, eq=False)
-class QueuedEmail(Kept):
+class QueuedEmail(Record):
     id: str
     recipient: str
     queuedAt: dt.datetime
@@ -48,6 +48,7 @@ class QueuedEmail(Kept):
     failedAt: dt.datetime | None = None
     reply: str | None = None
     error: str | None = None
+    eml: str | None = None  # kept: the message whole as Courier wrote it (S19.7.3.4)
 
 
 @dataclass(kw_only=True, eq=False)
