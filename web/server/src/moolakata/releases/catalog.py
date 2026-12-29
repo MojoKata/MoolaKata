@@ -220,20 +220,55 @@ def drawn(srv, s) -> dict[str, list]:
     return out
 
 
+@dataclass
+class Drawn:
+    """The entries whose copy opened in their worker since the last record (`pending`), and
+    every one noted in this run, which is noted once (`seen`), in memory."""
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    pending: set[str] = field(default_factory=set)
+    seen: set[str] = field(default_factory=set)
+
+
+_DRAWN: dict[Path, Drawn] = {}
+
+
+def drawn_of(data_dir: Path) -> Drawn:
+    return _DRAWN.setdefault(Path(data_dir), Drawn())
+
+
 def drew(srv, entry_id: str) -> None:
     """An entry that drew a linked copy, its copy opened in the entry's worker, the one place
-    every draw passes through: marked so once (`drewAt`), as its unused alert waits for that
-    (S11.7.5, S12.11.1)."""
+    every draw passes through (S11.7.5): noted in memory, as the open may be a GET's, which
+    only reads (S14.1.4); `record_drawn` writes it."""
+    state = drawn_of(srv.config.data_dir)
+    with state.lock:
+        if entry_id not in state.seen:
+            state.seen.add(entry_id)
+            state.pending.add(entry_id)
+
+
+def record_drawn(srv) -> None:
+    """Each entry noted as drawing a copy marked so once (`drewAt`), as its unused alert waits
+    for that (S11.7.5, S12.11.1): by the copies' task each minute, and by the alerts'
+    evaluation before its checks read them. One not written stays noted for the next."""
     from ..store.entities.links import Release
 
-    with srv.db.read(unscoped="releases.catalog: drawn") as s:
-        entry = s.get(Release, entry_id)
-        if entry is None or entry.drewAt is not None:
-            return
-    with srv.db.tx(unscoped="releases.catalog: drawn") as s:
-        entry = s.get(Release, entry_id)
-        if entry is not None and entry.drewAt is None:
-            entry.drewAt = clock.now()
+    state = drawn_of(srv.config.data_dir)
+    with state.lock:
+        taken, state.pending = state.pending, set()
+    if not taken:
+        return
+    try:
+        with srv.db.tx(unscoped="releases.catalog: drawn") as s:
+            for entry_id in sorted(taken):
+                entry = s.get(Release, entry_id)
+                if entry is not None and entry.drewAt is None:
+                    entry.drewAt = clock.now()
+    except BaseException:
+        with state.lock:
+            state.pending |= taken
+        raise
 
 
 def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | None, by):

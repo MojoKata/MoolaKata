@@ -163,10 +163,13 @@ def register_tasks(server: Server) -> None:
     server.tasks.register("links", links, Every(3600), last.get("links"))
 
     def lock_copies(ctx: TaskContext) -> None:
-        """Lock each linked copy that has gone unused past its time (S11.9.4.2)."""
+        """Lock each linked copy that has gone unused past its time (S11.9.4.2), and record the
+        releases whose copies opened in their workers since (S11.7.5)."""
         from .links import copies as linked
+        from .releases import catalog
 
         linked.sweep(server)
+        catalog.record_drawn(server)
 
     server.tasks.register("linked-copies", lock_copies, Every(60), last.get("linked-copies"))
 
