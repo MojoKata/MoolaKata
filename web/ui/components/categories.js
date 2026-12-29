@@ -449,7 +449,8 @@ const categoryColumns = (rows, admin) => [
     ...(admin
       ? [{
         glyph: 'merge',
-        tip: 'Merge…',
+        tip: 'Merge',
+        asks: true,
         label: `Merge ${c.path}`,
         disabled: !c.allowed.merge,
         why: 'Counted by its own rules: it is never merged away',
@@ -459,6 +460,7 @@ const categoryColumns = (rows, admin) => [
     {
       glyph: 'pencil',
       tip: `Edit ${c.path}`,
+      asks: true,
       onClick: () => openDialog(CategoryDialog, { cat: c }),
     },
   ]),

@@ -295,6 +295,7 @@ function StrategyGrid({ rows, reload, foot }) {
         cls: 'row-tool',
         tip: said,
         label: said,
+        asks: true,
         onClick: () => openDialog(StrategyDialog, { x }).then((ok) => ok && reload()),
       }];
     }),

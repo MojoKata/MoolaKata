@@ -657,6 +657,7 @@ const documentColumns = (b, add, open) => [
     {
       glyph: 'upload',
       tip: 'Attach',
+      asks: true,
       help: 'received',
       disabled: !!x.doc || !!whyRead(b),
       why: x.doc ? 'It is received' : whyRead(b) ?? undefined,

@@ -173,6 +173,7 @@ export function ReceiptsList({ params, name, label, tools, onOpen, empty, fresh 
     rowActions(1, (/** @type {any} */ r) => [{
       glyph: 'eye',
       tip: `Open ${r.payee || r.fileName}`,
+      asks: true,
       onClick: () => open(r),
     }]),
   ];

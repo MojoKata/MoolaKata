@@ -100,6 +100,16 @@
     background: var(--bg-3);
     color: var(--fg);
   }
+  /* A list row's actions (S12.20.19): at its end, each in its place; a place kept empty. */
+  .row-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+  .row-actions .row-gap {
+    visibility: hidden;
+  }
   .btn {
     height: var(--control);
     padding: 0 14px;

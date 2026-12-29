@@ -118,7 +118,7 @@ def test_the_tours_pane_is_widened_and_narrowed_by_the_arrow_keys(browser, house
     page, problems = signed_in(browser, h, tab, tree)
     # The household's categories grow with every test a worker runs: its row is scrolled to.
     row_by_id(page, tree, cat["id"])
-    page.click('button[aria-label="Edit Cov tour toys"]')
+    page.click('button[aria-label="Edit Cov tour toys…"]')
     wait(page, ".dialog .in-use", problems)
     page.click('.dialog button:has-text("Find Them")')
     wait(page, "aside.tour .tour-step", problems)

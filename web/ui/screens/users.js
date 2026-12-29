@@ -20,6 +20,7 @@ import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, saveNow, useDraft } from '../components/draft-form.js';
 import { ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
+import { RowActions } from '../kit/state.js';
 
 export default function Users() {
   const fmt = useFormats();
@@ -106,6 +107,7 @@ const editTool = (who, onClick) => [{
   cls: 'row-tool',
   tip: `Edit ${who}`,
   label: `Edit ${who}`,
+  asks: true,
   onClick,
 }];
 
@@ -355,10 +357,22 @@ function SignupRequest({ r, groups, done }) {
           ['', 'No groups'],
           ...groups.filter((x) => x.active).map((x) => [x.id, x.name]),
         ]} />
-      <button type="button" class="btn sm" disabled=${decide.busy} onClick=${() =>
-        decide.run(false).catch(() => {})}>Reject</button>
-      <button type="button" class="btn sm primary" disabled=${decide.busy}
-        onClick=${() => decide.run(true).catch(() => {})}>Approve</button>
+      <${RowActions} actions=${[
+        {
+          glyph: 'check',
+          tip: 'Approve',
+          tone: 'accent',
+          why: decide.busy ? 'Working…' : null,
+          onClick: () => decide.run(true).catch(() => {}),
+        },
+        {
+          glyph: 'x',
+          tip: 'Reject',
+          tone: 'deny',
+          why: decide.busy ? 'Working…' : null,
+          onClick: () => decide.run(false).catch(() => {}),
+        },
+      ]} />
     </div>
   `;
 }

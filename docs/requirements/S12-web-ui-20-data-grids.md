@@ -252,11 +252,15 @@
            the rows held from the highlighted one, and asks the server for the next match
            only where it reaches a row not yet read (S13.8.5.4).
     19. **Row actions.** What a row's own buttons do to it (open it, S12.19.5; Remove, Pull Now,
-        Resend Invitation) are its row actions, the same on every grid:
+        Resend Invitation) are its row actions, the same on every grid and every list of
+        records (a list's rows: Users' requests, a person's relationships, a loan's saved plans,
+        the ignored statement lines):
         1. **Icon-only buttons**, each named by its tooltip in the words a button would show
-           (*Pull Now*, *Edit Whole Foods*, *Pause…*), its name for a screen reader too. An
-           action that asks first still asks (*End this link?*), and one that opens a dialog
-           still opens it.
+           (*Pull Now*, *Edit Whole Foods…*, *Pause…*), its name for a screen reader too. The
+           name ends in "…" exactly when pressing it opens a dialog or asks first (*Pause…*,
+           *End Link…*, *Edit Whole Foods…*), and never otherwise (*Pull Now*, *Lock Now*,
+           *Keep It*). An action that asks first still asks (*End this link?*), and one that
+           opens a dialog still opens it.
         2. **Shown off, never hidden,** while it cannot be done, its tooltip saying why
            (S12.19.1): its row's state (*Waiting for the other server to approve the link*,
            *Cannot be removed while in use by linked servers*) or a permission on its record
@@ -266,7 +270,9 @@
            chain) is not drawn there; every other action keeps its place, so each lines up down
            the column.
         3. **In the last column**, as wide as the most actions a row has, never resized, hidden
-           or listed in the Columns menu: it has no header (S12.20.4.2).
-        4. **No other cell holds a button**: a cell shows its value, with a switch (S12.20.13),
+           or listed in the Columns menu: it has no header (S12.20.4.2). In a list, at the
+           row's end, in the same places on every row.
+        4. **No other cell holds a button** (in a list, no other part of the row): a cell shows
+           its value, with a switch (S12.20.13),
            a link to a page, a name that shows more of its row (S12.19.5.4), or a value that
            opens its own choices (a tag's color, a linked copy's *(missing)*, S11.7.3).

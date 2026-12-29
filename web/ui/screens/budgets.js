@@ -1521,6 +1521,7 @@ const awaitingColumns = (rows, pair) => [
   rowActions(1, (/** @type {any} */ r) => [{
     glyph: 'link',
     tip: 'Pair Payback',
+    asks: true,
     help: 'pair',
     disabled: !r.offers.length,
     why: r.spendingId ? 'No deposit to pair it with yet' : 'In an account not shared with you',

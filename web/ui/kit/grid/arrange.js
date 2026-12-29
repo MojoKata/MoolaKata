@@ -8,10 +8,11 @@
  * `shown: 'hover'` shows it only while its row (a header: its cell) is pointed at or holds the
  * keyboard. `cls`: classes of its own (the kit's `tone-…`, or the app's). `disabled` shows it
  * off, `why` its tooltip then. `help` names the guide's section the help pane opens at while it
- * holds the focus (S12.7).
+ * holds the focus (S12.7). `asks`: a row action that opens a dialog or asks first, its name
+ * ending in "…" (S12.20.19).
  * @typedef {{ glyph?: string, text?: string, tip?: string, label?: string,
  *   at?: 'start' | 'end' | 'content', order?: number, shown?: 'always' | 'hover', cls?: string,
- *   passive?: boolean, disabled?: boolean, why?: string, help?: string,
+ *   passive?: boolean, disabled?: boolean, why?: string, help?: string, asks?: boolean,
  *   onClick?: (e: Event) => void }} Tool
  */
 

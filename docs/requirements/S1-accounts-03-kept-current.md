@@ -104,7 +104,8 @@
          shows *Ignored next time* (✕ takes it back), and the rule is saved with the
          statement. A later statement's line a rule catches is shown, unticked and dimmed,
          with *Ignored (starts with "…")* and **Stop ignoring**, never dropped unseen. Profile
-         lists each institution's ignored lines, each with **Remove**.
+         lists each institution's ignored lines, each with **Remove…**, its row action
+         (S12.20.19), which asks first.
       5. **Several accounts in one statement** (a Schwab combined statement, a UMB statement
          with checking and savings): the statement is split where each account's part
          begins, at a header naming the account (*Account Number*, *Account ending*, an

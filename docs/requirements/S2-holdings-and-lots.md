@@ -197,7 +197,7 @@
       reimbursement** (S7.4) with its age, and budgets don't count the part awaited (S7.3.4).
    2. **Paybacks**: a deposit, not a transfer, within 90 days after the spending, is offered
       to pair with it: one of the amount awaited first, then smaller ones, then larger ones,
-      each oldest first; the owner confirms it or picks another, by **Pair Payback**, its
+      each oldest first; the owner confirms it or picks another, by **Pair Payback…**, its
       row action (S12.20.19), shown off while no deposit is offered (*No deposit to pair it
       with yet*).
       One deposit can pay back several (an expense report). The paired part of a deposit

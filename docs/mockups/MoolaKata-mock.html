@@ -273,11 +273,12 @@ main.folded .page-head .card.kpi .delta { display: none; }
 button.dg-tool { cursor: pointer; }
 .dg-tool.passive { cursor: default; }
 .dg-t td .row-tool svg.i, .dg-tool svg.i { width: 14px; height: 14px; }
-/* A grid's row actions (S12.20.19): a destructive one in the deny tone, one asked for in the
+/* A grid's or a list's row actions (S12.20.19): a destructive one in the deny tone, one asked for in the
    accent; a place kept empty so the actions after it line up. */
-.dg-t td .row-tool.deny { color: var(--deny); }
-.dg-t td .row-tool.accent { color: var(--accent); }
-.dg-t td .row-tool.row-gap { visibility: hidden; }
+.row-tool.deny, .dg-t td .row-tool.deny { color: var(--deny); }
+.row-tool.accent, .dg-t td .row-tool.accent { color: var(--accent); }
+.row-tool.row-gap { visibility: hidden; }
+.row-actions { display: inline-flex; flex: none; align-items: center; gap: 2px; }
 .dg-t .dg-tickcell { width: 1%; padding: 0 4px 0 12px; }
 .dg-t .dg-tickcell .dg-hc { padding: 0; }
 .dg-tick { margin: 0; vertical-align: middle; }
@@ -1612,7 +1613,7 @@ const act = (label, why, cls = 'btn sm', attrs = '') => why
   ? `<button type="button" class="${cls}" aria-disabled="true" title="${esc(why)}" aria-description="${esc(why)}">${label}</button>`
   : `<button type="button" class="${cls}" ${attrs}>${label}</button>`;
 // Opening a record from its row (S12.19.5): a pencil to edit, an eye to view, at the row's end.
-const rowTool = (name, attrs, read = false, label = '') => { const l = label || `${read ? 'View' : 'Edit'} ${name}`; return `<button type="button" class="icon-btn row-tool" ${attrs} aria-label="${esc(l)}" title="${esc(l)}">${icon(read ? 'eye' : 'pencil')}</button>`; };
+const rowTool = (name, attrs, read = false, label = '') => { const l = `${label || `${read ? 'View' : 'Edit'} ${name}`}…`; return `<button type="button" class="icon-btn row-tool" ${attrs} aria-label="${esc(l)}" title="${esc(l)}">${icon(read ? 'eye' : 'pencil')}</button>`; };
 const toolCell = (name, attrs, read = false, label = '') => `<td class="tool">${rowTool(name, attrs, read, label)}</td>`;
 // A grid's row action (S12.20.19): an icon, its tooltip naming it, shown off with why, never
 // hidden; `tone` is deny for one that removes, accent for one asked for. rowGap keeps the place
@@ -1720,7 +1721,7 @@ const ACCOUNT_COLS = [
   { id: 'sharing', h: 'Sharing', v: (a) => (a.linked ? 'linked' : a.owner !== state.user ? 'with me' : a.shares ? 'by me' : ''), cls: 'small', cell: (a) => `<span style="display:inline-block;white-space:normal;max-width:170px">${shareMarks(a)}</span>` },
   { id: 'updated', h: 'Updated', cls: 'small dim', cell: (a) => `${a.linked ? '' : icon('sync') + ' '}${esc(a.sync)}${a.id === 'chk' ? '<div><span class="pill warn" title="A balance anchor does not match: see Reconcile">1 mismatch</span></div>' : ''}` },
   { id: 'bal', h: 'Balance', num: true, kind: 'amount', v: (a) => a.bal, cell: (a) => `<b>${money(a.bal)}</b><div class="small">${signed(a.chg)} <span class="dim">30d</span></div>` },
-  { id: 'tool', h: '', label: 'Share', fixed: 'end', cls: 'tool', cell: (a) => (a.linked ? '' : a.owner === state.user ? `<button class="icon-btn row-tool" data-act="dlg" data-v="share" data-name="${esc(a.name)}" aria-label="Share ${esc(a.name)}" title="Share">${icon('share')}</button>` : act(icon('share'), 'Only its owner shares it', 'icon-btn row-tool', '')) },
+  { id: 'tool', h: '', label: 'Share', fixed: 'end', cls: 'tool', cell: (a) => (a.linked ? '' : a.owner === state.user ? `<button class="icon-btn row-tool" data-act="dlg" data-v="share" data-name="${esc(a.name)}" aria-label="Share ${esc(a.name)}…" title="Share…">${icon('share')}</button>` : act(icon('share'), 'Only its owner shares it', 'icon-btn row-tool', '')) },
 ];
 SCREENS.accounts = () => {
   const f = state.filters.acct || 'All';
@@ -1923,9 +1924,9 @@ function payoffTab(a) {
       ${pfSw('Biweekly payments', 'biweekly')}${field('Round each payment up to', inp('', 'none', 'money'))}${pfSw('Recast after the lump sum', 'recast')}
       ${field('Invest the extra in', sel(['US stocks', 'Bonds', 'Cash'], 'US stocks'))}</div>
       <div class="card"><h3>Saved Plans</h3>
-        <div class="list-item wraps"><div class="grow">Extra $300 a month<div class="small dim">the plan you are following, since Mar 1, 2026 · <span class="up">ahead by $1,240</span></div></div><button class="btn sm">Show</button><button class="btn sm primary" aria-pressed="true">${icon('check')} Following</button></div>
-        <div class="list-item wraps"><div class="grow">$300 a month + $10,000 in Jan 2027<div class="small dim">Paid off Aug 2043 · $121,400 interest saved</div></div><button class="btn sm">Show</button><button class="btn sm" data-act="toast" data-v="Following it from today">Follow</button></div>
-        <div class="list-item wraps"><div class="grow">Biweekly<div class="small dim">Paid off Jan 2048 · $63,900 interest saved</div></div><button class="btn sm">Show</button><button class="btn sm" data-act="toast" data-v="Following it from today">Follow</button></div>
+        <div class="list-item wraps"><div class="grow">Extra $300 a month<div class="small dim">the plan you are following, since Mar 1, 2026 · <span class="up">ahead by $1,240</span></div></div><span class="row-actions">${rowAct('Show Extra $300 a month', 'eye', 'data-act="toast" data-v="Shown in the planner"')}${rowAct('Follow Extra $300 a month', 'bookmark', 'aria-pressed="true" data-act="toast" data-v="No longer following it"', '', 'accent')}${rowAct('Delete Extra $300 a month', 'trash', 'data-act="toast" data-v="Extra $300 a month deleted"', '', 'deny')}</span></div>
+        <div class="list-item wraps"><div class="grow">$300 a month + $10,000 in Jan 2027<div class="small dim">Paid off Aug 2043 · $121,400 interest saved</div></div><span class="row-actions">${rowAct('Show $300 a month + $10,000 in Jan 2027', 'eye', 'data-act="toast" data-v="Shown in the planner"')}${rowAct('Follow $300 a month + $10,000 in Jan 2027', 'bookmark', 'aria-pressed="false" data-act="toast" data-v="Following it from today"')}${rowAct('Delete $300 a month + $10,000 in Jan 2027', 'trash', 'data-act="toast" data-v="Deleted"', '', 'deny')}</span></div>
+        <div class="list-item wraps"><div class="grow">Biweekly<div class="small dim">Paid off Jan 2048 · $63,900 interest saved</div></div><span class="row-actions">${rowAct('Show Biweekly', 'eye', 'data-act="toast" data-v="Shown in the planner"')}${rowAct('Follow Biweekly', 'bookmark', 'aria-pressed="false" data-act="toast" data-v="Following it from today"')}${rowAct('Delete Biweekly', 'trash', 'data-act="toast" data-v="Biweekly deleted"', '', 'deny')}</span></div>
         <div class="row mt">${field('Plan name', inp(''))}<button class="btn primary" style="align-self:end" data-act="toast" data-v="Plan saved">Save Plan</button></div></div></div></div>`;
 }
 function goalCalc() {
@@ -2800,7 +2801,7 @@ SCREENS.budgets = (param) => {
       { id: 'kind', h: 'Kind', kind: 'choice', choices: () => Object.values(kindOf), v: (c) => kindOf[c.k], cell: (c) => kindOf[c.k] },
       { id: 'tag', h: 'Tax Tag', kind: 'choice', choices: () => ['Charitable gifts', 'Medical and dental', 'Property tax'], v: (c) => c.tag || null, cell: (c) => (c.tag ? `<span class="pill">${c.tag}</span>` : '') },
       { id: 'by', h: 'Added By', cls: 'small dim', kind: 'choice', choices: () => ['shipped', 'you', 'John Doe'], v: (c) => c.by, cell: (c) => c.by },
-      { id: 'tool', h: '', label: 'Merge and Edit', fixed: 'end', cls: 'tool', cell: (c) => `${rowAct(`Merge ${c.path}`, 'merge', 'data-act="dlg" data-v="mergeCategory"', c.merge ? '' : 'Counted by its own rules: it is never merged away')}${rowTool(c.path,`data-act="dlg" data-v="${c.name === 'Vet' ? 'editCategory' : c.name === 'Gifts' ? 'editCategoryKept' : 'editCategoryLocked'}"`)}` },
+      { id: 'tool', h: '', label: 'Merge and Edit', fixed: 'end', cls: 'tool', cell: (c) => `${rowAct(`Merge ${c.path}…`, 'merge', 'data-act="dlg" data-v="mergeCategory"', c.merge ? '' : 'Counted by its own rules: it is never merged away')}${rowTool(c.path,`data-act="dlg" data-v="${c.name === 'Vet' ? 'editCategory' : c.name === 'Gifts' ? 'editCategoryKept' : 'editCategoryLocked'}"`)}` },
     ];
     body = `<div class="toolbar"><span class="spacer"></span><button class="btn" data-act="dlg" data-v="newCategory">${icon('plus')} Add Category</button></div>
       ${dgrid({ key: 'categories', cols, rows, id: (c) => c.path, name: (c) => c.path, sort: ['cat', 'asc'], empty: 'No categories yet' })}`;
@@ -2900,9 +2901,9 @@ SCREENS.budgets = (param) => {
     { id: 'state', h: '', label: 'State', cell: (r) => r[4] },
   ] });
   else body = `<h3>Awaiting Reimbursement</h3>${dgrid({ key: 'budget-reimbursements', rows: [
-    { spent: 'Sep 18', d: '2026-09-18', payee: 'Delta Air Lines', cat: 'Travel', owed: 'Acme Corp', amt: 412.6, age: 36, pair: rowAct('Pair Payback', 'link', 'data-act="dlg" data-v="reimbursePair" data-help="pair"') },
-    { spent: 'Oct 6', d: '2026-10-06', payee: 'City Utilities <span class="small dim">(one split)</span>', cat: 'Housing › Utilities', owed: 'Sam', amt: 87.5, age: 18, pair: rowAct('Pair Payback', 'link', '', 'No deposit to pair it with yet') },
-    ...(state.user === 'jane' ? [] : [{ spent: '—', d: null, payee: '—<div class="small dim">HSA</div>', cat: '—', owed: '—', amt: 150, age: null, pair: rowAct('Pair Payback', 'link', '', 'In an account not shared with you') }]),
+    { spent: 'Sep 18', d: '2026-09-18', payee: 'Delta Air Lines', cat: 'Travel', owed: 'Acme Corp', amt: 412.6, age: 36, pair: rowAct('Pair Payback…', 'link', 'data-act="dlg" data-v="reimbursePair" data-help="pair"') },
+    { spent: 'Oct 6', d: '2026-10-06', payee: 'City Utilities <span class="small dim">(one split)</span>', cat: 'Housing › Utilities', owed: 'Sam', amt: 87.5, age: 18, pair: rowAct('Pair Payback…', 'link', '', 'No deposit to pair it with yet') },
+    ...(state.user === 'jane' ? [] : [{ spent: '—', d: null, payee: '—<div class="small dim">HSA</div>', cat: '—', owed: '—', amt: 150, age: null, pair: rowAct('Pair Payback…', 'link', '', 'In an account not shared with you') }]),
   ], id: (r) => `${r.d}|${r.amt}`, sort: ['spent', 'asc'], empty: 'Nothing awaits being paid back', cols: [
     { id: 'spent', h: 'Spent', kind: 'date', v: (r) => r.d, cell: (r) => r.spent },
     { id: 'payee', h: 'Payee', grow: true, kind: 'text', fv: (r) => r.payee.replace(/<.*/, ''), cell: (r) => r.payee },
@@ -3085,7 +3086,7 @@ const TAX_DOC_COLS = [
   { id: 'exp', h: 'Expected', cls: 'dim', cell: (r) => r[2] },
   { id: 'status', h: 'Status', kind: 'choice', choices: () => ['received', 'missing'], v: (r) => r[3], cell: (r) => `${r[3] === 'received' ? statePill(`${icon('check')} received`, 'The document is attached.', 'ok') : '<span class="pill warn">missing</span>'} ${r[4] ? `<span class="small ${r[4].includes('differences') && !r[4].startsWith('Rec') ? 'pill warn' : 'dim'}">${r[4]}</span>` : ''}` },
   // Attach is a missing document's, shown off once it is received; Edit opens one received.
-  { id: 'tool', h: '', label: 'Attach and Edit', fixed: 'end', cls: 'tool', cell: (r) => (r[3] === 'received' ? rowAct('Attach', 'upload', '', 'It is received') + rowTool(r[0], 'data-act="dlg" data-v="taxDocEdit"') : rowAct('Attach', 'upload', 'data-act="dlg" data-v="upload" data-help="received"') + rowGap) },
+  { id: 'tool', h: '', label: 'Attach and Edit', fixed: 'end', cls: 'tool', cell: (r) => (r[3] === 'received' ? rowAct('Attach…', 'upload', '', 'It is received') + rowTool(r[0], 'data-act="dlg" data-v="taxDocEdit"') : rowAct('Attach…', 'upload', 'data-act="dlg" data-v="upload" data-help="received"') + rowGap) },
 ];
 SCREENS.taxes = (param) => {
   const bk = taxBook(), fl = FILINGS[bk.id] || [];
@@ -3447,7 +3448,7 @@ SCREENS.watchlist = () => {
     { id: 'y1', h: '1Y', num: true, kind: 'number', v: (x) => x.r[4], cell: (x) => pct(x.r[4]) },
     { id: 'spark', h: '30 Days', num: true, cell: (x) => sparkline(x.i * 13 + 3, x.r[3] >= 0) },
     { id: 'source', h: 'Source', w: 250, cls: 'small dim', cell: (x) => `<span style="white-space:nowrap">${x.r[5]}</span><div>${whence(x.r, x.i)}${stale(x.i)}</div>` },
-    { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (x) => `<button class="icon-btn row-tool" aria-label="Remove ${x.r[0]}" title="Remove ${x.r[0]}" data-act="confirm" data-v="Remove ${x.r[0]} from Your Watchlist?||${x.r[0]} removed">${icon('x')}</button>` },
+    { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (x) => `<button class="icon-btn row-tool" aria-label="Remove ${x.r[0]}…" title="Remove ${x.r[0]}…" data-act="confirm" data-v="Remove ${x.r[0]} from Your Watchlist?||${x.r[0]} removed">${icon('x')}</button>` },
   ] })}</div>`;
 };
 
@@ -3488,7 +3489,7 @@ const GROUP_COLS = [
   { id: 'active', h: 'Active', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: () => 'Yes', cell: () => sw(true) },
   { id: 'tool', h: '', label: 'Edit', fixed: 'end', cls: 'tool', cell: (g) => rowTool(g.name, `data-act="dlg" data-v="editGroup" data-g="${g.name}"`) },
 ];
-SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<button class="btn sm" data-act="toast" data-v="Erin Shaw’s request was turned down">Reject</button><button class="btn sm primary" data-act="toast" data-v="Erin Shaw can sign in now">Approve</button></div></div>
+SCREENS.users = () => `<div class="card"><h3>Requests<span class="pill warn">1</span></h3><div class="list-item"><span class="avatar av-dave">DO</span><div class="grow">Erin Shaw · erin@shaw.family<div class="small dim">erin · sign-up · 2 hours ago</div></div>${sel(['No groups', 'Household', 'Kids'], 'No groups').replace('class="in"', 'class="in" style="max-width:150px" aria-label="Groups"')}<span class="row-actions">${rowAct('Approve', 'check', 'data-act="toast" data-v="Erin Shaw can sign in now"', '', 'accent')}${rowAct('Reject', 'x', 'data-act="toast" data-v="Erin Shaw’s request was turned down"', '', 'deny')}</span></div></div>
   <div class="toolbar mt"><h3 style="margin:0">Users</h3><span class="spacer"></span>${filterChips('ug', ['All', 'Admins', 'Household', 'Kids'], 'All')}<label class="small dim" style="display:flex;gap:6px;align-items:center">${sw(false)} Show inactive users</label><button class="btn primary" data-act="dlg" data-v="newUser">${icon('plus')} New User</button></div>
   ${dgrid({ key: 'users', cols: USER_COLS, rows: Object.values(USERS), id: (u) => u.username, name: (u) => u.name, empty: 'No users' })}
   <div class="toolbar mt"><h3 style="margin:0">Groups</h3><span class="spacer"></span><button class="btn" data-act="dlg" data-v="newGroup">${icon('plus')} New Group</button></div>
@@ -3514,7 +3515,7 @@ const SRC_COLS = [
   { id: 'key', h: 'Key', cls: 'small', cell: (r) => keyCell(r) },
   { id: 'run', h: 'Last Run', cls: 'small dim', cell: (r) => `<div style="white-space:normal;min-width:120px">${r[3]}</div>` },
   { id: 'enabled', h: 'Enabled', num: true, kind: 'bool', choices: () => ['Yes', 'No'], fv: (r) => (r[4] ? 'Yes' : 'No'), cell: (r) => sw(r[4]) },
-  { id: 'remove', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => rowAct(`Remove ${r[0]}`, 'trash', `data-act="confirm" data-v="Remove ${r[0]}?||${r[0]} removed"`, '', 'deny') },
+  { id: 'remove', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => rowAct(`Remove ${r[0]}…`, 'trash', `data-act="confirm" data-v="Remove ${r[0]}?||${r[0]} removed"`, '', 'deny') },
 ];
 const UNKNOWN_COLS = [
   { id: 'symbol', h: 'Symbol', grow: true, kind: 'text', v: (r) => r[0], cell: (r) => `<b>${r[0]}</b>` },
@@ -3536,7 +3537,7 @@ const COPY_COLS = [
   { id: 'made', h: 'Made', v: (r) => -HOST_COPIES.indexOf(r), cell: (r) => r[2] },
   { id: 'size', h: 'Size', num: true, v: (r) => parseFloat(r[3]), cell: (r) => r[3] },
   { id: 'opens', h: 'Opens', cls: 'small', kind: 'choice', choices: () => ['opens with this phrase', 'opens with this phrase (an earlier data key)', 'needs a previous phrase'], fv: (r) => r[4].replace(/ <code>.*/, ''), cell: (r) => `<div style="white-space:normal;min-width:140px">${r[4]}</div>` },
-  { id: 'remove', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => rowAct(`Remove ${r[0]}`, 'trash', 'data-act="dlg" data-v="removeCopy"', '', 'deny') },
+  { id: 'remove', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => rowAct(`Remove ${r[0]}…`, 'trash', 'data-act="dlg" data-v="removeCopy"', '', 'deny') },
 ];
 // Settings › Connector's Connections (S16.18) and Linked Servers' links and linked copies
 // (S11.1, S11.7): each a list on the grid (S12.20).
@@ -3618,8 +3619,8 @@ const linkActs = (st, o = {}) => {
   const pull = ['active', 'pending'].includes(st) ? rowAct('Pull Now', 'download', `data-act="toast" data-v="${esc(o.pull || 'Pulling now…')}"`) : rowAct('Pull Now', 'download', '', LINK_WAITS[st]);
   const pause = st === 'paused' ? rowAct('Resume Now', 'play', 'data-act="toast" data-v="Resumed: pulling now…"') : rowAct('Pause…', 'pause', 'data-act="dlg" data-v="linkPause"', st === 'active' ? '' : LINK_WAITS[st]);
   const end = asked ? rowAct('Reject', 'x', 'data-act="toast" data-v="Request rejected (mock)"', '', 'deny')
-    : st === 'invited' ? rowAct('Withdraw', 'x', 'data-act="confirm" data-v="Withdraw this invitation?||Invitation withdrawn (mock)"', '', 'deny')
-    : rowAct('End Link', 'unlink', 'data-act="confirm" data-v="End this link?||Link ended (mock)"', '', 'deny');
+    : st === 'invited' ? rowAct('Withdraw…', 'x', 'data-act="confirm" data-v="Withdraw this invitation?||Invitation withdrawn (mock)"', '', 'deny')
+    : rowAct('End Link…', 'unlink', 'data-act="confirm" data-v="End this link?||Link ended (mock)"', '', 'deny');
   return accept + pull + pause + end;
 };
 const COPY_LINK_COLS = [
@@ -3640,7 +3641,7 @@ const RELEASE_COLS = [
   { id: 'from', h: 'From', w: 100, cls: 'small', kind: 'text', fv: (r) => r.from, cell: (r) => r.from },
   { id: 'at', h: 'When', w: 80, cls: 'small', cell: (r) => r.at },
   { id: 'links', h: 'Links', w: 60, num: true, cls: 'small num', cell: (r) => (r.links.length ? `<span data-tip="Drawing the copy from ${r.links.join(', ')}">${r.links.length}</span>` : '<span class="dim">0</span>') },
-  { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => (r.links.length ? `<button type="button" class="icon-btn row-tool" aria-disabled="true" aria-label="Remove version ${r.version}" title="${RELEASE_IN_USE}">${icon('trash')}</button>` : `<button type="button" class="icon-btn row-tool" data-act="confirm" data-v="Remove this release?||Removed version ${r.version}" aria-label="Remove version ${r.version}" title="Remove version ${r.version}">${icon('trash')}</button>`) },
+  { id: 'tool', h: '', label: 'Remove', fixed: 'end', cls: 'tool', cell: (r) => (r.links.length ? `<button type="button" class="icon-btn row-tool" aria-disabled="true" aria-label="Remove version ${r.version}…" title="${RELEASE_IN_USE}">${icon('trash')}</button>` : `<button type="button" class="icon-btn row-tool" data-act="confirm" data-v="Remove this release?||Removed version ${r.version}" aria-label="Remove version ${r.version}…" title="Remove version ${r.version}…">${icon('trash')}</button>`) },
 ];
 // Its rows as the states the MOCK pill sets show them: the release doe-parents runs, downloaded
 // while downloads are on, and a dev build uploaded, drawing its copy or kept, unused.
@@ -3703,9 +3704,9 @@ SCREENS.settings = () => {
     <div class="card mt"><h3>Linked Copies</h3>
     ${dgrid({ key: 'linked-copies', cols: COPY_LINK_COLS, rows: [
       { name: 'doe-parents', link: `<b>doe-parents</b><div class="small" style="margin-top:4px" data-help="its-release">${linkRelease()}</div>`, copy: linkCopySize(), waiting: `${linkAtCap() ? `1,000 changes<div>${statePill('inbox full', linkFullWhy(), 'warn')}</div>` : state.linkCopyRefused ? `none<div>${statePill('refusing', LINK_COPY_REFUSED, 'bad')}</div>` : state.locked || linkMissing() ? '12 changes' : 'none'}`, key: `2026-09-14<div class="dim">by Jane</div>`, state: `${state.locked ? `<span class="pill">${icon('lock')} locked</span>` : `<span class="pill info">unlocked</span><div class="dim">by ${state.unlockedBy} at 14:05 · locks after an hour unused</div>`}`,
-        act: copyTool('Create Access Key', 'key', '', 'Its access key is made: Reset Copy makes a new one') + copyTool('Lock Now', 'lock', 'data-act="lock"', state.locked ? 'The copy is locked' : '') + copyTool('Reset Copy', 'reset', 'data-act="confirm" data-v="Reset this copy?|copyKey" data-link="doe-parents" data-reset="1"', '') },
+        act: copyTool('Create Access Key…', 'key', '', 'Its access key is made: Reset Copy makes a new one') + copyTool('Lock Now', 'lock', 'data-act="lock"', state.locked ? 'The copy is locked' : '') + copyTool('Reset Copy…', 'reset', 'data-act="confirm" data-v="Reset this copy?|copyKey" data-link="doe-parents" data-reset="1"', '') },
       { name: 'ortiz-cpa', link: `<b>ortiz-cpa</b>`, copy: `none yet`, waiting: `1 share arrived`, key: `<span class="pill warn">not made</span>`, state: ``,
-        act: copyTool('Create Access Key', 'key', 'data-act="dlg" data-v="copyKey" data-link="ortiz-cpa"', '') + copyTool('Lock Now', 'lock', '', 'The copy is locked') + copyTool('Reset Copy', 'reset', '', 'The copy has no access key yet') },
+        act: copyTool('Create Access Key…', 'key', 'data-act="dlg" data-v="copyKey" data-link="ortiz-cpa"', '') + copyTool('Lock Now', 'lock', '', 'The copy is locked') + copyTool('Reset Copy…', 'reset', '', 'The copy has no access key yet') },
     ], id: (r) => r.name, name: (r) => r.name, empty: 'No linked copies yet' })}
     ${field('Release linked keys after', withWords(inp('1h', 'ex: 1h', 'duration'), [['min', '5m', 'Min: 5m'], ['default', '1h', 'Use the default: 1h'], ['max', '1d', 'Max: 1d']]))}</div>
     <div class="card mt" id="releases"><h3 data-help="releases">Releases<span class="spacer"></span><button class="btn" data-act="dlg" data-v="uploadRelease">${icon('upload')} Upload Release…</button></h3>
@@ -3803,7 +3804,7 @@ SCREENS.settings = () => {
 SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid g2" style="align-items:start"><div class="card" data-form><h3>Profile</h3><div class="acct-row" style="margin-bottom:14px"><span class="avatar av-${u.username}" style="width:56px;height:56px;font-size:18px">${u.initials}</span><button class="btn sm">Change Avatar</button></div>
   ${field('Display name', inp(u.name))}${field('Email address', inp(u.email))}${field('Alert emails', sel(['Each alert', 'Daily summary', 'None'], u.admin ? 'Each alert' : 'Daily summary'))}${field('Bitcoin in', sel(['BTC: 0.12345678 BTC', 'Sats: 12,345,678 sats'], 'BTC: 0.12345678 BTC'))}${field('Time zone', sel(['Auto: the server’s (America/Chicago)', 'Chicago — America', 'Denver — America', 'Los Angeles — America', 'New York — America', 'Other…'], state.zoneChanged ? 'New York — America' : 'Auto: the server’s (America/Chicago)'), 'Your daily summary goes out at 07:00.')}${state.zoneChanged ? field('Since when?', inp('2026-11-26')) : ''}<div class="row">${field('Sex', `<div class="seg">${['Female', 'Male'].map((l) => `<button class="${l === (u.username === 'john' ? 'Male' : 'Female') ? 'on' : ''}" data-act="seg">${l}</button>`).join('')}</div>`)}${field('Birthday', inp('Apr 12, 1979'))}</div><button class="btn primary" data-act="toast" data-v="Saved">Save</button></div>
   <div class="grid"><div class="card"><h3>Relationships<span class="spacer"></span><button class="btn sm" data-act="dlg" data-v="relationship">${icon('plus')} Add</button></h3>
-    ${[[u.username === 'john' ? 'Jane Doe' : 'John Doe', u.username === 'john' ? 'Wife' : 'Husband', 'spouse since Jun 14, 2009', state.spouseWaiting, !state.spouseWaiting ? statePill('confirmed', 'Confirmed: it is used for wash sales and joint tax books.', 'ok') : statePill('waiting', `Waiting for ${u.username === 'john' ? 'you or Jane Doe' : 'you or John Doe'} to confirm: it counts for gifts only until then.`)], ['Lisa Doe', 'Daughter', 'child'], ['Bart Doe', 'Daughter', 'child'], ['John Smith', 'Friend', 'friend since 2015']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div>${r[4] ? `<div>${r[4]}</div>` : ''}</div>${r[3] ? '<button class="btn sm primary" data-act="mconfirm">Confirm</button>' : ''}${rowTool(`${r[0]}, ${r[1]}`, 'data-act="dlg" data-v="relationship"')}</div>`).join('')}
+    ${[[u.username === 'john' ? 'Jane Doe' : 'John Doe', u.username === 'john' ? 'Wife' : 'Husband', 'spouse since Jun 14, 2009', state.spouseWaiting, !state.spouseWaiting ? statePill('confirmed', 'Confirmed: it is used for wash sales and joint tax books.', 'ok') : statePill('waiting', `Waiting for ${u.username === 'john' ? 'you or Jane Doe' : 'you or John Doe'} to confirm: it counts for gifts only until then.`)], ['Lisa Doe', 'Daughter', 'child'], ['Bart Doe', 'Daughter', 'child'], ['John Smith', 'Friend', 'friend since 2015']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div>${r[4] ? `<div>${r[4]}</div>` : ''}</div><span class="row-actions">${r[4] ? rowAct('Confirm', 'check', 'data-act="mconfirm"', r[3] ? '' : 'Confirmed already', r[3] ? 'accent' : '') : rowGap}${rowTool(`${r[0]}, ${r[1]}`, 'data-act="dlg" data-v="relationship"')}</span></div>`).join('')}
     <h4 style="margin:10px 0 4px">Worked Out from These</h4>
     ${[['Candace Doe', 'Mother-in-law', 'John’s mother'], ['Jeremy Doe', 'Father-in-law', 'John’s father']].map((r) => `<div class="list-item"><div class="grow"><span class="row-name">${r[0]}</span> <span class="row-more">· ${r[1]}</span><div class="row-more">${r[2]}</div></div></div>`).join('')}</div>
   <div class="card"><h3>Password</h3>${field('Current password', inp('', '', 'password'))}${field('New password', inp('', '', 'password'))}<button class="btn">Change Password</button></div>
@@ -3819,8 +3820,8 @@ SCREENS.profile = () => { const u = USERS[state.user]; return `<div class="grid 
     <div class="list-item"><div class="grow"><span class="row-name">Retirement check-ins</span><div class="row-more">Retirement portfolio only · expires Nov 2, 2026 · never used</div></div><button class="btn sm danger" data-act="confirm" data-v="Revoke this token?||Token revoked">Revoke</button></div>
     <p class="small dim mt">MCP: <code>https://money.doe.ts.net/mcp</code></p></div>
   <div class="card"><h3>Ignored Statement Lines</h3>
-    <div class="list-item"><div class="grow">“service charge waived”<div class="small dim">Chase · bank and card statements</div></div><button class="btn sm" data-act="confirm" data-v="Stop ignoring lines starting “service charge waived”?||Lines starting “service charge waived” are read again">Remove</button></div>
-    <div class="list-item"><div class="grow">“sweep to schwab”<div class="small dim">Charles Schwab · brokerage statements</div></div><button class="btn sm" data-act="confirm" data-v="Stop ignoring lines starting “sweep to schwab”?||Lines starting “sweep to schwab” are read again">Remove</button></div></div>
+    <div class="list-item"><div class="grow">“service charge waived”<div class="small dim">Chase · bank and card statements</div></div><span class="row-actions">${rowAct('Remove “service charge waived”…', 'trash', 'data-act="confirm" data-v="Stop ignoring lines starting “service charge waived”?||Lines starting “service charge waived” are read again"', '', 'deny')}</span></div>
+    <div class="list-item"><div class="grow">“sweep to schwab”<div class="small dim">Charles Schwab · brokerage statements</div></div><span class="row-actions">${rowAct('Remove “sweep to schwab”…', 'trash', 'data-act="confirm" data-v="Stop ignoring lines starting “sweep to schwab”?||Lines starting “sweep to schwab” are read again"', '', 'deny')}</span></div></div>
   <div class="card" data-help="this-browser"><h3>This Browser<span class="spacer"></span><button class="btn sm" data-act="confirm" data-v="Reset this browser’s state?||This browser’s state reset (mock)|Every grid’s sort and columns, the theme and the sidebar go back to their defaults.">Reset State</button></h3></div>
   <div class="card"><h3>Two-Step Sign-In <span class="pill ok">on</span></h3><p class="small dim">8 recovery codes left.</p><button class="btn" data-act="dlg" data-v="recoveryCodes">New Recovery Codes</button> <button class="btn danger" data-act="toast" data-v="Two-step sign-in is off">Turn Off</button> <button class="btn" data-act="dlg" data-v="twoStepSetup">Turn On (when off)</button></div>
   </div></div>`; };

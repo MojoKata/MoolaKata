@@ -9,7 +9,7 @@
    what flows each way, with its row actions (S12.20.19), each in its place on every row and
    shown off, its tooltip saying why, while the link's state keeps it: *Approve* a request, or
    *Accept Certificate* once its certificate changed (S11.1); *Pull Now*; *Pause…*, or *Resume
-   Now* on a paused link; and *End Link*, which is *Reject* on a request and *Withdraw* on an
+   Now* on a paused link; and *End Link…*, which is *Reject* on a request and *Withdraw…* on an
    invitation. **Unreachable** is a peer
    that doesn't answer; **refusing** is one that answers but whose data this server refuses:
    a directory that doesn't fit (`docs/link-protocol.md` §4.2), a change that doesn't check,
@@ -61,8 +61,8 @@
       who uploaded it and when), a divider, and **Releases…**, which goes to the Releases grid
       (S11.7.5); on an architecture no release is built for, its tooltip says so
       (S11.10.2.5). Choosing an entry draws the copy of a source that reports no build
-      (S11.10.2). Its row actions are *Create Access Key* (S11.9.2), *Lock Now* and *Reset
-      Copy* (S11.9.8), as row actions are (S12.20.19): each shown off, its tooltip
+      (S11.10.2). Its row actions are *Create Access Key…* (S11.9.2), *Lock Now* and *Reset
+      Copy…* (S11.9.8), as row actions are (S12.20.19): each shown off, its tooltip
       saying why, while it cannot be done. The section also sets **Release linked keys
       after** (S11.9.4), one hour unused by default.
    4. **Upload Release…**, on the Releases grid's card (S11.7.5), opens a dialog: the **Bundle**
@@ -80,7 +80,7 @@
       count of links whose copy it draws, their servers named in its tooltip. Every entry is
       this server's architecture, which the grid does not show. Its values sit at rest, with
       no fields in its cells, and the grid fits a 1440×900 window with the help pane open.
-      **Remove** is the row's action: an icon-only button, its tooltip naming it, in the
+      **Remove…** is the row's action: an icon-only button, its tooltip naming it, in the
       grid's last column, as wide as its row actions and never resized, hidden or listed in
       the Columns menu (S12.20.19); it deletes the entry and its files, recorded in Activity
       (S11.8), and is shown off while a link's copy is drawn by it, its tooltip *Cannot be

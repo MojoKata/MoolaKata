@@ -204,6 +204,7 @@ function linkActions(l, act, pause) {
   const ends = asked ? { glyph: 'x', tip: 'Reject', onClick: () => run('end') } : {
     glyph: l.state === 'invited' ? 'x' : 'unlink',
     tip: l.state === 'invited' ? 'Withdraw' : 'End Link',
+    asks: true,
     onClick: async () => {
       const invited = l.state === 'invited';
       const title = invited ? 'Withdraw this invitation?' : 'End this link?';
@@ -227,7 +228,8 @@ function linkActions(l, act, pause) {
     },
     paused ? { glyph: 'play', tip: 'Resume Now', onClick: () => run('resume') } : {
       glyph: 'pause',
-      tip: 'Pause…',
+      tip: 'Pause',
+      asks: true,
       disabled: l.state !== 'active',
       why: WAITS[l.state],
       onClick: () => pause(l),
@@ -475,6 +477,7 @@ const copyColumns = (fmt, act, reload, pick) => [
       {
         glyph: 'key',
         tip: 'Create Access Key',
+        asks: true,
         disabled: !!c.keyMadeAt,
         why: 'Its access key is made: Reset Copy makes a new one',
         onClick: () =>
@@ -493,6 +496,7 @@ const copyColumns = (fmt, act, reload, pick) => [
       {
         glyph: 'reset',
         tip: 'Reset Copy',
+        asks: true,
         cls: 'row-tool tone-deny',
         disabled: !c.keyMadeAt || act.busy,
         why: c.keyMadeAt ? 'Resetting…' : 'The copy has no access key yet',
@@ -1010,6 +1014,7 @@ const releaseColumns = (fmt, remove) => [
   rowActions(1, (/** @type {any} */ r) => [{
     glyph: 'trash',
     tip: `Remove version ${r.release}`,
+    asks: true,
     cls: 'row-tool tone-deny',
     disabled: !!r.links.length || remove.busy,
     why: r.links.length ? IN_USE : 'Removing…',

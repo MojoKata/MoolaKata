@@ -598,6 +598,7 @@ const sourceColumns = (rows, fmt, change, remove, reload, courier) => [
   rowActions(1, (/** @type {any} */ src) => [{
     glyph: 'trash',
     tip: `Remove ${src.label}`,
+    asks: true,
     cls: 'row-tool tone-deny',
     onClick: () => remove(src),
   }]),
@@ -1632,6 +1633,7 @@ const copyColumns = (fmt, removeCopy) => [
   rowActions(1, (/** @type {any} */ c) => [{
     glyph: 'trash',
     tip: `Remove ${c.name}`,
+    asks: true,
     cls: 'row-tool tone-deny',
     onClick: () => removeCopy(c).catch((e) => toast(e.message)),
   }]),

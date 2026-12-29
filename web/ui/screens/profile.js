@@ -35,7 +35,7 @@ import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form
 import { asFields, birthdayError, DAY } from './gifts.js';
 import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Action, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
+import { Action, Attention, Empty, RowActions, StatePill } from '../kit/state.js';
 import { startAgain } from '../store/prefs.js';
 import { ListGrid } from '../components/listgrid.js';
 
@@ -241,24 +241,25 @@ function Relations({ p, reload }) {
         ? rows.map((/** @type {any} */ r) =>
           html`
             <div class="list-item">
-              <div class="grow"><span class="row-name">${name(
-                r,
-              )}</span> <span class="row-more">· ${word(
-                r,
-              )}</span>${relDates(r)
-                ? html`<div class="row-more">${relDates(r)}</div>`
-                : null}${confirmation(r)}</div>
-              ${r.canConfirm
-                ? html`<button type="button" class="btn sm primary" onClick=${(
-                  /** @type {Event} */ ev,
-                ) => {
-                  ev.stopPropagation();
-                  confirm(r);
-                }}>Confirm</button>`
-                : null}
-              ${r.access.writable
-                ? html`<${RowTool} name=${`${name(r)}, ${word(r)}`} onClick=${() => open(r)} />`
-                : null}
+              <div
+                class="grow"><span class="row-name">${name(
+                  r,
+                )}</span> <span class="row-more">· ${word(
+                  r,
+                )}</span>${relDates(r)
+                  ? html`<div class="row-more">${relDates(r)}</div>`
+                  : null}${confirmation(r)}</div>
+              <${RowActions} actions=${[
+                confirmTool(r, confirm),
+                r.access.writable
+                  ? {
+                    glyph: 'pencil',
+                    tip: `Edit ${name(r)}, ${word(r)}`,
+                    asks: true,
+                    onClick: () => open(r),
+                  }
+                  : null,
+              ]} />
             </div>
           `
         )
@@ -280,6 +281,24 @@ function Relations({ p, reload }) {
     </div>
   `;
 }
+
+/**
+ * A marriage's Confirm, a row action (S10.10.4, S12.20.19): open to one who may confirm a side
+ * still waiting, off with why once it is confirmed or while it waits on another; none for a
+ * relationship with no confirming.
+ * @param {any} r @param {(r: any) => void} confirm
+ */
+const confirmTool = (r, confirm) => {
+  if (r.confirmed === null || r.confirmed === undefined) return null;
+  const who = (r.waitingFor || []).map((/** @type {any} */ x) => x.name).join(' or ');
+  return {
+    glyph: 'check',
+    tip: 'Confirm',
+    tone: r.canConfirm ? 'accent' : undefined,
+    why: r.confirmed ? 'Confirmed already' : r.canConfirm ? null : `Waiting for ${who} to confirm`,
+    onClick: () => confirm(r),
+  };
+};
 
 /** A marriage's confirmation, as a pill (S12.19.3): confirmed, or whom it waits for. */
 const confirmation = (/** @type {any} */ r) => {
@@ -996,11 +1015,20 @@ function IgnoredLines() {
         ? rows.map((x) =>
           html`
             <div
-              class="list-item"><div class="grow">“${x.start}”<div class="small dim">${x
+              class="list-item">
+              <div class="grow">“${x.start}”<div class="small dim">${x
                 .institution} · ${x.kind === 'bank'
                 ? 'bank and card statements'
-                : 'brokerage statements'}</div></div><button type="button" class="btn sm"
-              onClick=${() => remove(x)}>Remove</button></div>
+                : 'brokerage statements'}</div></div>
+              <${RowActions} actions=${[{
+                glyph: 'trash',
+                tip: 'Remove',
+                label: `Remove “${x.start}”`,
+                tone: 'deny',
+                asks: true,
+                onClick: () => remove(x),
+              }]} />
+            </div>
           `
         )
         : html`<${Empty}>None</${Empty}>`}

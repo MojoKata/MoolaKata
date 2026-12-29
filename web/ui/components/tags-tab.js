@@ -142,7 +142,8 @@ export function TagsTab() {
     rowActions(3, (/** @type {any} */ t) => [
       {
         glyph: 'globe',
-        tip: 'Make Public…',
+        tip: 'Make Public',
+        asks: true,
         help: 'make-public',
         disabled: t.public || act.busy,
         why: t.public ? 'It is public already' : 'Working…',
@@ -150,7 +151,8 @@ export function TagsTab() {
       },
       {
         glyph: 'pencil',
-        tip: 'Rename…',
+        tip: 'Rename',
+        asks: true,
         help: 'rename-delete',
         disabled: !!notYours(t, 'renames it'),
         why: notYours(t, 'renames it') ?? undefined,
@@ -158,7 +160,8 @@ export function TagsTab() {
       },
       {
         glyph: 'trash',
-        tip: 'Delete…',
+        tip: 'Delete',
+        asks: true,
         help: 'rename-delete',
         cls: 'row-tool tone-deny',
         disabled: !!notYours(t, 'deletes it'),

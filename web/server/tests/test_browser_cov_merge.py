@@ -25,7 +25,7 @@ def test_a_category_added_while_merging_moves_across(browser, household):
     page, problems = signed_in(browser, h, TAB, TREE)
     # The household's categories grow with every test a worker runs: its row scrolled to.
     row_by_id(page, TREE, garden["id"])
-    page.click('button[aria-label="Merge Cov garden"]')
+    page.click('button[aria-label="Merge Cov garden…"]')
     wait(page, ".dialog #f-merge-into", problems)
     choose(page, ".dialog #f-merge-into", label="Cov yard")
     wait(page, '.dialog h4:text("Its Categories")', problems)

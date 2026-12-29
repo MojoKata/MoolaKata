@@ -128,6 +128,7 @@ const columns = (share) => [
       cls: 'row-tool',
       tip: 'Share',
       label: `Share ${a.name}`,
+      asks: true,
       disabled: !!why,
       why: why || undefined,
       onClick: () => share(a),

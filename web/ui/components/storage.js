@@ -264,6 +264,7 @@ const periodColumns = (kept, open) => [
     cls: 'row-tool',
     tip: `Edit ${c.path}`,
     label: `Edit ${c.path}`,
+    asks: true,
     onClick: () => open(c),
   }]),
 ];

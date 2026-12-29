@@ -457,6 +457,7 @@ export function TxGrid(
         {
           glyph: t.access.writable || theirs ? 'pencil' : 'eye',
           tip: said,
+          asks: true,
           onClick: () => open(t),
         },
       ];

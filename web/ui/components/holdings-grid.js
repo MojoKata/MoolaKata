@@ -277,6 +277,7 @@ export function HoldingsGrid(p) {
           cls: 'row-tool',
           tip: `View ${x.symbol}`,
           label: `View ${x.symbol}`,
+          asks: true,
           onClick: () =>
             openDialog(HoldingDialog, { h: x, scope: p.scope, portfolio: !!p.accounts }),
         }]

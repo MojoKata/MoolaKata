@@ -725,9 +725,9 @@ def test_the_documents_tab_shows_what_came_and_what_was_filed(browser, world):
     assert "1099-DA TP Coinbase From TP exchange: a crypto exchange missing" in rows
     expected = world.book(YEAR)["expected"]
     assert len(rows) == len(expected)
-    attach = table.get_by_role("button", name="Attach", exact=True)
+    attach = table.get_by_role("button", name="Attach…", exact=True)
     assert attach.count() == len(expected)
-    assert table.locator('button[aria-label="Attach"]:not([aria-disabled])').count() == sum(
+    assert table.locator('button[aria-label="Attach…"]:not([aria-disabled])').count() == sum(
         1 for e in expected if not e["document"]
     )
     filed = grid_rows(grid_named(page, "Documents filed")).filter(has_text="Return as filed")
@@ -748,7 +748,7 @@ def test_attach_opens_an_expected_document_filled_in(browser, world):
     """S8.16: Attach on an expected document starts it as that form, from its issuer, for
     its account."""
     page, problems = opened(browser, world, YEAR, "documents", 'text="tp-1040.pdf"')
-    page.click('[role=row]:has([role=gridcell]:text-is("1099-DA")) button[aria-label="Attach"]')
+    page.click('[role=row]:has([role=gridcell]:text-is("1099-DA")) button[aria-label="Attach…"]')
     wait(page, ".dialog #f-issuer", problems)
     assert page.locator("#dialog-title").inner_text() == "Add Tax Document"
     assert page.locator('.dialog [role="radio"][aria-checked="true"]').inner_text() == "Received"

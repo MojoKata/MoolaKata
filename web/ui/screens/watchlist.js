@@ -150,6 +150,7 @@ const columns = (fmt, remove) => [
     cls: 'row-tool',
     tip: `Remove ${symbol(x.symbol)}`,
     label: `Remove ${symbol(x.symbol)}`,
+    asks: true,
     onClick: () => remove(x),
   }]),
 ];
