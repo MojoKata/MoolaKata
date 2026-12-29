@@ -121,5 +121,6 @@ class Release(Record):
     build: str
     attested: bool
     publishedAt: dt.datetime | None = None
+    drewAt: dt.datetime | None = None
     source: str
     byId: str | None = None

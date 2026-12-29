@@ -62,8 +62,9 @@
        nothing else says which build it runs, and no download is fetched for it. The choice
        follows its build when an attested entry replaces it, and draws the copy only while
        the source runs its version. An entry is kept until an admin removes it in the
-       **Releases** grid (S11.7.5), which is refused while a link's copy is drawn by it; one no
-       copy is drawn by is alerted to admins (S12.11.1), so they remove it or keep it.
+       **Releases** grid (S11.7.5), which is refused while a link's copy is drawn by it; one
+       that drew a copy and draws none now is alerted to admins (S12.11.1), so they remove it or
+       keep it.
        1. **Downloads**: fetching a release from GitHub is a call out (R3.1), which MoolaKata
           Courier makes for the server (S19.7.4), revealing only the version wanted, while
           **Download the releases linked servers need** is on (Settings › Linked Servers,
@@ -97,7 +98,7 @@
           the linked window's header strip (S12.10.3.3), the pill's tooltip saying what it is,
           who uploaded it and when: *A dev build, not a published release: uploaded by Jane on
           Dec 27*, or *Not attested, though 1.6.0 is a published version: uploaded by Jane on
-          Dec 27*.
+          Dec 27*; the pill alone marks it, with no *(uploaded)* beside it (S11.7.3).
        4. **This server's own release**, published or not, is never uploaded or downloaded: a
           source running it (the same version and the same build, both reported) needs no
           worker of its own (S11.10.5), and an upload of it is refused (*Not needed: it is this
@@ -126,24 +127,30 @@
        (S11.4) into the inbox, applied by that release's worker once one can run. At the
        inbox's cap the link pulls only what is shared and removed, as a locked copy's does,
        and carries on from the last change it took once the inbox is applied (S11.9.5.4), its
-       sync state naming what is missing, with upload as a way to supply the release: *synced
-       2 days ago · inbox full: turn on downloads or upload version 1.6 in Settings › Linked
-       Servers*, and, while the copy is locked as well, *… · inbox full: waiting for an
-       unlock, and turn on downloads or upload version 1.6 in Settings › Linked Servers*; for
-       a release that was not published, or a build this server has no entry of, *… · inbox
-       full: upload version 1.6.0-dev in Settings › Linked Servers*; for a source that names
-       no build, *… · inbox full: upload and choose version 1.6.0-dev in Settings › Linked
-       Servers*; and for a download that failed, with why, *… · inbox full: it could not be
-       fetched: Courier is not paired; upload version 1.6 in Settings › Linked Servers*. Its
-       window says what is missing (S12.10.6): *doe-parents runs version 1.6 (missing), which
-       this server cannot show yet: downloads are off: upload it, or turn them on, in
-       Settings › Linked Servers*, *…: downloading it* (with no mark: it is on its way), *…:
-       it is not a published release: upload its build in Settings › Linked Servers*, *…: it
-       runs a build this server does not have: upload that build in Settings › Linked
-       Servers*, *…: it names no build: upload its build and choose it in Settings › Linked
-       Servers*, *…: no release is built for riscv64, this server's architecture: upload a
-       build made for it in Settings › Linked Servers*, or *…: it could not be fetched*, with
-       why (*Courier is not paired*, among the rest). It shows as soon as a worker can run.
+       sync state naming what is missing, one problem and its action, with upload as a way to
+       supply the release: *synced 2 days ago · inbox full: version 1.6.0 is not here: upload
+       it, or turn on downloads, in Settings › Linked Servers*, and, while the copy is locked as
+       well, *… · inbox full: waiting for an unlock, and version 1.6.0 is not here: …*; for a
+       release that was not published, *… · inbox full: version 1.6.0-dev is not a published
+       release: upload its build in Settings › Linked Servers*; for a build this server has no
+       entry of, *… · inbox full: its build of version 1.6.0 is not here: upload that build in
+       Settings › Linked Servers*; for a source that names no build, *… · inbox full: it
+       reports no build: upload its build in Releases and choose it from its version's
+       (missing) menu*; and for a download that failed, with why, *… · inbox full: version
+       1.6.0 could not be fetched (Courier is not paired): upload it in Settings › Linked
+       Servers*. Its window says what is missing whole, one problem and its one action (the
+       (missing) mark is on the copy's line in Settings already, S11.7.3, S12.10.6):
+       *doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on
+       downloads, in Settings › Linked Servers.*, *doe-parents runs version 1.6.0, which this
+       server is downloading: it shows once it is here.*, *doe-parents runs version 1.6.0-dev,
+       which is not a published release: upload its build in Settings › Linked Servers.*,
+       *doe-parents runs a build of version 1.6.0 this server does not have: upload that build
+       in Settings › Linked Servers.*, *doe-parents reports no build: upload its build in
+       Releases and choose it from its version's (missing) menu.*, *doe-parents runs version
+       1.6.0, and no release is built for riscv64, this server's architecture: upload a build
+       made for it in Settings › Linked Servers.*, or *doe-parents runs version 1.6.0, which
+       could not be fetched (Courier is not paired): upload it in Settings › Linked Servers.*
+       It shows as soon as a worker can run.
     5. **An old release**: any published, attested release is drawn in its sandbox, however
        old. One dated (S11.10.3) more than 12 months before today, counted back from the day
        this server checks, whatever release it runs itself, is still shown, with a notice in

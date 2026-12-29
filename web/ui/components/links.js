@@ -257,16 +257,16 @@ function inboxFullWhy(l) {
   const steps = full.replace(/^inbox full: /, '').split(', and ');
   const locked = steps[0] === UNLOCK;
   const missing = steps.filter((x) => x !== UNLOCK).join(', and ');
-  const release = `the release ${l.peerName} runs: ${missing}`;
+  // Its release's step as the server says it, one problem and its action (S11.10.4).
+  const release = missing ? `${missing[0].toUpperCase()}${missing.slice(1)}.` : '';
   const until = full === COULDNT_APPLY
     ? 'No more data is pulled until its changes are applied: its worker could not apply them, ' +
       'and each exchange tries again.'
     : locked && missing
-    ? 'Waiting for an unlock, and for ' + release + '. No more data is pulled until its ' +
-      'changes are applied.'
+    ? `Waiting for an unlock. ${release} No more data is pulled until its changes are applied.`
     : locked
     ? 'Waiting for an unlock: no more data is pulled until someone unlocks the copy.'
-    : `No more data is pulled until its changes are applied, which needs ${release}.`;
+    : `${release} No more data is pulled until its changes are applied.`;
   return `${until} What is shared and removed still arrives, and the next pull after the ` +
     'changes are applied carries on from here.';
 }
@@ -330,9 +330,7 @@ function releaseLine(l, fmt, pick) {
   const ready = c.releaseState === 'ready';
   const why = ready
     ? `Its release runs here, so its copy is shown as ${l.peerName} shows it.`
-    : `${c.releaseMissing[0].toUpperCase()}${
-      c.releaseMissing.slice(1)
-    }: the copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
+    : `${c.releaseMissing} The copy keeps taking what ${l.peerName} sends, and shows once its release runs here.`;
   const mark = l.release ? html`<${ReleaseMark} l=${l} fmt=${fmt} pick=${pick} />` : null;
   const dev = c.devBuild
     ? html`<span data-help="dev-build"><${StatePill} tone="warn"

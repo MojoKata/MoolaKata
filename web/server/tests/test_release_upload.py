@@ -2,7 +2,7 @@
 attestation, checked exactly as a download is, or without one, after its confirmation and the
 password again, for any version; stored as its build's entry in the repository of releases,
 for no link of its own, which draws every copy whose source runs that build; each refused at
-the file it is about, every problem said; and Activity, the copy's (uploaded) and dev pill and
+the file it is about, every problem said; and Activity, the copy's (uploaded) or dev pill and
 the window's answer naming who uploaded it and when."""
 
 import datetime as dt
@@ -380,9 +380,9 @@ def test_a_server_of_an_architecture_no_release_is_built_for_takes_an_upload_bui
     _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
     r = workers.release(server, _link(server, link_id))
     assert (r.state, r.mark) == (workers.NO_ARCH, "missing")
-    assert r.missing() == (
-        "no release is built for riscv64, this server's architecture: upload a build made for "
-        "it in Settings › Linked Servers"
+    assert r.missing("doe-parents") == (
+        "doe-parents runs version 1.6.0, and no release is built for riscv64, this server's "
+        "architecture: upload a build made for it in Settings › Linked Servers."
     )
     assert workers.ahead(server, _link(server, link_id)) is False, "nothing to download for it"
     line = _shown(admin, link_id)["release"]
@@ -420,7 +420,7 @@ def test_a_source_that_reports_no_build_is_drawn_by_the_upload_an_admin_chose(
     r = admin.post(f"/ui/api/settings/links/{link_id}/release-pick", json={"releaseId": entry.id})
     assert r.status_code == 200, r.text
     line = r.json()["release"]
-    assert (line["mark"], line["pickedBy"]) == ("uploaded", "Ada Admin")
+    assert (line["mark"], line["pickedBy"]) == (None, "Ada Admin"), "unattested: its dev pill"
     assert r.json()["linkedCopy"]["releaseState"] == "ready"
     feed = _feed(admin)
     assert (
@@ -436,13 +436,18 @@ def test_a_source_that_reports_no_build_is_drawn_by_the_upload_an_admin_chose(
     _set(server, link_id, peerVersion="1.6.1-dev")
     r = workers.release(server, _link(server, link_id))
     assert r.state == workers.NO_BUILD
-    assert r.missing() == (
-        "it names no build: upload its build and choose it in Settings › Linked Servers"
+    assert r.missing("doe-parents") == (
+        "doe-parents reports no build: upload its build in Releases and choose it from its "
+        "version's (missing) menu."
     )
-    assert r.step() == "upload and choose version 1.6.1-dev in Settings › Linked Servers"
+    assert r.step() == (
+        "it reports no build: upload its build in Releases and choose it from its version's "
+        "(missing) menu"
+    )
     assert workers.ahead(server, _link(server, link_id)) is False, "nothing to fetch for it"
     # Removed, its choice goes with it.
-    r = admin.delete(f"/ui/api/settings/releases/{entry.id}", headers={"If-Match": '"1"'})
+    held = _entry(server, "1.6.0-dev").version  # its row's, which its choice's mark moved
+    r = admin.delete(f"/ui/api/settings/releases/{entry.id}", headers={"If-Match": f'"{held}"'})
     assert r.status_code == 200, r.text
     assert _link(server, link_id).releasePickId is None
 
@@ -655,23 +660,33 @@ def test_a_bundles_body_is_up_to_a_bundles_size_and_never_counted_in_memory():
         (
             workers.FAILED,
             "Courier is not paired",
-            "it could not be fetched: Courier is not paired; upload version 1.6.0 in "
-            "Settings › Linked Servers",
+            "version 1.6.0 could not be fetched (Courier is not paired): upload it in Settings › "
+            "Linked Servers",
         ),
         (
             workers.FAILED,
             None,
-            "it could not be fetched; upload version 1.6.0 in Settings › Linked Servers",
+            "version 1.6.0 could not be fetched: upload it in Settings › Linked Servers",
         ),
         (
             workers.DOWNLOADS_OFF,
             None,
-            "turn on downloads or upload version 1.6.0 in Settings › Linked Servers",
+            "version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked "
+            "Servers",
         ),
-        (workers.UNPUBLISHED, None, "upload version 1.6.0 in Settings › Linked Servers"),
-        (workers.OTHER_BUILD, None, "upload version 1.6.0 in Settings › Linked Servers"),
-        (workers.NO_BUILD, None, "upload and choose version 1.6.0 in Settings › Linked Servers"),
-        (workers.DOWNLOADING, None, "downloading it"),
+        (
+            workers.UNPUBLISHED,
+            None,
+            "version 1.6.0 is not a published release: upload its build in Settings › Linked "
+            "Servers",
+        ),
+        (
+            workers.OTHER_BUILD,
+            None,
+            "its build of version 1.6.0 is not here: upload that build in Settings › Linked "
+            "Servers",
+        ),
+        (workers.DOWNLOADING, None, "downloading version 1.6.0"),
     ],
 )
 def test_the_sync_line_names_upload_as_a_way_to_supply_the_release(state, why, step):
@@ -684,7 +699,46 @@ def test_a_releases_mark_is_uploaded_missing_or_none():
     """S11.7.3: *uploaded* for an upload that draws it, *missing* for one nothing here draws
     and none can fetch, nothing for a download or one on its way."""
     assert workers.Release("1.6.0", workers.READY, uploaded={"by": "x"}).mark == "uploaded"
+    unattested = workers.Release("1.6.0", workers.READY, uploaded={"by": "x"}, dev={"by": "x"})
+    assert unattested.mark is None, "an unattested upload: its dev pill alone (S11.10.2.3)"
     assert workers.Release("1.6.0", workers.READY).mark is None
     assert workers.Release("1.6.0", workers.DOWNLOADING).mark is None
     for state in (workers.DOWNLOADS_OFF, workers.FAILED, workers.NO_BUILD, workers.OTHER_BUILD):
         assert workers.Release("1.6.0", state).mark == "missing", state
+
+
+@pytest.mark.parametrize(
+    "state,why,said",
+    [
+        (workers.READY, None, None),
+        (
+            workers.DOWNLOADS_OFF,
+            None,
+            "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn "
+            "on downloads, in Settings › Linked Servers.",
+        ),
+        (
+            workers.UNPUBLISHED,
+            None,
+            "doe-parents runs version 1.6.0, which is not a published release: upload its build "
+            "in Settings › Linked Servers.",
+        ),
+        (
+            workers.OTHER_BUILD,
+            None,
+            "doe-parents runs a build of version 1.6.0 this server does not have: upload that "
+            "build in Settings › Linked Servers.",
+        ),
+        (
+            workers.FAILED,
+            "Courier is not paired",
+            "doe-parents runs version 1.6.0, which could not be fetched (Courier is not paired): "
+            "upload it in Settings › Linked Servers.",
+        ),
+    ],
+)
+def test_the_window_says_one_problem_and_its_action(state, why, said):
+    """S12.10.6: whole, as the window shows it, never the product's name."""
+    assert workers.Release("1.6.0", state, why).missing("doe-parents") == said
+    if said:
+        assert workers.Release("1.6.0", state, why).missing().startswith("The linked server ")

@@ -54,7 +54,11 @@ def _links(page, line=None, **copy) -> list[str]:
 BLANK_LINE = {"version": "1.6.0", "build": None, "mark": None, "uploadedBy": None,
               "uploadedAt": None, "pickedBy": None, "pickedAt": None, "choices": [],
               "noArch": None}  # fmt: skip
-OFF = "downloads are off: upload it, or turn them on, in Settings › Linked Servers"
+OFF = (
+    "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on "
+    "downloads, in Settings › Linked Servers."
+)
+STEP = "version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked Servers"
 CHOICE = {"id": "Rels_b", "release": "1.6.0-dev", "build": "bbbbbbbb", "attested": False,
           "by": "Jane", "at": "2026-12-27T15:00:00Z"}  # fmt: skip
 
@@ -67,8 +71,8 @@ def test_settings_marks_a_release_missing_and_its_dropdown_chooses_an_upload(pag
         line={"version": "1.6.0-dev", "mark": "missing", "choices": [CHOICE]},
         release="1.6.0-dev",
         releaseState="no-build",
-        releaseMissing="it names no build: upload its build and choose it in Settings › Linked "
-        "Servers",
+        releaseMissing="doe-parents reports no build: upload its build in Releases and choose "
+        "it from its version's (missing) menu.",
     )
     try:
         visit(page, "/ui/settings/links")
@@ -153,7 +157,7 @@ def test_settings_says_a_release_runs_here_and_a_full_inbox_waits_for_an_unlock(
 def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
     # S11.9.5.4, S11.10.4: at the cap with no worker for its release, unlocked or not, the
     # pill says what applying the inbox needs.
-    full = "inbox full: turn on downloads or upload version 1.6.0 in Settings › Linked Servers"
+    full = f"inbox full: {STEP}"
     _links(page, inboxFull=full, waiting=1000)
     try:
         visit(page, "/ui/settings/links")
@@ -162,9 +166,8 @@ def test_settings_says_a_full_inbox_waits_for_what_its_release_is_missing(page):
         expect(pill).to_have_text("inbox full")
         expect(pill).to_have_attribute(
             "data-tip",
-            "No more data is pulled until its changes are applied, which needs the release "
-            "doe-parents runs: turn on downloads or upload version 1.6.0 in Settings › Linked "
-            "Servers. What is shared and "
+            "Version 1.6.0 is not here: upload it, or turn on downloads, in Settings › Linked "
+            "Servers. No more data is pulled until its changes are applied. What is shared and "
             "removed still arrives, and the next pull after the changes are applied carries on "
             "from here.",
         )
@@ -197,10 +200,7 @@ def test_settings_says_a_full_inbox_its_worker_couldnt_apply_is_tried_again(page
 def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(page):
     # S11.9.5.5: locked, and no worker for its release, the pill names both steps, the unlock
     # first.
-    both = (
-        "inbox full: waiting for an unlock, and turn on downloads or upload version 1.6.0 in "
-        "Settings › Linked Servers"
-    )
+    both = f"inbox full: waiting for an unlock, and {STEP}"
     _links(page, inboxFull=both, waiting=1000)
     try:
         visit(page, "/ui/settings/links")
@@ -208,9 +208,9 @@ def test_settings_says_a_locked_full_inbox_waits_for_an_unlock_and_its_release(p
         pill = row.locator('[data-help="inbox-full"] .pill')
         expect(pill).to_have_attribute(
             "data-tip",
-            "Waiting for an unlock, and for the release doe-parents runs: turn on downloads "
-            "or upload version 1.6.0 in "
-            "Settings › Linked Servers. No more data is pulled until its changes are applied. "
+            "Waiting for an unlock. Version 1.6.0 is not here: upload it, or turn on "
+            "downloads, in Settings › Linked Servers. No more data is pulled until its changes "
+            "are applied. "
             "What is shared and removed still arrives, and the next pull after the changes are "
             "applied carries on from here.",
         )
@@ -226,9 +226,15 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
     def state(route):
         r = pass_on(route)
         body = r.json()
-        missing = "it is not a published release: upload its build in Settings › Linked Servers"
+        missing = (
+            "doe-parents runs version 1.6.0-dev, which is not a published release: upload its "
+            "build in Settings › Linked Servers."
+        )
         body.update(release="1.6.0-dev", releaseMissing=missing, releaseMark="missing")
-        full = "inbox full: upload version 1.6.0-dev in Settings › Linked Servers"
+        full = (
+            "inbox full: version 1.6.0-dev is not a published release: upload its build in "
+            "Settings › Linked Servers"
+        )
         body.update(inboxFull=full, waiting=1000)
         route.fulfill(response=r, body=json.dumps(body))
 
@@ -237,14 +243,14 @@ def test_the_window_says_whats_missing_while_no_worker_can_run_its_release(page)
         visit(page, f"/ui/linked/{link}/")
         card = page.locator('.content [data-help="cant-show"]')
         expect(card).to_contain_text(
-            "doe-parents runs version 1.6.0-dev (missing), which this server cannot show yet: "
-            "it is not a published release: upload its build in Settings › Linked Servers."
+            "doe-parents runs version 1.6.0-dev, which is not a published release: upload its "
+            "build in Settings › Linked Servers."
         )
         # Its sync line at the inbox's cap says what applying it needs (S11.9.5.5, S12.10.6).
         expect(card.locator("p.small")).to_have_text(
             re.compile(
-                r"^synced .+ · inbox full: upload version 1\.6\.0-dev in Settings › Linked "
-                r"Servers$"
+                r"^synced .+ · inbox full: version 1\.6\.0-dev is not a published release: "
+                r"upload its build in Settings › Linked Servers$"
             )
         )
         expect(page.locator(".side nav .nav-item")).to_have_count(0)
@@ -463,18 +469,15 @@ UPLOADED = "A dev build, not a published release: uploaded by Jane on Dec 27, 20
 def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
     from moolakata.dev.seed_links import words
 
-    line = {"version": "1.6.0-dev", "mark": "uploaded", "uploadedBy": "Jane",
-            "uploadedAt": "2026-12-27T15:00:00Z"}  # fmt: skip
-    _links(page, line=line, release="1.6.0-dev", devBuild=DEV)
+    # An unattested upload: its dev pill alone, no (uploaded) beside it (S11.10.2.3).
+    _links(page, line={"version": "1.6.0-dev"}, release="1.6.0-dev", devBuild=DEV)
     try:
         visit(page, "/ui/settings/links")
         row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
         pill = row.locator('[data-help="dev-build"] .pill')
         expect(pill).to_have_text("dev")
         expect(pill).to_have_attribute("data-tip", UPLOADED)
-        mark = row.locator('[data-help="release-mark"]')
-        expect(mark).to_have_text("(uploaded)")
-        expect(mark).to_have_attribute("data-tip", "Uploaded by Jane on Dec 27, 2026")
+        expect(row.locator('[data-help="release-mark"]')).to_have_count(0)
         # An unattested build of a published version number says so (S11.10.2.3).
         _unroute(page)
         _links(page, release="1.6.0", devBuild={**DEV, "published": True})
@@ -491,7 +494,7 @@ def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
     def state(route):
         r = pass_on(route)
         body = r.json()
-        body.update(devBuild=DEV, release="1.6.0-dev", releaseMark="uploaded")
+        body.update(devBuild=DEV, release="1.6.0-dev", releaseMark=None)
         route.fulfill(response=r, body=json.dumps(body))
 
     page.route(f"**/ui/api/linked/{link}", state)
@@ -503,7 +506,23 @@ def test_a_dev_build_is_marked_in_settings_and_its_windows_strip(page):
         strip = page.locator(".content .peer-strip")
         expect(strip.locator(".pill")).to_have_text("dev")
         expect(strip.locator(".pill")).to_have_attribute("data-tip", UPLOADED)
-        expect(strip).to_contain_text("version 1.6.0-dev (uploaded)")
+        expect(strip).not_to_contain_text("(uploaded)")
+    finally:
+        _unroute(page)
+    assert page.problems == []
+
+
+def test_an_attested_upload_is_marked_uploaded(page):
+    """S11.7.3: an attested upload draws the copy: *(uploaded)*, who and when in its tooltip."""
+    line = {"mark": "uploaded", "uploadedBy": "Jane", "uploadedAt": "2026-12-27T15:00:00Z"}
+    _links(page, line=line, release="1.6.0")
+    try:
+        visit(page, "/ui/settings/links")
+        row = page.locator(f"{COPIES} {GRID_ROWS}", has_text="doe-parents")
+        mark = row.locator('[data-help="release-mark"]')
+        expect(mark).to_have_text("(uploaded)")
+        expect(mark).to_have_attribute("data-tip", "Uploaded by Jane on Dec 27, 2026")
+        expect(row.locator('[data-help="dev-build"]')).to_have_count(0)
     finally:
         _unroute(page)
     assert page.problems == []

@@ -4,7 +4,8 @@ each draws; kept until an admin removes it, which is refused while a link uses i
 alert to admins while an entry draws no copy."""
 
 from test_copies import setup  # noqa: F401 - the fixture
-from test_release_upload import _build, _bundle, _entry, _feed, _other, _set, _upload
+from test_release_bundles import LOGGED
+from test_release_upload import _build, _bundle, _entry, _feed, _link, _other, _set, _upload
 
 from moolakata import alerts
 from moolakata.links import workers
@@ -61,6 +62,8 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
     entry = _entry(server, "1.6.0-dev")
+    catalog.drew(server, entry.id)  # as its worker opens the copy (S11.7.5)
+    entry = _entry(server, "1.6.0-dev")
     assert _unused(server) == [], "drawing its link's copy"
     r = _remove(admin, entry)
     assert (r.status_code, r.json()["code"]) == (409, "release-in-use")
@@ -94,6 +97,7 @@ def test_an_entry_stays_when_the_link_it_drew_ends(server, setup, tmp_path):  # 
     data = _bundle(tmp_path, "1.6.0-dev")
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
+    catalog.drew(server, _entry(server, "1.6.0-dev").id)  # its worker opened the copy
     entry = _entry(server, "1.6.0-dev")
     assert admin.post(f"/ui/api/settings/links/{link_id}/end").status_code == 200
     assert _entry(server, "1.6.0-dev").id == entry.id
@@ -117,3 +121,58 @@ def test_an_entry_is_named_by_its_version_and_whether_it_is_attested():
     assert catalog.in_use(["doe-parents", "doe-kids"]) == (
         "Must be unused: the copies from doe-parents and doe-kids are drawn by it."
     )
+
+
+def test_an_entry_that_never_drew_a_copy_raises_no_alert(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+):
+    """S11.7.5, S12.11.1: an upload waiting to be chosen, or one made ahead of a source's
+    upgrade, raises nothing: the grid's count shows it unused. An entry counts as having drawn
+    a copy once its worker opened one (`test_linked_pages`), and the alerts' evaluation marks
+    nothing itself."""
+    link_id, admin, _, _ = setup
+    # Waiting to be chosen: a source that names no build.
+    _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=None)
+    assert _upload(admin, _bundle(tmp_path, "1.6.0-dev"), unattested=True).status_code == 200
+    assert _entry(server, "1.6.0-dev").drewAt is None
+    assert _unused(server) == [], "never drew a copy"
+    # Made ahead of the source's upgrade: its build, before the source runs it.
+    ahead = _bundle(tmp_path, "1.7.0-dev")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild="c" * 64)
+    assert _upload(admin, ahead, unattested=True).status_code == 200
+    _set(server, link_id, peerVersion="1.7.0-dev", peerBuild=_build(tmp_path, ahead))
+    assert workers.release(server, _link(server, link_id)).ready
+    alerts.evaluate(server)
+    assert _entry(server, "1.7.0-dev").drewAt is None, "no copy opened in its worker yet"
+    _set(server, link_id, peerVersion="1.8.0-dev", peerBuild="d" * 64)
+    assert _unused(server) == []
+    # Marked once, its first time: a later draw keeps the first.
+    catalog.drew(server, _entry(server, "1.7.0-dev").id)
+    first = _entry(server, "1.7.0-dev").drewAt
+    catalog.drew(server, _entry(server, "1.7.0-dev").id)
+    assert _entry(server, "1.7.0-dev").drewAt == first
+    catalog.drew(server, "Rels_none")  # gone meanwhile: nothing to mark
+    words = f"Version 1.7.0-dev build {_entry(server, '1.7.0-dev').build[:8]} draws no linked copy"
+    assert _unused(server) == [words]
+
+
+def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+):
+    link_id, admin, _, _ = setup
+    data = _bundle(tmp_path, "1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
+    assert _upload(admin, data, unattested=True).status_code == 200
+    assert _entry(server, "1.6.0").drewAt is None, "no copy opened in its worker yet"
+    catalog.drew(server, _entry(server, "1.6.0").id)
+    path = tmp_path / "again.tar"
+    path.write_bytes(data)
+    _set(server, link_id, peerVersion="1.6.1", peerBuild="e" * 64)
+    catalog.store(server, path, "1.6.0", _entry(server, "1.6.0").arch, published=LOGGED, by=None)
+    now = _entry(server, "1.6.0")
+    assert now.attested and now.drewAt is not None
+    assert len(_unused(server)) == 1

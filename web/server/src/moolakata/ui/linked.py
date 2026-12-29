@@ -178,7 +178,7 @@ def _state(srv, s, c: Caller, link_id: str) -> CopyState:
     return CopyState(
         release=r.version,
         releaseMark=r.mark,
-        releaseMissing=r.missing(),
+        releaseMissing=r.missing(link.peerName),
         releaseNotice=r.notice(link.peerName),
         devBuild=dev_build_out(s, r.dev),
         inboxFull=workers.blocked(srv, link),

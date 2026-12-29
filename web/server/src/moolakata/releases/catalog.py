@@ -220,6 +220,22 @@ def drawn(srv, s) -> dict[str, list]:
     return out
 
 
+def drew(srv, entry_id: str) -> None:
+    """An entry that drew a linked copy, its copy opened in the entry's worker, the one place
+    every draw passes through: marked so once (`drewAt`), as its unused alert waits for that
+    (S11.7.5, S12.11.1)."""
+    from ..store.entities.links import Release
+
+    with srv.db.read(unscoped="releases.catalog: drawn") as s:
+        entry = s.get(Release, entry_id)
+        if entry is None or entry.drewAt is not None:
+            return
+    with srv.db.tx(unscoped="releases.catalog: drawn") as s:
+        entry = s.get(Release, entry_id)
+        if entry is not None and entry.drewAt is None:
+            entry.drewAt = clock.now()
+
+
 def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | None, by):
     """The bundle at `path`, already checked (an attested one against its attestation, dated
     `published`), installed as the entry of `version` and its build for `arch`, replacing the
@@ -257,11 +273,14 @@ def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | 
                     publishedAt=published,
                     source="upload" if by is not None else "download",
                     byId=by,
+                    # What it replaces drew copies: so does it, by the same build.
+                    drewAt=there.drewAt if there is not None else None,
                 )
             )
             if gone is not None:
                 s.flush()
-                for link in s.scalars(select(Link).where(Link.releasePickId == gone)):
+                picked = ordered(select(Link).where(Link.releasePickId == gone), "default")
+                for link in s.scalars(picked):
                     link.releasePickId = entry_id
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)
@@ -289,7 +308,8 @@ def remove(srv, entry_id: str, by: str, version: int | None = None) -> dt.dateti
             raise Refused("release-in-use", in_use(users))
         at = entry.deletedAt = clock.now()
         entry.deletedById = by
-        for link in s.scalars(select(Link).where(Link.releasePickId == entry_id)):
+        picked = ordered(select(Link).where(Link.releasePickId == entry_id), "default")
+        for link in s.scalars(picked):
             link.releasePickId = link.releasePickedAt = link.releasePickedById = None
         activity.record(
             s,

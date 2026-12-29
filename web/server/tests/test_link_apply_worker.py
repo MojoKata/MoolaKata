@@ -371,14 +371,17 @@ def test_an_inbox_full_names_each_step_still_missing(server, setup):  # noqa: F8
         assert workers.blocked(server, s.get(Link, link_id)) is None, "below the cap: everything"
     _full(server, link_id)
     both = (
-        "inbox full: waiting for an unlock, and turn on downloads or upload version 1.6.0 in "
-        "Settings › Linked Servers"
+        "inbox full: waiting for an unlock, and version 1.6.0 is not here: upload it, or turn "
+        "on downloads, in Settings › Linked Servers"
     )
     copy = admin.get("/ui/api/settings/links").json()["links"][0]["linkedCopy"]
     assert copy["inboxFull"] == both
     r = jane.post(f"/ui/api/linked/{link_id}/unlock", json={"words": words})
     assert r.status_code == 200, r.text
-    release = "inbox full: turn on downloads or upload version 1.6.0 in Settings › Linked Servers"
+    release = (
+        "inbox full: version 1.6.0 is not here: upload it, or turn on downloads, in Settings › "
+        "Linked Servers"
+    )
     assert jane.get(f"/ui/api/linked/{link_id}").json()["inboxFull"] == release
     assert len(changes.waiting(server.config.data_dir, link_id)) == workers.MAX_CHANGES
     server.copies.release(link_id)

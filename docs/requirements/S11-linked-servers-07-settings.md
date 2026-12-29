@@ -52,10 +52,11 @@
       the notice for a release more than 12 months old, S11.10.4, S11.10.5, and a **dev**
       pill for a copy an unattested build draws, S11.10.2.3). The copy's release is checked
       as its link is made and at each change of its release, and its version is marked:
-      *Version 1.6.0 (uploaded)* when an uploaded entry draws it, who uploaded it, or chose it,
-      and when in its tooltip; *Version 1.6.0 (missing)* when nothing here draws it and it
+      *Version 1.6.0 (uploaded)* when an attested upload draws it, who uploaded it, or chose
+      it, and when in its tooltip; *Version 1.6.0 (missing)* when nothing here draws it and it
       cannot be fetched; nothing more when a download draws it, one is on its way, or it is
-      this server's own release.
+      this server's own release, and nothing more than its **dev** pill when an unattested
+      upload draws it (S11.10.2.3).
       **(missing)** opens a dropdown of the uploaded entries that copy may use (the same
       version, and the same build when the source reports one, each by its build's short id,
       who uploaded it and when), a divider, and **Releases…**, which goes to the Releases grid
@@ -86,7 +87,10 @@
       (S11.8), and is shown off while a link's copy is drawn by it, its tooltip *Cannot be
       removed while in use by linked servers*; a removal refused for that names them (*Must
       be unused: the copy from doe-parents is drawn by it.*). An entry whose count drops to 0
-      raises an alert to admins naming it (S12.11.1), and stays until an admin removes it or
-      keeps it by dismissing the alert. The card holds **Upload Release…** (S11.7.4) and the
-      switch **Download the releases linked servers need** (S11.10.2.1), on by default and
-      saved at once.
+      from 1 or more raises an alert to admins naming it (S12.11.1), and stays until an admin
+      removes it or keeps it by dismissing the alert; one that never drew a copy (an upload
+      waiting to be chosen, one made ahead of a source's upgrade) raises nothing, its count of
+      0 saying it is unused. An entry has drawn a copy once that copy opened in its worker
+      (S11.10.1), the one place every draw passes through. The card holds **Upload Release…**
+      (S11.7.4) and the switch **Download the releases linked servers need** (S11.10.2.1), on
+      by default and saved at once.

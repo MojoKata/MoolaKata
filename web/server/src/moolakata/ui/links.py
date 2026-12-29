@@ -260,7 +260,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         locksInSeconds=int(left) if left is not None else None,
         release=r.version,
         releaseState=r.state,
-        releaseMissing=r.missing(),
+        releaseMissing=r.missing(link.peerName),
         releaseNotice=r.notice(link.peerName),
         devBuild=dev_build_out(s, r.dev),
         inboxFull=workers.blocked(srv, link),

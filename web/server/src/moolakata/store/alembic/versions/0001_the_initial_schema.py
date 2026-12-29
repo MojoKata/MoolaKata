@@ -2134,6 +2134,7 @@ def upgrade() -> None:
         sa.Column("build", sa.Text(), nullable=False),
         sa.Column("attested", sa.Boolean(), nullable=False),
         sa.Column("publishedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
+        sa.Column("drewAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("source", sa.Text(), nullable=False),
         sa.Column("byId", sa.Text(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
