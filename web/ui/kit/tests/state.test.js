@@ -5,7 +5,8 @@ import { equal, truthy } from './assert.js';
 
 const g = /** @type {any} */ (globalThis);
 g.document = { querySelector: () => null, getElementById: () => null };
-const { Action, Attention, Empty, RowActions, RowTool, StatePill } = await import('../state.js');
+const { Action, Attention, Empty, RowTool, StatePill } = await import('../state.js');
+const { RowActions } = await import('../list-actions.js');
 
 /** Every element in the tree, depth first. @param {any} v @returns {any[]} */
 function all(v) {

@@ -20,7 +20,7 @@ import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, saveNow, useDraft } from '../components/draft-form.js';
 import { ListGrid } from '../components/listgrid.js';
 import { rowActions } from '../kit/grid/row-actions.js';
-import { RowActions } from '../kit/state.js';
+import { RowActions } from '../kit/list-actions.js';
 
 export default function Users() {
   const fmt = useFormats();

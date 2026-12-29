@@ -35,7 +35,8 @@ import { DraftForm, RecField, saveNow, useDraft } from '../components/draft-form
 import { asFields, birthdayError, DAY } from './gifts.js';
 import { FIELDS } from '../api/fields.js';
 import { confirmAction } from '../kit/confirm.js';
-import { Action, Attention, Empty, RowActions, StatePill } from '../kit/state.js';
+import { Action, Attention, Empty, StatePill } from '../kit/state.js';
+import { RowActions } from '../kit/list-actions.js';
 import { startAgain } from '../store/prefs.js';
 import { ListGrid } from '../components/listgrid.js';
 

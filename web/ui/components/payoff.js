@@ -17,7 +17,8 @@ import { dec, num as float } from '../kit/dec.js';
 import { READ_ONLY, Record } from '../app/draft.js';
 import { FIELDS } from '../api/fields.js';
 import { saveNow } from './draft-form.js';
-import { Action, RowActions } from '../kit/state.js';
+import { Action } from '../kit/state.js';
+import { RowActions } from '../kit/list-actions.js';
 import { asNumber, ListGrid } from './listgrid.js';
 import { amountColumn } from './loan.js';
 
