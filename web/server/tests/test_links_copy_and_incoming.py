@@ -397,7 +397,8 @@ def test_a_link_shows_its_peer_its_times_its_sync_and_its_people_there_by_name(
                 "unlockedAt": None, "locksInSeconds": None,
                 # On a release not here, on its way (S11.10.3).
                 **NO_RELEASE, "release": "0.4.1", "releaseState": "downloading",
-                "releaseMissing": "downloading it",
+                "releaseMissing": "doe-parents runs version 0.4.1, which this server is "
+                "downloading: it shows once it is here.",
             },
             "incoming": [], "outgoing": [],
         },

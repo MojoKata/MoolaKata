@@ -264,9 +264,7 @@ function CantShow({ st }) {
       <${HouseAvatar} h=${h} size=${56} />
       <h3>${h.name}</h3>
       <p class="small dim">${syncLine(st, false)}</p>
-      <p>${h.serverName} runs version ${st.release}${st.releaseMark
-        ? ` (${st.releaseMark})`
-        : ''}, which this server cannot show yet: ${st.releaseMissing}.</p>
+      <p>${st.releaseMissing}</p>
     </div>
   `;
 }

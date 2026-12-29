@@ -244,6 +244,10 @@ Release = record(
     Column("attested", Boolean, nullable=False),
     # When its attestation entered the transparency log (S11.10.3): an attested entry's alone.
     Column("publishedAt", UtcTimestamp),
+    # When it first drew a linked copy: an entry that drew one and draws none now is alerted
+    # (S11.7.5); one that never drew one (an upload waiting to be chosen, one made ahead of a
+    # source's upgrade) is not.
+    Column("drewAt", UtcTimestamp),
     Column("source", Text, nullable=False),  # upload or download
     Column("byId", Text, ForeignKey("User.id")),  # who uploaded it
     CheckConstraint("source IN ('upload', 'download')", name="source"),

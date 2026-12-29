@@ -260,7 +260,7 @@ def _copy(s, srv, link: Link) -> CopyOut | None:
         locksInSeconds=int(left) if left is not None else None,
         release=r.version,
         releaseState=r.state,
-        releaseMissing=r.missing(),
+        releaseMissing=r.missing(link.peerName),
         releaseNotice=r.notice(link.peerName),
         devBuild=dev_build_out(s, r.dev),
         inboxFull=workers.blocked(srv, link),
@@ -541,6 +541,7 @@ def pick_release(link_id: str, body: ReleasePickIn, request: Request, c: Caller 
             detail={"version": chosen.release, "attested": chosen.attested},
             **activity.about_link(link_id),
         )
+    catalog.note_drawn(srv)
     apply_waiting(srv, link_id)
     with srv.db.read(user=c.id) as s:
         return _out(s, s.get(Link, link_id), srv)

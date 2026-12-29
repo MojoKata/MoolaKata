@@ -246,13 +246,10 @@ def test_a_copy_whose_release_cant_run_says_whats_missing(server, setup):  # noq
     r = jane.get(f"/ui/api/linked/{link_id}/items")
     assert r.status_code == 409, r.text
     assert r.json()["code"] == "cant-show"
-    assert "downloads are off: upload it, or turn them on, in Settings › Linked Servers" in r.text
+    assert OFF in r.text
     st = jane.get(f"/ui/api/linked/{link_id}").json()
     assert (st["release"], st["releaseMark"]) == ("1.6.0", "missing")
-    assert (
-        st["releaseMissing"]
-        == "downloads are off: upload it, or turn them on, in Settings › Linked Servers"
-    )
+    assert st["releaseMissing"] == OFF
 
 
 def test_a_worker_answer_in_no_shape_is_refused(server, setup, monkeypatch):  # noqa: F811
@@ -310,7 +307,11 @@ def test_opening_the_copy_in_its_worker_waits_for_a_release_and_an_unlock(server
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     with pytest.raises(workers.WindowError) as e:
         workers.opened(server, _link(server, link_id))
-    assert (e.value.code, e.value.message) == ("cant-show", "downloading it")
+    assert (e.value.code, e.value.message) == (
+        "cant-show",
+        "doe-parents runs version 1.6.0, which this server is downloading: it shows once it is "
+        "here.",
+    )
 
 
 # --- which release can run, and taking data --------------------------------------------------
@@ -321,6 +322,12 @@ def dated(server):
     clock.fix(dt.datetime(2026, 12, 23, 9, 0, tzinfo=dt.UTC))
     yield server.config.data_dir
     clock.fix(None)
+
+
+OFF = (
+    "doe-parents runs version 1.6.0, which this server does not have: upload it, or turn on "
+    "downloads, in Settings › Linked Servers."
+)
 
 
 def _date(data_dir, version, published):
@@ -349,14 +356,14 @@ def test_a_copys_release_runs_only_when_it_may(server, setup, dated):  # noqa: F
     _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
     _downloads(server, False)
     assert look().state == workers.DOWNLOADS_OFF
-    assert (
-        look().missing()
-        == "downloads are off: upload it, or turn them on, in Settings › Linked Servers"
-    )
+    assert look().missing("doe-parents") == OFF
     _downloads(server, True)
     assert look().state == workers.DOWNLOADING
     catalog.fetches(dated).failed["1.6.0"] = "its attestation is missing"
-    assert look().missing() == "it could not be fetched: its attestation is missing"
+    assert look().missing("doe-parents") == (
+        "doe-parents runs version 1.6.0, which could not be fetched (its attestation is "
+        "missing): upload it in Settings › Linked Servers."
+    )
     catalog.fetches(dated).failed.clear()
     catalog._keep_date(dated, "1.6.0", dt.datetime(2026, 6, 1, tzinfo=dt.UTC), "c" * 64)
     assert look().state == workers.OTHER_BUILD, "the published build is known, and another"

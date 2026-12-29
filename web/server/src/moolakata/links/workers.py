@@ -101,49 +101,57 @@ class Release:
     @property
     def mark(self) -> str | None:
         """What follows its version where the copy names it (S11.7.3): *uploaded* when an
-        upload draws it, *missing* when nothing here draws it and it cannot be fetched; none
-        for a download, this server's own release, or one on its way."""
+        attested upload draws it, *missing* when nothing here draws it and it cannot be
+        fetched; none for a download, this server's own release, one on its way, or an
+        unattested upload, which its dev pill marks alone (S11.10.2.3)."""
         if self.ready:
-            return "uploaded" if self.uploaded is not None else None
+            return "uploaded" if self.uploaded is not None and self.dev is None else None
         return None if self.state == DOWNLOADING else "missing"
 
-    def missing(self) -> str | None:
-        """What the window says is missing (S12.10.6), after *… runs version 1.6, which this
-        server cannot show yet: *; None when it is ready. Upload is named as a way to supply
-        it wherever a download is not (S11.10.2.2)."""
+    def missing(self, peer_name: str | None = None) -> str | None:
+        """What the window says while no worker can run it (S12.10.6), whole: one problem and
+        its one action, upload named wherever a download is not (S11.10.2.2); None when it is
+        ready."""
+        peer, v = peer_name or "The linked server", self.version
+        where = "in Settings › Linked Servers"
         return {
             READY: None,
-            DOWNLOADS_OFF: "downloads are off: upload it, or turn them on, in Settings › Linked "
-            "Servers",
-            DOWNLOADING: "downloading it",
-            UNPUBLISHED: "it is not a published release: upload its build in Settings › Linked "
-            "Servers",
-            OTHER_BUILD: "it runs a build this server does not have: upload that build in "
-            "Settings › Linked Servers",
-            NO_BUILD: "it names no build: upload its build and choose it in Settings › Linked "
-            "Servers",
-            NO_ARCH: f"no release is built for {machine_arch()}, this server's architecture: "
-            "upload a build made for it in Settings › Linked Servers",
-            FAILED: f"it could not be fetched: {self.why}"
-            if self.why
-            else "it could not be fetched",
+            DOWNLOADS_OFF: f"{peer} runs version {v}, which this server does not have: upload "
+            f"it, or turn on downloads, {where}.",
+            DOWNLOADING: f"{peer} runs version {v}, which this server is downloading: it shows "
+            "once it is here.",
+            UNPUBLISHED: f"{peer} runs version {v}, which is not a published release: upload "
+            f"its build {where}.",
+            OTHER_BUILD: f"{peer} runs a build of version {v} this server does not have: "
+            f"upload that build {where}.",
+            NO_BUILD: f"{peer} reports no build: upload its build in Releases and choose it "
+            "from its version's (missing) menu.",
+            NO_ARCH: f"{peer} runs version {v}, and no release is built for {machine_arch()}, "
+            f"this server's architecture: upload a build made for it {where}.",
+            FAILED: f"{peer} runs version {v}, which could not be fetched{self._why()}: upload "
+            f"it {where}.",
         }[self.state]
 
+    def _why(self) -> str:
+        return f" ({self.why})" if self.why else ""
+
     def step(self) -> str | None:
-        """What the sync line names as missing at the inbox's cap (S11.10.4), the release by
-        its version: *upload version 1.6 in Settings › Linked Servers*."""
-        where = f"version {self.version} in Settings › Linked Servers"
-        if self.state == DOWNLOADS_OFF:
-            return f"turn on downloads or upload {where}"
-        if self.state in (UNPUBLISHED, OTHER_BUILD):
-            return f"upload {where}"
-        if self.state == NO_BUILD:
-            return f"upload and choose {where}"
-        if self.state == NO_ARCH:
-            return f"upload {where}, built for {machine_arch()}"
-        if self.state == FAILED:
-            return f"{self.missing()}; upload {where}"
-        return self.missing()
+        """What the sync line names as missing at the inbox's cap (S11.10.4), in the window's
+        form, its release by its version: *version 1.6.0 is not here: upload it, or turn on
+        downloads, in Settings › Linked Servers*."""
+        v, where = self.version, "in Settings › Linked Servers"
+        return {
+            READY: None,
+            DOWNLOADS_OFF: f"version {v} is not here: upload it, or turn on downloads, {where}",
+            DOWNLOADING: f"downloading version {v}",
+            UNPUBLISHED: f"version {v} is not a published release: upload its build {where}",
+            OTHER_BUILD: f"its build of version {v} is not here: upload that build {where}",
+            NO_BUILD: "it reports no build: upload its build in Releases and choose it from "
+            "its version's (missing) menu",
+            NO_ARCH: f"no release is built for {machine_arch()}, this server's architecture: "
+            f"upload a build made for it {where}",
+            FAILED: f"version {v} could not be fetched{self._why()}: upload it {where}",
+        }[self.state]
 
     def notice(self, peer_name: str | None) -> str | None:
         """A source on a release published more than 12 months ago, counted back from today:
@@ -237,10 +245,10 @@ def blocked(srv, link) -> str | None:
     its exchanges then send `registryOnly` (link-protocol.md §4.3.2). Only an inbox at its cap
     does (S11.9.5.4), until it is applied, which needs the copy unlocked and a worker for its
     release (S11.10.4): each step still missing is named, the unlock first, and drops once it
-    is done (*inbox full: waiting for an unlock, and upload version 1.6 in Settings › Linked
-    Servers*); an unlocked copy whose ready release still left it full has a worker that
-    couldn't apply it. A link with no copy yet is never blocked: a pull without a copy key keeps
-    the registry alone anyway (§4.4.4)."""
+    is done (*inbox full: waiting for an unlock, and version 1.6.0 is not here: upload it, or
+    turn on downloads, in Settings › Linked Servers*); an unlocked copy whose ready release
+    still left it full has a worker that couldn't apply it. A link with no copy yet is never
+    blocked: a pull without a copy key keeps the registry alone anyway (§4.4.4)."""
     if not link.copyPublicKey or not at_cap(srv.config.data_dir, link.id):
         return None
     steps = []
@@ -510,13 +518,17 @@ def opened(srv, link) -> Worker:
     run here yet (S11.10.4), the copy is locked, or its worker couldn't open it."""
     r = release(srv, link)
     if not r.ready:
-        raise WindowError(409, "cant-show", r.missing() or "")
+        raise WindowError(409, "cant-show", r.missing(getattr(link, "peerName", None)) or "")
     o = srv.copies.get(link.id, for_person=False)
     if o is None or o.db_key is None:
         raise WindowError(423, "copy-locked", "This household's copy is locked.")
     w = workers(srv).get(srv, r.version or srv.version, link.id, r.entry)
     if w is None:
-        raise WindowError(409, "cant-show", Release(r.version, DOWNLOADING).missing())
+        raise WindowError(
+            409,
+            "cant-show",
+            Release(r.version, DOWNLOADING).missing(getattr(link, "peerName", None)) or "",
+        )
     if link.id not in w.opened:
         from .copy import private_raw
 

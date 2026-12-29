@@ -220,6 +220,22 @@ def drawn(srv, s) -> dict[str, list]:
     return out
 
 
+def note_drawn(srv) -> None:
+    """Each entry drawing a linked copy now, marked as having drawn one (`drewAt`), once: its
+    unused alert waits for that (S11.7.5, S12.11.1)."""
+    from ..store.entities.links import Release
+
+    with srv.db.read(unscoped="releases.catalog: drawn") as s:
+        fresh = [i for i in drawn(srv, s) if (e := s.get(Release, i)) is not None and not e.drewAt]
+    if not fresh:
+        return
+    with srv.db.tx(unscoped="releases.catalog: drawn") as s:
+        for entry_id in fresh:
+            entry = s.get(Release, entry_id)
+            if entry is not None and entry.drewAt is None:
+                entry.drewAt = clock.now()
+
+
 def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | None, by):
     """The bundle at `path`, already checked (an attested one against its attestation, dated
     `published`), installed as the entry of `version` and its build for `arch`, replacing the
@@ -257,6 +273,8 @@ def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | 
                     publishedAt=published,
                     source="upload" if by is not None else "download",
                     byId=by,
+                    # What it replaces drew copies: so does it, by the same build.
+                    drewAt=there.drewAt if there is not None else None,
                 )
             )
             if gone is not None:
@@ -269,6 +287,7 @@ def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | 
     if gone is not None:
         workers.workers(srv).forget_release(gone)
         shutil.rmtree(folder(srv.config.data_dir, gone), ignore_errors=True)
+    note_drawn(srv)
     return entry_id
 
 

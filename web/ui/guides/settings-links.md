@@ -45,7 +45,8 @@ nothing between the two servers, not even a proxy in front of one of them, reads
 
 Beside a linked server's version, here and while its link waits to be approved:
 
-- **(uploaded)**: a release an admin uploaded draws its copy; its tooltip says who and when.
+- **(uploaded)**: a release an admin uploaded with its attestation draws its copy; its tooltip
+  says who and when. One uploaded without attestation is marked by its **dev** pill alone.
 - **(missing)**: nothing here draws it, and it cannot be downloaded. Click it for the uploads of
   that version this copy may use (of the very build its server runs, when it names one), and
   **Releases…** to upload one. A server that names no build (one run from a checkout) is drawn
@@ -158,8 +159,9 @@ release's page on GitHub holds them, checked exactly as a download is; or, **Wit
 attestation**, a build's bundle alone. It draws every copy whose server runs its build.
 
 The trash button removes the release and its files, recorded in Activity. It is off while a copy
-is drawn by it. A release that no copy is drawn by raises an alert to admins, so they remove it,
-or keep it by dismissing the alert.
+is drawn by it. A release that drew a copy and draws none now raises an alert to admins, so they
+remove it, or keep it by dismissing the alert. One that never drew a copy (an upload waiting to be
+chosen, or one made ahead of a linked server's upgrade) raises nothing: its **Links** of 0 shows it.
 
 ## Build {#build-id}
 
