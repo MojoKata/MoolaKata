@@ -29,6 +29,7 @@ import {
 } from '../app/categories.js';
 import { Action, Attention } from '../kit/state.js';
 import { choicesOf, ListGrid } from './listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 export { categoryOptions, defaultMapping, mergeTargets, NEW };
 
@@ -384,10 +385,11 @@ const addedBy = (c) =>
 /**
  * The household's categories (S7.2, S12.2.6), on the grid (S12.20, #932): one row each, its
  * subcategories under it, sorted by path so each parent leads its own. A subcategory names its
- * parent before it, so the tree reads however the list is sorted or filtered.
- * @param {any[]} rows
+ * parent before it, so the tree reads however the list is sorted or filtered. Its row actions
+ * are Merge, an admin's, and Edit.
+ * @param {any[]} rows @param {boolean} admin
  */
-const categoryColumns = (rows) => [
+const categoryColumns = (rows, admin) => [
   {
     id: 'category',
     header: 'Category',
@@ -441,26 +443,25 @@ const categoryColumns = (rows) => [
     },
     cell: (/** @type {any} */ c) => html`<span class="small dim">${addedBy(c)}</span>`,
   },
-  {
-    id: 'tools',
-    header: '',
-    width: 130,
-    num: true,
-    cell: (/** @type {any} */ c) =>
-      c.allowed.merge
-        ? html`
-          <button type="button" class="btn sm" aria-label=${`Merge ${c.path}`}
-            onClick=${() => openDialog(MergeDialog, { cat: c })}>Merge…</button>
-        `
-        : '',
-    tools: (/** @type {any} */ c) => [{
+  // Merge is an admin's (S7.2.4), so others never see it; to an admin it is off, with why, on a
+  // category counted by its own rules, which is never merged away (S7.2.3).
+  rowActions(admin ? 2 : 1, (/** @type {any} */ c) => [
+    ...(admin
+      ? [{
+        glyph: 'merge',
+        tip: 'Merge…',
+        label: `Merge ${c.path}`,
+        disabled: !c.allowed.merge,
+        why: 'Counted by its own rules: it is never merged away',
+        onClick: () => openDialog(MergeDialog, { cat: c }),
+      }]
+      : []),
+    {
       glyph: 'pencil',
-      cls: 'row-tool',
       tip: `Edit ${c.path}`,
-      label: `Edit ${c.path}`,
       onClick: () => openDialog(CategoryDialog, { cat: c }),
-    }],
-  },
+    },
+  ]),
 ];
 
 /** Budgets › Categories (S12.2.6): the household's tree, every user's. */
@@ -476,6 +477,9 @@ export function CategoriesTab() {
     </div>
     <${ListGrid} label="Categories" name="categories" rows=${cats.list}
       rowKey=${(/** @type {any} */ c) => c.id} sort=${[{ id: 'category', desc: false }]}
-      empty="No categories yet" columns=${categoryColumns(cats.list)} />
+      empty="No categories yet" columns=${categoryColumns(
+        cats.list,
+        !!session.value?.user?.admin,
+      )} />
   `;
 }

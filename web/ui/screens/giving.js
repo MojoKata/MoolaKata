@@ -23,6 +23,7 @@ import { FIELDS } from '../api/fields.js';
 import { DraftDialog, RecField, useDraft } from '../components/draft-form.js';
 import { confirmAction } from '../kit/confirm.js';
 import { asNumber, choicesOf, editTool, ListGrid } from '../components/listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 /** What a grant's pill and a missing acknowledgment's pill mean (S12.19.3). */
 const GRANT_WHY = 'Not deducted again: its money was deducted when it went into the fund.';
@@ -382,12 +383,9 @@ const donationColumns = (open) => [
         ? html`<${StatePill} tone="warn" why=${ACK_WHY}>missing</${StatePill}>`
         : html`<span class="dim">—</span>`,
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ d) =>
+  rowActions(
+    1,
+    (/** @type {any} */ d) =>
       !d.id || d.access.writable || d.description || d.granted != null
         ? [
           editTool(
@@ -398,7 +396,7 @@ const donationColumns = (open) => [
           ),
         ]
         : [],
-  },
+  ),
 ];
 
 /** @param {{ shown: Shown }} p */
@@ -496,14 +494,11 @@ const organizationColumns = (rows, open) => [
     filter: { kind: 'amount', value: (/** @type {any} */ o) => o.given },
     cell: (/** @type {any} */ o) => html`<${Amt} v=${o.given} cents=${false} />`,
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ o) =>
+  rowActions(
+    1,
+    (/** @type {any} */ o) =>
       o.access.writable || o.notes ? [editTool(o.name, !o.access.writable, () => open(o))] : [],
-  },
+  ),
 ];
 
 /** @param {{ v: any, year: string, shown: Shown }} p */

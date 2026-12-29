@@ -13,6 +13,7 @@ import { useFormats } from '../kit/formats.js';
 import { StatePill } from '../kit/state.js';
 import { Grid } from '../kit/grid/grid.js';
 import { heldRows } from '../kit/grid/source.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 /** Days from a day to today. @param {string} day */
 const daysSince = (day) => Math.max(0, Math.round((Date.now() - Date.parse(day)) / 86400000));
@@ -269,23 +270,17 @@ export function HoldingsGrid(p) {
             : html`<span class="dim">—</span>`,
       }]
       : []),
-    {
-      id: 'view',
-      header: '',
-      width: 48,
-      cell: () => '',
-      tools: (/** @type {any} */ x) =>
-        x.row === 'holding'
-          ? [{
-            glyph: 'eye',
-            cls: 'row-tool',
-            tip: `View ${x.symbol}`,
-            label: `View ${x.symbol}`,
-            onClick: () =>
-              openDialog(HoldingDialog, { h: x, scope: p.scope, portfolio: !!p.accounts }),
-          }]
-          : [],
-    },
+    rowActions(1, (/** @type {any} */ x) =>
+      x.row === 'holding'
+        ? [{
+          glyph: 'eye',
+          cls: 'row-tool',
+          tip: `View ${x.symbol}`,
+          label: `View ${x.symbol}`,
+          onClick: () =>
+            openDialog(HoldingDialog, { h: x, scope: p.scope, portfolio: !!p.accounts }),
+        }]
+        : []),
   ];
   const lotsOf = (/** @type {any} */ x) =>
     html`

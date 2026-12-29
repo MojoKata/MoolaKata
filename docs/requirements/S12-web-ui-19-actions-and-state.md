@@ -35,8 +35,8 @@
        **No** drawn as links (*Possible transfer: Checking ↔ Savings. Pair them as one transfer? Yes No*);
        each answer's name for a screen reader says the whole answer (*Yes, pair them as one transfer*).
     5. **Opening a record** from a list is a tool at the end of its row, an icon-only button,
-       never a click on the row. Its name says what it does and to what (*Edit Whole Foods*,
-       *View Whole Foods*), as its tooltip:
+       never a click on the row: in a grid, the last of its row actions (S12.20.19). Its name
+       says what it does and to what (*Edit Whole Foods*, *View Whole Foods*), as its tooltip:
        1. A **pencil** when the dialog it opens has anything the person may change. Where
           that is only their own part of a record they read (a transaction they read,
           counted in a budget of their own), the dialog holds just that part, under the

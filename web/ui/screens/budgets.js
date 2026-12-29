@@ -36,6 +36,7 @@ import {
   useTyped,
   wordsOf,
 } from '../components/listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 /** Money drawn as an amount, blurred in privacy mode (S12.3). @param {any} v @param {any} [o] */
 const shownMoney = (v, o) => html`<span class="amt">${money(v, o)}</span>`;
@@ -1517,17 +1518,14 @@ const awaitingColumns = (rows, pair) => [
     cell: (/** @type {any} */ r) =>
       r.ageDays == null ? '—' : `${r.ageDays} day${r.ageDays === 1 ? '' : 's'}`,
   },
-  {
-    id: 'pair',
-    header: '',
-    width: 150,
-    cell: (/** @type {any} */ r) =>
-      html`
-        <button type="button" class="btn sm" data-help="pair" disabled=${!r.offers
-          .length} title=${r.spendingId ? null : 'In an account not shared with you'}
-          onClick=${() => pair(r)}>Pair Payback</button>
-      `,
-  },
+  rowActions(1, (/** @type {any} */ r) => [{
+    glyph: 'link',
+    tip: 'Pair Payback',
+    help: 'pair',
+    disabled: !r.offers.length,
+    why: r.spendingId ? 'No deposit to pair it with yet' : 'In an account not shared with you',
+    onClick: () => pair(r),
+  }]),
 ];
 
 /** @param {{ b: any }} p */
@@ -2343,19 +2341,13 @@ function PlanDialog({ close, b, month }) {
                   help="projection" options=${plans} keepsEnter=${true} />
               `),
           },
-          {
-            id: 'remove',
-            header: '',
-            width: 48,
-            cell: () => '',
-            tools: (/** @type {any} */ r) => [{
-              glyph: 'x',
-              cls: 'row-tool',
-              label: `Remove ${p.paths[r.get('categoryId')] || 'the line'}`,
-              tip: 'Remove',
-              onClick: () => draft?.remove(r),
-            }],
-          },
+          rowActions(1, (/** @type {any} */ r) => [{
+            glyph: 'x',
+            cls: 'row-tool',
+            label: `Remove ${p.paths[r.get('categoryId')] || 'the line'}`,
+            tip: 'Remove',
+            onClick: () => draft?.remove(r),
+          }]),
         ]} />
       ${rows.map((r) =>
         r.error(null)

@@ -48,6 +48,7 @@ import { useSettingsDraft } from '../components/settings-draft.js';
 import { confirmAction } from '../kit/confirm.js';
 import { Action, Answers, Attention, Empty, RowTool, StatePill } from '../kit/state.js';
 import { asNumber, choicesOf, ListGrid } from '../components/listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 /** A year, by which the recovery phrase's check is due again (S15.6). */
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
@@ -594,15 +595,12 @@ const sourceColumns = (rows, fmt, change, remove, reload, courier) => [
             change(src, { enabled: x })} />
       `,
   },
-  {
-    id: 'remove',
-    header: '',
-    width: 110,
-    num: true,
-    cell: (/** @type {any} */ src) =>
-      html`<button type="button" class="btn sm danger" onClick=${() =>
-        remove(src)}>Remove</button>`,
-  },
+  rowActions(1, (/** @type {any} */ src) => [{
+    glyph: 'trash',
+    tip: `Remove ${src.label}`,
+    cls: 'row-tool tone-deny',
+    onClick: () => remove(src),
+  }]),
 ];
 
 /**
@@ -1631,14 +1629,12 @@ const copyColumns = (fmt, removeCopy) => [
         c.masterKey ? html`${' '}<code>${c.masterKey}</code>` : null
       }</span>`,
   },
-  {
-    id: 'remove',
-    header: '',
-    width: 110,
-    cell: (/** @type {any} */ c) =>
-      html`<button type="button" class="btn sm" onClick=${() =>
-        removeCopy(c).catch((e) => toast(e.message))}>Remove</button>`,
-  },
+  rowActions(1, (/** @type {any} */ c) => [{
+    glyph: 'trash',
+    tip: `Remove ${c.name}`,
+    cls: 'row-tool tone-deny',
+    onClick: () => removeCopy(c).catch((e) => toast(e.message)),
+  }]),
 ];
 
 /** The emails written to the mail folder while SMTP is not set up (S16.2). */

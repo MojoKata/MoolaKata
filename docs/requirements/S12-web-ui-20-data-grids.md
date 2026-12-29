@@ -57,8 +57,8 @@
           checked. A check shows or hides its column and leaves the menu open. The last column
           shown can't be hidden: its check is shown off, its tooltip *A grid shows at least one
           column*; a column the screen always shows is listed shown off, *Always shown*. The
-          grid's own columns (the tick box, the drag handle) and a column with no header (a
-          column of row tools) aren't listed.
+          grid's own columns (the tick box, the drag handle) and a column with no header (the
+          row actions, S12.20.19) aren't listed.
 
        A column is resized by dragging the edge between its header
        and the next; the one that takes the spare width, once resized, takes the width given. A
@@ -165,7 +165,7 @@
         shows: it is no button and the keys pass it, though its tooltip shows. ← and → go
         through a cell's tools on their way along the row; Enter or Space presses one; ↑ and ↓
         go on from cell to cell. A tool's press is its own: it sorts no header, opens no row
-        and starts no change.
+        and starts no change. A row's own buttons are its row actions (S12.20.19).
     16. **Pages and their grids.** A page's head stays (S12.1.5); below it, a page is one of
         two kinds, so every page scrolls the same way:
         1. **A list page** is one list: Transactions, Activity, an account's Transactions and
@@ -251,3 +251,22 @@
         3. **A list the server holds** is read a block at a time (S12.20.1); type down scans
            the rows held from the highlighted one, and asks the server for the next match
            only where it reaches a row not yet read (S13.8.5.4).
+    19. **Row actions.** What a row's own buttons do to it (open it, S12.19.5; Remove, Pull Now,
+        Resend Invitation) are its row actions, the same on every grid:
+        1. **Icon-only buttons**, each named by its tooltip in the words a button would show
+           (*Pull Now*, *Edit Whole Foods*, *Pause…*), its name for a screen reader too. An
+           action that asks first still asks (*End this link?*), and one that opens a dialog
+           still opens it.
+        2. **Shown off, never hidden,** while it cannot be done, its tooltip saying why
+           (S12.19.1): its row's state (*Waiting for the other server to approve the link*,
+           *Cannot be removed while in use by linked servers*) or a permission on its record
+           (*Shared with you to read*). An action of a role the reader does not have is left out
+           of every row (S12.19.1.2), and one that has nothing to act on in a row (an eye on a
+           row that shows all it holds, S12.19.5.2; *Keep It* on a transaction still on the
+           chain) is not drawn there; every other action keeps its place, so each lines up down
+           the column.
+        3. **In the last column**, as wide as the most actions a row has, never resized, hidden
+           or listed in the Columns menu: it has no header (S12.20.4.2).
+        4. **No other cell holds a button**: a cell shows its value, with a switch (S12.20.13),
+           a link to a page, a name that shows more of its row (S12.19.5.4), or a value that
+           opens its own choices (a tag's color, a linked copy's *(missing)*, S11.7.3).

@@ -20,7 +20,8 @@
       email, groups) emails an invitation link, and the user chooses their password from it.
       The link works once, for 7 days; sending a new one ends the one before. An admin's
       correction of an invited user's address sends a new one to it; with no public URL to
-      build the link from, none is sent, the admin is told, and **Resend invitation** sends it
+      build the link from, none is sent, the admin is told, and **Resend Invitation**, a row
+      action of Users (S12.20.19) shown off once the user has chosen a password, sends it
       once there is one.
    4. **Sign-up**, when an admin turns it on (it needs SMTP and the public URL, and can be
       limited to email domains): a person gives their name, sex and email, confirms the email,

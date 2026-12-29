@@ -31,6 +31,7 @@ import {
   useChoices,
   within,
 } from './gift-dialogs.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 export { asFields, birthdayError, DAY, STATUS } from './gift-dialogs.js';
 
@@ -246,13 +247,7 @@ function Plans() {
             : 'no budget'}</div>
         `,
     },
-    {
-      id: 'edit',
-      header: '',
-      width: 48,
-      cell: () => '',
-      tools: (/** @type {any} */ x) => [editTool(x.title, false, () => edit(x))],
-    },
+    rowActions(1, (/** @type {any} */ x) => [editTool(x.title, false, () => edit(x))]),
   ];
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
@@ -565,13 +560,7 @@ function People() {
       filter: { kind: 'text', value: lastSaid },
       cell: (/** @type {any} */ p) => html`<span class="small dim">${lastSaid(p) ?? '—'}</span>`,
     },
-    {
-      id: 'edit',
-      header: '',
-      width: 48,
-      cell: () => '',
-      tools: (/** @type {any} */ p) => [editTool(p.name, !p.access.writable, () => edit(p))],
-    },
+    rowActions(1, (/** @type {any} */ p) => [editTool(p.name, !p.access.writable, () => edit(p))]),
   ];
   return html`
     <div class="card" style=${{ padding: '4px 8px' }}>
@@ -842,14 +831,11 @@ const giftColumns = (open) => [
     cell: (/** @type {any} */ g) =>
       g.cost ? html`<${Amt} v=${g.cost} />` : html`<span class="dim">—</span>`,
   },
-  {
-    id: 'edit',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ g) =>
+  rowActions(
+    1,
+    (/** @type {any} */ g) =>
       opens(g) ? [editTool(g.description, !g.access.writable, () => open(g))] : [],
-  },
+  ),
 ];
 
 /** A row of an amount against its budget: a bar when there is a budget. */

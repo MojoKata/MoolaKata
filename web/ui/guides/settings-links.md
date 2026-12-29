@@ -21,7 +21,9 @@ way, with no open port). Empty, the public URL is used.
 A link works when either side can reach the other: each exchange carries both directions.
 
 Each link shows its state, its fingerprint and version, and when the last exchange
-worked. **Pull Now** exchanges at once rather than at the next hour. **Pause** stops data and
+worked. Its actions are the icons at its row's end, each named by its tooltip; one the link's
+state keeps (a request not yet approved, a link paused) is shown off, its tooltip saying why.
+**Pull Now** exchanges at once rather than at the next hour. **Pause** stops data and
 receipts crossing, both ways, for a time you choose (a share taken back, a person taken off
 one, or the link ended, still crosses); it shows **paused** (until when, in its tooltip) and resumes on its own, or at
 once with **Resume Now**. **End Link** ends it on both sides: the other side learns at once, or
@@ -61,7 +63,7 @@ The connection to each server is TLS, checked before anything is sent: a public 
 against the system's trusted roots, and a server's own certificate by its key, pinned when the
 link was made. A server whose own certificate's key changes tells its peers first. One that
 presents a key it did not announce is refused, and the link shows the new key: ask its admin to
-read out **Its own certificate's key** from their Linked servers, compare it, and **Accept It**
+read out **Its own certificate's key** from their Linked servers, compare it, and **Accept Certificate**
 (it asks for your password again). This server's own certificate's key, when it has one of its
 own, is shown at the top of this section.
 

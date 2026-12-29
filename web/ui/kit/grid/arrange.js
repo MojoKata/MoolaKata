@@ -7,10 +7,12 @@
  * sorts the tools of one place, smaller first, 0 unless said (the column menu's ⋮ is 100).
  * `shown: 'hover'` shows it only while its row (a header: its cell) is pointed at or holds the
  * keyboard. `cls`: classes of its own (the kit's `tone-…`, or the app's). `disabled` shows it
- * off, `why` its tooltip then.
+ * off, `why` its tooltip then. `help` names the guide's section the help pane opens at while it
+ * holds the focus (S12.7).
  * @typedef {{ glyph?: string, text?: string, tip?: string, label?: string,
  *   at?: 'start' | 'end' | 'content', order?: number, shown?: 'always' | 'hover', cls?: string,
- *   passive?: boolean, disabled?: boolean, why?: string, onClick?: (e: Event) => void }} Tool
+ *   passive?: boolean, disabled?: boolean, why?: string, help?: string,
+ *   onClick?: (e: Event) => void }} Tool
  */
 
 /**

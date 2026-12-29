@@ -203,7 +203,8 @@ produces worksheets and exports. It never files, and says so (R1.16).
     a file to.
     1. **Received**, kept in the tax book: W-2s, 1099s, 1098s, 1095s, K-1s, 5498s and
        property-tax bills. They make up the checklist of S8.8, expected from the accounts
-       held and last year's documents, each received or missing.
+       held and last year's documents, each received or missing: **Attach**, a row action
+       (S12.20.19), adds a missing one, and is shown off once it is received.
     2. **Filed**, kept in a filing: the return as filed with its schedules, the e-file
        acknowledgment, an extension, the preparer's copy and worksheets, and what the tax
        authority sends, such as notices, letters, the reply and transcripts. MoolaKata

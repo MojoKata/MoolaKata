@@ -1,4 +1,4 @@
-// A grid's row actions (requirements S12.20.4, S12.19.5): icon-only buttons in the grid's last
+// A grid's row actions (requirements S12.20.19, S12.19.5): icon-only buttons in the grid's last
 // column, each named by its tooltip, shown off with why while it cannot be done, never hidden.
 // The column is as wide as the most actions a row has, and is never resized, hidden or listed
 // in the Columns menu: it has no header.
@@ -9,12 +9,17 @@
 const EACH = 30;
 const EDGES = 16;
 
+// A place kept for an action a row has none of, so the actions after it line up down the
+// column (S12.20.19): drawn as a passive tool, unseen and passed by the keys.
+const GAP = /** @type {Tool} */ ({ passive: true, cls: 'row-gap' });
+
 /**
  * The row actions' column, last among a grid's columns: `actions` gives a row's own, at most
- * `count` of them; each names itself by its `tip`, and one `disabled` says why in its `why`.
+ * `count` of them; each names itself by its `tip`, and one `disabled` says why in its `why`. A
+ * `null` keeps its place empty, so the actions after it stay where they are on other rows.
  * @template R
  * @param {number} count the most actions a row has, which sets the column's width
- * @param {(row: R) => Tool[]} actions
+ * @param {(row: R) => (Tool | null)[]} actions
  */
 export function rowActions(count, actions) {
   const width = EDGES + EACH * count;
@@ -28,6 +33,6 @@ export function rowActions(count, actions) {
     num: true,
     cell: () => '',
     tools: (/** @type {R} */ r) =>
-      actions(r).map((t) => ({ cls: 'row-tool', ...t, label: t.label ?? t.tip })),
+      actions(r).map((t) => (t ? { cls: 'row-tool', ...t, label: t.label ?? t.tip } : GAP)),
   };
 }

@@ -18,6 +18,7 @@ import { confirmAction } from '../kit/confirm.js';
 import { Action, Attention, Empty, StatePill } from '../kit/state.js';
 import { Switch } from '../kit/fields.js';
 import { asNumber, ListGrid, useRecEdit } from './listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 import { Dec } from '../kit/dec.js';
 import { addsUp, linesSum } from './receipt-lines.js';
 
@@ -263,19 +264,18 @@ function ReceiptLines({ draft, id, canEdit, why }) {
             num: true,
             cell: (/** @type {ReceiptLineRec} */ r) =>
               r.get('amount') == null ? '' : html`<${Amt} v=${r.get('amount')} />`,
-            tools: (/** @type {ReceiptLineRec} */ r) => {
-              const used = known.get(r.id)?.usedBy;
-              const off = why || (used && !r.isChanged('splitId') ? used : null);
-              return [{
-                glyph: 'x',
-                at: 'end',
-                label: `Remove ${r.get('description') || 'the line'}`,
-                tip: `Remove ${r.get('description') || 'the line'}`,
-                disabled: !!off,
-                why: off || undefined,
-                onClick: () => draft.remove(r),
-              }];
-            },
+          }),
+          rowActions(1, (/** @type {ReceiptLineRec} */ r) => {
+            const used = known.get(r.id)?.usedBy;
+            const off = why || (used && !r.isChanged('splitId') ? used : null);
+            return [{
+              glyph: 'x',
+              tip: `Remove ${r.get('description') || 'the line'}`,
+              disabled: !!off,
+              why: off || undefined,
+              help: 'lines',
+              onClick: () => draft.remove(r),
+            }];
           }),
         ]} />
       <div class="toolbar" style=${{ margin: '6px 0 0' }}>

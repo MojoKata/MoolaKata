@@ -36,7 +36,7 @@ function drawn(a, list, o) {
       <button type="button" class=${cls} data-part=${o.quiet ? undefined : part}
         tabindex=${!o.quiet && o.active === part ? 0 : -1} aria-label=${t.label ?? t.tip}
         aria-disabled=${t.disabled ? 'true' : undefined}
-        data-tip=${t.disabled ? t.why ?? t.tip : t.tip}
+        data-tip=${t.disabled ? t.why ?? t.tip : t.tip} data-help=${t.help}
         onFocus=${() => o.pick(part)}
         onDblClick=${(/** @type {Event} */ e) => e.stopPropagation()}
         onClick=${(/** @type {Event} */ e) => {

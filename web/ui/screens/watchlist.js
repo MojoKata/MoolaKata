@@ -22,6 +22,7 @@ import { Spark } from '../kit/spark.js';
 import { Empty, StatePill } from '../kit/state.js';
 import { toast } from '../kit/toast.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 export class WatchRec extends Record {
   /** @override */
@@ -144,19 +145,13 @@ const columns = (fmt, remove) => [
           : null
       }</span>`,
   },
-  {
-    id: 'remove',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ x) => [{
-      glyph: 'x',
-      cls: 'row-tool',
-      tip: `Remove ${symbol(x.symbol)}`,
-      label: `Remove ${symbol(x.symbol)}`,
-      onClick: () => remove(x),
-    }],
-  },
+  rowActions(1, (/** @type {any} */ x) => [{
+    glyph: 'x',
+    cls: 'row-tool',
+    tip: `Remove ${symbol(x.symbol)}`,
+    label: `Remove ${symbol(x.symbol)}`,
+    onClick: () => remove(x),
+  }]),
 ];
 
 export default function Watchlist() {

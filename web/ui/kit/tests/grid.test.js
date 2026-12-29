@@ -526,4 +526,7 @@ Deno.test("a grid's row actions: the last column, as wide as its most, never res
     tip: 'x',
     label: 'y',
   }, 'its own name and class kept');
+  const gapped = rowActions(2, () => [null, remove]).tools({});
+  equal(gapped[0], { passive: true, cls: 'row-gap' }, 'a place kept empty, passed by the keys');
+  equal(gapped[1].tip, 'Remove version 1.6.0', 'the action after it keeps its place');
 });

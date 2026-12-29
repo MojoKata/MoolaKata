@@ -20,6 +20,7 @@ import { ImportDialog } from './import.js';
 import { BY_TYPE } from '../account-types/index.js';
 import { Action } from '../kit/state.js';
 import { asNumber, ListGrid } from '../components/listgrid.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 const FILTERS = /** @type {[string, string][]} */ ([
   ['all', 'All'],
@@ -120,24 +121,18 @@ const columns = (share) => [
           : null
       }`,
   },
-  {
-    id: 'share',
-    header: '',
-    width: 48,
-    cell: () => '',
-    tools: (/** @type {any} */ a) => {
-      const why = whyNot(a, 'shareable');
-      return [{
-        glyph: 'share',
-        cls: 'row-tool',
-        tip: 'Share',
-        label: `Share ${a.name}`,
-        disabled: !!why,
-        why: why || undefined,
-        onClick: () => share(a),
-      }];
-    },
-  },
+  rowActions(1, (/** @type {any} */ a) => {
+    const why = whyNot(a, 'shareable');
+    return [{
+      glyph: 'share',
+      cls: 'row-tool',
+      tip: 'Share',
+      label: `Share ${a.name}`,
+      disabled: !!why,
+      why: why || undefined,
+      onClick: () => share(a),
+    }];
+  }),
 ];
 
 export default function Accounts() {

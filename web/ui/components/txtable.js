@@ -9,7 +9,8 @@ import { useList } from '../app/hooks.js';
 import { TagChips, tagChoices, tagsById } from './tags.js';
 import { html } from '../app/html.js';
 import { api } from '../api/client.js';
-import { Draft } from '../app/draft.js';
+import { Draft, whyRead } from '../app/draft.js';
+import { BY_TYPE } from '../account-types/index.js';
 import { DraftForm, useDraft } from './draft-form.js';
 import { useResult } from './result.js';
 import { addCategory, categoryOptions, NEW, useCategories } from './categories.js';
@@ -27,6 +28,7 @@ import { readKept } from '../kit/grid/kept.js';
 import { keptQuery } from '../kit/grid/filtering.js';
 import { NONE, tickedCount } from '../kit/grid/selection.js';
 import { TransactionDialog, Txn } from '../screens/transaction-dialog.js';
+import { rowActions } from '../kit/grid/row-actions.js';
 
 export { useCategories };
 
@@ -250,6 +252,8 @@ export function TxGrid(
       fromRow: true,
       budgets: !t.access.writable && counted.has(t.accountId),
     }).then((v) => v && onChanged());
+  // Whether a bitcoin wallet's transactions may be listed, and with them Keep It (S1.6.2.7).
+  const chain = accounts.some((a) => BY_TYPE[a.type]?.wallet);
 
   const columns = useMemo(() => [
     {
@@ -300,23 +304,6 @@ export function TxGrid(
             `
             : null}
         `,
-      tools: (/** @type {any} */ t) =>
-        t.offChainAt && t.access.writable
-          ? [{
-            text: 'Keep It',
-            tip: 'Keep It: it stays though the chain no longer has it',
-            label: `Keep ${payeeOf(t)}`,
-            cls: 'btn sm',
-            onClick: () =>
-              api.post(`/transactions/${t.id}/keep`, undefined, { version: t.version }).then(
-                () => {
-                  toast('Kept');
-                  onChanged();
-                },
-                (/** @type {any} */ x) => toast(x.message),
-              ),
-          }]
-          : [],
     },
     {
       id: 'category',
@@ -440,26 +427,40 @@ export function TxGrid(
             : null}
         `,
     },
-    {
-      id: 'actions',
-      header: '',
-      width: 48,
-      cell: () => '',
-      tools: (/** @type {any} */ t) => {
-        const theirs = !t.access.writable && counted.has(t.accountId);
-        const name = payeeOf(t);
-        const said = theirs
-          ? `Leave ${name} out of your budgets`
-          : `${t.access.writable ? 'Edit' : 'View'} ${name}`;
-        return [{
+    // Keep It is a bitcoin transaction's the explorer no longer finds (S1.6.2.7), shown off to
+    // one who only reads it; its place is kept only where a wallet's transactions may be listed.
+    rowActions(chain ? 2 : 1, (/** @type {any} */ t) => {
+      const theirs = !t.access.writable && counted.has(t.accountId);
+      const name = payeeOf(t);
+      const said = theirs
+        ? `Leave ${name} out of your budgets`
+        : `${t.access.writable ? 'Edit' : 'View'} ${name}`;
+      return [
+        ...(t.offChainAt
+          ? [{
+            glyph: 'check',
+            tip: 'Keep It',
+            help: 'keep-it',
+            label: `Keep ${name}`,
+            disabled: !!whyRead(t),
+            why: whyRead(t) ?? undefined,
+            onClick: () =>
+              api.post(`/transactions/${t.id}/keep`, undefined, { version: t.version }).then(
+                () => {
+                  toast('Kept');
+                  onChanged();
+                },
+                (/** @type {any} */ x) => toast(x.message),
+              ),
+          }]
+          : []),
+        {
           glyph: t.access.writable || theirs ? 'pencil' : 'eye',
-          cls: 'row-tool',
           tip: said,
-          label: said,
           onClick: () => open(t),
-        }];
-      },
-    },
+        },
+      ];
+    }),
   ], [cats, draft, showAccount, budgets.data, accounts, tagList.data]);
 
   return html`
