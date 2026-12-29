@@ -20,7 +20,7 @@ def edit(browser, h: Household, user: dict, fields: dict[str, str]) -> str:
     """The toast once the user's row is edited and saved."""
     page, problems = signed_in(browser, h, "/ui/users", USERS)
     # The household's users grow with every test a worker runs: the row is scrolled to.
-    row_by_id(page, USERS, user["id"]).locator(".row-tool").click()
+    row_by_id(page, USERS, user["id"]).locator('.row-tool[aria-label^="Edit "]').click()
     dialog = page.locator(".dialog")
     wait(page, '.dialog :text("Email address")', problems)
     for label, value in fields.items():

@@ -280,7 +280,7 @@ def test_a_document_added_with_its_file_is_removed_again_and_says_so(browser, ho
     try:
         # The household's book, whose documents its tests add to: the row is scrolled to.
         grid = '[role=grid][aria-label="Documents received and expected"]'
-        drawn_row(page, grid, "Cov Credit Union").locator(".row-tool").click()
+        drawn_row(page, grid, "Cov Credit Union").locator('.row-tool[aria-label^="Edit "]').click()
         wait(page, ".dialog footer .btn.danger", problems)
         page.locator(".dialog").get_by_role("button", name="Remove").click()
         ask = page.get_by_role("alertdialog", name="Remove This Document?")
