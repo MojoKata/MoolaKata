@@ -256,7 +256,7 @@ causes:
 | the data directory is in use          | another server, or a host command, is using the same `data/`: stop it |
 
 A server that started but stays locked after the phrase was entered says why in its log
-(`refusing to unlock:`): a database from a newer MoolaKata (run that release or a later one,
+(`refusing to unlock:`): a database from a newer release (run that release or a later one,
 or restore a backup made by this one), or a keyring the phrase doesn't open (the wrong
 phrase, or the keyring from another server: the line names its fingerprint).
 

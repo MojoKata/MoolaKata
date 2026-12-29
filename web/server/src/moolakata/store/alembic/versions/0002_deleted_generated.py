@@ -67,4 +67,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    raise NotImplementedError("MoolaKata migrates forward only; restore a backup to go back")
+    raise NotImplementedError("Migrations run forward only; restore a backup to go back")

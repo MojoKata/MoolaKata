@@ -112,7 +112,7 @@ class Answer:
 class CertificateRefused(Exception):
     def __init__(self, fingerprint: str):
         super().__init__(
-            f"MoolaKata's certificate key {fingerprint[:16]} is not the one this pairing pinned: "
+            f"The server's certificate key {fingerprint[:16]} is not the one this pairing pinned: "
             "pair again, or wait for the server to announce it"
         )
         self.fingerprint = fingerprint
@@ -304,7 +304,7 @@ def _unsigned(r: Answer) -> ServerError:
             signed=False,
         )
     return ServerError(
-        "answer-unsigned", f"MoolaKata's answer ({r.status}) was not signed.", r.status, 0, False
+        "answer-unsigned", f"The server's answer ({r.status}) was not signed.", r.status, 0, False
     )
 
 
@@ -322,7 +322,10 @@ def hello(transport: Transport, address: str, pins=None) -> dict:
     # MoolaKata's hello is a JSON object naming its key, sent as `application/json` (protocol
     # §1.4, §4); anything else, at any status, is some other server.
     if not isinstance(out, dict) or not isinstance(out.get("key"), str):
-        raise ServerError("not-moolakata", f"{address} does not answer as a MoolaKata server.")
+        raise ServerError(
+            "not-moolakata",
+            f"{address} does not answer as a server the connector pairs with: check the address.",
+        )
     return out
 
 

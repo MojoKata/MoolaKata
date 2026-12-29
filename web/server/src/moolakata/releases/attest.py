@@ -266,5 +266,5 @@ def verify_logged(
     _authority(trust, cert, at)
     for oid, want in identity(version).items():
         if _extension(cert, oid) != want:
-            raise AttestError(f"it was not built by MoolaKata's release workflow for v{version}")
+            raise AttestError(f"it was not built by {REPOSITORY}'s release workflow for v{version}")
     return statement, at

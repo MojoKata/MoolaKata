@@ -152,7 +152,7 @@ def test_a_hello_that_isnt_a_moolakata_servers_is_refused(peer):
         client.hello(srv, ADDRESS)
     assert (e.value.code, e.value.message) == (
         "not-moolakata",
-        "https://peer.test does not answer as a MoolaKata server.",
+        "https://peer.test does not answer as a linked server would: check the address.",
     )
 
 
@@ -417,7 +417,7 @@ def _a_link(srv, state="active") -> str:
 @pytest.mark.parametrize(
     ("code", "why"),
     [
-        ("xyz", "That is not a MoolaKata link code: it starts mkl1."),
+        ("xyz", "That is not a link code: it starts mkl1."),
         ("mkl1.a", "The link code is damaged: copy it again whole."),
         ("mkl1." + keys.b64(b"[1]"), "The link code is damaged: copy it again whole."),
         (
@@ -705,7 +705,7 @@ def test_joining_from_a_dev_server_may_reach_the_inviting_one_on_this_machine(
     assert _refused(r) == (
         422,
         "not-moolakata",
-        "https://peer.test does not answer as a MoolaKata server.",
+        "https://peer.test does not answer as a linked server would: check the address.",
     )
     assert reached == ["peer.test"]
     hosts, named = server.guard.snapshot()

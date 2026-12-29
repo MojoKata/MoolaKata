@@ -1,6 +1,6 @@
 """Profile › Connections and an account's sync (requirements S18.6, S18.7): a user's own
 sign-ins kept by the connector, credentials sealed in the browser that MoolaKata can't open,
-the account's Sync using MoolaKata Connector switch for its owner alone, and Remove."""
+the account's Sync using the connector switch for its owner alone, and Remove."""
 
 import pytest
 from conftest import make_user, sign_in

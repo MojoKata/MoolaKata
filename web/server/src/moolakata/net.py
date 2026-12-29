@@ -329,7 +329,9 @@ class _Transport(httpx.BaseTransport):
         coding = response.headers.get("content-encoding", "identity").strip().lower() or "identity"
         if coding not in CODINGS:
             response.close()
-            raise EncodingRefused(f"{url.host} answered in {coding}, which MoolaKata does not read")
+            raise EncodingRefused(
+                f"{url.host} answered in {coding}, which this server does not read"
+            )
         length = response.headers.get("content-length")
         if coding == "identity" and length and length.isdigit() and int(length) > self._max:
             response.close()

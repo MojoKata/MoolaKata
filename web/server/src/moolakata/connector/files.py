@@ -186,7 +186,7 @@ def _keep(srv, c: Connection, a: Account, data: bytes, name: str, media: str) ->
 
 
 def _record(s, c: Connection, a: Account, what: str, detail: dict) -> None:
-    """Activity: *Jane, via MoolaKata Connector (Jane's Schwab login)*: a Connection acts as the
+    """Activity: *Jane, via the connector (Jane's Schwab login)*: a Connection acts as the
     user who made it (S18.8, S10.8)."""
     activity.record(
         s,

@@ -845,8 +845,7 @@ def test_a_restore_refused_says_why_in_full(keyed_config, master_key):
     finally:
         held.close()
     assert str(refused.value) == (
-        f"{keyed_config.data_dir} is in use by a running MoolaKata; stop the server before "
-        "restoring"
+        f"{keyed_config.data_dir} is in use by a running server; stop the server before restoring"
     )
     manifest = json.loads((b / "manifest.json").read_text())
     newer = {**manifest, "revision": "9999"}
@@ -854,7 +853,7 @@ def test_a_restore_refused_says_why_in_full(keyed_config, master_key):
     with pytest.raises(RefuseStart) as refused:
         maintenance.restore(keyed_config, b, master_key)
     assert str(refused.value) == (
-        f"{b.name} is at revision 9999, from a newer MoolaKata than this one; restore it with "
+        f"{b.name} is at revision 9999, from a newer release than this one; restore it with "
         "that release or a later one"
     )
     maintenance.write_manifest(b / "manifest.json", manifest, st.keys.data_key)
@@ -1726,7 +1725,7 @@ def test_a_reencryption_on_the_host_is_refused_in_full_while_the_server_runs(
     finally:
         held.close()
     assert str(refused.value) == (
-        f"{keyed_config.data_dir} is in use by a running MoolaKata; stop the server first, or "
+        f"{keyed_config.data_dir} is in use by a running server; stop the server first, or "
         "schedule it in Settings › Key Storage"
     )
     assert journaled.journal(keyed_config) is None
@@ -2458,8 +2457,8 @@ def test_a_database_from_a_newer_release_is_refused_in_full(tmp_path):
         migrate.upgrade(engine, None, tmp_path / "pre-upgrade")
     engine.dispose()
     assert str(refused.value) == (
-        "the database is at revision 9999, from a newer MoolaKata than this one; upgrade "
-        "MoolaKata or restore an older backup"
+        "the database is at revision 9999, from a newer release than this one; upgrade "
+        "this server or restore an older backup"
     )
     assert not (tmp_path / "pre-upgrade").exists()
 

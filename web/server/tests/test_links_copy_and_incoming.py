@@ -431,7 +431,7 @@ def test_a_link_code_that_isnt_one_is_refused_at_the_code(admin_client):
     code, in words saying which."""
     join = "/ui/api/settings/links/join"
     _refused(admin_client.post(join, json={"code": "hello"}), 422, "code", "code-invalid",
-             "That is not a MoolaKata link code: it starts mkl1.")  # fmt: skip
+             "That is not a link code: it starts mkl1.")  # fmt: skip
     _refused(admin_client.post(join, json={"code": "mkl1.!!"}), 422, "code", "code-invalid",
              "The link code is damaged: copy it again whole.")  # fmt: skip
 

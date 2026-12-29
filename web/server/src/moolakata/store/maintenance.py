@@ -53,7 +53,7 @@ def lock_data_dir(config: Config, why: str):
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         f.close()
-        raise RefuseStart(f"{config.data_dir} is in use by a running MoolaKata; {why}") from None
+        raise RefuseStart(f"{config.data_dir} is in use by a running server; {why}") from None
     return f
 
 
@@ -412,7 +412,7 @@ def _copy_in(config: Config, backup_path: Path, master_key: bytes, now, confirm)
         revision = manifest.get("revision")
         if revision is not None and revision not in migrate.known():
             raise RefuseStart(
-                f"{backup_path.name} is at revision {revision}, from a newer MoolaKata than "
+                f"{backup_path.name} is at revision {revision}, from a newer release than "
                 "this one; restore it with that release or a later one"
             )
     else:

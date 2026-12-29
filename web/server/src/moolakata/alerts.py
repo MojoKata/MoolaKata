@@ -335,9 +335,9 @@ def connector(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="connector:silent",
             kind="connector-silent",
-            title="The MoolaKata Connector has not been heard from",
+            title="The connector has not been heard from",
             about=f"Connector · last report {row.lastReportAt:%b %-d, %H:%M} UTC · "
-            "it is stopped, down, or cannot reach MoolaKata",
+            "it is stopped, down, or cannot reach this server",
             link="/ui/settings/connector",
             fix="Connector Settings",
             icon="sync",
@@ -349,7 +349,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="connector:moved",
             kind="connector-moved",
-            title="The MoolaKata Connector reports from a new address",
+            title="The connector reports from a new address",
             about=f"Connector · was {row.knownAddress}, now {row.newAddress} · accept it if "
             "the connector moved; unpair if its host was lost",
             link="/ui/settings/connector",
@@ -361,7 +361,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="connector:locked",
             kind="connector-locked",
-            title="The MoolaKata Connector is locked",
+            title="The connector is locked",
             about="Connector · unlock it on its page, or on its host, with its 12 words",
             link="/ui/settings/connector",
             fix="Connector Settings",
@@ -419,7 +419,7 @@ def connector(s: Session, server) -> Iterable[Cause]:
 
 @check
 def courier(s: Session, server) -> Iterable[Cause]:
-    """MoolaKata Courier locked, its store not opening with its key or still locked five
+    """Courier locked, its store not opening with its key or still locked five
     minutes after the key was handed over, or not heard from for 15 minutes (S19.8): admins,
     each opening Settings › Courier."""
     from .courier import manage
@@ -433,7 +433,7 @@ def courier(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="courier:silent",
             kind="courier-silent",
-            title="MoolaKata Courier has not been heard from",
+            title="Courier has not been heard from",
             about=f"Courier · last heard from {since:%b %-d, %H:%M} UTC · it is stopped, "
             "down, or out of this server's reach",
             link="/ui/settings/courier",
@@ -445,7 +445,7 @@ def courier(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key="courier:locked",
             kind="courier-locked",
-            title="MoolaKata Courier is locked",
+            title="Courier is locked",
             about="Courier · its store does not open with the key this server holds: unpair "
             "it and pair it again"
             if row.wrongKey
@@ -463,7 +463,7 @@ def courier(s: Session, server) -> Iterable[Cause]:
         yield Cause(
             key=f"courier:cap:{row.capReachedAt:%Y-%m-%d}",
             kind="courier-cap",
-            title="MoolaKata Courier reached its daily send cap",
+            title="Courier reached its daily send cap",
             about=f"Courier · {most} emails sent in a day · {waiting} waiting in the outbox · "
             "more go as the day's count allows",
             link="/ui/settings/email",

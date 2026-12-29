@@ -28,7 +28,7 @@ def test_changes_need_the_apps_own_origin(bare_client):
         r = bare_client.post("/ui/api/anything", json={}, headers=headers)
         assert r.status_code == 403, headers
         assert r.json()["code"] == "origin-refused"
-        assert r.json()["detail"] == "This request did not come from MoolaKata's own page."
+        assert r.json()["detail"] == "This request did not come from this server's own page."
     r = bare_client.post("/ui/api/anything", json={}, headers={"Origin": "http://mk.test"})
     assert r.status_code == 404
 
@@ -744,8 +744,8 @@ def test_a_connection_with_no_client_address_is_outside_every_range():
 @pytest.mark.parametrize(
     ("state", "detail", "retry"),
     [
-        ("locked", "MoolaKata is locked: an admin enters the recovery phrase to open it.", b"30"),
-        ("starting", "MoolaKata is starting: ask again in a moment.", b"5"),
+        ("locked", "This server is locked: an admin enters the recovery phrase to open it.", b"30"),
+        ("starting", "This server is starting: ask again in a moment.", b"5"),
     ],
 )
 def test_a_locked_or_starting_server_answers_its_state_with_its_words(state, detail, retry):

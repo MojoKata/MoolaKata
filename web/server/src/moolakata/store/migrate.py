@@ -77,8 +77,8 @@ def upgrade(
     rev = current(engine)
     if rev is not None and rev not in known():
         raise RefuseStart(
-            f"the database is at revision {rev}, from a newer MoolaKata than "
-            "this one; upgrade MoolaKata or restore an older backup"
+            f"the database is at revision {rev}, from a newer release than "
+            "this one; upgrade this server or restore an older backup"
         )
     target = head()
     if rev == target:

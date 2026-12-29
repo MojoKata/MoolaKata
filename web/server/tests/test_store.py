@@ -816,7 +816,7 @@ def test_a_newer_database_refuses_the_unlock(store, keyed_config, master_key):
     with store.db.engine.begin() as conn:
         conn.exec_driver_sql("UPDATE \"SchemaRevision\" SET version_num = '9999'")
     store.db.dispose()
-    with pytest.raises(RefuseStart, match="newer MoolaKata"):
+    with pytest.raises(RefuseStart, match="newer release"):
         maintenance.open_store(keyed_config, master_key)
 
 
@@ -1514,7 +1514,7 @@ def test_restore_refuses_a_changed_backup_or_one_from_a_newer_release(
     # ...and one a newer release wrote, signed by it, is refused for its revision.
     m = json.loads(manifest.read_text())
     maintenance.write_manifest(manifest, m, store.keys.data_key)
-    with pytest.raises(RefuseStart, match="from a newer MoolaKata"):
+    with pytest.raises(RefuseStart, match="from a newer release"):
         maintenance.restore(keyed_config, made, master_key)
     assert keyed_config.db_path.exists()  # nothing was moved
     with open(made / "moolakata.db", "ab") as f:

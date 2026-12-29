@@ -1,4 +1,4 @@
-"""Prices through MoolaKata Courier (requirements S19.7.1): the server asks Courier by source for
+"""Prices through Courier (requirements S19.7.1): the server asks Courier by source for
 what it wants of some symbols, and checks the answer before it uses anything: only a symbol and
 class it asked for, a price above zero within its column's places (S14.3), and a time inside
 what it asked and not in the future. A value that fails the check is dropped, and the symbol's
@@ -34,12 +34,12 @@ OUTCOMES = ("ok", "not-listed", "no-close", "limited", "unasked", "failed")
 
 # Courier's refusals of the call as a whole, in the server's words for Settings (S19.8).
 WORDS = {
-    "unreachable": "MoolaKata Courier could not be reached",
-    "certificate-mismatch": "MoolaKata Courier shows another certificate than the one paired",
-    "answer-unsigned": "MoolaKata Courier's answer is not signed by its key",
-    "answer-invalid": "MoolaKata Courier's answer cannot be read",
-    "locked": "MoolaKata Courier is locked",
-    "source-unknown": "MoolaKata Courier has no provider for this source: update it",
+    "unreachable": "Courier could not be reached",
+    "certificate-mismatch": "Courier shows another certificate than the one paired",
+    "answer-unsigned": "Courier's answer is not signed by its key",
+    "answer-invalid": "Courier's answer cannot be read",
+    "locked": "Courier is locked",
+    "source-unknown": "Courier has no provider for this source: update it",
 }
 
 
@@ -147,7 +147,7 @@ def _quote(cls: type[TickerSource], entry: dict) -> Intraday | None:
 def _error(v) -> str:
     """A failure as Courier words it, for Settings: one line of its words, kept short."""
     if not isinstance(v, str) or not v.strip():
-        return "failed in MoolaKata Courier"
+        return "failed in Courier"
     return " ".join(v.split())[:200]
 
 
@@ -157,7 +157,7 @@ def check(cls: type[TickerSource], want: str, asks: list[Ask], out: dict) -> dic
     asked."""
     answers = out.get("answers")
     if out.get("source") != cls.name or out.get("want") != want or not isinstance(answers, list):
-        raise SourceError(f"MoolaKata Courier's answer for {cls.label} cannot be read")
+        raise SourceError(f"Courier's answer for {cls.label} cannot be read")
     by: dict[tuple[str, str], list[Ask]] = {}
     for a in asks:
         by.setdefault((a.symbol, a.cls), []).append(a)
@@ -210,7 +210,7 @@ class CourierAsk:
         with srv.db.read(unscoped="prices.courier: ask") as s:  # pragma: no mutate
             row = manage.paired(s)
             if row is None or row.confirmedAt is None:
-                raise SourceError("waiting for MoolaKata Courier")
+                raise SourceError("waiting for Courier")
             peer = manage.peer(s, row)
         symbols = []
         for a in asks:
@@ -224,8 +224,6 @@ class CourierAsk:
             out, _ = client.call(srv, peer, "prices", body, read_seconds=ANSWER_SECONDS)
         except CourierError as e:
             if e.code == "needs-credential":
-                raise SourceError(
-                    f"{cls.label}'s key is not in MoolaKata Courier: set it again"
-                ) from None
-            raise SourceError(WORDS.get(e.code, f"MoolaKata Courier refused ({e.code})")) from None
+                raise SourceError(f"{cls.label}'s key is not in Courier: set it again") from None
+            raise SourceError(WORDS.get(e.code, f"Courier refused ({e.code})")) from None
         return check(cls, want, asks, out)

@@ -65,7 +65,7 @@ def make(out: Path, version: str, arch: str, wheels: Path, lock: Path, ui: Path)
 
     listed = sorted(wheels.glob("*.whl"))
     if not any(p.name.startswith("moolakata-") for p in listed):
-        raise BundleError("MoolaKata's own wheel is missing")
+        raise BundleError("the server's own wheel is missing")
     manifest = {
         "format": FORMAT,
         "version": version,
@@ -98,7 +98,7 @@ def _read_manifest(tar: tarfile.TarFile) -> dict:
     except KeyError, ValueError:
         manifest = None
     if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
-        raise BundleError("it is not a MoolaKata release bundle")
+        raise BundleError("it is not a release bundle")
     return manifest
 
 
@@ -112,7 +112,7 @@ def manifest_of(path: Path) -> dict:
             manifest["build"] = _build(tar)
             return manifest
     except tarfile.TarError:
-        raise BundleError("it is not a MoolaKata release bundle") from None
+        raise BundleError("it is not a release bundle") from None
 
 
 def _build(tar: tarfile.TarFile) -> str:
@@ -138,7 +138,7 @@ def _manifest(tar: tarfile.TarFile, version: str, arch: str) -> dict:
         raise BundleError(f"it needs Python {manifest.get('python')}, and this server runs another")
     wheels = manifest.get("wheels")
     if not isinstance(wheels, list) or not wheels:
-        raise BundleError("it is not a MoolaKata release bundle")
+        raise BundleError("it is not a release bundle")
     return manifest
 
 
@@ -201,12 +201,12 @@ def install(path: Path, dest: Path, version: str, arch: str) -> Path:
             if seen != set(wanted):
                 raise BundleError("a wheel its manifest lists is missing")
             if not (staging / "site" / "moolakata").is_dir():
-                raise BundleError("MoolaKata's own wheel is missing")
+                raise BundleError("the server's own wheel is missing")
         (staging / "installed.json").write_text(json.dumps(manifest, sort_keys=True))
         shutil.rmtree(dest, ignore_errors=True)
         os.replace(staging, dest)
     except tarfile.TarError:
-        raise BundleError("it is not a MoolaKata release bundle") from None
+        raise BundleError("it is not a release bundle") from None
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return dest

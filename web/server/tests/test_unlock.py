@@ -103,7 +103,7 @@ def test_a_database_from_a_newer_release_is_refused_at_the_unlock(
     r = c.post("/ui/api/unlock", json={"phrase": words}, headers={"Origin": ORIGIN})
     assert (r.status_code, r.json()["code"]) == (503, "cannot-unlock"), r.text
     assert any(
-        m.startswith("refusing to unlock: ") and "from a newer MoolaKata" in m
+        m.startswith("refusing to unlock: ") and "from a newer release" in m
         for m in caplog.messages
     )
     assert srv.store is None and c.get("/healthz").json() == {"status": "locked"}

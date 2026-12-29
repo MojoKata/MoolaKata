@@ -520,7 +520,7 @@ def export_pdf(book_id: str, request: Request, c: Caller = Depends(caller)):
                 [
                     f"Tax year {b.year} for {filers}, prepared by MoolaKata on "
                     f"{clock.today():%B %-d, %Y}.",
-                    "MoolaKata gathers figures and their sources. It does not compute the tax, "
+                    "This summary gathers figures and their sources. It does not compute the tax, "
                     "choose a filing status, or file.",
                     exports.covers(b.bitcoinFees),
                     *(f"Left out of this book: {x}" for x in p.leftOut),

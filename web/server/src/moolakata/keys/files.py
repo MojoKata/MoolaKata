@@ -82,7 +82,7 @@ def open_stream(
     with open(path, "rb") as f:
         head = f.read(HEADER)
         if len(head) != HEADER or not head.startswith(MAGIC):
-            raise FileError(f"{path.name} is not a MoolaKata encrypted file")
+            raise FileError(f"{path.name} is not an encrypted file")
         public = X25519PublicKey.from_public_bytes(head[4:36])
         salt, prefix = head[36:68], head[68:75]
         # Every file is sealed in 64 KiB chunks (S11.9.6.1): another size is a damaged header.

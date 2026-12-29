@@ -556,7 +556,7 @@ async def start(config: Config, seed: bool = False) -> int:
 
     scheme = "https" if config.mode == "tls" else "http"
     log.info(
-        "MoolaKata %s%s listening on %s://%s:%s%s",
+        "Version %s%s listening on %s://%s:%s%s",
         server.version,
         " (dev)" if config.dev else "",
         scheme,

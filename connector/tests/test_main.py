@@ -195,7 +195,7 @@ def test_reset_on_the_host_asks_twice_and_says_when_moolakata_wasnt_told(running
     made = fingerprint(words.from_words(tty.phrase))
     out = capsys.readouterr()
     assert out.out == (f"Made {made}, unpaired. Pair again: every credential is entered anew.\n")
-    assert out.err == "MoolaKata could not be told: Unpair it there, in Settings › Connector.\n"
+    assert out.err == "The server could not be told: Unpair it there, in Settings › Connector.\n"
     assert core.vault.fingerprint() == made and not core.vault.locked
     assert not any(w in out.out.split() for w in tty.phrase.split()), "the words stay on the tty"
 
@@ -283,7 +283,7 @@ def test_pair_connect_unpair_and_reset_against_moolakata(money, at, monkeypatch,
     view = admin.get("/ui/api/settings/connector").json()
     assert capsys.readouterr().out.splitlines()[-2:] == [
         f"paired: this connector's fingerprint is {view['fingerprint']}",
-        "Compare it with what MoolaKata shows under Settings › Connector.",
+        "Compare it with what your server shows under Settings › Connector.",
     ]
     # The code is used: MoolaKata's refusal, in its words.
     with pytest.raises(SystemExit):
@@ -410,7 +410,7 @@ def test_serve_starts_locked_and_says_what_it_is(
     caplog.set_level(logging.INFO)
     assert main.main(["serve"]) == 0
     logged = [r.getMessage() for r in caplog.records if r.name == "root"]
-    assert logged[0] == f"MoolaKata Connector {main.VERSION}: " + said.format(port=port)
+    assert logged[0] == f"Connector {main.VERSION}: " + said.format(port=port)
     assert logged[-1] == "stopped"
     assert len(serving) == 1 and serving[0].server_address[1] == port
     assert (at / "tls" / "cert.pem").exists()

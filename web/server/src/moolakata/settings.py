@@ -202,13 +202,13 @@ def _optional_text(max_len: int) -> Callable[[Any], str | None]:
 
 
 def _address(v: Any) -> str | None:
-    """An email address, with a name if wanted: `MoolaKata <money@example.com>`."""
+    """An email address, with a name if wanted: `Doe Household <money@example.com>`."""
     if v in (None, ""):
         return None
     if not isinstance(v, str) or not re.fullmatch(
         r"([^<>@\n]+<[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+>|[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+)", v.strip()
     ):
-        raise Invalid("an email address, such as MoolaKata <money@example.com>")
+        raise Invalid("an email address, such as Doe Household <money@example.com>")
     return v.strip()
 
 

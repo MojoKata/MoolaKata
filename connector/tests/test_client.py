@@ -44,7 +44,7 @@ def test_a_certificate_not_pinned_or_not_trusted_is_refused(tmp_path, local, mon
             local.request("GET", url + "/", {}, b"", pins=frozenset(["0" * 64]))
         assert e.value.fingerprint == pin
         assert str(e.value) == (
-            f"MoolaKata's certificate key {pin[:16]} is not the one this pairing pinned: pair "
+            f"The server's certificate key {pin[:16]} is not the one this pairing pinned: pair "
             "again, or wait for the server to announce it"
         )
         with pytest.raises(client.ServerError) as e:
@@ -152,7 +152,7 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
             server.call("/connector/v1/report", {}, key=key)
         assert (e.value.code, e.value.message, e.value.signed) == (
             "answer-unsigned",
-            "MoolaKata's answer (502) was not signed.",
+            "The server's answer (502) was not signed.",
             False,
         )
     # A refusal it acts on, with a wait that isn't a number of seconds: no wait read.
@@ -167,7 +167,8 @@ def test_an_answer_that_isnt_moolakatas_is_read_for_nothing():
             client.hello(Answering(status, body), "https://money.lan")
         assert (e.value.code, str(e.value)) == (
             "not-moolakata",
-            "https://money.lan does not answer as a MoolaKata server.",
+            "https://money.lan does not answer as a server the connector pairs with: check the "
+            "address.",
         )
 
 

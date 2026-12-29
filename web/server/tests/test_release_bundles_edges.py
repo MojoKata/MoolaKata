@@ -273,7 +273,7 @@ def test_courier_saying_a_release_is_not_published_is_kept_a_day(server, tmp_pat
     from moolakata.courier import client
 
     def refused(*a, **kw):
-        raise client.CourierError("not-published", "MoolaKata 1.6.0 is not a published release.")
+        raise client.CourierError("not-published", "Version 1.6.0 is not a published release.")
 
     _courier(server, confirmed=True)
     monkeypatch.setattr(client, "files", refused)

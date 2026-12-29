@@ -64,7 +64,7 @@ def test_db_backup_beside_a_running_server_is_refused_naming_the_way_through_it(
     finally:
         held.close()
     assert str(refused.value) == (
-        f"{keyed_config.data_dir} is in use by a running MoolaKata; "
+        f"{keyed_config.data_dir} is in use by a running server; "
         "the running server makes it: `docker compose exec`"
     )
     assert maintenance.backups(keyed_config) == []

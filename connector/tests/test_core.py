@@ -656,7 +656,7 @@ def test_a_box_older_than_the_credential_held_is_refused(tmp_path):
     class Flaky:
         def call(self, path, data=None, **kw):
             if failing[0]:
-                raise client.ServerError("locked", "MoolaKata is locked", 503)
+                raise client.ServerError("locked", "the server is locked", 503)
             taken.append((path, data))
             return {}
 
@@ -886,7 +886,7 @@ def test_a_call_names_its_body_hash_and_an_unsigned_answer_is_read_only_for_thre
     pairing = keys.make("https://money.lan", "f" * 64, action, public)
     key = Ed25519PrivateKey.generate()
     cases = [
-        (503, {"code": "locked", "detail": "MoolaKata is locked"}, "locked"),
+        (503, {"code": "locked", "detail": "the server is locked"}, "locked"),
         (429, {"code": "uploads-in-flight", "detail": "busy"}, "uploads-in-flight"),
         (413, {"code": "too-large", "detail": "big"}, "too-large"),
         (500, {"code": "server-error"}, "answer-unsigned"),

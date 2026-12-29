@@ -1118,7 +1118,7 @@ def test_a_second_server_on_a_data_directory_in_use_refuses_to_start_saying_why(
     finally:
         held.close()
     assert str(refused.value) == (
-        f"{keyed_config.data_dir} is in use by a running MoolaKata; "
+        f"{keyed_config.data_dir} is in use by a running server; "
         "only one server may use a data directory"
     )
 

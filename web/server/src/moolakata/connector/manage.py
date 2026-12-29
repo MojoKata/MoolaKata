@@ -19,7 +19,7 @@ from ..store.sortings import ordered
 
 CODE_HOURS = 24
 SILENT_MINUTES = 15  # not heard from for this long: the alert of S18.5.2
-VIA = "MoolaKata Connector"
+VIA = "the connector"
 
 
 class ConnectorError(Exception):
