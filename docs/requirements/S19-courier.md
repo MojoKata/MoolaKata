@@ -177,7 +177,10 @@ takes back only a plain answer it checks.
       when (S19.6); the sealing key's private half; each provider's use of its rate limits, so
       a restart keeps to them; the ids of the emails sent in the last day; and the server's
       address its emails' links are held to, with the most emails a day it last asked for
-      (S19.7.3).
+      (S19.7.3). For auditability its record tables remove nothing: a credential forgotten
+      keeps its row, with its host and when it went, and none of its value, which the delete
+      clears; what a provider's limits and the daily send cap count are pruned instead
+      (`docs/schema.md` §10).
    2. **Locked at every start**: Courier starts locked and answers only `hello` and `status`,
       signed by its Courier key, saying so. The server, unlocked and paired with a Courier
       it has confirmed, asks for its status every minute (S19.8), and answers a locked one at

@@ -4,7 +4,9 @@ Courier's volume. It holds the sealing key's private half and each credential wi
 is bound to, who set it and when (S19.6); each price provider's use of its limits (S19.7.1);
 and the emails sent in the last day (S19.7.3). A job that keeps more adds its own tables as
 further steps of `STEPS`. Its tables follow docs/schema.md as the server's do (§10): each
-named in §3 with its prefix, its rows known by an `id` of that prefix (`new_id`)."""
+named in §3 with its prefix, its rows known by an `id` of that prefix (`new_id`); its record
+tables soft-delete, a delete clearing the secret the row held, and every read skips deleted
+rows, while its counters prune theirs."""
 
 import datetime as dt
 import threading
@@ -30,22 +32,30 @@ def new_id(prefix: str) -> str:
 # and a store made earlier takes it at its next unlock.
 STEPS: list[str] = [
     # The sealing key's private half, one a store (its unique index on a constant), and each
-    # credential by its setting, bound to its host (S19.6.3).
+    # credential by its setting, bound to its host (S19.6.3). Both soft-delete (schema.md §10):
+    # a delete keeps when, and clears the secret, held exactly while the row is not deleted.
     """
     CREATE TABLE SealingKey (
         id TEXT PRIMARY KEY CHECK (id GLOB 'SlKey_*' AND length(id) = 32),
-        private BLOB NOT NULL
+        private BLOB,
+        deletedAt TEXT,
+        deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL,
+        CHECK ((private IS NULL) = (deletedAt IS NOT NULL))
     ) WITHOUT ROWID;
-    CREATE UNIQUE INDEX SealingKeyOne ON SealingKey ((0));
+    CREATE UNIQUE INDEX SealingKeyOne ON SealingKey ((0)) WHERE NOT deleted;
     CREATE TABLE Credential (
         id TEXT PRIMARY KEY CHECK (id GLOB 'Crdnl_*' AND length(id) = 32),
-        setting TEXT NOT NULL UNIQUE,
+        setting TEXT NOT NULL,
         host TEXT NOT NULL,
-        value TEXT NOT NULL,
+        value TEXT,
         sealedAt TEXT NOT NULL,
         setById TEXT,
-        filedAt TEXT NOT NULL
+        filedAt TEXT NOT NULL,
+        deletedAt TEXT,
+        deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL,
+        CHECK ((value IS NULL) = (deletedAt IS NOT NULL))
     ) WITHOUT ROWID;
+    CREATE UNIQUE INDEX CredentialSetting ON Credential (setting) WHERE NOT deleted;
     """,
     # Each provider's use of its rate limits (S19.4.1, S19.7.1): a call's moment, kept for its
     # longest window, so a restart keeps to them.
@@ -72,15 +82,17 @@ STEPS: list[str] = [
     # Mail (S19.7.3, S19.3.5.1): the server's address its emails' links must be at, held from
     # the first call that names it until Courier is paired again, and the most emails a day the
     # server last asked for, under Courier's own cap: one row a store (its unique index on a
-    # constant).
+    # constant). It soft-deletes, as the record tables do (schema.md §10).
     """
     CREATE TABLE MailServer (
         id TEXT PRIMARY KEY CHECK (id GLOB 'MlSrv_*' AND length(id) = 32),
         address TEXT,
         addressAt TEXT,
-        most INTEGER NOT NULL
+        most INTEGER NOT NULL,
+        deletedAt TEXT,
+        deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL
     ) WITHOUT ROWID;
-    CREATE UNIQUE INDEX MailServerOne ON MailServer ((0));
+    CREATE UNIQUE INDEX MailServerOne ON MailServer ((0)) WHERE NOT deleted;
     """,
 ]
 
@@ -134,7 +146,7 @@ class Store:
         conn.execute("PRAGMA synchronous = FULL")
         for n, step in enumerate(STEPS[version:], version + 1):
             conn.executescript(f"BEGIN; {step} PRAGMA user_version = {n}; COMMIT;")
-        row = conn.execute("SELECT private FROM SealingKey").fetchone()
+        row = conn.execute("SELECT private FROM SealingKey WHERE NOT deleted").fetchone()
         if row is None:
             if not make:
                 conn.close()
@@ -164,7 +176,7 @@ class Store:
 
     def sealing(self) -> X25519PrivateKey:
         with self._lock:
-            row = self._c().execute("SELECT private FROM SealingKey").fetchone()
+            row = self._c().execute("SELECT private FROM SealingKey WHERE NOT deleted").fetchone()
         return X25519PrivateKey.from_private_bytes(bytes(row[0]))
 
     def credential(self, setting: str) -> Credential | None:
@@ -173,7 +185,7 @@ class Store:
                 self._c()
                 .execute(
                     "SELECT setting, host, value, sealedAt, setById, filedAt FROM Credential "
-                    "WHERE setting = ?",
+                    "WHERE setting = ? AND NOT deleted",
                     (setting,),
                 )
                 .fetchone()
@@ -182,20 +194,29 @@ class Store:
 
     def file(self, setting: str, host: str, value: str, sealed_at: str, set_by: str | None):
         """A credential filed bound to its host (S19.6.3), replacing the one held for that
-        setting."""
+        setting: the same row, changed (schema.md §10)."""
         now = dt.datetime.now(dt.UTC).isoformat()
         with self._lock:
             self._c().execute(
                 "INSERT INTO Credential (id, setting, host, value, sealedAt, setById, filedAt) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (setting) DO UPDATE SET host = "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (setting) WHERE NOT deleted "
+                "DO UPDATE SET host = "
                 "excluded.host, value = excluded.value, sealedAt = excluded.sealedAt, "
                 "setById = excluded.setById, filedAt = excluded.filedAt",
                 (new_id("Crdnl"), setting, host, value, sealed_at, set_by, now),
             )
 
     def forget(self, setting: str) -> bool:
+        """A setting's credential deleted (S19.6.3): soft, its value cleared, so the row says
+        what was held, for which host and when it went, and nothing of the secret (schema.md
+        §10)."""
+        now = dt.datetime.now(dt.UTC).isoformat()
         with self._lock:
-            cur = self._c().execute("DELETE FROM Credential WHERE setting = ?", (setting,))
+            cur = self._c().execute(
+                "UPDATE Credential SET deletedAt = ?, value = NULL "
+                "WHERE setting = ? AND NOT deleted",
+                (now, setting),
+            )
         return cur.rowcount > 0
 
     def rows(self, sql: str, params: tuple = ()) -> list[tuple]:
@@ -212,7 +233,10 @@ class Store:
         """Each credential held, by its setting, host and when it was sealed: never its value."""
         with self._lock:
             return list(
-                self._c().execute("SELECT setting, host, sealedAt FROM Credential ORDER BY setting")
+                self._c().execute(
+                    "SELECT setting, host, sealedAt FROM Credential WHERE NOT deleted "
+                    "ORDER BY setting"
+                )
             )
 
     def take(

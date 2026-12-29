@@ -334,7 +334,9 @@ A test fails when:
 7. a table of the Connector's vault or Courier's store, as its own code makes it, breaks §1,
    lacks §2's `id` (its `TEXT PRIMARY KEY`, `WITHOUT ROWID` and the `CHECK` on its form),
    has no row in §3 or another prefix than its row's, or is not among §10's tables for its
-   database; or §10 names a table its database lacks, or one the server's database has.
+   database; a record table of §10 lacks `deletedAt` or `deleted` generated from it, or has a
+   unique column or index that counts its deleted rows, or a counter has either column; or
+   §10 names a table its database lacks, or one the server's database has.
 
 ## 6. Ended records
 
@@ -721,18 +723,31 @@ Connector's vault (`vault.db`, requirements S18.3), whose tables `docs/connector
    `id`, `UNIQUE` where it names one row. A column naming a row of the server's ends in `Id`
    as a foreign key does (`connectionId`, `emailId`, `setById`), with no constraint: the row
    is in another database.
-2. **What does not.** The rest is the server's alone. Their rows carry no record fields (§2's
+2. **Soft deletes, in the record tables.** A record table (below) soft-deletes, for
+   auditability, as §4.1 has it but for who: `deletedAt`, a time (ISO 8601 text, in UTC), and
+   `deleted`, a virtual column generated from it (`deletedAt IS NOT NULL`), which nothing
+   writes. There is no `deletedById`: the service knows no user. A delete sets `deletedAt` and
+   **clears the secret the row held** (a credential's value, a private key), a `CHECK` holding
+   the secret there exactly while the row is not deleted, so nothing forgotten is kept, as a
+   secret's old ciphertext is not (§4.4.2); only the row's facts stay (its setting or
+   Connection, its host, when it was sealed, filed and deleted). Every query skips deleted rows,
+   and every unique index is partial, `WHERE NOT deleted` (§4.3). A credential replaced by a new
+   one for the same setting or Connection is the same row, changed. The **counters** (what a
+   provider's limits and the daily send cap count) prune their rows instead (§4.4.4): a row is a
+   moment counted, which no audit needs once its window has passed, and the emails sent are
+   logged apart, on Courier's host, for 30 days (S19.7.3).
+3. **What does not.** The rest is the server's alone. Their rows carry no record fields (§2's
    `version`, `createdAt` and `updatedAt`), only the times their requirements name (`sealedAt`,
-   `filedAt`, `sentAt`, `addressAt`). Nothing is soft-deleted (§4): a credential replaced or
-   forgotten is gone, as a secret's old ciphertext is (§4.4.2), and what a provider's limits and the daily
-   send cap count are counters (§4.4.4). Only their own service reads them, so they have no
-   access views (§7) and no data version (§8); a query that lists rows names its order, ending
-   on a unique column (§9.3).
-3. **Their tables**, each name unique across the three databases:
+   `filedAt`, `sentAt`, `deletedAt`). Only their own service reads them, so they have no access
+   views (§7) and no data version (§8); a query that lists rows names its order, ending on a
+   unique column (§9.3).
+4. **Their tables**, each name unique across the three databases:
 
-   | Database | Tables |
-   |---|---|
-   | `vault.db` | `ConnectionCredential`, `PairingKey` |
-   | `store.db` | `Credential`, `MailSent`, `MailServer`, `ProviderCall`, `SealingKey` |
+   | Database | Record tables (soft-deleted) | Counters (pruned) |
+   |---|---|---|
+   | `vault.db` | `ConnectionCredential`, `PairingKey` | |
+   | `store.db` | `Credential`, `MailServer`, `SealingKey` | `MailSent`, `ProviderCall` |
 
-   Each service's tests open a new vault or store and hold its tables to this section (§5.7).
+   Each service's tests open a new vault or store and hold its tables to this section (§5.7):
+   a record table to its two columns and its partial unique indexes, a counter to neither
+   column.

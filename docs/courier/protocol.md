@@ -634,12 +634,17 @@ address's forms for a minute (429). Any other path or method is answered 404.
 `store.db` (S19.4.1) is made by the steps of `courier/moolakata_courier/store.py`, numbered by
 `PRAGMA user_version`, each run once at the unlock that finds it missing. Its tables follow
 `schema.md` as the server's do (`schema.md` §10): each row known by an `id` of its table's
-prefix (`schema.md` §3), the key the code looks it up by a unique column beside it.
+prefix (`schema.md` §3), the key the code looks it up by a unique column beside it. The
+record tables soft-delete, for auditability (`schema.md` §10): `deletedAt`, when, and
+`deleted`, generated from it; a delete sets them and clears the secret the row held (a
+credential's `value`, the sealing key's `private`), held exactly while the row is not deleted,
+and every read skips deleted rows, every unique index leaving them out. The counters,
+`ProviderCall` and `MailSent`, prune their rows instead.
 
 | Table | Prefix | Columns | Holds |
 |---|---|---|---|
-| `SealingKey` | `SlKey` | `private` | the sealing key's private half (section 2.1), one a store |
-| `Credential` | `Crdnl` | `setting` (unique), `host`, `value`, `sealedAt`, `setById`, `filedAt` | each credential, by the setting it is for, bound to its host (section 5): when the browser sealed it, the user the server named, when Courier filed it |
+| `SealingKey` | `SlKey` | `private`, `deletedAt`, `deleted` | the sealing key's private half (section 2.1), one a store not deleted |
+| `Credential` | `Crdnl` | `setting` (unique among those not deleted), `host`, `value`, `sealedAt`, `setById`, `filedAt`, `deletedAt`, `deleted` | each credential, by the setting it is for, bound to its host (section 5): when the browser sealed it, the user the server named, when Courier filed it; one filed over it is the same row, changed, and one forgotten is deleted, its value cleared |
 | `ProviderCall` | `PvCal` | `provider`, `at` | each call a price provider made, by its moment, kept for its longest limit's window (section 4.7.1) |
 | `MailSent` | `MlSnt` | `emailId` (unique), `sentAt`, `reply` | each email sent in the last day, by the server's id of it, with the SMTP server's reply: what an email handed again is answered, and what the daily send cap counts (section 4.7.3) |
 | `MailServer` | `MlSrv` | `address`, `addressAt`, `most` | the server's address its emails' links must be at, held from the first `mail` call that names it until Courier is paired again, and the most emails a day the server last asked for, one a store (section 4.7.3) |

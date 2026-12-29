@@ -8,6 +8,7 @@ or a restart closes it. Wrong words make no one wait: the key is 128 random bits
 guessing reaches (S18.3.3); its page limits how often one address may try."""
 
 import contextlib
+import datetime as dt
 import hashlib
 import json
 import os
@@ -36,20 +37,31 @@ DAMAGED = "the vault does not open with these words: its file is damaged or chan
 # column beside it.
 MIGRATIONS = (
     # 1: each Connection's credentials, the host they are bound to (none for a driver whose
-    # hosts are fixed) and when its owner sealed them; and the pairing's private keys.
+    # hosts are fixed) and when its owner sealed them; and the pairing's private keys. Both
+    # soft-delete (schema.md §10): a delete keeps when, and clears the secret, held exactly while
+    # the row is not deleted.
     """
     CREATE TABLE ConnectionCredential (
         id TEXT PRIMARY KEY CHECK (id GLOB 'CnCrd_*' AND length(id) = 32),
-        connectionId TEXT NOT NULL UNIQUE,
-        credentials TEXT NOT NULL,
+        connectionId TEXT NOT NULL,
+        credentials TEXT,
         host TEXT,
-        sealedAt REAL NOT NULL DEFAULT 0
+        sealedAt REAL NOT NULL DEFAULT 0,
+        deletedAt TEXT,
+        deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL,
+        CHECK ((credentials IS NULL) = (deletedAt IS NOT NULL))
     ) WITHOUT ROWID;
+    CREATE UNIQUE INDEX ConnectionCredentialConnectionId ON ConnectionCredential (connectionId)
+        WHERE NOT deleted;
     CREATE TABLE PairingKey (
         id TEXT PRIMARY KEY CHECK (id GLOB 'PrKey_*' AND length(id) = 32),
-        name TEXT NOT NULL UNIQUE CHECK (name IN ('action', 'sealing')),
-        raw BLOB NOT NULL
+        name TEXT NOT NULL CHECK (name IN ('action', 'sealing')),
+        raw BLOB,
+        deletedAt TEXT,
+        deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL,
+        CHECK ((raw IS NULL) = (deletedAt IS NOT NULL))
     ) WITHOUT ROWID;
+    CREATE UNIQUE INDEX PairingKeyName ON PairingKey (name) WHERE NOT deleted;
     """,
 )
 # schema.md §2's id: a prefix, an underscore and a UUIDv7 in 26 Crockford base-32 digits.
@@ -258,7 +270,8 @@ class Vault:
         """The credentials, or None."""
         with self._use() as db:
             row = db.execute(
-                "SELECT credentials FROM ConnectionCredential WHERE connectionId = ?",
+                "SELECT credentials FROM ConnectionCredential WHERE connectionId = ? "
+                "AND NOT deleted",
                 (connection_id,),
             ).fetchone()
         return json.loads(row[0]) if row else None
@@ -267,7 +280,8 @@ class Vault:
         """The host the credentials were bound to when filed (S18.7.3)."""
         with self._use() as db:
             row = db.execute(
-                "SELECT host FROM ConnectionCredential WHERE connectionId = ?", (connection_id,)
+                "SELECT host FROM ConnectionCredential WHERE connectionId = ? AND NOT deleted",
+                (connection_id,),
             ).fetchone()
         return row[0] if row else None
 
@@ -278,7 +292,7 @@ class Vault:
         with self._use(write=True) as db:
             db.execute(
                 "INSERT INTO ConnectionCredential (id, connectionId, credentials, host, sealedAt)"
-                " VALUES (?, ?, ?, ?, ?) ON CONFLICT (connectionId) DO UPDATE SET"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT (connectionId) WHERE NOT deleted DO UPDATE SET"
                 " credentials = excluded.credentials, host = excluded.host,"
                 " sealedAt = CASE WHEN ? THEN excluded.sealedAt ELSE sealedAt END",
                 (_new_id("CnCrd"), connection_id, json.dumps(credentials), host, at or 0, bool(at)),
@@ -287,25 +301,38 @@ class Vault:
     def sealed_at(self, connection_id: str) -> float:
         with self._use() as db:
             row = db.execute(
-                "SELECT sealedAt FROM ConnectionCredential WHERE connectionId = ?", (connection_id,)
+                "SELECT sealedAt FROM ConnectionCredential WHERE connectionId = ? AND NOT deleted",
+                (connection_id,),
             ).fetchone()
         return row[0] if row else 0
 
     def delete(self, connection_id: str) -> None:
+        """A Connection's credentials deleted: soft, the secret cleared, so the row says which
+        Connection's were held, for which host and when they went, and nothing of them
+        (schema.md §10)."""
         with self._use(write=True) as db:
-            db.execute("DELETE FROM ConnectionCredential WHERE connectionId = ?", (connection_id,))
+            db.execute(
+                "UPDATE ConnectionCredential SET deletedAt = ?, credentials = NULL "
+                "WHERE connectionId = ? AND NOT deleted",
+                (_now(), connection_id),
+            )
 
     def ids(self) -> list[str]:
         with self._use() as db:
             return [
-                r[0] for r in db.execute("SELECT connectionId FROM ConnectionCredential ORDER BY 1")
+                r[0]
+                for r in db.execute(
+                    "SELECT connectionId FROM ConnectionCredential WHERE NOT deleted ORDER BY 1"
+                )
             ]
 
     # ----- the pairing's keys -----
 
     def _pairing_key(self, name: str) -> bytes | None:
         with self._use() as db:
-            row = db.execute("SELECT raw FROM PairingKey WHERE name = ?", (name,)).fetchone()
+            row = db.execute(
+                "SELECT raw FROM PairingKey WHERE name = ? AND NOT deleted", (name,)
+            ).fetchone()
         return bytes(row[0]) if row else None
 
     def sealing_key(self) -> bytes | None:
@@ -320,14 +347,22 @@ class Vault:
         return self._pairing_key("action")
 
     def keep_keys(self, sealing: bytes, action: bytes) -> None:
-        """A pairing's private keys, kept together; empty ones forget them (S18.4.4)."""
+        """A pairing's private keys, kept together; empty ones forget them (S18.4.4). Those
+        they replace are deleted, soft, their keys cleared (schema.md §10)."""
         with self._use(write=True) as db:
-            db.execute("DELETE FROM PairingKey")
+            db.execute(
+                "UPDATE PairingKey SET deletedAt = ?, raw = NULL WHERE NOT deleted", (_now(),)
+            )
             if sealing and action:
                 db.executemany(
                     "INSERT INTO PairingKey (id, name, raw) VALUES (?, ?, ?)",
                     ((_new_id("PrKey"), "sealing", sealing), (_new_id("PrKey"), "action", action)),
                 )
+
+
+def _now() -> str:
+    """A soft delete's time, as schema.md §10 has it: ISO 8601, in UTC."""
+    return dt.datetime.now(dt.UTC).isoformat()
 
 
 def _remove(path: Path) -> None:

@@ -78,7 +78,7 @@ def _text(v, name: str, most: int, need: bool = True) -> str | None:
 def held(c) -> tuple[str | None, int]:
     """The server's address Courier holds for links, if any, and the most emails a day it last
     asked for (CAP until it asks)."""
-    rows = c.store.rows("SELECT address, most FROM MailServer")
+    rows = c.store.rows("SELECT address, most FROM MailServer WHERE NOT deleted")
     return (rows[0][0], rows[0][1]) if rows else (None, CAP)
 
 
@@ -91,7 +91,7 @@ def _hold(c, now: dt.datetime, m: Mail, address: str | None, most: int) -> None:
     changed = c.store.write(
         "UPDATE MailServer SET most = ?, "
         "address = CASE WHEN ? THEN ? ELSE address END, "
-        "addressAt = CASE WHEN ? THEN ? ELSE addressAt END",
+        "addressAt = CASE WHEN ? THEN ? ELSE addressAt END WHERE NOT deleted",
         (m.most, take, m.address, take, now.isoformat()),
     )
     if not changed:

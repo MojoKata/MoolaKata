@@ -321,19 +321,23 @@ def test_a_childs_or_a_shares_key_is_judged_by_that_key_alone():
 
 
 def _others(*rows: str) -> str:
-    """schema.md §10 with these rows, each a database's file and its tables."""
+    """schema.md §10 with these rows, each a database's file, its record tables and its
+    counters."""
     used = "\n".join(f"   | {r} |" for r in rows)
-    return f"{schema_check.OTHERS}\n\n3. **Their tables**:\n\n   | Database | Tables |\n{used}\n"
+    head = "   | Database | Record tables | Counters |"
+    return f"{schema_check.OTHERS}\n\n3. **Their tables**:\n\n{head}\n{used}\n"
 
 
 def test_s10s_tables_are_read_by_database_and_nothing_past_s10():
-    text = _others("`vault.db` | `Alpha`, `Beta`", "`store.db` | `Gamma`") + (
-        "\n## 11. Later\n\n| `later.db` | `Delta` |\n"
+    text = _others("`vault.db` | `Alpha`, `Beta` | ", "`store.db` | `Gamma` | `Epsilon`") + (
+        "\n## 11. Later\n\n| `later.db` | `Delta` | |\n"
     )
     assert schema_check.other_tables(text) == {
         "vault.db": {"Alpha", "Beta"},
-        "store.db": {"Gamma"},
+        "store.db": {"Gamma", "Epsilon"},
     }
+    assert schema_check.record_tables(text) == {"vault.db": {"Alpha", "Beta"},
+                                                "store.db": {"Gamma"}}  # fmt: skip
     assert schema_check.other_tables(_prefixes()) == {}
 
 
@@ -345,7 +349,7 @@ def test_s3s_rows_may_name_the_vaults_and_the_stores_tables_but_none_of_the_serv
           CheckConstraint("id GLOB 'Spare_*' AND length(id) = 32"), sqlite_with_rowid=False,
           info={**SERVER, "prefix": "Spare"})  # fmt: skip
     text = _prefixes("Away | Away", "Spare | Spare", "Twice | Twice") + _others(
-        "`vault.db` | `Away`, `Spare`, `Twice`", "`store.db` | `Twice`"
+        "`vault.db` | `Away`, `Spare` | `Twice`", "`store.db` | | `Twice`"
     )
     found = [p for p in _problems(md, text) if "§3" in p or "§10" in p]
     assert found == [
@@ -371,7 +375,7 @@ def test_a_vaults_or_a_stores_table_is_held_to_s1_s2_and_s3():
     §2's id in its form and WITHOUT ROWID, its row in §3, and is one of §10's for its
     database; §10's tables it lacks are named."""
     text = _prefixes("Good | Good", "Mine | Mine", "Other | Other", "Rowd | Rowed") + _others(
-        "`vault.db` | `Good`, `Gone`, `Mine`, `Rowed`, `Things`", "`store.db` | `Other`"
+        "`vault.db` | | `Good`, `Gone`, `Mine`, `Rowed`, `Things`", "`store.db` | | `Other`"
     )
     db = _db(
         f"CREATE TABLE Good ({ID.format('Good', 31)}, connectionId TEXT UNIQUE) WITHOUT ROWID",
@@ -393,3 +397,36 @@ def test_a_vaults_or_a_stores_table_is_held_to_s1_s2_and_s3():
     ]
     good = _db(f"CREATE TABLE Other ({ID.format('Other', 32)}) WITHOUT ROWID")
     assert schema_check.check_sqlite(good, "store.db", text) == []
+
+
+SOFT = "deletedAt TEXT, deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL"
+
+
+def test_a_record_table_soft_deletes_and_a_counter_does_not():
+    """§10, §4: a record table of the vault or the store has deletedAt, a time, and deleted
+    generated from it, and each of its unique indexes leaves deleted rows out; a counter prunes
+    its rows and has neither column."""
+    text = _prefixes(
+        "Kept | Kept", "Bare | Bare", "Uniq | Uniq", "Idx | Idx", "Tally | Tally", "Plain | Plain"
+    ) + _others("`store.db` | `Kept`, `Bare`, `Uniq`, `Idx` | `Tally`, `Plain`")
+    db = _db(
+        f"CREATE TABLE Kept ({ID.format('Kept', 31)}, name TEXT, {SOFT}) WITHOUT ROWID",
+        "CREATE UNIQUE INDEX KeptName ON Kept (name) WHERE NOT deleted",
+        "CREATE UNIQUE INDEX KeptOne ON Kept ((0)) WHERE NOT deleted",
+        f"CREATE TABLE Bare ({ID.format('Bare', 31)}, deletedAt REAL, deleted INTEGER)"
+        " WITHOUT ROWID",
+        f"CREATE TABLE Uniq ({ID.format('Uniq', 31)}, name TEXT UNIQUE, {SOFT}) WITHOUT ROWID",
+        f"CREATE TABLE Idx ({ID.format('Idx', 30)}, name TEXT, {SOFT}) WITHOUT ROWID",
+        "CREATE UNIQUE INDEX IdxName ON Idx (name)",
+        "CREATE UNIQUE INDEX IdxOther ON Idx (name, id) WHERE name IS NOT NULL",
+        f"CREATE TABLE Tally ({ID.format('Tally', 32)}, {SOFT}) WITHOUT ROWID",
+        f"CREATE TABLE Plain ({ID.format('Plain', 32)}, at REAL) WITHOUT ROWID",
+    )
+    assert schema_check.check_sqlite(db, "store.db", text) == [
+        "store.db: Bare has no deletedAt TEXT (schema.md §10, §4.1)",
+        "store.db: Bare has no deleted generated from deletedAt (schema.md §4.1)",
+        "store.db: Idx's unique index IdxName is not WHERE NOT deleted (§4.3)",
+        "store.db: Idx's unique index IdxOther is not WHERE NOT deleted (§4.3)",
+        "store.db: Tally is a counter (schema.md §10) and soft-deletes nothing",
+        "store.db: Uniq has a UNIQUE column that counts deleted rows (schema.md §4.3)",
+    ]

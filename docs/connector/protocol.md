@@ -419,8 +419,12 @@ code's or the pairing's), `answer-unsigned` (an answer without its signature) an
 numbered by `PRAGMA user_version`, any the vault has not run taken at its unlock. Its tables
 follow `schema.md` as the server's do (`schema.md` §10): each row known by an `id` of its
 table's prefix (`schema.md` §3), the key the code looks it up by a unique column beside it.
+Both are record tables, which soft-delete for auditability (`schema.md` §10): `deletedAt`,
+when, and `deleted`, generated from it; a delete sets them and clears the secret the row held
+(`credentials`, `raw`), held exactly while the row is not deleted, and every read skips deleted
+rows, every unique index leaving them out.
 
 | Table | Prefix | Columns | Holds |
 |---|---|---|---|
-| `ConnectionCredential` | `CnCrd` | `connectionId` (unique), `credentials`, `host`, `sealedAt` | each Connection's credentials, by the server's id of it, as JSON; the host they are bound to, none for a driver whose hosts are fixed (section 4.3.3); and when the owner sealed them, so an older box is refused |
-| `PairingKey` | `PrKey` | `name` (unique: `action` or `sealing`), `raw` | the private halves of the pairing's action and sealing keys (section 2.1), kept and forgotten together |
+| `ConnectionCredential` | `CnCrd` | `connectionId` (unique among those not deleted), `credentials`, `host`, `sealedAt`, `deletedAt`, `deleted` | each Connection's credentials, by the server's id of it, as JSON; the host they are bound to, none for a driver whose hosts are fixed (section 4.3.3); and when the owner sealed them, so an older box is refused. Credentials filed again, or a driver's tokens renewed, change the same row; the Connection removed, or its pairing ended, deletes it, its credentials cleared |
+| `PairingKey` | `PrKey` | `name` (`action` or `sealing`, unique among those not deleted), `raw`, `deletedAt`, `deleted` | the private halves of the pairing's action and sealing keys (section 2.1), kept and forgotten together: a new pairing's, or an unpair, deletes those before, their keys cleared |
