@@ -175,8 +175,8 @@
          whoever they named, and so do as many password-reset requests; the unlock, with the
          database not yet read, uses the defaults;
          an attempt still being checked counts toward them, so attempts sent at once are
-         refused unchecked once they and the failures reach it; an IPv6 address counts by its
-         /64; a username that keeps failing, from anywhere, is only slowed (half a second per
+         refused unchecked once they and the failures reach it; IPv6 is not supported (S13.5),
+         so an IPv6 address counts as one address, its own, never with its neighbors; a username that keeps failing, from anywhere, is only slowed (half a second per
          failure past the third, up to five), never locked, so nobody can lock an admin out
          from afar (S10.1);
       2. linked copies' access keys: S11.9.3.3;

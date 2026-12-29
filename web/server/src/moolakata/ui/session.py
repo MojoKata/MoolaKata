@@ -148,7 +148,7 @@ def _address(request: Request) -> str:
 
 
 def _counted(request: Request) -> str:
-    """The address a sign-in counts against: an IPv6 one by its /64 (S13.7.5.1)."""
+    """The address a sign-in counts against, written one way (S13.7.5.1)."""
     from ..ratelimit import address_key
 
     return address_key(_address(request))

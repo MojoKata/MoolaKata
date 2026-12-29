@@ -44,7 +44,10 @@
        `same_tree.py`, in `agents/`), so main
        merged into a pull request stacked on one just squashed, which brings the same changes,
        costs no second run; any doubt (no such run, its artifact gone, the API refusing) runs
-       every part. Each job fetches the commit before as well, for the coverage of the changed
+       every part. A run passed this way keeps no pages, and its `tested-tree` holds `run`
+       beside `tree`, the run whose tree it matched, which the links to a pull request's
+       mockups and ui-kit pages (`web/dev.sh mockup-link`, `kit-link`) follow to the pages
+       that tree's run kept. Each job fetches the commit before as well, for the coverage of the changed
        lines, and the coverage reports (S17.5.8) are kept as the
        run's artifact. A newer push to a pull request cancels its older run; on `main`,
        runs queue instead, and after a passing check the `coverage site` job publishes the

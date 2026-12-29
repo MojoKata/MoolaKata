@@ -36,6 +36,7 @@ jobs:
       server: ${{ steps.server.outputs.server }}
       tree: ${{ steps.tested.outputs.tree }}
       tested: ${{ steps.tested.outputs.tested }}
+      tested_run: ${{ steps.tested.outputs.tested_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -688,18 +689,24 @@ jobs:
             if [ "$r" = skipped ] && [ "$skips" -gt 0 ]; then skips=$((skips - 1)); continue; fi
             exit 1
           done
-      # The tree this run passed, which a later run of the same tree finds (`tested`).
+      # The tree this run passed, which a later run of the same tree finds (`tested`), and on a
+      # run passed by the shortcut the run whose tree it matched (`run`), where what a full run
+      # builds is found: its mockups and the ui-kit's pages (web/dev.sh mockup-link, S17.10.1).
       - name: the tree it passed
         if: github.event_name == 'pull_request'
         env:
           TREE: ${{ needs.changes.outputs.tree }}
-        run: mkdir -p "$RUNNER_TEMP/tested" && echo "$TREE" > "$RUNNER_TEMP/tested/tree"
+          TESTED: ${{ needs.changes.outputs.tested }}
+          TESTED_RUN: ${{ needs.changes.outputs.tested_run }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tested" && echo "$TREE" > "$RUNNER_TEMP/tested/tree"
+          if [ "$TESTED" = true ]; then echo "$TESTED_RUN" > "$RUNNER_TEMP/tested/run"; fi
       - name: the tree, kept for later runs
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tested-tree
-          path: ${{ runner.temp }}/tested/tree
+          path: ${{ runner.temp }}/tested/
           if-no-files-found: error
           retention-days: 30
 

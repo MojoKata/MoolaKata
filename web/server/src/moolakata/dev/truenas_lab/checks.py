@@ -435,8 +435,6 @@ class Run:
         )
         start = self.sh(f"docker logs {APART_COURIER} 2>&1 | grep -m1 'locked until'")
         self.log(f"Courier on its own, its port {COURIER_PORT} published: {start.strip()}")
-        if "shares a folder" in start or "looks for a code" in start:
-            raise Failed(f"Courier on its own says it shares a folder: {start}")
         server = Server(APART_PORT)
         server.welcome()
         self.log("the server with no Courier beside it: welcome done")

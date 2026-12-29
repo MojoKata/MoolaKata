@@ -116,10 +116,13 @@ def test_uploads_in_flight_are_capped_per_caller(server, monkeypatch):
     assert r.status_code not in (413, 429), "the count is let go when a request ends"
 
 
-def test_an_ipv6_address_counts_by_its_64():
+def test_an_ipv6_address_counts_as_itself_never_with_its_neighbors():
+    # S13.7.5.1: IPv6 is not supported (S13.5), so an IPv6 client counts as its own address,
+    # however it is written, never grouped by its /64.
     from moolakata.ratelimit import address_key
 
-    assert address_key("2001:db8:1:2::5") == address_key("2001:db8:1:2:ffff::1")
+    assert address_key("2001:db8:1:2::5") != address_key("2001:db8:1:2:ffff::1")
+    assert address_key("2001:db8:1:2::5") == address_key("2001:0db8:1:2:0:0:0:5")
     assert address_key("2001:db8:1:2::5") != address_key("2001:db8:1:3::5")
     assert address_key("::ffff:192.0.2.7") == "192.0.2.7" == address_key("192.0.2.7")
 
