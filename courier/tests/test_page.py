@@ -106,6 +106,22 @@ def test_a_form_from_elsewhere_or_too_big_is_refused(courier, listening):
     assert courier.state() == "waiting"
 
 
+def test_the_page_itself_refuses_a_form_past_16_kb(courier):
+    """The listener answers 413 before it reads such a body; the page holds the limit too, for
+    a body handed to it whole, before the form is read or counted against its address."""
+    p = page.Page(courier)
+    same = {"sec-fetch-site": "same-origin"}
+    form = urlencode({"code": Server().code}).encode()
+    big = form + b"&pad=" + b"x" * page.BODY_LIMIT
+    assert p.handle("POST", "/pair", same, big, "10.0.0.8") == (
+        413,
+        {**page.HEADERS, "Content-Type": page.TEXT},
+        b"A form here is at most 16 KB.",
+    )
+    assert courier.state() == "unpaired" and p.refused == {}
+    assert p.handle("POST", "/pair", same, form, "10.0.0.8")[0] == 200
+
+
 def test_its_actions_close_15_minutes_after_it_starts(courier, listening, monkeypatch):
     now = [1000.0]
     listening.page.clock = lambda: now[0]

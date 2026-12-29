@@ -37,3 +37,17 @@ def test_the_paths_read_from_the_root_the_package_sits_below():
     assert paths.VERSION_FILE.is_file() and (paths.ROOT / ".git").exists()
     assert paths.UI == paths.WEB / "ui" and paths.DEMO.is_file()
     assert Path(paths.__file__).parent == paths.PACKAGE
+
+
+def test_the_build_digest_is_read_from_its_file_and_only_a_digest_taken(tmp_path, monkeypatch):
+    """S11.10.2: the release image's build digest, written beside web/VERSION; a server built
+    otherwise (no file, or one that holds no digest) reports none."""
+    f = tmp_path / "BUILD"
+    monkeypatch.setattr(paths, "BUILD_FILE", f)
+    assert paths.build() is None, "none written"
+    digest = "0123456789abcdef" * 4
+    f.write_text(digest + "\n")
+    assert paths.build() == digest
+    for other in ("0123456789ABCDEF" * 4, digest[:-1], digest + "0", "g" * 64, ""):
+        f.write_text(other)
+        assert paths.build() is None, other

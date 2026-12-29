@@ -494,11 +494,32 @@ def test_a_refused_sign_in_tries_every_email_again_rather_than_failing_it(
 def test_a_call_that_does_not_make_one_email_is_refused(mailer, clock, over, code):
     c, server = mailer
     if over.get("message", 1) is None:
-        body = {"id": "Email_x", "host": HOST, "port": 25, "security": "none"}
+        # Every other part of the call as it should be: refused for its message alone.
+        body = {"id": "Email_x", "host": HOST, "port": 25, "security": "none", "most": 200}
         status, out, _ = server.call(c, "mail", body, t=clock.t)
+        assert out["message"] == "A mail call must carry its message."
     else:
         status, out = call(c, server, clock, **over)
     assert (status, out["code"]) == (403, code)
+
+
+def test_a_message_past_1_mb_as_sent_is_refused(monkeypatch):
+    """S19.7.3: a message whole, as sent, is at most 1 MB. No template's values, each within its
+    limit, make one that large today, so the limit is lowered here to the email this call
+    makes, less a byte: the limit holds for a template that could."""
+    body = {"id": "Email_0001", "host": HOST, "port": 25, "security": "none", "most": 200,
+            "address": ADDRESS,
+            "message": {"from": "Doe <money@doe.example>", "to": "jane@doe.example",
+                        "template": "invitation", "values": INVITATION,
+                        "messageId": "<1@moolakata.local>",
+                        "date": "Mon, 28 Dec 2026 07:00:00 +0000"}}  # fmt: skip
+    whole = len(bytes(mail.read(body).message))
+    monkeypatch.setattr(mail, "MAX_MESSAGE", whole - 1)
+    with pytest.raises(mail.Refused) as e:
+        mail.read(body)
+    assert (e.value.code, str(e.value)) == ("too-large", "Too large: the message is past 1 MB.")
+    monkeypatch.setattr(mail, "MAX_MESSAGE", whole)
+    assert mail.read(body).to == "jane@doe.example", "at the limit, taken"
 
 
 def test_in_dev_mode_each_email_is_written_to_the_mail_folder_and_nothing_sent(

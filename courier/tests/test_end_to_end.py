@@ -187,6 +187,41 @@ def test_a_courier_installed_beside_the_server_pairs_at_the_first_start_through_
     assert view["state"] == "paired" and view["confirmedAt"] and view["locked"] is False
 
 
+def test_a_folder_pairing_courier_did_not_take_the_store_key_of_is_confirmed_at_a_later_check(
+    server, admin_client, courier, listening, tmp_path, monkeypatch, caplog
+):
+    """S19.5.2: a pairing through the folder is confirmed here once its store key reaches
+    Courier. One that could not reach it stays paired and unconfirmed, tried as it paired and
+    again in the same check, and logged; the next check that reaches Courier confirms it."""
+    import dataclasses
+    import logging
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    server.config = dataclasses.replace(server.config, pairing_dir=shared)
+    at(server, listening.port)
+    manage.check(server)
+    assert courier.look(shared) is True
+    unlock, tried = manage._unlock, []
+
+    def not_yet(srv, row, by):
+        tried.append(by)
+        raise client.CourierError("unreachable", "Courier did not answer.")
+
+    monkeypatch.setattr(manage, "_unlock", not_yet)
+    with caplog.at_level(logging.INFO, logger="moolakata.courier"):
+        manage.check(server)
+    assert tried == [SYSTEM, SYSTEM]
+    assert caplog.text.count("did not take its store key yet: unreachable") == 2
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert (view["state"], view["via"], view["confirmedAt"]) == ("paired", "folder", None)
+    assert not courier.store.open
+    monkeypatch.setattr(manage, "_unlock", unlock)
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert view["confirmedAt"] and view["locked"] is False and courier.store.open
+
+
 def test_a_folder_the_server_cannot_write_is_passed_over_for_the_page(
     server, admin_client, tmp_path, caplog
 ):

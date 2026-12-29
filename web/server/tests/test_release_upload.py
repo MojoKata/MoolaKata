@@ -255,6 +255,79 @@ def test_an_unattested_upload_is_refused_once_an_attested_one_arrived_meanwhile(
         catalog.store(server, path, "1.6.0", ARCH, published=None, by=SYSTEM, link_id=None)
 
 
+def test_an_unattested_upload_is_refused_when_an_attested_one_arrives_while_it_is_read(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+):
+    """S11.10.2: past the upload's own look, the repository's store looks again before it
+    installs: an attested entry that arrived while the bundle was read is refused at the
+    attestation's choice, as one there before it is, and nothing is installed."""
+    link_id, admin, _, _ = setup
+    data = _bundle(tmp_path, "1.6.0")
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
+    up = _start(admin, link_id, unattested=True).json()["id"]
+    read, arrived = bundle.manifest_of, []
+
+    def meanwhile(path):
+        if not arrived:
+            arrived.append(put_release(server, "1.6.0", published=LOGGED))
+        return read(path)
+
+    monkeypatch.setattr(bundle, "manifest_of", meanwhile)
+    r = _send(admin, link_id, up, data)
+    assert (r.status_code, _errors(r)) == (422, [("unattested", "release-attested")])
+    assert r.json()["errors"][0]["message"] == "Version 1.6.0 (attested) is already uploaded."
+    assert _entry(server, "1.6.0").id == arrived[0]
+    assert sorted(p.name for p in catalog.root(server.config.data_dir).iterdir()) == arrived
+
+
+def test_an_unattested_entry_installed_as_an_attested_one_arrived_is_removed_again(
+    server, tmp_path, monkeypatch
+):
+    """S11.10.2: the store looks a last time as it records the entry: an attested one that
+    arrived while the bundle was installed stays, and the files just installed are removed."""
+    path = tmp_path / "b.tar"
+    path.write_bytes(_bundle(tmp_path, "1.6.0"))
+    install, arrived = bundle.install, []
+
+    def meanwhile(*a):
+        dest = install(*a)
+        arrived.append(put_release(server, "1.6.0", published=LOGGED))
+        return dest
+
+    monkeypatch.setattr(bundle, "install", meanwhile)
+    with pytest.raises(catalog.Refused) as e:
+        catalog.store(server, path, "1.6.0", ARCH, published=None, by=SYSTEM, link_id=None)
+    assert (e.value.code, e.value.message) == (
+        "release-attested",
+        "Version 1.6.0 (attested) is already uploaded.",
+    )
+    assert _entry(server, "1.6.0").id == arrived[0]
+    assert sorted(p.name for p in catalog.root(server.config.data_dir).iterdir()) == arrived
+
+
+def test_a_server_of_an_architecture_no_release_is_built_for_draws_no_copy_by_an_entry(
+    server,
+    setup,  # noqa: F811
+    monkeypatch,
+):
+    """S11.10.4: a worker runs only a release built for this server's architecture: none runs
+    on another, the source's entry notwithstanding; this server's own release is its own
+    code's, which still draws it."""
+    from conftest import BUILD
+
+    link_id, _, _, _ = setup
+    put_release(server, "1.6.0", published=LOGGED)
+    _set(server, link_id, peerVersion="1.6.0", peerBuild=BUILD)
+    assert workers.release(server, _link(server, link_id)).ready
+    monkeypatch.setattr(workers, "this_arch", lambda: None)
+    assert workers.release(server, _link(server, link_id)).state == workers.UNPUBLISHED
+    _set(server, link_id, peerVersion=server.version, peerBuild=None)
+    assert workers.release(server, _link(server, link_id)).ready
+
+
 def test_a_source_that_reports_no_build_is_drawn_by_its_own_links_upload_alone(
     server,
     setup,  # noqa: F811
