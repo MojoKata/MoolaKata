@@ -462,6 +462,30 @@ def test_turning_it_off_keeps_nothing_of_it_and_tells_the_admins_and_the_user(se
     )
 
 
+@pytest.mark.parametrize("by_admin", [False, True], ids=["by the user", "by an admin"])
+def test_a_user_with_no_email_address_turns_it_on_and_off_and_is_emailed_nothing(
+    server, admin_client, frozen, by_admin
+):
+    """S10.1.9: each change is emailed to the user's address; with none, it is made all the
+    same, and logged, with no email."""
+    jane = make_user(server, "jane")
+    with server.db.tx(unscoped="test") as s:
+        s.get(User, jane.id).email = None
+    c = sign_in(server, "jane")
+    turn_on(c)
+    if by_admin:
+        r = admin_client.post(f"/ui/api/users/{jane.id}/two-step/reset")
+    else:
+        r = c.post("/ui/api/profile/two-step/off")
+    assert r.status_code == 200, r.text
+    with server.db.read(unscoped="test") as s:
+        assert s.get(User, jane.id).twoStepAt is None
+    assert {"user.two-step-on", "user.two-step-reset" if by_admin else "user.two-step-off"} <= set(
+        kinds(server)
+    )
+    assert mails(server) == []
+
+
 def test_an_admins_reset_is_logged_as_the_admins_doing_and_tells_the_user_how_to_turn_it_on(
     server, admin_client, frozen
 ):

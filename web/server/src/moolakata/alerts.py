@@ -299,8 +299,6 @@ def releases_unused(s: Session, server) -> Iterable[Cause]:
     """An entry of the repository of releases that no linked copy is drawn by (S11.7.5,
     S12.11.1): admins remove it, or dismiss the alert to keep it. Raised once its count is 0,
     from its upload or download on: an entry made for a link is used by it at once."""
-    if server is None:
-        return
     from .releases import catalog
 
     used = catalog.uses(server, s)

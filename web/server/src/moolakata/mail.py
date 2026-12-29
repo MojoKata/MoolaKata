@@ -56,9 +56,9 @@ TEMPLATES = paths.ROOT / "courier" / "moolakata_courier" / "mail_templates.py"
 @functools.cache
 def templates() -> ModuleType:
     name = "moolakata_courier_mail_templates"
+    # A .py path always has a spec and its loader; a file missing there fails at exec_module,
+    # naming the path.
     spec = importlib.util.spec_from_file_location(name, TEMPLATES)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Courier's mail templates are not at {TEMPLATES}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module  # its dataclasses look their module up by name
     spec.loader.exec_module(module)
