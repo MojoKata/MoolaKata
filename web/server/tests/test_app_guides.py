@@ -275,7 +275,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     # A person with their relationships, a plan with two receivers, and a gift with its
     # purchase.
     visit(page, "/ui/gifts/people")
-    page.get_by_role("button", name=re.compile(r"^(Edit|View) Lisa Doe$")).click()
+    page.get_by_role("button", name=re.compile(r"^(Edit|View) Lisa Doe…$")).click()
     wait_guide(page, "dialog-person")
     check_guide(page, ".dialog", "a person with relationships")
     close_dialog(page)
