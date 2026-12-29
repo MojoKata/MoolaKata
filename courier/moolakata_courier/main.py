@@ -30,12 +30,11 @@ def pairing_dir() -> Path | None:
 
 
 def shared(folder: Path | None) -> bool:
-    """Whether the pairing folder is one shared with a server beside it (S19.5.2): named for it
-    (`MOOLAKATA_COURIER_PAIRING`, as dev mode does) or a volume mounted there. The image makes
-    the folder itself, so a Courier installed on its own has it too, empty and its own."""
-    if folder is None:
-        return False
-    return "MOOLAKATA_COURIER_PAIRING" in os.environ or os.path.ismount(folder)
+    """Whether the pairing folder is one shared with a server beside it (S19.5.2): a volume
+    mounted there, and nothing less. The image makes the folder itself, so a Courier installed
+    on its own has it too, empty and its own, and naming it (`MOOLAKATA_COURIER_PAIRING`) or
+    finding it writable shows nothing of a server beside it."""
+    return folder is not None and os.path.ismount(folder)
 
 
 def socket_path() -> Path:
