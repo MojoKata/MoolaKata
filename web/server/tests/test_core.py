@@ -241,14 +241,20 @@ def test_a_login_longer_than_any_username_or_email_counts_against_the_address_al
     assert g.held()["usernames"] == 1
 
 
-def test_the_lockout_counts_an_ipv6_address_by_its_64():
-    # S13.7.5.1: one household's /64 is one address to the lockout.
+def test_the_lockout_counts_an_ipv6_address_as_its_own_never_with_its_neighbors():
+    # S13.7.5.1, S13.5: IPv6 is not supported, so its addresses are never grouped: failures
+    # spread over one /64 lock none of them, and ten from one address lock it alone, however
+    # it is written.
     clock = [0.0]
     g = SignInGuard(clock=lambda: clock[0])
     for i in range(10):
         g.failed("jane", f"2001:db8:1:2::{i + 1:x}")
-    assert g.locked("2001:db8:1:2::ffff") > 0
-    assert g.locked("2001:db8:1:3::1") == 0
+    assert g.locked("2001:db8:1:2::1") == 0
+    assert g.locked("2001:db8:1:2::ffff") == 0
+    for _ in range(10):
+        g.failed("jane", "2001:db8:1:3::1")
+    assert g.locked("2001:0db8:0001:0003:0000:0000:0000:0001") > 0
+    assert g.locked("2001:db8:1:3::2") == 0
 
 
 def test_a_two_step_sign_in_takes_one_code_at_a_time_and_five_in_all():
