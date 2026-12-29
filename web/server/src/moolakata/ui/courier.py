@@ -63,6 +63,11 @@ class CourierOut(Model):
     courierKey: str | None
     sealingKey: str | None
     sealingSignature: str | None
+    # The server's address the pairing carried, which Courier pins its emails' links to, and
+    # whether the public address is another now: Courier beside this server is paired again by
+    # itself, one on its own needs a code (S19.7.3.2).
+    pinnedAddress: str | None
+    addressMoved: bool
     locked: bool
     wrongKey: bool  # its store did not open with the key this server holds (S19.4.3)
     lockedAlert: bool  # locked as the alert of S19.8.1 says
@@ -194,6 +199,8 @@ def view(s, srv) -> CourierOut:
             courierKey=None,
             sealingKey=None,
             sealingSignature=None,
+            pinnedAddress=None,
+            addressMoved=False,
             locked=True,
             wrongKey=False,
             lockedAlert=False,
@@ -220,6 +227,8 @@ def view(s, srv) -> CourierOut:
         courierKey=row.courierKey,
         sealingKey=row.sealingKey,
         sealingSignature=row.sealingSignature,
+        pinnedAddress=row.pinnedAddress,
+        addressMoved=manage.address_moved(s, srv, row),
         locked=row.locked,
         wrongKey=row.wrongKey,
         lockedAlert=manage.locked_alert(row),

@@ -27,6 +27,9 @@ Courier = record(
     # browser checks before sealing (S19.6.2): made with the store at the confirmation.
     Column("sealingKey", Text),
     Column("sealingSignature", Text),
+    # The server's address its `pair` carried, signed, which Courier pins its emails' links to
+    # (S19.3.5.1): another public address now pairs it again (S19.7.3.2).
+    Column("pinnedAddress", Text),
     Column("pairedAt", UtcTimestamp),
     # The admin who made the pairing code, before Courier answers with it.
     Column("pairedById", Text, ForeignKey("User.id"), nullable=False),

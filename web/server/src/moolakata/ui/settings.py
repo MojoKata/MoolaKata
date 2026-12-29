@@ -268,6 +268,10 @@ def _settings_after(ctx) -> None:
         from .prices import apply_egress
 
         ctx.after("egress", lambda: apply_egress(srv))
+    if "publicUrl" in changed:
+        # Courier pins its emails' links to the address its pairing carried: a new one pairs
+        # it again, at once (S19.7.3.2).
+        ctx.after("courier-address", lambda: srv.tasks.run_now("courier"))
 
 
 def _box(v) -> tuple[str, str, dt.datetime] | None:

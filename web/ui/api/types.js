@@ -1025,6 +1025,8 @@
  * @property {(string | null)} courierKey
  * @property {(string | null)} sealingKey
  * @property {(string | null)} sealingSignature
+ * @property {(string | null)} pinnedAddress
+ * @property {boolean} addressMoved
  * @property {boolean} locked
  * @property {boolean} wrongKey
  * @property {boolean} lockedAlert

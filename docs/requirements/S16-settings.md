@@ -8,8 +8,10 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
 1. **General**: server name (shown to linked servers), the **household name and avatar** (a
    PNG, JPEG or WebP image of up to 192 KB, or one to three letters on a color; shown at the top of the sidebar here, and sent to linked servers,
    which always show them as set here, S12.10), public URL (links in emails are built from
-   it, never from the request, and Courier sends links only to the one it first mailed for until
-   it is paired again, S19.3.5.1), and the server's time zone, read from the host (S14.9).
+   it, never from the request; Courier's pairing carries it, and Courier sends links only to
+   it, so a change re-pairs Courier: by itself for a Courier beside the server, while one on
+   its own shows in Settings › Courier that it needs a code, S19.7.3.2; its guide says so),
+   and the server's time zone, read from the host (S14.9).
    1. **The avatar's color** is one of the palette's (S12.8.1), the colors a linked
       household's window is tinted from too (S12.10.3.2), kept as its key: its letters are in
       the text color the theme sets for it, so they read on each in the dark and the light

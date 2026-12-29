@@ -314,6 +314,8 @@ def _courier_answers_pair(monkeypatch, during=lambda: None) -> None:
 
     def pair(srv, where, name, body, code_key=None):
         assert (name, where.public, code_key is not None) == ("pair", keys.unb64(PUBLIC), True)
+        # The server's address rides in the signed pairing (S19.3.5.1): none set here.
+        assert body == {"version": srv.version, "address": None}
         during()
         out = {"key": PUBLIC, "certificate": "cd" * 32, "version": "1.7.0", "protocol": 1}
         return out, "cd" * 32

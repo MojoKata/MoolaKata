@@ -34,6 +34,15 @@ signed by Courier's key or that cannot be read; for another certificate or an un
 unpair it and pair the Courier there again. **refused**: Courier refused the call, in its own
 words in the pill's tooltip.
 
+## Links pinned to {#courier-address-moved}
+
+The address Courier was paired with, which every link in an email must be at, shown while
+**Settings › General › Public URL** names another. **pairing again**: Courier installed beside
+this server is paired again by itself, carrying the new address, and the credentials it kept
+are typed again in their sections. **needs code**: a Courier installed on its own is paired
+again from its page: **Pair Replacement…**, then give it the code. Until then, emails without
+links still go, and those with links wait.
+
 ## Paired {#paired-beside}
 
 A Courier installed with this server pairs with it at the first start, with no one handling a

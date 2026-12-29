@@ -15,7 +15,7 @@ import time
 
 import pytest
 from calling import Server, seal
-from moolakata_courier import egress, store
+from moolakata_courier import egress, keys, store
 from moolakata_courier.core import Courier
 from moolakata_courier.jobs import mail
 
@@ -99,7 +99,7 @@ def mailer(tmp_path, clock, smtp):
     guard.check = check
     c = Courier(tmp_path / "courier", guard=guard, clock=clock)
     server = Server()
-    server.paired(c)
+    server.paired(c, ADDRESS)
     yield c, server
     c.store.lock()
 
@@ -216,22 +216,17 @@ def test_values_a_template_does_not_take_are_refused_each_with_its_own_code(
     assert smtp.messages == []
 
 
-def test_the_first_address_named_is_held_and_links_go_only_there_until_paired_again(
-    mailer, clock, smtp
-):
-    """S19.3.5.1: a server that names another address cannot send links elsewhere; only a
-    new pairing, which makes a new store, lets another be held."""
+def test_the_address_the_pairing_carried_is_held_and_links_go_only_there(mailer, clock, smtp):
+    """S19.3.5.1: the server's address comes signed in its pairing, and a server that names
+    another cannot send links elsewhere; only a new pairing, which names its address, holds
+    another."""
     c, server = mailer
     port = smtp.server_address[1]
-    # No address yet, and no link: an email without one goes, and nothing is held.
+    assert mail.held(c) == (ADDRESS, 200)
+    assert keys.load(c.data / "pairing.json").address == ADDRESS, "kept beside the store"
     test = {"template": "test", "values": {"server": "moolakata"}}
     assert call(c, server, clock, port=port, address=None, message=test)[1]["result"] == "sent"
-    assert mail.held(c) == (None, 200)
-    # A link needs an address.
-    out = call(c, server, clock, id="Email_0002", port=port, address=None)[1]
-    assert out["code"] == "mail-link-elsewhere"
     assert call(c, server, clock, id="Email_0003", port=port)[1]["result"] == "sent"
-    assert mail.held(c) == (ADDRESS, 200)
     other = "https://money.other.example"
     moved = {"values": {**INVITATION, "link": f"{other}/ui/welcome#t"}}
     out = call(c, server, clock, id="Email_0004", port=port, address=other, message=moved)[1]
@@ -243,6 +238,38 @@ def test_the_first_address_named_is_held_and_links_go_only_there_until_paired_ag
     assert call(c, server, clock, id="Email_0006", port=port, address=None)[1]["result"] == "sent"
     out = call(c, server, clock, id="Email_0007", port=port, address="ftp://x")[1]
     assert out["code"] == "mail-invalid"
+
+
+def test_a_pairing_with_no_address_mails_no_link_and_one_not_an_address_is_refused(
+    tmp_path, clock, smtp
+):
+    """S19.3.5.1: a server with no public address pairs Courier with none, and then no email
+    carries a link, and a call naming an address is refused as another; a pairing whose
+    address is not one is refused, and Courier stays waiting for its server."""
+    guard = egress.Guard(own=())
+    guard.check = lambda host, hosts, typed=frozenset(): ["127.0.0.1"]
+    c = Courier(tmp_path / "courier", guard=guard, clock=clock)
+    server = Server()
+    server.paired(c)
+    port = smtp.server_address[1]
+    assert mail.held(c) == (None, 200)
+    test = {"template": "test", "values": {"server": "moolakata"}}
+    assert call(c, server, clock, port=port, address=None, message=test)[1]["result"] == "sent"
+    out = call(c, server, clock, id="Email_0002", port=port, address=None)[1]
+    assert out["code"] == "mail-link-elsewhere"
+    out = call(c, server, clock, id="Email_0003", port=port)[1]
+    assert (out["code"], out["held"]) == ("mail-address-changed", None)
+    assert out["message"] == (
+        f"Must be the address Courier was paired with, none: pair Courier again to mail links "
+        f"to {ADDRESS}."
+    )
+    c.store.lock()
+    other = Courier(tmp_path / "other", guard=guard, clock=clock)
+    again = Server()
+    other.pair(again.code)
+    status, out, _ = again.call(other, "pair", {"address": "ftp://x"}, with_code=True)
+    assert (status, out["code"]) == (403, "call-invalid")
+    assert other.state() == "waiting" and other.pairing.address is None
 
 
 def test_the_server_can_only_lower_the_daily_cap(mailer, clock, smtp):
@@ -513,13 +540,13 @@ def test_a_message_past_1_mb_as_sent_is_refused(monkeypatch):
                         "template": "invitation", "values": INVITATION,
                         "messageId": "<1@moolakata.local>",
                         "date": "Mon, 28 Dec 2026 07:00:00 +0000"}}  # fmt: skip
-    whole = len(bytes(mail.read(body).message))
+    whole = len(bytes(mail.read(body, ADDRESS).message))
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole - 1)
     with pytest.raises(mail.Refused) as e:
-        mail.read(body)
+        mail.read(body, ADDRESS)
     assert (e.value.code, str(e.value)) == ("too-large", "Too large: the message is past 1 MB.")
     monkeypatch.setattr(mail, "MAX_MESSAGE", whole)
-    assert mail.read(body).to == "jane@doe.example", "at the limit, taken"
+    assert mail.read(body, ADDRESS).to == "jane@doe.example", "at the limit, taken"
 
 
 def test_in_dev_mode_each_email_is_written_to_the_mail_folder_and_nothing_sent(
@@ -528,7 +555,7 @@ def test_in_dev_mode_each_email_is_written_to_the_mail_folder_and_nothing_sent(
     folder = tmp_path / "mail"
     c = Courier(tmp_path / "courier", guard=egress.Guard(own=()), clock=clock, mail_dir=folder)
     server = Server()
-    server.paired(c)
+    server.paired(c, ADDRESS)
     monkeypatch.setattr(mail, "send", lambda *a: pytest.fail("nothing is sent in dev mode"))
     out = call(c, server, clock)[1]
     assert out["result"] == "sent" and out["reply"].endswith("(dev mode)")

@@ -146,17 +146,33 @@ export function CourierSection() {
                 v.confirmedAt,
               )} by ${v.confirmedBy}</div>
             `
-            : html`
-              <div data-help="confirm">
-                <${Attention} icon=${html`<${Icon} name="alert" />`}
-                  actions=${html`
-                    <button class="btn primary" onClick=${() =>
-                      withReauth(() => api.post('/settings/courier/confirm')).then(() => {
-                        toast('Pairing confirmed: Courier made its store');
-                        res.reload();
-                      }, (e) => toast(e.message))}>Confirm</button>
-                  `}>Fingerprints not compared yet</${Attention}></div>
-            `}
+            : null}
+          ${v.addressMoved
+            ? html`
+              <div class="list-item" data-help="courier-address-moved"><span class="grow dim"
+                >Links pinned to</span><code class="mono small">${v.pinnedAddress ||
+                  'none'}</code>${' '}${v.via === 'folder'
+                  ? html`
+                    <${StatePill} tone="info"
+                      why="The public address changed: Courier is paired again by itself, for emails with links to go.">pairing again</${StatePill}>
+                  `
+                  : html`
+                    <${StatePill} tone="warn"
+                      why="The public address changed: Courier mails links only to the address it was paired with. Pair Replacement…, and give the code to Courier on its page.">needs code</${StatePill}>
+                  `}</div>
+            `
+            : null}
+          ${v.via === 'folder' || v.confirmedAt ? null : html`
+            <div data-help="confirm">
+              <${Attention} icon=${html`<${Icon} name="alert" />`}
+                actions=${html`
+                  <button class="btn primary" onClick=${() =>
+                    withReauth(() => api.post('/settings/courier/confirm')).then(() => {
+                      toast('Pairing confirmed: Courier made its store');
+                      res.reload();
+                    }, (e) => toast(e.message))}>Confirm</button>
+                `}>Fingerprints not compared yet</${Attention}></div>
+          `}
           <div class="list-item"><span class="grow dim">Last heard from</span>${v.lastHeardAt
             ? ago(v.lastHeardAt)
             : 'never'}${v.lastError

@@ -35,7 +35,10 @@ def open_alerts(server) -> set[str]:
 
 @pytest.fixture
 def paired(server, admin_client, courier, listening):
-    """Paired from Settings' code and confirmed, as an admin leaves it."""
+    """Paired from Settings' code and confirmed, as an admin leaves it, the server's public
+    address set first, which the pairing carries (S19.3.5.1)."""
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "publicUrl", "https://money.doe.example", SYSTEM)
     code = admin_client.post("/ui/api/settings/courier/pairings").json()["code"]
     shown = courier.pair(code)
     at(server, listening.port)
@@ -269,6 +272,61 @@ def test_a_code_left_in_the_folder_that_expired_is_taken_away_and_another_left(
     assert not (shared / "code").exists()
 
 
+def test_a_new_public_address_pairs_courier_again_beside_the_server_and_asks_for_a_code_apart(
+    server, admin_client, courier, listening, tmp_path
+):
+    """S19.3.5.1, S19.7.3.2: the pairing carries the server's address, signed, and Courier pins
+    its emails' links to it; a new public address pairs the Courier beside the server again by
+    itself, through the folder they share, carrying the new one."""
+    import dataclasses
+
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    server.config = dataclasses.replace(server.config, pairing_dir=shared)
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "publicUrl", "https://money.home.lan", SYSTEM)
+    at(server, listening.port)
+    assert manage.pair_at_install(server) is True
+    assert courier.look(shared) is True
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert (view["state"], view["via"], view["pinnedAddress"], view["addressMoved"]) == (
+        "paired", "folder", "https://money.home.lan", False
+    )  # fmt: skip
+    assert courier.pairing.address == "https://money.home.lan" and courier.store.open
+    first = view["fingerprint"]
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "publicUrl", "https://money.doe.example", SYSTEM)
+    assert admin_client.get("/ui/api/settings/courier").json()["addressMoved"] is True
+    manage.check(server)  # a code left for it, as Pair leaves one
+    assert (shared / "code").read_text().startswith("mkc1.")
+    assert manage.repair_moved(server) is False, "one code out at a time"
+    assert courier.look(shared) is True
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert (view["state"], view["pinnedAddress"], view["addressMoved"]) == (
+        "paired", "https://money.doe.example", False
+    )  # fmt: skip
+    assert view["fingerprint"] != first and view["confirmedAt"] and not view["codeExpiresAt"]
+    assert courier.pairing.address == "https://money.doe.example" and courier.store.open
+    assert manage.repair_moved(server) is False, "the same address: nothing to do"
+
+
+def test_a_new_public_address_leaves_a_courier_on_its_own_needing_a_code(
+    server, admin_client, courier, listening, paired
+):
+    """S19.7.3.2: a Courier paired on its page cannot be given a code by the server: Settings ›
+    Courier says it needs one, and no code is made for it."""
+    assert paired["pinnedAddress"] == "https://money.doe.example"
+    assert paired["addressMoved"] is False and courier.pairing.address == paired["pinnedAddress"]
+    with server.db.tx(unscoped="test") as s:
+        settings.put(s, "publicUrl", "https://money.new.example", SYSTEM)
+    manage.check(server)
+    view = admin_client.get("/ui/api/settings/courier").json()
+    assert (view["state"], view["via"], view["addressMoved"]) == ("paired", "page", True)
+    assert view["codeExpiresAt"] is None and manage.repair_moved(server) is False
+
+
 def view_id(s) -> str:
     from sqlalchemy import select
 
@@ -381,7 +439,6 @@ def test_the_outbox_goes_through_courier_its_password_sealed_in_the_save_and_cap
     manage.check(server)
     assert courier.store.credential("smtpPassword").host == "smtp.fastmail.com"
     with server.db.tx(unscoped="test") as s:
-        settings.put(s, "publicUrl", "https://money.doe.example", SYSTEM)
         values = {"name": "Jane", "username": "jane", "hours": 1,
                   "link": "https://money.doe.example/ui/reset#t"}  # fmt: skip
         server.services.mailer.send(s, Email("jane@doe.example", "reset-password", values))

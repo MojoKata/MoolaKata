@@ -14,7 +14,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import PROTOCOL, SUPPORTED, VERSION, egress, keys, tlscert
+from . import PROTOCOL, SUPPORTED, VERSION, egress, keys, mail_templates, tlscert
 from .calls import CALLS, Call, Streamed, register
 from .sealed import open_box
 from .signing import (
@@ -343,8 +343,15 @@ class Courier:
         text = call_text(method, path, body_hash(body), headers[h("time")], nonce, p.fingerprint)
         if not same(headers.get(h("code"), ""), code_mac(p.code.hmac_key, text)):
             raise Refused("code-mismatch", "The call is not made with the pairing code's secret.")
+        # The server's address, signed with the call and under the code's HMAC: what every
+        # link an email carries must be at, until a new pairing names another (S19.3.5.1).
+        address = json.loads(body or b"{}").get("address")
+        if address is not None and not mail_templates.address_ok(address):
+            raise Refused(
+                "call-invalid", "A pairing's address must be the server's, such as https://…."
+            )
         with self._lock:
-            p.server = public
+            p.server, p.address = public, address
             keys.save(self.data / "pairing.json", p)
         log.info("the server %s finished the pairing", keys.short(keys.fingerprint(public)))
         out = _json(

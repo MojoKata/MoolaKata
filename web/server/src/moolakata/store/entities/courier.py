@@ -15,6 +15,7 @@ class Courier(Record):
     certificate: str | None = None
     sealingKey: str | None = None
     sealingSignature: str | None = None
+    pinnedAddress: str | None = None
     pairedAt: dt.datetime | None = None
     pairedById: str
     confirmedAt: dt.datetime | None = None

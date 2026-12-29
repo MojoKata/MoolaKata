@@ -12,7 +12,7 @@ takes back only a plain answer it checks.
 
 | Term | What it is |
 |---|---|
-| **the store** | Courier's SQLCipher database, in its volume: every credential with the host it is bound to, the sealing key's private half, each provider's use of its limits, the emails it sent in the last day, and the server's address its emails' links are held to (S19.4). |
+| **the store** | Courier's SQLCipher database, in its volume: every credential with the host it is bound to, the sealing key's private half, each provider's use of its limits, the emails it sent in the last day, and the most emails a day the server last asked for (S19.4). |
 | **template** | one of Courier's own emails: its subject and every sentence, filled in from the values the server names, each of a kind and length the template fixes (S19.7.3). |
 | **the store key** | the random 256-bit key the store opens with, made by the server at pairing and kept by the server as a secret (S14.4), never in Courier's volume (S19.4.1). |
 | **locked / unlocked** | whether the server has handed Courier the store key since Courier last started. Locked, Courier answers that it is locked and does nothing else. |
@@ -92,8 +92,9 @@ takes back only a plain answer it checks.
    1. **Separate**: its own process, unprivileged user (uid 10003), image and volume
       (`courier-data`), mounted at `/var/lib/moolakata-courier` (mode 0700): `store.db`, the
       store; `pairing.json` (mode 0600: the server's link key, the Courier key's private
-      half, the digest of the code it was paired from, and the fingerprint of the certificate
-      it serves); and `mail-sent.log` (mode 0600: each email sent in the last 30 days,
+      half, the digest of the code it was paired from, the fingerprint of the certificate it
+      serves, and the server's address its emails' links are held to, which the pairing
+      carried, S19.7.3.2); and `mail-sent.log` (mode 0600: each email sent in the last 30 days,
       S19.7.3). `tls/` holds the certificate it serves, made at its first start and good for
       825 days, made again with the same key within 30 days of its end. It names `courier`,
       and each name in `MOOLAKATA_COURIER_NAMES` (the addresses a Courier installed on its own
@@ -144,9 +145,9 @@ takes back only a plain answer it checks.
          job carries, and mail is the widest of them, which Courier narrows: an email is only
          one of **Courier's own templates** (S19.7.3), so the server sends no words of its own
          but values of a fixed kind and length (a name, an alert's title and about line), never
-         markup; **every link must be at the server's address Courier holds**, the first one a
-         mail call named, kept in the store until Courier is paired again (S19.5.5), so a
-         compromised server cannot point a reset or an invitation elsewhere. What it can still
+         markup; **every link must be at the server's address Courier holds**, the one its
+         pairing carried, signed (S19.7.3.2), so a compromised server cannot point a reset or
+         an invitation elsewhere. What it can still
          send is those values to any recipient, through the SMTP server named, as any server
          that sends mail can. Courier holds that way out to a **daily send cap**, 200 messages
          in a day or the fewer Settings › Email's **Most emails a day** sets (S16.2), past
@@ -175,9 +176,8 @@ takes back only a plain answer it checks.
       key the 256-bit raw key the server made at pairing and keeps as a secret (S14.4), and
       never in Courier's volume. It holds each credential with its bound host, who set it and
       when (S19.6); the sealing key's private half; each provider's use of its rate limits, so
-      a restart keeps to them; the ids of the emails sent in the last day; and the server's
-      address its emails' links are held to, with the most emails a day it last asked for
-      (S19.7.3). For auditability its record tables remove nothing: a credential forgotten
+      a restart keeps to them; the ids of the emails sent in the last day; and the most
+      emails a day the server last asked for (S19.7.3). For auditability its record tables remove nothing: a credential forgotten
       keeps its row, with its host and when it went, and none of its value, which the delete
       clears; what a provider's limits and the daily send cap count are pruned instead
       (`docs/schema.md` §10).
@@ -223,9 +223,11 @@ takes back only a plain answer it checks.
          code beside the store; Courier's fingerprint is the first 16 hex digits of the SHA-256 of
          its public key. While a code waits, the server calls Courier's address, every 15 seconds
          for a code an admin made and every minute for one it left itself: `GET
-         /courier/v1/hello`, then `POST /courier/v1/pair` with its link key and an HMAC-SHA256
-         under the code's secret over the call. Courier checks that the key hashes to the code's
-         fingerprint and the HMAC, keeps the link key, and answers with its public key and the
+         /courier/v1/hello`, then `POST /courier/v1/pair` with its link key, its address (its
+         public URL, S16.1, or none) and an HMAC-SHA256 under the code's secret over the call.
+         Courier checks that the key hashes to the code's fingerprint and the HMAC, keeps the
+         link key and the address, to which it holds every link an email carries (S19.7.3.2),
+         and answers with its public key and the
          fingerprint of the certificate it serves, signed by the Courier key and under an HMAC of
          the same secret, so no one without the code pairs either side; the server checks that
          fingerprint against the certificate it was served. The code works once: Courier drops it
@@ -373,14 +375,21 @@ takes back only a plain answer it checks.
          names the product, and a household's name, a person's and the server's address come
          only as values. Courier fills the template in and writes the message itself, so a call
          carries one email to one recipient and no header of the server's choosing.
-      2. **Links**: every link value must be at the server's address Courier holds, the first
-         one a call named (S19.3.5.1); a call naming another is refused, and only a new pairing,
-         whose store is new, holds another. After the public URL changes, an admin pairs Courier
-         again for emails with links to go.
+      2. **Links**: every link value must be at the server's address Courier holds, the one
+         its pairing carried, signed (S19.5.2.3, S19.3.5.1); with none, no email carries a
+         link. A call naming another address is refused (`mail-address-changed`), and the email
+         waits for Courier, untried. **Changing the public URL re-pairs Courier by itself**,
+         since only a new pairing holds another address: the server makes a new code at once,
+         as **Pair** does, and leaves it for a Courier beside it in the folder they share,
+         which takes it and pairs, the server confirming it itself (S19.5.2.1); its store is
+         new, so the credentials it kept are typed again in their sections (S19.6.2). A Courier
+         on its own cannot be given a code by the server: Settings › Courier shows it needs one
+         (S19.9), and an admin pairs it again on its page. Until then, emails with links
+         wait.
       3. **Refused for good**: a call naming a template Courier does not have, a missing or
-         extra value, a value of another kind or past its limit, a link not at the address held,
-         or another address than the one held, is refused, each with its own code
-         (`docs/courier/protocol.md` §7), and the email fails without another try.
+         extra value, a value of another kind or past its limit, or a link not at the address
+         held, is refused, each with its own code (`docs/courier/protocol.md` §7), and the email
+         fails without another try.
       4. The server checks each email's values against Courier's templates as it makes the
          email, reading Courier's own module (in the image as in a checkout), so an email it
          makes is one Courier takes; it keeps no copy of the words, and writes the emails of
@@ -433,7 +442,10 @@ takes back only a plain answer it checks.
    shown, and for one on its own shows while it can be used, beside a Courier paired now
    until it pairs another; Courier's fingerprint and this server's, its version and the
    protocol it speaks; when it was paired beside the server, or for one paired on its page
-   **Confirm** once the fingerprints were compared, who confirmed and when; **Unpair**), its
+   **Confirm** once the fingerprints were compared, who confirmed and when; while the public
+   URL is another than the one the pairing carried, **Links pinned to** with that one and a
+   pill, *pairing again* for a Courier beside the server, *needs code* for one on its own
+   (S19.7.3.2); **Unpair**), its
    state (*paired · unlocked*, *locked*, *silent*, when it was last heard from
    in its tooltip), when it was last heard from, why the last call to it failed, while a
    pairing waits or once it is paired, until Courier answers, as one of three pills:

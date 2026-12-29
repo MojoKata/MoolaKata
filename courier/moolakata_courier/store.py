@@ -79,15 +79,12 @@ STEPS: list[str] = [
     ) WITHOUT ROWID;
     CREATE INDEX MailSentSentAt ON MailSent (sentAt);
     """,
-    # Mail (S19.7.3, S19.3.5.1): the server's address its emails' links must be at, held from
-    # the first call that names it until Courier is paired again, and the most emails a day the
-    # server last asked for, under Courier's own cap: one row a store (its unique index on a
-    # constant). It soft-deletes, as the record tables do (schema.md §10).
+    # Mail (S19.7.3): the most emails a day the server last asked for, under Courier's own
+    # cap, one row a store (its unique index on a constant). The address its links must be at
+    # is the pairing's (S19.3.5.1). It soft-deletes, as the record tables do (schema.md §10).
     """
     CREATE TABLE MailServer (
         id TEXT PRIMARY KEY CHECK (id GLOB 'MlSrv_*' AND length(id) = 32),
-        address TEXT,
-        addressAt TEXT,
         most INTEGER NOT NULL,
         deletedAt TEXT,
         deleted INTEGER GENERATED ALWAYS AS (deletedAt IS NOT NULL) VIRTUAL

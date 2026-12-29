@@ -21,7 +21,8 @@ BASE = {
     "state": "paired", "via": "page", "address": "https://courier:37376",
     "fingerprint": "7a3e 19d0 c4b2 66f1",
     "serverFingerprint": "1111 2222 3333 4444", "courierKey": None, "sealingKey": None,
-    "sealingSignature": None, "locked": False, "wrongKey": False, "lockedAlert": False,
+    "sealingSignature": None, "pinnedAddress": None, "addressMoved": False, "locked": False,
+    "wrongKey": False, "lockedAlert": False,
     "pairedAt": NOW, "pairedBy": "Jane Doe", "confirmedAt": NOW, "confirmedBy": "Jane Doe",
     "lastHeardAt": NOW, "silentForSeconds": None, "lastError": None, "lastErrorText": None,
     "courierVersion": "1.7.0",
@@ -203,6 +204,30 @@ def test_a_pairing_that_cannot_reach_courier_shows_why_until_it_answers(
     heard = page.locator(CARD).locator(".list-item", has_text="Last heard from").locator(".pill")
     expect(heard).to_have_text(words)
     expect(heard).to_have_attribute("data-tip", tip)
+    assert page.problems == []
+
+
+def test_a_public_address_changed_since_the_pairing_shows_the_one_pinned_and_what_follows(page):
+    """S19.7.3.2: while the public URL is another than the pairing carried, Links pinned to
+    shows that one, and a pill: pairing again beside this server, needs code on its own; none
+    while they agree."""
+    shown(page, pinnedAddress="https://money.home.lan")
+    expect(page.locator(CARD).locator(".list-item", has_text="Links pinned to")).to_have_count(0)
+    for via, words, tone in (("folder", "pairing again", "info"), ("page", "needs code", "warn")):
+        shown(page, via=via, pinnedAddress="https://money.home.lan", addressMoved=True)
+        row = page.locator(CARD).locator(".list-item", has_text="Links pinned to")
+        expect(row).to_contain_text("https://money.home.lan")
+        assert row.get_attribute("data-help") == "courier-address-moved"
+        expect(row.locator(".pill")).to_have_text(words)
+        expect(row.locator(".pill")).to_have_class(f"pill {tone}")
+        assert (
+            row.locator(".pill")
+            .get_attribute("data-tip")
+            .startswith("The public address changed: ")
+        )
+    shown(page, via="page", pinnedAddress=None, addressMoved=True)
+    row = page.locator(CARD).locator(".list-item", has_text="Links pinned to")
+    expect(row).to_contain_text("none")
     assert page.problems == []
 
 

@@ -511,6 +511,7 @@ def upgrade() -> None:
         sa.Column("certificate", sa.Text(), nullable=True),
         sa.Column("sealingKey", sa.Text(), nullable=True),
         sa.Column("sealingSignature", sa.Text(), nullable=True),
+        sa.Column("pinnedAddress", sa.Text(), nullable=True),
         sa.Column("pairedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("pairedById", sa.Text(), nullable=False),
         sa.Column("confirmedAt", moolakata.store.types.UtcTimestamp(), nullable=True),

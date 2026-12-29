@@ -5843,6 +5843,10 @@
             "title": "Address",
             "type": "string"
           },
+          "addressMoved": {
+            "title": "Addressmoved",
+            "type": "boolean"
+          },
           "codeExpiresAt": {
             "anyOf": [
               {
@@ -5997,6 +6001,17 @@
             ],
             "title": "Pairedby"
           },
+          "pinnedAddress": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinnedaddress"
+          },
           "protocol": {
             "anyOf": [
               {
@@ -6074,6 +6089,8 @@
           "courierKey",
           "sealingKey",
           "sealingSignature",
+          "pinnedAddress",
+          "addressMoved",
           "locked",
           "wrongKey",
           "lockedAlert",

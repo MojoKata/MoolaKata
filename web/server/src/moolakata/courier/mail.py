@@ -16,9 +16,11 @@ RESULTS = ("sent", "try-again", "refused")
 # Courier's own daily send cap, which Settings › Email's most emails a day can only lower (S16.2,
 # S19.3.5.1); a test holds it to Courier's.
 COURIER_CAP = 200
-# Courier cannot take an email now: it is out of reach, locked, or not the Courier paired. The
-# email waits for Courier, and no try is counted (S16.2).
+# Courier cannot take an email now: it is out of reach, locked, or not the Courier paired, or
+# it was paired with another address than the public one, until it is paired again with the new
+# one (S19.7.3.2). The email waits for Courier, and no try is counted (S16.2).
 AWAY = {
+    "mail-address-changed",
     "unreachable",
     "locked",
     "not-paired",
@@ -33,7 +35,7 @@ AWAY = {
     "unsigned",
 }
 # Refusals about the email itself, which no try changes: it fails. A template, a value or a link
-# Courier does not take, and an address other than the one it holds (S19.3.5.1), among them.
+# Courier does not take (S19.3.5.1) among them.
 LASTING = {
     "mail-invalid",
     "too-large",
@@ -43,7 +45,6 @@ LASTING = {
     "mail-value-too-long",
     "mail-value-invalid",
     "mail-link-elsewhere",
-    "mail-address-changed",
 }
 
 

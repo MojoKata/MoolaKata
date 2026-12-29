@@ -76,40 +76,25 @@ def _text(v, name: str, most: int, need: bool = True) -> str | None:
 
 
 def held(c) -> tuple[str | None, int]:
-    """The server's address Courier holds for links, if any, and the most emails a day it last
-    asked for (CAP until it asks)."""
-    rows = c.store.rows("SELECT address, most FROM MailServer WHERE NOT deleted")
-    return (rows[0][0], rows[0][1]) if rows else (None, CAP)
+    """The server's address Courier holds for links, the one its pairing carried (S19.3.5.1),
+    and the most emails a day it last asked for (CAP until it asks)."""
+    rows = c.store.rows("SELECT most FROM MailServer WHERE NOT deleted")
+    return (c.pairing.address if c.pairing else None), (rows[0][0] if rows else CAP)
 
 
-def _hold(c, now: dt.datetime, m: Mail, address: str | None, most: int) -> None:
-    """The first address a call names is held until Courier is paired again, which deletes the
-    store (S19.5.5); the most a day follows each call. One row a store."""
-    take = bool(m.address and not address)
-    if not take and m.most == most:
+def _hold(c, m: Mail, most: int) -> None:
+    """The most a day follows each call. One row a store."""
+    if m.most == most:
         return
-    changed = c.store.write(
-        "UPDATE MailServer SET most = ?, "
-        "address = CASE WHEN ? THEN ? ELSE address END, "
-        "addressAt = CASE WHEN ? THEN ? ELSE addressAt END WHERE NOT deleted",
-        (m.most, take, m.address, take, now.isoformat()),
-    )
+    changed = c.store.write("UPDATE MailServer SET most = ? WHERE NOT deleted", (m.most,))
     if not changed:
-        c.store.write(
-            "INSERT INTO MailServer (id, address, addressAt, most) VALUES (?, ?, ?, ?)",
-            (
-                new_id("MlSrv"),
-                m.address if take else None,
-                now.isoformat() if take else None,
-                m.most,
-            ),
-        )
+        c.store.write("INSERT INTO MailServer (id, most) VALUES (?, ?)", (new_id("MlSrv"), m.most))
 
 
 def read(call: dict, address: str | None = None) -> Mail:
     """The call checked whole and its message written from its template, its links checked
-    against `address`, the one Courier holds (the call's own until one is held); its own code
-    for values the template does not take, `mail-invalid` for any other shape."""
+    against `address`, the one Courier's pairing carried; its own code for values the template
+    does not take, `mail-invalid` for any other shape."""
     mid = call.get("id")
     if not isinstance(mid, str) or not ID.fullmatch(mid):
         raise Refused("mail-invalid", "A mail call must name the email's id.")
@@ -128,11 +113,13 @@ def read(call: dict, address: str | None = None) -> Mail:
         raise Refused(
             "mail-invalid", "A mail call's address must be the server's, such as https://…."
         )
-    if address and own and own != address:
+    if own is not None and own != address:
+        # The server's address changed since the pairing: the server pairs Courier again, which
+        # carries the new one (S19.7.3.2).
         raise Refused(
             "mail-address-changed",
-            f"Must be the address Courier mails links to, {address}: pair Courier again to "
-            f"change it to {own}.",
+            f"Must be the address Courier was paired with, {address or 'none'}: pair Courier "
+            f"again to mail links to {own}.",
             held=address,
         )
     most = call.get("most")
@@ -142,7 +129,7 @@ def read(call: dict, address: str | None = None) -> Mail:
     if not isinstance(m, dict):
         raise Refused("mail-invalid", "A mail call must carry its message.")
     try:
-        values = templates.check(m.get("template"), m.get("values"), address or own)
+        values = templates.check(m.get("template"), m.get("values"), address)
     except templates.Invalid as e:
         raise Refused(e.code, e.message) from None
     made = templates.render(m["template"], values)
@@ -345,7 +332,7 @@ def run(c, call: dict) -> dict:
     address, most = held(c)
     m = read(call, address)
     now = _now(c)
-    _hold(c, now, m, address, most)
+    _hold(c, m, most)
     sent = _window(c, now)
     for mid, _, reply in sent:
         if mid == m.id:

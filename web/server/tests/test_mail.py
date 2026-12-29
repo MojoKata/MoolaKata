@@ -235,10 +235,11 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
         # Values its template does not take, or links elsewhere, fail at once (S19.7.3).
         (CourierError("mail-link-elsewhere", "Must be a link at https://a.lan: link is not."),
          "failed", "Courier refused it: Must be a link at https://a.lan: link is not."),
-        (CourierError("mail-address-changed", "Must be the address Courier mails links to, "
-                      "https://a.lan: pair Courier again to change it to https://b.lan."),
-         "failed", "Courier refused it: Must be the address Courier mails links to, "
-         "https://a.lan: pair Courier again to change it to https://b.lan."),
+        # Courier paired with another address waits, untried, for its pairing again
+        # (S19.7.3.2).
+        (CourierError("mail-address-changed", "Must be the address Courier was paired with, "
+                      "https://a.lan: pair Courier again to mail links to https://b.lan."),
+         "waiting", None),
         (CourierError("mail-template-unknown", "No such email: 'x' is not a template."),
          "failed", "Courier refused it: No such email: 'x' is not a template."),
         (CourierError("failed", "Courier failed on the call: OSError."), "waiting",
