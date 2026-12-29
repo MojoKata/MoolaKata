@@ -24,6 +24,7 @@ CONTROL = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 # The server's address (its public URL, S16.1): http or https, a host, a path at most.
 ADDRESS = re.compile(r"https?://[^\s/?#@\\]+(/[^\s?#\\]*)?")
 LINK_MOST = 2000
+DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class Invalid(Exception):
@@ -40,14 +41,11 @@ class Invalid(Exception):
 
 @dataclass(frozen=True)
 class Text:
-    """One line of text, at most `most` characters; `blank` when it may be null."""
+    """One line of text, at most `most` characters, never null: every text value is given."""
 
     most: int
-    blank: bool = False
 
     def check(self, key: str, v, address: str | None):
-        if v is None and self.blank:
-            return None
         if not isinstance(v, str) or not v.strip():
             raise Invalid("mail-value-invalid", f"Must be text: {key} is not.")
         if len(v) > self.most:
@@ -113,7 +111,8 @@ class Day:
 
     def check(self, key: str, v, address: str | None):
         try:
-            if not isinstance(v, str) or len(v) != 10:
+            # That form alone: Python reads an ISO week too (2026-W52-1), as long.
+            if not isinstance(v, str) or not DAY.fullmatch(v):
                 raise ValueError(v)
             dt.date.fromisoformat(v)
         except ValueError:
@@ -138,7 +137,7 @@ class Items:
             raise Invalid("mail-value-invalid", f"Must be a list of entries: {key} is not.")
         if len(v) > self.most:
             raise Invalid("mail-value-too-long", f"Too long: {key} holds at most {self.most}.")
-        return [_values(f"{key} entry", self.fields, one, address) for one in v]
+        return [_values(f"each entry of {key}", self.fields, one, address) for one in v]
 
     def example(self) -> list[dict]:
         return [{k: f.example() for k, f in self.fields.items()}]
@@ -156,20 +155,24 @@ def address_ok(address) -> bool:
     return isinstance(address, str) and len(address) <= 500 and bool(ADDRESS.fullmatch(address))
 
 
-def _values(name: str, kinds: dict, values, address: str | None) -> dict:
+def _values(what: str, kinds: dict, values, address: str | None) -> dict:
+    """`values` checked against `kinds`; `what` names whose they are, as each refusal reads
+    whole: "the invitation email", "each entry of alerts"."""
     if not isinstance(values, dict):
-        raise Invalid("mail-value-invalid", f"Must be values by their keys: {name}'s are not.")
+        raise Invalid(
+            "mail-value-invalid", f"Must be values by their keys: the values of {what} are not."
+        )
     missing = [k for k in kinds if k not in values]
     if missing:
         raise Invalid(
             "mail-value-missing",
-            f"Must give every value the {name} email takes: {', '.join(missing)} "
+            f"Must give every value {what} takes: {', '.join(missing)} "
             f"{'is' if len(missing) == 1 else 'are'} missing.",
         )
     extra = sorted(k for k in values if k not in kinds)
     if extra:
         raise Invalid(
-            "mail-value-extra", f"Cannot take values {name} does not name: {', '.join(extra)}."
+            "mail-value-extra", f"Cannot take values {what} does not name: {', '.join(extra)}."
         )
     return {k: kind.check(k, values[k], address) for k, kind in kinds.items()}
 
@@ -223,7 +226,7 @@ def check(name, values, address: str | None) -> dict:
     t = TEMPLATES.get(name) if isinstance(name, str) else None
     if t is None:
         raise Invalid("mail-template-unknown", f"No such email: {name!r} is not a template.")
-    return _values(t.name, t.values, values, address)
+    return _values(f"the {t.name} email", t.values, values, address)
 
 
 @dataclass(frozen=True)
