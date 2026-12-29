@@ -488,9 +488,10 @@ takes back only a plain answer it checks.
        server, paired and confirmed at its start through a folder the two share, as an
        install beside each other is (S19.5.2), whose providers answer from the canned
        price feeds and whose bitcoin job answers the stub source from a canned chain, dated
-       from the server's clock (S17.7); with no SMTP host, as dev mode has, its mail is kept
-       in the outbox, written by the dev Courier from its templates (S19.7.3.4), and with one
-       set, the dev Courier sends nothing, answering each email sent.
+       from the server's clock (S17.7); dev mode never sends an email: with an SMTP host set
+       or not, each one is kept in the outbox, written by the dev Courier from its templates
+       and answered `rendered`, never sent, and opened as with no SMTP host (S19.7.3.4), so a
+       developer can read every one.
        The wallets are read as soon as it answers.
     3. **No Courier**: a server with no Courier paired calls nothing but its linked servers.
        Prices are typed (S4.10), wallets are not read and say they wait for Courier, emails

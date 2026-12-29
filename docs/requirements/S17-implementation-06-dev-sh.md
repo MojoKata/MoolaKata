@@ -1,7 +1,7 @@
 # S17.6. `web/dev.sh`
 
 6. **`web/dev.sh`** is the developer's front door: alone it prints its commands (`setup`,
-   `run`, `test`, `check`, `mail`, `codegen`, `mockup`, `make-screenshots`,
+   `run`, `test`, `check`, `codegen`, `mockup`, `make-screenshots`,
    `download-screenshots`, `pr-screenshots`, `kit-engines`, `deno`, `vendor`,
    `audit`, `base-update`, `mocks`, `mutate`). **`codegen`** writes the generated code only: the OpenAPI
    document, the browser's types and its drafts' fields (`web/ui/api/`), found from the routes

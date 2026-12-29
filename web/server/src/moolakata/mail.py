@@ -223,8 +223,8 @@ class Mailer:
     def send(self, s: Session, email: Email) -> None:
         """The email checked whole against Courier's templates, as Courier checks them (a fault
         here, never an email that fails later: `mailcheck.Invalid`), then put in the outbox:
-        waiting for Courier to send it with a host set, else kept for Courier to write
-        (S19.7.3.4)."""
+        waiting for Courier to send it with a host set, else, and always in dev mode, kept for
+        Courier to write (S19.7.3.4, S19.10.2)."""
         from .store.entities.core import QueuedEmail
 
         values = mailcheck.check(email.template, _one_line(email.values), address(s, self.config))
@@ -234,7 +234,9 @@ class Mailer:
                 recipient=email.to,
                 template=email.template,
                 templateValues=json.dumps(values),
-                state="waiting" if settings.get(s, "smtpHost") else "kept",
+                # Dev mode keeps every email, whatever host is set, for a developer to read
+                # each one; its Courier never sends (S19.10.2).
+                state="waiting" if settings.get(s, "smtpHost") and not self.config.dev else "kept",
                 queuedAt=clock.now(),
                 expiresAt=clock.now() + email.keep,
             )

@@ -29,7 +29,6 @@ web/dev.sh <command>
                measured: coverage by area and of the changed lines, with HTML
                and a preview of the coverage site, in web/.dev/coverage/
   check        run every check: what CI runs (web/check)
-  mail         list the emails dev mode has written
   mocks        fake bitcoin backends (Esplora, Electrum, Bitcoin node) on local ports
   audit [--accept]
                the egress audit after a dependency change: the scan, the
@@ -271,9 +270,6 @@ case "$cmd" in
     ;;
   check)
     exec "$WEB/check" "$@"
-    ;;
-  mail)
-    ls -1t "$WEB/.dev/mail" 2>/dev/null || echo "no mail yet"
     ;;
   codegen)
     # The generated code (S17.6): the OpenAPI document, the browser's types and its drafts'

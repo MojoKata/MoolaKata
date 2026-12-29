@@ -549,16 +549,19 @@ def test_a_message_past_1_mb_as_sent_is_refused(monkeypatch):
     assert mail.read(body, ADDRESS).to == "jane@doe.example", "at the limit, taken"
 
 
-def test_in_dev_mode_an_email_with_a_host_goes_nowhere(tmp_path, clock, monkeypatch):
-    """S19.10.2: dev mode's Courier reaches nothing: an email with a host set is answered sent,
-    and sent nowhere."""
+def test_in_dev_mode_an_email_with_a_host_is_written_and_never_sent(tmp_path, clock, monkeypatch):
+    """S19.10.2: dev mode's Courier never sends: an email with a host set is answered
+    `rendered`, the message whole, as with no host, and nothing is counted or logged."""
     c = Courier(tmp_path / "courier", guard=egress.Guard(own=()), clock=clock)
     c.canned = True
     server = Server()
     server.paired(c, ADDRESS)
     monkeypatch.setattr(mail, "send", lambda *a: pytest.fail("nothing is sent in dev mode"))
     out = call(c, server, clock)[1]
-    assert out["status"] == "sent" and out["reply"] == "250 not sent (dev mode)"
+    assert (out["status"], set(out)) == ("rendered", {"id", "status", "eml"})
+    assert parsed(out["eml"])["Subject"] == "MoolaKata · Jane Doe invited you"
+    assert c.store.rows("SELECT emailId FROM MailSent") == []
+    assert not (c.data / mail.LOG).exists()
     c.store.lock()
 
 

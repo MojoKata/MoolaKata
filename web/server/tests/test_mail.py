@@ -313,7 +313,8 @@ def test_an_email_that_stopped_waiting_while_courier_had_it_is_left_as_it_is(
 
 
 def test_in_dev_mode_an_email_for_courier_also_prints_its_links(server, monkeypatch, caplog):
-    """S17.7: with SMTP set up, dev mode still prints each email's links as it queues it."""
+    """S17.7, S19.10.2: with SMTP set up, dev mode keeps each email in the outbox, never to
+    send it, for a developer to open, and prints its links as it makes it."""
     import dataclasses
     import logging
 
@@ -332,9 +333,11 @@ def test_in_dev_mode_an_email_for_courier_also_prints_its_links(server, monkeypa
     logged = caplog.at_level(logging.INFO, logger="moolakata.mail")
     with logged, server.db.tx(unscoped="test") as s:
         mailer.send(s, email)
-    assert [(w.recipient, w.template) for w in mailer.waiting()] == [
-        ("dave@x.lan", "reset-password")
+    assert mailer.waiting() == []
+    assert [(e.recipient, e.kind, e.state) for e in mailer.outbox()] == [
+        ("dave@x.lan", "Password reset", "kept")
     ]
+    assert [w.template for w in mailer.unwritten()] == ["reset-password"]
     (line,) = [r.getMessage() for r in caplog.records if r.name == "moolakata.mail"]
     assert line == f"dev mail to dave@x.lan: Password reset {url}"
 

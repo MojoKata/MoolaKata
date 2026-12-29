@@ -14,9 +14,9 @@ answers **try again** and sends nothing (S19.3.5.1). Each message sent is logged
 recipient, its `Message-ID` and its time, never its subject or body, in `mail-sent.log` beside
 the store, for 30 days, out of the server's reach.
 
-With no host (no SMTP server set in Settings › Email), the email is written and answered whole,
-sent nowhere, for the server's outbox to keep and show (S19.7.3.4). Dev mode's Courier
-(S19.10.2) reaches nothing: an email with a host set goes nowhere."""
+With no host (no SMTP server set in Settings › Email), and always in dev mode (S19.10.2), the
+email is written and answered whole, sent nowhere, for the server's outbox to keep and show
+(S19.7.3.4)."""
 
 import datetime as dt
 import json
@@ -333,9 +333,10 @@ send: Callable[[egress.Guard, Mail, str | None], dict] = _attempt
 def run(c, call: dict) -> dict:
     address, most = held(c)
     m = read(call, address)
-    if m.host is None:
-        # No SMTP host set (S19.7.3.4): the email whole, as it would go, for the server's outbox
-        # to keep and show; nothing sent, counted or logged.
+    if m.host is None or c.canned:
+        # No SMTP host set (S19.7.3.4), or dev mode's Courier, which never sends (S19.10.2):
+        # the email whole, as it would go, for the server's outbox to keep and show; nothing
+        # sent, counted or logged.
         return {"id": m.id, "status": "rendered", "eml": m.message.as_string()}
     now = _now(c)
     _hold(c, m, most)
@@ -380,10 +381,7 @@ def run(c, call: dict) -> dict:
                 bound=kept.host,
             )
         password = kept.value
-    # Dev mode's Courier reaches nothing (S19.10.2): an email with a host set goes nowhere.
-    out = {"status": "sent", "reply": "250 not sent (dev mode)"} if c.canned else None
-    if out is None:
-        out = send(c.guard, m, password)
+    out = send(c.guard, m, password)
     if out["status"] == "sent":
         c.store.write(
             "INSERT INTO MailSent (id, emailId, sentAt, reply) VALUES (?, ?, ?, ?) "

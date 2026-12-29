@@ -460,8 +460,8 @@ its range, or holding a line break), `mail-link-elsewhere`, `mail-address-change
 `sign-in-needs-tls` (a username with `security` none) and `needs-credential` (no password set
 for `host`, or one bound to another: `host` and `bound` name both). The server fails an email
 Courier refuses for its call's shape or values, without another try, but for
-`mail-address-changed`, which waits. Dev mode's Courier (S19.10.2) reaches nothing: an email
-with a host is answered `{id, status: "sent", reply: "250 not sent (dev mode)"}`.
+`mail-address-changed`, which waits. Dev mode's Courier (S19.10.2) never sends: it answers
+every email `rendered`, as with no host.
 
 **With no SMTP host** (S19.7.3.4) the email is kept in the server's outbox, and the server asks
 Courier to write it: `mail` with `host`, `port`, `security`, `username` and `most` null, and
