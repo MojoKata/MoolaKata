@@ -158,12 +158,12 @@ def capped(srv) -> None:
         srv.tasks.run_now("alerts")
 
 
-def unheard(srv, code: str) -> None:
+def unheard(srv, code: str, why: str = "") -> None:
     """Courier could not take an email: the next status check says why, and unlocks it."""
     with srv.db.tx(unscoped="courier.mail: Courier away") as s:
         row = manage.paired(s)
         if row is not None:
-            row.lastError = code
+            manage.failed(row, CourierError(code, why))
             if code == "locked":
                 row.locked = True
     srv.tasks.run_now("courier")

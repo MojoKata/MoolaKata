@@ -463,7 +463,7 @@ class Mailer:
                 answer = courier_mail.send(srv, where, body)
             except courier_mail.Away as e:
                 log.info("Courier cannot take the outbox's emails now: %s", e.code)
-                courier_mail.unheard(srv, e.code)
+                courier_mail.unheard(srv, e.code, e.why)
                 break
             now = clock.now()
             with self.db().tx(unscoped="mail: an email handed to Courier") as s:

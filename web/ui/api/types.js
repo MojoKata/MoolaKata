@@ -1035,6 +1035,7 @@
  * @property {(string | null)} lastHeardAt
  * @property {(number | null)} silentForSeconds
  * @property {(string | null)} lastError
+ * @property {(string | null)} lastErrorText
  * @property {(string | null)} courierVersion
  * @property {(number | null)} protocol
  * @property {(string | null)} codeExpiresAt

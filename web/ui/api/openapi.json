@@ -5943,6 +5943,17 @@
             ],
             "title": "Lasterror"
           },
+          "lastErrorText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasterrortext"
+          },
           "lastHeardAt": {
             "anyOf": [
               {
@@ -6073,6 +6084,7 @@
           "lastHeardAt",
           "silentForSeconds",
           "lastError",
+          "lastErrorText",
           "courierVersion",
           "protocol",
           "codeExpiresAt",

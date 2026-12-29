@@ -73,6 +73,8 @@ class CourierOut(Model):
     lastHeardAt: dt.datetime | None
     silentForSeconds: int | None  # from 15 minutes unheard on (S19.8.2)
     lastError: str | None
+    # A refusal's words, as Courier said them, for the refused pill's tooltip (S19.9).
+    lastErrorText: str | None
     courierVersion: str | None
     protocol: int | None
     # While a pairing code is out: the one waiting, or a replacement beside the paired one.
@@ -203,6 +205,7 @@ def view(s, srv) -> CourierOut:
             silentForSeconds=None,
             # A waiting pairing's last call to Courier, failed, by its code (S19.9).
             lastError=row.lastError if row is not None else None,
+            lastErrorText=row.lastErrorText if row is not None else None,
             courierVersion=None,
             protocol=None,
             jobs=[],
@@ -227,6 +230,7 @@ def view(s, srv) -> CourierOut:
         lastHeardAt=row.lastHeardAt,
         silentForSeconds=int(silent.total_seconds()) if silent else None,
         lastError=row.lastError,
+        lastErrorText=row.lastErrorText,
         courierVersion=row.courierVersion,
         protocol=row.protocol,
         jobs=_jobs(row),

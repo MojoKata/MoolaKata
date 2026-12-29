@@ -214,6 +214,7 @@ def test_with_courier_away_emails_wait_for_it_untried(admin_client, server, smtp
     with server.db.read(unscoped="test") as s:
         row = manage.paired(s)
         assert (row.locked, row.lastError) == (True, "locked")
+        assert row.lastErrorText == "Courier is locked: the server unlocks it"
     paired_courier(server, lastError=None, locked=True)
     assert admin_client.get("/ui/api/settings/email").json()["courier"] == "Courier is locked"
     calls = len(smtp.calls)

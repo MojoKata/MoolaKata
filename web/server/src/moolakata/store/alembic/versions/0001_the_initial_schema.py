@@ -525,6 +525,7 @@ def upgrade() -> None:
         sa.Column("keyHandedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("wrongKey", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("lastError", sa.Text(), nullable=True),
+        sa.Column("lastErrorText", sa.Text(), nullable=True),
         sa.Column("capReachedAt", moolakata.store.types.UtcTimestamp(), nullable=True),
         sa.Column("version", sa.Integer(), server_default=sa.text("1"), nullable=False),
         sa.Column("createdAt", moolakata.store.types.UtcTimestamp(), nullable=False),

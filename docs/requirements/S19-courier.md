@@ -433,9 +433,10 @@ takes back only a plain answer it checks.
    **Confirm** once the fingerprints were compared, who confirmed and when; **Unpair**), its
    state (*paired · unlocked*, *locked*, *silent*, when it was last heard from
    in its tooltip), when it was last heard from, why the last call to it failed, while a
-   pairing waits or once it is paired, until Courier answers (*unreachable*, *not Courier*,
-   *other certificate*, *bad answer*, or *refused* with Courier's reason, each a pill with what
-   to do in its tooltip), and **the hosts it reaches**, gathered from each source's
+   pairing waits or once it is paired, until Courier answers, as one of three pills:
+   *unreachable* (nothing answers), *invalid* (what answers is not Courier, shows another
+   certificate, or gives a bad answer: which one, and what to do, in its tooltip) or *refused*
+   (Courier's own words in its tooltip), and **the hosts it reaches**, gathered from each source's
    settings, each with the section that sets it, its last call and its outcome: each enabled
    price source's hosts (Settings › Prices), the explorer or node (Settings › Bitcoin), the
    SMTP host (Settings › Email), and GitHub's, while any link allows downloads (Settings ›

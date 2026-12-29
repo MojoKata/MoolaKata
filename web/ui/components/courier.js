@@ -58,33 +58,35 @@ function statePill(v, moment) {
     : html`<span class="pill ok">${lock} paired · unlocked</span>`;
 }
 
-/** The last call to Courier that failed, by its code, as a pill (S19.9): its words at most two,
- * what it means and what to do in its tooltip.
- * @param {string} code @param {string} address */
-function errorPill(code, address) {
-  const [words, why] = {
-    unreachable: [
+/** The last call to Courier that failed, as one of three pills (S19.9): unreachable, nothing
+ * answers; invalid, what answers is not the Courier paired, which one and what to do in its
+ * tooltip; refused, Courier's own words in its tooltip.
+ * @param {string} code @param {string | null} text @param {string} address */
+function errorPill(code, text, address) {
+  /** @type {Record<string, string>} */
+  const invalid = {
+    'not-moolakata-courier':
+      `Not Courier: the service at ${address} does not answer as Courier. Check the address.`,
+    'certificate-mismatch':
+      'Another certificate: the service at Courier’s address shows another certificate than the one paired. Unpair it, and pair the Courier there again.',
+    'answer-unsigned':
+      'A bad answer: it is not signed by the key of the Courier paired. Unpair it, and pair the Courier there again.',
+    'answer-invalid':
+      'A bad answer: Courier’s answer cannot be read. It is tried again within a minute.',
+  };
+  const [words, why] = code === 'unreachable'
+    ? [
       'unreachable',
-      `This server cannot reach Courier at ${address}: check that Courier runs, and that it listens at that address. It is tried again within a minute.`,
-    ],
-    'not-moolakata-courier': [
-      'not Courier',
-      `The service at ${address} does not answer as Courier: check the address.`,
-    ],
-    'certificate-mismatch': [
-      'other certificate',
-      'The service at Courier’s address shows another certificate than the one paired: unpair it, and pair the Courier there again.',
-    ],
-    'answer-unsigned': [
-      'bad answer',
-      'Courier’s answer is not signed by its key: unpair it, and pair the Courier there again.',
-    ],
-    'answer-invalid': [
-      'bad answer',
-      'Courier’s answer cannot be read. It is tried again within a minute.',
-    ],
-  }[code] ||
-    ['refused', `Courier refused the last call (${code}). It is tried again within a minute.`];
+      `Nothing answers at ${address}: check that Courier runs, and that it listens at that address. It is tried again within a minute.`,
+    ]
+    : invalid[code]
+    ? ['invalid', invalid[code]]
+    : [
+      'refused',
+      `Courier refused the last call: ${
+        (text || code).replace(/\.$/, '')
+      }. It is tried again within a minute.`,
+    ];
   return html`<${StatePill} tone="warn" why=${why}>${words}</${StatePill}>`;
 }
 
@@ -159,7 +161,7 @@ export function CourierSection() {
             ? ago(v.lastHeardAt)
             : 'never'}${v.lastError
             ? html`${' '}<span data-help="courier-error">${
-              errorPill(v.lastError, v.address)
+              errorPill(v.lastError, v.lastErrorText, v.address)
             }</span>`
             : null}</div>
         `
@@ -174,7 +176,7 @@ export function CourierSection() {
           ${v.lastError
             ? html`
               <div class="list-item" data-help="courier-error"><span class="grow dim"
-                >Courier</span>${errorPill(v.lastError, v.address)}</div>
+                >Courier</span>${errorPill(v.lastError, v.lastErrorText, v.address)}</div>
             `
             : null}
           <div class="list-item"><span class="grow dim">This server</span><code>${v

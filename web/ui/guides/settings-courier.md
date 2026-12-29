@@ -23,15 +23,16 @@ for 15 minutes; it is stopped, down, or out of this server's reach. Admins are a
 store that does not open, to a Courier still locked five minutes after this server handed it its
 key, and to one not heard from, and what waits on Courier waits until it answers.
 
-## Last call failed {#courier-error}
+## Last call failed: unreachable, invalid or refused {#courier-error}
 
 Why this server's last call to Courier failed, while it pairs or once it is paired, shown until
 Courier answers; this server tries again within a minute. **unreachable**: nothing answers at
 Courier's address: Courier is stopped, or it listens at another address than **The server
-reaches Courier at** names. **not Courier**: another service answers there: check the address.
-**other certificate** or **bad answer**: the service there is not the Courier paired: unpair it,
-and pair the Courier there again. **refused**: Courier refused the call, its reason in the
-pill's tooltip.
+reaches Courier at** names. **invalid**: what answers is not the Courier paired, its tooltip
+says which: not Courier at all (check the address), another certificate, or an answer not
+signed by Courier's key or that cannot be read; for another certificate or an unsigned answer,
+unpair it and pair the Courier there again. **refused**: Courier refused the call, in its own
+words in the pill's tooltip.
 
 ## Paired {#paired-beside}
 

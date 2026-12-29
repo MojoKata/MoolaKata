@@ -49,6 +49,23 @@ IN_SAVE: dict[str, Callable] = {
 }
 
 
+# The codes of a call that did not get Courier's own answer (S19.9): nothing answered, or what
+# answered is not the Courier paired. Any other is Courier's own refusal, its words kept for
+# Settings › Courier's refused pill.
+NOT_ITS_OWN = ("unreachable", "not-moolakata-courier", "certificate-mismatch", "answer-unsigned",
+               "answer-invalid")  # fmt: skip
+REFUSAL_TEXT = 500  # the most of Courier's words kept
+
+
+def failed(row: Courier, e: CourierError | None) -> None:
+    """The last call's failure on the row (None: it answered): its code, and Courier's own
+    words for a refusal."""
+    row.lastError = e.code if e is not None else None
+    row.lastErrorText = (
+        e.message[:REFUSAL_TEXT] if e is not None and e.code not in NOT_ITS_OWN else None
+    )
+
+
 def named_host(s, setting: str) -> str | None:
     """The host a setting's credential is bound to as its section names it now, or None."""
     f = CREDENTIALS.get(setting) or IN_SAVE.get(setting)
@@ -256,7 +273,7 @@ def poll_pairing(srv) -> bool:
         row.courierKey = keys.b64(public)
         row.certificate = shown
         row.pairedAt = row.lastHeardAt = now
-        row.lastError = None  # it answered
+        failed(row, None)  # it answered
         row.courierVersion = out.get("version") if isinstance(out.get("version"), str) else None
         row.protocol = out.get("protocol") if isinstance(out.get("protocol"), int) else None
         row.locked = True
@@ -334,7 +351,8 @@ def confirm(srv, by: str) -> bool:
         row = s.get(Courier, row.id)
         row.confirmedAt, row.confirmedById = clock.now(), by
         row.sealingKey, row.sealingSignature = sealing["sealingKey"], sealing["sealingSignature"]
-        row.locked, row.wrongKey, row.keyHandedAt, row.lastError = False, False, None, None
+        row.locked, row.wrongKey, row.keyHandedAt = False, False, None
+        failed(row, None)
         row.lastHeardAt = clock.now()
         activity.record(s, "courier.confirmed", actor=by, for_admins=True)
     return True
@@ -407,7 +425,7 @@ def check(srv, ctx=None) -> None:
                 _pairing_error(srv, None)
         except CourierError as e:
             log.info("Courier did not finish the pairing yet: %s", e.code)
-            _pairing_error(srv, e.code)
+            _pairing_error(srv, e)
         # An admin waits on a code they made; one this server left itself is looked at on
         # the minute.
         if ctx is not None and admin_waits:
@@ -430,13 +448,14 @@ def check(srv, ctx=None) -> None:
         said, _ = client.call(srv, where, "status", {})
     except CourierError as e:
         with srv.db.tx(unscoped="courier.manage: unheard") as s:
-            s.get(Courier, row.id).lastError = e.code
+            failed(s.get(Courier, row.id), e)
         _alerts_moved(srv, row.id, before)
         return
     locked = said.get("locked") is not False
     with srv.db.tx(unscoped="courier.manage: heard") as s:
         row = s.get(Courier, row.id)
-        row.lastHeardAt, row.locked, row.lastError = clock.now(), locked, None
+        row.lastHeardAt, row.locked = clock.now(), locked
+        failed(row, None)
         row.courierVersion = said.get("version") if isinstance(said.get("version"), str) else None
         row.protocol = said.get("protocol") if isinstance(said.get("protocol"), int) else None
         row.jobs = _jobs(said.get("jobs"))
@@ -453,13 +472,13 @@ def check(srv, ctx=None) -> None:
     _alerts_moved(srv, row.id, before)
 
 
-def _pairing_error(srv, code: str | None) -> None:
-    """A waiting pairing's last call to Courier, failed by its code or answered (None), for
-    Settings › Courier to show while it cannot reach Courier (S19.9)."""
+def _pairing_error(srv, e: CourierError | None) -> None:
+    """A waiting pairing's last call to Courier, failed or answered (None), for Settings ›
+    Courier to show while it cannot reach Courier (S19.9)."""
     with srv.db.tx(unscoped="courier.manage: pairing tried") as s:
         row = code_out(s)
-        if row is not None and row.lastError != code:
-            row.lastError = code
+        if row is not None and row.lastError != (e.code if e is not None else None):
+            failed(row, e)
 
 
 def _cap(said: dict, since: dt.datetime | None) -> dt.datetime | None:
@@ -515,11 +534,12 @@ def _hand_key(srv, row: Courier) -> None:
             r = s.get(Courier, row.id)
             r.keyHandedAt = r.keyHandedAt or clock.now()
             r.wrongKey = e.code in NO_STORE
-            r.lastError = e.code
+            failed(r, e)
         return
     with srv.db.tx(unscoped="courier.manage: unlocked") as s:
         r = s.get(Courier, row.id)
-        r.locked, r.wrongKey, r.keyHandedAt, r.lastError = False, False, None, None
+        r.locked, r.wrongKey, r.keyHandedAt = False, False, None
+        failed(r, None)
     log.info("Courier was locked: unlocked it")
 
 
