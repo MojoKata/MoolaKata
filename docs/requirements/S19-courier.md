@@ -95,7 +95,11 @@ takes back only a plain answer it checks.
       half, the digest of the code it was paired from, and the fingerprint of the certificate
       it serves); and `mail-sent.log` (mode 0600: each email sent in the last 30 days,
       S19.7.3). `tls/` holds the certificate it serves, made at its first start and good for
-      825 days, made again with the same key within 30 days of its end. The socket is
+      825 days, made again with the same key within 30 days of its end. It names `courier`,
+      and each name in `MOOLAKATA_COURIER_NAMES` (the addresses a Courier installed on its own
+      is reached at, comma separated); a change to them signs it again with the same key at
+      the next start, so the server's pin holds (S19.5.3), and a name that is no host name or
+      IP address keeps Courier from starting. The socket is
       `/run/moolakata-courier/sock` (mode 0600, on a tmpfs), for the commands an admin runs on
       its host. The server never mounts its volume; Courier never mounts the server's data,
       keys or backups. Beside the server, the two share one folder of their own,
@@ -106,8 +110,9 @@ takes back only a plain answer it checks.
       default; dev mode's, the loopback).
    2. **Its networks**: `courier`, an internal network it shares with the server alone, and
       `courier-out`, its own route to the internet, each with IPv6 off (S13.5). It publishes no
-      port: it listens on port 37376, on the `courier` network only, at its IPv4 address there. Installed on its own, its port is published for
-      the server and for its page (S19.5.6).
+      port: it listens on port 37376, on the `courier` network only, at its IPv4 address there.
+      Installed on its own (`install/compose.courier.yaml`, S19.10.1), its port is published
+      for the server and for its page (S19.5.6).
    3. **One way.** The server calls Courier, and Courier answers; Courier never calls the
       server. It takes a call only when it is signed by the link key of the server it paired
       with (S19.5.4), and the server answers nothing that comes from Courier's address on any
@@ -445,8 +450,11 @@ takes back only a plain answer it checks.
        they pair at the first start with no one handling a code (S19.5.2). On TrueNAS it is
        a third service in MoolaKata's own app (`install/compose.truenas.yaml`, and the app in
        TrueNAS's catalog, S17.8.3.1), with a dataset of its own and the same shared volume.
-       `docs/DEPLOY.md` §9 shows both, how a Courier installed on its own is paired on its
-       page, and how a household with no linked servers cuts the server's own route out.
+       A Courier installed on its own runs from `install/compose.courier.yaml`: the same
+       service with no server beside it, its own volume, its port published and the host's
+       address in `MOOLAKATA_COURIER_NAMES`. `docs/DEPLOY.md` §9 shows them all, how a Courier
+       installed on its own is paired on its page, and how a household with no linked servers
+       cuts the server's own route out.
     2. **Dev mode** (S17.7): `moolakata dev` runs a Courier from the checkout beside the
        server, paired and confirmed at its start through a folder the two share, as an
        install beside each other is (S19.5.2), whose providers answer from the canned

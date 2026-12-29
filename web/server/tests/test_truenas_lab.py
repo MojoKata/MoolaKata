@@ -293,6 +293,20 @@ def test_a_server_with_no_courier_beside_it():
     assert "volumes" not in d and set(d["networks"]) == {"default"}
 
 
+def test_a_courier_on_its_own_is_deploys_yaml_with_the_nas_addresses_as_its_names():
+    d = yaml.safe_load(apps.courier_yaml(DEPLOY, "10.0.2.15,127.0.0.1"))
+    written = yaml.safe_load((paths.WEB / "install" / "compose.courier.yaml").read_text())
+    c = d["services"]["courier"]
+    assert c["environment"] == {"MOOLAKATA_COURIER_NAMES": "10.0.2.15,127.0.0.1"}
+    c["environment"] = written["services"]["courier"]["environment"]
+    assert d == written, "DEPLOY.md §9.2's YAML, the names alone changed"
+    assert c["ports"] == [f"{lab.COURIER_PORT}:37376"]
+    assert checks.APART_COURIER.startswith(f"ix-{apps.COURIER_APP}-courier-")
+    assert apps.COURIER_APP in apps.LAB_APPS
+    with pytest.raises(ValueError, match="no YAML block"):
+        apps.courier_yaml("### 9.2 Pairing\nno block\n### 9.3 Next\n```yaml\na: 1\n```", "x")
+
+
 def test_the_catalog_form_names_only_its_questions():
     questions = yaml.safe_load((apps.CATALOG_APP / "questions.yaml").read_text())
     asked = {q["variable"] for q in questions["questions"]}

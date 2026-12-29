@@ -634,14 +634,48 @@ new code there the same way.
 **A Courier installed on its own** (on another host, or added after the server) is paired on
 its own page, as the connector is:
 
-1. On Courier's host, publish its port, 37376, to the server and to your browser, and set
-   **Settings › Courier › The server reaches Courier at** to the address the server reaches it
-   at (`https://192.168.1.21:37376`).
-2. **Pair** (your password again) shows a one-time code, good for 24 hours: **Copy the code**.
-3. Open Courier's page, `https://<its address>:37376/`, within 15 minutes of Courier's start
+1. On Courier's host, start it from this compose file (it is `compose.courier.yaml` among the
+   release's files), with the host's address in `MOOLAKATA_COURIER_NAMES`, so the certificate
+   Courier serves names it: `docker compose -f compose.courier.yaml up -d`, or on TrueNAS
+   **Install via YAML** as in §4.2. It has a volume of its own, `courier-data`, and publishes
+   its port, 37376, to the server and to your browser; with no server beside it, it shares no
+   folder and no network with one.
+
+```yaml
+services:
+  courier:
+    image: ghcr.io/mojokata/moolakata-courier:0.1.0
+    restart: unless-stopped
+    ports:
+      - "37376:37376"
+    environment:
+      MOOLAKATA_COURIER_NAMES: "192.168.1.21"
+    volumes:
+      - courier-data:/var/lib/moolakata-courier
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/moolakata-courier:uid=10003,gid=10003,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+volumes:
+  courier-data:
+networks:
+  default:
+    enable_ipv6: false
+```
+
+2. Set **Settings › Courier › The server reaches Courier at** to the address the server
+   reaches it at (`https://192.168.1.21:37376`).
+3. **Pair** (your password again) shows a one-time code, good for 24 hours: **Copy the code**.
+4. Open Courier's page, `https://<its address>:37376/`, within 15 minutes of Courier's start
    (restart it to open the page again: only someone who can restart it pairs it there), paste
    the code and **Pair**. It shows Courier's fingerprint.
-4. Within 15 seconds, Settings › Courier shows a fingerprint too. If the two match,
+5. Within 15 seconds, Settings › Courier shows a fingerprint too. If the two match,
    **Confirm** (your password again). MoolaKata then makes Courier's store, unlocks it, and
    Courier starts making the calls Settings sets up. If they differ, another service answered
    the code: **Unpair**.

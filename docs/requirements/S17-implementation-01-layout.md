@@ -47,8 +47,9 @@
                          retention), links/, dev/ (dev mode, seed data, the wheel check,
                          truenas_lab/: the TrueNAS lab, its QEMU image and its checks)
      install/            Dockerfile, compose.yaml, compose.tls.yaml, compose.truenas.yaml,
-                         compose.connector-truenas.yaml, moolakata.toml, smoke.sh, proxy/
-                         (reverse-proxy examples)
+                         compose.connector-truenas.yaml, compose.courier.yaml (a Courier
+                         on its own host), moolakata.toml, smoke.sh, proxy/ (reverse-proxy
+                         examples)
    connector/            the MoolaKata Connector (S18): its core, drivers, page and image
    courier/              MoolaKata Courier (S19): its core, its store, providers/ (one per
                          price source), bitcoin/ (esplora, electrum, core), mail, releases,

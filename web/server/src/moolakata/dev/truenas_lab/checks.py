@@ -8,7 +8,8 @@ the five checks run against them, each logged with the times it measured:
 2. The catalog app (S17.8.3.1), rendered by TrueNAS's own current tools, on a bridge network and
    on the host's: the same, its permissions step leaving the shared volume to uid 10001.
 3. DEPLOY.md §9.3's rule on check 1's server: no IPv4 way out but to Courier, and no IPv6 at all.
-4. A Courier installed on its own (S19.5.6), paired on its page from a browser and confirmed in
+4. A Courier installed on its own (S19.5.6) from DEPLOY.md §9.2's YAML as written, its certificate
+   naming the NAS's addresses (S19.3.1), paired on its page from a browser and confirmed in
    Settings › Courier.
 5. Courier stopped during a pairing: Settings › Courier says it is unreachable (S19.9).
 
@@ -39,7 +40,7 @@ DOCKERFILES = {
     "server": (paths.WEB / "install" / "Dockerfile", paths.ROOT),
     "courier": (paths.ROOT / "courier" / "Dockerfile", paths.ROOT / "courier"),
 }
-APART_COURIER = "mk-courier-apart"
+APART_COURIER = f"ix-{apps.COURIER_APP}-courier-1"  # DEPLOY.md §9.2's, as a custom app
 PROBE = "/mnt/tank/.mk-probe.py"
 RULE = "-s 172.30.37.2 -m conntrack --ctstate NEW -j DROP"  # DEPLOY.md §9.3's, word for word
 CHECKS = {
@@ -108,7 +109,9 @@ class Run:
     def names(self) -> dict[str, list[str]]:
         """What the install files call the two images: each loaded image is tagged on the NAS
         under every name, so the YAML and the catalog app run as written."""
-        names = apps.images(apps.deploy_yaml(apps.DEPLOY.read_text()))
+        deploy = apps.DEPLOY.read_text()
+        names = apps.images(apps.deploy_yaml(deploy))
+        names += apps.images(apps.courier_yaml(deploy, "10.0.2.15"))
         names += apps.catalog_images((apps.CATALOG_APP / "ix_values.yaml").read_text())
         out: dict[str, list[str]] = {"server": [], "courier": []}
         for n in dict.fromkeys(names):
@@ -141,9 +144,9 @@ class Run:
             self.log(f"deleting the app {name} an earlier run left")
             self.nas.job("app.delete", name, {"remove_images": False, "remove_ix_volumes": True})
         self.sh(
-            f"docker rm -f {APART_COURIER} >/dev/null 2>&1; docker volume rm {APART_COURIER} "
-            f">/dev/null 2>&1; while iptables -D DOCKER-USER {RULE} 2>/dev/null; do :; done; "
-            "for v in $(docker volume ls -q | grep -E '^ix-(moolakata|mkcat|mkhost|mkapart)_'); do "
+            f"while iptables -D DOCKER-USER {RULE} 2>/dev/null; do :; done; "
+            "for v in $(docker volume ls -q | "
+            "grep -E '^ix-(moolakata|mkcat|mkhost|mkapart|mkcourier)_'); do "
             "docker volume rm $v; done; for d in /mnt/tank/moolakata /mnt/tank/mkapart; do "
             "[ -d $d ] && find $d -mindepth 2 -delete; done; "
             "for i in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep moolakata); do "
@@ -423,13 +426,18 @@ class Run:
                 "custom_compose_config_string": compose,
             },
         )
-        courier = IMAGES["courier"]
+        # DEPLOY.md §9.2's YAML as written, the NAS's addresses in its names (S19.3.1).
+        self.nas.job(
+            "app.create",
+            {
+                "app_name": apps.COURIER_APP,
+                "custom_app": True,
+                "custom_compose_config_string": apps.courier_yaml(
+                    apps.DEPLOY.read_text(), "10.0.2.15,127.0.0.1"
+                ),
+            },
+        )
         self.sh(
-            f"docker run -d --name {APART_COURIER} --restart unless-stopped --read-only "
-            "--tmpfs /tmp "
-            "--tmpfs /run/moolakata-courier:uid=10003,gid=10003,mode=0700 --cap-drop ALL "
-            f"--security-opt no-new-privileges:true -v {APART_COURIER}:/var/lib/moolakata-courier "
-            f"-p {COURIER_PORT}:37376 {shlex.quote(courier)} >/dev/null; "
             f"for i in $(seq 1 30); do docker exec {APART_COURIER} moolakata-courier status "
             ">/dev/null 2>&1 && break; sleep 1; done"
         )
@@ -437,6 +445,10 @@ class Run:
         self.log(f"Courier on its own, its port {COURIER_PORT} published: {start.strip()}")
         if "shares a folder" in start or "looks for a code" in start:
             raise Failed(f"Courier on its own says it shares a folder: {start}")
+        served = served_names("127.0.0.1", COURIER_PORT)
+        if not {"10.0.2.15", "127.0.0.1"} <= set(served):
+            raise Failed(f"Courier's certificate names {served}, not the NAS's addresses")
+        self.log(f"Courier's certificate names {', '.join(served)}")
         server = Server(APART_PORT)
         server.welcome()
         self.log("the server with no Courier beside it: welcome done")
@@ -512,6 +524,21 @@ class Run:
         passed = all(r["ok"] for r in self.results) and not self.browser.errors
         self.log(f"{'all checks passed' if passed else 'FAILED'}: {self.dir}")
         return passed
+
+
+def served_names(host: str, port: int) -> list[str]:
+    """The names the certificate served at host:port carries (S19.3.1)."""
+    import ssl
+
+    from cryptography import x509
+
+    pem = ssl.get_server_certificate((host, port), timeout=10)
+    cert = x509.load_pem_x509_certificate(pem.encode())
+    try:
+        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound:
+        return []
+    return sorted(str(getattr(n, "value", n)) for n in san)
 
 
 def head_commit() -> str:

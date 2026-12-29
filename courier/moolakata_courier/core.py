@@ -73,11 +73,14 @@ class Courier:
     """One Courier and its data folder (S19.3.1): `pairing.json`, `tls/` and `store.db`."""
 
     def __init__(self, data: Path, guard: egress.Guard | None = None, clock=time.time,
-                 mail_dir: Path | None = None) -> None:  # fmt: skip
+                 mail_dir: Path | None = None, names: tuple[str, ...] = ()) -> None:  # fmt: skip
         self.data = data
         # Dev mode's mail folder (S19.10.2): set, mail is written there and nothing is sent.
         self.mail_dir = mail_dir
         self.tls = data / "tls"
+        # The names its certificate carries beside `courier` (S19.3.1): where one installed on
+        # its own is reached.
+        self.names = names
         self.store = Store(data / "store.db")
         self.pairing = keys.load(data / "pairing.json")
         self.nonces = Nonces(clock)
@@ -126,7 +129,7 @@ class Courier:
         with self._lock:
             self._forget()
             self.data.mkdir(mode=0o700, parents=True, exist_ok=True)
-            cert = tlscert.ensure(self.tls)
+            cert = tlscert.ensure(self.tls, self.names)
             self.pairing = keys.Pairing(
                 Ed25519PrivateKey.generate(), cert, code, taken=keys.code_digest(code_text)
             )
