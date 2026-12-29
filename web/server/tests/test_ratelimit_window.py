@@ -88,13 +88,16 @@ def test_a_limit_is_refused_with_429_its_words_and_the_seconds_to_wait_rounded_u
     )
 
 
-def test_an_address_counts_as_itself_an_ipv6_one_by_its_64_and_none_as_one():
-    """S13.7.5.1: an IPv4 address (or one mapped into IPv6) counts as itself, an IPv6 one by its
-    /64; a host that isn't an address counts as itself, and a missing one (None, or the "-"
-    the sign-in names it) as one key."""
+def test_an_address_counts_as_itself_written_one_way_and_none_as_one():
+    """S13.7.5.1, S13.5: an IPv4 address (or one mapped into IPv6) counts as itself, and an
+    IPv6 one as its own whole address, written one way, never by its /64; a host that isn't an
+    address counts as itself, and a missing one (None, or the "-" the sign-in names it) as one
+    key."""
     assert address_key("192.0.2.7") == "192.0.2.7"
     assert address_key("::ffff:192.0.2.7") == "192.0.2.7"
-    assert address_key("2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64"
+    assert address_key("2001:db8:1:2:3:4:5:6") == "2001:db8:1:2:3:4:5:6"
+    assert address_key("2001:0DB8:0001:0002:0000:0000:0000:0006") == "2001:db8:1:2::6"
+    assert address_key("2001:db8:1:2::6") != address_key("2001:db8:1:2::7")
     assert address_key("testclient") == "testclient"
     assert address_key(None) == address_key("") == address_key("-") == "-"
 
