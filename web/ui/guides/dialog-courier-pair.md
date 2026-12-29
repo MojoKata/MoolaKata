@@ -1,6 +1,6 @@
 # Pair Courier
 
-Pairs MoolaKata Courier with this server, with a one-time code.
+Pairs Courier with this server, with a one-time code.
 
 ## Left for the Courier beside this server {#paired-beside}
 

@@ -15,7 +15,7 @@ build; anything else is refused at the file.
 ## Attestation {#release-attestation}
 
 The file beside the bundle on the release's page, ending in `.sigstore.json`: it proves the
-bundle was built by MoolaKata's release workflow from that release's tag, and when, which is the
+bundle was built by the release workflow of MojoKata/MoolaKata from that release's tag, and when, which is the
 date the release is shown with.
 
 ## Without attestation {#dev-build}

@@ -208,7 +208,7 @@
    accounts created, closed or deleted, imports, balance adjustments with their notes (S1.11.4),
    rule changes, links made or ended, a written email opened (S10.2), changes to the
    categories (to every local user, S7.2.5), and who did each. What a user did through
-   something else names that too: *Jane, via MoolaKata Connector (Jane's Schwab login)*, *Jane,
+   something else names that too: *Jane, via the connector (Jane's Schwab login)*, *Jane,
    via access token Claude*, and *System, via the host* for a host command. A
    receiver whose share is removed keeps the entry that says so. Deleting a record is a
    cleanup at a point in time, and Activity records what happened before it: a deleted item's

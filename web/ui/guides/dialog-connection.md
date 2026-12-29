@@ -1,7 +1,7 @@
 # New Connection
 
-A sign-in at one institution, kept by the MoolaKata Connector. What you type is encrypted in
-your browser for the connector before it is sent: MoolaKata keeps only what it cannot read, until
+A sign-in at one institution, kept by the connector. What you type is encrypted in
+your browser for the connector before it is sent: this server keeps only what it cannot read, until
 the connector collects it, and never shows it back. Sealing asks for your password again when it
 was given over 10 minutes ago, and waits until an admin has confirmed the connector's pairing.
 
@@ -48,7 +48,7 @@ Checking, savings, credit card or investment, as the OFX server expects it.
 ## Account number {#ofx-account-id}
 
 The account's number at the institution, which the OFX server asks for. It is a setting, not a
-credential: MoolaKata keeps it with the Connection and hands it to the connector, which sends it
+credential: this server keeps it with the Connection and hands it to the connector, which sends it
 to the OFX server.
 
 ## App key {#schwab-app-key}
@@ -60,18 +60,18 @@ sign-in is.
 
 The one host the connector will ever send this sign-in to: the OFX server's, from its address
 (shown once the address is given), or the institution's own (`api.schwabapi.com` for Schwab). It is sealed with the sign-in, so
-nothing MoolaKata or anyone else changes later can send it elsewhere.
+nothing this server or anyone else changes later can send it elsewhere.
 
 ## How you sign in {#how-you-sign-in}
 
 **Here, sealed for the connector**: the usual way; your browser encrypts what you type to the
-connector's key, and MoolaKata cannot open it. **An admin types it on the connector's host**: the
-stricter way; the dialog shows the command, and MoolaKata never handles the credentials at all.
+connector's key, and this server cannot open it. **An admin types it on the connector's host**: the
+stricter way; the dialog shows the command, and this server never handles the credentials at all.
 
 ## App secret {#schwab-app-secret}
 
 Your Schwab app's secret, which the driver signs in with beside the app key. A secret: sealed
-for the connector with the sign-in, never seen by MoolaKata.
+for the connector with the sign-in, never seen by this server.
 
 ## The address you landed on {#landed}
 
@@ -86,9 +86,9 @@ Your username at the institution. Sealed for the connector.
 
 ## Password
 
-Your password at the institution. Sealed for the connector, never seen by MoolaKata.
+Your password at the institution. Sealed for the connector, never seen by this server.
 
 ## Connect command {#connect-command}
 
 For the stricter way: an admin runs it on the connector's host and types the credentials there.
-MoolaKata never handles them.
+This server never handles them.

@@ -67,7 +67,7 @@ export function looksSecret(text) {
 
 /** @param {string} what */
 const refusal = (what) =>
-  `That looks like a ${what}. MoolaKata never accepts one, and nothing was saved: enter an extended public key (xpub, ypub or zpub), a public descriptor or addresses instead.`;
+  `That looks like a ${what}, which this server never accepts. Nothing was saved: enter an extended public key (xpub, ypub or zpub), a public descriptor or addresses instead.`;
 
 /**
  * The keys box and gap limit, fields of the account's draft in the New account form and the

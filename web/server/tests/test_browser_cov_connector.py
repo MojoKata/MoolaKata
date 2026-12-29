@@ -2,7 +2,7 @@
 S16.18, S18.4, S18.5): each state the connector can be in, as the section draws it, with the
 server's answers stood in for where a state can't be made here (a connector silent, reporting
 from a new address); Confirm, Accept and Unpair; the pairing dialog and its code; and the
-address the connector reaches MoolaKata at, saved."""
+address the connector reaches this server at, saved."""
 
 import copy
 
@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_connector")]
 
-CARD = '.card:has(h3:has-text("MoolaKata Connector"))'
+CARD = '.card:has(h3:has-text("Connector"))'
 CONNECTIONS = '.card:has(h3:text-is("Connections"))'
 NOW = "2026-11-29T18:00:00Z"
 BASE = {

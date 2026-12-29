@@ -1,8 +1,8 @@
 # Welcome to MoolaKata
 
 A new server's first visit: its master key, the admin's account, then the price sources that
-need no key. Everything MoolaKata keeps is encrypted under one master key, which is a recovery
-phrase of 12 words. You write it down; nothing keeps it for you. MoolaKata asks for it after every
+need no key. Everything this server keeps is encrypted under one master key, which is a recovery
+phrase of 12 words. You write it down; nothing keeps it for you. The server asks for it after every
 restart, and nobody can recover it if it is lost.
 
 ## Show My Recovery Phrase

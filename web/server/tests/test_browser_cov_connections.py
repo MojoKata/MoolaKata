@@ -148,7 +148,7 @@ def test_no_connector_paired_means_no_connections_and_no_sync(page):
     acct = next(a for a in api_items(page, "/ui/api/accounts") if a["name"] == "Taxable brokerage")
     visit(page, f"/ui/accounts/{acct['id']}/settings")
     expect(page.locator("#f-name")).to_be_visible()
-    expect(page.get_by_role("switch", name="Sync using MoolaKata Connector")).to_have_count(0)
+    expect(page.get_by_role("switch", name="Sync using the connector")).to_have_count(0)
     page.unroute_all(behavior="ignoreErrors")
     assert page.problems == []
 
@@ -204,6 +204,6 @@ def test_an_accounts_sync_picks_its_connection_and_institution_account(page):
     made = next(c for c in api_items(page, "/ui/api/profile/connections")
                 if c["label"] == "Made from sync")  # fmt: skip
     expect(connection).to_have_attribute("data-value", made["id"])
-    page.get_by_role("switch", name="Sync using MoolaKata Connector").click()
+    page.get_by_role("switch", name="Sync using the connector").click()
     expect(connection).to_have_count(0)
     assert page.problems == []

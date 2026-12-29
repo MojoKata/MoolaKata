@@ -22,7 +22,7 @@ partly, with the most the MAGI allows (the limit cut in proportion, raised to th
 $200 when less), or not. Past what it allows, the row is marked **over**. Until the MAGI and the
 status are typed, it says which it waits for. A separate return's range is $0 to $10,000; one filed
 by someone who did not live with their spouse during the year takes the single range instead,
-which MoolaKata cannot tell.
+which this server cannot tell.
 
 A backdoor Roth is its steps, each on its row: the contribution to a traditional IRA, marked
 **Not deductible**, which counts against the IRA limit and adds to the Form 8606 basis; and its

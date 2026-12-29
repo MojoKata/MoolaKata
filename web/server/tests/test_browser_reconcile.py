@@ -91,7 +91,7 @@ def test_a_mismatch_names_the_first_parting_row_and_opens_it(browser, household)
     )
     card = page.locator(".card", has=page.locator("h3:has-text('Mismatch on')"))
     text = " ".join(card.inner_text().split())
-    assert "parts from MoolaKata's at Sep 2, 2026 · Corner Shop · −$10.00." in text, text
+    assert "parts from the ledger's at Sep 2, 2026 · Corner Shop · −$10.00." in text, text
     assert "2 identical rows on one day, or rows the file gave the same id." in text
     parting = card.locator(".list-item", has_text="parts from")
     parting.get_by_role("button", name="Open").click()

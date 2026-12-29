@@ -404,7 +404,7 @@ function Dashboard({ base, rows }) {
         <p
           class="notice mt">${unknown.length} more item${unknown.length === 1
             ? ' is'
-            : 's are'} shared with you by a newer MoolaKata, which this one cannot show yet.</p>
+            : 's are'} shared with you by a newer release, which this one cannot show yet.</p>
       `
       : null}
     <div class="card mt"><h3>Shared with You</h3>${rows.map((r) =>

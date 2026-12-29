@@ -8,7 +8,7 @@ Watchlist is yours alone: nobody else sees it, and it never goes to a linked hou
 ## Symbol
 
 The ticker to add, such as `AAPL`, `VTSAX` or `BRK.B`: one to five letters or digits, starting
-with a letter, and a class letter after a dot or a dash. A symbol MoolaKata already knows is
+with a letter, and a class letter after a dot or a dash. A symbol this server already knows is
 that instrument; a new one is a fund when it is five letters ending in X, a stock otherwise.
 
 ## Coin

@@ -11,12 +11,12 @@ A short name for the key that reveals nothing about it, such as `mk-3f9a…c21e`
 
 ## Encrypted under it
 
-The database, the receipt files and the secrets MoolaKata keeps, with their sizes and counts.
+The database, the receipt files and the secrets this server keeps, with their sizes and counts.
 Passwords are hashed, not encrypted.
 
 ## Recovery phrase
 
-The master key, written as 12 words. MoolaKata showed it once, on the welcome when the server
+The master key, written as 12 words. This server showed it once, on the welcome when the server
 was new, and never shows it again. Without it, the server cannot start after a restart, and
 neither its data nor any backup can be opened. Keep it in two places, one of them offline. Each
 unlock confirms the phrase; check every copy once a year with **Verify Key**. Under it, when the
@@ -26,7 +26,7 @@ enters the phrase on the locked screen or with `moolakata keys unlock` on the ho
 
 ## Verify Key
 
-Type the 12 words from one of your copies: MoolaKata checks that they open this server's key,
+Type the 12 words from one of your copies: this checks that they open the server's key,
 changes nothing, and records the check. Do it once a year for each copy, and whenever you make a
 new one; the yearly alert opens it. `moolakata keys verify` on the host does the same.
 
@@ -45,7 +45,7 @@ nothing needs it; destroy its sheet and password-manager entry then.
 
 ## Copies on this host
 
-Every copy MoolaKata can see: the backups in the backup directory, the copies made before a
+Every copy this server can see: the backups in the backup directory, the copies made before a
 migration (`pre-upgrade/`), what a restore set aside (`before-restore-*/`), and a new keyring a
 re-encryption left unexplained, set aside beside the keyring. Each carries its
 own keyring and says how it opens: with this phrase, with this phrase but an earlier data key,
@@ -64,13 +64,13 @@ keyring stayed under the old phrase) is said here: rotate again.
 
 A new recovery phrase, and a new data key with it: for a leaked or lost phrase, or the yearly
 reminder. It asks for your password and the current phrase, or a break-glass code from the host
-when the phrase is lost, then shows the new phrase and takes three of its words back. MoolaKata
+when the phrase is lost, then shows the new phrase and takes three of its words back. This server
 restarts, and the unlock with the new phrase re-encrypts everything before it serves.
 
 ## Re-encrypt Now
 
 A new data key for the database, the receipt files and every secret, the phrase unchanged. It
-never runs while the server serves: MoolaKata restarts at once, locked, and the unlock runs it
+never runs while the server serves: this server restarts at once, locked, and the unlock runs it
 first, after a verified backup, with the phrase given there wrapping the new key, its progress
 on the locked screen. It asks for your password again. Once asked for, it runs at that unlock;
 a second waits until it has. A rotation re-encrypts too.

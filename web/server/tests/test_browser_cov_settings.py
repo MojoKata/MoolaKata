@@ -304,7 +304,7 @@ def test_with_every_source_added_there_is_none_to_add(browser, household):
     refused = page.locator('main [role=gridcell] div:text-is("Refused: 401")')
     expect(refused).to_have_count(len(v["available"]))
     page.get_by_role("button", name="Add Source").click()
-    wait(page, f'{DIALOG} .empty:has-text("Every source MoolaKata ships is added")', problems)
+    wait(page, f'{DIALOG} .empty:has-text("Every source this release ships is added")', problems)
     expect(page.locator(DIALOG).get_by_role("button", name="Save", exact=True)).to_be_disabled()
     page.click(".dialog-x")
     assert problems == []
@@ -787,7 +787,7 @@ def test_key_storage_is_tested_and_wrong_phrases_are_refused(browser, household)
     wait(page, DIALOG, problems, state="detached")
     # Re-encrypt Now asks first, and Cancel puts it away.
     page.get_by_role("button", name="Re-encrypt Now").click()
-    wait(page, 'main form:has-text("MoolaKata restarts at once, locked.")', problems)
+    wait(page, 'main form:has-text("The server restarts at once, locked.")', problems)
     page.get_by_role("button", name="Cancel").click()
     wait(page, 'main button:has-text("Re-encrypt Now")', problems)
     assert [p for p in problems if not p.startswith(("403 for", "422 for"))] == []

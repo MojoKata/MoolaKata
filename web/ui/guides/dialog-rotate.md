@@ -1,6 +1,6 @@
 # Rotate the Master Key
 
-A new master key and recovery phrase, and with them a new data key. MoolaKata then restarts,
+A new master key and recovery phrase, and with them a new data key. This server then restarts,
 locked: unlock it with the new phrase, and it re-encrypts the database, the receipt files and
 every secret before it serves, the copies on this host as you choose. For a leaked or lost
 phrase, or when the yearly reminder says it is time.
@@ -42,4 +42,4 @@ snapshots and backups among them.
 ## Words back
 
 Three of the new phrase's words, from your sheet. Four letters of each are enough. **Rotate and
-Restart** then rotates, and MoolaKata restarts; the page waits for it on the locked screen.
+Restart** then rotates, and this server restarts; the page waits for it on the locked screen.

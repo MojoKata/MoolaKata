@@ -1,6 +1,6 @@
 // A price source as a draft adds, changes or removes it (requirements S4.2): Settings › Prices,
 // and the welcome's step that turns on the sources needing no key (S12.14.1). A source's key is
-// no part of its record: it is sealed in this browser for MoolaKata Courier, which fetches the
+// no part of its record: it is sealed in this browser for Courier, which fetches the
 // source, and sent on its own (S19.6.2), so the server keeps only a box it cannot open.
 import { useEffect, useState } from 'preact/hooks';
 import { html } from '../app/html.js';
@@ -34,7 +34,7 @@ export class SrcRec extends Record {
 export function CourierState({ courier }) {
   if (courier === 'ready') return null;
   const why = courier === 'none'
-    ? 'Sources that call out are fetched by MoolaKata Courier, and none is paired: none of them is asked, and no key can be set. Pair one in Settings › Courier.'
+    ? 'Sources that call out are fetched by Courier, and none is paired: none of them is asked, and no key can be set. Pair one in Settings › Courier.'
     : 'Courier is paired and not confirmed yet: none of the sources it fetches is asked, and no key can be set, until an admin confirms it in Settings › Courier.';
   return html`
     <span
@@ -83,7 +83,7 @@ export function keyProblem(/** @type {string} */ key) {
 }
 
 /**
- * A source's key (S4.2.3, S19.6.2): typed, sealed here for MoolaKata Courier with the one host
+ * A source's key (S4.2.3, S19.6.2): typed, sealed here for Courier with the one host
  * it may be sent to, and sent with the password again; the source is turned on with it.
  * @param {{ close: (v?: any) => void, src: any }} p
  */

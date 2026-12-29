@@ -51,6 +51,6 @@ account itself, and the landed money given to them. A repair paid straight from 
 it backed. When the reserves are ahead, move the difference there from the account it is moved from;
 after a repair paid from checking or a card, it goes back, summed into one transfer for the month.
 When this account paid for a reserve another account holds, that one gives it straight here (*$200
-to move from Marcus Savings to Ally Savings*). MoolaKata moves no money: make the transfer at the bank, and once it is
+to move from Marcus Savings to Ally Savings*). Nothing here moves money: make the transfer at the bank, and once it is
 imported and paired the account reads **backed**. Money of the account's own does not count, and a
 warning shows before a move back would go past its **Withdrawals allowed a month**.

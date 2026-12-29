@@ -1,4 +1,4 @@
-# MoolaKata Is Locked
+# The Server Is Locked
 
 The server has started and holds no key: the master key is the recovery phrase, which is
 never stored. Until an admin enters it, the server serves this screen and nothing else, and
@@ -28,7 +28,7 @@ until then `/healthz` answers `re-encrypting`.
 
 ## Restarting
 
-After **Rotate** or **Re-encrypt Now** in Settings › Key Storage, MoolaKata restarts itself and
+After **Rotate** or **Re-encrypt Now** in Settings › Key Storage, this server restarts itself and
 this page waits for it, then shows the locked screen as soon as the server answers: unlock it with the phrase (the new one,
 after a rotation), and the re-encryption runs first. If it has not come back within a minute, the page
 says so: start it on the host (`docker compose up -d`), then unlock it here.

@@ -48,7 +48,7 @@ def test_a_new_version_asks_for_a_reload(page):
         lambda route: route.fulfill(body=hello, content_type="text/event-stream"),
     )
     visit(page, "/ui/")
-    reload = page.get_by_role("button", name="MoolaKata Was Updated: Reload")
+    reload = page.get_by_role("button", name="New Version: Reload")
     expect(reload).to_be_visible()
     page.unroute_all()
     keep(page)  # the reload takes what the page ran with it

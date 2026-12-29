@@ -73,7 +73,7 @@ export function ConnectorSection() {
   const icon = html`<${Icon} name=${paired && !v.locked ? 'check' : 'lock'} />`;
   return html`
     <div class="card">
-      <h3>MoolaKata Connector<span class="spacer"></span>${paired && v.silentForSeconds
+      <h3>Connector<span class="spacer"></span>${paired && v.silentForSeconds
         ? html`<${StatePill} tone=${tone} why=${`Not heard from for ${
           Math.round(v.silentForSeconds / 60)
         } min.`}>${icon} ${status}</${StatePill}>`
@@ -155,11 +155,11 @@ export function ConnectorSection() {
             .serverFingerprint}</code></div>
         `}
       <${DraftForm} f=${fd} class="draft-form mt" where="Settings › Connector"
-        what="The address the connector reaches MoolaKata at" saved=${() => {
+        what="The address the connector reaches this server at" saved=${() => {
           toast('Saved');
           s.reload();
         }}>
-        <${Field} label="The connector reaches MoolaKata at" id="connector-address"
+        <${Field} label="The connector reaches this server at" id="connector-address"
           error=${rec.error('connectorAddress')}>
           <${Input} value=${rec.get('connectorAddress') || ''} onInput=${(
             /** @type {string} */ x,
@@ -274,7 +274,7 @@ const connectionColumns = (rows) => [
           ? html`
             <div>
               <${StatePill} tone="info"
-                why="Its credentials are sealed by their owner: MoolaKata holds them until the connector collects them at its next report."
+                why="Its credentials are sealed by their owner: this server holds them until the connector collects them at its next report."
               >sealed</${StatePill}></div>
           `
           : null

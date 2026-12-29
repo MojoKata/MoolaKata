@@ -1,8 +1,8 @@
 # Tax Tables
 
-Figures that change each year and ship with MoolaKata: contribution limits, the Roth IRA
+Figures that change each year and ship with each release: contribution limits, the Roth IRA
 phase-outs, the gift exclusion, the QCD limit, the federal return's due date, and more. They are
-updated with MoolaKata; correct one here if it changes before an update. A corrected figure is
+updated with each release; correct one here if it changes before an update. A corrected figure is
 marked, and setting it back to the shipped value removes the correction. The bitcoin models'
 figures are in Settings › Bitcoin Models.
 

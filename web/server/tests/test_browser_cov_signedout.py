@@ -97,7 +97,7 @@ def test_an_invitations_link_refuses_a_short_password_then_signs_in(site, browse
 
     page, problems = open_page(browser, base + "/ui/welcome#" + token)
     heading(page, "Welcome, Erin Shaw")
-    assert sub(page) == "You are invited to Our household's MoolaKata. Your username is erin."
+    assert sub(page) == "You are invited to Our household's server. Your username is erin."
     page.locator("#f-password").fill("too short")
     page.get_by_role("button", name="Join").click()
     wait(page, "#f-password-err", problems)
@@ -429,7 +429,7 @@ def test_a_new_servers_welcome_offers_a_new_phrase_once_its_own_is_gone(tmp_path
             n = int(fields.nth(i).get_attribute("id").removeprefix("x-word-"))
             fields.nth(i).fill(words[n - 1])
         page.get_by_role("button", name="Make Key").click()
-        heading(page, "MoolaKata Is Locked")
+        heading(page, "The Server Is Locked")
         page.locator("#f-recovery-phrase").fill(" ".join(phrase.to_words(key)))
         page.get_by_role("button", name="Unlock").click()
         heading(page, "Set Up the Admin Account")
@@ -462,7 +462,7 @@ def test_a_locked_server_says_why_its_last_unlock_failed(tmp_path, browser):
 
         page.route("**/ui/api/unlock", failed)
         page.reload()
-        heading(page, "MoolaKata Is Locked")
+        heading(page, "The Server Is Locked")
         notice = page.locator('.notice.bad[role="status"]')
         wait(page, '.notice.bad[role="status"]', problems)
         assert (

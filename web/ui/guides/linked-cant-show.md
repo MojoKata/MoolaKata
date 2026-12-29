@@ -1,6 +1,6 @@
 # A Linked Household, Cannot Show Yet
 
-What another household shares with you is shown by their own MoolaKata release, which this server
+What another household shares with you is shown by their own release, which this server
 runs apart, with no network. Until it can run that release, the window shows only the household,
 when it last synced and what is missing. The copy still takes everything the other household
 sends, waiting to be applied by their release, so it is up to date the moment it can be shown.
@@ -9,7 +9,7 @@ what is shared and removed arrives until then, and the next pull carries on from
 
 ## What is missing {#cant-show}
 
-- **Allow downloads or upload it in Settings › Linked Servers**: an admin here lets MoolaKata
+- **Allow downloads or upload it in Settings › Linked Servers**: an admin here lets this server
   Courier fetch the other household's release from GitHub, once for the link, or uploads its
   files with **Upload Release…**; this server checks either against its signatures.
 - **Downloading it**: it is on its way, and shows once it is checked and installed.

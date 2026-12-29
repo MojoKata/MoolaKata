@@ -81,7 +81,7 @@ export default function Locked() {
   });
   if (restarting.value) {
     return html`
-      <${AuthCard} title="MoolaKata Is Restarting" guide="locked">
+      <${AuthCard} title="The Server Is Restarting" guide="locked">
         ${late
           ? html`<${Attention} tone="bad" icon=${html`<${Icon} name="alert" />`}>It has not come
             back</${Attention}>`
@@ -94,7 +94,7 @@ export default function Locked() {
     const r = lock.reencrypting;
     const pct = r.total ? Math.round((r.done / r.total) * 100) : 0;
     return html`
-      <${AuthCard} title="MoolaKata Is Re-encrypting" guide="locked">
+      <${AuthCard} title="The Server Is Re-encrypting" guide="locked">
         <div class="list-item"><span class="grow">${STAGES[r.stage] || r.stage}</span>${r.total
           ? `${r.done.toLocaleString()} of ${r.total.toLocaleString()}`
           : ''}</div>
@@ -112,7 +112,7 @@ export default function Locked() {
     `;
   }
   return html`
-    <${AuthCard} title="MoolaKata Is Locked" guide="locked"
+    <${AuthCard} title="The Server Is Locked" guide="locked"
       sub=${lostChanges.value ? 'Changes you had not saved were lost.' : null}>
       <form onSubmit=${(/** @type {Event} */ e) => {
         e.preventDefault();

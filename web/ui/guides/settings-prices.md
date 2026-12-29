@@ -16,7 +16,7 @@ trade.
 
 ## Courier's state {#no-courier}
 
-Every source that calls out is fetched by MoolaKata Courier, which this server asks for its
+Every source that calls out is fetched by Courier, which this server asks for its
 prices. **no Courier**: none is paired; **unconfirmed**: one is paired and an admin has not
 confirmed it yet. Either way no source Courier fetches is asked, and no key can be set, until
 one is confirmed in Settings › Courier. Typed prices go on as ever.
@@ -31,7 +31,7 @@ you can see, on your own Watchlist, and the benchmarks, are named; the rest are 
 
 ## Add Source
 
-Every source MoolaKata ships. A source added comes last in the order for each class it serves, and
+Every source this release ships. A source added comes last in the order for each class it serves, and
 first for a class no other source serves. One that needs a key cannot be enabled until its key is
 set.
 
@@ -41,7 +41,7 @@ Whether the source is used.
 
 ## Key
 
-A source's key is sealed in your browser for MoolaKata Courier, which fetches the source's prices
+A source's key is sealed in your browser for Courier, which fetches the source's prices
 and sends the key to that source's host alone. This server stores only the sealed box until Courier
 takes it, and never shows the key again: **set**, with when, by whom and the host it is sealed
 for; **waiting** until Courier takes it, within a minute while Courier answers; **refused** when

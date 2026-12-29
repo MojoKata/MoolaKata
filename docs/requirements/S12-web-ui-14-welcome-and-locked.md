@@ -27,5 +27,5 @@
        the admin account** while there are no users (S10.1.2). A page open when the server
        restarts lands on it at its next request, as it lands on sign-in when a session ends
        (S12.6). After **Rotate** or **Re-encrypt now** (S16.13), the page that asked shows
-       **MoolaKata is restarting** until the server answers locked, then this screen; a
+       **The server is restarting** until it answers locked, then this screen; a
        server not back within a minute is said to need starting on the host.

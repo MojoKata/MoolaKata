@@ -33,7 +33,7 @@ text color that reads on each, in the dark and the light theme alike.
 
 ## Public URL
 
-The address people reach MoolaKata at, such as `https://money.example.lan`. Links in emails
+The address people reach this server at, such as `https://money.example.lan`. Links in emails
 (invitations, resets) are built from it, never from the request. Courier sends links only to the
 address it first mailed for: after changing it, pair Courier again (Settings › Courier) for
 emails with links to go.

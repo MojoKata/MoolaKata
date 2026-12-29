@@ -31,7 +31,7 @@ from moolakata import paths
         ("Year-to-date return", "Year-to-Date Return"),  # minor parts stay lowercase
         ("Expected return %", "Expected Return %"),  # a sign is no word
         ("Email (SMTP)", "Email (SMTP)"),  # acronyms as written
-        ("MoolaKata was updated", "MoolaKata Was Updated"),  # a name as written
+        ("Schwab was updated", "Schwab Was Updated"),  # a name as written
         ("Capital gains (8949)", "Capital Gains (8949)"),  # a number as written
         ("Fine oz", "Fine oz"),  # a unit as written
         ("Save your changes?", "Save Your Changes?"),  # a question's mark kept
@@ -304,7 +304,7 @@ AROUND_VALUES = {
     ("screens/gift-dialogs.js", "Is this the same person?"),  # a question, Yes and No
     ("screens/linked.js", "locks after"),  # a state: who unlocked it, when it locks
     ("screens/linked.js", "as of their last sync"),  # a count's state
-    ("screens/linked.js", "by a newer MoolaKata"),  # a state: items this one cannot show
+    ("screens/linked.js", "by a newer release"),  # a state: items this one cannot show
     ("screens/linked.js", "which this server cannot show yet"),  # a state: what's missing
     ("screens/projections.js", "when school starts in"),  # an education answer worked out
     ("screens/settings.js", "Do you have the recovery phrase?"),  # a question, Yes and No

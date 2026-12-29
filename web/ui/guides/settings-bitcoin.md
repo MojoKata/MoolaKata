@@ -12,7 +12,7 @@ come later.
 
 **Public: mempool.space** or **Blockstream**: nothing to set up, but the explorer sees which
 addresses are asked about. **Own node**, which keeps them private: a **mempool or Esplora**
-instance, an **Electrum server** (Fulcrum or electrs), or a **Bitcoin node** over RPC, where MoolaKata
+instance, an **Electrum server** (Fulcrum or electrs), or a **Bitcoin node** over RPC, where this server
 keeps a watch-only descriptor wallet for each wallet account: Bitcoin Core, or a fork that keeps
 its RPC, such as Bitcoin Knots. Only public keys and addresses are ever sent.
 
@@ -23,7 +23,7 @@ blank, Save asks for it rather than read the public mempool.space in its place.
 
 ## Node address {#node-host}
 
-The node's host name or address on your network. Naming it here lets MoolaKata Courier, which
+The node's host name or address on your network. Naming it here lets Courier, which
 reads the wallets for this server, reach it there, past the guard that otherwise keeps it off local
 addresses. Courier is sent only the wallets' addresses, never their keys. Changing it clears the node's stored
 password, so it is never sent to the new host.
@@ -69,7 +69,7 @@ alerts admins and each wallet's owner.
 
 ## Waiting for Courier {#waiting-for-courier}
 
-No MoolaKata Courier is paired and confirmed. Every read goes through Courier, so until one is,
+No Courier is paired and confirmed. Every read goes through Courier, so until one is,
 no wallet is read and balances do not move. Pair one in Settings › Courier.
 
 ## Test

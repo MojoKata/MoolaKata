@@ -21,7 +21,7 @@ since the return was filed, and opens the year for edits until it is filed itsel
 
 ## Filing status
 
-As filed. MoolaKata never chooses it.
+As filed. This server never chooses it.
 
 ## Prepared by
 
