@@ -1099,17 +1099,6 @@ def sweep(server) -> list[Alert]:
     return opened
 
 
-def _releases_drawn(server) -> None:
-    """The releases drawing copies now marked so, before the checks read them: one that stops
-    is alerted (S11.7.5). A failure here leaves the marks for the next evaluation."""
-    from .releases import catalog
-
-    try:
-        catalog.note_drawn(server)
-    except Exception:
-        log.exception("marking the releases that draw copies failed")
-
-
 def evaluate(server) -> list[Alert]:
     """Run every check in a read transaction, then open, update and resolve alerts, writing
     only what changed (S12.11.2). A check that fails leaves its alerts as they are. Returns the
@@ -1117,7 +1106,6 @@ def evaluate(server) -> list[Alert]:
     now = clock.now()
     holding: dict[str, Cause] = {}
     failed: set[str] = set()  # the key stems of the checks that failed
-    _releases_drawn(server)
     with server.db.read(unscoped="alerts: evaluate") as s:
         for fn in CHECKS:
             try:

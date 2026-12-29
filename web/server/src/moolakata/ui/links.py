@@ -541,7 +541,6 @@ def pick_release(link_id: str, body: ReleasePickIn, request: Request, c: Caller 
             detail={"version": chosen.release, "attested": chosen.attested},
             **activity.about_link(link_id),
         )
-    catalog.note_drawn(srv)
     apply_waiting(srv, link_id)
     with srv.db.read(user=c.id) as s:
         return _out(s, s.get(Link, link_id), srv)

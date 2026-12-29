@@ -345,3 +345,32 @@ def test_the_window_still_reads_through_its_release_once_drawn(server, setup, re
     (item,) = jane.get(f"/ui/api/linked/{link_id}/items").json()["items"]
     assert item["name"] == "Joint checking"
     assert list(workers.workers(server).by_release) == [_key(server)]
+
+
+@needs_arch
+def test_an_entry_that_draws_a_copy_and_stops_between_two_alert_runs_is_alerted(
+    server,
+    setup,  # noqa: F811
+    release,
+):
+    """S11.7.5, S12.11.1: an entry counts as having drawn a copy once that copy opened in the
+    entry's worker, the one place every draw passes through, whenever the alerts last ran: one
+    that starts and stops drawing between two runs is alerted at the second."""
+    from moolakata import alerts
+
+    def unused() -> list[str]:
+        with server.db.read(unscoped="test") as s:
+            return [c.title for c in alerts.releases_unused(s, server)]
+
+    link_id, _, jane, _ = _unlocked(server, setup)
+    alerts.evaluate(server)
+    entry = _key(server)
+    with server.db.read(unscoped="test") as s:
+        assert s.get(catalog._entity(), entry).drewAt is None, "never drawn yet"
+    _on(server, link_id)
+    assert jane.get(f"/ui/linked/{link_id}/").status_code == 200, "its worker opens the copy"
+    with server.db.read(unscoped="test") as s:
+        assert s.get(catalog._entity(), entry).drewAt is not None
+    _on(server, link_id, server.version)  # the source moves on, before the next run
+    workers.workers(server).stop_all()
+    assert unused() and unused()[0].endswith("draws no linked copy")

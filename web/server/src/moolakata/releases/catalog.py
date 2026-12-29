@@ -220,20 +220,20 @@ def drawn(srv, s) -> dict[str, list]:
     return out
 
 
-def note_drawn(srv) -> None:
-    """Each entry drawing a linked copy now, marked as having drawn one (`drewAt`), once: its
-    unused alert waits for that (S11.7.5, S12.11.1)."""
+def drew(srv, entry_id: str) -> None:
+    """An entry that drew a linked copy, its copy opened in the entry's worker, the one place
+    every draw passes through: marked so once (`drewAt`), as its unused alert waits for that
+    (S11.7.5, S12.11.1)."""
     from ..store.entities.links import Release
 
     with srv.db.read(unscoped="releases.catalog: drawn") as s:
-        fresh = [i for i in drawn(srv, s) if (e := s.get(Release, i)) is not None and not e.drewAt]
-    if not fresh:
-        return
+        entry = s.get(Release, entry_id)
+        if entry is None or entry.drewAt is not None:
+            return
     with srv.db.tx(unscoped="releases.catalog: drawn") as s:
-        for entry_id in fresh:
-            entry = s.get(Release, entry_id)
-            if entry is not None and entry.drewAt is None:
-                entry.drewAt = clock.now()
+        entry = s.get(Release, entry_id)
+        if entry is not None and entry.drewAt is None:
+            entry.drewAt = clock.now()
 
 
 def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | None, by):
@@ -279,7 +279,8 @@ def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | 
             )
             if gone is not None:
                 s.flush()
-                for link in s.scalars(select(Link).where(Link.releasePickId == gone)):
+                picked = ordered(select(Link).where(Link.releasePickId == gone), "default")
+                for link in s.scalars(picked):
                     link.releasePickId = entry_id
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)
@@ -287,7 +288,6 @@ def store(srv, path: Path, version: str, arch: str, *, published: dt.datetime | 
     if gone is not None:
         workers.workers(srv).forget_release(gone)
         shutil.rmtree(folder(srv.config.data_dir, gone), ignore_errors=True)
-    note_drawn(srv)
     return entry_id
 
 
@@ -308,7 +308,8 @@ def remove(srv, entry_id: str, by: str, version: int | None = None) -> dt.dateti
             raise Refused("release-in-use", in_use(users))
         at = entry.deletedAt = clock.now()
         entry.deletedById = by
-        for link in s.scalars(select(Link).where(Link.releasePickId == entry_id)):
+        picked = ordered(select(Link).where(Link.releasePickId == entry_id), "default")
+        for link in s.scalars(picked):
             link.releasePickId = link.releasePickedAt = link.releasePickedById = None
         activity.record(
             s,

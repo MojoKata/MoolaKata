@@ -296,13 +296,11 @@ def ahead_all(srv) -> None:
     from sqlalchemy import false, select
 
     from ..store.entities.links import Link
+    from ..store.sortings import ordered
 
+    live = select(Link).where(Link.deleted == false(), Link.state.in_(("active", "paused")))
     with srv.db.read(unscoped="links.workers: ahead all") as s:
-        links = list(
-            s.scalars(
-                select(Link).where(Link.deleted == false(), Link.state.in_(("active", "paused")))
-            )
-        )
+        links = list(s.scalars(ordered(live, "default")))
     for link in links:
         ahead(srv, link)
 
@@ -552,6 +550,9 @@ def opened(srv, link) -> Worker:
         if "error" in out:
             raise WindowError(503, "worker", f"The copy could not be opened: {out['error']}")
         w.opened.add(link.id)
+        if r.entry is not None:
+            # The entry drew a copy: its unused alert may come once it draws none (S11.7.5).
+            catalog.drew(srv, r.entry)
     return w
 
 

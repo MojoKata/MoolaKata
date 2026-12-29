@@ -62,7 +62,11 @@ def test_a_first_change_sends_every_record_up_to_its_upto(server, jane):  # noqa
     assert part["full"] is True and part["from"] is None and part["upTo"] >= now
     assert [r["table"] for r in _rows([part])] == ["Account", "Transaction", "Transaction"]
     assert all(r["row"]["changeSeq"] <= part["upTo"] for r in _rows([part]))
-    assert part["release"] == {"version": server.version, "revision": migrate.head()}
+    assert part["release"] == {
+        "version": server.version,
+        "build": server.build,
+        "revision": migrate.head(),
+    }
 
 
 def test_only_records_written_after_the_have_cross(server, jane):  # noqa: F811

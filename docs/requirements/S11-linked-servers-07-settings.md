@@ -86,6 +86,7 @@
       from 1 or more raises an alert to admins naming it (S12.11.1), and stays until an admin
       removes it or keeps it by dismissing the alert; one that never drew a copy (an upload
       waiting to be chosen, one made ahead of a source's upgrade) raises nothing, its count of
-      0 saying it is unused. The card holds **Upload Release…** (S11.7.4) and the
-      switch **Download the releases linked servers need** (S11.10.2.1), on by default and
-      saved at once.
+      0 saying it is unused. An entry has drawn a copy once that copy opened in its worker
+      (S11.10.1), the one place every draw passes through. The card holds **Upload Release…**
+      (S11.7.4) and the switch **Download the releases linked servers need** (S11.10.2.1), on
+      by default and saved at once.
