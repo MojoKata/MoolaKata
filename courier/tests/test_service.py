@@ -289,41 +289,15 @@ def test_serve_runs_until_it_is_told_to_stop(tmp_path, monkeypatch):
     assert main.port() == 0 and main.host() == "127.0.0.1"
 
 
-@pytest.mark.parametrize(
-    ("named", "mounted", "writable", "is_shared"),
-    [
-        (False, False, False, False),  # the image's own folder, a Courier on its own
-        (False, False, True, False),  # the image's own, with a writable root
-        (True, False, False, False),  # named, nothing mounted
-        (True, False, True, False),  # named and writable, a Courier on its own all the same
-        (False, True, False, True),  # a volume mounted there, read only, as the compose files
-        (True, True, False, True),  # a volume mounted where it is named
-    ],
-)
-def test_the_pairing_folder_is_shared_only_when_a_volume_is_mounted_there(
-    tmp_path, monkeypatch, named, mounted, writable, is_shared
-):
-    """S19.5.2: the image makes the folder, so a Courier installed on its own has it, empty and
-    its own; it is shared with a server beside it only when a volume is mounted there, which
-    is what its start says. Naming it, or a root left writable, shows no server beside it."""
-    monkeypatch.delenv("MOOLAKATA_COURIER_PAIRING", raising=False)
+def test_the_start_says_what_it_does_whatever_the_folder(tmp_path, monkeypatch):
+    """S19.5.2: Courier looks in a pairing folder whether or not a server beside it shares it,
+    so its start says that it looks there, or that it serves its page alone when there is none;
+    it never guesses how it was installed."""
     folder = tmp_path / "pairing"
-    folder.mkdir(mode=0o700 if writable else 0o500)
-    if named:
-        monkeypatch.setenv("MOOLAKATA_COURIER_PAIRING", str(folder))
-    real = os.path.ismount
-    monkeypatch.setattr(
-        main.os.path, "ismount", lambda p: mounted if Path(p) == folder else real(p)
-    )
-    if named:
-        assert main.pairing_dir() == folder
-    assert main.shared(folder) is is_shared
-
-
-def test_no_pairing_folder_is_never_shared_and_a_real_mount_point_is():
-    """S19.5.2: no folder at all is no shared one; a real mount point counts, unpatched."""
-    assert main.shared(None) is False
-    assert main.shared(Path("/")) is True
+    monkeypatch.setenv("MOOLAKATA_COURIER_PAIRING", str(folder))
+    assert main.pairing_dir() is None
+    folder.mkdir()
+    assert main.pairing_dir() == folder
 
 
 def test_the_version_is_the_servers():

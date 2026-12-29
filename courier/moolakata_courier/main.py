@@ -29,14 +29,6 @@ def pairing_dir() -> Path | None:
     return folder if folder.is_dir() else None
 
 
-def shared(folder: Path | None) -> bool:
-    """Whether the pairing folder is one shared with a server beside it (S19.5.2): a volume
-    mounted there, and nothing less. The image makes the folder itself, so a Courier installed
-    on its own has it too, empty and its own, and naming it (`MOOLAKATA_COURIER_PAIRING`) or
-    finding it writable shows nothing of a server beside it."""
-    return folder is not None and os.path.ismount(folder)
-
-
 def socket_path() -> Path:
     return Path(os.environ.get("MOOLAKATA_COURIER_SOCKET", "/run/moolakata-courier/sock"))
 
@@ -83,9 +75,11 @@ def cmd_serve(args) -> int:
         "Courier %s: %s, locked until the server unlocks it; %s",
         VERSION,
         courier.state(),
-        f"it looks for a code from the server beside it in {folder}"
-        if shared(folder)
-        else "it is paired on its page: no folder is shared with a server beside it",
+        # What it does, never a guess at how it was installed: the folder is looked in whether or
+        # not a server beside it shares it, and taking a code is logged when one is taken (S19.5.2).
+        f"it looks for a pairing code in {folder} and serves its page"
+        if folder is not None
+        else "it serves its page for pairing",
     )
     renewed = time.monotonic()
     while True:
