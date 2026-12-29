@@ -369,8 +369,17 @@ def test_an_entry_that_draws_a_copy_and_stops_between_two_alert_runs_is_alerted(
         assert s.get(catalog._entity(), entry).drewAt is None, "never drawn yet"
     _on(server, link_id)
     assert jane.get(f"/ui/linked/{link_id}/").status_code == 200, "its worker opens the copy"
+    # The open, a GET's, only notes it (S14.1.4); the background write records it.
+    assert entry in catalog.drawn_of(server.config.data_dir).pending
     with server.db.read(unscoped="test") as s:
-        assert s.get(catalog._entity(), entry).drewAt is not None
+        assert s.get(catalog._entity(), entry).drewAt is None
     _on(server, link_id, server.version)  # the source moves on, before the next run
     workers.workers(server).stop_all()
+    assert unused() == [], "not recorded yet"
+    alerts.evaluate(server)  # records what it holds, then its checks read it
+    assert not catalog.drawn_of(server.config.data_dir).pending
+    with server.db.read(unscoped="test") as s:
+        assert s.get(catalog._entity(), entry).drewAt is not None
     assert unused() and unused()[0].endswith("draws no linked copy")
+    assert jane.get(f"/ui/linked/{link_id}/").status_code == 200
+    assert not catalog.drawn_of(server.config.data_dir).pending, "noted once"

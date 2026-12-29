@@ -3,6 +3,7 @@ and build, listed in Settings › Linked Servers' Releases grid with the links w
 each draws; kept until an admin removes it, which is refused while a link uses it; and an
 alert to admins while an entry draws no copy."""
 
+import pytest
 from test_copies import setup  # noqa: F401 - the fixture
 from test_release_bundles import LOGGED
 from test_release_upload import _build, _bundle, _entry, _feed, _link, _other, _set, _upload
@@ -23,6 +24,12 @@ def _remove(admin, entry, version=None):
         f"/ui/api/settings/releases/{entry.id}",
         headers={"If-Match": str(entry.version if version is None else version)},
     )
+
+
+def _drew(server, entry_id: str) -> None:
+    """A copy opened in the entry's worker (S11.7.5), and the background write after it."""
+    catalog.drew(server, entry_id)
+    catalog.record_drawn(server)
 
 
 def _unused(server) -> list[str]:
@@ -62,7 +69,7 @@ def test_an_entry_in_use_is_not_removed_and_one_unused_is_alerted_until_removed(
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
     entry = _entry(server, "1.6.0-dev")
-    catalog.drew(server, entry.id)  # as its worker opens the copy (S11.7.5)
+    _drew(server, entry.id)  # as its worker opens the copy (S11.7.5)
     entry = _entry(server, "1.6.0-dev")
     assert _unused(server) == [], "drawing its link's copy"
     r = _remove(admin, entry)
@@ -97,7 +104,7 @@ def test_an_entry_stays_when_the_link_it_drew_ends(server, setup, tmp_path):  # 
     data = _bundle(tmp_path, "1.6.0-dev")
     _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
-    catalog.drew(server, _entry(server, "1.6.0-dev").id)  # its worker opened the copy
+    _drew(server, _entry(server, "1.6.0-dev").id)  # its worker opened the copy
     entry = _entry(server, "1.6.0-dev")
     assert admin.post(f"/ui/api/settings/links/{link_id}/end").status_code == 200
     assert _entry(server, "1.6.0-dev").id == entry.id
@@ -149,11 +156,11 @@ def test_an_entry_that_never_drew_a_copy_raises_no_alert(
     _set(server, link_id, peerVersion="1.8.0-dev", peerBuild="d" * 64)
     assert _unused(server) == []
     # Marked once, its first time: a later draw keeps the first.
-    catalog.drew(server, _entry(server, "1.7.0-dev").id)
+    _drew(server, _entry(server, "1.7.0-dev").id)
     first = _entry(server, "1.7.0-dev").drewAt
-    catalog.drew(server, _entry(server, "1.7.0-dev").id)
+    _drew(server, _entry(server, "1.7.0-dev").id)
     assert _entry(server, "1.7.0-dev").drewAt == first
-    catalog.drew(server, "Rels_none")  # gone meanwhile: nothing to mark
+    _drew(server, "Rels_none")  # gone meanwhile: nothing to mark
     words = f"Version 1.7.0-dev build {_entry(server, '1.7.0-dev').build[:8]} draws no linked copy"
     assert _unused(server) == [words]
 
@@ -168,7 +175,7 @@ def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(
     _set(server, link_id, peerVersion="1.6.0", peerBuild=_build(tmp_path, data))
     assert _upload(admin, data, unattested=True).status_code == 200
     assert _entry(server, "1.6.0").drewAt is None, "no copy opened in its worker yet"
-    catalog.drew(server, _entry(server, "1.6.0").id)
+    _drew(server, _entry(server, "1.6.0").id)
     path = tmp_path / "again.tar"
     path.write_bytes(data)
     _set(server, link_id, peerVersion="1.6.1", peerBuild="e" * 64)
@@ -176,3 +183,32 @@ def test_an_attested_entry_replacing_one_that_drew_a_copy_keeps_that_it_drew(
     now = _entry(server, "1.6.0")
     assert now.attested and now.drewAt is not None
     assert len(_unused(server)) == 1
+
+
+def test_a_drawn_entry_not_written_stays_noted_for_the_next_write(
+    server,
+    setup,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+):
+    """S11.7.5: the background write that fails keeps what it holds, and the next writes it."""
+    link_id, admin, _, _ = setup
+    data = _bundle(tmp_path, "1.6.0-dev")
+    _set(server, link_id, peerVersion="1.6.0-dev", peerBuild=_build(tmp_path, data))
+    assert _upload(admin, data, unattested=True).status_code == 200
+    entry_id = _entry(server, "1.6.0-dev").id
+    catalog.drew(server, entry_id)
+
+    def locked(*a, **kw):
+        raise RuntimeError("database is locked")
+
+    with monkeypatch.context() as m:
+        m.setattr(server.db, "tx", locked)
+        with pytest.raises(RuntimeError):
+            catalog.record_drawn(server)
+    assert entry_id in catalog.drawn_of(server.config.data_dir).pending
+    assert _entry(server, "1.6.0-dev").drewAt is None
+    catalog.record_drawn(server)
+    assert not catalog.drawn_of(server.config.data_dir).pending
+    assert _entry(server, "1.6.0-dev").drewAt is not None
+    catalog.record_drawn(server)  # nothing held: nothing written
