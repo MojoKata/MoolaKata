@@ -42,10 +42,10 @@ WAITING_KEPT = 10  # files kept for a later round, per Connection: the newest
 KEEP = {
     "limit": "the owner's upload limit",
     "uploads-in-flight": "too many uploads arriving at once",
-    "locked": "MoolaKata is locked",
+    "locked": "the server is locked",
     "not-confirmed": "the pairing's confirmation",
-    "answer-unsigned": "MoolaKata's answer was not signed",
-    "server-error": "MoolaKata failed; it is logged there",
+    "answer-unsigned": "the server's answer was not signed",
+    "server-error": "the server failed; it is logged there",
 }
 
 
@@ -160,7 +160,7 @@ class Core:
         if out.get("connectorFingerprint") != pairing.fingerprint:
             raise ServerError(
                 "fingerprint-mismatch",
-                "MoolaKata's answer names another connector's key: nothing kept. Pair again.",
+                "The server's answer names another connector's key: nothing kept. Pair again.",
             )
         # Only now, MoolaKata having taken it, does the new pairing replace the old (S18.4.2).
         keys.save(self.data / "pairing.json", pairing)
@@ -245,7 +245,7 @@ class Core:
                     self.server.call("/connector/v1/unpaired", key=self.pairing.status)
                     told = True
                 except Exception as e:
-                    log.warning("MoolaKata was not told of the reset: %s", e)
+                    log.warning("The server was not told of the reset: %s", e)
             keys.forget(self.data / "pairing.json")
             (self.data / FORGET).unlink(missing_ok=True)
             self.pairing = self.server = None
@@ -386,7 +386,7 @@ class Core:
             except Exception as e:
                 raise ServerError(
                     "server-unreachable",
-                    f"MoolaKata at {self.pairing.address} is not answering ({type(e).__name__}); "
+                    f"The server at {self.pairing.address} is not answering ({type(e).__name__}); "
                     "waiting for it",
                 ) from e
         with self._lock:
@@ -503,7 +503,7 @@ class Core:
                 key=self._action(),
             )
         except Exception as e:
-            log.warning("MoolaKata was not told a box was filed; at its next report: %s", e)
+            log.warning("The server was not told a box was filed; at its next report: %s", e)
 
     def _due(self, c: ConnectionState) -> bool:
         d = self.drivers.get(c.driver)
@@ -575,7 +575,7 @@ class Core:
                 key=self._action(),
             )
         except Exception as e:
-            log.warning("MoolaKata was not told of a sign-in; the report carries it: %s", e)
+            log.warning("The server was not told of a sign-in; the report carries it: %s", e)
 
     def _post_backlogs(self) -> None:
         """Each file on its own (S18.8, protocol §7): one MoolaKata can't take now waits for a
@@ -654,7 +654,7 @@ def _reaching(address: str):
         yield
     except (OSError, http.client.HTTPException, client.EgressRefused) as e:
         raise ServerError(
-            "server-unreachable", f"MoolaKata at {address} cannot be reached: {e}"
+            "server-unreachable", f"The server at {address} cannot be reached: {e}"
         ) from None
     except signing.Refused as e:
         raise ServerError(e.code, e.message) from None

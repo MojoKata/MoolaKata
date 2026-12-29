@@ -109,7 +109,7 @@ def pins(link: Link) -> frozenset[str] | None:
 def decode_code(code: str) -> dict:
     code = "".join(code.split())
     if not code.startswith("mkl1."):
-        raise LinkError("code-invalid", "That is not a MoolaKata link code: it starts mkl1.")
+        raise LinkError("code-invalid", "That is not a link code: it starts mkl1.")
     try:
         out = json.loads(keys.unb64(code[5:]))
         assert isinstance(out, dict) and {"a", "f", "c"} <= set(out)

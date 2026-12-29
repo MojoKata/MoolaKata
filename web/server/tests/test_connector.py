@@ -435,7 +435,7 @@ def test_the_status_key_says_only_that_the_connector_is_locked(server, paired, a
         assert (row.endedById, entry.actorId, entry.via) == (
             row.pairedById,
             row.pairedById,
-            "MoolaKata Connector",
+            "the connector",
         )
 
 
@@ -1204,7 +1204,7 @@ def test_a_posted_files_import_is_named_recorded_and_told_to_its_owner(
             "account",
             a.id,
             jane,
-            "MoolaKata Connector (Jane's Schwab login)",
+            "the connector (Jane's Schwab login)",
         )
         assert json.loads(act.detail) == detail
 
@@ -1294,7 +1294,7 @@ def test_a_posted_file_goes_through_the_import_once(server, paired):
         "actorId": jane,
         "actorName": "Jane",
         "system": False,
-        "via": "MoolaKata Connector (Jane's Schwab login)",
+        "via": "the connector (Jane's Schwab login)",
     }
     assert "42.37" not in json.dumps(acts)
     # An account whose sync doesn't name this Connection is refused.
@@ -1514,7 +1514,7 @@ def test_the_connector_alerts_admins_when_locked_or_silent(server, paired, admin
     paired.call("/connector/v1/report", {"locked": True, "connections": []})
     alerts.evaluate(server)
     titles = [a["title"] for a in admin.get("/ui/api/alerts").json()["open"]]
-    assert "The MoolaKata Connector is locked" in titles
+    assert "The connector is locked" in titles
     paired.call("/connector/v1/report", {"locked": False, "connections": []})
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
@@ -1522,7 +1522,7 @@ def test_the_connector_alerts_admins_when_locked_or_silent(server, paired, admin
     clock.fix(clock.now() + dt.timedelta(minutes=16))
     alerts.evaluate(server)
     open_ = admin.get("/ui/api/alerts").json()["open"]
-    assert any(a["title"] == "The MoolaKata Connector has not been heard from" for a in open_)
+    assert any(a["title"] == "The connector has not been heard from" for a in open_)
     view = admin.get("/ui/api/settings/connector").json()
     assert view["silentForSeconds"] and view["silentForSeconds"] >= 60
 

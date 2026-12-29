@@ -362,7 +362,7 @@ def _without_moolakata(members):
         (_manifest_edit(arch="riscv64"), "another architecture"),
         (_manifest_edit(version="1.5.0"), "another release"),
         (_manifest_edit(python="cp312"), "Python"),
-        (_manifest_edit(format=9), "is not a MoolaKata release bundle"),
+        (_manifest_edit(format=9), "is not a release bundle"),
         (
             lambda ms: [(m, b"PK" + d if m.name.startswith("wheels/lib") else d) for m, d in ms],
             "is not the one its manifest lists",
@@ -376,14 +376,14 @@ def _without_moolakata(members):
             lambda ms: [(m, d) for m, d in ms if not m.name.startswith("wheels/lib")],
             "is missing",
         ),
-        (_manifest_edit(wheels=[]), "is not a MoolaKata release bundle"),
+        (_manifest_edit(wheels=[]), "is not a release bundle"),
         (
             lambda ms: [(m, b"{" if m.name == bundle.MANIFEST else d) for m, d in ms],
-            "is not a MoolaKata release bundle",
+            "is not a release bundle",
         ),
         (
             lambda ms: [(m, d) for m, d in ms if m.name != bundle.MANIFEST],
-            "is not a MoolaKata release bundle",
+            "is not a release bundle",
         ),
         (_without_moolakata, "own wheel is missing"),
     ],

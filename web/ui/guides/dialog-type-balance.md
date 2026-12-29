@@ -1,6 +1,6 @@
 # Type Today's Balance
 
-Copy the balance from the institution's site or app. MoolaKata checks it against its own for the
+Copy the balance from the institution's site or app. It is checked against the ledger's for the
 same day.
 
 ## Balance

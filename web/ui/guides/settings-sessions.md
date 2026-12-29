@@ -10,7 +10,7 @@ one outside the range, is refused at Save.
 
 ## Idle timeout {#idle-timeout}
 
-How long without using MoolaKata before a session ends: `1h` to `1w`, `8h` by default.
+How long without using the app before a session ends: `1h` to `1w`, `8h` by default.
 
 ## Longest session {#longest-session}
 

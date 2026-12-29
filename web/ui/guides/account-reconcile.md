@@ -15,7 +15,7 @@ two imports covering the same days, whose shared rows were matched, not doubled.
 
 ## Type Today's Balance
 
-Copy the balance from the institution's site. MoolaKata compares it with its own for that day.
+Copy the balance from the institution's site. It is compared with the ledger's for that day.
 
 ## Tick Off against Statement
 
@@ -25,7 +25,7 @@ is zero. The period is then reconciled, and editing a transaction inside it asks
 ## Balance Checks
 
 Every balance the institution reported (an OFX file's balance, a CSV's balance column, a statement,
-or a typed one), next to MoolaKata's for the same day. While the opening balance is worked out
+or a typed one), next to the ledger's for the same day. While the opening balance is worked out
 from the earliest one reported, standing in for history before the first import, it is marked
 **stand-in**.
 
@@ -33,7 +33,7 @@ from the earliest one reported, standing in for history before the first import,
 
 When they differ, the window between the last matching balance and this one is searched for what is
 suspect: identical rows on one day, amounts that changed between imports, gaps, and the first row
-where a CSV's running balance parts from MoolaKata's, named by its date, payee and amount:
+where a CSV's running balance parts from the ledger's, named by its date, payee and amount:
 **Open** shows it, and the transactions around it are the ones to check.
 
 ## Possible duplicate
@@ -48,11 +48,11 @@ Activity.
 
 ## Statement Values {#value-checks}
 
-A brokerage statement's ending value against what MoolaKata says the account was worth that day:
+A brokerage statement's ending value against what the ledger says the account was worth that day:
 cash and holdings at that day's prices. Within half a percent or $1, whichever is more, counts as a match.
 
 ## Holdings check {#holdings-check}
 
-The positions of the latest brokerage statement or broker's file against what MoolaKata holds
+The positions of the latest brokerage statement or broker's file against what the ledger holds
 that day. A quantity that differs is shown with the difference: a missed split, a reinvestment
 or a buy not entered yet. Positions never change the lots; a transaction does.

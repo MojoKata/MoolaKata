@@ -137,7 +137,7 @@ taxed; a Roth IRA's are taxed going in and come out tax-free in retirement.
 ## IRC: Internal Revenue Code
 
 The US federal tax law, Title 26 of the United States Code. Its sections, such as §1091 on wash
-sales, are cited for the rules MoolaKata follows.
+sales, are cited for the rules followed here.
 
 [IRS: Tax code, regulations and official guidance](https://www.irs.gov/privacy-disclosure/tax-code-regulations-and-official-guidance)
 
@@ -148,7 +148,7 @@ your money did, counting when you added it or took it out.
 
 ## IRS: Internal Revenue Service
 
-The US federal tax agency. Its forms, limits and tables are the ones MoolaKata's tax figures follow.
+The US federal tax agency. Its forms, limits and tables are the ones the tax figures here follow.
 
 [irs.gov](https://www.irs.gov/)
 
@@ -173,7 +173,7 @@ who may contribute to a Roth IRA and who may deduct a traditional IRA contributi
 
 ## MCP: Model Context Protocol
 
-An open standard that lets an AI assistant use outside tools and data. MoolaKata's MCP endpoint lets
+An open standard that lets an AI assistant use outside tools and data. This server's MCP endpoint lets
 an assistant read what its token allows.
 
 [Model Context Protocol](https://modelcontextprotocol.io/)
@@ -242,11 +242,11 @@ RMD and is left out of your income.
 
 ## QFX: Quicken Financial Exchange
 
-Quicken's version of OFX, with a few fields of its own. MoolaKata reads it as OFX.
+Quicken's version of OFX, with a few fields of its own. It is read as OFX.
 
 ## RE2: Regular Expression 2
 
-Google's library for regular expressions, which MoolaKata uses for a rule's `re:` pattern. Its
+Google's library for regular expressions, used for a rule's `re:` pattern. Its
 syntax is much like Python's and Perl's, without back-references or look-arounds.
 
 [RE2: Syntax](https://github.com/google/re2/wiki/Syntax)
@@ -276,7 +276,7 @@ Matching fingerprints mean the same certificate or file.
 
 ## SMTP: Simple Mail Transfer Protocol
 
-How email is sent between servers. MoolaKata hands its mail to your provider's SMTP server, which
+How email is sent between servers. Courier hands this server's mail to your provider's SMTP server, which
 delivers it.
 
 [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321)

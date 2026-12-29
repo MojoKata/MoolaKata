@@ -28,7 +28,7 @@ offers **Keep It without Reading**.
 
 ## Which Columns Are Which?
 
-Asked for a CSV from an institution the first time: check the columns MoolaKata guessed. What you
+Asked for a CSV from an institution the first time: check the columns as guessed. What you
 choose is saved for the next file from it.
 
 ## Date column {#map-date}
@@ -53,7 +53,7 @@ When money in has its own column.
 
 ## Running balance column {#map-balance}
 
-Optional: every row's balance is then checked against MoolaKata's.
+Optional: every row's balance is then checked against the ledger's.
 
 ## Memo column {#map-memo}
 

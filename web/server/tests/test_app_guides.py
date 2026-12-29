@@ -406,7 +406,7 @@ def test_every_dialog_reached_through_another_has_its_guide(fresh):
     for secret in ("abandon " * 11 + "about", numbered, f"wpkh({wif})#qwer1234"):
         page.fill(".dialog #f-wallet-keys", secret)
         assert page.input_value(".dialog #f-wallet-keys") == "", secret
-        assert "never accepts one" in page.inner_text(".dialog #f-wallet-keys-err"), secret
+        assert "never accepts" in page.inner_text(".dialog #f-wallet-keys-err"), secret
     close_dialog(page)
     # An education projection's inputs.
     open_dialog(page, "/ui/projections", "New Projection", "dialog-new-projection")

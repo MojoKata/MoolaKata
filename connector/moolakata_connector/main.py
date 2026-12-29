@@ -21,7 +21,7 @@ DATA = Path(os.environ.get("MOOLAKATA_CONNECTOR_DATA", "/var/lib/moolakata-conne
 SOCKET = Path(os.environ.get("MOOLAKATA_CONNECTOR_SOCKET", "/run/moolakata-connector/sock"))
 
 
-SHEET = """MoolaKata Connector vault words
+SHEET = """Connector vault words
 
   vault:  {fingerprint}
 
@@ -112,7 +112,7 @@ def cmd_reset(args, tty=None) -> int:
     from .vault import fingerprint
 
     t = tty or Terminal()
-    t.say("This deletes the vault: every credential in it, and the pairing with MoolaKata.")
+    t.say("This deletes the vault: every credential in it, and the pairing with its server.")
     if t.ask("Type RESET to go on: ").strip() != "RESET":
         print("refused: not confirmed; nothing changed", file=sys.stderr)
         return 1
@@ -127,7 +127,7 @@ def cmd_reset(args, tty=None) -> int:
     print(f"Made {out['fingerprint']}, unpaired. Pair again: every credential is entered anew.")
     if not out.get("told"):
         print(
-            "MoolaKata could not be told: Unpair it there, in Settings › Connector.",
+            "The server could not be told: Unpair it there, in Settings › Connector.",
             file=sys.stderr,
         )
     return 0
@@ -175,10 +175,10 @@ def cmd_serve(args) -> int:
         return 78
     where = settings.address or f"port {settings.port}"
     if not core.vault.exists():
-        logging.info("MoolaKata Connector %s: no vault yet; its page makes one, %s", VERSION, where)
+        logging.info("Connector %s: no vault yet; its page makes one, %s", VERSION, where)
     else:
         logging.info(
-            "MoolaKata Connector %s: locked, %s; its page is %s",
+            "Connector %s: locked, %s; its page is %s",
             VERSION,
             "paired" if core.pairing else "not paired",
             where,
@@ -226,7 +226,7 @@ def cmd_pair(args) -> int:
     """Needs the vault unlocked: the sealing key the pairing makes goes into it (S18.4.5)."""
     out = _ask({"command": "pair", "code": args.code})
     print(f"paired: this connector's fingerprint is {out['fingerprint']}")
-    print("Compare it with what MoolaKata shows under Settings › Connector.")
+    print("Compare it with what your server shows under Settings › Connector.")
     return 0
 
 
@@ -266,7 +266,7 @@ COMMANDS = {
     "status": ("what the connector is doing", lambda: cmd_status, None),
     "unpair": ("forget the paired server and its credentials", lambda: cmd_unpair, None),
     "reset": ("a new vault with new words (the old one is lost)", lambda: cmd_reset, None),
-    "pair": ("pair with MoolaKata, with the code Settings shows", lambda: cmd_pair, "code"),
+    "pair": ("pair with a server, with the code its Settings shows", lambda: cmd_pair, "code"),
     "connect": ("type a Connection's credentials here", lambda: cmd_connect, "id"),
 }
 

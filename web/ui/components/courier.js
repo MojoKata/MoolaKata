@@ -1,4 +1,4 @@
-// Settings › Courier (requirements S19.9, S19.5, S19.8): pairing with MoolaKata Courier, its
+// Settings › Courier (requirements S19.9, S19.5, S19.8): pairing with Courier, its
 // state, when it was last heard from, what it runs, and the hosts it reaches. Its credentials
 // are shown in the sections that set them, never here.
 import { useEffect, useState } from 'preact/hooks';
@@ -108,7 +108,7 @@ export function CourierSection() {
   const moment = (/** @type {any} */ t) => fmt.moment(t);
   return html`
     <div class="card">
-      <h3>MoolaKata Courier<span class="spacer"></span><span data-help="courier-state">${paired
+      <h3>Courier<span class="spacer"></span><span data-help="courier-state">${paired
         ? statePill(v, moment)
         : html`<span class="pill">${
           v.state === 'pairing' ? 'pairing' : 'not paired'

@@ -1,4 +1,4 @@
-"""Prices through MoolaKata Courier, on the server's side (requirements S19.7.1, S4.4): the call
+"""Prices through Courier, on the server's side (requirements S19.7.1, S4.4): the call
 made for a batch of one source's instruments, and Courier's answer checked before anything is
 used: only what was asked, prices above zero within their column's places, times inside what was
 asked and not in the future; a call Courier refuses or cannot take, worded for Settings; and the
@@ -104,8 +104,8 @@ def test_what_was_not_asked_is_ignored_and_what_was_asked_and_not_answered_is_un
         (entry("failed", error="Tiingo answered\nHTTP 500"), "failed", "Tiingo answered HTTP 500",
          0),
         (entry("failed", error="x" * 300), "failed", "x" * 200, 0),
-        (entry("failed"), "failed", "failed in MoolaKata Courier", 0),
-        (entry("failed", error=5), "failed", "failed in MoolaKata Courier", 0),
+        (entry("failed"), "failed", "failed in Courier", 0),
+        (entry("failed", error=5), "failed", "failed in Courier", 0),
         (entry("limited", until="2026-10-14T22:01:00+00:00"), "limited", None, 60),
         (entry("limited", until="2026-10-14T21:00:00+00:00"), "limited", None, 0),
         (entry("limited", until="3026-10-14T22:00:00+00:00"), "limited", None, 86400),
@@ -177,7 +177,7 @@ def test_the_call_names_the_source_what_is_wanted_and_each_symbol_with_its_days(
 
     monkeypatch.setattr(via_courier.client, "call", call)
     fetch = via_courier.CourierAsk(server, Cboe)
-    with pytest.raises(SourceError, match="waiting for MoolaKata Courier"):
+    with pytest.raises(SourceError, match="waiting for Courier"):
         fetch.ask("closes", [ASK])
     confirmed(server)
     got = fetch.ask("closes", [ASK])
@@ -203,12 +203,12 @@ def test_the_call_names_the_source_what_is_wanted_and_each_symbol_with_its_days(
 @pytest.mark.parametrize(
     ("code", "words"),
     [
-        ("unreachable", "MoolaKata Courier could not be reached"),
-        ("locked", "MoolaKata Courier is locked"),
-        ("needs-credential", "Tiingo's key is not in MoolaKata Courier: set it again"),
-        ("source-unknown", "MoolaKata Courier has no provider for this source: update it"),
-        ("answer-unsigned", "MoolaKata Courier's answer is not signed by its key"),
-        ("call-invalid", "MoolaKata Courier refused (call-invalid)"),
+        ("unreachable", "Courier could not be reached"),
+        ("locked", "Courier is locked"),
+        ("needs-credential", "Tiingo's key is not in Courier: set it again"),
+        ("source-unknown", "Courier has no provider for this source: update it"),
+        ("answer-unsigned", "Courier's answer is not signed by its key"),
+        ("call-invalid", "Courier refused (call-invalid)"),
     ],
 )
 def test_a_call_courier_refuses_or_cannot_take_is_worded_for_settings(
@@ -336,7 +336,7 @@ def test_a_source_held_back_longer_or_outside_a_task_is_set_aside_for_the_run():
 
 def test_a_call_that_fails_fails_the_source_for_the_rest_of_the_run():
     a, b = src("a"), src("b")
-    built = {a.id: Scripted(SourceError("MoolaKata Courier is locked")), b.id: Scripted()}
+    built = {a.id: Scripted(SourceError("Courier is locked")), b.id: Scripted()}
     items = [(asking.Ask(k, "X", "etf"), [a, b]) for k in ("k1", "k2")]
     seen, _ = run(items, built)
     assert seen == [("k1", "a", "failed"), ("k2", "a", "failed"), ("k1", "b", "ok"),

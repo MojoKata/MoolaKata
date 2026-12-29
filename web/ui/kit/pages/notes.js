@@ -182,7 +182,7 @@ export default function NotesPage() {
           '(page) => { href, tip, off? }',
           'Where a page opens here, its tooltip, and whether it is out of reach.',
         ],
-        ['open', '(page) => void', 'Opens a page of MoolaKata in place.'],
+        ['open', '(page) => void', 'Opens a page of the app in place.'],
         [
           'readonly, disabled',
           'boolean',

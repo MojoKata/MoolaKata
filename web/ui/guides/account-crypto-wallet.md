@@ -1,6 +1,6 @@
 @@ overview
 
-> A self-custody bitcoin wallet, read from its extended public key or addresses. MoolaKata can
+> A self-custody bitcoin wallet, read from its extended public key or addresses. This server can
 > see it, never spend from it.
 
 @@ settings
@@ -19,7 +19,7 @@ addresses come from all its keys. Taking a key out stops watching its addresses;
 transactions stay as they are.
 
 > Never enter a seed phrase or a private key: the form clears anything that looks like one at
-> once, and MoolaKata never stores or logs it.
+> once, and this server never stores or logs it.
 
 ## Gap limit
 
@@ -30,7 +30,7 @@ How many unused addresses past the last used one are derived and watched on each
 
 How many addresses are watched and how many have been used, and when the explorer or node in
 Settings › Bitcoin last checked them. **Addresses** lists them: receive and change, by index.
-*Waiting for Courier* means no MoolaKata Courier is paired: wallets are read through it, so
+*Waiting for Courier* means no Courier is paired: wallets are read through it, so
 the balance does not move until an admin pairs one in Settings › Courier.
 
 ## Check Now

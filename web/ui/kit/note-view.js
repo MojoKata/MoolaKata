@@ -20,7 +20,7 @@ import { html } from './html.js';
 export const HEADINGS = { top: 2, count: 3 };
 
 /** Without a caller's own: a page shown by its name alone, out of reach. @type {Pages} */
-export const noPages = (page) => ({ href: '', tip: page, off: true, why: 'Opens in MoolaKata' });
+export const noPages = (page) => ({ href: '', tip: page, off: true, why: 'Opens in the app' });
 
 const MARKS = /** @type {Record<string, (c: any) => any>} */ ({
   bold: (c) => html`<strong>${c}</strong>`,

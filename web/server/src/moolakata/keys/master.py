@@ -112,7 +112,7 @@ class Keyring:
     def from_json(text: str) -> Keyring:
         d = json.loads(text)
         if d.get("format") != KEYRING_FORMAT:
-            raise ValueError("not a MoolaKata keyring")
+            raise ValueError("not a keyring")
         return Keyring(
             d["masterKeyId"],
             dt.datetime.fromisoformat(d["masterCreatedAt"]),

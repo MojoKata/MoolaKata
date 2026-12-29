@@ -1,6 +1,6 @@
 # Profile
 
-Your name, email, password, two-step sign-in and how MoolaKata shows things to you. **Sign Out**, at
+Your name, email, password, two-step sign-in and how the app shows things to you. **Sign Out**, at
 the top right, ends your session in this browser.
 
 ![Profile](shots/profile.png)
@@ -42,7 +42,7 @@ contribution catch-up limits, required minimum distributions and your age in pro
 ## Alert emails
 
 Whether alerts reach you by email: each one, a daily summary, or none. Alerts always show in
-MoolaKata; this is only about email.
+the app; this is only about email.
 
 ## Bitcoin in {#bitcoin-unit}
 
@@ -90,11 +90,11 @@ Asked again when you last gave it more than 10 minutes ago.
 
 ## Connections {#connections}
 
-Your sign-ins at institutions, kept by the MoolaKata Connector and never by MoolaKata: each with its
+Your sign-ins at institutions, kept by the connector and never by this server: each with its
 driver (Schwab or OFX Direct Connect), the institution accounts the driver
 found, the accounts here it keeps current, and its state from the connector's last report. **New
 Connection** starts one; **Sign In Again** or **Change Credentials** gives the connector new ones,
-sealed in this browser to its key so MoolaKata cannot read them; **Remove** (the click asks again)
+sealed in this browser to its key so this server cannot read them; **Remove** (the click asks again)
 turns its accounts' sync off, and the connector deletes its credentials. A connection that needs a
 sign-in, as Schwab's does each week, alerts you. **sealed** marks new credentials the connector
 has not collected yet. With no connector paired, there are none: an admin pairs one under Settings ›

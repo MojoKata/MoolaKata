@@ -251,7 +251,7 @@ export function Frame({ children, onSignOut }) {
       ${
     updated.value
       ? html`<button type="button" class="pill-update" onClick=${() =>
-        location.reload()}>MoolaKata Was Updated: Reload</button>`
+        location.reload()}>New Version: Reload</button>`
       : null
   }
       <button type="button" class="collapse-btn" aria-label=${

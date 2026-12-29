@@ -28,4 +28,4 @@ The part's balance at the end: it becomes the account's balance on the last day.
 
 ## Leave This Part Out
 
-For an account MoolaKata does not hold, or one you keep elsewhere.
+For an account not kept here, or one you keep elsewhere.

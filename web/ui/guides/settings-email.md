@@ -1,11 +1,11 @@
 # Email (SMTP)
 
-How MoolaKata sends its emails: invitations, password resets, sign-up links and decisions, alerts.
+How this server sends its emails: invitations, password resets, sign-up links and decisions, alerts.
 Until a host is set, each email is written to the `mail` folder in the data directory instead, in
 the clear, and listed here for an admin to pass its link on.
 
 Emails go out in the background, so nothing waits on the mail server. Each waits in the
-**outbox**, in the database, which is encrypted, and MoolaKata Courier, the service beside this
+**outbox**, in the database, which is encrypted, and Courier, the service beside this
 server that makes its calls to the internet, sends it through the mail server and says how it
 went. Courier writes every email from its own fixed wording, its subject starting with
 *MoolaKata ·*, and sends links only to this server's public URL as it first mailed it: after
@@ -51,7 +51,7 @@ ago.
 
 ## From address {#smtp-from}
 
-The sender emails show, such as `MoolaKata <money@example.com>`. Your provider may insist it matches
+The sender emails show, such as `Doe Household <money@example.com>`. Your provider may insist it matches
 the username.
 
 ## Most emails a day {#mail-daily-most}

@@ -171,7 +171,7 @@
       }
       return Promise.resolve(
         fresh
-          ? json(503, { code: 'locked', title: 'Not available', detail: 'MoolaKata is new.' })
+          ? json(503, { code: 'locked', title: 'Not available', detail: 'This server is new.' })
           : json(401, { code: 'signed-out' }),
       );
     }
@@ -194,7 +194,7 @@
         json(503, {
           code: 'locked',
           title: 'Not available',
-          detail: 'MoolaKata is locked: an admin enters the recovery phrase to open it.',
+          detail: 'This server is locked: an admin enters the recovery phrase to open it.',
         }),
       );
     }

@@ -192,4 +192,4 @@ def _one_call(server, ctx, want, items, chunk, src, answered, at, left, later, r
             retry[sid] = monotonic() + held
     elif not moved:
         # Nothing answered and nothing held back: asked again it would answer the same.
-        failed[sid] = "MoolaKata Courier answered none of what it was asked"
+        failed[sid] = "Courier answered none of what it was asked"

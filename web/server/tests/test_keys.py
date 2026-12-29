@@ -533,7 +533,7 @@ def test_keys_help_says_what_each_command_and_switch_does(capsys):
 def test_a_keyring_that_isnt_one_refuses_the_start(keyed_config):
     path = keyed_config.keyring_path
     for text, why in (
-        ('{"format": "something else"}', "not a MoolaKata keyring"),
+        ('{"format": "something else"}', "not a keyring"),
         ("{not json", "Expecting property name"),
         ('{"format": "' + master.KEYRING_FORMAT + '"}', "'masterKeyId'"),
     ):
@@ -573,7 +573,7 @@ def test_a_keyring_the_start_cant_use_is_refused_in_these_words(keyed_config):
     path.write_text('{"format": "something else"}')
     with pytest.raises(RefuseStart) as e:
         master.read_keyring(path)
-    assert str(e.value) == f"the keyring {path} cannot be read: not a MoolaKata keyring"
+    assert str(e.value) == f"the keyring {path} cannot be read: not a keyring"
     for field in ("nonce", "wrapped"):
         damaged = dict(good, **{field: good[field][:8] + "!" + good[field][8:]})
         path.write_text(json.dumps(damaged))

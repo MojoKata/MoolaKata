@@ -1,4 +1,4 @@
-"""Dev mode's MoolaKata Courier (requirements S19.10.2, S17.7): a Courier from the checkout,
+"""Dev mode's Courier (requirements S19.10.2, S17.7): a Courier from the checkout,
 run beside the dev server as a process of its own on the loopback, its data beside the server's
 (`web/.dev/courier`), paired at the server's start through the folder the two share, as an
 install beside each other is (S19.5.2), so the screens and every later change's tests have one.
@@ -71,12 +71,12 @@ def start(server) -> None:
     """Courier started, and paired and confirmed unless it already is; a Courier that does not
     come up is logged, and the server runs without one, as one with no Courier does (S19.10.3)."""
     if not (COURIER / "moolakata_courier").is_dir():
-        log.info("dev: no courier/ in this checkout: running without MoolaKata Courier")
+        log.info("dev: no courier/ in this checkout: running without Courier")
         return
     try:
         _start(server)
     except Exception:
-        log.exception("dev: MoolaKata Courier did not start; running without it")
+        log.exception("dev: Courier did not start; running without it")
 
 
 def _start(server) -> None:
@@ -124,7 +124,7 @@ def _start(server) -> None:
         confirmed = row is not None and row.confirmedAt is not None
     if state.get("state") == "paired" and confirmed:
         manage.check(server)
-        log.info("dev: MoolaKata Courier on port %s, unlocked", port)
+        log.info("dev: Courier on port %s, unlocked", port)
         _ready(server)
         return
     if row is not None:
@@ -145,7 +145,7 @@ def _start(server) -> None:
         confirmed = row is not None and row.confirmedAt is not None
     if not confirmed:
         raise RuntimeError("Courier did not take its store key")
-    log.info("dev: MoolaKata Courier on port %s, paired and confirmed", port)
+    log.info("dev: Courier on port %s, paired and confirmed", port)
     _ready(server)
 
 

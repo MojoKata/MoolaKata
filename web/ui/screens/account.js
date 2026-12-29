@@ -380,7 +380,7 @@ const CHECK_COLUMNS = [
   },
   {
     id: 'computed',
-    header: 'MoolaKata',
+    header: 'Ledger',
     width: 140,
     num: true,
     sortable: true,
@@ -510,7 +510,7 @@ function Reconcile({ a, all, reload }) {
       <${Action} class="btn sm" why=${whyNotAdd('Anchr', a)} onClick=${() =>
         openDialog(TickOff, { a }).then((x) => x && again())}>Tick Off against Statement</${Action}>
     </h3>
-      <${ListGrid} label="Balances the institution reported, and MoolaKata's" name="balance-checks"
+      <${ListGrid} label="Balances the institution reported, and the ledger's" name="balance-checks"
         rows=${v.checks.slice(-12).reverse()} rowKey=${checkKey} columns=${CHECK_COLUMNS}
         sort=${[{ id: 'date', desc: true }]} empty="No balance from the institution yet" />
       ${v.openingStandIn
@@ -606,7 +606,7 @@ function Mismatch({ a, check, all, again }) {
             <div class="list-item">
               <${Icon} name="info" />
               <div
-                class="grow small">The file's running balance parts from MoolaKata's at ${date(
+                class="grow small">The file's running balance parts from the ledger's at ${date(
                   row.date,
                 )} · ${row.payee || row.payeeRaw || 'no payee'} · <${Amt} v=${row
                   .amount} signed />.</div>
@@ -1095,7 +1095,7 @@ function StatementChecks({ v }) {
               .reverse()
               .map((/** @type {any} */ c) =>
                 html`<div class="list-item"><div class="grow">${date(c.date)}<div class="small dim"
-              >statement <${Amt} v=${c.reported} /> · MoolaKata <${Amt} v=${c.computed} /></div
+              >statement <${Amt} v=${c.reported} /> · ledger <${Amt} v=${c.computed} /></div
               ></div>${
                   c.ok
                     ? html`<span class="pill ok">matches</span>`
@@ -1114,7 +1114,7 @@ function StatementChecks({ v }) {
             html`<div class="list-item"><div class="grow">${
               symbol(h.symbol) || h.label
             }<div class="small dim"
-            >statement ${h.statement ?? '—'} · MoolaKata ${h.held ?? 'not held'}${
+            >statement ${h.statement ?? '—'} · ledger ${h.held ?? 'not held'}${
               h
                   .statementBasis != null
                 ? html`${' '}· basis on the statement <${Amt} v=${h.statementBasis} />`

@@ -148,7 +148,7 @@ def test_rotate_restarts_the_server_and_it_opens_with_the_new_phrase(tmp_path, b
         for n in asked:
             page.get_by_label(f"Word {n}", exact=True).fill(words[n - 1][:4])
         page.get_by_role("button", name="Rotate and Restart").click()
-        page.get_by_text("MoolaKata Is Locked").wait_for(timeout=60000)
+        page.get_by_text("The Server Is Locked").wait_for(timeout=60000)
         assert proc.poll() is None, "the same process, started again"
         page.locator("#f-recovery-phrase").fill(old)
         page.get_by_role("button", name="Unlock").click()

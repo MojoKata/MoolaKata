@@ -42,11 +42,11 @@ What you expect to deduct on your state return each year, typed.
 Bitcoin only; other coins come later. A self-custody wallet's public data only: an **xpub**,
 **ypub** or **zpub** (exported from the wallet as its account's extended public key), an **output
 descriptor** (`wpkh`, `tr`, a `wsh` multisig…), or bitcoin addresses, one a line. From a key,
-MoolaKata derives the wallet's receive and change addresses itself.
+this server derives the wallet's receive and change addresses itself.
 
 > Never enter a seed phrase or a private key. The form clears anything that looks like one (12 or 24
 > words, any one of them mistyped or not; a WIF or 64-hex private key; an xprv) at once, and
-> MoolaKata never stores or logs it. A transaction id is 64 hex digits too, so it is cleared as a
+> this server never stores or logs it. A transaction id is 64 hex digits too, so it is cleared as a
 > private key would be.
 
 ## Gap limit

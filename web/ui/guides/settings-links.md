@@ -1,26 +1,26 @@
 # Linked Servers
 
-Other MoolaKata servers that share read-only with this one: another household's, or a
+Other servers that share read-only with this one: another household's, or a
 preparer's. Admins only.
 
 ![Linked servers](shots/settings-links.png)
 
 **Invite Server** makes a one-time code for the other server's admin. **Enter Link Code**
-answers one: MoolaKata connects to the address in the code, checks the server's key against the
+answers one: this server connects to the address in the code, checks the server's key against the
 fingerprint in it, and asks to link. The inviting side then lists it as a **request**: compare
 the fingerprint shown with what the other admin sees for their own server (by phone, in person)
 and **Approve** or **Reject** it.
 
 ## This server's link address {#link-address}
 
-Where other servers reach this one, as `https://…` without a path: MoolaKata answers them under
+Where other servers reach this one, as `https://…` without a path: this server answers them under
 `/link/`. It must be reachable from the other server: a forwarded port, a reverse proxy that
 passes `/link/`, or both servers on one overlay network such as Tailscale or WireGuard (the easy
 way, with no open port). Empty, the public URL is used.
 
 A link works when either side can reach the other: each exchange carries both directions.
 
-Each link shows its state, its fingerprint and MoolaKata version, and when the last exchange
+Each link shows its state, its fingerprint and version, and when the last exchange
 worked. **Pull Now** exchanges at once rather than at the next hour. **Pause** stops data and
 receipts crossing, both ways, for a time you choose (a share taken back, a person taken off
 one, or the link ended, still crosses); it shows **paused** (until when, in its tooltip) and resumes on its own, or at
@@ -66,7 +66,7 @@ most of the records. A pull cut short carries on where it stopped.
 
 What each link brings in is kept apart from this household's data, in its own encrypted copy under
 its own **access key**: 12 words. This server's master key cannot open it, and backups leave it
-out. **Create Access Key** once the link is active: MoolaKata shows the words once, for the
+out. **Create Access Key** once the link is active: this server shows the words once, for the
 household's password manager, where the people its shares name can reach them. Once you say they
 are saved, everything shared is pulled into the copy. A copy is kept for each active link, so there
 is none before the first.
@@ -93,14 +93,14 @@ applied carries on from the last change it took, so nothing is lost or sent twic
 
 ## Its release {#its-release}
 
-A linked household's copy is shown by their own MoolaKata release, which this server runs apart,
+A linked household's copy is shown by their own release, which this server runs apart,
 with no network, so the two servers need not run the same one. **ready**: it runs here. **cannot
 show yet**: downloads are not allowed, it is being downloaded, it could not be fetched, it is not a
 published release, or it is a build this server does not have; the copy still takes everything the other server sends, waiting to be applied,
 and shows as soon as its release runs here. A release published more than 12 months ago is still shown, with a note
 asking the other household to update.
 
-**Allow Downloads** lets MoolaKata Courier fetch a linked server's MoolaKata release from GitHub
+**Allow Downloads** lets Courier fetch a linked server's release from GitHub
 for this server, which checks it against its signatures before it shows the copy: Courier only
 carries the files. Given once for each link, it covers that server's later releases until the
 link ends.
@@ -121,7 +121,7 @@ very build, and stays in **Releases** until an admin removes it.
 
 ## An old release {#old-release}
 
-A linked server on a MoolaKata release published more than 12 months ago is still shown, with a
+A linked server on a release published more than 12 months ago is still shown, with a
 note here and in its household's window asking them to update: an old release goes without the
 fixes made since.
 

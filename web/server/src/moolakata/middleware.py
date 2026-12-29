@@ -233,7 +233,7 @@ class OriginCheck:
             expected = f"{scope.get('scheme', 'http')}://{host}"
             if not origin or origin != expected:
                 await _send_problem(
-                    403, "origin-refused", "This request did not come from MoolaKata's own page."
+                    403, "origin-refused", "This request did not come from this server's own page."
                 )(send)
                 return
         await self.app(scope, receive, send)
@@ -525,10 +525,10 @@ class Locked:
 
     ANSWERS: ClassVar[dict[str, tuple[str, bytes]]] = {
         "locked": (
-            "MoolaKata is locked: an admin enters the recovery phrase to open it.",
+            "This server is locked: an admin enters the recovery phrase to open it.",
             b"30",
         ),
-        "starting": ("MoolaKata is starting: ask again in a moment.", b"5"),
+        "starting": ("This server is starting: ask again in a moment.", b"5"),
     }
 
     OPEN = frozenset(

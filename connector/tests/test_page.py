@@ -111,7 +111,7 @@ def test_the_words_are_acknowledged_kept_with_a_checkbox_before_continuing(runni
 def test_the_welcome_makes_the_vault_from_three_words_typed_back(running):
     core, _, _ = running
     status, headers, text = call(running, "GET", "/")
-    assert status == 200 and "Welcome to MoolaKata Connector" in text
+    assert status == 200 and "Welcome to the Connector" in text
     assert "default-src 'none'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store" and headers["x-frame-options"] == "DENY"
     assert "<script" not in text
@@ -310,7 +310,7 @@ def test_a_pairing_code_that_leads_nowhere_is_refused_on_its_form(running, monke
         (pairing_code(a="https://127.0.0.1:9", f=fp, c="s"), "cannot be reached"),
         (
             pairing_code(a=f"https://127.0.0.1:{port}", f=fp, c="s", t=pin),
-            "does not answer as a MoolaKata server",
+            "does not answer as a server the connector pairs with",
         ),
     ]
     try:
@@ -352,7 +352,7 @@ def test_each_address_answers_as_the_vault_allows(running, caplog):
     assert status == 410 and "Back to its status" in text, "every other offer dropped"
     assert call(running, "POST", "/welcome", {})[0] == 303
     # Each action's form, each asking for the words.
-    for path, title in (("/lock", "Lock"), ("/pair", "Pair with MoolaKata"),
+    for path, title in (("/lock", "Lock"), ("/pair", "Pair with your server"),
                         ("/unpair", "Unpair"), ("/reset", "Reset the vault")):  # fmt: skip
         status, _, text = call(running, "GET", path)
         assert status == 200 and f"<h2>{title}</h2>" in text and 'name="words"' in text, path
@@ -426,7 +426,7 @@ def test_the_status_says_how_long_ago_and_how_the_connections_are(monkeypatch):
     assert counted(["ok", "failing"], locked=True) == "2, waiting for the unlock"
     text = page.status_rows({**base, "connections": {}})
     assert "c2f1 08aa 5e7d 91b3" in text and "not confirmed yet" in text
-    assert "2 min ago" in text and "MoolaKata is not answering" in text
+    assert "2 min ago" in text and "the server is not answering" in text
 
 
 def test_the_status_names_no_institution_connection_or_account(running, monkeypatch):

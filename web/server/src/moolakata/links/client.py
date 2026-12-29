@@ -205,7 +205,10 @@ def hello(srv, address: str, pins=None) -> dict:
     except net.httpx.HTTPError as e:
         raise _unreachable(address, e) from None
     if r.status_code != 200:
-        raise LinkError("not-moolakata", f"{address} does not answer as a MoolaKata server.")
+        raise LinkError(
+            "not-moolakata",
+            f"{address} does not answer as a linked server would: check the address.",
+        )
     return r.json()
 
 

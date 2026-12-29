@@ -1,6 +1,6 @@
 # Courier
 
-MoolaKata Courier is a service beside this server that makes its calls to the internet: it
+Courier is a service beside this server that makes its calls to the internet: it
 fetches prices, reads bitcoin wallets from the explorer or node, sends email, and downloads a
 linked server's release from GitHub. This server reaches nothing else but its linked servers,
 and takes back only plain answers it checks. Courier keeps the keys and passwords those calls

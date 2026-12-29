@@ -30,7 +30,7 @@ router = APIRouter(tags=["mcp"], include_in_schema=False)  # not part of the UI'
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 LIMIT = ratelimit.Window(60, 60)
 INSTRUCTIONS = (
-    "MoolaKata is a household's finances: accounts, holdings, transactions, portfolios, "
+    "This server holds a household's finances: accounts, holdings, transactions, portfolios, "
     "budgets, gifts, giving and taxes. Every tool reads; nothing can be changed here. Amounts "
     "are US dollars, as exact JSON numbers; dates are ISO 8601 (2026-10-14)."
 )
@@ -460,7 +460,7 @@ async def mcp_post(request: Request):
 
         out = await run_in_threadpool(_call, srv, w, params)
         return _answer(_result(id_, out))
-    return _answer(_error(id_, -32601, f"MoolaKata's MCP does not do {method!r}."))
+    return _answer(_error(id_, -32601, f"This MCP server does not do {method!r}."))
 
 
 @router.get("/mcp")

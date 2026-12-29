@@ -130,8 +130,8 @@ is chosen here when you add it, and everyone sees it: the household has one tree
 
 ## Payments {#payments-mode}
 
-How a payment day with no payment recorded reads. **Recorded here**: every payment is recorded in
-MoolaKata from the first one, so one not recorded 15 days after its day is missed; the Overview says
+How a payment day with no payment recorded reads. **Recorded here**: every payment is recorded
+here from the first one, so one not recorded 15 days after its day is missed; the Overview says
 how many and what is overdue, and the balance stays what it was. The days before the first payment
 recorded count as paid as scheduled. **Assumed as scheduled**: the payments are made
 elsewhere, so a day with none recorded counts as paid as the schedule says. **Automatic** is

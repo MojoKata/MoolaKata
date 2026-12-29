@@ -101,7 +101,9 @@ def test_after_a_restart_it_attaches_to_the_server_paired_with_and_no_other(tmp_
     assert again.server is None and len(moola.calls) == 2
     # Something else at the address, or nothing there: waited for, never a reason to stop.
     moola.hello = lambda: (404, {"detail": "Not Found"})
-    with pytest.raises(client.ServerError, match="does not answer as a MoolaKata server"):
+    with pytest.raises(
+        client.ServerError, match="does not answer as a server the connector pairs with"
+    ):
         again.tick()
 
     def down():
@@ -112,7 +114,7 @@ def test_after_a_restart_it_attaches_to_the_server_paired_with_and_no_other(tmp_
         again.tick()
     assert (e.value.code, str(e.value)) == (
         "server-unreachable",
-        f"MoolaKata at {ADDRESS} is not answering (ConnectionRefusedError); waiting for it",
+        f"The server at {ADDRESS} is not answering (ConnectionRefusedError); waiting for it",
     )
     # Not paired at all: a round does nothing.
     lone = Core(tmp_path / "lone", transport=moola)
@@ -280,7 +282,7 @@ def test_an_answer_not_sent_as_json_is_refused_as_not_moolakatas(tmp_path):
             client.hello(moola, ADDRESS)
         assert (e.value.code, str(e.value)) == (
             "not-moolakata",
-            f"{ADDRESS} does not answer as a MoolaKata server.",
+            f"{ADDRESS} does not answer as a server the connector pairs with: check the address.",
         )
         with pytest.raises(client.ServerError) as e:
             server.call("/connector/v1/report", {}, key=key)
@@ -354,7 +356,7 @@ def test_a_run_that_fails_asks_for_a_sign_in_or_keeps_new_credentials(tmp_path, 
         "waiting for credentials",
         "https://bank.example/s",
     )
-    assert "MoolaKata was not told of a sign-in; the report carries it" in caplog.text
+    assert "The server was not told of a sign-in; the report carries it" in caplog.text
     core._run(c)
     assert len(told) == 1, "the same address is not told twice"
     # No sign-in address either: just waiting.
@@ -399,7 +401,7 @@ def test_unpair_and_reset_reach_moolakata_after_a_restart_or_say_they_couldnt(tm
     core, phrase = paired(tmp_path / "d", moola)
     _, told = core.reset(phrase)
     assert not told and core.pairing is None
-    assert "MoolaKata was not told of the reset: [Errno 111] Connection refused" in caplog.text
+    assert "The server was not told of the reset: [Errno 111] Connection refused" in caplog.text
     # Paired, but its vault gone from the volume: nothing to mark for the next unlock.
     core, _ = paired(tmp_path / "e", moola)
     core.vault.path.unlink()

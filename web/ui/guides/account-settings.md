@@ -65,7 +65,7 @@ How the account is kept current: by imports (files and statements alike), or by 
 whether statements are expected. Files are OFX, QFX or CSV, imported from the Transactions tab; a
 CSV's columns are asked once per institution and remembered.
 
-## Sync using MoolaKata Connector {#sync-using-moolakata-connector}
+## Sync using the connector {#sync-using-the-connector}
 
 The connector fetches this account from its institution with one of your connections and
 imports what it fetches as an upload would; the sign-in stays yours. Only the account's owner
@@ -90,7 +90,7 @@ and loans; quarterly for 401(k)s, 403(b)s, 457(b)s, 529s and donor-advised funds
 accounts and other accounts kept by hand, watched wallets and physical assets. A statement is overdue once
 its period has passed and a grace after it (15 days monthly, 30 quarterly, 60 yearly): an alert
 names the one missing, and clears when it arrives, read or kept. Once three statements or imports
-have arrived, MoolaKata proposes the interval they arrive at when it differs; dismissed, it is not
+have arrived, this server proposes the interval they arrive at when it differs; dismissed, it is not
 proposed again once the settings are saved.
 
 ## Withdrawals allowed a month {#withdrawals-a-month}

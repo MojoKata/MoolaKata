@@ -394,7 +394,7 @@ The rulings the rest of the requirements apply.
     unless first or last, or first after a colon, a dot (·) or a chevron (›); a word that
     belongs to its verb is capitalized (*Sign In*, *Tick Off against Statement*); each part
     of a hyphenated word follows the rule but after a prefix (*Two-Step Sign-In*,
-    *Re-encrypt Now*); acronyms and names stay as written (*MoolaKata*, *IRA*). Words are
+    *Re-encrypt Now*); acronyms and names stay as written (*Schwab*, *IRA*). Words are
     changed to the case and no further: a header that reads as a phrase keeps its words. A list
     row's name is in the text's own weight and full color, standing out only from the row's
     other parts, which are dimmed, never competing with its card's heading; one style in the kit
@@ -409,3 +409,15 @@ The rulings the rest of the requirements apply.
     details (a college projection's first year of school counts from its beneficiary's birth
     year). A gift for a user is still never shown to that user, nor a gift plan they receive
     in (S7.8.5).
+15. **The product does not speak of itself.** No words the app shows name MoolaKata as a
+    speaker or a subject: a refusal, an alert's title and text, a status line, a notice, a
+    dialog, a pill, a tooltip, Activity's words, a guide and its examples, the connector's and
+    Courier's pages and what their commands print. Each says what acts (*this server*, *your
+    server*, *the connector*, *Courier*) or what it is: a release is *Version 1.6.0*, never the
+    name and the number. The name stays where it names the product as a thing: the browser
+    tab's title and the brand beside the logo, the welcome's **Welcome to MoolaKata**, a file,
+    command, image, package or repository name, an address, a protocol's field for a
+    program's name (an HTTP client's, an MCP server's), a file it writes for others that names
+    the program that made it (a TXF's, a Form 8949 CSV's first line, a tax summary's byline),
+    and each email's sender and subject, which starts *MoolaKata ·* (S19.7.3). A test reads
+    every such word and keeps each exception with its reason.

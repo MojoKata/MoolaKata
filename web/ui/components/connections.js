@@ -84,7 +84,7 @@ export function Connections() {
                 ? html`
                   <div>
                     <${StatePill} tone="info"
-                      why="Its credentials are sealed: MoolaKata holds them until the connector collects them at its next report."
+                      why="Its credentials are sealed: this server holds them until the connector collects them at its next report."
                     >sealed</${StatePill}></div>
                 `
                 : null}</div>${connectionState(c)}
@@ -376,7 +376,7 @@ function command(c) {
 }
 
 /**
- * Sync using MoolaKata Connector (S18.6.2), on an account's Settings tab, for its owner: which
+ * Sync using the connector (S18.6.2), on an account's Settings tab, for its owner: which
  * Connection keeps it current and which of its institution accounts this is, fields of the
  * account's draft.
  * @param {{ rec: import('../app/draft.js').Record }} p
@@ -420,7 +420,7 @@ export function SyncCard({ rec }) {
   const found = chosen ? accountsOf(chosen) : [];
   return html`
     <div style=${{ marginTop: '12px' }}>
-      <${SwitchRow} label="Sync using MoolaKata Connector" on=${on} onChange=${turn}
+      <${SwitchRow} label="Sync using the connector" on=${on} onChange=${turn}
         hint=${chosen ? `${chosen.label}${which ? ` · ${which}` : ''}` : null} />
       ${on
         ? html`

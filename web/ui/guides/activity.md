@@ -19,9 +19,9 @@ about none.
 
 ## Who
 
-The person who did it, or **System** for what MoolaKata does on its own: a scheduled task, a
+The person who did it, or **System** for what the server does on its own: a scheduled task, a
 wallet's sync, what a linked server did. What someone did through something else says so: *Jane,
-via MoolaKata Connector (Jane's Schwab login)* for a file the connector posted from her
+via the connector (Jane's Schwab login)* for a file the connector posted from her
 Connection, *Jane, via access token Claude* for a read by her token, *System, via the host* for a
 command run on the host.
 

@@ -85,9 +85,9 @@ AT_MOST = PREFIX + "A" * (settings.AVATAR_MAX - len(PREFIX))  # an image avatar 
         (
             "smtpFrom",
             "money@example",
-            "an email address, such as MoolaKata <money@example.com>",
+            "an email address, such as Doe Household <money@example.com>",
         ),
-        ("smtpFrom", 5, "an email address, such as MoolaKata <money@example.com>"),
+        ("smtpFrom", 5, "an email address, such as Doe Household <money@example.com>"),
         ("householdAvatar", "MK", "initials or an image"),
         ("householdAvatar", {"kind": "emoji"}, "initials or an image"),
         ("householdAvatar", {"kind": "initials", "initials": " "}, "one to three letters"),
@@ -223,7 +223,7 @@ def test_a_key_that_is_no_setting_is_refused_at_itself():
         ("smtpHost", " SMTP.Example.com ", "smtp.example.com"),
         ("smtpFrom", None, None),
         ("smtpFrom", "", None),
-        ("smtpFrom", " MoolaKata <money@example.com> ", "MoolaKata <money@example.com>"),
+        ("smtpFrom", " Doe Household <money@example.com> ", "Doe Household <money@example.com>"),
         ("signupDomains", [" @Example.COM "], ["example.com"]),
         # An empty entry among the ranges is passed over; a single address is its own range.
         (

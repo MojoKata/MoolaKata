@@ -168,8 +168,8 @@ tables, and Courier (20), which follows Connector; 15 is not a section:
     expired against the rest and the deleted receipts' files, the files no record names with **Remove** (S14.6), what
     expires each coming year by category, **Keep statements for** (years, empty for ever),
     each category's **Keep receipts for**, and **Prune**.
-18. **Connector** (S18): pairing with the MoolaKata Connector (**The connector reaches MoolaKata
-    at**, the address a pairing code carries, the public URL when empty, S18.4.1; **Pair**, whose
+18. **Connector** (S18): pairing with the MoolaKata Connector (**The connector reaches this
+    server at**, the address a pairing code carries, the public URL when empty, S18.4.1; **Pair**, whose
     code shows while it can be used: with no connector paired, until it expires, when none
     shows; a replacement code beside the connector paired now, which stays shown until the code
     pairs another; the connector's fingerprint, its version and the connector protocol it speaks, **Confirm** once

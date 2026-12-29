@@ -685,7 +685,7 @@ function AddSource({ close, sources }) {
               }</p>`
               : null
           }`
-          : html`<${Empty}>Every source MoolaKata ships is added</${Empty}>`}
+          : html`<${Empty}>Every source this release ships is added</${Empty}>`}
         <${FormError} error=${save.error} />
       </${Dialog}>
   `;
@@ -2075,7 +2075,7 @@ function Keys() {
               e.preventDefault();
               reencrypt.run().catch(() => {});
             }}>
-              <${Attention}>MoolaKata restarts at once, locked.</${Attention}>
+              <${Attention}>The server restarts at once, locked.</${Attention}>
               <${CopyChoices} copies=${copies} choices=${choices} set=${setChoices} />
               <${FormError} error=${reencrypt.error} />
               <div

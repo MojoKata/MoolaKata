@@ -274,9 +274,9 @@ def layout(page: Page, title: str, sub: str, body: str, host: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{e(title)} · MoolaKata Connector</title><link rel="stylesheet" href="/style.css">
+<title>{e(title)} · Connector</title><link rel="stylesheet" href="/style.css">
 </head><body><main class="auth"><div class="card">
-<div class="acct-row"><div class="logo">C</div><div><b class="brand">MoolaKata Connector</b>
+<div class="acct-row"><div class="logo">C</div><div><b class="brand">Connector</b>
 <div class="small dim">{e(shown)} · {e(VERSION)}</div></div></div>
 <h2>{e(title)}</h2>{f'<p class="small dim">{sub}</p>' if sub else ""}{body}
 </div></main></body></html>
@@ -343,9 +343,9 @@ def status_rows(st: dict) -> str:
             f'small">{e(st["fingerprint"] or "")}</span></div>'
         )
         answered = (
-            "· MoolaKata answered"
+            "· the server answered"
             if st["reachable"] and not st.get("lastError")
-            else "· MoolaKata is not answering"
+            else "· the server is not answering"
         )
         rows.append(
             '<div class="list-item"><span class="grow">Last report</span>'
@@ -368,9 +368,9 @@ def status_rows(st: dict) -> str:
         rows.append(f'<div class="list-item"><span class="grow">Connections</span>{e(count)}</div>')
     else:
         rows.append(
-            '<div class="list-item"><span class="grow">MoolaKata</span>not paired yet</div>'
-            '<p class="small dim">Pair it with the code Settings › Connector shows in '
-            "MoolaKata.</p>"
+            '<div class="list-item"><span class="grow">Paired with</span>no server yet</div>'
+            '<p class="small dim">Pair it with the code your server shows in '
+            "Settings › Connector.</p>"
         )
     return "".join(rows)
 
@@ -382,7 +382,7 @@ def actions(locked: bool) -> str:
         '<a class="btn" href="/unpair">Unpair…</a><span class="spacer"></span>'
         '<a class="btn danger" href="/reset">Reset…</a></div><p class="small dim">Each asks for '
         "the vault’s words. Sign-ins at institutions are never typed here: their owners seal "
-        "them in MoolaKata.</p>"
+        "them on your server.</p>"
     )
 
 
@@ -492,13 +492,13 @@ class Handler(BaseHTTPRequestHandler):
         core = self.page.core
         if not core.vault.exists():
             self.html(
-                "Welcome to MoolaKata Connector",
+                "Welcome to the Connector",
                 "This connector is new. Its vault will keep your household’s sign-ins at "
                 "institutions.",
                 notice(message) + '<p class="small">The vault opens only with <b>12 words</b>, '
                 "which you keep in the household’s password manager. Nothing keeps them for "
                 "you: the connector asks for them after every restart, and without them its "
-                'sign-ins are entered again.</p><p class="small dim">MoolaKata never sees them: '
+                'sign-ins are entered again.</p><p class="small dim">Your server never sees them: '
                 "this page is the connector’s own.</p>"
                 '<form method="post" action="/welcome"><button class="btn primary wide">Show my '
                 "words</button></form>",
@@ -508,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
         st = core.status()
         if st["locked"]:
             self.html(
-                "MoolaKata Connector is locked",
+                "The connector is locked",
                 "It started and fetches nothing until someone gives it the vault’s words.",
                 status_rows(st)
                 + notice(message)
@@ -521,7 +521,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         since = f"Unlocked since {_when(st['unlockedAt'])}. " if st.get("unlockedAt") else ""
         self.html(
-            "MoolaKata Connector",
+            "Connector",
             since + "It fetches on its schedule and reports every 5 minutes.",
             notice(message) + status_rows(st) + actions(False),
             status,
@@ -541,8 +541,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def form_pair(self, message: str | None = None, status: int = 200) -> None:
         self.html(
-            "Pair with MoolaKata",
-            "Settings › Connector › Pair in MoolaKata shows the code, good for 24 hours.",
+            "Pair with your server",
+            "Settings › Connector › Pair on your server shows the code, good for 24 hours.",
             notice(message) + '<form method="post" action="/pair"><label class="field">'
             '<span>Pairing code</span><input class="in" name="code" placeholder="mkp1.…" '
             'autocomplete="off" spellcheck="false" required><small>Pairing again replaces the '
@@ -572,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
             "Reset the vault",
             "New words, when the old ones may have been seen.",
             notice(message) + '<div class="notice bad">This deletes the vault: every sign-in '
-            "in it, and the pairing with MoolaKata. Pair again afterwards, and each sign-in is "
+            "in it, and the pairing with your server. Pair again afterwards, and each sign-in is "
             'entered again.</div><form method="post" action="/reset">'
             + words_field("The vault’s words, now")
             + '<label class="field"><span>Type RESET'
@@ -712,7 +712,7 @@ class Handler(BaseHTTPRequestHandler):
         if offer.reset:
             _, told = core.reset(" ".join(typed))
             log.info(
-                "a reset on its page made the vault %s, from %s; MoolaKata %s",
+                "a reset on its page made the vault %s, from %s; the server %s",
                 core.vault.fingerprint(),
                 self.client_address[0],
                 "was told" if told else "was not told: unpair it in Settings › Connector",
@@ -760,12 +760,12 @@ class Handler(BaseHTTPRequestHandler):
         log.info("paired on its page, from %s", self.client_address[0])
         self.html(
             "Paired",
-            "Compare this connector’s fingerprint with what Settings › Connector shows in "
-            "MoolaKata.",
+            "Compare this connector’s fingerprint with what Settings › Connector shows on "
+            "your server.",
             f'<div class="fingerprint">{e(fp)}</div><p class="small">If they match, '
-            "<b>Confirm</b> there, with your password. Until then MoolaKata hands it no sign-in "
+            "<b>Confirm</b> there, with your password. Until then your server hands it no sign-in "
             "and takes no file from it. If they differ, someone else answered the code: "
-            '<b>Unpair</b> in MoolaKata.</p><a class="btn primary wide" href="/">Done</a>',
+            '<b>Unpair</b> there.</p><a class="btn primary wide" href="/">Done</a>',
         )
 
     def post_unpair(self, form: dict) -> None:

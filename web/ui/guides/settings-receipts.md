@@ -16,7 +16,7 @@ The largest receipt that can be uploaded, 25 MB by default.
 
 ## Read receipts
 
-MoolaKata reads each receipt's date, total and merchant on this server, with RapidOCR, and suggests
+This server reads each receipt's date, total and merchant itself, with RapidOCR, and suggests
 the transaction it belongs to. Nothing leaves the server, and no outside service or download is
 involved. A PDF with text in it is read directly; a photo or scan is read by OCR. Turn it off on a
 host too small to run it: receipts still upload and can be filled in by hand. Turned back on, it

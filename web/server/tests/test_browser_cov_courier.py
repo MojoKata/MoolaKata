@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 # Its tests share one page and its dev server, one after another.
 pytestmark = [pytest.mark.browser, pytest.mark.xdist_group("cov_courier")]
 
-CARD = '.card:has(h3:has-text("MoolaKata Courier"))'
+CARD = '.card:has(h3:has-text("Courier"))'
 HOSTS = '.card:has(h3:text-is("Hosts It Reaches"))'
 NOW = "2026-12-28T18:00:00Z"
 BASE = {

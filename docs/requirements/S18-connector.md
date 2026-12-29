@@ -290,7 +290,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
       record (owner, driver, label, state, last run) and, after its first run, **the
       institution accounts the driver found**, by name and last four digits. Its credentials
       exist only in the connector's vault.
-   2. **An account's sync**: an account's settings carry **Sync using MoolaKata Connector**,
+   2. **An account's sync**: an account's settings carry **Sync using the connector**,
       offered once a connector is paired. Turning it on asks which Connection (one of the
       owner's, or **New connection…**) and which of its institution accounts this account
       is. Only the account's owner turns it on; an account shared with write can't be.
@@ -389,7 +389,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
    restart the drivers fetch again, and the import's idempotence drops what arrived before. A PDF is kept without reading (S1.3.3.6), or,
    where MoolaKata reads that kind, waits in the account's inbox for its owner to check:
    nothing read from a PDF is saved unchecked. Every post is recorded in Activity as the
-   Connection's owner's, through it: *Jane, via MoolaKata Connector (Jane's Schwab login)*
+   Connection's owner's, through it: *Jane, via the connector (Jane's Schwab login)*
    (S10.1.10.2).
 9. **The first drivers**, for the average cases. A driver pushes what it fetches from its
    institution; an institution with nothing to fetch from, such as UMB, is kept current by
@@ -459,7 +459,7 @@ ask it for anything. People give it its words on **its page**, which it serves i
        `MOOLAKATA_CONNECTOR_TLS_CERT` and `MOOLAKATA_CONNECTOR_TLS_KEY`. Its address, the
        first of those names with the port, goes in every report (`page`,
        `docs/connector/protocol.md`), and Settings › Connector links to it.
-    2. **The welcome**: with no vault, the page says **Welcome to MoolaKata Connector** and
+    2. **The welcome**: with no vault, the page says **Welcome to the Connector** and
        offers **Show my words**: a new key on every visit, held in memory only (an hour each,
        20 at most), shown as its 12 words with the vault's fingerprint, kept as a secret shown
        once is (S12.15.8.4): a checkbox, *I have kept them*, and **Continue**, off until it is
@@ -485,4 +485,6 @@ ask it for anything. People give it its words on **its page**, which it serves i
        only to itself, and one from another origin is refused; no answer is cached or framed;
        a form's body is at most 16 KB. Its stylesheet uses MoolaKata's color and type tokens,
        light and dark as the browser prefers, and a test fails when the two differ, so they
-       read as one product.
+       read as one product. Its words, and what its commands print, keep the app's rules (R3.15):
+       the server it is paired with is *your server* or *the server*, and the connector names
+       itself *the connector*, never with the product's name.

@@ -27,6 +27,6 @@ maker or an admin. One in use is **merged** into another by an admin instead: ev
 under it moves across. Every change shows in Activity, for everyone.
 
 A few shipped categories, _Gifts_, _Giving_, _Cash_, _Fees and charges_ and the loan payments',
-are counted by MoolaKata's own rules: they can be renamed, but keep their kind and stay.
+are counted by this server's own rules: they can be renamed, but keep their kind and stay.
 
 How long receipts in each category are kept is set in Settings › Storage.
