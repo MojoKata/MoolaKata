@@ -185,6 +185,18 @@ def admins(pair):
     cb.close()
 
 
+@pytest.fixture
+def one_day(monkeypatch):
+    """The clock running from noon UTC today, so a test's exchanges all fall on one day: a
+    copy's documents are worked out again when the day turns (S11.4), and one that reads the
+    day is sent again, which a test that counts what is sent would read as a change. Asked
+    for before the servers, so their sessions begin on this clock."""
+    real = clock._read
+    started = real()
+    noon = started.replace(hour=12, minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(clock, "_read", lambda: noon + (real() - started))
+
+
 def links_of(c):
     return c.get("/ui/api/settings/links").json()
 
@@ -565,7 +577,7 @@ def docs_in(srv, link_id):
     return items, docs
 
 
-def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(admins):
+def test_a_shared_account_reaches_the_people_it_names_as_its_screens_show_it(one_day, admins):
     a, b, ca, cb, _ = admins
     make_user(b, "bart")
     make_user(b, "dave")
