@@ -20,7 +20,7 @@ SRC = paths.ROOT / "web" / "server" / "src" / "moolakata"
 WRITES = {
     "moolakata.ui.deps._resolve": "a session ended, rotated or touched once a minute (S13.7.1)",
     "moolakata.ui.linked._note_viewed": "who viewed linked data, once an hour (S11.8)",
-    "moolakata.ui.settings.written_email": "a written email opened is recorded (S10.2)",
+    "moolakata.ui.settings.opened_email": "a kept email opened is recorded (S10.2)",
     "moolakata.links.keys.signing_key": "the link key, made the first time it is needed (S11.1.3)",
 }
 

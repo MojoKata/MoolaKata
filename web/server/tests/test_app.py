@@ -7,7 +7,7 @@ import time
 from collections import deque
 
 import pytest
-from browser import choose
+from browser import RESET_RETRIES, choose
 from devapp import (
     LOAD_FAILED,
     api_items,
@@ -513,9 +513,13 @@ def test_the_user_tile_opens_profile_where_sign_out_is(page):
 
 def last_mail_link(admin) -> str:
     """The link in the newest kept email (no SMTP host, S19.7.3.4), opened as an admin."""
-    outbox = admin.request.get(admin.base + "/ui/api/settings/email").json()["outbox"]
+    outbox = admin.request.get(
+        admin.base + "/ui/api/settings/email", max_retries=RESET_RETRIES
+    ).json()["outbox"]
     newest = next(m for m in outbox if m["state"] == "kept")
-    text = admin.request.get(admin.base + f"/ui/api/settings/email/outbox/{newest['id']}")
+    text = admin.request.get(
+        admin.base + f"/ui/api/settings/email/outbox/{newest['id']}", max_retries=RESET_RETRIES
+    )
     return re.search(r"https://\S+", text.json()["text"]).group(0)
 
 
