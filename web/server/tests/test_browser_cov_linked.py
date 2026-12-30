@@ -6,7 +6,7 @@ shared budget's tabs and months; and its Lock Now."""
 import re
 
 import pytest
-from browser import choose, months_back, pass_on
+from browser import RESET_RETRIES, choose, months_back, pass_on
 from devapp import api_items, visit
 from playwright.sync_api import expect
 
@@ -290,7 +290,7 @@ def test_its_documents_are_listed_by_kind_each_named_by_what_holds_it(page, link
     expect(statement).to_contain_text("Joint checking")
     certificate = cards.filter(has=page.locator("h3", has_text="Certificate"))
     expect(certificate.locator("a.list-item")).to_contain_text("filed")
-    got = page.request.get(page.base + kroger.get_attribute("href"))
+    got = page.request.get(page.base + kroger.get_attribute("href"), max_retries=RESET_RETRIES)
     assert got.ok and got.headers["content-type"] == "image/png"
     assert page.problems == []
 

@@ -147,6 +147,12 @@ KNOWN: dict[tuple[str, str], str] = {
     ("Account", "/ui/api/settings/connector"): (
         "S16.2: the connector's page names the accounts each connection keeps current"
     ),
+    # A plan keeps naming a linked reader its server has since dropped (here Candace, gone from
+    # the directory the household's link takes): shown to its givers as a former user (R3.14).
+    **{
+        ("User", f"/ui/api/gift-plans{tail}"): "R3.14, S7.8.5: a plan keeps its former readers"
+        for tail in ("", "/{plan_id}")
+    },
     ("TaxBook", "/ui/api/tax-books"): (
         "S8.14.1: a filer named on a book sees it, its year and filers, to accept it"
     ),
