@@ -158,7 +158,7 @@
          key, with the salt, under a label for what the file is: `moolakata link file`,
          `moolakata link change`, or `moolakata link inbox entry` for a change as the inbox
          keeps it (S11.9.1); a household's own document, under the documents key, takes
-         `moolakata receipt`, a label that stays as it is. Every file therefore has its own key. A file a source sends
+         `moolakata document`, a fixed label (S15.3.2.2). Every file therefore has its own key. A file a source sends
          takes its one-time key, salt and nonce prefix from a sealing secret of the source's
          (derived from its link key for this alone), the copy's key, the direction, the file's
          id and the SHA-256 of its bytes, each field length-prefixed, so it is sealed the same

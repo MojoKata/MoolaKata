@@ -32,7 +32,7 @@ TAG = 16
 HEADER = len(MAGIC) + 32 + 32 + 7 + 4
 # The label a stored document is sealed under (S15.3.2): fixed, so every file written opens in
 # every later version, whatever the files are called.
-DOCUMENT = "moolakata receipt"
+DOCUMENT = "moolakata document"
 
 
 class FileError(ValueError):
