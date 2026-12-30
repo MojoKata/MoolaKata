@@ -6,7 +6,7 @@ shared budget's tabs and months; and its Lock Now."""
 import re
 
 import pytest
-from browser import choose, months_back
+from browser import choose, months_back, pass_on
 from devapp import api_items, visit
 from playwright.sync_api import expect
 
@@ -347,4 +347,56 @@ def test_a_gift_plans_linked_reader_is_named_with_what_the_plan_includes(page):
     expect(receipts).to_have_attribute("aria-checked", "true")
     documents = readers.get_by_role("switch", name="Include documents")
     expect(documents).to_have_attribute("aria-checked", "false")
+    assert page.problems == []
+
+
+def test_a_document_on_a_gift_or_a_donation_names_it_and_none_at_all_says_so(page, link):
+    """S12.10, S11.5.1: a document that came with a gift plan names the gift of the plan it is
+    on, one with a giving plan the donation; with no document at all the screen says none
+    came. The copy's answers are changed in the page."""
+    plans = {"GfPln_x": ("gift-plan", "Lisa's birthday"), "GvPln_x": ("giving-plan", "Giving")}
+    on = {"GfPln_x": ("giftId", "Gift_x", "Toy Barn"), "GvPln_x": ("donationId", "Dnatn_x",
+                                                                  "Food Bank")}  # fmt: skip
+    files: dict = {"empty": False}
+
+    def items(route):
+        got = pass_on(route)
+        body = got.json()
+        row = body["items"][0]
+        body["items"] += [{**row, "id": i, "kind": k, "name": n} for i, (k, n) in plans.items()]
+        route.fulfill(response=got, json=body)
+
+    def listed(route):
+        got = pass_on(route)
+        body = got.json()
+        if files["empty"]:
+            body["items"] = []
+        else:
+            body["items"] += [
+                {"id": f"Docmt_{key}", "itemId": i, "contentType": "image/png", "length": 1,
+                 "thumbnail": None, "arrived": False,
+                 "meta": {"kind": "receipt", "payee": payee, key: record}}
+                for i, (key, record, payee) in on.items()
+            ]  # fmt: skip
+        route.fulfill(response=got, json=body)
+
+    opened(page, link)
+    page.route(re.compile(rf"/ui/api/linked/{link}/items(\?|$)"), items)
+    page.route(re.compile(rf"/ui/api/linked/{link}/files(\?|$)"), listed)
+    try:
+        visit(page, f"/ui/linked/{link}/documents")
+        receipts = page.locator(".content .card", has=page.locator("h3", has_text="Receipt"))
+        expect(receipts.locator(".list-item", has_text="Toy Barn")).to_contain_text(
+            "a gift of Lisa's birthday"
+        )
+        expect(receipts.locator(".list-item", has_text="Food Bank")).to_contain_text(
+            "a donation of Giving"
+        )
+        files["empty"] = True
+        visit(page, f"/ui/linked/{link}/documents")
+        expect(page.locator(".content")).to_contain_text(
+            "No documents came with what is shared with you"
+        )
+    finally:
+        page.unroute_all(behavior="ignoreErrors")
     assert page.problems == []
