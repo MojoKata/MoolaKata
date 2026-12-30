@@ -1,24 +1,41 @@
 """The documents' files a change sends (requirements S11.5.1, link-protocol.md §4.4): an account's
-documents, a tax book's document files and a gift's documents, each only while its share includes
-documents, found by `changeSeq` as records are (schema.md §8.6) and read a chunk at a time in
-order of date then id, so a part holds no more of them than it sends.
+documents (its own, its transactions', its items' and its 529 expenses'), a tax book's document
+files, a gift plan's gifts' and a giving plan's donations', each only while its share ticks the
+document's kind (Include receipts for a receipt, Include documents for any other kind), and a
+filed document shared, with no tick (S9.10); found by `changeSeq` as records are (schema.md
+§8.6) and read a chunk at a time in order of date then id, so a part holds no more of them than
+it sends.
 
-A file crosses with what was read from it (`meta`): a document's date, amount, payee, text, its
-public tags (never a private one, S9.6.1) and the transaction it is attached to; a tax book
-document's date, form and issuer (as its payee) and text. Never its type: the receiver finds
-that from its bytes (S11.9.6.5)."""
+A file crosses with its kind and what was read from it (`meta`): a document's date, amount,
+payee, text, its public tags (never a private one, S9.6.1) and what it is attached to (the
+transaction, gift or donation); a tax book document's date, form and issuer (as its payee) and
+text. Never its type: the receiver finds that from its bytes (S11.9.6.5)."""
 
 import base64
 from collections.abc import Iterator
 
-from sqlalchemy import Text, and_, cast, false, func, literal, or_, select, true, tuple_, union_all
+from sqlalchemy import (
+    Text,
+    and_,
+    cast,
+    false,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+    tuple_,
+    union_all,
+)
 
 from ..store.data_version import STAMP
 from ..store.sortings import ordered
 from ..store.tables import metadata
 from .records import CHUNK, STREAM
 
-KINDS = ("account", "tax-book", "gift-plan")
+KINDS = ("account", "tax-book", "gift-plan", "giving-plan", "document")
+# What a file's `meta` names its item's record by: the transaction, gift or donation it is on.
+ON = {"account": "transactionId", "gift-plan": "giftId", "giving-plan": "donationId"}
 
 
 def T(name: str):
@@ -27,8 +44,8 @@ def T(name: str):
 
 def _reach(kind: str, live: bool = True):
     """The documents an item of `kind` holds, with the item, the `changeSeq` of the row that
-    reaches it, and, for an account, the transaction it is attached to; `live` alone, or every
-    row that ever reached one, deleted ones too."""
+    reaches it, and the record of the item it is attached to (`txn`: a transaction, a gift, a
+    donation); `live` alone, or every row that ever reached one, deleted ones too."""
     link, txn = T("DocumentLink"), T("Transaction")
 
     def alive(*ts):
@@ -55,7 +72,50 @@ def _reach(kind: str, live: bool = True):
             link.c.createdAt,
             link.c.id,
         ).where(link.c.kind == "account", alive(link))
-        return union_all(by_txn, own)
+        # A physical-asset item's photos and papers, a 529 expense's receipt: the account's too.
+        held = [
+            select(
+                link.c.documentId,
+                t.c.accountId,
+                link.c[STAMP],
+                literal(None, Text),
+                link.c.createdAt,
+                link.c.id,
+            )
+            .select_from(link.join(t, t.c.id == link.c.itemId))
+            .where(link.c.kind == k, alive(link, t))
+            for k, t in (("item", T("Item")), ("expense", T("QualifiedExpense")))
+        ]
+        return union_all(by_txn, own, *held)
+    if kind == "document":
+        r = T("Document")
+        return select(
+            r.c.id.label("rid"),
+            r.c.id.label("item"),
+            r.c[STAMP].label("seq"),
+            literal(None, Text).label("txn"),
+            r.c.createdAt.label("createdAt"),
+            r.c.id.label("id"),
+        ).where(alive(r))
+    if kind == "giving-plan":
+        d, plan = T("Donation"), T("GivingPlan")
+        year = func.strftime("%Y", d.c.date)
+        return (
+            select(
+                link.c.documentId.label("rid"),
+                plan.c.id.label("item"),
+                link.c[STAMP].label("seq"),
+                link.c.itemId.label("txn"),
+                link.c.createdAt.label("createdAt"),
+                link.c.id.label("id"),
+            )
+            .select_from(
+                link.join(d, d.c.id == link.c.itemId).join(
+                    plan, (plan.c.ownerId == d.c.ownerId) & (cast(plan.c.year, Text) == year)
+                )
+            )
+            .where(link.c.kind == "donation", alive(link, d, plan))
+        )
     if kind == "tax-book":
         d = T("TaxDocument")
         return select(
@@ -72,7 +132,7 @@ def _reach(kind: str, live: bool = True):
             link.c.documentId.label("rid"),
             gift.c.planId.label("item"),
             link.c[STAMP].label("seq"),
-            literal(None, Text).label("txn"),
+            link.c.itemId.label("txn"),
             link.c.createdAt.label("createdAt"),
             link.c.id.label("id"),
         )
@@ -82,13 +142,23 @@ def _reach(kind: str, live: bool = True):
 
 
 def _ticked(items, ids: list[str]) -> dict[str, list[str]]:
-    """The items among `ids` whose shares include receipts, by kind."""
+    """The items among `ids` whose shares send any of their documents, by kind."""
     out: dict[str, list[str]] = {}
     for i in ids:
         it = items.get(i)
-        if it is not None and it.kind in KINDS and it.includeReceipts:
+        if it is not None and it.kind in KINDS and it.sends_files:
             out.setdefault(it.kind, []).append(i)
     return out
+
+
+def _of_ticked_kind(items, ids: list[str], item, r):
+    """A document goes with an item only when the item's share ticks its kind (S11.5.1)."""
+    receipts = [i for i in ids if items[i].ticks[0]]
+    others = [i for i in ids if items[i].ticks[1]]
+    return or_(
+        and_(r.c.kind == "receipt", item.in_(receipts)),
+        and_(r.c.kind != "receipt", item.in_(others)),
+    )
 
 
 def _tags_since(since: int):
@@ -123,7 +193,7 @@ def due_query(items, whole: list[str], changed: list[str], since: int | None, up
             .group_by(reach.c.rid, reach.c.item)
             .subquery()
         )
-        # The link made first names its transaction (docs/schema.md §9).
+        # The link made first names its transaction, gift or donation (docs/schema.md §9).
         txn = (
             ordered(
                 select(reach.c.txn).where(reach.c.rid == per.c.rid, reach.c.item == per.c.item),
@@ -133,7 +203,7 @@ def due_query(items, whole: list[str], changed: list[str], since: int | None, up
             )
             .limit(1)
             .scalar_subquery()
-            if kind == "account"
+            if kind in ON
             else literal(None, Text)
         )
         fresh = (r.c[STAMP] > since) | (per.c.seq > since) | _tags_since(since)
@@ -156,6 +226,7 @@ def due_query(items, whole: list[str], changed: list[str], since: int | None, up
                 r.c.filePrunedAt.is_(None),
                 r.c[STAMP] <= up_to,
                 or_(*terms),
+                _of_ticked_kind(items, w + c, per.c.item, r),
             )
         )
     if not parts:
@@ -232,8 +303,8 @@ def _thumbnail(raw) -> str | None:
 
 
 def entry(m, tags: list[str], s, thumbnails: bool = True) -> dict:
-    """One file as it crosses: its id, item, length and hash, its thumbnail, and what was read
-    from it (`meta`), by its item's kind."""
+    """One file as it crosses: its id, item, length and hash, its thumbnail, and its kind and
+    what was read from it (`meta`), by its item's kind."""
     kind = m["_kind"]
     date = m["date"].isoformat() if m["date"] else None
     if kind == "tax-book":
@@ -248,16 +319,18 @@ def entry(m, tags: list[str], s, thumbnails: bool = True) -> dict:
             ).limit(1)
         ).first()
         payee = " · ".join(x for x in (named or ()) if x)
-        meta = {"date": date, "payee": payee, "text": m["text"]}
+        meta = {"kind": m["kind"], "date": date, "payee": payee, "text": m["text"]}
     else:
         meta = {
+            "kind": m["kind"],
             "date": date,
             "amount": str(m["amount"]) if m["amount"] is not None else None,
             "payee": m["payee"],
             "text": m["text"],
             "tags": tags,
-            "transactionId": m["_txn"],
         }
+        if kind in ON:
+            meta[ON[kind]] = m["_txn"]
     return {
         "id": m["id"],
         "itemId": m["_i"],
@@ -276,9 +349,9 @@ STORED = "_stored"
 
 def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
     """The files sent for the items that they no longer send (S11.5.1, S14.10.6): a document
-    unlinked, deleted or pruned since `from`, one whose share stopped including receipts, and
-    every file of an item no longer shared, so the receiving server, which knows a file only by
-    its id, deletes it too. `sent`: by item, the files the peer has of it."""
+    unlinked, deleted or pruned since `from`, one whose kind its share no longer ticks, and every
+    file of an item no longer shared, so the receiving server, which knows a file only by its id,
+    deletes it too. `sent`: by item, the files the peer has of it."""
     since = since or 0
     out: set[str] = set()
     r = T("Document")
@@ -286,7 +359,7 @@ def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
         it = items.get(item)
         if not ids:
             continue
-        if it is None or not it.includeReceipts or it.kind not in KINDS:
+        if it is None or not it.sends_files or it.kind not in KINDS:
             out |= ids
             continue
         ever = _reach(it.kind, live=False).subquery()
@@ -297,6 +370,10 @@ def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
                 )
             )
         ) | set(s.scalars(select(r.c.id).where(r.c.id.in_(ids), r.c[STAMP] > since)))
+        if not all(it.ticks):
+            # One tick of two: every file it sent is checked, as a tick taken off sends no
+            # change of its own.
+            touched = set(ids)
         if not touched:
             continue
         live = _reach(it.kind).subquery()
@@ -309,6 +386,7 @@ def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
                     live.c.rid.in_(touched),
                     r.c.deleted == false(),
                     r.c.filePrunedAt.is_(None),
+                    _of_ticked_kind(items, [item], live.c.item, r),
                 )
             ).scalars()
         )
@@ -318,7 +396,7 @@ def gone(s, items, sent: dict[str, set[str]], since: int | None) -> list[str]:
 
 def allowed(s, items, document_id: str) -> bool:
     """Whether a share to the link includes this document: a live one, not pruned, of an item
-    whose share includes receipts."""
+    whose share ticks its kind, or a filed document shared itself (S11.5.1)."""
     r = T("Document")
     for kind, ids in _ticked(items, list(items)).items():
         live = _reach(kind).subquery()
@@ -330,6 +408,7 @@ def allowed(s, items, document_id: str) -> bool:
                 live.c.item.in_(ids),
                 r.c.deleted == false(),
                 r.c.filePrunedAt.is_(None),
+                _of_ticked_kind(items, ids, live.c.item, r),
             )
             .limit(1)
         ).first()

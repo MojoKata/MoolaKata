@@ -23,7 +23,7 @@ from ..store.sortings import ordered, sort_key
 from ..store.tables.shares import CLASSES
 from . import changes, keys
 
-# The seven shareable kinds (S10.3), each of which may go to named people on a linked server,
+# The eight shareable kinds (S10.3), each of which may go to named people on a linked server,
 # and gift plans, which go to the linked readers they name (S7.8.5).
 KINDS = (
     "account",
@@ -34,6 +34,7 @@ KINDS = (
     "tax-book",
     "projection",
     "person",
+    "document",
 )
 
 
@@ -46,6 +47,29 @@ class Item:
     sharedAt: str
     viewers: set[str] = field(default_factory=set)  # the peer's user ids
     includeReceipts: bool = False
+    includeDocuments: bool = False
+
+    @property
+    def ticks(self) -> tuple[bool, bool]:
+        """What it sends of the documents its screens name, by their kind (S11.5.1): its
+        receipts, and every other kind. A filed document shared is sent file and all, with no
+        tick (S9.10)."""
+        if self.kind == "document":
+            return True, True
+        return self.includeReceipts, self.includeDocuments
+
+    @property
+    def sends_files(self) -> bool:
+        return any(self.ticks)
+
+    @property
+    def ticked(self) -> str:
+        """Its ticks as the change records them sent: `R`, `D`, both, or none."""
+        return "R" * self.ticks[0] + "D" * self.ticks[1]
+
+    def sends(self, kind: str | None) -> bool:
+        """Whether a document of this kind goes with it."""
+        return self.ticks[0] if kind == "receipt" else self.ticks[1]
 
 
 def _req(srv):
@@ -114,13 +138,14 @@ def shared_items(srv, link_id: str) -> tuple[dict[str, Item], dict[str, User]]:
                 Item(
                     g.targetId,
                     g.kind,
-                    obj.name,
+                    obj.fileName if g.kind == "document" else obj.name,
                     owner.displayName,
                     g.createdAt.isoformat(),
                 ),
             )
             it.viewers.add(people[g.userId].remoteId)
             it.includeReceipts = it.includeReceipts or g.includeReceipts
+            it.includeDocuments = it.includeDocuments or g.includeDocuments
         _plans_read(s, people, out)
         return out, people
 
@@ -159,6 +184,7 @@ def _plans_read(s, people: dict[str, User], out: dict[str, Item]) -> None:
         )
         it.viewers.add(people[r.userId].remoteId)
         it.includeReceipts = x.plan.includeReceipts
+        it.includeDocuments = x.plan.includeDocuments
 
 
 def _paths(srv, it: Item) -> list[tuple[str, callable]]:
@@ -306,11 +332,11 @@ def doc_keys(srv, link_id: str, items: dict[str, Item]) -> dict[tuple[str, str, 
 
     def doc(it: Item, viewer: str, fn):
         got = _api_doc(fn(caller(viewer)))
-        if it.includeReceipts:
+        if all(it.ticks):
             return got
         if it.kind == "gift-plan":
-            return _without_documents(got)
-        return _without_files(got) if it.kind == "tax-book" else got
+            return _without_documents(got, it)
+        return _without_files(got, it) if it.kind == "tax-book" else got
 
     for it in items.values():
         for viewer in sorted(it.viewers):
@@ -391,37 +417,45 @@ def work_out(srv, link_id: str) -> tuple[dict[str, Item], dict[tuple[str, str, s
             docs[key] = fn()
         except Problem:
             continue  # this person can't read this part: it isn't sent
-    for it in items.values():
-        if it.kind == "account" and it.includeReceipts:
-            for f in document_files(srv, it.id):
-                docs[(it.id, f"file:{f['id']}", "")] = f
-        if it.kind == "tax-book" and it.includeReceipts:
-            for f in tax_document_files(srv, it.id):
-                docs[(it.id, f"file:{f['id']}", "")] = f
+    from . import files
+
+    # Every file their shares send, each kind by its own tick (S11.5.1), as a change sends
+    # them whole.
+    with srv.db.read(unscoped="links.serve: work out files") as s:
+        for f in files.due(s, items, sorted(items), [], 0, 2**62, None):
+            f.pop(files.STORED)
+            docs[(f["itemId"], f"file:{f['id']}", "")] = f
     return items, docs
 
 
-def _without_documents(doc):
-    """A gift's documents (their names, notes and links) stay home without Include receipts
-    (S11.5.1); a row with none (a plan's year) crosses as it is."""
+def _without_documents(doc, it: Item):
+    """A gift's documents (their names, notes and links) stay home without the tick for their
+    kind (S11.5.1): Include receipts for a receipt, Include documents for any other. A row
+    with none (a plan's year) crosses as it is."""
     if isinstance(doc, dict) and isinstance(doc.get("items"), list):
         return {
             **doc,
-            "items": [{**g, "documents": []} if "documents" in g else g for g in doc["items"]],
+            "items": [
+                {**g, "documents": [d for d in g["documents"] if it.sends(d.get("kind"))]}
+                if "documents" in g
+                else g
+                for g in doc["items"]
+            ],
         }
     return doc
 
 
-def _without_files(doc):
-    """A tax book's documents without Include receipts (S11.5.1): each still listed, its file
-    and file name staying home."""
+def _without_files(doc, it: Item):
+    """A tax book's documents whose file's kind its share does not tick (S11.5.1): each still
+    listed, its file, its name and its kind staying home."""
     if isinstance(doc, list):
-        return [_without_files(x) for x in doc]
+        return [_without_files(x, it) for x in doc]
     if not isinstance(doc, dict):
         return doc
-    out = {k: _without_files(v) for k, v in doc.items()}
-    if "documentId" in out and "fileName" in out:
+    out = {k: _without_files(v, it) for k, v in doc.items()}
+    if "documentId" in out and "fileName" in out and not it.sends(out.get("fileKind")):
         out["documentId"] = out["fileName"] = None
+        out["fileKind"] = None
     return out
 
 

@@ -529,7 +529,7 @@ def test_an_admin_leaves_the_admins_while_another_stays(admin_client, server):
 def test_a_users_groups_are_groups_here(admin_client, server):
     u = make_user(server, "cal")
     r = change(admin_client, "User", _row(admin_client, u.id),
-               groupIds={"add": ["Group_00000000000000000000000000"], "remove": []})  # fmt: skip
+               groupIds={"add": ["Group_00000000000000000000000001"], "remove": []})  # fmt: skip
     save_refused(r, 422, "groupIds", "group-unknown", "Must be existing groups.")
 
 
@@ -564,7 +564,7 @@ def test_reactivation_tells_the_user_by_email(admin_client, server):
 def test_a_user_or_group_that_isnt_here_is_not_found(admin_client):
     nobody = "User_00000000000000000000000000"
     problem(admin_client.post(f"/ui/api/users/{nobody}/invitation"), 404, "not-found", "Not found")
-    r = change(admin_client, "Group", {"id": "Group_00000000000000000000000000", "version": 1},
+    r = change(admin_client, "Group", {"id": "Group_00000000000000000000000001", "version": 1},
                name="Gone")  # fmt: skip
     assert r.status_code == 404 and r.json()["errors"][0]["code"] == "not-found"
 

@@ -8,9 +8,11 @@ once, with what is known about them in the database.
 - Thumbnails are made on upload, kept in the (encrypted) database: Pillow for images with
   their EXIF orientation applied, pypdfium2 for a PDF's first page. Images over 40 million
   pixels are refused before they are decoded.
-- Who can see a document follows what it is attached to (S9.6): its owner always, and whoever
-  can see any one of the things it is kept with, as each kind's own sharing says. An
-  unattached document is its owner's alone (the inbox).
+- Who can see a document follows what it is attached to and its own shares (S9.6): its owner
+  always, whoever can see any one of the things it is kept with, as each kind's own sharing
+  says, and whoever it is shared with. An unattached document with no shares is its owner's
+  alone: the inbox, or filed (S9.10).
+- Each has a kind (S9.9); only a receipt is read for its fields and lines (S9.8).
 - A document is deleted only by its owner, and only while nothing links to it. Its file stays
   while any live document names it: a deleted one doesn't keep it from file pruning (S9.7,
   S14.10.5).
@@ -39,7 +41,7 @@ from ..store import scoping
 from ..store.entities.accounts import Account, Transaction
 from ..store.entities.assets import Item
 from ..store.entities.documents import Document, DocumentLink
-from ..store.entities.education import QualifiedExpense
+from ..store.entities.education import Person, QualifiedExpense
 from ..store.rows import by_key
 from ..store.sortings import ordered
 from .ocr import MAX_PIXELS
@@ -238,8 +240,12 @@ def prepared(server, owner_id: str, name: str, data: bytes) -> Iterator[Prepared
         yield Prepared(name, media, len(data), digest, file_id, thumb)
 
 
-def record(s: Session, server, owner_id: str, p: Prepared) -> Stored:
-    """The document's row, in the caller's transaction: quick, its file already written."""
+def record(
+    s: Session, server, owner_id: str, p: Prepared, *, kind: str = "receipt", filed: bool = False
+) -> Stored:
+    """The document's row, in the caller's transaction: quick, its file already written. A
+    receipt is queued to be read; any other kind too, its kind guessed from its text when it is
+    *other* (S9.9.1); a file its owner has already is given back as it is."""
     mine = s.scalars(
         select(Document).where(
             Document.sha256 == p.digest,
@@ -262,6 +268,8 @@ def record(s: Session, server, owner_id: str, p: Prepared) -> Stored:
         sha256=p.digest,
         fileId=p.fileId,
         thumbnail=p.thumbnail,
+        kind=kind,
+        filed=filed,
         readStatus="waiting" if settings.get(s, "readReceipts") else "off",
     )
     s.add(r)
@@ -329,6 +337,7 @@ def _kept(column, documents):
     for kind, entity in (
         ("transaction", Transaction),
         ("account", Account),
+        ("person", Person),
         ("item", Item),
         ("expense", QualifiedExpense),
         ("gift", Gift),
@@ -357,15 +366,18 @@ def kept_with(s: Session, document_id: str) -> int:
 
 
 def in_inbox(s: Session, user_id: str) -> int:
-    """How many documents are in the user's inbox (S9.3): their own, kept with nothing, whoever
-    reads what it would be kept with, and on no tax document they read; read in the user's
+    """How many documents are in the user's inbox (S9.3): their own, not filed (S9.10), kept
+    with nothing, whoever reads what it would be kept with, and on no tax document they read;
+    read in the user's
     session. The Documents list's Inbox, the Dashboard's line and the navigation's badge
     (S12.1.1.1) count the same."""
     from ..store.entities.taxes import TaxDocument
 
     mine = set(
         s.scalars(
-            select(Document.id).where(Document.ownerId == user_id, Document.deleted == false())
+            select(Document.id).where(
+                Document.ownerId == user_id, Document.deleted == false(), Document.filed == false()
+            )
         )
     )
     if not mine:
@@ -425,6 +437,7 @@ def visible(s: Session, user_id: str) -> list[tuple[Document, access.Perms]]:
 TARGETS = {
     "transaction": "Txn",
     "account": "Acct",
+    "person": "Persn",
     "item": "Item",
     "expense": "QExpn",
     "gift": "Gift",
@@ -448,6 +461,7 @@ def target(s: Session, user_id: str, kind: str, item_id: str) -> access.Perms | 
     entity = {
         "transaction": Transaction,
         "account": Account,
+        "person": Person,
         "item": Item,
         "expense": QualifiedExpense,
         "gift": Gift,
@@ -484,8 +498,9 @@ def unlink(s: Session, user_id: str, ln: DocumentLink) -> None:
 
 
 def attach_account(s: Session, user_id: str, r: Document, account_id: str) -> None:
-    """A statement kept as a document on its account (S1.3.3)."""
+    """A statement kept as a document on its account (S1.3.3): of kind statement (S9.9)."""
     access.account(s, user_id, account_id, "write")
+    r.kind = "statement"
     if by_key(s, DocumentLink, documentId=r.id, kind="account", itemId=account_id) is None:
         s.add(
             DocumentLink(

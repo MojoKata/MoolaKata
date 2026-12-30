@@ -19,11 +19,12 @@ lines (S9.8).
          set to **Everyone** (S10.1.8) at Read: who sees the documents, as their shares
          (S9.6). A receipt put in the inbox is shared the same way.
 
-      An upload into a record's **Documents** card (an account's, a person's, a loan's) or
-      into what a dialog attaches (a gift's, a donation's, an item's, a 529 expense's, a tax
-      document's) asks only **Receipt(s)?**: the record decides who sees it (S9.6). A file a
-      statement import or the connector brings is a statement, attached to its account
-      (S1.3.3, S18.8), and asks nothing.
+      An upload into a record's **Documents** card (an account's, a person's, a loan's) asks
+      only **Receipt(s)?**: the record decides who sees it (S9.6). A file a dialog attaches
+      asks nothing, its kind the dialog's: a gift's, a donation's and a 529 expense's file is
+      a receipt; a physical-asset item's photos and papers have their kind guessed (S9.9.1); a
+      tax document's file is a tax form. A file a statement import or the connector brings is
+      a statement, attached to its account (S1.3.3, S18.8), and asks nothing.
 2. **Stored on disk**, not in the database, under the data directory as
    `documents/<random-id>.mkr`, **encrypted** (S15.3) and written once, rewritten only by a
    re-encryption. The database holds the metadata: owner, kind, original name, type, size,

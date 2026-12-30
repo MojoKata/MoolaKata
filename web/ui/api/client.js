@@ -122,10 +122,11 @@ export const api = {
   patch: (path, body, version, params) => call('PATCH', path, { body, version, params }),
   /** @param {string} path @param {number} [version] @param {Record<string, any>} [params] @param {any} [body] */
   del: (path, version, params, body) => call('DELETE', path, { version, params, body }),
-  /** @param {string} path @param {File} file */
-  upload: (path, file) => {
+  /** @param {string} path @param {File} file @param {Record<string, string>} [fields] */
+  upload: (path, file, fields = {}) => {
     const form = new FormData();
     form.append('file', file);
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
     return call('POST', path, { form });
   },
 };

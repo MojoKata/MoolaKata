@@ -8,7 +8,7 @@ import urllib.parse
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import Field
 from sqlalchemy import false, select
@@ -23,9 +23,10 @@ from ..store import access_views, scoping
 from ..store.entities.accounts import Account, Split, Transaction
 from ..store.entities.assets import Item
 from ..store.entities.documents import Document, DocumentLine, DocumentLink
-from ..store.entities.education import QualifiedExpense
+from ..store.entities.education import Person, QualifiedExpense
 from ..store.entities.users import User
 from ..store.sortings import ordered
+from ..store.tables.documents import KINDS
 from . import listfilter, save
 from .conventions import (
     Access,
@@ -46,12 +47,12 @@ log = logging.getLogger("moolakata.documents")
 
 class LinkOut(Model):
     """A transaction it supports, the account it is kept on (a statement), or what else it is
-    kept with: an item, a qualified expense, a gift, a donation, a tax document. `id` and
-    `version` are the link's own (`DocumentLink`); a tax document's file has none."""
+    kept with: a person, an item, a qualified expense, a gift, a donation, a tax document. `id`
+    and `version` are the link's own (`DocumentLink`); a tax document's file has none."""
 
     id: str | None
     version: int | None
-    kind: str  # transaction, account, item, expense, gift, donation, tax-document
+    kind: str  # transaction, account, person, item, expense, gift, donation, tax-document
     itemId: str
     transactionId: str | None
     accountId: str | None
@@ -66,8 +67,13 @@ class LinkOut(Model):
     access: Access | None = None
 
 
+Kind = Literal[KINDS]
+
+
 class DocumentRow(Model):
     id: str
+    kind: Kind  # S9.9
+    filed: bool  # kept on its own, out of the inbox (S9.10)
     fileName: str
     mediaType: str
     size: int
@@ -172,6 +178,24 @@ def _links(s, r: Document, user_id: str) -> list[LinkOut]:
                     )
                 )
             continue
+        if ln.kind == "person":
+            who = s.get(Person, ln.itemId)  # the reader's session: None when unseen
+            if who is not None and not who.deleted:
+                out.append(
+                    LinkOut(
+                        **_own(s, ln, user_id),
+                        kind="person",
+                        itemId=who.id,
+                        transactionId=None,
+                        accountId=None,
+                        accountName=None,
+                        date=None,
+                        amount=None,
+                        payee=who.name,
+                        label=who.name,
+                    )
+                )
+            continue
         if ln.kind == "account":
             a = s.get(Account, ln.itemId)
             if a is not None and not a.deleted:
@@ -265,6 +289,8 @@ def row(s, r: Document, held: Perms, user_id: str) -> DocumentRow:
     links = _links(s, r, user_id)
     return DocumentRow(
         id=r.id,
+        kind=r.kind,
+        filed=r.filed,
         fileName=r.fileName,
         mediaType=r.mediaType,
         size=r.size,
@@ -368,18 +394,31 @@ def kept_why(rt: retention.Retention, named: bool) -> str | None:
 
 
 def _listed(
-    s, c: Caller, show: str, q: str | None, account: str | None, text: str | None
+    s,
+    c: Caller,
+    show: str,
+    q: str | None,
+    account: str | None,
+    text: str | None,
+    kind: str | None = None,
 ) -> list[DocumentRow]:
-    """The documents a list shows, newest first: *inbox*, the caller's attached to nothing yet;
+    """The documents a list shows, newest first: *inbox*, the caller's attached to nothing yet
+    and not filed; *filed*, those kept on their own (S9.10);
     the search looking in what was read from each document (S9.8.5) as well as its fields; with
     `account`, those kept with that account, its transactions or what it holds, as the caller
     sees them (its page's Documents tab, S12.2.2); and the grid's column filters (S13.8.5.3)."""
     rows = [row(s, r, p, c.id) for r, p in documents.visible(s, c.id)]
+    if kind is not None:  # one kind of S9.9, the screen's Kind
+        rows = [r for r in rows if r.kind == kind]
     in_text = reading.search(s, q) if q else set()
     if account is not None:
         rows = [r for r in rows if any(x.accountId == account for x in r.links)]
     if show == "inbox":
-        rows = [r for r in rows if not r.links and not r.alsoKeptWith and r.access.mine]
+        rows = [
+            r for r in rows if not r.links and not r.alsoKeptWith and r.access.mine and not r.filed
+        ]
+    elif show == "filed":
+        rows = [r for r in rows if r.filed]
     if q:
         words = q.lower().split()
         rows = [
@@ -406,10 +445,11 @@ def _listed(
 
 
 def _fields(zone) -> dict[str, listfilter.Field]:
-    """The columns Documents' grid filters by (S12.2.11): what each document says (its date,
-    payee, amount and tags), what it is attached to (by kind; none, the inbox's), and when it
-    was uploaded, the day in the reader's time zone."""
+    """The columns Documents' grid filters by (S12.2.11): its kind (S9.9), what each document
+    says (its date, payee, amount and tags), what it is attached to (by kind; none, the inbox's),
+    and when it was uploaded, the day in the reader's time zone."""
     return {
+        "kind": listfilter.Field("choice", get=lambda r: r.kind),
         "date": listfilter.Field("date", get=lambda r: r.date),
         "payee": listfilter.Field("text", get=lambda r: r.payee),
         "amount": listfilter.Field("amount", get=lambda r: r.amount),
@@ -429,11 +469,12 @@ def list_documents(
     show: str = "all",
     q: str | None = None,
     account: str | None = None,
+    kind: Kind | None = None,
     filter: str | None = listfilter.FILTER,
 ):
     """Newest first, a block at a time (S13.8.5): the gallery's and the grid's one result."""
     with server(request).db.read(user=c.id) as s:
-        rows = _listed(s, c, show, q, account, filter)
+        rows = _listed(s, c, show, q, account, filter, kind)
     items, total = paging.listed(rows, Document)
     return paging.wrap(items, total)
 
@@ -446,18 +487,31 @@ def newer_documents(
     show: str = "all",
     q: str | None = None,
     account: str | None = None,
+    kind: Kind | None = None,
     filter: str | None = listfilter.FILTER,
 ):
     """Whether documents the list would show arrived after its result was first read."""
     with server(request).db.read(user=c.id) as s:
-        rows = _listed(s, c, show, q, account, filter)
+        rows = _listed(s, c, show, q, account, filter, kind)
     return listed_out_of_date(rows, Document, cursorToken)
 
 
 @router.post("/documents", response_model=DocumentRow, status_code=201, responses={200: {}})
-async def upload(request: Request, file: UploadFile = File(...), c: Caller = Depends(caller)):
-    """One file per request; a batch is many requests. The same file again gives back the
-    document it made (200)."""
+async def upload(
+    request: Request,
+    file: UploadFile = File(...),
+    receipt: bool = Form(True),
+    kind: Kind | None = Form(None),
+    filed: bool = Form(False),
+    c: Caller = Depends(caller),
+):
+    """One file per request; a batch is many requests (S9.1.1). `receipt`: a receipt, read for
+    its fields (S9.8), else of a kind guessed from its text, *other* until then (S9.9.1); `kind`:
+    the kind a dialog gives its files (a tax document's file is a tax form), over `receipt`;
+    `filed`: kept on its own, out of the inbox (S9.10). The same file again gives back the
+    document it made (200), as it is."""
+    if kind is None:
+        kind = "receipt" if receipt else "other"
     srv = server(request)
     srv.upload_rate.check(c.id, "uploads")
     with srv.db.read(user=c.id) as s:
@@ -475,7 +529,7 @@ async def upload(request: Request, file: UploadFile = File(...), c: Caller = Dep
         documents.prepared(srv, c.id, file.filename or "document", data) as ready,
         srv.db.tx(user=c.id) as s,
     ):
-        stored = documents.record(s, srv, c.id, ready)
+        stored = documents.record(s, srv, c.id, ready, kind=kind, filed=filed)
         if not stored.existing:
             activity.record(s, "document.uploaded", actor=c.id, owner=c.id)
         out = row(s, stored.document, documents.perms_for(s, c.id, stored.document), c.id)
@@ -526,6 +580,8 @@ class DocumentRecord(Model):
     kept for ever. It is made by uploading its file; what it is attached to are pairs of their
     own (S13.8.6)."""
 
+    kind: Kind = "receipt"
+    filed: bool = False
     date: dt.date | None = None
     amount: Money | None = None
     tax: Money | None = None
@@ -553,6 +609,8 @@ def _document_current(ctx, r: Document) -> dict:
         "tagIds": tags.ids_of(ctx.s, "document", ctx.caller.id, r.id),
         "keep": bool(r.keep),
         "totalChecked": r.totalChecked,
+        "kind": r.kind,
+        "filed": bool(r.filed),
     }
 
 
@@ -608,6 +666,19 @@ def _document_update(ctx, r: Document, body: DocumentRecord) -> None:
     tags.usable(ctx.s, ctx.caller.id, body.tagIds)
     tags.set_on(ctx.s, "document", r.id, ctx.caller.id, body.tagIds, ctx.caller.id)
     r.keep = body.keep
+    r.filed = body.filed
+    if body.kind != r.kind:
+        # Made a receipt, it is read for its fields and lines (S9.9); made another kind, it
+        # keeps what was read, its fields its own.
+        if (
+            body.kind == "receipt"
+            and r.filePrunedAt is None
+            and settings.get(ctx.s, "readReceipts")
+        ):
+            reading.read_again(r)
+            srv, rid = server(ctx.request), r.id
+            ctx.after(f"read:{rid}", lambda: srv.reader and srv.reader.queue(rid))
+        r.kind = body.kind
 
 
 def _hearers(ctx, document_id: str) -> set[str]:
@@ -669,7 +740,7 @@ class DocumentLinkRecord(Model):
     its own, never changed. `itemId` names a record of the kind's table."""
 
     documentId: IdOf("Docmt")  # type: ignore[valid-type]
-    kind: Literal["transaction", "account", "item", "expense", "gift", "donation"]
+    kind: Literal["transaction", "account", "person", "item", "expense", "gift", "donation"]
     itemId: str
 
 
@@ -1057,5 +1128,17 @@ def transaction_documents(transaction_id: str, request: Request, c: Caller = Dep
         out = []
         for rid in ids:
             r = s.get(Document, rid)
+            out.append(row(s, r, documents.perms_for(s, c.id, r) or access.READ, c.id))
+        return out
+
+
+@router.get("/persons/{person_id}/documents", response_model=list[DocumentRow])
+def person_documents(person_id: str, request: Request, c: Caller = Depends(caller)):
+    """The documents kept on a person (S9.3), oldest kept first: seen as the person is (S9.6)."""
+    with server(request).db.read(user=c.id) as s:
+        if access.perms(s, Person, person_id, c.id) is None:
+            raise Problem(404, "not-found", "Not found")
+        out = []
+        for r in documents.of_item(s, person_id, "person"):
             out.append(row(s, r, documents.perms_for(s, c.id, r) or access.READ, c.id))
         return out

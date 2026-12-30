@@ -53,6 +53,7 @@ def new_share(
     group_id: str | None = None,
     by: str,
     include_receipts: bool = False,
+    include_documents: bool = False,
 ) -> ItemShare:
     """A new grant of an item, for code that makes shares outside the save (seeds, tests)."""
     from . import ids
@@ -65,6 +66,7 @@ def new_share(
         groupId=group_id,
         createdById=by,
         includeReceipts=include_receipts,
+        includeDocuments=include_documents,
     )
 
 
@@ -79,6 +81,7 @@ def every_share(
 
 def item(s: Session, kind: str, item_id: str):
     from .store.entities.budgets import Budget
+    from .store.entities.documents import Document
     from .store.entities.education import Person
     from .store.entities.giving import GivingPlan
     from .store.entities.projections import Projection
@@ -92,6 +95,7 @@ def item(s: Session, kind: str, item_id: str):
         "person": Person,
         "giving-plan": GivingPlan,
         "tax-book": TaxBook,
+        "document": Document,
     }.get(kind)
     if cls is None:
         raise Problem(404, "not-found", "Not found")

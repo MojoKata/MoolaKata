@@ -64,12 +64,12 @@ answers keep the API's camelCase fields.
   - **Counted** are the tables the server writes in the background, outside a person's save
     (a scheduled task, a sync, a worker, a refresh), whatever else writes them too:
     `Account`, `AccountShare`, `Activity`, `Alert`, `AlertState`, `Anchor`, `BudgetShare`,
-    `Connection`, `Connector`, `Courier`, `CourierCredential`, `GivingPlanShare`, `Holding`,
-    `HoldingCheck`,
+    `Connection`, `Connector`, `Courier`, `CourierCredential`, `Document`, `DocumentLine`,
+    `DocumentLink`, `DocumentShare`, `GivingPlanShare`, `Holding`, `HoldingCheck`,
     `Import`, `ImportLeftOut`, `Instrument`, `Link`, `LinkFile`, `LinkSent`,
     `LinkedItem`, `Lot`, `OneTimeToken`, `OptionContract`, `Person`, `PersonShare`,
     `PortfolioShare`, `Price`, `PriceSource`, `ProjectionShare`, `QueuedEmail`, `Quote`,
-    `Document`, `DocumentLine`, `DocumentLink`, `RecoveryCode`, `Release`, `Secret`, `Session`, `Setting`,
+    `RecoveryCode`, `Release`, `Secret`, `Session`, `Setting`,
     `SignupRequest`, `TaxBookChange`, `TaxBookShare`, `Transaction`, `TransferMatch`,
     `User`, `WalletAddress`, `WashSale`. The version
     only counts their saves, each one adding 1 in the database, and locks nothing: a write is
@@ -154,6 +154,7 @@ and any id names its table and the database it is in.
 | Crdnl  | Credential       | In Courier's store: a credential by its setting, the host it is bound to, who set it and when (S19.6). |
 | DcLin  | DocumentLine     | One line of a receipt: what it is, how many, at what price, its amount; read or a person's.             |
 | DcLnk  | DocumentLink     | What a document is attached to: a transaction, an account, a person, an item, a gift, a donation.     |
+| DcShr  | DocumentShare    | A grant of a document to a user or a group, at an access class.                                       |
 | Dnatn  | Donation         | One charitable gift to an organization, into a donor-advised fund, or a grant from one.               |
 | Docmt  | Document         | An uploaded file of a kind, encrypted on disk, with a date, an amount and what it is attached to.     |
 | EdPln  | EducationPlan    | A 529 account's plan: its state, name, beneficiary and opening date.                                  |
@@ -420,7 +421,7 @@ ever read for them.
    | root (its share kind, its share table's prefix) | `Account`, `Portfolio`, `Budget`, `GivingPlan`, `Projection` | generated: its owner holds everything; a share (S10.3) gives what its access class allows, directly or through an active group |
    | child (its key) | the records of one record: `Transaction` (`accountId`), `Split` (`transactionId`), `DocumentLine` (`documentId`), `GiftLine` (`giftId`), `BudgetLine` (`budgetId`), `Filing` (`bookId`), `GiftBudget` (`planId`), `ImportLeftOut` (`importId`), … | generated: seen as the record its `NOT NULL` key names is; `writable` and `deletable` are that record's `writable`, `configurable` its `configurable`, never `shareable` |
    | share (its share kind) | each shareable kind's share table, `<Table>Share` (`AccountShare`, …), made from its root's declaration | generated: whoever holds `shareable` on its item reads and changes it; its grantee reads it, directly or through a group |
-   | rule (its share kind, for a root) | `TaxBook`, `Person` (roots with rules of their own); `GiftPlan`, `Document`, `DocumentLink`, `Tag`, `Gift`, `Donation`, `Organization`, `Reimbursement`, `TransferMatch`, `Relationship`, `WashSale`, `Alert`, `ImportMapping`, `StatementLayout`, `TaxBookFiler`, `Activity`, `User`, `Group`, `LinkedItem` | written by hand in `store/access_views.py`, one function each, citing its requirement |
+   | rule (its share kind, for a root) | `TaxBook`, `Person`, `Document` (roots with rules of their own); `GiftPlan`, `DocumentLink`, `Tag`, `Gift`, `Donation`, `Organization`, `Reimbursement`, `TransferMatch`, `Relationship`, `WashSale`, `Alert`, `ImportMapping`, `StatementLayout`, `TaxBookFiler`, `Activity`, `User`, `Group`, `LinkedItem` | written by hand in `store/access_views.py`, one function each, citing its requirement |
    | per-user (its user column) | `AccessToken`, `AlertState`, `BudgetReviewViewer`, `CountedAccount`, `LinkColor`, `TypedPrice`, `WatchedInstrument`, `Rule`, `AssumptionSet`, `UserTimeZone`, `Connection` | generated: its user's alone, `writable` and `deletable`; `Connection` also `configurable` (its credentials) |
    | admin | `Setting`, `PriceSource`, `Connector`, `Courier`, `CourierCredential`, `Link`, `LinkFile`, `LinkSent`, `QueuedEmail`, `Release`, `SignupRequest` | generated: every admin holds everything; no one else reads it |
    | relation | the many-to-many tables (§1.2) | none: a query asks for one side's records and joins that side's view, and the other side's when it returns both |
@@ -616,6 +617,7 @@ Each table's default, by the table's name:
 | Document               | `-createdAt`, `-id`                         |
 | DocumentLine           | `position`, `createdAt`, `id`               |
 | DocumentLink           | `createdAt`, `id`                           |
+| DocumentShare          | `createdAt`, `id`                           |
 | DocumentTags           | `createdAt`, `documentId`, `tagId`           |
 | Donation              | `-date`, `-createdAt`, `-id`                |
 | EducationPlan         | `createdAt`, `id`                           |

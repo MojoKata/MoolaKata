@@ -8,7 +8,7 @@ import { useList } from '../app/hooks.js';
 import { deleted } from '../app/stream.js';
 import { TagChips, tagChoices, tagsById } from './tags.js';
 import { useResult } from './result.js';
-import { ApiImg, DocumentCard, KIND } from './document.js';
+import { ApiImg, DocumentCard, KIND, kindName, KINDS } from './document.js';
 import { date } from '../kit/format.js';
 import { useFormats } from '../kit/formats.js';
 import { Amt } from '../kit/amount.js';
@@ -24,7 +24,8 @@ import { Empty, Failed } from '../kit/bits.js';
 /** What a document is attached to, by kind, as the Attached filter offers them. */
 const ATTACHED = [
   { value: 'transaction', label: 'A transaction' },
-  { value: 'account', label: 'An account (a statement)' },
+  { value: 'account', label: 'An account' },
+  { value: 'person', label: 'A person' },
   { value: 'item', label: 'An item' },
   { value: 'expense', label: 'A qualified expense' },
   { value: 'gift', label: 'A gift' },
@@ -37,6 +38,7 @@ const ATTACHED = [
  * @type {Record<string, import('../kit/grid/filtering.js').FilterDef>}
  */
 const FILTERS = {
+  kind: { kind: 'choice', choices: () => KINDS.map(([value, label]) => ({ value, label })) },
   date: { kind: 'date' },
   payee: { kind: 'text' },
   amount: { kind: 'amount' },
@@ -58,6 +60,7 @@ function Attached({ r }) {
     }</span>`;
   }
   if (r.alsoKeptWith) return html`<span class="pill ok">+${r.alsoKeptWith} not shared</span>`;
+  if (r.filed) return html`<span class="pill">filed</span>`;
   return html`<span class="pill warn">inbox</span>`;
 }
 
@@ -120,6 +123,13 @@ export function DocumentsList({ params, name, label, tools, onOpen, empty, fresh
         r.hasThumbnail
           ? html`<${ApiImg} class="document-mini" src=${`/ui/api/documents/${r.id}/thumbnail`} alt="" />`
           : html`<span class="pill">${KIND[r.mediaType] || ''}</span>`,
+    },
+    {
+      id: 'kind',
+      header: 'Kind',
+      width: 130,
+      filter: FILTERS.kind,
+      cell: (/** @type {any} */ r) => html`<span class="small">${kindName(r.kind)}</span>`,
     },
     {
       id: 'date',

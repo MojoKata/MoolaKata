@@ -19,6 +19,8 @@ _last = (0, 0)
 # The System user (S10.1.10): the user prefix and zeros, so it fits the id rules and sorts
 # first. It names the server's own work wherever a record says who did something.
 SYSTEM = "User_" + ALPHABET[0] * 26
+# Everyone, the built-in group of every local user (S10.1.8): made with the database.
+EVERYONE = "Group_" + ALPHABET[0] * 26
 # The mockup's build: a count per prefix instead of chance, so the same run makes the same ids.
 _counts: dict[str, int] | None = None
 

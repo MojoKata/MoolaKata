@@ -755,7 +755,8 @@ def upgrade() -> None:
         sa.Column("deletedById", sa.Text(), nullable=True),
         sa.CheckConstraint("id GLOB 'Group_*' AND length(id) = 32", name=op.f("ck_Group_id")),
         sa.CheckConstraint(
-            '"builtIn" IS NULL OR "builtIn" = \'admins\'', name=op.f("ck_Group_built_in")
+            "\"builtIn\" IS NULL OR \"builtIn\" IN ('admins', 'everyone')",
+            name=op.f("ck_Group_built_in"),
         ),
         sa.CheckConstraint(
             '("deletedAt" IS NULL) = ("deletedById" IS NULL)', name=op.f("ck_Group_deleted_by")

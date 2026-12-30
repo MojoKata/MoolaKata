@@ -8,6 +8,7 @@ from pydantic import create_model
 from sqlalchemy import false, select
 
 from .. import access, activity, ids, sharing
+from ..auth import users as auth_users
 from ..errors import Problem, not_of_kind, refuse, refuse_all
 from ..store import scoping
 from ..store.entities.sharing import SHARE_ENTITIES, CountedAccount, ItemShare
@@ -20,7 +21,9 @@ from .conventions import ExactRoute, IdOf, Model
 from .deps import Caller, caller, recent_auth, server
 
 router = APIRouter(prefix="/ui/api", route_class=ExactRoute, tags=["sharing"])
-Kind = Literal["account", "portfolio", "budget", "projection", "person", "giving-plan", "tax-book"]
+Kind = Literal[
+    "account", "portfolio", "budget", "projection", "person", "giving-plan", "tax-book", "document"
+]
 
 
 Allow = Literal["read", "write"]
@@ -44,6 +47,7 @@ class UserGrant(Model):
     shareId: str | None = None
     version: int = 0
     includeReceipts: bool = False
+    includeDocuments: bool = False
 
 
 class GroupGrant(Model):
@@ -66,6 +70,7 @@ class LinkedPeople(Model):
     serverName: str
     householdName: str | None
     includeReceipts: bool
+    includeDocuments: bool
     users: list[UserGrant]
 
 
@@ -89,6 +94,41 @@ class ShareView(Model):
     accounts: list[AccountName]
 
 
+def _offered(s, owner: User):
+    """Who the Share dialog offers (S10.4): the active groups, Everyone first, but the built-in
+    Admins group (S10.1.8); each group's members; and the active local users but the owner."""
+    groups = s.scalars(
+        ordered(
+            select(Group).where(
+                Group.deleted == false(),
+                Group.active,
+                Group.builtIn.is_(None) | (Group.builtIn == "everyone"),
+            ),
+            "default",
+        )
+    ).all()
+    groups = sorted(groups, key=lambda g: g.builtIn != "everyone")
+    members: dict[str, list[str]] = {}
+    for m in s.scalars(ordered(select(UserGroup).where(UserGroup.deleted == false()), "default")):
+        members.setdefault(m.groupId, []).append(m.userId)
+    users = s.scalars(
+        ordered(
+            select(User).where(
+                User.deleted == false(), User.active, User.id != owner.id, User.linkId.is_(None)
+            ),
+            "default",
+        )
+    ).all()
+    # Everyone's members are every local user, inactive ones too, by being them (S10.1.8).
+    members[ids.EVERYONE] = auth_users.members(s, ids.EVERYONE)
+    return groups, members, users
+
+
+class Grantees(Model):
+    users: list[UserGrant]
+    groups: list[GroupGrant]
+
+
 def view(s, owner: User, kind: str, item_id: str) -> ShareView:
     obj = sharing.item(s, kind, item_id)
     current = sharing.grants(s, kind, item_id)
@@ -102,24 +142,7 @@ def view(s, owner: User, kind: str, item_id: str) -> ShareView:
         g = rows.get(key)
         return {"shareId": g.id, "version": g.version} if g else {}
 
-    # The built-in Admins group is not offered (S10.4).
-    groups = s.scalars(
-        ordered(
-            select(Group).where(Group.deleted == false(), Group.active, Group.builtIn.is_(None)),
-            "default",
-        )
-    ).all()
-    members: dict[str, list[str]] = {}
-    for m in s.scalars(ordered(select(UserGroup).where(UserGroup.deleted == false()), "default")):
-        members.setdefault(m.groupId, []).append(m.userId)
-    users = s.scalars(
-        ordered(
-            select(User).where(
-                User.deleted == false(), User.active, User.id != owner.id, User.linkId.is_(None)
-            ),
-            "default",
-        )
-    ).all()
+    groups, members, users = _offered(s, owner)
     out_users = []
     for u in users:
         via = [
@@ -154,7 +177,7 @@ def view(s, owner: User, kind: str, item_id: str) -> ShareView:
     return ShareView(
         kind=kind,
         itemId=item_id,
-        itemName=obj.name,
+        itemName=obj.fileName if kind == "document" else obj.name,
         links=_linked(s, current),
         users=out_users,
         groups=[
@@ -227,6 +250,9 @@ def _linked(s, current) -> list[LinkedPeople]:
                 serverName=link.peerName or "a linked server",
                 householdName=link.householdName,
                 includeReceipts=any(direct[u.id].includeReceipts for u in people if u.id in direct),
+                includeDocuments=any(
+                    direct[u.id].includeDocuments for u in people if u.id in direct
+                ),
                 users=[
                     UserGrant(
                         id=u.id,
@@ -239,6 +265,7 @@ def _linked(s, current) -> list[LinkedPeople]:
                                 "shareId": direct[u.id].id,
                                 "version": direct[u.id].version,
                                 "includeReceipts": direct[u.id].includeReceipts,
+                                "includeDocuments": direct[u.id].includeDocuments,
                             }
                             if u.id in direct
                             else {}
@@ -255,6 +282,24 @@ def _owner_only(s, c: Caller, kind: str, item_id: str) -> None:
     """Whoever may share the item changes its sharing: its owner; a tax book's filers; whoever
     may change a person (S10.10.2)."""
     access.need(s, access.entity_of(kind), item_id, c.id, "shareable")
+
+
+@router.get("/shares/grantees", response_model=Grantees)
+def grantees(request: Request, c: Caller = Depends(caller)):
+    """Who an upload's *Shared with* offers (S9.1.1): the Share dialog's local users and groups,
+    before there is an item; Everyone first."""
+    with server(request).db.read(user=c.id) as s:
+        groups, members, users = _offered(s, c.user)
+        return Grantees(
+            users=[
+                UserGrant(id=u.id, displayName=u.displayName, avatar=u.avatar, allow="none", via=[])
+                for u in users
+            ],
+            groups=[
+                GroupGrant(id=g.id, name=g.name, allow="none", members=len(members.get(g.id, [])))
+                for g in groups
+            ],
+        )
 
 
 @router.get("/shares/{kind}/{item_id}", response_model=ShareView)
@@ -275,6 +320,7 @@ class ShareFields(Model):
     groupId: IdOf("Group") | None = None  # type: ignore[valid-type]
     allow: Allow
     includeReceipts: bool = False
+    includeDocuments: bool = False
 
 
 def _grantee(s, c: Caller, body: ShareFields):
@@ -325,11 +371,19 @@ def _grantee(s, c: Caller, body: ShareFields):
     return s.get(Group, g.id)
 
 
-def _documents_for(body: ShareFields, grantee) -> None:
-    """Include receipts is a linked server's person's (S11.5.1): sent with a grant to a local
-    user or a group, refused at it (R3.11)."""
-    if not (isinstance(grantee, User) and grantee.linkId):
-        refuse_all(not_of_kind({"includeReceipts": body.includeReceipts or None}))
+def _documents_for(kind: str, body: ShareFields, grantee) -> None:
+    """Include receipts and Include documents are a linked server's person's (S11.5.1): sent
+    with a grant to a local user or a group, or with a document's own grant (the document is
+    what it sends, S10.4), each is refused at it (R3.11)."""
+    if kind == "document" or not (isinstance(grantee, User) and grantee.linkId):
+        refuse_all(
+            not_of_kind(
+                {
+                    "includeReceipts": body.includeReceipts or None,
+                    "includeDocuments": body.includeDocuments or None,
+                }
+            )
+        )
 
 
 def _reaches(ctx, grantee) -> None:
@@ -343,6 +397,18 @@ def _told(ctx, kind: str, grantee) -> None:
     users = ctx.notes.setdefault("share-told", {}).setdefault(kind, set())
     if isinstance(grantee, User):
         users.add(grantee.id)
+    elif grantee.id == ids.EVERYONE:
+        users |= set(
+            ctx.s.scalars(
+                ordered(
+                    select(User.id).where(
+                        User.deleted == false(), User.linkId.is_(None), User.id != ids.SYSTEM
+                    ),
+                    "default",
+                    model=User,
+                )
+            )
+        )
     else:
         users |= {
             m.userId
@@ -393,7 +459,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
             "Already shared with them: change what it allows.",
             409,
         )
-    _documents_for(body, grantee)
+    _documents_for(kind, body, grantee)
     _reaches(ctx, grantee)
     row = entity(
         id=record_id,
@@ -403,6 +469,7 @@ def _share_create(kind: str, entity: type[ItemShare], ctx, record_id: str, body)
         groupId=body.groupId,
         createdById=c.id,
         includeReceipts=body.includeReceipts,
+        includeDocuments=body.includeDocuments,
     )
     s.add(row)
     s.flush()
@@ -425,6 +492,7 @@ def _share_current(ctx, row: ItemShare) -> dict:
         "groupId": row.groupId,
         "allow": sharing.allow_of(row),
         "includeReceipts": row.includeReceipts,
+        "includeDocuments": row.includeDocuments,
     }
 
 
@@ -434,10 +502,13 @@ def _share_update(kind: str, ctx, row: ItemShare, body) -> None:
     if fixed:
         raise refuse(fixed[0], "share-fixed", "Cannot move a grant to another item or grantee.")
     grantee = _grantee(ctx.s, ctx.caller, body)
-    _documents_for(body, grantee)
-    if body.includeReceipts and not row.includeReceipts:
+    _documents_for(kind, body, grantee)
+    if (body.includeReceipts and not row.includeReceipts) or (
+        body.includeDocuments and not row.includeDocuments
+    ):
         _reaches(ctx, grantee)
     row.includeReceipts = body.includeReceipts
+    row.includeDocuments = body.includeDocuments
     if body.allow != was["allow"]:
         row.accessClassId = sharing.class_of(body.allow)
         _given(ctx, row, "changed", body.allow)

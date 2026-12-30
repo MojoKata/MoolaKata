@@ -380,7 +380,7 @@ HOLDS = [
     ("GiftPlan", "pats plan", "john", (W, D)),  # a giver through the group
     ("Gift", "gift", "jane", (W, D)),
     ("Gift", "gift", "john", None),  # the person it is for
-    ("Document", "document", "jane", (W, D)),
+    ("Document", "document", "jane", (W, D, S)),  # its owner shares it (S9.6)
     ("Document", "document", "john", (R,)),  # through the shared account
     ("Document", "document", "jeremy", None),  # without Include receipts
     ("Document", "document", "ann", (R,)),  # with it

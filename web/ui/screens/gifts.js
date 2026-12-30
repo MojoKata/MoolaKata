@@ -1,6 +1,7 @@
 // Gifts (requirements S7.7, S7.8, S12.2.8): Upcoming occasions, the gift Plans the reader gives
 // in (then Past plans), People, Gifts from idea to given (and received), and Spending; a plan's
 // page and a person's page.
+import { DocumentsCard } from '../components/documents-card.js';
 import { useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
@@ -652,6 +653,8 @@ function PersonPage({ id }) {
         columns=${givenColumns(id)} rowKey=${(/** @type {any} */ g) => g.id}
         sort=${[{ id: 'year', desc: true }]} empty="Nothing given yet" />
     </div>
+    <${DocumentsCard} kind="person" id=${id} why=${whyRead(x)} list=${`/persons/${id}/documents`}
+      tip="Upload and attach a document of the person" />
   `;
 }
 

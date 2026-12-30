@@ -1,14 +1,18 @@
-// Documents (requirements S9): drop files to upload them, the inbox of documents attached to
-// nothing yet, search, and the documents as a gallery of cards or a grid of rows (#932).
+// Documents (requirements S9, S12.2.11): drop files to upload them, asked first whether they
+// are receipts and who sees them (S9.1.1); the inbox of documents attached to nothing yet, the
+// filed ones (S9.10), by kind (S9.9); search; and the documents as a gallery of cards or a grid
+// of rows (#932).
 import { useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { useTitle } from '../components/frame.js';
 import { useGuide } from '../components/help.js';
 import { Chips } from '../kit/bits.js';
+import { Select } from '../kit/fields.js';
 import { Icon } from '../kit/icon.js';
 import { openDialog } from '../kit/dialog.js';
-import { ACCEPT, DocumentDialog, uploadAll } from '../components/document.js';
+import { ACCEPT, DocumentDialog, KINDS } from '../components/document.js';
+import { UploadDialog } from '../components/upload-dialog.js';
 import { DocumentsList } from '../components/documents-list.js';
 
 export default function Documents() {
@@ -16,7 +20,10 @@ export default function Documents() {
   useGuide('documents');
   // `?show=inbox`, the Dashboard's line to it, opens on the inbox (S12.2.11).
   const { query } = useLocation();
-  const [show, setShow] = useState(query.show === 'inbox' ? 'inbox' : 'all');
+  const [show, setShow] = useState(
+    query.show === 'inbox' || query.show === 'filed' ? query.show : 'all',
+  );
+  const [kind, setKind] = useState('');
   const [q, setQ] = useState('');
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -24,7 +31,9 @@ export default function Documents() {
   const send = async (/** @type {FileList | File[]} */ files) => {
     if (!files.length) return;
     setBusy(true);
-    const made = await uploadAll(files);
+    const made = /** @type {any[]} */ (
+      await openDialog(UploadDialog, { files: [...files], sharing: true })
+    ) || [];
     setBusy(false);
     setFresh((n) => n + 1);
     if (made.length === 1) {
@@ -56,6 +65,7 @@ export default function Documents() {
     <${DocumentsList} params=${{
       show,
       q: q || undefined,
+      kind: kind || undefined,
     }} name="documents" label="Documents" fresh=${fresh}
       onOpen=${(/** @type {any} */ r, /** @type {() => void} */ reload) =>
         openDialog(DocumentDialog, { id: r.id }).then(reload)}
@@ -63,10 +73,14 @@ export default function Documents() {
         ? 'No document matches'
         : show === 'inbox'
         ? 'The inbox is empty'
+        : show === 'filed'
+        ? 'Nothing filed yet'
         : 'No documents yet'}
       tools=${html`
         <${Chips} label="Show" value=${show} onChange=${setShow}
-          options=${[['all', 'All'], ['inbox', 'Inbox']]} />
+          options=${[['all', 'All'], ['inbox', 'Inbox'], ['filed', 'Filed']]} />
+        <${Select} id="f-kind" aria-label="Kind" data-help="kind" value=${kind}
+          options=${[['', 'Any kind'], ...KINDS]} onChange=${setKind} />
         <input class="in" style=${{ maxWidth: '280px' }} id="f-search" value=${q}
           placeholder="Search the documents' text, payee, amount…" aria-label="Search documents"
           onInput=${(/** @type {any} */ e) => setQ(e.currentTarget.value)} />

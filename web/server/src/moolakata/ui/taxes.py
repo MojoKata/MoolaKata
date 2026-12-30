@@ -388,6 +388,7 @@ class DocumentOut(Model):
     filingId: str | None
     documentId: str | None
     fileName: str | None
+    fileKind: str | None  # its file's kind (S9.9), which decides what crosses a link (S11.5.1)
     notes: str | None
     version: int
 
@@ -533,6 +534,7 @@ def _doc(s, d: TaxDocument) -> DocumentOut:
         filingId=d.filingId,
         documentId=d.documentId,
         fileName=r.fileName if r is not None and not r.deleted else None,
+        fileKind=r.kind if r is not None and not r.deleted else None,
         notes=d.notes,
         version=d.version,
     )

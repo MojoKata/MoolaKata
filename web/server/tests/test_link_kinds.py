@@ -837,7 +837,9 @@ def test_a_gifts_documents_files_cross_only_with_include_receipts(server, jane, 
     files = _files(opened)
     assert set(files) == ({doc} if ticked else set())
     if ticked:
-        assert files[doc]["itemId"] == plan["id"] and files[doc]["meta"]["transactionId"] is None
+        meta = files[doc]["meta"]
+        assert files[doc]["itemId"] == plan["id"] and "transactionId" not in meta
+        assert meta["kind"] == "receipt" and meta["giftId"].startswith("Gift_")
 
 
 def test_a_tax_books_files_are_named_by_form_and_issuer(server, jane):  # noqa: F811

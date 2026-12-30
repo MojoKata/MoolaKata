@@ -122,7 +122,10 @@ Group = record(
     Column("active", Boolean, nullable=False, server_default=text("1")),
     # The built-in Admins group: membership is what makes an admin (S10.1.8).
     Column("builtIn", Text),
-    CheckConstraint('"builtIn" IS NULL OR "builtIn" = \'admins\'', name="built_in"),
+    # The built-in groups (S10.1.8): Admins, and Everyone, every local user by being one.
+    CheckConstraint(
+        "\"builtIn\" IS NULL OR \"builtIn\" IN ('admins', 'everyone')", name="built_in"
+    ),
     seen=Seen.rule(),
     sortings={"default": (folded("name"), "id")},
 )

@@ -163,6 +163,7 @@ class Incoming(Model):
     sharedAt: dt.datetime
     names: list[str]
     includeReceipts: bool
+    includeDocuments: bool
 
 
 class LinkOut(Model):
@@ -284,6 +285,7 @@ def _incoming(s, link: Link) -> list[Incoming]:
                 sharedAt=it.sharedAt,
                 names=sorted(names),
                 includeReceipts=it.includeReceipts,
+                includeDocuments=it.includeDocuments,
             )
         )
     return out
@@ -305,6 +307,7 @@ def _outgoing(srv, link: Link) -> list[Incoming]:
             sharedAt=dt.datetime.fromisoformat(it.sharedAt),
             names=sorted(names[v] for v in it.viewers),
             includeReceipts=it.includeReceipts,
+            includeDocuments=it.includeDocuments,
         )
         for it in items.values()
     ]

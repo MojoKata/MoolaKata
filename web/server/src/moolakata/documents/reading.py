@@ -397,7 +397,11 @@ class Reader:
             r.readStatus = "reading"
             media = r.mediaType
             owner = r.ownerId
-            statement = is_statement(s, r)
+            statement = is_statement(s, r) or r.kind == "statement"
+            # Only a receipt is read for its fields and lines (S9.8); any other kind for its
+            # text, and one uploaded as other, never read before, for its kind (S9.9.1).
+            receipt = r.kind == "receipt" and not statement
+            guess = r.kind == "other" and r.readAt is None
             drawn = r.thumbnail is not None
             file = SimpleNamespace(fileId=r.fileId, sha256=r.sha256)
         srv.events.publish("document", {"id": rid}, users=[owner])
@@ -410,7 +414,7 @@ class Reader:
                 outcome = worker.read(data, media, STATEMENT_TIME_LIMIT, ocr.STATEMENT_PAGES,
                                       user=owner)  # fmt: skip
             else:
-                outcome = worker.read(data, media, user=owner, check=True)
+                outcome = worker.read(data, media, user=owner, check=receipt)
             if not drawn:  # one the upload couldn't draw is tried again
                 thumb = parsing.thumbnail(data, media, user=owner)
         except Exception as e:
@@ -420,7 +424,12 @@ class Reader:
             # A picture its file pruned meanwhile took away stays away (S14.10.5).
             if thumb is not None and r.thumbnail is None and r.filePrunedAt is None:
                 r.thumbnail = thumb
-            if outcome[0] == "ok" and statement:
+            if outcome[0] == "ok" and not receipt:
+                # Its kind as its text says, unless a person has set one meanwhile.
+                if guess and r.kind == "other":
+                    from .kinds import guess as guessed
+
+                    _given(r, "kind", guessed(outcome[1], media))
                 save_text(s, r, outcome[1], outcome[2], outcome[3])
             elif outcome[0] == "ok":
                 _, lines, method, engine, found = outcome
@@ -537,8 +546,9 @@ def is_statement(s, r: Document) -> bool:
 
 
 def save_text(s, r: Document, lines: list[str], method: str, engine: str | None) -> None:
-    """A statement's text, kept and found (S9.8.3); no field is filled from it, as its date
-    and name are its period's and its largest figure is no amount (S1.3.3.6, S9.8.6)."""
+    """The text of a document that is not a receipt (a statement, a contract, S9.9), kept and
+    found (S9.8.5); no field is filled from it: a statement's date and name are its period's
+    and its largest figure is no amount (S1.3.3.6, S9.8.6)."""
     r.text = "\n".join(lines)
     r.readMethod, r.readEngine = method, engine
     r.readStatus, r.readError, r.readAt = "read", None, clock.now()

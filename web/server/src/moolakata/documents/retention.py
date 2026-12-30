@@ -185,6 +185,9 @@ def _link(ctx: Context, link: DocumentLink, r: Document) -> tuple[dt.date | None
             return dt.date.min, ctx.statements, "Statements"
         end = r.date if link.statement and r.date is not None else a.closedOn
         return _deleted(s, a, end), ctx.statements, "Statements"
+    if link.kind == "person":
+        # A person's papers have no period: kept for ever (S9.7).
+        return None, None, ""
     row = {
         "item": Item,
         "expense": QualifiedExpense,

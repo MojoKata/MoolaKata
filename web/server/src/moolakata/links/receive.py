@@ -140,6 +140,7 @@ def take(
                     sharedAt=shared,
                     viewers=json.dumps([v for v in it.get("viewers") or [] if v in local]),
                     includeReceipts=bool(it.get("includeReceipts")),
+                    includeDocuments=bool(it.get("includeDocuments")),
                     createdAt=now,
                 )
             )

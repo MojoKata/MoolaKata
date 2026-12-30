@@ -328,14 +328,42 @@ def _shared_together(items, item):
 
 
 def _documents(it) -> bool:
-    return it.includeReceipts
+    """Whether an item sends any of its documents: a tick for either kind (S11.5.1)."""
+    return it.sends_files
+
+
+def _ticked_kind(document_id: Callable):
+    """A document's row, or a row naming one, crosses with an item only when the item's share
+    ticks the document's kind: Include receipts for a receipt, Include documents for any other
+    (S11.5.1)."""
+
+    def keep(items, item):
+        d = T("Document")
+        kind = select(d.c.kind).where(d.c.id == document_id()).scalar_subquery()
+        receipts = [i for i, it in items.items() if it.ticks[0]]
+        others = [i for i, it in items.items() if it.ticks[1]]
+        return or_(
+            and_(kind == "receipt", item.in_(receipts)),
+            and_(kind != "receipt", item.in_(others)),
+        )
+
+    return keep
+
+
+def _both(*keeps: Callable) -> Callable:
+    return lambda items, item: and_(*(k(items, item) for k in keeps))
+
+
+def _file_kind():
+    d, td = T("Document"), T("TaxDocument")
+    return [select(d.c.kind).where(d.c.id == td.c.documentId).scalar_subquery().label("_fileKind")]
 
 
 def _file_unless_ticked(row: dict, items, m) -> dict:
-    """A tax book's document names its file only while the share includes receipts: without
+    """A tax book's document names its file only while the share ticks the file's kind: without
     the tick the file stays home, and the document crosses alone (S11.5.1)."""
     it = items.get(m["_i"])
-    if it is not None and it.includeReceipts:
+    if it is not None and it.sends(m["_fileKind"]):
         return row
     return {**row, "documentId": None}
 
@@ -672,7 +700,10 @@ SOURCES: tuple[Source, ...] = (
         "DocumentLink",
         "planId",
         via=(("Gift", _on("DocumentLink", "itemId", "Gift")),),
-        keep=_kind_is("DocumentLink", "gift"),
+        keep=_both(
+            _kind_is("DocumentLink", "gift"),
+            _ticked_kind(lambda: T("DocumentLink").c.documentId),
+        ),
         needs=_documents,
     ),
     Source(
@@ -691,7 +722,8 @@ SOURCES: tuple[Source, ...] = (
                 where=lambda: (_live("DocumentLink", "Gift"),),
             ),
         ),
-        columns=("id", "fileName", "size", "date", "amount", "payee", "notes", "deleted"),
+        columns=("id", "kind", "fileName", "size", "date", "amount", "payee", "notes", "deleted"),
+        keep=_ticked_kind(lambda: T("Document").c.id),
         needs=_documents,
     ),
     # A portfolio: which accounts it holds, by their ids (S10.3.4), and its benchmark's closes
@@ -765,12 +797,13 @@ SOURCES: tuple[Source, ...] = (
         "dueDate",
         via=(("Filing", _on("EstimatedPayment", "filingId", "Filing")),),
     ),
-    Source("tax-book", "TaxDocument", "bookId", mask=_file_unless_ticked),
+    Source("tax-book", "TaxDocument", "bookId", mask=_file_unless_ticked, extra=_file_kind),
     Source(
         "tax-book",
         "Document",
         reach=(_by("TaxDocument", "documentId", "bookId"),),
-        columns=("id", "fileName", "size", "date", "deleted"),
+        columns=("id", "kind", "fileName", "size", "date", "deleted"),
+        keep=_ticked_kind(lambda: T("Document").c.id),
         needs=_documents,
     ),
     # A giving plan: the plan, its owner's organizations and the donations of its year.

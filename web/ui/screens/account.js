@@ -6,9 +6,9 @@ import { useMemo, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { html } from '../app/html.js';
 import { PlansFor } from '../components/plans.js';
+import { DocumentsCard } from '../components/documents-card.js';
 import {
   AnchorRec,
-  LoanDocuments,
   LoanRec,
   LoanSummary,
   newTerms,
@@ -16,7 +16,8 @@ import {
   TermsCard,
 } from '../components/loan.js';
 import { Payoff } from '../components/payoff.js';
-import { ACCEPT, DocumentDialog, uploadAll } from '../components/document.js';
+import { ACCEPT, DocumentDialog } from '../components/document.js';
+import { UploadDialog } from '../components/upload-dialog.js';
 import { Closed, Open } from './positions.js';
 import { kindHeld, TradeDialog } from './trade-dialog.js';
 import { Items, ItemsSummary } from '../components/items.js';
@@ -164,7 +165,9 @@ function AccountPositions({ a }) {
 function AccountDocuments({ a }) {
   const [fresh, setFresh] = useState(0);
   const send = async (/** @type {FileList} */ files) => {
-    const made = await uploadAll(files);
+    const made = /** @type {any[]} */ (
+      await openDialog(UploadDialog, { files: [...files], sharing: true })
+    ) || [];
     setFresh((n) => n + 1);
     if (made.length === 1) {
       openDialog(DocumentDialog, { id: made[0].id, account: { id: a.id, name: a.name } }).then(
@@ -186,6 +189,18 @@ function AccountDocuments({ a }) {
       onOpen=${(/** @type {any} */ r, /** @type {() => void} */ reload) =>
         openDialog(DocumentDialog, { id: r.id }).then(reload)}
       empty="No documents yet" />
+  `;
+}
+
+/**
+ * What is kept on the account itself but its statements (S9.3, S12.2.2): a loan's closing
+ * disclosure, a card's agreement, a letter from the bank.
+ * @param {{ a: any }} p
+ */
+function KeptOnAccount({ a }) {
+  return html`
+    <${DocumentsCard} kind="account" id=${a.id} why=${whyRead(a)} list=${`/accounts/${a.id}/documents`}
+      tip=${BY_TYPE[a.type]?.loan ? 'Upload and attach a loan document' : 'Upload and attach a document of the account'} />
   `;
 }
 
@@ -216,20 +231,21 @@ function Overview({ a, reload }) {
         ? html`
           <div>
             <${LoanSummary} a=${a} reload=${reload} />
-            <${LoanDocuments} a=${a} />
+            <${KeptOnAccount} a=${a} />
           </div>
         `
         : BY_TYPE[a.type]?.physical
-        ? html`<${ItemsSummary} a=${a} />`
+        ? html`<div><${ItemsSummary} a=${a} /><${KeptOnAccount} a=${a} /></div>`
         : BY_TYPE[a.type]?.education
         ? html`
           <div class="grid" style=${{ alignContent: 'start' }}>
             <${PlanFacts} a=${a} />
             <${Details}
               a=${a} />
+            <${KeptOnAccount} a=${a} />
           </div>
         `
-        : html`<${Details} a=${a} />`}
+        : html`<div><${Details} a=${a} /><${KeptOnAccount} a=${a} /></div>`}
     </div>
   `;
 }

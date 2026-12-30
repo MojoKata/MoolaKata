@@ -32,15 +32,33 @@ export const KIND = /** @type {Record<string, string>} */ ({
   'image/heic': 'HEIC',
 });
 
+/** A document's kinds (S9.9), in the order they are offered, by what they are called. */
+export const KINDS = /** @type {[string, string][]} */ ([
+  ['receipt', 'Receipt'],
+  ['statement', 'Statement'],
+  ['contract', 'Contract'],
+  ['correspondence', 'Correspondence'],
+  ['appraisal', 'Appraisal'],
+  ['certificate', 'Certificate'],
+  ['photo', 'Photo'],
+  ['tax-form', 'Tax form'],
+  ['other', 'Other'],
+]);
+/** A kind as a document names it. @param {string} k */
+export const kindName = (k) => KINDS.find(([x]) => x === k)?.[1] || 'Other';
+
 /**
  * Uploads files one request each, so a batch works through them; returns what was made.
+ * `fields`: what the upload says of every file (S9.1.1): `receipt` ('true' or 'false'), a
+ * dialog's `kind`, `filed`.
  * @param {FileList | File[]} list
+ * @param {Record<string, string>} [fields]
  */
-export async function uploadAll(list) {
+export async function uploadAll(list, fields = {}) {
   const made = [];
   for (const f of [...list]) {
     try {
-      made.push(await api.upload('/documents', f));
+      made.push(await api.upload('/documents', f, fields));
     } catch (e) {
       toast(`${f.name}: ${/** @type {any} */ (e).message}`);
     }
@@ -102,6 +120,8 @@ export function DocumentCard({ r, onOpen }) {
           }</span>`
           : r.alsoKeptWith
           ? html`<span class="pill ok">+${r.alsoKeptWith} not shared</span>`
+          : r.filed
+          ? html`<span class="pill">filed</span>`
           : html`<span class="pill warn">inbox</span>`}</div>
       </div>
     </button>

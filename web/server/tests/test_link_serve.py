@@ -306,6 +306,8 @@ def _api_docs(server, link_id: str) -> dict[str, dict[str, object]]:
     _, docs = serve.work_out(server, link_id)
     out: dict[str, dict[str, object]] = {}
     for (item, path, viewer), doc in docs.items():
+        if path.startswith("file:"):
+            continue  # a file is the link's, for no one person (S11.5.1)
         assert viewer == "bart"
         out.setdefault(item, {})[path] = exactjson.loads(exactjson.dumps(doc))
     return out
@@ -883,12 +885,13 @@ def test_a_link_sends_each_change_once_naming_the_items_it_touches(server, jane)
     assert (first["from"], first["full"], first["removed"]) == (None, True, [])
     up_to = first["upTo"]
     row = {"kind": "account", "name": "Checking", "ownerName": "Jane",
-           "sharedAt": _at(9).isoformat(), "includeReceipts": True}  # fmt: skip
+           "sharedAt": _at(9).isoformat(), "includeReceipts": True,
+           "includeDocuments": False}  # fmt: skip
     assert {it["id"]: it for it in first["items"]} == {
         a: {"id": a, **row, "viewers": ["bart", "lisa"], "version": up_to},
         p: {"id": p, "kind": "portfolio", "name": "Mine", "ownerName": "Jane",
             "sharedAt": _at(11).isoformat(), "viewers": ["bart"], "includeReceipts": False,
-            "version": up_to},
+            "includeDocuments": False, "version": up_to},
     }  # fmt: skip
     sent = {(d["itemId"], d["path"], d["viewer"]) for d in first["docs"]}
     assert sent == {k for k in docs if not k[1].startswith("file:")}
@@ -1117,22 +1120,31 @@ def test_a_sealed_file_streams_in_pieces_then_is_gone(tmp_path):
     assert not path.exists()
 
 
-def test_a_gifts_documents_stay_home_and_any_other_document_passes_as_it_is():
-    """S11.5.1: without Include receipts each gift of a plan's list crosses with no documents,
-    whatever else it holds; a row that has none (a plan's year) crosses as this server answers
-    it, gaining no key; a document that isn't such a list (a plan's row, a refusal's stand-in)
-    passes untouched."""
+@pytest.mark.parametrize(
+    ("receipts", "others", "kept"),
+    [(False, False, []), (True, False, ["D1"]), (False, True, ["D2"]), (True, True, ["D1", "D2"])],
+)
+def test_a_gifts_documents_stay_home_by_kind_and_any_other_document_passes_as_it_is(
+    receipts, others, kept
+):
+    """S11.5.1: each gift of a plan's list crosses with the documents of the kinds its plan
+    ticks (a receipt with Include receipts, any other with Include documents), whatever else it
+    holds; a row that has none (a plan's year) crosses as this server answers it, gaining no
+    key; a document that isn't such a list (a plan's row, a refusal's stand-in) passes
+    untouched."""
     from moolakata.links import serve
 
-    page = {"items": [{"id": "G1", "documents": ["D1"]}, {"id": "G2"}], "total": 2}
-    assert serve._without_documents(page) == {
-        "items": [{"id": "G1", "documents": []}, {"id": "G2"}],
-        "total": 2,
-    }
+    it = serve.Item("P1", "gift-plan", "Plan", "Jane", "", includeReceipts=receipts,
+                    includeDocuments=others)  # fmt: skip
+    docs = [{"id": "D1", "kind": "receipt"}, {"id": "D2", "kind": "contract"}]
+    page = {"items": [{"id": "G1", "documents": docs}, {"id": "G2"}], "total": 2}
+    got = serve._without_documents(page, it)
+    assert [d["id"] for d in got["items"][0]["documents"]] == kept
+    assert got["items"][1] == {"id": "G2"} and got["total"] == 2
     years = {"items": [{"year": 2026, "budget": "100.00", "spent": "40.00"}], "total": 1}
-    assert serve._without_documents(years) == years
-    assert serve._without_documents({"id": "P1"}) == {"id": "P1"}
-    assert serve._without_documents([{"documents": ["D1"]}]) == [{"documents": ["D1"]}]
+    assert serve._without_documents(years, it) == years
+    assert serve._without_documents({"id": "P1"}, it) == {"id": "P1"}
+    assert serve._without_documents([{"documents": ["D1"]}], it) == [{"documents": ["D1"]}]
 
 
 def _list_doc(days: list[str], per_day: list[int]) -> tuple[dict, list[dict]]:

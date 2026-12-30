@@ -232,7 +232,7 @@ def test_new_users_are_checked_field_by_field(admin_client, server):
         displayName="",
         username="taken",
         email="taken@home.lan",
-        groupIds=["Group_00000000000000000000000000"],
+        groupIds=["Group_00000000000000000000000001"],
     )
     fields = {e["field"] for e in r.json()["errors"]}
     assert fields == {"displayName", "username", "email", "sex", "groupIds"}
@@ -1199,7 +1199,7 @@ def test_an_invitations_refusals_come_at_once_each_at_its_field_with_the_words_s
             "Eve",
             "",
             "eve@home.lan",
-            ["Group_00000000000000000000000000"],
+            ["Group_00000000000000000000000001"],
             "other",
         )
     assert [(f.field, f.code, f.message) for f in e.value.errors] == [

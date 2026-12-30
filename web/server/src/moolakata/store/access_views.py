@@ -155,14 +155,19 @@ def _access_user() -> str:
 
 
 def _access_member() -> str:
-    """Live memberships of active, live groups, for active users (S10.5)."""
+    """Live memberships of active, live groups, for active users (S10.5); every local user is
+    a member of the built-in Everyone group, by being one (S10.1.8)."""
     return (
         'SELECT m."userId" AS "userId", m."groupId" AS "groupId", g."builtIn" AS "builtIn"\n'
         'FROM "UserGroupsEffective" AS m\n'
         'JOIN "GroupEffective" AS g ON g.id = m."groupId" AND NOT g."effectiveDeleted" '
-        "AND g.active\n"
+        "AND g.active AND g.\"builtIn\" IS NOT 'everyone'\n"
         'JOIN "AccessUser" AS u ON u."userId" = m."userId" AND u.local\n'
-        'WHERE NOT m."effectiveDeleted"'
+        'WHERE NOT m."effectiveDeleted"\n'
+        "UNION ALL\n"
+        'SELECT u."userId", g.id, g."builtIn"\n'
+        'FROM "GroupEffective" AS g\nJOIN "AccessUser" AS u ON u.local\n'
+        'WHERE NOT g."effectiveDeleted" AND g.active AND g."builtIn" = \'everyone\''
     )
 
 
@@ -385,7 +390,16 @@ def _organization() -> str:
 
 
 # What a document's link of each kind names, and the share that carries documents across a link
-# with it (S11.5): the account it is in, or the gift's or donation's plan.
+# with it (S11.5): the account it is in, or the gift's or donation's plan. A share carries a
+# document by its kind: a receipt with Include receipts, any other with Include documents
+# (S11.5.1).
+def _ticked(share: str, doc: str) -> str:
+    return (
+        f"(({doc}.kind = 'receipt' AND {share}.\"includeReceipts\") "
+        f"OR ({doc}.kind <> 'receipt' AND {share}.\"includeDocuments\"))"
+    )
+
+
 _TARGETS = {
     "transaction": ("Transaction", '"TransactionEffective"', "accountId"),
     "account": ("Account", None, None),
@@ -397,7 +411,8 @@ _TARGETS = {
 def _document_target() -> str:
     """Each live link of a document, with each user who reads what it names, whether they may
     change that, and whether it carries documents to them (always here; across a link only
-    with *Include receipts*, S11.5)."""
+    with the share's tick for the document's kind, S11.5.1; a person's documents never cross,
+    S9.6)."""
     parts = []
     for kind, (table, src, key) in _TARGETS.items():
         account = 'ln."itemId"' if key is None else f'x."{key}"'
@@ -406,9 +421,10 @@ def _document_target() -> str:
             'SELECT ln.id AS "linkId", ln."documentId" AS "documentId", t."userId" AS "userId", '
             "t.writable AS writable,\n"
             '  u.local OR EXISTS (SELECT 1 FROM "AccountShareEffective" AS s '
-            f'WHERE s."targetId" = {account} AND s."userId" = t."userId" AND s."includeReceipts" '
+            f'WHERE s."targetId" = {account} AND s."userId" = t."userId" AND {_ticked("s", "doc")} '
             'AND NOT s."effectiveDeleted") AS carried\n'
             'FROM "DocumentLinkEffective" AS ln\n'
+            'JOIN "Document" AS doc ON doc.id = ln."documentId"\n'
             f"{join}"
             f'JOIN "{access_name(table)}" AS t ON t."targetId" = ln."itemId"\n'
             'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
@@ -417,8 +433,9 @@ def _document_target() -> str:
     parts.append(
         'SELECT ln.id, ln."documentId", t."userId", t.writable,\n'
         '  u.local OR EXISTS (SELECT 1 FROM "GiftPlanEffective" AS pl\n'
-        '    WHERE pl.id = g."planId" AND pl."includeReceipts" AND NOT pl."effectiveDeleted")\n'
+        f'    WHERE pl.id = g."planId" AND {_ticked("pl", "doc")} AND NOT pl."effectiveDeleted")\n'
         'FROM "DocumentLinkEffective" AS ln\nJOIN "GiftEffective" AS g ON g.id = ln."itemId"\n'
+        'JOIN "Document" AS doc ON doc.id = ln."documentId"\n'
         'JOIN "GiftAccess" AS t ON t."targetId" = ln."itemId"\n'
         'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
         "WHERE NOT ln.\"effectiveDeleted\" AND ln.kind = 'gift'"
@@ -427,13 +444,21 @@ def _document_target() -> str:
         'SELECT ln.id, ln."documentId", t."userId", t.writable,\n'
         '  u.local OR EXISTS (SELECT 1 FROM "GivingPlanEffective" AS pl\n'
         '    JOIN "GivingPlanShareEffective" AS s ON s."targetId" = pl.id '
-        'AND s."userId" = t."userId" AND s."includeReceipts" AND NOT s."effectiveDeleted"\n'
+        f'AND s."userId" = t."userId" AND {_ticked("s", "doc")} AND NOT s."effectiveDeleted"\n'
         '    WHERE pl."ownerId" = d."ownerId" '
         "AND pl.year = CAST(substr(d.date, 1, 4) AS INTEGER))\n"
         'FROM "DocumentLinkEffective" AS ln\nJOIN "DonationEffective" AS d ON d.id = ln."itemId"\n'
+        'JOIN "Document" AS doc ON doc.id = ln."documentId"\n'
         'JOIN "DonationAccess" AS t ON t."targetId" = ln."itemId"\n'
         'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
         "WHERE NOT ln.\"effectiveDeleted\" AND ln.kind = 'donation'"
+    )
+    parts.append(
+        'SELECT ln.id, ln."documentId", t."userId", t.writable, u.local\n'
+        'FROM "DocumentLinkEffective" AS ln\n'
+        'JOIN "PersonAccess" AS t ON t."targetId" = ln."itemId"\n'
+        'JOIN "AccessUser" AS u ON u."userId" = t."userId"\n'
+        "WHERE NOT ln.\"effectiveDeleted\" AND ln.kind = 'person'"
     )
     return "\nUNION ALL\n".join(parts)
 
@@ -441,9 +466,11 @@ def _document_target() -> str:
 def _document() -> str:
     """S9.6: its owner's; read by whoever reads what it is kept with, and changed (attached,
     filled in) by whoever may change that; a tax document's file likewise, by whoever reads or
-    may change its document. Only its owner deletes it."""
+    may change its document; and shared as any item is, with users, groups and a linked
+    server's people (S10.3), its file and all, with no tick. Only its owner deletes it or
+    changes its sharing."""
     owner = (
-        f"SELECT {_cols('r.id', 'r."ownerId"', '1', '1', '0', '0', '1')}\n"
+        f"SELECT {_cols('r.id', 'r."ownerId"', '1', '1', '1', '0', '1')}\n"
         'FROM "DocumentEffective" AS r\n'
         'JOIN "AccessUser" AS u ON u."userId" = r."ownerId" AND u.local\n'
         'WHERE NOT r."effectiveDeleted"'
@@ -456,7 +483,7 @@ def _document() -> str:
     )
     # A tax document's file goes with its book: read by whoever reads the
     # document (filers, helpers, read shares), changed by whoever may change it; across a link
-    # only with the book's *Include receipts* (S11.5.1).
+    # only with the book's tick for the file's kind (S11.5.1).
     documents = (
         f"SELECT {_cols('r.id', 'a."userId"', 'a.writable', '0', '0', '0', '0')}\n"
         'FROM "DocumentEffective" AS r\n'
@@ -465,9 +492,17 @@ def _document() -> str:
         'JOIN "AccessUser" AS u ON u."userId" = a."userId"\n'
         'WHERE NOT r."effectiveDeleted" AND (u.local OR EXISTS (SELECT 1 FROM '
         '"TaxBookShareEffective" AS s WHERE s."targetId" = d."bookId" AND s."userId" = a."userId" '
-        'AND s."includeReceipts" AND NOT s."effectiveDeleted"))'
+        f'AND {_ticked("s", "r")} AND NOT s."effectiveDeleted"))'
     )
-    return _collapse("\nUNION ALL\n".join((owner, kept, documents)))
+    # Its own shares (S9.6): never more than reading and changing what it holds; only its
+    # owner deletes it or shares it.
+    shared = (
+        f"SELECT {_cols('r.id', 'g."userId"', 'g.writable', '0', '0', '0', '0')}\n"
+        'FROM "DocumentEffective" AS r\n'
+        f'JOIN (\n{_grants("Document")}\n) AS g ON g."targetId" = r.id\n'
+        'WHERE NOT r."effectiveDeleted"'
+    )
+    return _collapse("\nUNION ALL\n".join((owner, kept, documents, shared)))
 
 
 def _document_link() -> str:
@@ -646,6 +681,7 @@ SUBJECTS = {
     "giving-plan": "GivingPlan",
     "tax-book": "TaxBook",
     "projection": "Projection",
+    "document": "Document",
 }
 
 

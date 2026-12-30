@@ -1156,7 +1156,7 @@ def test_a_gifts_document_is_read_with_what_each_reader_holds_of_it_and_its_link
             "configurable": False}  # fmt: skip
     assert held == {
         "jane": (
-            {"mine": True, "writable": True, "deletable": True, "shareable": False,
+            {"mine": True, "writable": True, "deletable": True, "shareable": True,
              "configurable": False},
             [("The gift Watercolor set", link)],
         ),

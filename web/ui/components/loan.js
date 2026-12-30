@@ -21,7 +21,7 @@ import { CategoryField, useCategories } from './categories.js';
 import { dec, num } from '../kit/dec.js';
 import { Action, StatePill } from '../kit/state.js';
 import { asNumber, ListGrid } from './listgrid.js';
-import { ACCEPT, DocumentDialog, DocumentLinkRec, uploadAll } from './document.js';
+
 
 export const METHODS = /** @type {[string, string][]} */ ([
   ['amortized', 'Monthly amortization'],
@@ -882,109 +882,6 @@ function Dated({ rec, name, label, what, add, none }) {
                 </div>
         `
       )}
-    </div>
-  `;
-}
-
-/** The tooltip of the Documents card's upload button. */
-const ADD_DOCUMENT = 'Upload and attach a loan document';
-
-/**
- * A loan's documents other than its statements (S9.3): a closing disclosure, a note. Each is a
- * document kept on the loan's account, uploaded or attached from the inbox here, and detached
- * again; kept until the loan is paid off, then the statements' period (S14.10.1.2).
- * @param {{ a: any }} p
- */
-export function LoanDocuments({ a }) {
-  const docs = useList(`/accounts/${a.id}/documents`, {}, ['document']);
-  const inbox = useList('/documents', { show: 'inbox' }, ['document']);
-  const [busy, setBusy] = useState(false);
-  const why = whyRead(a);
-  const rows = /** @type {any[]} */ (docs.data) || [];
-  const free = /** @type {any[]} */ (inbox.data) || [];
-  /** Each document kept on the loan, saved at once. @param {string[]} ids */
-  const keep = async (ids) => {
-    await saveNow((draft) => {
-      for (const id of ids) {
-        draft.add(DocumentLinkRec, { documentId: id, kind: 'account', itemId: a.id });
-      }
-    });
-    docs.reload();
-    inbox.reload();
-  };
-  const failed = (/** @type {any} */ e) => toast(e.message);
-  const send = async (/** @type {FileList} */ files) => {
-    setBusy(true);
-    try {
-      const made = await uploadAll(files);
-      await keep(made.map((r) => r.id));
-      toast(made.length === 1 ? 'Document kept' : `${made.length} documents kept`);
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const detach = async (/** @type {any} */ r) => {
-    // Listed because it is kept on the loan other than as a statement: that link is there.
-    const ln = r.links.find((/** @type {any} */ l) =>
-      l.kind === 'account' && l.itemId === a.id && !l.statement
-    );
-    await saveNow((draft) => {
-      const x = draft.load(DocumentLinkRec, {
-        id: ln.id,
-        version: ln.version,
-        documentId: r.id,
-        kind: 'account',
-        itemId: a.id,
-      });
-      draft.remove(x);
-    }).then(() => {
-      toast('Document detached');
-      docs.reload();
-      inbox.reload();
-    }, failed);
-  };
-  return html`
-    <div class="card mt"><h3 data-help="documents">Documents</h3>
-      ${docs.error
-        ? html`<${Failed} error=${docs.error} retry=${docs.reload} />`
-        : !docs.data
-        ? html`<${Loading} lines=${2} />`
-        : rows.length
-        ? rows.map((r) =>
-          html`
-            <div class="list-item"><span class="grow"><button type="button" class="link-btn"
-              onClick=${() => openDialog(DocumentDialog, { id: r.id }).then(docs.reload)}><${Icon}
-              name="clip" /> ${r.fileName}</button></span><${Action}
-              class="icon-btn" why=${why} aria-label=${'Detach ' + r.fileName}
-              onClick=${() => detach(r)}><${Icon} name="x" /></${Action}></div>
-          `
-        )
-        : html`<${Empty}>No documents yet</${Empty}>`}
-      <div class="toolbar mt">
-        ${why
-          ? html`
-            <${Action} class="btn sm" why=${why}><${Icon} name="upload" /> Add Document</${Action}>
-          `
-          : html`
-            <label class="btn sm" for="f-loan-files" data-tip=${ADD_DOCUMENT}><${Icon}
-              name="upload" /> ${busy ? 'Uploading…' : 'Add Document'}</label><input
-              id="f-loan-files" class="sr-only" type="file" multiple
-              accept=${ACCEPT} data-help="documents" onChange=${(/** @type {any} */ e) => {
-                send(e.currentTarget.files);
-                e.currentTarget.value = '';
-              }} />
-          `}
-        <${Select} id="f-attach-document" aria-label="Attach from the inbox"
-          data-help="documents" disabled=${!!why || !free.length}
-          value="" options=${[
-            ['', free.length ? 'Attach from the inbox…' : 'The inbox is empty'],
-            ...free.map((r) => [r.id, r.fileName]),
-          ]} onChange=${(/** @type {string} */ v) => {
-            if (v) keep([v]).then(() => toast('Document kept'), failed);
-          }} />
-      </div>
     </div>
   `;
 }
