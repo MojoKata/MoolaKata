@@ -12,7 +12,7 @@ import { ended, loadSession, lostChanges, session } from '../store/session.js';
 import { connect, disconnect } from './stream.js';
 import { PUBLIC_PATHS, PublicScreens, Screens, SetupScreen } from './router.js';
 import { Frame } from '../components/frame.js';
-import { checkOnSubmit, linkRecords, placeDialogs } from '../kit/setup.js';
+import { checkOnSubmit, hostsHere, linkRecords, placeDialogs, unsaved } from '../kit/setup.js';
 import { Toasts } from '../kit/toast.js';
 import { installTooltips, TooltipHost } from '../kit/tooltip.js';
 import { Formats } from '../kit/formats.js';
@@ -21,7 +21,7 @@ import { formChanges, installGuard } from './guard.js';
 import { endTour } from '../store/tour.js';
 import { paneWidth } from '../components/help.js';
 import { pageOf } from './pages.js';
-import { holdPreloads, hosts, loadHosts, loadLater } from './later.js';
+import { holdPreloads, loadHosts, loadLater } from './later.js';
 
 // What the ui-kit is told of the app (S17.3.10.1): a record's page, for a list's read link; and
 // where dialogs sit: beside the guide, which stays in reach, over the rest of the frame, and
@@ -62,22 +62,21 @@ const LockedScreen = lazy(() => import('../screens/locked.js'));
 
 // The kit's dialogs, menus, pickers and the question asked before a destructive action
 // (S12.16), loaded after the first paint, at a quiet moment, with the kit's fields: a screen
-// draws without them (S17.3.4), and one used before they load waits for them.
+// draws without them (S17.3.4). Each host is drawn once its module is here, whoever loaded it:
+// one used before the quiet moment (or in a linked window, which loads nothing ahead) loads at
+// its use and draws then.
+const HOSTS = ['dialog', 'confirm', 'menu', 'picker'];
 function LaterHosts() {
   useEffect(() => loadLater([() => import('../kit/fields.js')]), []);
-  const h = hosts.value;
-  if (!h) return null;
-  return html`
-    <${h.dialog.DialogHost} />
-    <${h.confirm.ConfirmHost} />
-    <${h.menu.MenuHost} />
-    <${h.picker.PickerHost} />
-  `;
+  const here = hostsHere.value;
+  return HOSTS.map((name) => {
+    const Host = here[name];
+    return Host ? html`<${Host} key=${name} />` : null;
+  });
 }
 
 function signOutLocally(/** @type {string} */ why) {
-  // No dialog is open before the dialogs' module has loaded.
-  lostChanges.value = hosts.value?.dialog.dialogHasChanges() ?? false;
+  lostChanges.value = unsaved.inDialogs();
   endTour(); // a tour lasts while the session does (S12.17.2)
   disconnect();
   session.value = null;

@@ -8,7 +8,7 @@ import { computed, signal } from '@preact/signals';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { html } from './html.js';
 import { Icon } from './icon.js';
-import { IdPrefix, told } from './setup.js';
+import { hostHere, IdPrefix, told, unsaved as said } from './setup.js';
 
 // Where the dialogs sit, which the app says once (`placeDialogs`): the part of the page kept in
 // reach beside them and its width, the parts masked while one is open, and whether something
@@ -105,6 +105,9 @@ export function closeAllDialogs() {
 
 /** Whether the dialog drawing here is the one on top. */
 const OnTop = createContext(true);
+
+hostHere('dialog', DialogHost);
+said.inDialogs = dialogHasChanges;
 
 export function DialogHost() {
   const all = stack.value;

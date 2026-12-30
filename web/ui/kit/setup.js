@@ -2,6 +2,7 @@
 // at its start, before the fields and the dialogs are loaded, which wait for a first use or a
 // quiet moment after the first paint (S17.3.4).
 import { createContext } from 'preact';
+import { signal } from '@preact/signals';
 
 /**
  * What the app has said: where dialogs sit (`placeDialogs`): the part of the page kept in
@@ -47,3 +48,22 @@ export function checkOnSubmit() {
 /** What a dialog opened over another puts before its fields' ids ("d1-"), so they stay its own
  * (S12.15.7); the help pane reads past it. */
 export const IdPrefix = createContext('');
+
+/**
+ * The overlays' hosts loaded so far, by name (dialog, confirm, menu, picker): each module says
+ * its own when it loads, whoever loads it (a screen, the frame at a quiet moment, a grid's
+ * column menu at its first use), so the app draws it from then on (S17.3.4).
+ * @type {import('@preact/signals').Signal<Record<string, any>>}
+ */
+export const hostsHere = signal({});
+
+/** @param {string} name @param {any} Host */
+export function hostHere(name, Host) {
+  hostsHere.value = { ...hostsHere.value, [name]: Host };
+}
+
+/**
+ * Whether an open dialog holds changes not saved, once the dialogs' module has loaded and says
+ * how; before then no dialog is open.
+ */
+export const unsaved = { inDialogs: () => false };

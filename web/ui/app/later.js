@@ -2,30 +2,29 @@
 // pickers and question, and its fields, by import() at the first quiet moment once a screen has
 // drawn, so they are usually there before their first use; a use that comes sooner loads them
 // at once and waits for them.
-import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { html } from './html.js';
 
 /**
- * The kit's hosts, once loaded: each draws what its module opens (a dialog, a menu, a picker's
- * list, the question asked before a destructive action).
- * @type {import('@preact/signals').Signal<null | {
- *   dialog: typeof import('../kit/dialog.js'), menu: typeof import('../kit/menu.js'),
- *   picker: typeof import('../kit/picker.js'), confirm: typeof import('../kit/confirm.js') }>}
+ * @typedef {{ dialog: typeof import('../kit/dialog.js'), menu: typeof import('../kit/menu.js'),
+ *   picker: typeof import('../kit/picker.js'), confirm: typeof import('../kit/confirm.js') }} Hosts
  */
-export const hosts = signal(null);
 
-/** @type {Promise<NonNullable<typeof hosts.value>> | null} */
+/** @type {Promise<Hosts> | null} */
 let loading = null;
 
-/** The kit's hosts, loaded once: the frame draws them as soon as they are here. */
+/**
+ * The kit's overlays (a dialog, a menu, a picker's list, the question asked before a
+ * destructive action), loaded once. Each module says its host as it loads (kit/setup.js's
+ * `hostsHere`), and the frame draws it from then on.
+ */
 export function loadHosts() {
   loading ??= Promise.all([
     import('../kit/dialog.js'),
     import('../kit/menu.js'),
     import('../kit/picker.js'),
     import('../kit/confirm.js'),
-  ]).then(([dialog, menu, picker, confirm]) => (hosts.value = { dialog, menu, picker, confirm }));
+  ]).then(([dialog, menu, picker, confirm]) => ({ dialog, menu, picker, confirm }));
   return loading;
 }
 
@@ -68,11 +67,6 @@ export function whenIdle(fn) {
  * @param {(() => Promise<any>)[]} [more]
  */
 export function loadLater(more = []) {
-  // A first press may open one sooner (a grid's column menu loads the kit's menus itself): the
-  // hosts start loading with it, so what it opens is drawn.
-  for (const type of ['pointerdown', 'keydown']) {
-    addEventListener(type, () => held || loadHosts(), { once: true, capture: true });
-  }
   whenIdle(() => {
     loadHosts();
     for (const load of more) load().catch(() => {});
